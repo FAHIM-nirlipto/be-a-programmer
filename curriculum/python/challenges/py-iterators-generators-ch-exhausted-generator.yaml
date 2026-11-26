@@ -1,0 +1,107 @@
+id: py-iterators-generators-ch-exhausted-generator
+title: "Debugging mission: the report that forgot its average"
+module: py-iterators-generators
+type: debugging-mission
+difficulty: medium
+minutes: 20
+objective: Diagnose a consumed generator and fix it without losing the memory benefit where it matters.
+lessons: [py-iterators-generators]
+language: python
+scenario: |
+  The finance team runs a nightly script that reads order amounts and prints the total, the number of valid orders
+  and the average. Since a teammate "optimised" the parsing into a generator, the total is correct but the count
+  is always `0` and the average line crashes. Nobody changed the input format.
+errorOutput: |
+  total=350
+  count=0
+  Traceback (most recent call last):
+    File "main.py", line 15, in <module>
+      print(f"average={total / count:.2f}")
+                       ~~~~~~^~~~~~~
+  ZeroDivisionError: division by zero
+hypotheses:
+  - text: The amounts generator was fully consumed by sum(), so the second pass over it sees no items.
+    correct: true
+  - text: int() fails on some lines and the exception is swallowed, so count stays 0.
+    correct: false
+    why: The total is 350, so the lines were parsed correctly. A parsing problem would affect the total too.
+  - text: len() of a generator returns 0 in Python 3.12.
+    correct: false
+    why: len() on a generator raises TypeError; the code counts with sum(1 for ...), which happily returns 0 for an empty iterator.
+  - text: Integer division by zero happens because count should be a float.
+    correct: false
+    why: The ZeroDivisionError is a symptom. The real question is why count is 0 at all.
+instructions: |
+  Fix the program so it prints the correct total, count and average.
+
+  * Input (stdin): one order amount per line. Lines that are blank or not whole numbers are ignored.
+  * Output: `total=<sum>`, `count=<valid orders>`, `average=<total/count with 2 decimals>`.
+    If there are no valid orders print `total=0`, `count=0` and `average=n/a`.
+starter: |
+  import sys
+
+
+  def parse_amounts(lines):
+      for line in lines:
+          line = line.strip()
+          if line.lstrip("-").isdigit():
+              yield int(line)
+
+
+  amounts = parse_amounts(sys.stdin)
+  total = sum(amounts)
+  count = sum(1 for _ in amounts)
+  print(f"total={total}")
+  print(f"count={count}")
+  print(f"average={total / count:.2f}")
+hints:
+  - Print list(amounts) right after the total. What do you see, and why?
+  - A generator can be iterated only once. Either store the values in a list, or compute total and count in a single loop.
+  - Also handle the case where there are no valid orders - count is legitimately 0 then.
+tests:
+  - name: three orders
+    input: "100\n200\n50\n"
+    expected: "total=350\ncount=3\naverage=116.67"
+  - name: ignores junk lines
+    input: "10\n\nabc\n20\n"
+    expected: "total=30\ncount=2\naverage=15.00"
+  - name: no valid orders
+    input: "\nhello\n"
+    expected: "total=0\ncount=0\naverage=n/a"
+    hidden: true
+  - name: refunds are negative
+    input: "500\n-100\n-100\n"
+    expected: "total=300\ncount=3\naverage=100.00"
+    hidden: true
+rootCause: |
+  `parse_amounts` returns a **generator**, and generators are single-use iterators. `sum(amounts)` pulled every value
+  out of it, so when `sum(1 for _ in amounts)` iterated the same object it immediately hit `StopIteration` and
+  counted zero items. Nothing was wrong with the parsing. The fix is to make one pass that computes both numbers, or
+  to materialise the values once with `list(...)` when the data is small enough. Also guard the division: an empty
+  input is a valid situation, not a crash.
+explanation: |
+  The reference solution keeps the generator (good for huge inputs) and does a single pass that updates `total` and
+  `count` together. Storing `amounts = list(parse_amounts(sys.stdin))` and using `len(amounts)` is equally correct for
+  normal file sizes. In both cases the average is only computed when `count > 0`.
+solution: |
+  import sys
+
+
+  def parse_amounts(lines):
+      for line in lines:
+          line = line.strip()
+          if line.lstrip("-").isdigit():
+              yield int(line)
+
+
+  total = 0
+  count = 0
+  for amount in parse_amounts(sys.stdin):
+      total += amount
+      count += 1
+  print(f"total={total}")
+  print(f"count={count}")
+  if count:
+      print(f"average={total / count:.2f}")
+  else:
+      print("average=n/a")

@@ -1,0 +1,87 @@
+id: fund-loops-ch-debug-index-error
+title: "Debugging mission: the weather report crash"
+module: fund-loops
+type: debugging-mission
+difficulty: medium
+minutes: 20
+objective: Read a Python traceback, identify an off-by-one loop bound and fix it without breaking the edge cases.
+lessons: [fund-loops]
+language: python
+scenario: |
+  A small weather station posts a daily summary: "on how many days was it warmer than the day before?". The
+  meteorologist on duty reports that the summary job crashes **every single day** since a colleague rewrote it
+  "to make it shorter". The station's readings arrive as one line of whole-number temperatures separated by spaces.
+
+  * Input (stdin): one line of temperatures, e.g. `21 23 22 25 26` (it may contain only one reading, or be empty
+    on days when the sensor was offline).
+  * Expected output: the number of days that were warmer than the previous day - `3` for the example.
+errorOutput: |
+  Traceback (most recent call last):
+    File "main.py", line 4, in <module>
+      if temps[i + 1] > temps[i]:
+         ~~~~~^^^^^^^
+  IndexError: list index out of range
+hypotheses:
+  - text: The loop runs one round too many - on the last round i + 1 points past the end of the list.
+    correct: true
+  - text: The input line contains text that cannot be converted to int.
+    correct: false
+    why: That would raise ValueError on line 1 (the conversion line), not IndexError on line 4.
+  - text: Python lists start at index 1, so temps[0] does not exist.
+    correct: false
+    why: Python lists start at index 0. temps[0] is the first reading; the problem is at the other end of the list.
+  - text: The variable rises was never initialised.
+    correct: false
+    why: An uninitialised variable gives NameError, and rises = 0 is set on line 2.
+rootCause: |
+  For a list of 5 readings the valid indexes are 0..4. `range(len(temps))` makes `i` go up to 4, and on that last
+  round the code reads `temps[i + 1]`, which is `temps[5]` - one past the end. That is the classic **off-by-one**
+  error. Each comparison involves a *pair* of neighbours, and a list of n items has only n - 1 pairs, so the loop
+  must stop one round earlier: `range(len(temps) - 1)` (or compare `temps[i]` with `temps[i - 1]` for
+  `i in range(1, len(temps))`). Nicely, the fixed version also handles one reading and an empty line: the range is
+  empty and the answer is 0. The lesson: when an index has `+ 1` or `- 1` in it, check the loop bounds at both ends.
+instructions: |
+  1. Read the traceback from the bottom up: what kind of error, and on which line?
+  2. Pick the most likely hypothesis.
+  3. Fix the code so all tests pass, including a day with a single reading and a day with no readings at all.
+starter: |
+  temps = [int(t) for t in input().split()]
+  rises = 0
+  for i in range(len(temps)):
+      if temps[i + 1] > temps[i]:
+          rises += 1
+  print(rises)
+hints:
+  - The error happens on the LAST round of the loop. What is i then, and what is i + 1?
+  - A list with n readings has only n - 1 neighbouring pairs.
+  - Change the range so the loop stops one index earlier.
+tests:
+  - name: example week
+    input: "21 23 22 25 26\n"
+    expected: "3"
+  - name: always cooling
+    input: "30 28 27 20\n"
+    expected: "0"
+  - name: single reading
+    input: "25\n"
+    expected: "0"
+    hidden: true
+  - name: sensor offline (empty line)
+    input: "\n"
+    expected: "0"
+    hidden: true
+  - name: equal temperatures are not rises and negatives work
+    input: "-5 -5 -3 -3 0 -1 2\n"
+    expected: "3"
+    hidden: true
+explanation: |
+  The loop compares each reading with the next one, so the last valid starting index is `len(temps) - 2`.
+  `range(len(temps) - 1)` produces exactly those indexes. For one or zero readings the range is empty, which gives
+  the correct answer 0 without any special `if`.
+solution: |
+  temps = [int(t) for t in input().split()]
+  rises = 0
+  for i in range(len(temps) - 1):
+      if temps[i + 1] > temps[i]:
+          rises += 1
+  print(rises)

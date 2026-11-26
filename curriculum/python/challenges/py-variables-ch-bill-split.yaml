@@ -1,0 +1,58 @@
+id: py-variables-ch-bill-split
+title: Split the restaurant bill
+module: py-variables
+type: write-code
+difficulty: easy
+minutes: 10
+objective: Read text input, convert it to numbers and format the result with an f-string.
+lessons: [py-variables]
+language: python
+instructions: |
+  Friends share a restaurant bill and add a tip.
+
+  * Input (stdin), three lines:
+    1. the bill amount, possibly with decimals, e.g. `1250.50`
+    2. the tip percentage as a whole number, e.g. `10`
+    3. the number of people, e.g. `4`
+  * Output: one line `Each pays: X` where `X` has exactly **two decimals** and a thousands separator if needed,
+    e.g. `Each pays: 343.89`
+
+  Formula: `total = bill * (1 + tip / 100)`, then divide by the number of people.
+starter: |
+  bill = input()
+  tip = input()
+  people = input()
+  # TODO: convert the values, calculate the share and print it
+hints:
+  - input() always returns a string. Which conversion functions do you need for each value?
+  - The bill can have decimals (float), the tip and the people count are whole numbers (int).
+  - "Format with f\"Each pays: {share:,.2f}\" - the comma adds a thousands separator."
+tests:
+  - name: four friends
+    input: "1250.50\n10\n4\n"
+    expected: "Each pays: 343.89"
+  - name: no tip
+    input: "300\n0\n3\n"
+    expected: "Each pays: 100.00"
+  - name: one person, big bill
+    input: "15000\n15\n1\n"
+    expected: "Each pays: 17,250.00"
+    hidden: true
+  - name: share with rounding
+    input: "100\n5\n3\n"
+    expected: "Each pays: 35.00"
+    hidden: true
+  - name: large group
+    input: "9999.99\n12\n7\n"
+    expected: "Each pays: 1,600.00"
+    hidden: true
+explanation: |
+  Every input line arrives as a string, so the bill is converted with `float()` and the other two with `int()`.
+  `tip / 100` uses true division, so `10 / 100` is `0.1` (not 0 as in some languages). The format spec `,.2f`
+  rounds to two decimals and inserts thousands separators.
+solution: |
+  bill = float(input())
+  tip = int(input())
+  people = int(input())
+  share = bill * (1 + tip / 100) / people
+  print(f"Each pays: {share:,.2f}")

@@ -1,0 +1,39 @@
+id: db-indexes-ch-composite-order
+title: Which composite index helps?
+module: db-indexes
+type: multiple-choice
+difficulty: medium
+minutes: 10
+objective: Apply the leftmost-prefix rule when designing a composite index.
+lessons: [db-indexes]
+instructions: |
+  The shop's order history page runs this query thousands of times per minute, once per logged-in customer:
+
+  ```sql
+  SELECT id, ordered_at, status
+  FROM orders
+  WHERE customer_id = ?
+    AND status <> 'CANCELLED'
+  ORDER BY ordered_at DESC
+  LIMIT 20;
+  ```
+
+  The `orders` table now has 5 million rows, and each customer has a few dozen orders.
+question: Which index helps this query the most?
+options:
+  - "CREATE INDEX ix1 ON orders(status);"
+  - "CREATE INDEX ix2 ON orders(ordered_at, customer_id);"
+  - "CREATE INDEX ix3 ON orders(customer_id, ordered_at);"
+  - "CREATE INDEX ix4 ON orders(status, ordered_at, customer_id);"
+answer: 2
+hints:
+  - "Which condition is the most selective - status, or customer_id?"
+  - "A B-tree index can only be searched by its leading column(s): the leftmost-prefix rule."
+  - "If the index is ordered by customer first and date second, the rows of one customer are already in date order."
+explanation: |
+  `(customer_id, ordered_at)` lets the engine jump straight to one customer's entries (equality on the leading column)
+  and read them already sorted by date, so the `ORDER BY ... LIMIT 20` needs no separate sort and can stop early.
+  `status <> 'CANCELLED'` matches almost every row, so an index on `status` is useless here. `ix2` and `ix4` start with
+  columns the query does not test with equality, so they cannot narrow the search to one customer. Adding `status` as
+  a third column (`customer_id, ordered_at, status`) could make the filter checkable inside the index, but the column
+  order is what matters most.

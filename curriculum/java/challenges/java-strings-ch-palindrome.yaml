@@ -1,0 +1,105 @@
+id: java-strings-ch-palindrome
+title: Sentence palindrome checker
+module: java-strings
+type: write-code
+difficulty: medium
+minutes: 20
+objective: Clean a String character by character and compare it from both ends.
+lessons: [java-strings]
+language: java
+instructions: |
+  A palindrome reads the same forwards and backwards. For sentences we **ignore case and every character that is
+  not a letter or digit**: `"Never odd or even"` and `"A man, a plan, a canal: Panama!"` are palindromes.
+
+  * Input (stdin): one line of text (it may be empty or contain only punctuation).
+  * Output: `true` or `false`.
+
+  A text with no letters or digits at all counts as a palindrome (`true`).
+starter: |
+  import java.util.Scanner;
+
+  public class Main {
+
+      static boolean isPalindrome(String text) {
+          // TODO
+          return false;
+      }
+
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          String line = in.hasNextLine() ? in.nextLine() : "";
+          System.out.println(isPalindrome(line));
+      }
+  }
+hints:
+  - "First build a cleaned version: loop over the characters, keep only those where Character.isLetterOrDigit(c) is true, and convert them with Character.toLowerCase(c)."
+  - Then compare the cleaned text from both ends with two indexes, left and right, moving towards the middle.
+  - As soon as cleaned.charAt(left) != cleaned.charAt(right), you can return false. If the indexes meet, return true.
+tests:
+  - name: simple word
+    input: "Level\n"
+    expected: "true"
+  - name: sentence with punctuation
+    input: "A man, a plan, a canal: Panama!\n"
+    expected: "true"
+  - name: not a palindrome
+    input: "Java is fun\n"
+    expected: "false"
+  - name: empty line
+    input: "\n"
+    expected: "true"
+    hidden: true
+  - name: punctuation only
+    input: "?!, ...\n"
+    expected: "true"
+    hidden: true
+  - name: digits count
+    input: "12 3 21\n"
+    expected: "true"
+    hidden: true
+  - name: almost palindrome
+    input: "abca\n"
+    expected: "false"
+    hidden: true
+  - name: mixed case sentence
+    input: "Never odd or even\n"
+    expected: "true"
+    hidden: true
+explanation: |
+  Cleaning first (letters/digits only, lower case) separates "what counts" from "how to compare". A `StringBuilder`
+  collects the cleaned characters efficiently. The two-index comparison stops at the first mismatch and needs no
+  reversed copy; `new StringBuilder(cleaned).reverse().toString().equals(cleaned)` also works and is a fine,
+  readable alternative. An empty cleaned String passes the loop with no comparisons, which gives `true` as the spec
+  demands.
+solution: |
+  import java.util.Scanner;
+
+  public class Main {
+
+      static boolean isPalindrome(String text) {
+          StringBuilder sb = new StringBuilder();
+          for (int i = 0; i < text.length(); i++) {
+              char c = text.charAt(i);
+              if (Character.isLetterOrDigit(c)) {
+                  sb.append(Character.toLowerCase(c));
+              }
+          }
+          String cleaned = sb.toString();
+          int left = 0;
+          int right = cleaned.length() - 1;
+          while (left < right) {
+              if (cleaned.charAt(left) != cleaned.charAt(right)) {
+                  return false;
+              }
+              left++;
+              right--;
+          }
+          return true;
+      }
+
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          String line = in.hasNextLine() ? in.nextLine() : "";
+          System.out.println(isPalindrome(line));
+      }
+  }

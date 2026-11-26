@@ -1,0 +1,152 @@
+id: dj-authorization-ch-permission-bug
+title: Fix the leaky permission checks
+module: dj-authorization
+type: find-bug
+difficulty: medium
+minutes: 20
+objective: Apply Django's permission rules (active users, superusers, app_label.codename) and an object-level ownership check.
+lessons: [dj-authorization]
+language: python
+instructions: |
+  The Campus Events team wrote plain-Python versions of their permission checks so they can unit-test the rules.
+  A security review found that the code **does not follow Django's semantics**. The intended rules are:
+
+  * `has_perm(user, perm)` works like `User.has_perm()` with `ModelBackend`: an **inactive** user has no
+    permissions at all (even a superuser); an active superuser has every permission; everyone else needs the exact
+    permission string, which is always `"<app_label>.<codename>"`, e.g. `"events.change_event"`.
+  * `can_edit(user, event)`: an **active** user may edit an event they organise, or any event if they have
+    `events.change_event`. Being staff (`is_staff`) only means "may log in to the admin" - it grants nothing else.
+  * `can_delete(user, event)`: only with `events.delete_event`. Organisers cannot delete their own events.
+
+  **Input:** lines of `<username> <edit|delete> <event-slug>`. Unknown usernames are anonymous visitors.
+  **Output:** `ALLOW` or `DENY` per line. Find and fix every bug; do not change the data.
+starter: |
+  import sys
+
+  USERS = {
+      "rina": {"id": 1, "is_active": True, "is_staff": False, "is_superuser": False, "perms": set()},
+      "karim": {"id": 2, "is_active": True, "is_staff": True, "is_superuser": False, "perms": {"events.view_event"}},
+      "admin": {"id": 3, "is_active": True, "is_staff": True, "is_superuser": True, "perms": set()},
+      "oldadmin": {"id": 4, "is_active": False, "is_staff": True, "is_superuser": True, "perms": set()},
+      "mod": {"id": 5, "is_active": True, "is_staff": False, "is_superuser": False,
+              "perms": {"events.change_event", "events.delete_event"}},
+      "ghost": {"id": 6, "is_active": False, "is_staff": False, "is_superuser": False,
+                "perms": {"events.change_event"}},
+  }
+
+  EVENTS = {
+      "ai-meetup": {"organizer_id": 1},
+      "robot-race": {"organizer_id": 6},
+  }
+
+  def has_perm(user, perm):
+      if user["is_superuser"]:
+          return True
+      if not user["is_active"]:
+          return False
+      return perm in user["perms"]
+
+  def can_edit(user, event):
+      if user["is_staff"]:
+          return True
+      return user["id"] == event["organizer_id"] or has_perm(user, "events.change_event")
+
+  def can_delete(user, event):
+      return can_edit(user, event) and has_perm(user, "delete_event")
+
+  for line in sys.stdin:
+      if not line.strip():
+          continue
+      name, action, slug = line.split()
+      user, event = USERS.get(name), EVENTS[slug]
+      if user is None:
+          print("DENY")
+          continue
+      allowed = can_edit(user, event) if action == "edit" else can_delete(user, event)
+      print("ALLOW" if allowed else "DENY")
+hints:
+  - Test the inactive superuser `oldadmin` by hand. In which order should has_perm check is_active and is_superuser?
+  - is_staff is not a permission. And look carefully at the permission string passed in can_delete.
+  - The organiser rule needs the user to be active too - `ghost` organises robot-race but is deactivated.
+tests:
+  - name: organiser and staff
+    input: "rina edit ai-meetup\nrina edit robot-race\nkarim edit ai-meetup\nadmin delete ai-meetup\n"
+    expected: |
+      ALLOW
+      DENY
+      DENY
+      ALLOW
+  - name: moderator with model permissions
+    input: "mod edit robot-race\nmod delete robot-race\nrina delete ai-meetup\n"
+    expected: |
+      ALLOW
+      ALLOW
+      DENY
+  - name: deactivated accounts get nothing
+    input: "oldadmin edit ai-meetup\noldadmin delete robot-race\nghost edit robot-race\nghost delete robot-race\n"
+    expected: |
+      DENY
+      DENY
+      DENY
+      DENY
+    hidden: true
+  - name: anonymous and staff delete
+    input: "stranger edit ai-meetup\nkarim delete ai-meetup\nadmin edit robot-race\n"
+    expected: |
+      DENY
+      DENY
+      ALLOW
+    hidden: true
+explanation: |
+  Three real-world mistakes were hiding here. (1) `ModelBackend` returns no permissions for inactive users, and
+  `User.has_perm()` only short-circuits to True for users who are *both* active and superusers - so the activity
+  check must come first. (2) `is_staff` only controls access to the admin site; treating it as "can do
+  everything" quietly hands power to every staff account. (3) Permission strings must include the app label:
+  `user.has_perm("delete_event")` is always False in Django, and the bug goes unnoticed because nothing raises an
+  error. In real views you would combine `@permission_required("events.delete_event", raise_exception=True)` with
+  an object-level check such as `event.organizer == request.user` inside the view (or a library like
+  django-guardian / django-rules for per-object permissions).
+solution: |
+  import sys
+
+  USERS = {
+      "rina": {"id": 1, "is_active": True, "is_staff": False, "is_superuser": False, "perms": set()},
+      "karim": {"id": 2, "is_active": True, "is_staff": True, "is_superuser": False, "perms": {"events.view_event"}},
+      "admin": {"id": 3, "is_active": True, "is_staff": True, "is_superuser": True, "perms": set()},
+      "oldadmin": {"id": 4, "is_active": False, "is_staff": True, "is_superuser": True, "perms": set()},
+      "mod": {"id": 5, "is_active": True, "is_staff": False, "is_superuser": False,
+              "perms": {"events.change_event", "events.delete_event"}},
+      "ghost": {"id": 6, "is_active": False, "is_staff": False, "is_superuser": False,
+                "perms": {"events.change_event"}},
+  }
+
+  EVENTS = {
+      "ai-meetup": {"organizer_id": 1},
+      "robot-race": {"organizer_id": 6},
+  }
+
+  def has_perm(user, perm):
+      if not user["is_active"]:
+          return False
+      if user["is_superuser"]:
+          return True
+      return perm in user["perms"]
+
+  def can_edit(user, event):
+      if not user["is_active"]:
+          return False
+      return user["id"] == event["organizer_id"] or has_perm(user, "events.change_event")
+
+  def can_delete(user, event):
+      return has_perm(user, "events.delete_event")
+
+  for line in sys.stdin:
+      if not line.strip():
+          continue
+      name, action, slug = line.split()
+      user, event = USERS.get(name), EVENTS[slug]
+      if user is None:
+          print("DENY")
+          continue
+      allowed = can_edit(user, event) if action == "edit" else can_delete(user, event)
+      print("ALLOW" if allowed else "DENY")

@@ -1,0 +1,259 @@
+id: qa-automation
+title: QA and Automation Engineer Interview
+track: qa-automation
+questions:
+  - id: qa-iq-1
+    type: concept
+    difficulty: easy
+    question: What is the difference between an error, a defect and a failure?
+    keyPoints: ["error = human mistake", "defect = flaw in the product", "failure = observed wrong behaviour", "not every defect causes a failure"]
+    answer: |
+      An error is a human mistake, such as misunderstanding a requirement. It can introduce a defect (bug) - a flaw in
+      code, configuration or documents. When the defective part is executed under certain conditions, the system behaves
+      incorrectly - that observable deviation is a failure. Some defects never cause failures because the code path is
+      never reached; testing executes the product to provoke failures, debugging locates the defect.
+  - id: qa-iq-2
+    type: concept
+    difficulty: easy
+    question: Explain verification versus validation.
+    keyPoints: ["verification: built right, against specification", "validation: right product, against user needs", "reviews vs acceptance testing"]
+    answer: |
+      Verification asks "are we building the product right?" - does the work product conform to its specification? Code
+      reviews, requirement reviews and most system tests are verification. Validation asks "are we building the right
+      product?" - does it meet the users' actual needs in their context? User acceptance testing and beta feedback are
+      validation. A product can pass verification and still fail validation if the specification itself was wrong.
+  - id: qa-iq-3
+    type: technical
+    difficulty: easy
+    question: "A field accepts integers from 1 to 100. Design the test inputs using equivalence partitioning and boundary value analysis."
+    keyPoints: ["partitions: <1, 1-100, >100, non-integer, empty", "BVA: 0, 1, 100, 101 (three-value adds 2, 99)", "expected results from the requirement"]
+    answer: |
+      Partitions: below range (e.g. -5), valid range (e.g. 50), above range (e.g. 150), plus non-numeric (abc), decimal
+      (5.5) and empty input. Two-value boundary values: 0, 1, 100, 101; three-value BVA adds 2 and 99. Each case gets an
+      expected result from the requirement (accepted or a specific validation message). That is about ten cases instead of
+      thousands, targeting where off-by-one defects live.
+  - id: qa-iq-4
+    type: technical
+    difficulty: medium
+    question: When would you use a decision table, and when state transition testing?
+    keyPoints: ["decision table: combinations of conditions -> actions", "business rules like discounts", "state transition: behaviour depends on current state and event", "valid and invalid transitions"]
+    answer: |
+      A decision table fits rules where several conditions combine to determine an outcome - for example a discount that
+      depends on membership, order amount and coupon. Each column is a combination of conditions with its expected
+      action, which exposes missing or contradictory rules. State transition testing fits systems whose behaviour depends
+      on their current state - an order going NEW -> PAID -> SHIPPED -> DELIVERED, or an account locked after three failed
+      logins. You test every valid transition and also invalid ones (shipping a cancelled order must be rejected).
+  - id: qa-iq-5
+    type: concept
+    difficulty: easy
+    question: What is the difference between severity and priority? Give an example of high priority and low severity.
+    keyPoints: ["severity = impact", "priority = urgency/business order", "set by different roles", "logo typo example"]
+    answer: |
+      Severity is the technical impact of a defect on the system; priority is how urgently the business wants it fixed.
+      They are independent: a misspelled company name on the home page has low severity (nothing breaks) but high
+      priority (every visitor sees it). A crash in a rarely used admin export can be high severity but low priority if
+      nobody needs it for weeks. QA usually proposes severity; the product owner decides priority.
+  - id: qa-iq-6
+    type: concept
+    difficulty: easy
+    question: What makes a good bug report?
+    keyPoints: ["specific title", "environment and build", "preconditions and minimal numbered steps", "expected vs actual", "evidence", "severity/priority", "one bug per report"]
+    answer: |
+      A precise title (area, action, condition, wrong result); the environment and build; preconditions and test data;
+      minimal numbered steps from a known state; expected result from the requirement and the actual result; frequency;
+      evidence such as screenshots, recordings, console and network logs; and a severity. It reports one defect, uses
+      neutral language, and has been isolated (which browsers, users or data are affected) before submission.
+  - id: qa-iq-7
+    type: concept
+    difficulty: medium
+    question: Describe the software testing life cycle (STLC).
+    keyPoints: ["requirement analysis", "test planning", "test design", "environment setup", "execution", "closure", "entry/exit criteria"]
+    answer: |
+      Requirement analysis (understand and question requirements, identify testable items and risks); test planning
+      (scope, approach, resources, schedule, entry and exit criteria); test case design (techniques, data, traceability);
+      environment setup (servers, data, smoke check); execution (run, log, report and retest defects, regression); and
+      closure (summary report, metrics, lessons learned). In Agile these happen continuously and lightly within each sprint.
+  - id: qa-iq-8
+    type: concept
+    difficulty: easy
+    question: What is the difference between smoke, sanity and regression testing?
+    keyPoints: ["smoke: build is testable, broad shallow", "sanity: narrow check of a specific fix/area", "regression: existing features still work after changes"]
+    answer: |
+      Smoke testing is a quick, broad, shallow check that a new build is stable enough to test at all - the app starts,
+      login works, main pages load. Sanity testing is a narrow check after a small change or fix, confirming that specific
+      area behaves reasonably. Regression testing re-checks existing functionality after changes to make sure nothing that
+      used to work is now broken; it is the main target for automation.
+  - id: qa-iq-9
+    type: concept
+    difficulty: medium
+    question: Explain the testing pyramid. Why not automate everything through the UI?
+    keyPoints: ["many unit, fewer integration/API, few UI", "UI tests slow and brittle", "faster feedback lower in the pyramid", "UI tests for critical journeys"]
+    answer: |
+      The pyramid recommends many fast unit tests, a smaller layer of integration and API tests, and a few end-to-end UI
+      tests. UI tests are slow, sensitive to layout changes and more prone to flakiness, and when they fail it is harder
+      to locate the cause. Most business logic can be checked faster and more precisely at unit or API level, leaving UI
+      tests for critical user journeys and integration of the whole stack.
+  - id: qa-iq-10
+    type: technical
+    difficulty: medium
+    question: What would you test for a POST /api/students endpoint?
+    keyPoints: ["201 + body + Location", "validation 400 with field errors", "boundaries", "401 no token, 403 wrong role", "409 duplicate", "consistency with GET", "error shape and types"]
+    answer: |
+      Positive: valid payload returns 201 with the created student (id assigned, fields echoed) and the record is
+      retrievable with GET. Negative: missing required fields, invalid email, wrong types return 400 with field errors.
+      Boundaries: name lengths 1/50/51, grade 0/1/12/13, birth date today/tomorrow. Security: no or invalid token -> 401,
+      normal user -> 403. Conflicts: duplicate email -> 409. Also check the response time, that error bodies follow the
+      contract and do not leak stack traces, and that nothing was stored after a failed request.
+  - id: qa-iq-11
+    type: technical
+    difficulty: easy
+    question: What is the difference between 401 and 403?
+    keyPoints: ["401: not authenticated / invalid credentials", "403: authenticated but not allowed", "test both"]
+    answer: |
+      401 Unauthorized means the request lacks valid authentication - no token, an expired token or wrong credentials.
+      403 Forbidden means the server knows who you are, but your role or ownership does not allow the action. A test suite
+      should check both: an anonymous request and a logged-in user without the needed role.
+  - id: qa-iq-12
+    type: sql
+    difficulty: medium
+    question: Write SQL to find duplicate emails in a users table and users without an email.
+    keyPoints: ["GROUP BY email HAVING COUNT(*) > 1", "IS NULL not = NULL", "empty result means pass"]
+    answer: |
+      ```sql
+      SELECT email, COUNT(*) AS copies
+      FROM users
+      WHERE email IS NOT NULL
+      GROUP BY email
+      HAVING COUNT(*) > 1;
+
+      SELECT id, name FROM users WHERE email IS NULL;
+      ```
+      `HAVING` filters groups after aggregation. For missing values you must use `IS NULL`; `email = NULL` is never true
+      and silently returns nothing. For a data-quality check, an empty result from the first query is a pass.
+  - id: qa-iq-13
+    type: sql
+    difficulty: medium
+    question: How do you find orphan records, such as order items whose order no longer exists?
+    keyPoints: ["LEFT JOIN parent", "WHERE parent.id IS NULL", "or NOT EXISTS", "inner join hides orphans"]
+    answer: |
+      ```sql
+      SELECT oi.*
+      FROM order_items oi
+      LEFT JOIN orders o ON o.id = oi.order_id
+      WHERE o.id IS NULL;
+      ```
+      The LEFT JOIN keeps every item; where no matching order exists, the order columns are NULL. An inner join would hide
+      exactly the rows you are looking for. `WHERE NOT EXISTS (SELECT 1 FROM orders o WHERE o.id = oi.order_id)` is an
+      equivalent formulation.
+  - id: qa-iq-14
+    type: technical
+    difficulty: medium
+    question: What is the Page Object Model and what problems does it solve?
+    keyPoints: ["class per page/component", "locators and actions in one place", "tests read like scenarios", "UI change fixed once", "avoid assertions hiding intent"]
+    answer: |
+      The Page Object Model represents each page or component as a class that owns its locators and exposes meaningful
+      actions (`login(user, pass)`, `searchFor(term)`). Tests call those methods and keep the assertions, so they read like
+      user scenarios. When the UI changes, only the page object is updated instead of every test, which reduces
+      duplication and maintenance. Good page objects return data or other page objects and avoid hiding the test's
+      important checks.
+  - id: qa-iq-15
+    type: debugging
+    difficulty: medium
+    question: A UI test fails randomly about one run in ten. How do you investigate and fix it?
+    keyPoints: ["reproduce with repeated runs", "read traces/screenshots/logs", "common causes: timing, shared data, order dependence, environment", "replace sleeps with condition waits", "quarantine while fixing; avoid blind retries"]
+    answer: |
+      First reproduce it with repeated runs (`--repeat-each`, a loop, or CI history) and collect evidence - traces,
+      screenshots, network and application logs from failing runs. Typical causes: fixed sleeps or missing waits for
+      asynchronous updates, tests sharing data or accounts, dependence on test order, time and time-zone assumptions,
+      unstable test environments or third-party services. Fix the root cause - for example replace sleeps with retrying
+      assertions, create unique data per test, mock unstable external services. While fixing, quarantine the test in a
+      visible, non-blocking job with a ticket rather than hiding it behind retries.
+  - id: qa-iq-16
+    type: technical
+    difficulty: medium
+    question: How do implicit waits, explicit waits and Playwright's auto-waiting differ?
+    keyPoints: ["Selenium implicit wait applies to element lookup globally", "explicit wait: WebDriverWait until condition", "don't mix implicit and explicit", "Playwright actions auto-wait, web-first assertions retry", "never Thread.sleep"]
+    answer: |
+      In Selenium, an implicit wait makes every element lookup poll up to a global timeout; an explicit wait
+      (`WebDriverWait` with an expected condition) waits for a specific condition such as clickability or text. Mixing them
+      leads to unpredictable timeouts, so teams usually prefer explicit waits. Playwright performs actionability checks
+      automatically before each action and its `expect(locator)` assertions retry until the condition holds. In all tools,
+      fixed sleeps are the wrong answer - they are slow when the app is fast and flaky when it is slow.
+  - id: qa-iq-17
+    type: coding
+    difficulty: medium
+    question: Write a pytest test that checks a discount function at all its boundaries.
+    keyPoints: ["parametrize", "boundary values on and around each edge", "readable ids", "pytest.raises for invalid input"]
+    answer: |
+      ```python
+      import pytest
+      from pricing import discount_percent
+
+      @pytest.mark.parametrize("score, expected", [
+          (0, 0), (59, 0), (60, 10), (79, 10), (80, 25), (100, 25),
+      ], ids=["min", "below-60", "at-60", "at-79", "at-80", "max"])
+      def test_discount_boundaries(score, expected):
+          assert discount_percent(score) == expected
+
+      @pytest.mark.parametrize("score", [-1, 101])
+      def test_invalid_scores(score):
+          with pytest.raises(ValueError):
+              discount_percent(score)
+      ```
+      Parametrisation turns the boundary table into readable, separate test results; invalid values are covered with
+      `pytest.raises`.
+  - id: qa-iq-18
+    type: technical
+    difficulty: medium
+    question: Explain pytest fixtures - scope, yield and conftest.py.
+    keyPoints: ["dependency injection by parameter name", "yield splits setup/teardown", "scopes function/module/session", "conftest.py shared fixtures", "mutable session fixtures are risky"]
+    answer: |
+      A fixture is a function decorated with `@pytest.fixture`; tests receive it by naming it as a parameter. Code before
+      `yield` is setup, the yielded value is given to the test, and code after `yield` is teardown that runs even if the
+      test fails. The scope controls lifetime: `function` (default) for a fresh value per test, `module` or `session` for
+      expensive resources such as a login token. Fixtures defined in `conftest.py` are available to all tests in that
+      directory. Session-scoped fixtures should not hand out mutable objects that tests modify.
+  - id: qa-iq-19
+    type: technical
+    difficulty: easy
+    question: What do @BeforeEach, @BeforeAll and @ParameterizedTest do in JUnit 5?
+    keyPoints: ["@BeforeEach before every test", "@BeforeAll once, static", "@ParameterizedTest with sources like @CsvSource", "expected first in assertEquals"]
+    answer: |
+      `@BeforeEach` runs before every test method, typically creating fresh objects so tests are isolated. `@BeforeAll`
+      runs once before all tests in the class and must be static by default - for expensive shared setup. A
+      `@ParameterizedTest` runs the same test method with several argument sets from a source such as `@CsvSource`,
+      `@ValueSource` or `@MethodSource`, which is ideal for boundary tables. Remember `assertEquals(expected, actual)`.
+  - id: qa-iq-20
+    type: system-design
+    difficulty: hard
+    question: Design a CI strategy for a product with 2,000 unit tests, 300 API tests and 120 UI tests.
+    keyPoints: ["PR: unit + API + UI smoke", "nightly: full UI regression, cross-browser", "parallel/sharding", "disposable environments", "reports and artifacts", "flaky quarantine", "quality gates and branch protection"]
+    answer: |
+      On every pull request: lint, the unit tests and the API suite (parallelised, against a docker-compose environment),
+      plus a 10-15 test UI smoke subset - ideally under 10-15 minutes - with branch protection requiring them to pass.
+      After merge, deploy to staging and run contract and broader API tests. Nightly: the full 120 UI tests sharded across
+      machines and browsers. Before release: regression plus exploratory testing against exit criteria. Every job uploads
+      JUnit XML and HTML reports, traces and screenshots. Flaky tests are detected from history and quarantined into a
+      non-blocking job with tickets; quality gates (no failures, no new critical findings) decide merges and releases.
+  - id: qa-iq-21
+    type: behavioral
+    difficulty: medium
+    question: Tell me about a time you disagreed with a developer about whether something was a bug.
+    keyPoints: ["refer to requirement or user impact", "evidence, not opinion", "involve product owner when ambiguous", "respectful collaboration", "outcome and learning"]
+    answer: |
+      A strong answer describes a concrete case: what you observed, why you believed it was a defect (a requirement, an
+      acceptance criterion, or clear user impact), and how you presented evidence calmly - steps, data, a recording. If the
+      requirement was ambiguous, you involved the product owner rather than arguing, and the outcome was recorded (fixed,
+      or documented as intended behaviour with the requirement clarified). Interviewers look for objectivity, respect for
+      colleagues and focus on the user, not on "winning".
+  - id: qa-iq-22
+    type: concept
+    difficulty: medium
+    question: What is exploratory testing and when is it more valuable than scripted testing?
+    keyPoints: ["simultaneous learning, design and execution", "charters and time boxes", "finds unexpected problems", "new features, unclear requirements", "notes and evidence"]
+    answer: |
+      Exploratory testing is simultaneous learning, test design and execution, guided by a charter ("explore checkout with
+      unusual addresses for 60 minutes") rather than a script. The tester uses what they observe to decide the next test.
+      It is most valuable for new or changed features, unclear requirements, usability and risk discovery - finding the
+      problems nobody thought to script. It complements automation, which is best at repeating known checks. Good sessions
+      are time-boxed and documented with notes, bugs and follow-up ideas.

@@ -1,0 +1,122 @@
+id: fs-auth-ch-verify-jwt
+title: The middleware that trusts forged tokens
+module: fs-auth
+type: find-bug
+difficulty: hard
+minutes: 35
+objective: Verify a JWT properly - structure, algorithm, HMAC signature and expiry - instead of just decoding it.
+lessons: [fs-auth]
+language: javascript
+instructions: |
+  A penetration test found that the API's auth middleware accepts **any** token: it only decodes the payload. Fix it.
+
+  Input (stdin):
+
+  * Line 1: the HMAC secret
+  * Line 2: the current time in Unix seconds
+  * Following lines: one token per line
+
+  For each token print exactly one line, checking in this order:
+
+  1. `MALFORMED` - not exactly three `.`-separated parts, or the header/payload is not valid base64url JSON
+  2. `BAD ALGORITHM` - the header's `alg` is not `HS256` (this blocks the `alg: none` trick)
+  3. `BAD SIGNATURE` - the third part is not `base64url(HMAC-SHA256(secret, header + "." + payload))`
+  4. `NO EXPIRY` - the payload has no numeric `exp`
+  5. `EXPIRED` - `exp <= now`
+  6. otherwise `VALID <sub> <role>`
+
+  Use Node's built-in `crypto` module. Compare signatures with `crypto.timingSafeEqual` (check lengths first - it
+  throws when they differ).
+starter: |
+  const lines = require("fs").readFileSync(0, "utf8").split("\n").map(l => l.trim()).filter(Boolean);
+  const [secret, nowText, ...tokens] = lines;
+  const now = Number(nowText);
+
+  for (const token of tokens) {
+    const payload = JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString("utf8"));
+    console.log(`VALID ${payload.sub} ${payload.role}`);
+  }
+hints:
+  - "Write a helper decode(part) that does JSON.parse(Buffer.from(part, 'base64url').toString('utf8')) inside try/catch and returns null on failure."
+  - "expected = crypto.createHmac('sha256', secret).update(h + '.' + p).digest(); given = Buffer.from(s, 'base64url')."
+  - Only compare with timingSafeEqual when given.length === expected.length; otherwise it is a bad signature.
+tests:
+  - name: valid and expired
+    input: |
+      s3cret
+      1800000000
+      eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJyaW5hIiwicm9sZSI6IlVTRVIiLCJleHAiOjE5MDAwMDAwMDB9.thHYWAHATsqpWWImsj8AA1HB1ud8dV2XzmCLtKJjiGw
+      eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJrYXJpbSIsInJvbGUiOiJVU0VSIiwiZXhwIjoxNzAwMDAwMDAwfQ.YuwaA5yBJf2EhjefGwZAO7wW_LtbP3R3uyrkf45yx4g
+    expected: "VALID rina USER\nEXPIRED"
+  - name: tampered payload and wrong key
+    input: |
+      s3cret
+      1800000000
+      eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJyaW5hIiwicm9sZSI6IkFETUlOIiwiZXhwIjoxOTAwMDAwMDAwfQ.thHYWAHATsqpWWImsj8AA1HB1ud8dV2XzmCLtKJjiGw
+      eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJyaW5hIiwicm9sZSI6IkFETUlOIiwiZXhwIjoxOTAwMDAwMDAwfQ.tAj4LXnpp44zbIuCmVvRQHjvWGBpI9sMuM7vvHPStFo
+    expected: "BAD SIGNATURE\nBAD SIGNATURE"
+  - name: alg none attack
+    input: |
+      s3cret
+      1800000000
+      eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJzdWIiOiJldmUiLCJyb2xlIjoiQURNSU4iLCJleHAiOjE5MDAwMDAwMDB9.
+    expected: "BAD ALGORITHM"
+    hidden: true
+  - name: malformed tokens
+    input: |
+      s3cret
+      1800000000
+      not-a-token
+      e25vdCBqc29u.eyJzdWIiOiJhIn0.abc
+      a.b.c.d
+    expected: "MALFORMED\nMALFORMED\nMALFORMED"
+    hidden: true
+  - name: no expiry, expiry equal to now, valid admin
+    input: |
+      s3cret
+      1800000000
+      eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJtaXR1Iiwicm9sZSI6IlVTRVIifQ.DRQwlFMYb3MdZB2xIEUwtsd7SY-4nLuhZm4yougbfiE
+      eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ4Iiwicm9sZSI6IlVTRVIiLCJleHAiOjE4MDAwMDAwMDB9.wK-CkKlE_iXHx0MDGV_F0oOztvK2c8TR2o38aIIDvKk
+      eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhZG1pbiIsInJvbGUiOiJBRE1JTiIsImV4cCI6MTgwMDAwMDAwMX0.4he4eDaZ0SKkUkHuBzOQyn3Nv3a9lnwf4qnoF_mbZaE
+    expected: "NO EXPIRY\nEXPIRED\nVALID admin ADMIN"
+    hidden: true
+explanation: |
+  A JWT's payload is only base64url-encoded, so anyone can edit it - decoding proves nothing. The server must
+  recompute the HMAC over exactly `header.payload` with its secret and compare it to the token's signature; a changed
+  payload or a different key produces a different signature. Checking `alg` against a fixed expectation blocks tokens
+  that declare `none`. `timingSafeEqual` avoids leaking how many bytes matched. Expiry is checked last, on a payload
+  that is now known to be genuine; a token without `exp` is rejected because it would be valid forever.
+solution: |
+  const crypto = require("crypto");
+  const lines = require("fs").readFileSync(0, "utf8").split("\n").map(l => l.trim()).filter(Boolean);
+  const [secret, nowText, ...tokens] = lines;
+  const now = Number(nowText);
+
+  function decode(part) {
+    try {
+      const value = JSON.parse(Buffer.from(part, "base64url").toString("utf8"));
+      return typeof value === "object" && value !== null ? value : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function check(token) {
+    const parts = token.split(".");
+    if (parts.length !== 3) return "MALFORMED";
+    const [h, p, s] = parts;
+    const header = decode(h);
+    const payload = decode(p);
+    if (!header || !payload) return "MALFORMED";
+    if (header.alg !== "HS256") return "BAD ALGORITHM";
+    const expected = crypto.createHmac("sha256", secret).update(h + "." + p).digest();
+    const given = Buffer.from(s, "base64url");
+    if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) return "BAD SIGNATURE";
+    if (typeof payload.exp !== "number") return "NO EXPIRY";
+    if (payload.exp <= now) return "EXPIRED";
+    return `VALID ${payload.sub} ${payload.role}`;
+  }
+
+  for (const token of tokens) {
+    console.log(check(token));
+  }

@@ -1,0 +1,38 @@
+id: db-fundamentals-ch-count-rows
+title: How big is the school database?
+module: db-fundamentals
+type: sql
+difficulty: easy
+minutes: 10
+objective: Explore an unfamiliar database by counting the rows in its main tables.
+lessons: [db-fundamentals]
+language: sql
+dataset: school
+instructions: |
+  The new head teacher asks a simple question: *"How many students, teachers and courses do we actually have?"*
+
+  Write **one query** that returns a single row with three columns:
+
+  | column | meaning |
+  |---|---|
+  | `students` | number of rows in `students` |
+  | `teachers` | number of rows in `teachers` |
+  | `courses` | number of rows in `courses` |
+
+  Tip: a `SELECT` does not need a `FROM` if every column is itself a small sub-query.
+starter: |
+  SELECT COUNT(*) AS students
+  FROM students;
+hints:
+  - "COUNT(*) counts rows. You need three different counts, one per table."
+  - "A scalar sub-query such as (SELECT COUNT(*) FROM teachers) can be used as a column."
+  - "SELECT (SELECT COUNT(*) FROM students) AS students, (SELECT ...) AS teachers, ... ;"
+solution: |
+  SELECT (SELECT COUNT(*) FROM students) AS students,
+         (SELECT COUNT(*) FROM teachers) AS teachers,
+         (SELECT COUNT(*) FROM courses)  AS courses;
+explanation: |
+  Each `(SELECT COUNT(*) FROM ...)` is a **scalar sub-query**: it returns exactly one value, so it can sit anywhere
+  a single value is allowed, including the column list. The outer `SELECT` has no `FROM` because it does not read a
+  table itself. This "row counts" query is usually the first thing a professional runs when handed a new database:
+  it tells you the scale of the data before you write anything clever.

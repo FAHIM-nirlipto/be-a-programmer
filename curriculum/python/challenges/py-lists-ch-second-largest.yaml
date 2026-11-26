@@ -1,0 +1,61 @@
+id: py-lists-ch-second-largest
+title: Runner-up score
+module: py-lists
+type: write-code
+difficulty: medium
+minutes: 15
+objective: Process a list of numbers while handling duplicates and too-short input.
+lessons: [py-lists, py-sets]
+language: python
+instructions: |
+  A quiz app shows the **runner-up score** - the second-highest *distinct* score.
+
+  * Input (stdin): one line of whole-number scores separated by spaces (the line may be empty).
+  * Output: the second-highest distinct score, or `No runner-up` if there are fewer than two distinct scores.
+
+  Examples: `40 85 85 70` prints `70` (85 is the top score, counted once). `50 50` prints `No runner-up`.
+starter: |
+  scores = [int(s) for s in input().split()]
+  # TODO: print the second-highest distinct score
+  print(sorted(scores)[-2])
+hints:
+  - The starter fails when the top score appears twice, and crashes with fewer than two scores.
+  - Remove duplicates first - a set is perfect for that - then sort.
+  - "unique = sorted(set(scores), reverse=True); if len(unique) < 2: ... else: print(unique[1])"
+tests:
+  - name: duplicate top score
+    input: "40 85 85 70\n"
+    expected: "70"
+  - name: all equal
+    input: "50 50\n"
+    expected: "No runner-up"
+  - name: simple
+    input: "3 9 5\n"
+    expected: "5"
+  - name: empty line
+    input: "\n"
+    expected: "No runner-up"
+    hidden: true
+  - name: single score
+    input: "100\n"
+    expected: "No runner-up"
+    hidden: true
+  - name: negative scores
+    input: "-5 -1 -1 -9\n"
+    expected: "-5"
+    hidden: true
+  - name: many duplicates
+    input: "7 7 7 3 3 7 3\n"
+    expected: "3"
+    hidden: true
+explanation: |
+  `set(scores)` removes duplicates, so the top score counts once. Sorting the unique values in descending order puts
+  the runner-up at index 1. Checking the length first avoids an `IndexError` for empty or single-value input - the
+  edge cases a real app meets on its first day.
+solution: |
+  scores = [int(s) for s in input().split()]
+  unique = sorted(set(scores), reverse=True)
+  if len(unique) < 2:
+      print("No runner-up")
+  else:
+      print(unique[1])

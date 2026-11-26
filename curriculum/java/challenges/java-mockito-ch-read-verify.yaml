@@ -1,0 +1,61 @@
+id: java-mockito-ch-read-verify
+title: Why does this Mockito test fail?
+module: java-mockito
+type: code-reading
+difficulty: medium
+minutes: 10
+objective: Read stubbing and verification in a Mockito test and explain a failing verify.
+lessons: [java-mockito]
+language: java
+instructions: |
+  The test below fails on CI. Read the service and the test (JUnit 5 + Mockito 5) and pick the correct
+  explanation.
+code: |
+  class PasswordResetService {
+      private final UserRepository users;
+      private final EmailSender mailer;
+
+      PasswordResetService(UserRepository users, EmailSender mailer) {
+          this.users = users;
+          this.mailer = mailer;
+      }
+
+      void requestReset(String email) {
+          Optional<User> user = users.findByEmail(email.toLowerCase());
+          user.ifPresent(u -> mailer.sendResetLink(u.email(), TokenGenerator.newToken()));
+      }
+  }
+
+  @ExtendWith(MockitoExtension.class)
+  class PasswordResetServiceTest {
+      @Mock UserRepository users;
+      @Mock EmailSender mailer;
+      @InjectMocks PasswordResetService service;
+
+      @Test
+      void sendsLinkToKnownUser() {
+          when(users.findByEmail("Rina@Example.org"))
+              .thenReturn(Optional.of(new User("rina@example.org")));
+
+          service.requestReset("Rina@Example.org");
+
+          verify(mailer).sendResetLink(eq("rina@example.org"), anyString());
+      }
+  }
+question: What is the root cause of the failure?
+options:
+  - "@InjectMocks cannot inject two mocks into one constructor"
+  - "The service looks up the lower-cased email, but the stub only matches \"Rina@Example.org\"; the un-stubbed call returns Optional.empty(), so no email is sent"
+  - "eq(...) and anyString() cannot be mixed in one verify call"
+  - "verify must be called before service.requestReset(...)"
+answer: 1
+hints:
+  - Stubs match arguments exactly (using equals). Which exact argument does the service pass to findByEmail?
+  - What does a Mockito mock return for an un-stubbed method whose return type is Optional?
+explanation: |
+  The service calls `findByEmail("rina@example.org")` (lower-cased), but the stub was set up for
+  `"Rina@Example.org"`. Arguments do not match. `MockitoExtension` uses *strict stubs*, so it fails right at that
+  call with `PotentialStubbingProblem` ("stubbed with different arguments"). With lenient stubbing the mock would
+  instead return its default for `Optional` - `Optional.empty()` - `ifPresent` would send nothing, and
+  `verify(mailer).sendResetLink(...)` would report "Wanted but not invoked". Same root cause either way. Mixing matchers is fine as long as *every* argument is a matcher, as here. The fix is
+  to stub the value the code really uses: `when(users.findByEmail("rina@example.org"))`.

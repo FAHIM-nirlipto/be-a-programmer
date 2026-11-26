@@ -1,0 +1,141 @@
+id: java-abstraction-ch-payment-template
+title: Complete the payment template method
+module: java-abstraction
+type: complete-code
+difficulty: medium
+minutes: 25
+objective: Implement a template method in an abstract class and the abstract steps in concrete subclasses.
+lessons: [java-abstraction]
+language: java
+instructions: |
+  A payment gateway supports several providers. Every payment follows the same steps, so the abstract class
+  `PaymentProcessor` owns the workflow in a `final` template method `process(double amount)`. Fill in the `// TODO`s.
+
+  **`process(amount)` - the template (same for every provider), checked in this order:**
+
+  1. `amount <= 0` → return `REJECTED: invalid amount`
+  2. `amount > limit()` → return `REJECTED: over <name> limit`
+  3. otherwise compute `fee(amount)` and return `<name> OK: <amount> + fee <fee> = <total>` with every number formatted
+     with 2 decimals.
+
+  **`CardProcessor`** - name `Card`, limit `100000`, fee **2% but at least 10**.
+
+  `BankProcessor` (flat fee 15, limit 1000000) is already complete - use it as a model.
+
+  * Input (stdin): `n`, then `n` lines `<provider> <amount>` where provider is `card` or `bank`.
+  * Output: one line per payment.
+starter: |
+  import java.util.Scanner;
+
+  abstract class PaymentProcessor {
+
+      final String process(double amount) {
+          // TODO: implement the three steps of the template, using name(), limit() and fee(amount)
+          return "";
+      }
+
+      abstract String name();
+      abstract double limit();
+      abstract double fee(double amount);
+  }
+
+  class BankProcessor extends PaymentProcessor {
+      @Override String name() { return "Bank"; }
+      @Override double limit() { return 1_000_000; }
+      @Override double fee(double amount) { return 15; }
+  }
+
+  class CardProcessor extends PaymentProcessor {
+      // TODO: name "Card", limit 100000, fee 2% of the amount but at least 10
+  }
+
+  public class Main {
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          int n = in.nextInt();
+          for (int i = 0; i < n; i++) {
+              String provider = in.next();
+              double amount = in.nextDouble();
+              PaymentProcessor p = provider.equals("card") ? new CardProcessor() : new BankProcessor();
+              System.out.println(p.process(amount));
+          }
+      }
+  }
+hints:
+  - CardProcessor must override all three abstract methods - name(), limit() and fee(double) - or it will not compile.
+  - "Math.max(10, amount * 0.02) gives \"2% but at least 10\"."
+  - "In process(), return early for the two rejections, then String.format(\"%s OK: %.2f + fee %.2f = %.2f\", name(), amount, fee, amount + fee)."
+tests:
+  - name: card and bank
+    input: "2\ncard 2000\nbank 2000\n"
+    expected: "Card OK: 2000.00 + fee 40.00 = 2040.00\nBank OK: 2000.00 + fee 15.00 = 2015.00"
+  - name: minimum card fee
+    input: "1\ncard 100\n"
+    expected: "Card OK: 100.00 + fee 10.00 = 110.00"
+  - name: invalid amounts
+    input: "2\ncard 0\nbank -5\n"
+    expected: "REJECTED: invalid amount\nREJECTED: invalid amount"
+    hidden: true
+  - name: over the card limit but fine for the bank
+    input: "2\ncard 100000.01\nbank 100000.01\n"
+    expected: "REJECTED: over Card limit\nBank OK: 100000.01 + fee 15.00 = 100015.01"
+    hidden: true
+  - name: exactly at the limit
+    input: "1\ncard 100000\n"
+    expected: "Card OK: 100000.00 + fee 2000.00 = 102000.00"
+    hidden: true
+  - name: fee boundary at 500
+    input: "2\ncard 500\ncard 499\n"
+    expected: "Card OK: 500.00 + fee 10.00 = 510.00\nCard OK: 499.00 + fee 10.00 = 509.00"
+    hidden: true
+explanation: |
+  The abstract class fixes **what happens and in which order** - validation, limit check, fee, formatting - and makes
+  `process` `final` so no provider can skip a step. Subclasses only answer three small questions (name, limit, fee).
+  This is the template method pattern: shared rules live once in the parent, variation lives in the children, and a new
+  provider such as bKash is one tiny class. The compiler enforces completeness - a subclass that forgets `fee()` does
+  not compile.
+solution: |
+  import java.util.Scanner;
+
+  abstract class PaymentProcessor {
+
+      final String process(double amount) {
+          if (amount <= 0) {
+              return "REJECTED: invalid amount";
+          }
+          if (amount > limit()) {
+              return "REJECTED: over " + name() + " limit";
+          }
+          double fee = fee(amount);
+          return String.format("%s OK: %.2f + fee %.2f = %.2f", name(), amount, fee, amount + fee);
+      }
+
+      abstract String name();
+      abstract double limit();
+      abstract double fee(double amount);
+  }
+
+  class BankProcessor extends PaymentProcessor {
+      @Override String name() { return "Bank"; }
+      @Override double limit() { return 1_000_000; }
+      @Override double fee(double amount) { return 15; }
+  }
+
+  class CardProcessor extends PaymentProcessor {
+      @Override String name() { return "Card"; }
+      @Override double limit() { return 100_000; }
+      @Override double fee(double amount) { return Math.max(10, amount * 0.02); }
+  }
+
+  public class Main {
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          int n = in.nextInt();
+          for (int i = 0; i < n; i++) {
+              String provider = in.next();
+              double amount = in.nextDouble();
+              PaymentProcessor p = provider.equals("card") ? new CardProcessor() : new BankProcessor();
+              System.out.println(p.process(amount));
+          }
+      }
+  }

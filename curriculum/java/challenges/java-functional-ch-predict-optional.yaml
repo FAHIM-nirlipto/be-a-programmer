@@ -1,0 +1,51 @@
+id: java-functional-ch-predict-optional
+title: "Predict the output: Optional and composed functions"
+module: java-functional
+type: predict-output
+difficulty: medium
+minutes: 10
+objective: Trace Optional.map/filter/orElse and Function.andThen/compose without running the code.
+lessons: [java-functional]
+language: java
+instructions: |
+  Read the program carefully **without running it** and type exactly what it prints - one value per line.
+code: |
+  import java.util.*;
+  import java.util.function.*;
+
+  public class Main {
+      public static void main(String[] args) {
+          Map<String, String> cities = Map.of("rina", "Dhaka", "omar", "");
+
+          System.out.println(Optional.ofNullable(cities.get("rina")).map(String::length).orElse(-1));
+          System.out.println(Optional.ofNullable(cities.get("zara")).map(String::length).orElse(-1));
+          System.out.println(Optional.ofNullable(cities.get("omar"))
+                  .filter(c -> !c.isEmpty())
+                  .orElse("unknown"));
+
+          Function<Integer, Integer> plus1 = x -> x + 1;
+          Function<Integer, Integer> square = x -> x * x;
+          System.out.println(plus1.andThen(square).apply(3));
+          System.out.println(plus1.compose(square).apply(3));
+
+          Predicate<String> longWord = s -> s.length() > 4;
+          Predicate<String> startsWithK = s -> s.startsWith("K");
+          System.out.println(longWord.and(startsWithK.negate()).test("Khulna"));
+      }
+  }
+answer: |
+  5
+  -1
+  unknown
+  16
+  10
+  false
+hints:
+  - map on an empty Optional stays empty; filter turns a present value into empty when the predicate is false.
+  - "f.andThen(g) runs f first, then g. f.compose(g) runs g first, then f."
+  - "\"Khulna\" is longer than 4 characters, but it DOES start with K - and the second predicate is negated."
+explanation: |
+  `cities.get("rina")` is `"Dhaka"`, length `5`. `"zara"` is missing, so `ofNullable` gives an empty Optional and
+  `orElse(-1)` wins. Omar's city is the empty string - present, but `filter` rejects it, so `unknown` is printed.
+  `plus1.andThen(square)` computes (3 + 1)^2 = `16`; `plus1.compose(square)` computes 3^2 + 1 = `10`. Finally
+  "Khulna" is long (true) but starts with K, so `startsWithK.negate()` is false and the `and` gives `false`.

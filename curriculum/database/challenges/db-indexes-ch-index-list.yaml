@@ -1,0 +1,52 @@
+id: db-indexes-ch-index-list
+title: Index the foreign keys
+module: db-indexes
+type: sql
+difficulty: medium
+minutes: 15
+objective: Create indexes on foreign-key columns and inspect them in the schema catalogue.
+lessons: [db-indexes]
+language: sql
+dataset: shop
+ordered: true
+instructions: |
+  SQLite (like Oracle and PostgreSQL) does **not** automatically index foreign-key columns. Joins from `orders` to
+  `order_items` and from `products` to `order_items` are getting slower as the shop grows.
+
+  1. Create an index named `idx_order_items_product` on `order_items(product_id)`.
+  2. Create an index named `idx_orders_customer` on `orders(customer_id)`.
+  3. Finish with this query, which lists the indexes the catalogue knows for those two tables:
+
+  ```sql
+  SELECT name, tbl_name
+  FROM sqlite_master
+  WHERE type = 'index' AND tbl_name IN ('orders', 'order_items')
+  ORDER BY name;
+  ```
+
+  (The automatic index that backs the composite primary key of `order_items` will appear too.)
+starter: |
+  -- TODO: create the two indexes here
+
+  SELECT name, tbl_name
+  FROM sqlite_master
+  WHERE type = 'index' AND tbl_name IN ('orders', 'order_items')
+  ORDER BY name;
+hints:
+  - "The syntax is CREATE INDEX index_name ON table_name(column_name);"
+  - "Each statement ends with a semicolon; create both before the final SELECT."
+  - "CREATE INDEX idx_order_items_product ON order_items(product_id);"
+solution: |
+  CREATE INDEX idx_order_items_product ON order_items(product_id);
+  CREATE INDEX idx_orders_customer ON orders(customer_id);
+
+  SELECT name, tbl_name
+  FROM sqlite_master
+  WHERE type = 'index' AND tbl_name IN ('orders', 'order_items')
+  ORDER BY name;
+explanation: |
+  `order_items` already has `sqlite_autoindex_order_items_1`, created for its primary key `(order_id, product_id)`.
+  Because `order_id` is the **leftmost** column of that index, lookups by `order_id` are already fast - but lookups
+  by `product_id` alone cannot use it, which is why the new index is needed. The `orders` table's primary key is an
+  `INTEGER PRIMARY KEY`, i.e. the rowid itself, so it needs no separate index. Indexing foreign keys also matters for
+  locking in Oracle: deleting a parent row with an unindexed child FK can lock the whole child table.

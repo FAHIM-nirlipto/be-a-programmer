@@ -1,0 +1,36 @@
+id: db-joins-ch-unassigned-employees
+title: Who is on no project?
+module: db-joins
+type: sql
+difficulty: medium
+minutes: 15
+objective: Combine an anti-join with an outer join to a lookup table.
+lessons: [db-joins-self-anti]
+language: sql
+dataset: hr
+ordered: true
+instructions: |
+  The resourcing team is planning next quarter. List every employee who is **not assigned to any project**.
+
+  Return `first_name`, `last_name` and `department` (the department `name`; `NULL` if the employee has no
+  department yet). Sort by `last_name`.
+starter: |
+  SELECT e.first_name, e.last_name, d.name AS department
+  FROM employees e
+  JOIN departments d ON d.id = e.department_id
+  ORDER BY e.last_name;
+hints:
+  - "Two problems: the starter does not exclude assigned people, and its inner join drops someone with no department."
+  - "Use LEFT JOIN departments, so Pavel (department_id NULL) survives."
+  - "Add WHERE NOT EXISTS (SELECT 1 FROM assignments a WHERE a.employee_id = e.id)."
+solution: |
+  SELECT e.first_name, e.last_name, d.name AS department
+  FROM employees e
+  LEFT JOIN departments d ON d.id = e.department_id
+  WHERE NOT EXISTS (SELECT 1 FROM assignments a WHERE a.employee_id = e.id)
+  ORDER BY e.last_name;
+explanation: |
+  Two different "missing partner" situations hide in one question. The department is optional, so it needs a
+  `LEFT JOIN` or new joiner Pavel disappears. The assignment check is an anti-join written with `NOT EXISTS`, which
+  reads almost like English: "employees for whom no assignment exists". `NOT EXISTS` is also NULL-safe and usually
+  optimised into an efficient anti-join by SQLite, PostgreSQL and Oracle.

@@ -1,0 +1,37 @@
+id: py-json-csv-ch-predict-json
+title: "Predict the output: JSON round trips"
+module: py-json-csv
+type: predict-output
+difficulty: medium
+minutes: 8
+objective: Predict how Python values change when they are converted to JSON and back.
+lessons: [py-json-csv]
+language: python
+instructions: |
+  Read the program **without running it** and type exactly what it prints.
+code: |
+  import json
+
+  data = {"id": 7, "ok": True, "tags": ("a", "b"), "note": None, 1: "one"}
+  text = json.dumps(data)
+  print(text)
+  back = json.loads(text)
+  print(back == data, type(back["tags"]).__name__, list(back)[-1])
+  print(json.dumps([1.0, "1", 1]))
+  print(json.loads("[true, null, 2.50]"))
+  print(json.dumps({"b": 1, "a": 2}, sort_keys=True, indent=None, separators=(",", ":")))
+answer: |
+  {"id": 7, "ok": true, "tags": ["a", "b"], "note": null, "1": "one"}
+  False list 1
+  [1.0, "1", 1]
+  [True, None, 2.5]
+  {"a":2,"b":1}
+hints:
+  - JSON has no tuples and no non-string keys. What do they turn into?
+  - Because of those conversions, the data that comes back is not equal to the original dict.
+  - separators=(",", ":") removes the spaces that json.dumps normally adds after commas and colons.
+explanation: |
+  JSON only has arrays, so the tuple becomes `["a", "b"]`, and object keys must be strings, so the int key `1`
+  becomes `"1"`. `True`/`None` are written as `true`/`null`. Loading the text back gives a list for `tags` and the
+  string key `"1"`, so `back == data` is `False`. Floats keep their `.0`, while `2.50` is just the float `2.5`.
+  `sort_keys` orders the keys, and the compact separators remove the spaces.

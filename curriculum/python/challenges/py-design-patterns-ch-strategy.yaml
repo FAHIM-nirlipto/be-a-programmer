@@ -1,0 +1,121 @@
+id: py-design-patterns-ch-strategy
+title: Pricing rules with the Strategy pattern
+module: py-design-patterns
+type: write-code
+difficulty: medium
+minutes: 25
+objective: Replace a growing if/elif chain with a dict of interchangeable strategy functions.
+lessons: [py-design-patterns]
+language: python
+instructions: |
+  A shop's checkout supports several pricing rules and marketing adds new ones every month. Implement each rule as a
+  **function** that receives the cart and returns the discount amount, and register them in a dict called
+  `STRATEGIES`. The checkout must pick the rule from the dict - no `if kind == ...` chain.
+
+  Rules (the cart is a list of `(name, price, qty)` tuples):
+
+  * `regular` - no discount
+  * `member` - 10% off the subtotal
+  * `bulk` - 20% off every line whose qty is 10 or more
+  * `festival` - 100 off when the subtotal is at least 1000
+
+  Input: line 1 is the rule name; each further line is `name price qty`.
+  Output: `subtotal: X`, `discount: Y`, `total: Z` (2 decimals each). For an unknown rule print
+  `unknown pricing 'NAME'` and nothing else.
+starter: |
+  import sys
+
+  lines = sys.stdin.read().splitlines()
+  kind = lines[0].strip()
+  cart = []
+  for line in lines[1:]:
+      if line.strip():
+          name, price, qty = line.split()
+          cart.append((name, float(price), int(qty)))
+
+  STRATEGIES = {}  # TODO: map rule names to discount functions
+
+  subtotal = sum(price * qty for _, price, qty in cart)
+  discount = 0.0
+  print(f"subtotal: {subtotal:.2f}")
+  print(f"discount: {discount:.2f}")
+  print(f"total: {subtotal - discount:.2f}")
+hints:
+  - "Write def member(cart): return 0.10 * subtotal_of(cart) - one small function per rule, all with the same signature."
+  - "STRATEGIES = {\"regular\": regular, \"member\": member, ...}. Look the rule up with STRATEGIES.get(kind) and handle None."
+  - For bulk, sum only the lines where qty >= 10 and take 20% of that.
+tests:
+  - name: member discount
+    input: "member\npen 15 4\nbag 900 1\n"
+    expected: "subtotal: 960.00\ndiscount: 96.00\ntotal: 864.00"
+  - name: bulk applies per line
+    input: "bulk\npen 10 12\nbag 900 1\n"
+    expected: "subtotal: 1020.00\ndiscount: 24.00\ntotal: 996.00"
+  - name: festival threshold reached exactly
+    input: "festival\nbag 900 1\nink 100 1\n"
+    expected: "subtotal: 1000.00\ndiscount: 100.00\ntotal: 900.00"
+    hidden: true
+  - name: festival just below threshold
+    input: "festival\nbag 900 1\nink 99.99 1\n"
+    expected: "subtotal: 999.99\ndiscount: 0.00\ntotal: 999.99"
+    hidden: true
+  - name: unknown rule
+    input: "vip\npen 1 1\n"
+    expected: "unknown pricing 'vip'"
+    hidden: true
+  - name: empty cart
+    input: "regular\n"
+    expected: "subtotal: 0.00\ndiscount: 0.00\ntotal: 0.00"
+    hidden: true
+checks:
+  mustContain: ["STRATEGIES\\s*=\\s*\\{\\s*\\S", "def "]
+  mustNotContain: ["if\\s+kind\\s*==", "elif\\s+kind"]
+explanation: |
+  Each rule is a small, independently testable function with the same signature - that shared signature *is* the
+  strategy interface. The dict turns a name from input or configuration into behaviour in one lookup, and adding a
+  rule next month means adding one function and one dict entry without touching the checkout code (the open/closed
+  principle). `STRATEGIES.get(kind)` returning `None` gives a clean place for the unknown-rule message instead of a
+  `KeyError`.
+solution: |
+  import sys
+
+
+  def subtotal_of(cart):
+      return sum(price * qty for _, price, qty in cart)
+
+
+  def regular(cart):
+      return 0.0
+
+
+  def member(cart):
+      return 0.10 * subtotal_of(cart)
+
+
+  def bulk(cart):
+      return 0.20 * sum(price * qty for _, price, qty in cart if qty >= 10)
+
+
+  def festival(cart):
+      return 100.0 if subtotal_of(cart) >= 1000 else 0.0
+
+
+  STRATEGIES = {"regular": regular, "member": member, "bulk": bulk, "festival": festival}
+
+  lines = sys.stdin.read().splitlines()
+  kind = lines[0].strip()
+  cart = []
+  for line in lines[1:]:
+      if line.strip():
+          name, price, qty = line.split()
+          cart.append((name, float(price), int(qty)))
+
+  strategy = STRATEGIES.get(kind)
+  if strategy is None:
+      print(f"unknown pricing '{kind}'")
+  else:
+      subtotal = subtotal_of(cart)
+      discount = strategy(cart)
+      print(f"subtotal: {subtotal:.2f}")
+      print(f"discount: {discount:.2f}")
+      print(f"total: {subtotal - discount:.2f}")

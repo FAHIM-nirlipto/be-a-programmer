@@ -1,0 +1,60 @@
+id: fund-loops-ch-sum-of-digits
+title: Sum of digits
+module: fund-loops
+type: write-code
+difficulty: medium
+minutes: 15
+objective: Use a while loop with // and % to take a number apart digit by digit.
+lessons: [fund-loops]
+language: python
+instructions: |
+  Banks and ID systems use digit sums inside check-digit formulas. Write a program that adds up the digits of a
+  whole number.
+
+  * Input (stdin): one whole number, possibly `0` or negative, e.g. `4096`
+  * Output: the sum of its digits, e.g. `19` (4 + 0 + 9 + 6). The sign is ignored, so `-123` gives `6`.
+
+  Solve it **with arithmetic** (`//` and `%` inside a `while` loop), not by turning the number into a string.
+starter: |
+  n = int(input())
+  total = 0
+  # TODO: add up the digits of n
+  print(total)
+hints:
+  - n % 10 gives the last digit of a positive number, and n // 10 removes the last digit.
+  - Repeat while n > 0. Make the number positive first with abs().
+  - Inside the loop - add n % 10 to total, then do n = n // 10.
+tests:
+  - name: four digits
+    input: "4096\n"
+    expected: "19"
+  - name: single digit
+    input: "7\n"
+    expected: "7"
+  - name: zero
+    input: "0\n"
+    expected: "0"
+    hidden: true
+  - name: negative number
+    input: "-123\n"
+    expected: "6"
+    hidden: true
+  - name: very large number
+    input: "99999999999999999999\n"
+    expected: "180"
+    hidden: true
+checks:
+  mustContain: ["while", "%"]
+  mustNotContain: ["str\\(", "for\\s+\\w+\\s+in\\s+str"]
+explanation: |
+  `n % 10` peels off the last digit and `n // 10` drops it, so a `while n > 0` loop visits every digit exactly once
+  and stops when nothing is left. `abs()` first is essential: with a negative number `n > 0` is False immediately
+  (and in Python `-123 % 10` is 7, not 3). Zero needs no special case - the loop never runs and the total stays 0.
+  Python ints have no size limit, so the 20-digit test works too.
+solution: |
+  n = abs(int(input()))
+  total = 0
+  while n > 0:
+      total += n % 10
+      n //= 10
+  print(total)

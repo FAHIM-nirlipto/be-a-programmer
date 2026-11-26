@@ -1,0 +1,198 @@
+id: java-collections-ch-hashset-duplicates-mission
+title: "Debugging mission: the newsletter that arrived twice"
+module: java-collections
+type: debugging-mission
+difficulty: medium
+minutes: 25
+objective: Find a broken equals/hashCode contract that lets a HashSet keep "duplicate" elements, and fix it.
+lessons: [java-collections-equals-hashcode]
+language: java
+scenario: |
+  The school sends a monthly newsletter. Parents sign up on a paper form and on the website, so the import job
+  merges both lists into a `LinkedHashSet<Subscriber>` to remove duplicates. Email addresses are case-insensitive,
+  so the developer made `Subscriber.equals` compare emails with `equalsIgnoreCase`.
+
+  This month, Nasrin Akter complained that she received the newsletter twice. She signed up as
+  `Nasrin.Akter@example.org` on paper and as `nasrin.akter@example.org` on the website. The job's own log is below:
+  it even shows the two entries are "equal", yet the set kept both.
+
+  Find out why the set does not remove the duplicate and fix the `Subscriber` class. Keep the first spelling of an
+  email that was seen, and keep the original order.
+errorOutput: |
+  [import] paper form: 3 rows, website: 3 rows
+  [import] check: Nasrin.Akter@example.org equals nasrin.akter@example.org -> true
+  [import] unique subscribers: 5   (expected 4)
+  [mailer] sending to Nasrin.Akter@example.org
+  [mailer] sending to nasrin.akter@example.org     <-- duplicate!
+hypotheses:
+  - text: equals ignores case but hashCode uses the raw email, so equal subscribers get different hash codes and land in different buckets, where equals is never called.
+    correct: true
+  - text: LinkedHashSet allows duplicates; a TreeSet would have been needed.
+    correct: false
+    why: Every Set implementation forbids duplicates - but a HashSet/LinkedHashSet decides "duplicate" with hashCode first and equals second. Changing the set type hides the real defect in Subscriber.
+  - text: The website stores emails with trailing spaces.
+    correct: false
+    why: The log shows the two emails differ only in letter case, and equals already returns true for them.
+  - text: equals must be declared as equals(Subscriber other) to be used by collections.
+    correct: false
+    why: The opposite - collections call equals(Object). A method equals(Subscriber) would overload, not override, and would never be called by the set.
+rootCause: |
+  `HashSet` (and `LinkedHashSet`, `HashMap` keys) find an element in two steps: `hashCode()` picks a bucket, then
+  `equals()` compares only with the elements in that bucket. The contract says **equal objects must have equal
+  hash codes**. `Subscriber.equals` ignores case, but `hashCode()` returned `email.hashCode()`, which is
+  case-sensitive - `"Nasrin.Akter@..."` and `"nasrin.akter@..."` produce different numbers, go to different buckets,
+  and `equals` is never even consulted.
+
+  The fix is to compute the hash code from the same normalised value that `equals` compares:
+  `email.toLowerCase(Locale.ROOT).hashCode()`. (Even better: normalise the email once in the constructor and keep a
+  separate field for display, or use a record built from the normalised key.) Whenever you change `equals`, change
+  `hashCode` in the same commit - and use the same fields in the same way.
+instructions: |
+  Fix `Subscriber` so that the set removes subscribers whose emails differ only by letter case.
+
+  * Input (stdin): one subscriber per line as `name,email`. Blank lines are ignored.
+  * Output: the unique subscribers in the order they were first seen, one per line as `name <email>` (the first
+    spelling wins), then a line `unique: <count>`.
+
+  Do not change `main` - the bug is in `Subscriber`.
+starter: |
+  import java.util.*;
+
+  class Subscriber {
+      private final String name;
+      private final String email;
+
+      Subscriber(String name, String email) {
+          this.name = name;
+          this.email = email;
+      }
+
+      String name() { return name; }
+      String email() { return email; }
+
+      @Override
+      public boolean equals(Object o) {
+          if (this == o) return true;
+          if (!(o instanceof Subscriber other)) return false;
+          return email.equalsIgnoreCase(other.email);
+      }
+
+      @Override
+      public int hashCode() {
+          return email.hashCode();
+      }
+  }
+
+  public class Main {
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          Set<Subscriber> subscribers = new LinkedHashSet<>();
+          while (in.hasNextLine()) {
+              String line = in.nextLine().trim();
+              if (line.isEmpty()) continue;
+              String[] parts = line.split(",");
+              subscribers.add(new Subscriber(parts[0].trim(), parts[1].trim()));
+          }
+          for (Subscriber s : subscribers) {
+              System.out.println(s.name() + " <" + s.email() + ">");
+          }
+          System.out.println("unique: " + subscribers.size());
+      }
+  }
+hints:
+  - The log proves equals returns true. So why would the set not even ask equals? Think about how a HashSet finds the right bucket.
+  - Compare what equals uses (email, ignoring case) with what hashCode uses (email, case-sensitive). The contract says equal objects must have equal hash codes.
+  - "Make hashCode use the same normalisation as equals: `return email.toLowerCase(Locale.ROOT).hashCode();`"
+tests:
+  - name: "Nasrin's double sign-up"
+    input: |
+      Nasrin Akter,Nasrin.Akter@example.org
+      Rafiq Islam,rafiq@example.org
+      Maya Chowdhury,maya@example.org
+      Nasrin Akter,nasrin.akter@example.org
+      Imran Kabir,imran@example.org
+    expected: |
+      Nasrin Akter <Nasrin.Akter@example.org>
+      Rafiq Islam <rafiq@example.org>
+      Maya Chowdhury <maya@example.org>
+      Imran Kabir <imran@example.org>
+      unique: 4
+  - name: no duplicates at all
+    input: |
+      Arif Hossain,arif@example.org
+      Sadia Rahman,sadia@example.org
+    expected: |
+      Arif Hossain <arif@example.org>
+      Sadia Rahman <sadia@example.org>
+      unique: 2
+  - name: same email in three spellings
+    input: |
+      Tanvir,TANVIR@EXAMPLE.ORG
+      Tanvir Hasan,tanvir@example.org
+      T. Hasan,Tanvir@Example.org
+    expected: |
+      Tanvir <TANVIR@EXAMPLE.ORG>
+      unique: 1
+    hidden: true
+  - name: empty input
+    input: ""
+    expected: "unique: 0"
+    hidden: true
+  - name: exact duplicates and blank lines
+    input: "Mim,mim@example.org\n\nMim,mim@example.org\nOmar,OMAR@example.org\nomar,omar@EXAMPLE.org\n"
+    expected: |
+      Mim <mim@example.org>
+      Omar <OMAR@example.org>
+      unique: 2
+    hidden: true
+explanation: |
+  The set only calls `equals` for objects whose hash codes put them in the same bucket. By deriving `hashCode` from
+  the lower-cased email, every spelling of the same address gets the same hash code, the set compares them with
+  `equals`, finds them equal and keeps the first one. `Locale.ROOT` avoids surprises in locales such as Turkish,
+  where the lower-case form of `I` is not `i`. Tests that put "equal" objects into a `HashSet` and assert on its
+  size are a cheap way to catch this whole family of bugs.
+solution: |
+  import java.util.*;
+
+  class Subscriber {
+      private final String name;
+      private final String email;
+
+      Subscriber(String name, String email) {
+          this.name = name;
+          this.email = email;
+      }
+
+      String name() { return name; }
+      String email() { return email; }
+
+      @Override
+      public boolean equals(Object o) {
+          if (this == o) return true;
+          if (!(o instanceof Subscriber other)) return false;
+          return email.equalsIgnoreCase(other.email);
+      }
+
+      @Override
+      public int hashCode() {
+          // must agree with equals: same field, same case-insensitive normalisation
+          return email.toLowerCase(Locale.ROOT).hashCode();
+      }
+  }
+
+  public class Main {
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          Set<Subscriber> subscribers = new LinkedHashSet<>();
+          while (in.hasNextLine()) {
+              String line = in.nextLine().trim();
+              if (line.isEmpty()) continue;
+              String[] parts = line.split(",");
+              subscribers.add(new Subscriber(parts[0].trim(), parts[1].trim()));
+          }
+          for (Subscriber s : subscribers) {
+              System.out.println(s.name() + " <" + s.email() + ">");
+          }
+          System.out.println("unique: " + subscribers.size());
+      }
+  }

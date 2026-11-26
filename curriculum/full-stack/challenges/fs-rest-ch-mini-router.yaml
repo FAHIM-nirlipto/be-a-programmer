@@ -1,0 +1,158 @@
+id: fs-rest-ch-mini-router
+title: A tiny REST router with correct status codes
+module: fs-rest
+type: write-code
+difficulty: hard
+minutes: 40
+objective: Map HTTP methods and paths to CRUD operations and return correct status codes for every case.
+lessons: [fs-rest]
+language: javascript
+instructions: |
+  Simulate a REST backend for one resource, `/api/students`, kept in memory (ids start at 1 and are never reused).
+
+  Each stdin line is a request: `METHOD PATH` optionally followed by a space and a JSON body.
+  For each request print `<status>` followed by a space and the JSON response body (`JSON.stringify`), or only the
+  status when there is no body (204).
+
+  | request | success | errors |
+  |---|---|---|
+  | `GET /api/students` | `200` + array of all students in id order | |
+  | `GET /api/students/{id}` | `200` + the student | `404 {"error":"not found"}` |
+  | `POST /api/students {json}` | `201` + `{"id":N,"name":"..."}` | `400 {"error":"name is required"}` if the body is not valid JSON, not an object, or `name` is not a non-empty string (after trim) |
+  | `DELETE /api/students/{id}` | `204` | `404 {"error":"not found"}` |
+
+  More rules:
+
+  * `{id}` must be a positive integer written with digits only; otherwise `400 {"error":"invalid id"}`.
+  * A known path with another method (e.g. `PUT /api/students`) gives `405 {"error":"method not allowed"}`.
+  * Any other path gives `404 {"error":"not found"}`.
+  * Store the trimmed name.
+starter: |
+  const lines = require("fs").readFileSync(0, "utf8").split("\n").map(l => l.trim()).filter(Boolean);
+  const students = [];
+
+  for (const line of lines) {
+    const [method, path] = line.split(" ");
+    if (method === "GET" && path === "/api/students") {
+      console.log("200 " + JSON.stringify(students));
+    } else {
+      console.log("500");
+    }
+  }
+hints:
+  - "Split each line into method, path and the rest (the body): const [method, path, ...rest] = line.split(' '); const body = rest.join(' ')."
+  - "Match the item path with a regex such as /^\\/api\\/students\\/([^/]+)$/ and then test the id part with /^[1-9]\\d*$/."
+  - Keep a nextId counter separate from the array length so deleted ids are never reused. Check the path before the method so you can tell 404 from 405.
+tests:
+  - name: create, list and read
+    input: |
+      POST /api/students {"name": "Ayesha"}
+      POST /api/students {"name": "  Karim  "}
+      GET /api/students
+      GET /api/students/2
+    expected: "201 {\"id\":1,\"name\":\"Ayesha\"}\n201 {\"id\":2,\"name\":\"Karim\"}\n200 [{\"id\":1,\"name\":\"Ayesha\"},{\"id\":2,\"name\":\"Karim\"}]\n200 {\"id\":2,\"name\":\"Karim\"}"
+  - name: delete and not found
+    input: |
+      POST /api/students {"name": "Mitu"}
+      DELETE /api/students/1
+      DELETE /api/students/1
+      GET /api/students/1
+    expected: "201 {\"id\":1,\"name\":\"Mitu\"}\n204\n404 {\"error\":\"not found\"}\n404 {\"error\":\"not found\"}"
+  - name: validation errors
+    input: |
+      POST /api/students {"name": ""}
+      POST /api/students {"nam": "x"}
+      POST /api/students not json
+      POST /api/students
+      POST /api/students [1]
+    expected: "400 {\"error\":\"name is required\"}\n400 {\"error\":\"name is required\"}\n400 {\"error\":\"name is required\"}\n400 {\"error\":\"name is required\"}\n400 {\"error\":\"name is required\"}"
+    hidden: true
+  - name: invalid ids, wrong methods and unknown paths
+    input: |
+      GET /api/students/abc
+      GET /api/students/0
+      DELETE /api/students/-3
+      PUT /api/students
+      PATCH /api/students/1
+      GET /api/teachers
+      GET /api/students/1/extra
+    expected: "400 {\"error\":\"invalid id\"}\n400 {\"error\":\"invalid id\"}\n400 {\"error\":\"invalid id\"}\n405 {\"error\":\"method not allowed\"}\n405 {\"error\":\"method not allowed\"}\n404 {\"error\":\"not found\"}\n404 {\"error\":\"not found\"}"
+    hidden: true
+  - name: ids are never reused
+    input: |
+      POST /api/students {"name": "A"}
+      DELETE /api/students/1
+      POST /api/students {"name": "B"}
+      GET /api/students
+    expected: "201 {\"id\":1,\"name\":\"A\"}\n204\n201 {\"id\":2,\"name\":\"B\"}\n200 [{\"id\":2,\"name\":\"B\"}]"
+    hidden: true
+explanation: |
+  Routing first decides *which resource* the path names (collection, item, or nothing - 404), then *which method* is
+  allowed on it (405 otherwise), then validates input (400), then looks the item up (404). That order produces precise,
+  predictable status codes, which is what API clients rely on. A separate id counter mirrors a database sequence:
+  deleted ids are not handed out again, so old links never silently point at a different record.
+solution: |
+  const lines = require("fs").readFileSync(0, "utf8").split("\n").map(l => l.trim()).filter(Boolean);
+  const students = [];
+  let nextId = 1;
+
+  const out = (status, body) => console.log(body === undefined ? String(status) : `${status} ${JSON.stringify(body)}`);
+  const NOT_FOUND = { error: "not found" };
+
+  function parseName(text) {
+    try {
+      const data = JSON.parse(text);
+      if (typeof data !== "object" || data === null || Array.isArray(data)) return null;
+      if (typeof data.name !== "string" || data.name.trim() === "") return null;
+      return data.name.trim();
+    } catch {
+      return null;
+    }
+  }
+
+  for (const line of lines) {
+    const [method, path, ...rest] = line.split(" ");
+    const body = rest.join(" ");
+
+    if (path === "/api/students") {
+      if (method === "GET") {
+        out(200, students);
+      } else if (method === "POST") {
+        const name = parseName(body);
+        if (name === null) {
+          out(400, { error: "name is required" });
+        } else {
+          const student = { id: nextId++, name };
+          students.push(student);
+          out(201, student);
+        }
+      } else {
+        out(405, { error: "method not allowed" });
+      }
+      continue;
+    }
+
+    const match = path.match(/^\/api\/students\/([^/]+)$/);
+    if (!match) {
+      out(404, NOT_FOUND);
+      continue;
+    }
+    if (method !== "GET" && method !== "DELETE") {
+      out(405, { error: "method not allowed" });
+      continue;
+    }
+    if (!/^[1-9]\d*$/.test(match[1])) {
+      out(400, { error: "invalid id" });
+      continue;
+    }
+    const id = Number(match[1]);
+    const index = students.findIndex(s => s.id === id);
+    if (index === -1) {
+      out(404, NOT_FOUND);
+    } else if (method === "GET") {
+      out(200, students[index]);
+    } else {
+      students.splice(index, 1);
+      out(204);
+    }
+  }

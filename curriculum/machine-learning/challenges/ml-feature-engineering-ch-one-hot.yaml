@@ -1,0 +1,93 @@
+id: ml-feature-engineering-ch-one-hot
+title: One-hot encode a category column
+module: ml-feature-engineering
+type: write-code
+difficulty: easy
+minutes: 15
+objective: Turn a categorical column into 0/1 indicator columns, the way OneHotEncoder does.
+lessons: [ml-feature-engineering]
+language: python
+instructions: |
+  Each non-empty line on **stdin** is one category value (for example a city or a colour). Surrounding spaces do not
+  count, so ` Dhaka` and `Dhaka ` are the same value; letter case **does** count.
+
+  1. Print the distinct categories in **sorted** order, joined by commas - these are the column names.
+  2. For every input line, in order, print its one-hot row: one `0` or `1` per category column, joined by commas.
+
+  Example input:
+
+  ```text
+  red
+  green
+  red
+  blue
+  ```
+
+  Output:
+
+  ```text
+  blue,green,red
+  0,0,1
+  0,1,0
+  0,0,1
+  1,0,0
+  ```
+starter: |
+  import sys
+
+  values = sys.stdin.read().split("\n")
+  categories = list(set(values))
+  print(",".join(categories))
+  for v in values:
+      # label encoding - not what we want
+      print(categories.index(v))
+hints:
+  - Strip every line and drop the empty ones before doing anything else.
+  - sorted(set(values)) gives a stable column order, independent of the input order.
+  - "For each value build [\"1\" if value == cat else \"0\" for cat in categories] and join it with commas."
+tests:
+  - name: colours
+    input: "red\ngreen\nred\nblue\n"
+    expected: |
+      blue,green,red
+      0,0,1
+      0,1,0
+      0,0,1
+      1,0,0
+  - name: a single row
+    input: "Dhaka\n"
+    expected: |
+      Dhaka
+      1
+  - name: spaces around values
+    input: " Sylhet\nDhaka \nSylhet\n"
+    expected: |
+      Dhaka,Sylhet
+      0,1
+      1,0
+      0,1
+    hidden: true
+  - name: case matters, blank lines ignored
+    input: "b\na\n\nB\na\nb\n"
+    expected: |
+      B,a,b
+      0,0,1
+      0,1,0
+      1,0,0
+      0,1,0
+      0,0,1
+    hidden: true
+explanation: |
+  One-hot encoding creates one indicator column per category, so the model never sees a fake order such as
+  `blue=0 < green=1 < red=2`. Sorting the categories makes the column order deterministic - essential, because the
+  model's weights are tied to column positions. scikit-learn's `OneHotEncoder` also sorts categories by default and
+  remembers them from `fit`, so the same columns are produced at prediction time. Note that Python sorts upper-case
+  letters before lower-case ones, which is why `B` comes first in the last test.
+solution: |
+  import sys
+
+  values = [line.strip() for line in sys.stdin.read().split("\n") if line.strip()]
+  categories = sorted(set(values))
+  print(",".join(categories))
+  for v in values:
+      print(",".join("1" if v == cat else "0" for cat in categories))

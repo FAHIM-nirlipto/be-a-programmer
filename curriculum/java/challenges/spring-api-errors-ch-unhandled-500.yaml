@@ -1,0 +1,74 @@
+id: spring-api-errors-ch-unhandled-500
+title: A business rule that returns 500
+module: spring-api-errors
+type: code-reading
+difficulty: medium
+minutes: 10
+objective: Turn an expected business failure into a meaningful HTTP status with a dedicated exception and a @RestControllerAdvice handler.
+lessons: [spring-api-errors]
+language: java
+instructions: |
+  When a member tries to borrow a book that is already on loan, the frontend shows "Something went wrong".
+  The API answers 500. Read the service and the log.
+code: |
+  @Service
+  public class LoanService {
+      // ...
+      @Transactional
+      public LoanResponse borrow(Long bookId, String email) {
+          Book book = bookRepository.findById(bookId)
+                  .orElseThrow(() -> new BookNotFoundException(bookId));
+          if (loanRepository.existsByBookIdAndReturnedAtIsNull(bookId)) {
+              throw new IllegalStateException("Book " + bookId + " is already on loan");
+          }
+          Loan loan = loanRepository.save(new Loan(book, email, LocalDate.now(), LocalDate.now().plusDays(14)));
+          return LoanResponse.from(loan);
+      }
+  }
+
+  @RestControllerAdvice
+  public class ApiExceptionHandler {
+      @ExceptionHandler(BookNotFoundException.class)
+      ProblemDetail notFound(BookNotFoundException ex) {
+          return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+      }
+  }
+
+  /*
+  ERROR 9120 --- [library] [nio-8080-exec-7] o.a.c.c.C.[.[.[/].[dispatcherServlet] : Servlet.service() for servlet
+  [dispatcherServlet] in context with path [] threw exception [Request processing failed:
+  java.lang.IllegalStateException: Book 12 is already on loan] with root cause
+
+  java.lang.IllegalStateException: Book 12 is already on loan
+      at com.example.library.loan.LoanService.borrow(LoanService.java:38)
+      ...
+  HTTP/1.1 500
+  {"timestamp":"2026-11-19T09:14:02.311+00:00","status":500,"error":"Internal Server Error","path":"/api/loans"}
+  */
+question: What is the best fix?
+options:
+  - "Wrap the whole controller method in try/catch(Exception) and return 200 with an error message in the body"
+  - "Throw a specific BookAlreadyOnLoanException and add an @ExceptionHandler for it in ApiExceptionHandler that returns 409 Conflict with a clear message"
+  - "Set server.error.include-stacktrace=always so the frontend can show the real cause"
+  - "Return null from borrow() when the book is on loan"
+answer: 1
+hints:
+  - Which exceptions does ApiExceptionHandler know about? What happens to every other exception?
+  - "This is not a server bug - the client asked for something that conflicts with the current state of the resource. Which 4xx code says exactly that?"
+explanation: |
+  Spring MVC asks the registered handlers whether anyone handles the thrown exception. `ApiExceptionHandler` only
+  knows `BookNotFoundException`, so the `IllegalStateException` escapes to the servlet container and becomes 500 -
+  "the server is broken", which is false and makes alerts fire for a normal business situation.
+
+  Give the situation its own exception type and map it:
+
+  ```java
+  @ExceptionHandler(BookAlreadyOnLoanException.class)
+  ProblemDetail onLoan(BookAlreadyOnLoanException ex) {
+      return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+  }
+  ```
+
+  Catching everything and returning 200 lies to the client and to monitoring; leaking stack traces exposes internals
+  to attackers; returning `null` just moves the crash. Keep one catch-all `@ExceptionHandler(Exception.class)` that
+  logs the error and returns a generic 500 body, for the truly unexpected cases.

@@ -1,0 +1,35 @@
+id: db-oracle-sql-ch-nvl-dual
+title: Oracle's empty string surprise
+module: db-oracle-sql
+type: code-reading
+difficulty: medium
+minutes: 10
+objective: Predict how Oracle treats empty strings, NVL and NVL2 differently from other databases.
+lessons: [db-oracle-sql]
+language: sql
+instructions: |
+  This query was run in SQL*Plus on Oracle Database 19c. Read it carefully - Oracle has one famous rule about
+  empty strings that SQLite and PostgreSQL do not share.
+code: |
+  SELECT NVL('', 'none')                    AS a,
+         NVL2('x', 'has value', 'empty')    AS b,
+         CASE WHEN '' IS NULL THEN 'null' ELSE 'not null' END AS c,
+         LENGTH('')                          AS d
+  FROM dual;
+question: What does Oracle return for the columns a, b, c and d?
+options:
+  - "a = '' (empty), b = has value, c = not null, d = 0"
+  - "a = none, b = has value, c = null, d = NULL"
+  - "a = none, b = empty, c = null, d = 0"
+  - "The query fails because Oracle requires a real table instead of dual."
+answer: 1
+hints:
+  - "In Oracle a zero-length VARCHAR2 is stored and compared as NULL."
+  - "NVL2(expr, if_not_null, if_null) - 'x' is clearly not null."
+  - "What does almost every function return when its argument is NULL?"
+explanation: |
+  Oracle treats `''` as **NULL**. So `NVL('', 'none')` falls back to `'none'`, `'' IS NULL` is true, and `LENGTH('')`
+  is `LENGTH(NULL)`, which is NULL - not 0. `NVL2` returns its second argument when the first is not null, so `b` is
+  `has value`. `DUAL` is Oracle's one-row helper table; since 23ai you may omit `FROM dual` entirely. In SQLite and
+  PostgreSQL `''` is a real empty string: `LENGTH('')` is 0 and `'' IS NULL` is false - an important difference when
+  porting code.

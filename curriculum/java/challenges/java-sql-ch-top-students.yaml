@@ -1,0 +1,48 @@
+id: java-sql-ch-top-students
+title: Top five students by average score
+module: java-sql
+type: sql
+difficulty: medium
+minutes: 15
+objective: Combine JOIN, GROUP BY, HAVING, ORDER BY and LIMIT in one ranking query.
+lessons: [java-sql]
+language: sql
+dataset: school
+ordered: true
+instructions: |
+  The school wants a "top five" list for the prize-giving ceremony.
+
+  Return `student_id`, `full_name` (first and last name separated by one space), `graded_courses` (number of
+  enrolments with a score) and `avg_score` (average of the graded scores, rounded to 1 decimal).
+
+  * Ignore enrolments whose `score` is `NULL` (not graded yet).
+  * Only students with **at least 3** graded courses qualify.
+  * Order by `avg_score` descending, then by `student_id` ascending, and return **5** rows.
+
+  Tables (dataset `school`): `students(id, first_name, last_name, ...)`,
+  `enrollments(student_id, course_id, term, score)`.
+starter: |
+  SELECT s.id AS student_id, s.first_name, e.score
+  FROM students s
+  JOIN enrollments e ON e.student_id = s.id;
+hints:
+  - "Concatenate names in SQLite with `s.first_name || ' ' || s.last_name`."
+  - Filter NULL scores in WHERE (before grouping) and the "at least 3" rule in HAVING (after grouping).
+  - "`ROUND(AVG(e.score), 1)` for the average; finish with `ORDER BY avg_score DESC, student_id LIMIT 5`."
+explanation: |
+  `WHERE e.score IS NOT NULL` removes ungraded rows before grouping, so both `COUNT(*)` and `AVG` see only real
+  scores (note that `AVG` ignores NULLs anyway, but `COUNT(*)` would not). `HAVING COUNT(*) >= 3` filters whole
+  groups, which WHERE cannot do. The secondary sort on `student_id` makes ties deterministic - without it, two
+  students with the same average could swap places between runs, and so could the result of a Java test.
+solution: |
+  SELECT s.id AS student_id,
+         s.first_name || ' ' || s.last_name AS full_name,
+         COUNT(*) AS graded_courses,
+         ROUND(AVG(e.score), 1) AS avg_score
+  FROM students s
+  JOIN enrollments e ON e.student_id = s.id
+  WHERE e.score IS NOT NULL
+  GROUP BY s.id, s.first_name, s.last_name
+  HAVING COUNT(*) >= 3
+  ORDER BY avg_score DESC, student_id
+  LIMIT 5;

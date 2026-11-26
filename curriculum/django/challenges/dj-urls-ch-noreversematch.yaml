@@ -1,0 +1,65 @@
+id: dj-urls-ch-noreversematch
+title: "NoReverseMatch on the event list page"
+module: dj-urls
+type: code-reading
+difficulty: medium
+minutes: 10
+objective: Read a NoReverseMatch error and connect it to URL names, namespaces and arguments.
+lessons: [dj-urls, dj-templates]
+language: python
+instructions: |
+  After a refactor, opening `/events/` crashes with:
+
+  ```text
+  django.urls.exceptions.NoReverseMatch: Reverse for 'detail' not found. 'detail' is not a valid view
+  function or pattern name.
+  ```
+
+  The traceback points at this line of `events/templates/events/event_list.html`:
+
+  ```html
+  <a href="{% url 'detail' event.slug %}">{{ event.title }}</a>
+  ```
+
+  Read the URL configuration below.
+code: |
+  # campus/urls.py
+  from django.contrib import admin
+  from django.urls import include, path
+
+  urlpatterns = [
+      path("admin/", admin.site.urls),
+      path("events/", include("events.urls")),
+  ]
+
+  # events/urls.py
+  from django.urls import path
+  from . import views
+
+  app_name = "events"
+
+  urlpatterns = [
+      path("", views.event_list, name="list"),
+      path("new/", views.event_create, name="create"),
+      path("<slug:slug>/", views.event_detail, name="detail"),
+      path("<slug:slug>/register/", views.register, name="register"),
+  ]
+question: What is wrong, and what should the template line be?
+options:
+  - "The pattern needs an int, not a slug: {% url 'detail' event.id %}"
+  - "Because events/urls.py sets app_name = \"events\", the name lives in the events namespace: {% url 'events:detail' event.slug %}"
+  - "url names cannot be used in templates; hard-code the link as <a href=\"/events/{{ event.slug }}/\">"
+  - "include() must be given namespace=\"detail\" in campus/urls.py, then {% url 'detail' %} works without arguments"
+answer: 1
+hints:
+  - The error says the *name* was not found at all - not that the arguments were wrong.
+  - Look for a line in events/urls.py that changes how every name in that file must be referred to.
+  - With app_name set, reversing needs the form "namespace:name".
+explanation: |
+  `app_name = "events"` puts every name in `events/urls.py` into the `events` application namespace, so the full
+  name is `events:detail`. Namespacing is good practice - two apps can both have a `detail` URL without clashing.
+  Learn the two flavours of the message: *"'detail' is not a valid view function or pattern name"* means the name
+  (or namespace) is wrong; *"Reverse for 'events:detail' with arguments '('',)' not found. 1 pattern(s) tried:
+  ['events/(?P<slug>[-a-zA-Z0-9_]+)/\\Z']"* means the name exists but the argument did not fit the converter -
+  typically an event with an empty slug. Hard-coding URLs works until the day someone moves the app to another
+  prefix, which is exactly what `{% url %}` and `reverse()` protect you from.

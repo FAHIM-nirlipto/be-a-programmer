@@ -1,0 +1,253 @@
+id: spring-di-ch-missing-bean-mission
+title: "Debugging mission: the bean nobody registered"
+module: spring-di
+type: debugging-mission
+difficulty: medium
+minutes: 20
+objective: Trace a failed dependency lookup through a container and fix the registration, the same way you fix a NoSuchBeanDefinitionException.
+lessons: [spring-di, spring-framework]
+language: java
+scenario: |
+  The Library team wrote a tiny dependency-injection container in plain Java so the new interns could see what
+  Spring does under the hood. It worked on Rahim's laptop. On the CI server the program dies before it answers a
+  single request.
+
+  Rahim says: "I only moved the repository registration so it is used for the dev profile, because in
+  production we will talk to a real database later." The CI server runs with the default profile.
+
+  Your job: read the stack trace, find why `bookRepository` is missing, and fix the configuration so that the
+  container starts in **every** profile. Do not change the `Container` class - the container is behaving
+  correctly; the configuration is wrong.
+errorOutput: |
+  Exception in thread "main" NoSuchBeanException: No bean named 'bookRepository' is registered (known beans: [bookController, bookService])
+  	at Container.get(Main.java:22)
+  	at Main.lambda$configure$1(Main.java:58)
+  	at Container.get(Main.java:24)
+  	at Main.lambda$configure$0(Main.java:57)
+  	at Container.get(Main.java:24)
+  	at Main.main(Main.java:70)
+hypotheses:
+  - text: The bookRepository factory is only registered when the active profile is "dev", so in the default profile nothing provides it.
+    correct: true
+  - text: The container creates beans in the wrong order - bookService must be registered after bookRepository.
+    correct: false
+    why: Factories are only called when get() is invoked, after configure() has finished. Registration order does not matter here, exactly as in Spring.
+  - text: BookRepository needs a public no-argument constructor annotated with @Autowired.
+    correct: false
+    why: There is no Spring here, and the constructor is never even reached - the lookup fails before any repository object is created.
+  - text: There is a circular dependency between bookService and bookController.
+    correct: false
+    why: A cycle would show the same bean name twice in the chain. The trace shows controller -> service -> repository, which is a straight line.
+rootCause: |
+  The factory for `bookRepository` sits inside `if (activeProfile.equals("dev"))`. With the default profile that
+  block is skipped, so when `bookService` asks the container for `bookRepository` the lookup fails and the whole
+  startup aborts - the error bubbles up through every bean that (indirectly) depends on it.
+
+  This is exactly what Spring reports as `UnsatisfiedDependencyException ... nested exception is
+  NoSuchBeanDefinitionException: No qualifying bean of type 'BookRepository'`. The usual real-world causes are the
+  same family: a `@Profile("dev")` on the only implementation, a class outside the component-scan package, a
+  missing `@Repository`/`@Service` annotation, or an auto-configuration that was switched off.
+
+  The fix is to make sure **some** implementation is registered for every profile. In Spring you would either
+  remove the `@Profile`, or provide a second bean for the other profiles (for example `@Profile("!dev")`).
+instructions: |
+  Fix the configuration so the container starts and answers lookups.
+
+  * Input (stdin): zero or more lines, each containing an ISBN.
+  * Output: first the line `Context ready`, then one line per ISBN:
+    `<isbn> -> <title>` when the book exists, or `NOT FOUND <isbn>` when it does not. Blank lines are ignored.
+
+  Leave the `Container` class untouched. The fix belongs in `configure()`.
+starter: |
+  import java.io.BufferedReader;
+  import java.io.InputStreamReader;
+  import java.util.*;
+  import java.util.function.Function;
+
+  class NoSuchBeanException extends RuntimeException {
+      NoSuchBeanException(String name, Set<String> known) {
+          super("No bean named '" + name + "' is registered (known beans: " + known + ")");
+      }
+  }
+
+  class Container {
+      private final Map<String, Function<Container, Object>> factories = new LinkedHashMap<>();
+      private final Map<String, Object> singletons = new HashMap<>();
+
+      void register(String name, Function<Container, Object> factory) {
+          factories.put(name, factory);
+      }
+
+      @SuppressWarnings("unchecked")
+      <T> T get(String name) {
+          if (singletons.containsKey(name)) return (T) singletons.get(name);
+          Function<Container, Object> factory = factories.get(name);
+          if (factory == null) throw new NoSuchBeanException(name, factories.keySet());
+          Object bean = factory.apply(this);
+          singletons.put(name, bean);
+          return (T) bean;
+      }
+  }
+
+  class BookRepository {
+      private final Map<String, String> titles = new HashMap<>();
+      BookRepository() {
+          titles.put("978-0134685991", "Effective Java");
+          titles.put("978-1617294945", "Spring in Action");
+          titles.put("978-0132350884", "Clean Code");
+      }
+      String findTitle(String isbn) { return titles.get(isbn); }
+  }
+
+  class BookService {
+      private final BookRepository repository;
+      BookService(BookRepository repository) { this.repository = repository; }
+      String describe(String isbn) {
+          String title = repository.findTitle(isbn);
+          return title == null ? "NOT FOUND " + isbn : isbn + " -> " + title;
+      }
+  }
+
+  class BookController {
+      private final BookService service;
+      BookController(BookService service) { this.service = service; }
+      String handle(String isbn) { return service.describe(isbn); }
+  }
+
+  public class Main {
+      static Container configure(String activeProfile) {
+          Container c = new Container();
+          c.register("bookController", ctx -> new BookController(ctx.get("bookService")));
+          c.register("bookService", ctx -> new BookService(ctx.get("bookRepository")));
+          if (activeProfile.equals("dev")) {
+              c.register("bookRepository", ctx -> new BookRepository());
+          }
+          return c;
+      }
+
+      public static void main(String[] args) throws Exception {
+          String profile = System.getProperty("profile", "default");
+          Container context = configure(profile);
+          BookController controller = context.get("bookController");
+          System.out.println("Context ready");
+          BufferedReader in = new BufferedReader(new InputStreamReader(System.in));
+          String line;
+          while ((line = in.readLine()) != null) {
+              if (line.isBlank()) continue;
+              System.out.println(controller.handle(line.trim()));
+          }
+      }
+  }
+hints:
+  - Read the trace from the top - which bean name could not be found, and which bean asked for it?
+  - Look at every place `bookRepository` is registered. Under which condition does that line run?
+  - The registration must happen for every profile, not only "dev". Move it out of the if-block.
+tests:
+  - name: one known book
+    input: "978-0134685991\n"
+    expected: |
+      Context ready
+      978-0134685991 -> Effective Java
+  - name: known and unknown books
+    input: "978-0132350884\n111-1111111111\n"
+    expected: |
+      Context ready
+      978-0132350884 -> Clean Code
+      NOT FOUND 111-1111111111
+  - name: no requests at all
+    input: ""
+    expected: "Context ready"
+    hidden: true
+  - name: blank lines and repeated lookups
+    input: "\n978-1617294945\n\n978-1617294945\n"
+    expected: |
+      Context ready
+      978-1617294945 -> Spring in Action
+      978-1617294945 -> Spring in Action
+    hidden: true
+explanation: |
+  The container is lazy: `configure()` only stores factories, and `get()` builds a bean (and its dependencies) on
+  first use. Asking for `bookController` triggers `bookService`, which triggers `bookRepository`. Because the
+  repository factory was guarded by a profile check, the chain broke at the last link. Registering the repository
+  unconditionally gives every profile a provider. Spring follows the same rule: every constructor parameter of
+  every bean must be satisfied by exactly one candidate in the active context, or startup fails fast - which is a
+  feature, because you learn about it at boot time instead of at the first customer request.
+solution: |
+  import java.io.BufferedReader;
+  import java.io.InputStreamReader;
+  import java.util.*;
+  import java.util.function.Function;
+
+  class NoSuchBeanException extends RuntimeException {
+      NoSuchBeanException(String name, Set<String> known) {
+          super("No bean named '" + name + "' is registered (known beans: " + known + ")");
+      }
+  }
+
+  class Container {
+      private final Map<String, Function<Container, Object>> factories = new LinkedHashMap<>();
+      private final Map<String, Object> singletons = new HashMap<>();
+
+      void register(String name, Function<Container, Object> factory) {
+          factories.put(name, factory);
+      }
+
+      @SuppressWarnings("unchecked")
+      <T> T get(String name) {
+          if (singletons.containsKey(name)) return (T) singletons.get(name);
+          Function<Container, Object> factory = factories.get(name);
+          if (factory == null) throw new NoSuchBeanException(name, factories.keySet());
+          Object bean = factory.apply(this);
+          singletons.put(name, bean);
+          return (T) bean;
+      }
+  }
+
+  class BookRepository {
+      private final Map<String, String> titles = new HashMap<>();
+      BookRepository() {
+          titles.put("978-0134685991", "Effective Java");
+          titles.put("978-1617294945", "Spring in Action");
+          titles.put("978-0132350884", "Clean Code");
+      }
+      String findTitle(String isbn) { return titles.get(isbn); }
+  }
+
+  class BookService {
+      private final BookRepository repository;
+      BookService(BookRepository repository) { this.repository = repository; }
+      String describe(String isbn) {
+          String title = repository.findTitle(isbn);
+          return title == null ? "NOT FOUND " + isbn : isbn + " -> " + title;
+      }
+  }
+
+  class BookController {
+      private final BookService service;
+      BookController(BookService service) { this.service = service; }
+      String handle(String isbn) { return service.describe(isbn); }
+  }
+
+  public class Main {
+      static Container configure(String activeProfile) {
+          Container c = new Container();
+          c.register("bookController", ctx -> new BookController(ctx.get("bookService")));
+          c.register("bookService", ctx -> new BookService(ctx.get("bookRepository")));
+          // The repository is needed in every profile, so register it unconditionally.
+          c.register("bookRepository", ctx -> new BookRepository());
+          return c;
+      }
+
+      public static void main(String[] args) throws Exception {
+          String profile = System.getProperty("profile", "default");
+          Container context = configure(profile);
+          BookController controller = context.get("bookController");
+          System.out.println("Context ready");
+          BufferedReader in = new BufferedReader(new InputStreamReader(System.in));
+          String line;
+          while ((line = in.readLine()) != null) {
+              if (line.isBlank()) continue;
+              System.out.println(controller.handle(line.trim()));
+          }
+      }
+  }

@@ -1,0 +1,92 @@
+id: dj-db-optimization-ch-count-queries
+title: Predict the query count of a list endpoint
+module: dj-db-optimization
+type: write-code
+difficulty: medium
+minutes: 20
+objective: Model how select_related, prefetch_related and annotate change the number of SQL queries.
+lessons: [dj-db-optimization]
+language: python
+instructions: |
+  The events list serializer reads **two** relations for every event: `event.venue.name` (forward FK) and
+  `event.registrations.count()` (reverse FK, or an annotation if present). Write a calculator that predicts how many
+  SQL queries one request runs.
+
+  **Input (stdin):** one scenario per line: `N options` where `N` is the number of events returned and `options` is
+  `none` or a comma-separated list of: `select:venue`, `prefetch:venue`, `prefetch:registrations`,
+  `annotate:registrations`.
+
+  **Rules:**
+
+  * The event list itself is always 1 query (even when it returns 0 rows).
+  * Venue: `select:venue` -> 0 extra; otherwise `prefetch:venue` -> 1 extra if `N > 0`; otherwise `N` extra.
+  * Registration counts: `annotate:registrations` or `prefetch:registrations` -> 0 per-row queries; otherwise `N`.
+  * Every `prefetch:registrations` costs 1 extra query when `N > 0` - **even if** an annotation already provides the
+    count (wasted work that still runs).
+
+  **Output:** `queries=<total>` per line.
+starter: |
+  import sys
+
+  for line in sys.stdin:
+      if not line.strip():
+          continue
+      n, options = line.split()
+      n = int(n)
+      # TODO: apply the optimisation options
+      print(f"queries={1 + n + n}")
+hints:
+  - Split the options with options.split(",") and turn them into a set; "none" just becomes {"none"}.
+  - Handle the venue cost and the registration cost as two separate numbers, then add 1 for the list query.
+  - Add the prefetch query for registrations independently of whether annotate is present, but only when n > 0.
+tests:
+  - name: naive serializer
+    input: "10 none\n"
+    expected: "queries=21"
+  - name: select_related only
+    input: "10 select:venue\n"
+    expected: "queries=11"
+  - name: select and prefetch
+    input: "10 select:venue,prefetch:registrations\n"
+    expected: "queries=2"
+  - name: empty result sets
+    input: "0 none\n0 prefetch:venue,prefetch:registrations\n"
+    expected: "queries=1\nqueries=1"
+    hidden: true
+  - name: annotation and wasted prefetch
+    input: "5 select:venue,annotate:registrations\n5 annotate:registrations,prefetch:registrations,prefetch:venue\n"
+    expected: "queries=1\nqueries=3"
+    hidden: true
+  - name: prefetch venue only
+    input: "3 prefetch:venue\n1 none\n"
+    expected: "queries=5\nqueries=3"
+    hidden: true
+explanation: |
+  The calculator makes the shape of each optimisation visible: lazy loading costs **N** queries per relation,
+  `select_related` folds a forward relation into the main JOIN (0), `prefetch_related` costs exactly **one** extra
+  query regardless of N (and none when there is nothing to prefetch), and an annotation computes aggregates inside
+  the main query. The "wasted prefetch" case is a real code-review finding: a leftover `prefetch_related` keeps
+  running after someone switched the serializer to an annotation.
+solution: |
+  import sys
+
+  for line in sys.stdin:
+      if not line.strip():
+          continue
+      n, options = line.split()
+      n = int(n)
+      opts = set(options.split(","))
+      total = 1
+      if "select:venue" in opts:
+          venue = 0
+      elif "prefetch:venue" in opts:
+          venue = 1 if n > 0 else 0
+      else:
+          venue = n
+      if "annotate:registrations" in opts or "prefetch:registrations" in opts:
+          counts = 0
+      else:
+          counts = n
+      if "prefetch:registrations" in opts and n > 0:
+          counts += 1
+      print(f"queries={total + venue + counts}")

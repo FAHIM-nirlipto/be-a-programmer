@@ -1,0 +1,42 @@
+id: fund-operators-ch-predict-precedence
+title: "Predict the output: who goes first?"
+module: fund-operators
+type: predict-output
+difficulty: medium
+minutes: 8
+objective: Apply operator precedence, floor division, modulo, power and boolean logic in your head.
+lessons: [fund-operators]
+language: python
+instructions: |
+  Read the program **without running it** and type exactly what it prints, one value per line.
+code: |
+  print(10 - 4 - 3)
+  print(2 ** 3 ** 2)
+  print(20 // 6 * 2)
+  print(-7 % 3)
+  print(1 + 2 * 3 == 9)
+  print(5 > 3 and 2 > 4 or 10 > 1)
+  print(not 0 == 1)
+  print(3 < 5 < 4)
+answer: |
+  3
+  512
+  6
+  2
+  False
+  True
+  True
+  False
+hints:
+  - Subtraction runs left to right, but ** is the one operator that groups right to left.
+  - "In Python the result of % has the same sign as the right-hand number."
+  - not has LOWER precedence than ==, and a chained comparison a < b < c means a < b and b < c.
+explanation: |
+  * `10 - 4 - 3` is `(10 - 4) - 3` = `3` (left to right).
+  * `2 ** 3 ** 2` is `2 ** (3 ** 2)` = `2 ** 9` = `512` (power is right-associative).
+  * `20 // 6 * 2` is `(20 // 6) * 2` = `3 * 2` = `6`.
+  * `-7 % 3` is `2` in Python, because -7 = 3 × (-3) + 2.
+  * `1 + 2 * 3 == 9` is `7 == 9` → `False`.
+  * `and` binds tighter than `or`: `(True and False) or True` → `True`.
+  * `not 0 == 1` is `not (0 == 1)` → `not False` → `True`.
+  * `3 < 5 < 4` is `3 < 5 and 5 < 4` → `False`.

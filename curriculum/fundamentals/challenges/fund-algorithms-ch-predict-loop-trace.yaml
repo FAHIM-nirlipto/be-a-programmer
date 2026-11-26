@@ -1,0 +1,33 @@
+id: fund-algorithms-ch-predict-loop-trace
+title: "Predict the output: trace the shopping list"
+module: fund-algorithms
+type: predict-output
+difficulty: easy
+minutes: 8
+objective: Trace a loop with a decision by hand and keep track of changing values.
+lessons: [fund-algorithms]
+language: python
+instructions: |
+  A shop gives a discount only on items that cost **more than 100**. Trace the program by hand - make a small table
+  with the values of `price` and `total` after each step - then type exactly what it prints.
+code: |
+  prices = [50, 120, 80, 200]
+  total = 0
+  for price in prices:
+      if price > 100:
+          price = price - 20
+          print("discount", price)
+      total = total + price
+  print("total", total)
+answer: |
+  discount 100
+  discount 180
+  total 410
+hints:
+  - Only two of the four prices are greater than 100.
+  - Each discounted price is reduced by 20 before it is added to total.
+  - Add up 50, the discounted 120, 80 and the discounted 200. The last print happens only once, after the loop.
+explanation: |
+  The loop visits 50, 120, 80 and 200. For 50 and 80 the condition is false, so they are added unchanged. 120
+  becomes 100 and 200 becomes 180, and each discount is printed when it happens. The running total is
+  0 -> 50 -> 150 -> 230 -> 410. The final `print` is not indented under the loop, so it runs once at the end.

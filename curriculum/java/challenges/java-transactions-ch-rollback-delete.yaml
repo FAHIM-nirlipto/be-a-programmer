@@ -1,0 +1,53 @@
+id: java-transactions-ch-rollback-delete
+title: Undo a dangerous cleanup with ROLLBACK and SAVEPOINT
+module: java-transactions
+type: sql
+difficulty: medium
+minutes: 15
+objective: Use a savepoint to keep part of a transaction and roll back a mistaken DELETE.
+lessons: [java-transactions]
+language: sql
+dataset: hr
+ordered: true
+instructions: |
+  An HR script runs inside one transaction:
+
+  1. It gives every employee of the **Quality Assurance** department (id 3) a **10 %** raise
+     (`salary = salary * 110 / 100`). This part is correct and must be kept.
+  2. Then it deletes the assignments of finished projects - but by mistake the script deletes **all** rows of
+     `assignments`.
+
+  Write the transaction so the raise is committed and the mistaken delete is undone: set a `SAVEPOINT` after the
+  raise, run the (wrong) `DELETE FROM assignments;`, roll back **to the savepoint**, and commit.
+
+  Finish with this query, which must be the last statement:
+  `SELECT e.first_name, e.salary, (SELECT COUNT(*) FROM assignments) AS assignments FROM employees e WHERE
+  e.department_id = 3 ORDER BY e.id;`
+starter: |
+  BEGIN;
+  UPDATE employees SET salary = salary * 110 / 100 WHERE department_id = 3;
+  DELETE FROM assignments;
+  COMMIT;
+
+  SELECT e.first_name, e.salary, (SELECT COUNT(*) FROM assignments) AS assignments
+  FROM employees e WHERE e.department_id = 3 ORDER BY e.id;
+hints:
+  - "`SAVEPOINT name;` marks a point inside the open transaction."
+  - "`ROLLBACK TO name;` undoes everything after that point but keeps the transaction (and the earlier UPDATE) open."
+  - A plain `ROLLBACK;` would also undo the raise - that is not what HR wants.
+explanation: |
+  `SAVEPOINT before_cleanup` records the state after the raise. `ROLLBACK TO before_cleanup` undoes only the
+  `DELETE`, so all 15 assignments come back, while the raise survives and is made permanent by `COMMIT`: Imtiaz goes
+  from 120000 to 132000 and Kaniz from 78000 to 85800. In JDBC the same tool is `Savepoint sp =
+  con.setSavepoint(); ... con.rollback(sp);`. Spring exposes savepoints through nested transactions
+  (`Propagation.NESTED`).
+solution: |
+  BEGIN;
+  UPDATE employees SET salary = salary * 110 / 100 WHERE department_id = 3;
+  SAVEPOINT before_cleanup;
+  DELETE FROM assignments;
+  ROLLBACK TO before_cleanup;
+  COMMIT;
+
+  SELECT e.first_name, e.salary, (SELECT COUNT(*) FROM assignments) AS assignments
+  FROM employees e WHERE e.department_id = 3 ORDER BY e.id;

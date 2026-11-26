@@ -1,0 +1,78 @@
+id: fund-input-output-ch-receipt
+title: Print a shop receipt
+module: fund-input-output
+type: write-code
+difficulty: medium
+minutes: 20
+objective: Read structured lines from stdin and print aligned, formatted output with f-strings.
+lessons: [fund-input-output]
+language: python
+instructions: |
+  A small grocery shop wants its till to print receipts.
+
+  **Input (stdin)**
+
+  * Line 1: `N`, the number of items (0 or more).
+  * Next `N` lines: `name price qty` separated by single spaces. `name` has no spaces, `price` is a decimal,
+    `qty` is a whole number. Example: `rice 65.5 2`
+
+  **Output (stdout)**
+
+  * One line per item: the name left-aligned in **10** characters, the quantity right-aligned in **3**
+    characters, then a space, then the line total (`price × qty`) right-aligned in **8** characters with
+    **2 decimals**. In f-string terms: `f"{name:<10}{qty:>3} {line_total:>8.2f}"`
+  * A last line: `TOTAL` left-aligned in 10 characters, then 4 spaces, then the grand total right-aligned in 8
+    characters with 2 decimals.
+
+  Example input:
+
+  ```text
+  2
+  rice 65.5 2
+  egg 12 12
+  ```
+
+  Expected output:
+
+  ```text
+  rice        2   131.00
+  egg        12   144.00
+  TOTAL           275.00
+  ```
+starter: |
+  n = int(input())
+  # TODO: read n lines, print one formatted line per item, then the TOTAL line
+  print("TOTAL")
+hints:
+  - Use a for loop with range(n) and split each line into three parts.
+  - Convert price with float() and qty with int(). Keep a running total in a variable that starts at 0.
+  - "The total line can be printed with f\"{'TOTAL':<10}    {total:>8.2f}\"."
+tests:
+  - name: example receipt
+    input: "2\nrice 65.5 2\negg 12 12\n"
+    expected: "rice        2   131.00\negg        12   144.00\nTOTAL           275.00"
+  - name: single item
+    input: "1\nmilk 90 1\n"
+    expected: "milk        1    90.00\nTOTAL            90.00"
+  - name: empty cart
+    input: "0\n"
+    expected: "TOTAL             0.00"
+    hidden: true
+  - name: rounding and big numbers
+    input: "3\nsoap 33.333 3\nlaptop 85000 1\ntea 0.5 100\n"
+    expected: "soap        3   100.00\nlaptop      1 85000.00\ntea       100    50.00\nTOTAL         85150.00"
+    hidden: true
+explanation: |
+  Each item line is split into exactly three strings and converted to the right types. The format spec does all
+  the layout work: `<10` pads text on the right so names form a column, `>3` and `>8.2f` right-align numbers so
+  their last digits line up, and `.2f` rounds only for display. The running total starts at `0` so that an empty
+  cart still prints a valid `0.00` line - always test the "nothing to do" case.
+solution: |
+  n = int(input())
+  total = 0
+  for _ in range(n):
+      name, price, qty = input().split()
+      line_total = float(price) * int(qty)
+      total += line_total
+      print(f"{name:<10}{int(qty):>3} {line_total:>8.2f}")
+  print(f"{'TOTAL':<10}    {total:>8.2f}")

@@ -1,0 +1,110 @@
+id: ml-spam-detection
+title: SMS Spam Detection
+track: machine-learning
+level: intermediate
+hours: 16
+summary: >
+  Build a text classifier that separates spam from normal SMS messages: implement a bag-of-words Naive Bayes model
+  from scratch with the standard library, then a scikit-learn pipeline with TF-IDF, and evaluate both with metrics
+  that respect the class imbalance and the cost of hiding a real message.
+scenario: |
+  **Dhoni Telecom** receives a growing number of complaints about scam messages promising prizes and cash. The
+  product team wants a filter that moves spam to a separate folder - but they are terrified of hiding genuine
+  messages from banks, schools or family, which would cost them customers. They provide 220 labelled example
+  messages (`datasets/ml/sms_spam.csv`, about 16% spam) and ask for a prototype, an honest evaluation, and a
+  recommendation for the decision threshold.
+functional:
+  - Load the messages, check class balance and look at typical spam and ham examples.
+  - Write a text-cleaning function (lower-case, keep letters and digits, split into words).
+  - Implement multinomial Naive Bayes from scratch with Laplace smoothing using only the standard library.
+  - Build a scikit-learn Pipeline - TfidfVectorizer followed by MultinomialNB or LogisticRegression.
+  - Use a stratified train/test split and stratified 5-fold cross-validation.
+  - Report the confusion matrix, precision, recall and F1 for the spam class, plus a "never spam" baseline.
+  - Choose a probability threshold that keeps spam precision at or above 0.98 and report the recall at that threshold.
+  - Show the 15 words most indicative of spam and of ham.
+  - Provide a classify.py script that reads a message from stdin and prints spam/ham with the probability.
+nonFunctional:
+  - Text preprocessing is identical in training and in classify.py (one shared function or the saved pipeline).
+  - No leakage - the vectorizer vocabulary is learned from training messages only.
+  - Reproducible with fixed random_state and pinned library versions.
+  - The evaluation explains in plain words what a false positive means for customers.
+architecture: |
+  ```text
+  datasets/ml/sms_spam.csv
+        |
+        v
+  src/text.py           clean(text) -> list of tokens          (shared)
+        |
+        +--> src/naive_bayes.py   from-scratch multinomial NB (stdlib only)
+        |
+        +--> src/train.py         Pipeline[ TfidfVectorizer(ngram_range=(1, 2), min_df=1),
+        |                                    MultinomialNB() | LogisticRegression() ]
+        |                         StratifiedKFold(5) -> choose model -> threshold on validation
+        v
+  models/spam_pipeline.joblib  ->  src/classify.py  (stdin message -> "spam 0.97")
+  ```
+tasks:
+  - Explore the dataset - class counts, message length by class, frequent words by class.
+  - Write clean() and unit-test it on a few tricky messages.
+  - Implement Naive Bayes - word counts per class, priors, log-probabilities with add-one smoothing.
+  - Evaluate the from-scratch model on a stratified test split.
+  - Build the TF-IDF pipeline and compare MultinomialNB with LogisticRegression by stratified CV F1.
+  - Plot the precision-recall curve and pick the threshold.
+  - List the strongest spam and ham words.
+  - Save the pipeline and write classify.py.
+milestones:
+  - id: m1
+    title: Explore the messages
+    description: Understand what spam looks like in this data.
+    acceptance:
+      - Class balance is reported (about 16% spam).
+      - Message length and top words per class are compared.
+  - id: m2
+    title: Naive Bayes from scratch
+    description: Implement and evaluate a stdlib-only classifier.
+    acceptance:
+      - The implementation uses log-probabilities and Laplace smoothing.
+      - It handles words never seen in training without crashing.
+      - Its confusion matrix on the test split is reported.
+  - id: m3
+    title: scikit-learn pipeline
+    description: Build and compare library models without leakage.
+    acceptance:
+      - TfidfVectorizer is inside the Pipeline, fitted only during pipe.fit on training data.
+      - Stratified 5-fold CV F1 is reported for at least two models.
+      - The never-spam baseline is included in every comparison.
+  - id: m4
+    title: Threshold and delivery
+    description: Choose an operating point that protects genuine messages and ship a usable script.
+    acceptance:
+      - The threshold reaching precision >= 0.98 on validation data is chosen and its recall reported.
+      - classify.py prints a label and probability for a message from stdin.
+      - The README explains false positives and false negatives in customer terms.
+implementations: []
+readme: |
+  # SMS Spam Detection
+
+  Prototype spam filter for Dhoni Telecom.
+
+  ## Results (test set, spam = positive class)
+  | Model | Precision | Recall | F1 |
+  |---|---|---|---|
+  | Never spam (baseline) | - | 0.00 | 0.00 |
+  | Naive Bayes (from scratch) | ... | ... | ... |
+  | TF-IDF + ... | ... | ... | ... |
+
+  Chosen threshold: ... - at this setting about ... in 100 messages moved to the spam folder are real messages.
+
+  ## Usage
+  ```bash
+  echo "WINNER! Claim your prize now" | python src/classify.py
+  ```
+
+  ## Data
+  `datasets/ml/sms_spam.csv` - 220 invented messages, CC0. No real message corpus was used.
+reviewChecklist:
+  - Accuracy is not the main metric; spam precision and recall are.
+  - Vectorizer and model are saved together as one pipeline.
+  - Unseen words and empty messages do not crash classify.py.
+  - The threshold choice is justified with the precision-recall trade-off.
+  - Results reproduce from a fresh clone.

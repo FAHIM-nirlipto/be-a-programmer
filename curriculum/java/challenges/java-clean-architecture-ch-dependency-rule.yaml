@@ -1,0 +1,70 @@
+id: java-clean-architecture-ch-dependency-rule
+title: Spot the dependency-rule violation
+module: java-clean-architecture
+type: code-reading
+difficulty: medium
+minutes: 10
+objective: Apply the dependency rule - inner layers never import outer layers - to real package imports.
+lessons: [java-clean-architecture]
+language: java
+instructions: |
+  The Library service is organised in hexagonal style:
+
+  ```text
+  com.example.library.loan.domain          entities and business rules (innermost)
+  com.example.library.loan.application     use cases + ports (interfaces)
+  com.example.library.loan.adapter.web     REST controllers (outer)
+  com.example.library.loan.adapter.persistence   JPA entities and Spring Data repositories (outer)
+  ```
+
+  Four files are shown with their imports. Which one breaks the dependency rule?
+code: |
+  // (A) adapter/web/LoanController.java
+  package com.example.library.loan.adapter.web;
+  import com.example.library.loan.application.BorrowBookUseCase;
+  import org.springframework.web.bind.annotation.*;
+
+  // (B) application/BorrowBookService.java
+  package com.example.library.loan.application;
+  import com.example.library.loan.domain.Loan;
+  import com.example.library.loan.application.port.LoanRepositoryPort;
+  import org.springframework.stereotype.Service;
+  import org.springframework.transaction.annotation.Transactional;
+
+  // (C) domain/Loan.java
+  package com.example.library.loan.domain;
+  import com.example.library.loan.adapter.persistence.LoanJpaEntity;
+  import java.time.LocalDate;
+
+  public class Loan {
+      public static Loan from(LoanJpaEntity row) { /* ... */ }
+      public boolean isOverdue(LocalDate today) { /* ... */ }
+  }
+
+  // (D) adapter/persistence/LoanPersistenceAdapter.java
+  package com.example.library.loan.adapter.persistence;
+  import com.example.library.loan.application.port.LoanRepositoryPort;
+  import com.example.library.loan.domain.Loan;
+  import org.springframework.stereotype.Component;
+question: Which file violates the dependency rule?
+options:
+  - "(A) - a controller must never import an application class"
+  - "(B) - the application layer must not use any Spring annotation"
+  - "(C) - the domain imports a persistence adapter class, so the innermost layer depends on the outermost one"
+  - "(D) - an adapter must not implement an application port"
+answer: 2
+hints:
+  - Draw the arrows - each import is an arrow from the importing file to the imported one. Which way are they allowed to point?
+  - The domain is the centre. Should it know that JPA exists?
+explanation: |
+  The dependency rule says source-code dependencies point **inwards**: adapters -> application -> domain. The
+  domain knows nothing about frameworks, databases or HTTP.
+
+  (C) breaks it: `Loan` imports `LoanJpaEntity`, so changing a database column can now break business rules, and the
+  domain cannot be compiled or tested without the persistence code. The mapping belongs in the adapter
+  (`LoanPersistenceAdapter` converts `LoanJpaEntity` <-> `Loan`).
+
+  (A) and (D) point inwards - that is the whole point of adapters, and (D) implementing the port is exactly how the
+  inversion works. (B) using `@Service` and `@Transactional` in the application layer is a pragmatic, widely
+  accepted compromise; purists move those annotations to configuration, but it does not violate the arrows between
+  your own layers. A tool such as ArchUnit can enforce this rule in a unit test so it cannot regress.

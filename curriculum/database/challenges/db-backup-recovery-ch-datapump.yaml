@@ -1,0 +1,33 @@
+id: db-backup-recovery-ch-datapump
+title: Data Pump or RMAN?
+module: db-backup-recovery
+type: code-reading
+difficulty: medium
+minutes: 10
+objective: Distinguish logical exports with Data Pump from physical backups with RMAN.
+lessons: [db-backup-recovery]
+language: bash
+instructions: |
+  A DBA runs this command every night on Oracle 19c and calls it "our backup".
+code: |
+  expdp system@FREEPDB1 schemas=SHOP directory=DATA_PUMP_DIR \
+        dumpfile=shop_%U.dmp logfile=shop_exp.log parallel=2 \
+        flashback_time=SYSTIMESTAMP
+question: Which statement about this job is true?
+options:
+  - "It is a physical backup of the whole database; with it you can recover to any point in time using archived logs."
+  - "It is a consistent logical export of the SHOP schema; it is great for copying or restoring that schema with impdp, but it cannot be rolled forward with redo, so anything after the export is lost - it does not replace RMAN backups."
+  - "It backs up the archived redo logs only."
+  - "expdp writes the dump file to the client machine where the command is typed."
+answer: 1
+hints:
+  - "Data Pump writes rows and object definitions (logical), RMAN copies data blocks (physical)."
+  - "flashback_time makes the export consistent as of one moment - but which moment can you get back to?"
+  - "DATA_PUMP_DIR is a directory object that points to a folder on the database server."
+explanation: |
+  `expdp` produces a **logical** export: DDL plus row data for the `SHOP` schema, consistent as of `flashback_time`.
+  `impdp` can recreate the schema elsewhere, refresh a test environment or restore a dropped table - but it restores
+  the state *at export time* only. Physical backups taken with **RMAN**, plus archived redo logs, are what allow
+  restore-and-recover to any point in time and protect against loss of datafiles. Mature shops use both: RMAN for
+  recovery, Data Pump for migrations, copies and extra safety. Files are written on the server, in the folder the
+  `DATA_PUMP_DIR` directory object points to.

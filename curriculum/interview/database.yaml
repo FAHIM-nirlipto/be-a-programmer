@@ -1,0 +1,804 @@
+id: database
+title: Database Developer / DBA Interview
+track: database
+questions:
+  - id: database-iq-1
+    type: concept
+    difficulty: easy
+    question: What is the difference between a primary key, a unique key and a foreign key?
+    keyPoints: ["primary key identifies a row, NOT NULL + unique, one per table", "unique key allows several per table and (usually) NULLs", "foreign key references a key in another table", "foreign keys enforce referential integrity"]
+    answer: |
+      * A **primary key** is the column (or columns) that identifies each row. It is unique and never NULL, and a
+        table has at most one. Most engines build an index for it automatically.
+      * A **unique key** (unique constraint) also forbids duplicates, but a table can have several, and the columns
+        may usually hold NULL. SQLite, PostgreSQL and Oracle all allow several NULLs in a single-column unique key,
+        because NULL is not equal to NULL.
+      * A **foreign key** says "this value must exist as a key in that other table", e.g.
+        `orders.customer_id REFERENCES customers(id)`. It stops orphan rows. In SQLite the check only runs after
+        `PRAGMA foreign_keys = ON`.
+
+      Good answers also mention natural keys (email) and surrogate keys (generated ids), and say when each makes sense.
+
+  - id: database-iq-2
+    type: concept
+    difficulty: easy
+    question: Explain 1NF, 2NF and 3NF with a short example.
+    keyPoints: ["1NF atomic values, no repeating groups", "2NF no partial dependency on part of a composite key", "3NF no transitive dependency between non-key columns", "goal is each fact stored once to avoid anomalies"]
+    answer: |
+      Normalisation removes redundancy so that each fact is stored in exactly one place.
+
+      * **1NF**: every cell holds one value and there are no repeating groups. A `phones` column holding
+        `"0171..., 0181..."` breaks 1NF. Move the phones to their own table.
+      * **2NF**: the table is in 1NF and no non-key column depends on only *part* of a composite key. In
+        `enrollments(student_id, course_id, course_title, score)`, `course_title` depends only on `course_id`,
+        so it belongs in `courses`.
+      * **3NF**: the table is in 2NF and no non-key column depends on another non-key column. In
+        `employees(id, dept_id, dept_name)`, `dept_name` depends on `dept_id`, not on the employee, so it moves to
+        `departments`.
+
+      A short way to remember it: every column depends on "the key, the whole key and nothing but the key". Without
+      normalisation you get update, insert and delete anomalies.
+
+  - id: database-iq-3
+    type: concept
+    difficulty: medium
+    question: When would you deliberately denormalise a schema?
+    keyPoints: ["read-heavy reporting", "measured performance problem first", "summary tables / materialised views", "cost is keeping copies in sync", "OLTP vs OLAP"]
+    answer: |
+      Denormalise when you have **measured** a read problem that indexes and better queries cannot fix, and the data
+      is read far more often than it changes. Typical cases:
+
+      * reporting or analytics schemas (star schemas, where fact tables join to wide dimension tables),
+      * summary tables or materialised views, for example daily sales per product,
+      * a cached counter such as `orders_count` on `customers`.
+
+      The price is that the same fact now lives in two places and has to be kept in sync with triggers, jobs or
+      application code. The safest approach is to keep the normalised tables as the source of truth and build the
+      denormalised copy from them, so it can be rebuilt at any time.
+
+  - id: database-iq-4
+    type: concept
+    difficulty: easy
+    question: Explain INNER, LEFT, RIGHT and FULL OUTER joins. When is a LEFT JOIN required?
+    keyPoints: ["inner keeps matching pairs only", "left keeps all left rows, NULLs on the right", "full keeps unmatched rows from both sides", "use LEFT when the partner is optional", "WHERE on right table can turn a left join into an inner join"]
+    answer: |
+      * **INNER JOIN** returns only the pairs that match the `ON` condition.
+      * **LEFT JOIN** returns every row from the left table. Where there is no match, the right-hand columns are NULL.
+      * **RIGHT JOIN** is the mirror image. Most teams rewrite it as a LEFT JOIN so queries read the same way.
+      * **FULL OUTER JOIN** keeps unmatched rows from both sides. SQLite has supported RIGHT and FULL joins since
+        version 3.39.
+
+      Use a LEFT JOIN whenever the partner is optional, for example a course that has no teacher yet.
+
+      A common trap is `LEFT JOIN orders o ... WHERE o.status = 'PAID'`. The WHERE throws away the NULL rows, so the
+      query quietly becomes an inner join. Put that kind of condition in the `ON` clause, or aggregate in a
+      sub-query first.
+
+  - id: database-iq-5
+    type: concept
+    difficulty: medium
+    question: How does NULL behave in comparisons, aggregates and NOT IN?
+    keyPoints: ["three-valued logic", "= NULL is unknown, use IS NULL", "aggregates skip NULL, COUNT(*) does not", "NOT IN with a NULL returns no rows", "Oracle treats empty string as NULL"]
+    answer: |
+      NULL means "unknown", so SQL uses three-valued logic: TRUE, FALSE and UNKNOWN.
+
+      * `x = NULL` is UNKNOWN, never TRUE. Use `IS NULL` / `IS NOT NULL`. `WHERE` keeps only rows where the condition
+        is TRUE.
+      * `SUM`, `AVG`, `MIN`, `MAX` and `COUNT(col)` skip NULLs. `COUNT(*)` counts every row.
+      * `x NOT IN (1, 2, NULL)` can never be TRUE, so a `NOT IN (subquery)` whose column contains a NULL returns no
+        rows at all. `NOT EXISTS` avoids this.
+      * Oracle stores `''` as NULL, while SQLite and PostgreSQL treat them as two different values.
+
+      ```sql
+      SELECT COUNT(*), COUNT(email) FROM students;   -- 20 rows, but fewer emails
+      ```
+
+  - id: database-iq-6
+    type: concept
+    difficulty: easy
+    question: What is the difference between WHERE and HAVING?
+    keyPoints: ["WHERE filters rows before grouping", "HAVING filters groups after aggregation", "aggregates not allowed in WHERE", "put row filters in WHERE for performance", "logical processing order"]
+    answer: |
+      A query is processed logically in this order: FROM -> WHERE -> GROUP BY -> HAVING -> SELECT -> ORDER BY.
+
+      * `WHERE` filters individual rows before any groups exist, so it cannot use `COUNT` or `SUM`.
+      * `HAVING` filters whole groups after they have been aggregated.
+
+      ```sql
+      SELECT department_id, COUNT(*) AS headcount
+      FROM employees
+      WHERE hire_date >= '2020-01-01'   -- row filter
+      GROUP BY department_id
+      HAVING COUNT(*) >= 2;             -- group filter
+      ```
+
+      Put every condition that does not need an aggregate in `WHERE`. Fewer rows then reach the grouping step.
+
+  - id: database-iq-7
+    type: sql
+    difficulty: medium
+    question: Write a query that returns the second highest distinct salary.
+    keyPoints: ["MAX below MAX", "DISTINCT + LIMIT/OFFSET", "DENSE_RANK generalises to N", "ties and empty result handling"]
+    answer: |
+      ```sql
+      SELECT MAX(salary) AS second_highest
+      FROM employees
+      WHERE salary < (SELECT MAX(salary) FROM employees);
+      ```
+
+      This returns NULL when there is no second value, and it handles ties at the top correctly. For the N-th highest:
+
+      ```sql
+      SELECT DISTINCT salary FROM (
+        SELECT salary, DENSE_RANK() OVER (ORDER BY salary DESC) AS rnk FROM employees
+      ) WHERE rnk = 2;
+      ```
+
+      With `ORDER BY salary DESC LIMIT 1 OFFSET 1`, use `SELECT DISTINCT salary`. Otherwise a tie at the top makes
+      the query return the top salary again. In Oracle you write `OFFSET 1 ROWS FETCH NEXT 1 ROWS ONLY`.
+    challenge: db-subqueries-ch-second-highest-salary
+
+  - id: database-iq-8
+    type: sql
+    difficulty: medium
+    question: Find employees who earn more than their direct manager.
+    keyPoints: ["self join", "two aliases of the same table", "inner join removes the top manager", "compare e.salary with m.salary"]
+    answer: |
+      The manager is also a row in `employees`, so you join the table to itself:
+
+      ```sql
+      SELECT e.first_name, e.salary, m.first_name AS manager, m.salary AS manager_salary
+      FROM employees e
+      JOIN employees m ON m.id = e.manager_id
+      WHERE e.salary > m.salary;
+      ```
+
+      The inner join automatically drops the CEO, whose `manager_id` is NULL. Interviewers often ask a follow-up:
+      "employees with no manager". Answer it with `WHERE manager_id IS NULL`, or with a LEFT JOIN where `m.id IS NULL`.
+    challenge: db-joins-ch-earn-more-than-manager
+
+  - id: database-iq-9
+    type: sql
+    difficulty: easy
+    question: List customers who have never placed an order. Give two ways to write it.
+    keyPoints: ["anti-join", "LEFT JOIN ... IS NULL", "NOT EXISTS", "NOT IN NULL trap"]
+    answer: |
+      ```sql
+      -- 1. LEFT JOIN anti-join
+      SELECT c.* FROM customers c
+      LEFT JOIN orders o ON o.customer_id = c.id
+      WHERE o.id IS NULL;
+
+      -- 2. NOT EXISTS
+      SELECT c.* FROM customers c
+      WHERE NOT EXISTS (SELECT 1 FROM orders o WHERE o.customer_id = c.id);
+      ```
+
+      Both are fine, and optimisers usually run them as the same anti-join. Avoid
+      `WHERE id NOT IN (SELECT customer_id FROM orders)` when that column can contain NULL: one NULL makes the
+      result empty.
+    challenge: db-joins-ch-customers-without-orders
+
+  - id: database-iq-10
+    type: sql
+    difficulty: medium
+    question: How do you find and delete duplicate rows while keeping one copy?
+    keyPoints: ["GROUP BY ... HAVING COUNT(*) > 1 to find", "ROW_NUMBER partition by business key", "keep lowest id", "add a unique constraint afterwards"]
+    answer: |
+      Find the duplicates first:
+
+      ```sql
+      SELECT email, COUNT(*) FROM customers GROUP BY email HAVING COUNT(*) > 1;
+      ```
+
+      Then delete every copy except the one with the lowest id:
+
+      ```sql
+      DELETE FROM customers
+      WHERE id NOT IN (
+        SELECT MIN(id) FROM customers GROUP BY email
+      );
+      ```
+
+      Another way is to number the copies with `ROW_NUMBER() OVER (PARTITION BY email ORDER BY id)` and delete
+      every row whose number is greater than 1. Take a backup, or work inside a transaction, before you delete.
+      Finally add `UNIQUE (email)` so the duplicates cannot come back. Without the constraint the clean-up is only
+      temporary.
+
+  - id: database-iq-11
+    type: technical
+    difficulty: medium
+    question: What are window functions and how do they differ from GROUP BY?
+    keyPoints: ["compute per row over a window", "rows are not collapsed", "PARTITION BY / ORDER BY / frame", "ROW_NUMBER vs RANK vs DENSE_RANK", "running totals, LAG/LEAD"]
+    answer: |
+      `GROUP BY` collapses each group into a single row. A window function computes a value **for every row** from a
+      set of related rows (the window), and every row stays in the result.
+
+      ```sql
+      SELECT name, department_id, salary,
+             AVG(salary) OVER (PARTITION BY department_id) AS dept_avg,
+             DENSE_RANK() OVER (PARTITION BY department_id ORDER BY salary DESC) AS dept_rank,
+             SUM(salary) OVER (ORDER BY hire_date) AS running_payroll
+      FROM employees;
+      ```
+
+      * `ROW_NUMBER` numbers rows 1, 2, 3 even when values tie.
+      * `RANK` gives ties the same number and leaves gaps (1, 1, 3).
+      * `DENSE_RANK` gives ties the same number without gaps (1, 1, 2).
+      * `LAG` and `LEAD` read the previous or next row.
+
+      Window functions are calculated after `WHERE`, `GROUP BY` and `HAVING`, so to filter on one you wrap the query
+      in a sub-query or CTE.
+    challenge: db-aggregations-ch-rank-salaries
+
+  - id: database-iq-12
+    type: sql
+    difficulty: medium
+    question: Write a monthly revenue report that excludes cancelled orders.
+    keyPoints: ["group by month expression", "COUNT(DISTINCT order id) after joining lines", "filter in WHERE", "dialect: strftime / TO_CHAR / date_trunc"]
+    answer: |
+      ```sql
+      SELECT strftime('%Y-%m', o.ordered_at) AS month,
+             COUNT(DISTINCT o.id)             AS orders,
+             SUM(oi.quantity * oi.unit_price) AS revenue
+      FROM orders o
+      JOIN order_items oi ON oi.order_id = o.id
+      WHERE o.status <> 'CANCELLED'
+      GROUP BY month
+      ORDER BY month;
+      ```
+
+      Joining the order lines multiplies rows, so count orders with `COUNT(DISTINCT o.id)`. To group by month, use
+      `TO_CHAR(ordered_at, 'YYYY-MM')` in Oracle and `date_trunc('month', ordered_at)` in PostgreSQL.
+    challenge: db-aggregations-ch-monthly-sales
+
+  - id: database-iq-13
+    type: sql
+    difficulty: medium
+    question: Return the top 3 customers by revenue. What business questions do you ask first?
+    keyPoints: ["define revenue (status, refunds, tax)", "group by id not only name", "ties", "LIMIT / FETCH FIRST WITH TIES"]
+    answer: |
+      First, clarify what counts as revenue. Are cancelled orders included? Refunds? Shipping and tax? Then:
+
+      ```sql
+      SELECT c.id, c.name, SUM(oi.quantity * oi.unit_price) AS revenue
+      FROM customers c
+      JOIN orders o ON o.customer_id = c.id
+      JOIN order_items oi ON oi.order_id = o.id
+      WHERE o.status <> 'CANCELLED'
+      GROUP BY c.id, c.name
+      ORDER BY revenue DESC
+      LIMIT 3;          -- Oracle 12c+: FETCH FIRST 3 ROWS ONLY (or WITH TIES)
+      ```
+
+      Group by the id, not only the name, because two customers can share a name. Also ask what should happen if
+      the third and fourth customers tie. Oracle and PostgreSQL support `FETCH FIRST 3 ROWS WITH TIES` for that case.
+    challenge: db-aggregations-ch-top-customers-revenue
+
+  - id: database-iq-14
+    type: concept
+    difficulty: medium
+    question: How does a B-tree index work, and what does an index cost?
+    keyPoints: ["sorted balanced tree, O(log n) lookup", "supports =, ranges, ORDER BY", "slower INSERT/UPDATE/DELETE", "storage", "low selectivity columns rarely benefit"]
+    answer: |
+      A B-tree index keeps the indexed values **sorted** in a balanced tree. Each leaf entry points to a table row
+      (a rowid). A lookup walks from the root to a leaf in a few steps, even with millions of rows, and the leaves can
+      be read in order. That is why one index helps with `=`, range conditions (`BETWEEN`, `>`, `LIKE 'abc%'`),
+      `ORDER BY` and `MIN`/`MAX`.
+
+      What an index costs:
+
+      * Every INSERT, every DELETE, and every UPDATE of an indexed column must also maintain the index.
+      * The index takes disk space and memory.
+      * The optimiser has more plans to consider.
+
+      An index on a low-selectivity column such as `gender` rarely helps, because reading half of the table through
+      an index is slower than scanning it. Index the columns you filter, join and sort on, and remove indexes
+      nobody uses.
+
+  - id: database-iq-15
+    type: technical
+    difficulty: medium
+    question: What is a composite index and why does column order matter? What is a covering index?
+    keyPoints: ["leftmost prefix rule", "equality columns first, then range", "index (a,b) does not help WHERE b = ? alone", "covering index answers query without table access"]
+    answer: |
+      A composite index sorts rows by several columns, for example `(customer_id, ordered_at)`. Think of a phone book
+      sorted by surname, then first name: it helps you find a surname, or a surname plus a first name, but not a first
+      name on its own. This is the **leftmost prefix** rule. The index helps
+      `WHERE customer_id = ?` and `WHERE customer_id = ? AND ordered_at >= ?`, but not `WHERE ordered_at >= ?` alone.
+      (Oracle can sometimes use an *index skip scan* for that last case.)
+
+      Put the equality columns first and the range or sort column last.
+
+      A **covering index** contains every column the query needs, so the engine never has to visit the table.
+      SQLite's plan then says `USING COVERING INDEX`, and Oracle shows `INDEX RANGE SCAN` with no
+      `TABLE ACCESS BY INDEX ROWID` step.
+
+  - id: database-iq-16
+    type: technical
+    difficulty: medium
+    question: Name situations where an index exists but the query does not use it.
+    keyPoints: ["function on indexed column", "leading wildcard LIKE", "implicit type conversion", "low selectivity / small table", "OR across columns", "stale statistics"]
+    answer: |
+      * A **function or expression on the column**: `WHERE upper(email) = ?` or `WHERE substr(hire_date,1,4) = '2023'`.
+        Rewrite it as a range (`hire_date >= '2023-01-01' AND hire_date < '2024-01-01'`), or create a function-based
+        or expression index.
+      * A **leading wildcard**: `LIKE '%son'`.
+      * **Implicit conversion**: in Oracle, comparing a `VARCHAR2` column with a number applies `TO_NUMBER` to the
+        column.
+      * **Low selectivity or a small table**: a full scan really is cheaper.
+      * **The wrong composite order**: the filter does not use the leading column.
+      * `OR` across different columns, or `NOT` / `<>` conditions.
+      * **Stale optimiser statistics**: the optimiser misjudges how many rows will come back.
+
+      Conditions that can use an index are called *sargable*.
+
+  - id: database-iq-17
+    type: technical
+    difficulty: medium
+    question: How do you read an execution plan? Compare SQLite, Oracle and PostgreSQL tools.
+    keyPoints: ["SCAN vs SEARCH", "EXPLAIN QUERY PLAN", "EXPLAIN PLAN FOR + DBMS_XPLAN.DISPLAY / DISPLAY_CURSOR", "EXPLAIN ANALYZE shows actual rows/time", "estimated vs actual rows"]
+    answer: |
+      An execution plan shows *how* the engine will run the query: the access path for each table (full scan or index),
+      the join order and method, and any sorts.
+
+      * **SQLite**: `EXPLAIN QUERY PLAN SELECT ...`. `SCAN t` is a full scan. `SEARCH t USING INDEX ix (col=?)` uses
+        an index. `USE TEMP B-TREE FOR ORDER BY` means an extra sort.
+      * **Oracle**: run `EXPLAIN PLAN FOR SELECT ...;` and then `SELECT * FROM TABLE(DBMS_XPLAN.DISPLAY);` to see the
+        estimate. To see what really ran, use `DBMS_XPLAN.DISPLAY_CURSOR(sql_id, NULL, 'ALLSTATS LAST')` with
+        `/*+ GATHER_PLAN_STATISTICS */`. You read operation, rows (cardinality), cost and predicate information.
+      * **PostgreSQL**: `EXPLAIN` estimates. `EXPLAIN (ANALYZE, BUFFERS)` actually runs the query and shows actual
+        rows, loops, time and buffer hits.
+
+      The most useful habit is to compare **estimated and actual rows**. A large gap usually means stale statistics
+      or a predicate the optimiser cannot estimate.
+
+  - id: database-iq-18
+    type: concept
+    difficulty: easy
+    question: What does ACID mean?
+    keyPoints: ["Atomicity all or nothing", "Consistency constraints hold", "Isolation concurrent transactions do not interfere", "Durability survives crash (redo/WAL)"]
+    answer: |
+      * **Atomicity**: a transaction happens completely or not at all. If the debit succeeds and the credit fails,
+        both are rolled back.
+      * **Consistency**: a transaction moves the database from one valid state to another. Every constraint and
+        rule still holds afterwards.
+      * **Isolation**: transactions running at the same time do not see each other's half-finished work. How strict
+        this is depends on the isolation level.
+      * **Durability**: once COMMIT returns, the change survives a crash. It is written to a log first: redo logs in
+        Oracle, the WAL in PostgreSQL and SQLite's WAL mode.
+    challenge: db-transactions-ch-transfer
+
+  - id: database-iq-19
+    type: concept
+    difficulty: hard
+    question: Explain the isolation levels and the anomalies each one prevents. What are the defaults in Oracle, PostgreSQL and SQLite?
+    keyPoints: ["dirty read, non-repeatable read, phantom, lost update, write skew", "READ UNCOMMITTED / READ COMMITTED / REPEATABLE READ / SERIALIZABLE", "Oracle default READ COMMITTED, no dirty reads ever (MVCC)", "PostgreSQL default READ COMMITTED", "SQLite serializable"]
+    answer: |
+      | Level | Dirty read | Non-repeatable read | Phantom |
+      |---|---|---|---|
+      | READ UNCOMMITTED | possible | possible | possible |
+      | READ COMMITTED | no | possible | possible |
+      | REPEATABLE READ | no | no | possible (by the standard) |
+      | SERIALIZABLE | no | no | no |
+
+      * A **dirty read** sees data that another transaction has not committed yet.
+      * A **non-repeatable read** reads the same row twice and gets different values.
+      * A **phantom** re-runs a query and finds new rows.
+      * A **lost update** or **write skew** happens when two transactions read, decide and write, and one decision
+        overwrites the other.
+
+      Defaults:
+
+      * **Oracle**: READ COMMITTED. Because of multi-versioning, readers never block writers and dirty reads are
+        impossible. Oracle also offers SERIALIZABLE.
+      * **PostgreSQL**: READ COMMITTED. Its REPEATABLE READ is snapshot isolation, and its SERIALIZABLE (SSI) also
+        detects write skew.
+      * **SQLite**: transactions are serializable, because only one writer runs at a time.
+
+  - id: database-iq-20
+    type: debugging
+    difficulty: hard
+    question: Users report occasional "deadlock detected" errors (ORA-00060 / PostgreSQL 40P01). How do you investigate and fix them?
+    keyPoints: ["two transactions lock resources in opposite order", "database picks a victim and rolls back a statement", "read trace file / deadlock graph / logs", "consistent lock ordering", "short transactions, index FKs", "retry logic"]
+    answer: |
+      A deadlock happens when transaction A holds lock 1 and waits for lock 2, while transaction B holds lock 2 and
+      waits for lock 1. The database detects the cycle and breaks it with an error for one session. In Oracle the
+      failed statement is rolled back and the application must decide what to do with the rest of the transaction.
+
+      Investigate:
+
+      * **Oracle**: the alert log points to a trace file that contains the *deadlock graph*, the SQL statements and
+        the rows involved.
+      * **PostgreSQL**: the server log shows both statements. Set `log_lock_waits = on`.
+
+      Typical fixes:
+
+      * Access rows and tables in a **consistent order**, for example always update the lower account id first.
+      * Keep transactions short, and never wait for user input while holding locks.
+      * **Index foreign keys**. In Oracle, an unindexed FK can lock the whole child table when a parent row is
+        deleted or its key is updated.
+      * Lock the rows you will change up front with `SELECT ... FOR UPDATE`.
+      * Add a retry for the victim in the application.
+
+  - id: database-iq-21
+    type: technical
+    difficulty: medium
+    question: Optimistic vs pessimistic locking - how do they work and when do you choose each?
+    keyPoints: ["pessimistic: SELECT ... FOR UPDATE holds row lock", "optimistic: version column, UPDATE ... WHERE version = ?", "check affected rows, retry or report conflict", "optimistic for low contention / long user think time"]
+    answer: |
+      **Pessimistic** locking takes the lock before reading the data you are about to change:
+
+      ```sql
+      SELECT balance FROM accounts WHERE id = 7 FOR UPDATE;   -- other writers wait
+      UPDATE accounts SET balance = balance - 100 WHERE id = 7;
+      COMMIT;
+      ```
+
+      **Optimistic** locking takes no lock while reading. It detects a conflict when it writes:
+
+      ```sql
+      UPDATE products SET stock = 9, version = version + 1
+      WHERE id = 3 AND version = 41;   -- 0 rows updated => somebody else changed it
+      ```
+
+      Choose optimistic locking when conflicts are rare or a user may keep a screen open for minutes, as in web
+      forms. JPA's `@Version` works this way. Choose pessimistic locking for short, high-contention critical
+      sections such as seat booking or stock decrement, where retries would be expensive.
+
+  - id: database-iq-22
+    type: debugging
+    difficulty: medium
+    question: A page that lists 50 orders makes 51 database queries. What is happening and how do you fix it?
+    keyPoints: ["N+1 query problem", "ORM lazy loading", "use a join or IN (...) batch", "JOIN FETCH / select_related / prefetch_related", "measure with SQL logging"]
+    answer: |
+      This is the **N+1 problem**. One query loads the 50 orders, and then the code (often an ORM loading data
+      lazily) runs one more query per order to fetch its customer. Each query is fast, but the round-trips add up.
+
+      Fixes:
+
+      * Load everything in one statement:
+        `SELECT o.*, c.name FROM orders o JOIN customers c ON c.id = o.customer_id`.
+      * Or load in batches: fetch the orders, then `SELECT * FROM customers WHERE id IN (?, ?, ...)`.
+      * In ORM terms: `JOIN FETCH` or an entity graph in JPA, and `select_related` / `prefetch_related` in Django.
+
+      Find the problem by turning on SQL logging, or by watching for one statement that executes thousands of times
+      in `V$SQL` or `pg_stat_statements`.
+
+  - id: database-iq-23
+    type: technical
+    difficulty: medium
+    question: Why is OFFSET pagination slow on deep pages, and what is the alternative?
+    keyPoints: ["OFFSET reads and discards rows", "cost grows with page number", "keyset/seek pagination WHERE (sort_key, id) > (?, ?)", "needs a stable unique ordering and index", "rows shifting between pages"]
+    answer: |
+      `ORDER BY id LIMIT 20 OFFSET 100000` still has to produce and throw away 100,000 rows, so each page is slower
+      than the one before. Rows inserted while the user is paging also shift the pages, so items are repeated or
+      skipped.
+
+      **Keyset (seek) pagination** remembers where the last page ended instead:
+
+      ```sql
+      SELECT id, ordered_at FROM orders
+      WHERE (ordered_at, id) < (?, ?)        -- values from the last row of the previous page
+      ORDER BY ordered_at DESC, id DESC
+      LIMIT 20;
+      ```
+
+      With an index on `(ordered_at, id)`, every page costs about the same. The trade-off is that you cannot jump
+      straight to page 5000; you can only move to the next or previous page. Oracle 12c+ supports the same pattern
+      with `FETCH FIRST 20 ROWS ONLY`.
+
+  - id: database-iq-24
+    type: concept
+    difficulty: medium
+    question: What is the difference between a stored procedure and a function in Oracle PL/SQL?
+    keyPoints: ["function returns a value, usable in SQL", "procedure performs an action, called with EXEC/CALL", "OUT parameters", "functions used in SQL should not do DML", "packages group both"]
+    answer: |
+      * A **function** must `RETURN` a value. It can be called inside SQL
+        (`SELECT tax(amount) FROM orders`) as long as it has no side effects there: a function that runs DML cannot
+        be called from a query. Mark pure functions `DETERMINISTIC` if they are used in function-based indexes.
+      * A **procedure** performs an action, such as moving money or closing a month. It is called with
+        `EXEC proc(...)`, `CALL`, or from another PL/SQL block. It returns results through `OUT` / `IN OUT`
+        parameters, and it cannot be used inside a `SELECT`.
+
+      In practice, related procedures and functions are grouped into a **package**. The package has a public
+      specification and a private body, which gives encapsulation, avoids dependency cascades and lets the package
+      keep session state.
+
+  - id: database-iq-25
+    type: technical
+    difficulty: medium
+    question: Explain cursors in PL/SQL. What is the difference between an implicit cursor, an explicit cursor and a cursor FOR loop?
+    keyPoints: ["implicit cursor for single SQL / SELECT INTO, SQL%ROWCOUNT", "explicit cursor OPEN FETCH CLOSE", "cursor FOR loop opens/fetches/closes automatically", "BULK COLLECT / FORALL for volume", "row-by-row is slow-by-slow"]
+    answer: |
+      A cursor is a pointer to the result of a SQL statement.
+
+      * An **implicit cursor** is created for every DML statement and every `SELECT ... INTO`. You inspect it through
+        `SQL%ROWCOUNT` and `SQL%FOUND`.
+      * An **explicit cursor** is declared, then `OPEN`ed, `FETCH`ed in a loop until `%NOTFOUND`, then `CLOSE`d.
+      * A **cursor FOR loop** does all of that for you:
+
+      ```sql
+      BEGIN
+        FOR r IN (SELECT id, salary FROM employees WHERE department_id = 2) LOOP
+          DBMS_OUTPUT.PUT_LINE(r.id || ' ' || r.salary);
+        END LOOP;
+      END;
+      /
+      ```
+
+      For large volumes, use `BULK COLLECT ... LIMIT` and `FORALL`, or a single set-based SQL statement. Processing
+      rows one at a time in a loop switches between the SQL and PL/SQL engines on every row and is much slower.
+
+  - id: database-iq-26
+    type: debugging
+    difficulty: medium
+    question: "A PL/SQL procedure fails with ORA-01403: no data found. Why, and how should it be handled?"
+    keyPoints: ["SELECT INTO returned zero rows", "TOO_MANY_ROWS for more than one", "handle in EXCEPTION WHEN NO_DATA_FOUND", "decide: default, error with RAISE_APPLICATION_ERROR", "never WHEN OTHERS THEN NULL"]
+    answer: |
+      `SELECT ... INTO` must return exactly one row. Zero rows raises `NO_DATA_FOUND` (ORA-01403). More than one row
+      raises `TOO_MANY_ROWS` (ORA-01422).
+
+      ```sql
+      BEGIN
+        SELECT salary INTO v_salary FROM employees WHERE id = p_id;
+      EXCEPTION
+        WHEN NO_DATA_FOUND THEN
+          RAISE_APPLICATION_ERROR(-20001, 'Employee ' || p_id || ' does not exist');
+      END;
+      ```
+
+      Decide what a missing row *means* for the business. It might be a sensible default, or it might be an error
+      the caller must see. Never write `WHEN OTHERS THEN NULL`: it hides every error, including the ones you did not
+      expect.
+
+  - id: database-iq-27
+    type: technical
+    difficulty: hard
+    question: What is the Oracle mutating table error (ORA-04091) and how do you avoid it?
+    keyPoints: ["row-level trigger queries/modifies its own table", "table is in the middle of changing", "use compound trigger or statement-level trigger", "move logic to procedure/constraint", "avoid business logic in triggers"]
+    answer: |
+      A **row-level** trigger on `employees` that runs `SELECT ... FROM employees` (or changes `employees`) is reading
+      a table that is in the middle of being changed by the same statement. The result could depend on the order in
+      which the rows are processed, so Oracle refuses with ORA-04091.
+
+      Ways out:
+
+      * Use a **compound trigger** (11g+). Collect the affected ids in the row section, then run the check in the
+        `AFTER STATEMENT` section, when the table is stable again.
+      * Express the rule as a declarative constraint (CHECK, FK, unique), or as a materialised view with a
+        constraint.
+      * Move the logic into the procedure that performs the change.
+
+      Interviewers like to hear that triggers should be small, such as auditing or filling default columns. Complex
+      business logic hidden in triggers is hard to debug.
+
+  - id: database-iq-28
+    type: technical
+    difficulty: medium
+    question: What are bind variables and why do they matter for both performance and security?
+    keyPoints: ["placeholder instead of literal", "one shared cursor, soft parse vs hard parse", "shared pool / library cache contention", "prevents SQL injection", "CURSOR_SHARING is a workaround"]
+    answer: |
+      A bind variable is a placeholder whose value is supplied separately from the SQL text:
+      `WHERE id = :id` (Oracle) or `WHERE id = ?` (JDBC, sqlite3).
+
+      * **Performance**: Oracle caches a parsed statement and its plan by the exact SQL text. If you embed literals
+        (`WHERE id = 17`, `WHERE id = 18`, ...), every value is a new statement that needs a **hard parse**. That uses
+        CPU and latches the shared pool, and under load it shows up as library cache waits. With a bind variable
+        there is one cursor that is parsed once and reused (soft parse). You can spot the problem in `V$SQL` as many
+        statements that differ only by their literals.
+      * **Security**: the value is never parsed as SQL, so `' OR 1=1 --` stays a harmless string. This is the main
+        defence against SQL injection.
+
+      `CURSOR_SHARING=FORCE` makes Oracle replace literals with binds automatically. It is an emergency workaround,
+      not a design choice.
+
+  - id: database-iq-29
+    type: technical
+    difficulty: medium
+    question: What is SQL injection? Show a vulnerable example and the fix.
+    keyPoints: ["user input concatenated into SQL", "attacker changes query structure", "parameterised queries", "least privilege limits damage", "validate/allow-list identifiers"]
+    answer: |
+      SQL injection happens when user input is pasted into the SQL text and changes what the query does.
+
+      ```python
+      # vulnerable
+      db.execute(f"SELECT * FROM users WHERE name = '{name}'")    # name = "x' OR '1'='1"
+      # safe
+      db.execute("SELECT * FROM users WHERE name = ?", (name,))
+      ```
+
+      Defences, in order of importance:
+
+      * Use parameterised queries or bind variables everywhere, including inside stored procedures that build
+        dynamic SQL (`EXECUTE IMMEDIATE ... USING`).
+      * Check identifiers such as column names against an allow-list, because they cannot be bound.
+      * Connect with a low-privilege account, so a successful injection cannot drop tables.
+      * Keep error messages generic.
+
+  - id: database-iq-30
+    type: concept
+    difficulty: medium
+    question: What does least privilege mean for a database, and how do you implement it in Oracle?
+    keyPoints: ["application connects as non-owner user", "grant object privileges, not ANY privileges", "roles", "no DBA to apps", "separate owner schema locked", "auditing"]
+    answer: |
+      Least privilege means every account gets exactly the rights it needs, and nothing more. In Oracle:
+
+      * Keep the **schema owner** (the account that owns the tables) locked or used only for deployments.
+      * Let the application connect as a separate user that holds only object privileges, granted through a role:
+
+      ```sql
+      CREATE ROLE shop_app_role;
+      GRANT SELECT, INSERT, UPDATE ON shop.orders TO shop_app_role;
+      GRANT EXECUTE ON shop.order_api TO shop_app_role;
+      CREATE USER shop_app IDENTIFIED BY "..." ;
+      GRANT CREATE SESSION, shop_app_role TO shop_app;
+      ```
+
+      * Never grant `DBA` or `... ANY TABLE` system privileges to applications.
+      * Give reporting users read-only access.
+      * Audit sensitive actions with Unified Auditing (`CREATE AUDIT POLICY ...; AUDIT POLICY ...;`).
+      * Review the grants regularly.
+
+  - id: database-iq-31
+    type: concept
+    difficulty: medium
+    question: Define RPO and RTO and explain how they drive a backup strategy.
+    keyPoints: ["RPO max acceptable data loss (time)", "RTO max acceptable downtime", "archivelog + frequent backups lower RPO", "standby / Data Guard lowers RTO", "test restores"]
+    answer: |
+      * **RPO (Recovery Point Objective)**: how much data, measured in time, the business can afford to lose.
+        "RPO 15 minutes" means you must be able to recover to within 15 minutes of the failure.
+      * **RTO (Recovery Time Objective)**: how long the system may be down while it is being restored.
+
+      A nightly full backup alone gives an RPO of up to 24 hours. To get a small RPO in Oracle, run in
+      **ARCHIVELOG** mode, take regular RMAN backups and back up the archived redo logs often. Point-in-time recovery
+      is then possible.
+
+      A small RTO needs fast restore media, incremental backups, or a standby database (Data Guard) that you can
+      fail over to in minutes.
+
+      Most importantly, a backup you have never restored is only a hope. Schedule restore tests and time them
+      against the RTO.
+
+  - id: database-iq-32
+    type: technical
+    difficulty: medium
+    question: Compare RMAN backups with Data Pump exports. When do you use each?
+    keyPoints: ["RMAN physical block-level, whole DB, PITR with archivelogs", "Data Pump logical expdp/impdp, schemas/tables", "Data Pump for migration/refresh, not DR", "RMAN validates, incremental, compression"]
+    answer: |
+      * **RMAN** makes **physical** backups of the database files at block level:
+        `BACKUP DATABASE PLUS ARCHIVELOG;`. It is the tool for disaster recovery. It can restore the whole database
+        or single datafiles, recover to a point in time with archived logs, take incremental backups and check backups
+        with `RESTORE ... VALIDATE`.
+      * **Data Pump** (`expdp` / `impdp`) makes **logical** exports of schemas, tables or rows as a dump file. Use it
+        to copy a schema to test, to migrate between versions or platforms, or to keep a single table before a risky
+        change.
+
+      Data Pump cannot roll forward to "five minutes before the failure", so it does not replace RMAN for disaster
+      recovery. Many teams use both.
+
+  - id: database-iq-33
+    type: technical
+    difficulty: hard
+    question: A batch job got slower last week. How would you approach the problem in Oracle using AWR and wait events?
+    keyPoints: ["measure first, define the problem window", "AWR report / compare periods, ASH, ADDM", "DB time and top wait events", "top SQL by elapsed time, plan changes (plan hash value)", "Diagnostics Pack licence"]
+    answer: |
+      1. **Define the problem.** Which job, which time window, and how much slower than normal?
+      2. **Compare AWR snapshots** for a good run and a bad run, with an AWR report or the AWR Compare Periods
+         report. Look at *DB time*, the **top timed events** and the **SQL ordered by elapsed time**. ASH shows what
+         sessions were waiting on minute by minute, and ADDM gives automatic findings. These tools need the Diagnostics
+         Pack licence; without it, Statspack is the free alternative.
+      3. **Interpret the waits.**
+         * `db file sequential read`: single-block index reads.
+         * `db file scattered read`: multiblock full scans.
+         * `log file sync`: commits that are too frequent.
+         * `enq: TX - row lock contention`: sessions blocking each other.
+      4. **Check for a plan change.** A different `plan_hash_value` for the same `sql_id`, for example after a
+         statistics refresh, is very common. Fix the cause (statistics, an index, the SQL itself) or stabilise the
+         plan with a SQL plan baseline.
+      5. **Verify** with a new measurement after the change.
+
+  - id: database-iq-34
+    type: system-design
+    difficulty: hard
+    question: Explain replication and sharding. How do they help, and what problems do they introduce?
+    keyPoints: ["replication copies data: HA and read scaling", "sync vs async, replication lag", "sharding splits data by key across nodes for write scale", "cross-shard joins/transactions hard", "choose shard key carefully", "scale up and optimise first"]
+    answer: |
+      **Replication** keeps copies of the same data on several servers. Examples are Oracle Data Guard, PostgreSQL
+      streaming replication and MySQL replicas. It gives high availability (fail over to a standby) and lets you
+      send reads to the replicas.
+
+      * With **asynchronous** replication a replica can lag behind, so a user may not see the change they just
+        wrote.
+      * **Synchronous** replication avoids the lag but makes every commit slower.
+
+      **Sharding** splits *different* rows across servers by a shard key, such as `customer_id`. It scales writes
+      and storage beyond one machine. The costs:
+
+      * Joins and transactions across shards are hard.
+      * A bad key creates hot shards.
+      * Rebalancing is painful.
+      * Every query has to know where the data lives.
+
+      In an interview, say that you would first exhaust indexes, query tuning, caching, a bigger server and read
+      replicas, because sharding is a one-way door.
+
+  - id: database-iq-35
+    type: system-design
+    difficulty: medium
+    question: Design the tables for a library that lends books to members. Walk through your decisions.
+    keyPoints: ["entities: books (title), copies, members, loans", "loans as junction with dates", "constraints: FK, CHECK due_date >= loan_date, partial uniqueness for open loan", "indexes on FKs and open loans", "history kept, not overwritten"]
+    answer: |
+      Start from the nouns and the rules: a *title* has many physical *copies*, a *member* borrows a copy, and a
+      copy can be on only one open loan at a time.
+
+      ```sql
+      CREATE TABLE books   (id INTEGER PRIMARY KEY, isbn TEXT UNIQUE, title TEXT NOT NULL);
+      CREATE TABLE copies  (id INTEGER PRIMARY KEY, book_id INTEGER NOT NULL REFERENCES books(id));
+      CREATE TABLE members (id INTEGER PRIMARY KEY, email TEXT NOT NULL UNIQUE, name TEXT NOT NULL);
+      CREATE TABLE loans (
+        id INTEGER PRIMARY KEY,
+        copy_id INTEGER NOT NULL REFERENCES copies(id),
+        member_id INTEGER NOT NULL REFERENCES members(id),
+        loaned_on TEXT NOT NULL, due_on TEXT NOT NULL, returned_on TEXT,
+        CHECK (due_on >= loaned_on)
+      );
+      CREATE UNIQUE INDEX one_open_loan ON loans(copy_id) WHERE returned_on IS NULL;  -- partial index
+      ```
+
+      Loans keep their history: returning a book fills in `returned_on` instead of deleting the row. Foreign keys
+      are indexed. The partial unique index enforces the "one open loan per copy" rule. Oracle has no partial
+      indexes; the usual equivalent is a function-based unique index on
+      `CASE WHEN returned_on IS NULL THEN copy_id END`.
+
+  - id: database-iq-36
+    type: debugging
+    difficulty: medium
+    question: A data import fails with "FOREIGN KEY constraint failed". What do you check?
+    keyPoints: ["child row inserted before parent", "missing or misspelled parent key", "load parents first / topological order", "deduplicate parents", "never disable constraints to get past it"]
+    answer: |
+      The child row references a parent key that does not exist *at the moment of the insert*. Check:
+
+      * **Load order**: parents must be inserted before children. Sort the tables (and rows) in dependency order.
+      * **Mismatched keys**: trailing spaces, different case, or ids from another environment.
+      * **Duplicates in the parents**: when you load the parents first, these turn into UNIQUE / PK violations.
+        Deduplicate them, or use `INSERT OR IGNORE` / `ON CONFLICT DO NOTHING` / `MERGE`.
+
+      Disabling the constraint, or catching and ignoring the error, makes the error go away by loading bad data.
+      That is not a fix. For very large loads, Oracle can disable a constraint and re-enable it with
+      `ENABLE VALIDATE`, which checks every row again.
+    challenge: db-constraints-ch-import-mission
+
+  - id: database-iq-37
+    type: behavioral
+    difficulty: medium
+    question: Tell me about a time you made a mistake with production data. What happened and what did you change?
+    keyPoints: ["honest specific story", "immediate containment and communication", "recovery (backup, flashback, transaction)", "root cause not blame", "process change: review, transactions, WHERE first, least privilege"]
+    answer: |
+      Interviewers want to hear honesty, calm containment and a lasting improvement. Use the STAR structure:
+
+      * **Situation and task**: for example, "I ran a cleanup UPDATE on the wrong environment."
+      * **Action**: you stopped and told the team at once. You estimated the impact with a query, then restored the
+        data from a backup, Oracle Flashback Query (`AS OF TIMESTAMP`), or the audit table.
+      * **Result**: how much data was affected and how long recovery took.
+      * **Lesson**: what you changed. Examples: always run the `WHERE` as a `SELECT` first and compare the row count,
+        do manual fixes inside a transaction and check before you `COMMIT`, use read-only accounts by default, use
+        peer review for production scripts, and colour-code production connections in your SQL client.
+
+      Do not claim you have never made a mistake.
+
+  - id: database-iq-38
+    type: behavioral
+    difficulty: easy
+    question: A developer insists the database is slow and asks you to add more indexes everywhere. How do you respond?
+    keyPoints: ["ask for the specific slow query and numbers", "look at the plan together", "indexes cost writes", "teach, collaborate", "agree on success measure"]
+    answer: |
+      Treat it as a shared problem, not a turf war:
+
+      1. Ask for the specific slow operation, how slow it is, and how often it runs.
+      2. Capture the SQL and look at its execution plan together.
+      3. Explain that every index slows down writes and uses space, so you add the *right* index for a proven access
+         path. The fix might be rewriting a non-sargable predicate, or fixing an N+1 pattern in the application.
+      4. Agree on a target, for example "p95 under 200 ms", and measure before and after.
+
+      This shows you can communicate, mentor and decide from data.

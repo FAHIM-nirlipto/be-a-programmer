@@ -1,0 +1,49 @@
+id: db-plsql-ch-exception
+title: SELECT INTO that finds nothing
+module: db-plsql
+type: code-reading
+difficulty: medium
+minutes: 10
+objective: Predict which PL/SQL exception handler runs for SELECT INTO with zero or many rows.
+lessons: [db-plsql]
+language: sql
+instructions: |
+  The hr schema has been loaded into Oracle (same data as the hr dataset). Department 6 (Support) has two employees
+  and department 99 does not exist. Read the block and decide what it prints.
+code: |
+  DECLARE
+      v_name employees.first_name%TYPE;
+  BEGIN
+      BEGIN
+          SELECT first_name INTO v_name FROM employees WHERE department_id = 99;
+          DBMS_OUTPUT.PUT_LINE('A ' || v_name);
+      EXCEPTION
+          WHEN NO_DATA_FOUND THEN
+              DBMS_OUTPUT.PUT_LINE('A none');
+      END;
+
+      SELECT first_name INTO v_name FROM employees WHERE department_id = 6;
+      DBMS_OUTPUT.PUT_LINE('B ' || v_name);
+  EXCEPTION
+      WHEN TOO_MANY_ROWS THEN
+          DBMS_OUTPUT.PUT_LINE('B many');
+      WHEN OTHERS THEN
+          DBMS_OUTPUT.PUT_LINE('error ' || SQLERRM);
+  END;
+  /
+question: What is printed?
+options:
+  - "A none, then B Mizan"
+  - "A none, then B many"
+  - "Only 'error ORA-01403: no data found'"
+  - "A (with an empty name), then B many"
+answer: 1
+hints:
+  - "SELECT INTO must return exactly one row. Zero rows and several rows each raise a different predefined exception."
+  - "The first SELECT is wrapped in its own inner block with its own handler - after handling, execution continues."
+  - "Department 6 has two employees."
+explanation: |
+  `SELECT ... INTO` demands **exactly one** row. For department 99 it raises `NO_DATA_FOUND` (ORA-01403), which the
+  inner block catches and prints `A none`; execution then continues after the inner block. For department 6 two rows
+  match, so `TOO_MANY_ROWS` (ORA-01422) is raised and the outer handler prints `B many`. Nested blocks let you handle
+  an expected error locally. Use `WHEN OTHERS` sparingly and never to silently swallow errors - log and re-raise.

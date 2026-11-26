@@ -1,0 +1,32 @@
+id: fund-what-is-programming-ch-predict-greeting
+title: "Predict the output: a polite little program"
+module: fund-what-is-programming
+type: predict-output
+difficulty: easy
+minutes: 5
+objective: Follow instructions in order and tell text in quotes apart from calculations.
+lessons: [fund-what-is-programming]
+language: python
+instructions: |
+  Read the program **without running it**. Follow it line by line, exactly like a computer would, and type
+  exactly what it prints - one line of output per line.
+code: |
+  print("Hello")
+  print("3 + 4")
+  print(3 + 4)
+  print("Bye" + "!")
+  print(10 - 2 * 3)
+answer: |
+  Hello
+  3 + 4
+  7
+  Bye!
+  4
+hints:
+  - Every print() produces exactly one line, and the lines run from top to bottom.
+  - Anything inside quotes is printed exactly as written. Without quotes Python calculates.
+  - Like in school maths, multiplication happens before subtraction. "+" between two pieces of text glues them together.
+explanation: |
+  Line 1 prints the text `Hello`. Line 2 is text in quotes, so it prints `3 + 4` literally. Line 3 has no quotes,
+  so Python calculates `7`. Line 4 joins two pieces of text into `Bye!`. Line 5 follows the normal maths order:
+  `2 * 3` is `6` first, then `10 - 6` is `4`.

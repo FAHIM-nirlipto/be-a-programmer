@@ -1,0 +1,235 @@
+id: java-auth-system
+title: Authentication and Account Service
+track: java
+level: advanced
+hours: 40
+summary: >
+  A standalone identity service in Spring Boot 3.5 with Spring Security 6 and jjwt 0.12 - registration with e-mail
+  verification, login with short-lived access tokens and rotating refresh tokens, logout, password reset, roles,
+  account lockout and rate limiting, and an audit log. The kind of service every product needs and few juniors build
+  correctly; the emphasis is on security reasoning, not just working endpoints.
+scenario: |
+  Three internal apps at Nodi Health (a clinic booking site, a staff rota tool and a reporting dashboard) each have
+  their own login table, with three password policies and no way to lock a leaked account everywhere. After a
+  penetration test found plain SHA-1 password hashes in one of them, the CTO wants one authentication service that all
+  apps trust. It must issue JWT access tokens the other apps can verify, support "log me out everywhere", let users
+  reset forgotten passwords safely, slow down password-guessing attacks, and keep an audit trail that the compliance
+  officer can read.
+functional:
+  - Register with e-mail and password; the account stays PENDING until the e-mail is verified with a single-use token (valid 24 h)
+  - Login returns an access token (JWT, 15 minutes) and a refresh token (opaque random value, 14 days)
+  - Refresh endpoint rotates the refresh token - the old one becomes invalid; reuse of an old token revokes the whole token family
+  - Logout revokes the current refresh token; "logout everywhere" revokes all of a user's refresh tokens
+  - Forgot-password sends a single-use reset token (valid 30 minutes); reset sets a new password and revokes all sessions
+  - "GET /api/me returns the current user's profile and roles"
+  - Admins can list users, assign roles (USER, ADMIN, AUDITOR), and lock or unlock accounts
+  - Account is locked for 15 minutes after 5 failed logins in a row
+  - Every security-relevant event (register, verify, login success/failure, refresh, logout, reset, role change, lock) is written to an audit log readable by AUDITOR
+nonFunctional:
+  - Passwords hashed with BCrypt (or Argon2) via Spring Security's DelegatingPasswordEncoder; minimum length 10 and a check against a list of common passwords
+  - Refresh, verification and reset tokens are stored only as SHA-256 hashes; raw values are shown to the user once
+  - Login and forgot-password responses do not reveal whether an e-mail exists (no user enumeration)
+  - Rate limiting per IP and per account on login and forgot-password (for example Bucket4j), answering 429 with Retry-After
+  - "401 for missing/invalid/expired tokens, 403 for missing roles, consistent JSON errors"
+  - JWT signing key from the environment, with a key id (kid) header to allow key rotation
+  - E-mails are sent through a port with a console/log adapter in dev and an SMTP adapter in prod
+  - Integration tests with Testcontainers PostgreSQL cover every flow, including token reuse and lockout
+architecture: |
+  Ports-and-adapters inside one Spring Boot service. Other services only need the public key or shared secret to
+  verify access tokens; refresh tokens never leave this service's database.
+
+  ```text
+  clients ──> /api/auth/** (public, rate-limited)    /api/me, /api/admin/** (JWT)
+                │
+  SecurityFilterChain: RateLimitFilter -> JwtAuthFilter -> authorization rules
+                │
+  application:  RegisterUser  VerifyEmail  Login  RefreshSession  Logout  RequestPasswordReset  ResetPassword  ManageUsers
+                │ ports: UserRepositoryPort, TokenRepositoryPort, MailPort, AuditPort, ClockPort, PasswordPolicy
+  domain:       User (status, failedLogins, lockedUntil), RefreshToken (family, hash, expiresAt, revokedAt), AuditEvent
+                │
+  adapters:     JPA repositories (PostgreSQL + Flyway)  |  LoggingMailAdapter / SmtpMailAdapter  |  JwtIssuer (jjwt 0.12)
+  ```
+schema: |
+  CREATE TABLE app_user (
+      id              BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      email           VARCHAR(254) NOT NULL UNIQUE,
+      password_hash   VARCHAR(200) NOT NULL,
+      status          VARCHAR(10)  NOT NULL CHECK (status IN ('PENDING', 'ACTIVE', 'DISABLED')),
+      failed_logins   INT          NOT NULL DEFAULT 0,
+      locked_until    TIMESTAMPTZ,
+      created_at      TIMESTAMPTZ  NOT NULL DEFAULT now()
+  );
+
+  CREATE TABLE user_role (
+      user_id BIGINT      NOT NULL REFERENCES app_user (id) ON DELETE CASCADE,
+      role    VARCHAR(20) NOT NULL CHECK (role IN ('USER', 'ADMIN', 'AUDITOR')),
+      PRIMARY KEY (user_id, role)
+  );
+
+  CREATE TABLE refresh_token (
+      id          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      user_id     BIGINT      NOT NULL REFERENCES app_user (id) ON DELETE CASCADE,
+      family_id   UUID        NOT NULL,
+      token_hash  CHAR(64)    NOT NULL UNIQUE,
+      expires_at  TIMESTAMPTZ NOT NULL,
+      revoked_at  TIMESTAMPTZ,
+      replaced_by BIGINT REFERENCES refresh_token (id),
+      created_ip  VARCHAR(45)
+  );
+  CREATE INDEX idx_refresh_user ON refresh_token (user_id);
+  CREATE INDEX idx_refresh_family ON refresh_token (family_id);
+
+  CREATE TABLE one_time_token (
+      id          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      user_id     BIGINT      NOT NULL REFERENCES app_user (id) ON DELETE CASCADE,
+      purpose     VARCHAR(20) NOT NULL CHECK (purpose IN ('VERIFY_EMAIL', 'RESET_PASSWORD')),
+      token_hash  CHAR(64)    NOT NULL UNIQUE,
+      expires_at  TIMESTAMPTZ NOT NULL,
+      used_at     TIMESTAMPTZ
+  );
+
+  CREATE TABLE audit_event (
+      id          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      occurred_at TIMESTAMPTZ  NOT NULL DEFAULT now(),
+      user_id     BIGINT REFERENCES app_user (id),
+      event_type  VARCHAR(40)  NOT NULL,
+      ip_address  VARCHAR(45),
+      details     VARCHAR(500)
+  );
+  CREATE INDEX idx_audit_user_time ON audit_event (user_id, occurred_at DESC);
+api:
+  - method: POST
+    path: /api/auth/register
+    description: "Create a PENDING account and send a verification e-mail - 202 Accepted"
+  - method: POST
+    path: /api/auth/verify-email
+    description: "Body { token } - activates the account; 400 if invalid or expired"
+  - method: POST
+    path: /api/auth/login
+    description: "200 { accessToken, tokenType, expiresIn, refreshToken }; 401 generic message; 423 when locked; 429 when rate-limited"
+  - method: POST
+    path: /api/auth/refresh
+    description: "Body { refreshToken } - rotates tokens; reuse of a rotated token revokes the family and returns 401"
+  - method: POST
+    path: /api/auth/logout
+    description: "Body { refreshToken } - 204"
+  - method: POST
+    path: /api/auth/logout-all
+    description: "JWT - revokes every refresh token of the user - 204"
+  - method: POST
+    path: /api/auth/forgot-password
+    description: "Body { email } - always 202, whether or not the e-mail exists"
+  - method: POST
+    path: /api/auth/reset-password
+    description: "Body { token, newPassword } - 204 and all sessions revoked"
+  - method: GET
+    path: /api/me
+    description: Current user's profile and roles
+  - method: GET
+    path: /api/admin/users?page=0&size=20&search=
+    description: "ADMIN - paged user list"
+  - method: PUT
+    path: /api/admin/users/{id}/roles
+    description: "ADMIN - replace roles"
+  - method: POST
+    path: /api/admin/users/{id}/lock
+    description: "ADMIN - lock or unlock an account"
+  - method: GET
+    path: /api/audit?userId=&type=&from=&to=
+    description: "AUDITOR - filtered, paged audit events"
+tasks:
+  - Write a threat model in docs/ - list what an attacker would try (guessing, token theft, enumeration, replay) and your defence for each
+  - Design the schema and write Flyway migrations
+  - Implement registration with a password policy and the verification token flow (store only hashes)
+  - Implement login with lockout counters and the JwtIssuer with a kid header
+  - Implement refresh-token rotation with families and reuse detection
+  - Implement logout, logout-all, forgot-password and reset-password
+  - Add rate limiting on the public auth endpoints with 429 and Retry-After
+  - Write the audit port and adapter and record every event in the same transaction as the change
+  - Add admin and auditor endpoints with method security
+  - Write integration tests with Testcontainers for every flow, including attacks (reused refresh token, expired reset token, 6th wrong password)
+  - Document the API with springdoc and write the README and runbook
+milestones:
+  - id: m1
+    title: Threat model and schema
+    description: Decide what you defend against before writing code.
+    acceptance:
+      - docs/threat-model.md lists at least eight threats with a mitigation each
+      - Flyway migrations create all tables; token columns store hashes only
+      - The schema review explains why refresh tokens are opaque and access tokens are JWTs
+  - id: m2
+    title: Registration and verification
+    description: Accounts become usable only after e-mail verification.
+    acceptance:
+      - A PENDING account cannot log in
+      - Verification tokens are single-use and expire after 24 hours (tested with a fixed clock)
+      - Weak or common passwords are rejected with a clear message
+  - id: m3
+    title: Login, access and refresh tokens
+    description: Short-lived JWTs plus rotating refresh tokens.
+    acceptance:
+      - Access tokens expire after 15 minutes and carry sub, roles and kid
+      - Each refresh returns a new refresh token and invalidates the old one
+      - Presenting an already-rotated refresh token revokes the whole family and returns 401
+  - id: m4
+    title: Password reset and logout
+    description: Recover accounts and end sessions safely.
+    acceptance:
+      - forgot-password always answers 202 and takes similar time for known and unknown e-mails
+      - A successful reset revokes every refresh token of the user
+      - logout-all makes every existing refresh token fail
+  - id: m5
+    title: Abuse protection
+    description: Lockout and rate limiting.
+    acceptance:
+      - The 6th wrong password within the window returns 423 and an audit event ACCOUNT_LOCKED
+      - Login is rate-limited per IP; the 429 response has a Retry-After header
+      - Error messages never reveal whether the e-mail or the password was wrong
+  - id: m6
+    title: Admin, audit and documentation
+    description: Operations features and docs.
+    acceptance:
+      - Admin endpoints require ADMIN; audit endpoints require AUDITOR; both are tested for 401 and 403
+      - Every flow writes the expected audit events (asserted in tests)
+      - OpenAPI docs, README and a runbook ("a token leaked - what do we do?") are complete
+implementations: []
+readme: |
+  # <Org> Auth Service
+
+  Central authentication: registration, e-mail verification, JWT access tokens, rotating refresh tokens, password
+  reset, roles, lockout, rate limiting and audit log.
+
+  ## Run
+  ```bash
+  cp .env.example .env            # set JWT_SECRET, DB_PASSWORD, MAIL settings
+  docker compose up --build
+  ```
+
+  ## Token model
+  - Access token: JWT HS256/RS256, 15 min, claims `sub`, `roles`, header `kid`
+  - Refresh token: random 256-bit value, stored hashed, 14 days, rotated on every use
+
+  ## Flows
+  <sequence diagrams for login, refresh, reset>
+
+  ## Security decisions
+  See `docs/threat-model.md`.
+
+  ## Operations
+  - Rotate the signing key: <steps>
+  - Revoke all sessions of a user: <endpoint>
+  - Read the audit log: <endpoint / query>
+
+  ## Tests
+  `./mvnw verify` (Docker required)
+reviewChecklist:
+  - No raw refresh, verification or reset token is ever stored or logged
+  - Password hashing uses a slow adaptive algorithm through PasswordEncoder
+  - Refresh-token reuse detection is implemented and tested
+  - Responses do not allow user enumeration (same message and status for unknown user and wrong password)
+  - Lockout and rate limiting are tested and cannot be bypassed by changing letter case in the e-mail
+  - 401 vs 403 vs 423 vs 429 are used correctly and consistently
+  - Secrets come from the environment; the repository contains only example values
+  - Audit events are written in the same transaction as the change they describe
+  - The threat model matches what the code actually does
+  - Integration tests cover every flow including the attack scenarios

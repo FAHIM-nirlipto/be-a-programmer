@@ -1,0 +1,100 @@
+id: ai-rag-ch-tfidf-retrieval
+title: TF-IDF retriever for a RAG pipeline
+module: ai-rag
+type: write-code
+difficulty: hard
+minutes: 35
+objective: Implement TF-IDF keyword retrieval from scratch with deterministic ranking.
+lessons: [ai-rag]
+language: python
+instructions: |
+  Implement the retrieval step of a RAG system.
+
+  Input (stdin):
+
+  * Line 1: `k` - how many results to return
+  * Line 2: the user's question
+  * Every following non-empty line: a chunk as `id|text`
+
+  Definitions (follow them exactly):
+
+  * Tokens: lowercase the text and take every run of letters/digits: `re.findall(r"[a-z0-9]+", text.lower())`
+  * `tf(term, chunk)` = occurrences of the term in the chunk / number of tokens in the chunk
+  * `idf(term)` = `math.log(N / df) + 1` where `N` = number of chunks and `df` = number of chunks containing the term
+  * `score(chunk)` = sum of `tf * idf` over the **distinct** query tokens that occur in at least one chunk
+
+  Print the best `k` chunks with a score greater than 0, one per line, as `id score` with `f"{score:.3f}"`.
+  Higher score first; equal scores keep input order. If no chunk scores above 0, print `NO MATCH`.
+starter: |
+  import math
+  import re
+  import sys
+
+  lines = [l for l in sys.stdin.read().splitlines() if l.strip()]
+  k = int(lines[0])
+  question = lines[1]
+  chunks = [line.split("|", 1) for line in lines[2:]]
+  # TODO: tokenize, compute df, score every chunk, print the top k
+  print(chunks[0][0])
+hints:
+  - Tokenize every chunk once and store the token lists; compute df with a set per chunk so repeated words count once.
+  - Use `set(query_tokens)` so a word repeated in the question is not counted twice.
+  - "Python's sort is stable: sort by -score only and equal scores keep their input order."
+tests:
+  - name: leave policy question
+    input: "2\nHow many days of annual leave?\nh1|Annual leave is 20 days per year\nh2|Sick leave needs a certificate after 3 days\nit1|Reset the VPN password in the portal\n"
+    expected: "h1 0.701\nh2 0.351"
+  - name: rare term wins
+    input: "1\nVPN password\nh1|Annual leave is 20 days per year\nit1|Reset the VPN password in the portal\nit2|Password rules for email accounts\n"
+    expected: "it1 0.501"
+  - name: no match at all
+    input: "3\nparking fees\nh1|Annual leave is 20 days per year\nit1|Reset the VPN password\n"
+    expected: "NO MATCH"
+    hidden: true
+  - name: repeated query words and tie keeps input order
+    input: "5\nleave leave LEAVE\na|leave now\nb|leave now\nc|stay here\n"
+    expected: "a 0.703\nb 0.703"
+    hidden: true
+  - name: k larger than results and punctuation
+    input: "4\nerror E1043?\nx|Error E1043: disk full.\ny|Unknown error, retry later\nz|All good\n"
+    expected: "x 0.876\ny 0.351"
+    hidden: true
+explanation: |
+  TF rewards chunks where the query words make up a large share of the text; IDF rewards rare words, so "vpn"
+  outweighs common words. Computing df with sets avoids counting a word twice in one chunk, and deduplicating the
+  query stops "leave leave leave" from tripling the score. A stable sort on `-score` keeps ties in input order -
+  important for reproducible tests.
+solution: |
+  import math
+  import re
+  import sys
+
+  def tokenize(text):
+      return re.findall(r"[a-z0-9]+", text.lower())
+
+  lines = [l for l in sys.stdin.read().splitlines() if l.strip()]
+  k = int(lines[0])
+  query_terms = set(tokenize(lines[1]))
+  chunks = [line.split("|", 1) for line in lines[2:]]
+  tokens = [(cid, tokenize(text)) for cid, text in chunks]
+
+  N = len(tokens)
+  df = {}
+  for _, toks in tokens:
+      for term in set(toks):
+          df[term] = df.get(term, 0) + 1
+
+  results = []
+  for cid, toks in tokens:
+      score = 0.0
+      for term in query_terms:
+          if term in df and toks:
+              score += toks.count(term) / len(toks) * (math.log(N / df[term]) + 1)
+      if score > 0:
+          results.append((cid, score))
+
+  results.sort(key=lambda r: -r[1])
+  if not results:
+      print("NO MATCH")
+  for cid, score in results[:k]:
+      print(f"{cid} {score:.3f}")

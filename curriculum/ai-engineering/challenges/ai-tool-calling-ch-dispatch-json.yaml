@@ -1,0 +1,141 @@
+id: ai-tool-calling-ch-dispatch-json
+title: A schema-checking tool dispatcher
+module: ai-tool-calling
+type: write-code
+difficulty: medium
+minutes: 30
+objective: Validate model-generated tool calls against a schema before executing them.
+lessons: [ai-tool-calling]
+language: python
+instructions: |
+  Each line of stdin is a tool call produced by a model, as JSON: `{"name": "...", "arguments": {...}}`.
+  Validate and execute each one and print one line per call.
+
+  The tool registry (already in the starter):
+
+  | tool | parameters (all required) | result |
+  |---|---|---|
+  | `add` | `a`: number, `b`: number | `a + b` |
+  | `multiply` | `a`: number, `b`: number | `a * b` |
+  | `get_weather` | `city`: string | weather text, or `unknown city` |
+
+  "number" means `int` or `float` but **not** `bool`. "string" means `str`.
+
+  Checks, in this order - print the first one that fails:
+
+  1. Not valid JSON, or not an object: `ERROR invalid JSON`
+  2. Unknown tool: `ERROR unknown tool: <name>`
+  3. A required parameter is missing (check in the table's order): `ERROR missing argument: <param>`
+  4. An extra parameter is present: `ERROR unexpected argument: <param>` (first extra one in the JSON's order)
+  5. Wrong type (table order): `ERROR bad type for <param>: expected <number|string>`
+
+  On success print `<name> -> <result>`. Print numbers with Python's normal `print` formatting (so `2 + 3` is `5`
+  and `2 + 0.5` is `2.5`). Skip blank lines.
+starter: |
+  import json
+  import sys
+
+  WEATHER = {"dhaka": "31C humid", "sylhet": "24C rain"}
+
+  TOOLS = {
+      "add": {"params": {"a": "number", "b": "number"}, "fn": lambda a, b: a + b},
+      "multiply": {"params": {"a": "number", "b": "number"}, "fn": lambda a, b: a * b},
+      "get_weather": {"params": {"city": "string"},
+                      "fn": lambda city: WEATHER.get(city.lower(), "unknown city")},
+  }
+
+  for line in sys.stdin:
+      if not line.strip():
+          continue
+      call = json.loads(line)
+      tool = TOOLS[call["name"]]
+      # TODO: validate before calling
+      print(f"{call['name']} -> {tool['fn'](**call['arguments'])}")
+hints:
+  - "Wrap json.loads in try/except json.JSONDecodeError, and check isinstance(call, dict)."
+  - Write a helper `type_ok(value, kind)` - for "number" use isinstance(value, (int, float)) and not isinstance(value, bool).
+  - "Go through the checks in the exact order given; use `continue` after printing an error. Use call.get('arguments', {})."
+tests:
+  - name: valid calls
+    input: |
+      {"name": "add", "arguments": {"a": 2, "b": 3}}
+      {"name": "multiply", "arguments": {"a": 2.5, "b": 4}}
+      {"name": "get_weather", "arguments": {"city": "Dhaka"}}
+    expected: "add -> 5\nmultiply -> 10.0\nget_weather -> 31C humid"
+  - name: unknown tool and missing argument
+    input: |
+      {"name": "delete_db", "arguments": {}}
+      {"name": "add", "arguments": {"a": 1}}
+    expected: "ERROR unknown tool: delete_db\nERROR missing argument: b"
+  - name: broken JSON and non-object
+    input: |
+      {"name": "add", "arguments": {"a": 1, "b": 2}
+      [1, 2, 3]
+
+      {"name": "get_weather", "arguments": {"city": "Rajshahi"}}
+    expected: "ERROR invalid JSON\nERROR invalid JSON\nget_weather -> unknown city"
+    hidden: true
+  - name: bad types including bool
+    input: |
+      {"name": "add", "arguments": {"a": "2", "b": 3}}
+      {"name": "multiply", "arguments": {"a": 3, "b": true}}
+      {"name": "get_weather", "arguments": {"city": 7}}
+    expected: "ERROR bad type for a: expected number\nERROR bad type for b: expected number\nERROR bad type for city: expected string"
+    hidden: true
+  - name: unexpected argument beats type error
+    input: |
+      {"name": "add", "arguments": {"a": "x", "b": 1, "c": 9}}
+      {"name": "add", "arguments": {}}
+    expected: "ERROR unexpected argument: c\nERROR missing argument: a"
+    hidden: true
+explanation: |
+  A dispatcher is a security boundary between a probabilistic model and real code. Parsing defensively, whitelisting
+  tool names and validating every argument means a malformed or malicious call produces a clear error message
+  (which you send back to the model) instead of a crash or an unintended action. Note the `bool` trap: in Python
+  `True` is an `int`, so it must be excluded explicitly.
+solution: |
+  import json
+  import sys
+
+  WEATHER = {"dhaka": "31C humid", "sylhet": "24C rain"}
+
+  TOOLS = {
+      "add": {"params": {"a": "number", "b": "number"}, "fn": lambda a, b: a + b},
+      "multiply": {"params": {"a": "number", "b": "number"}, "fn": lambda a, b: a * b},
+      "get_weather": {"params": {"city": "string"},
+                      "fn": lambda city: WEATHER.get(city.lower(), "unknown city")},
+  }
+
+  def type_ok(value, kind):
+      if kind == "number":
+          return isinstance(value, (int, float)) and not isinstance(value, bool)
+      return isinstance(value, str)
+
+  def handle(line):
+      try:
+          call = json.loads(line)
+      except json.JSONDecodeError:
+          return "ERROR invalid JSON"
+      if not isinstance(call, dict):
+          return "ERROR invalid JSON"
+      name = call.get("name")
+      tool = TOOLS.get(name)
+      if tool is None:
+          return f"ERROR unknown tool: {name}"
+      args = call.get("arguments", {})
+      params = tool["params"]
+      for p in params:
+          if p not in args:
+              return f"ERROR missing argument: {p}"
+      for p in args:
+          if p not in params:
+              return f"ERROR unexpected argument: {p}"
+      for p, kind in params.items():
+          if not type_ok(args[p], kind):
+              return f"ERROR bad type for {p}: expected {kind}"
+      return f"{name} -> {tool['fn'](**args)}"
+
+  for line in sys.stdin:
+      if not line.strip():
+          continue
+      print(handle(line))

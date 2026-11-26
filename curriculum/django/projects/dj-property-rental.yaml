@@ -1,0 +1,143 @@
+id: dj-property-rental
+title: Property Rental Booking Platform API
+track: django
+level: advanced
+hours: 50
+summary: >
+  An Airbnb-style booking API: hosts list properties with photos and availability, guests search by location, dates,
+  price and amenities, book without double-booking, pay a (simulated) deposit and review after the stay. Focus on
+  data integrity under concurrency, complex filtering, caching, background jobs and a deployable Docker setup.
+scenario: |
+  A small tourism company in Cox's Bazar manages 120 guest houses and apartments for private owners. Bookings arrive
+  by phone and Facebook messages, and twice last season two families arrived at the same apartment on the same night.
+  The company wants an API for a new website and mobile app where owners manage listings and calendars, and guests
+  book instantly with confidence that a confirmed booking is really theirs.
+functional:
+  - "Hosts create properties with address, city, coordinates, nightly price, max guests, amenities and up to 10 photos"
+  - "Hosts block dates and set seasonal prices"
+  - "Guests search by city, date range (only properties available for every night), guests, price range and amenities; sort by price or rating"
+  - "Guests create bookings that are pending for 15 minutes until a simulated payment confirms them; unpaid bookings expire automatically"
+  - "Overlapping bookings for the same property are impossible, even with concurrent requests"
+  - "Guests cancel according to the property's cancellation policy (full refund up to 48 hours before check-in)"
+  - "Guests review a property once per completed stay; ratings are aggregated"
+  - "Hosts see an occupancy and revenue summary per month"
+nonFunctional:
+  - "Booking creation is atomic: select_for_update or a PostgreSQL exclusion constraint prevents double-booking"
+  - "Money stored as DecimalField; prices calculated on the server only"
+  - "Search results cached for 60 seconds per normalised query and invalidated when availability changes"
+  - "Expiring pending bookings and sending reminder e-mails run as Celery tasks (beat schedule)"
+  - "Runs with docker compose (web, worker, beat, PostgreSQL, Redis); check --deploy is clean with production settings"
+  - "Test suite includes a concurrency test for double-booking"
+architecture: |
+  ```text
+  clients --HTTPS--> nginx --> Gunicorn --> Django/DRF
+                                     apps: accounts, properties, bookings, reviews, payments(simulated)
+                                     |-- PostgreSQL (bookings with daterange + exclusion constraint)
+                                     |-- Redis (cache for search, Celery broker)
+                       Celery worker: expire_pending_bookings, send_checkin_reminder, recalc_rating
+                       Celery beat:   every minute -> expire_pending_bookings ; daily 09:00 -> reminders
+  ```
+  Booking flow: `POST /api/bookings/` -> `transaction.atomic()` -> lock the property row (`select_for_update`) ->
+  check overlap -> create `pending` booking with `expires_at = now + 15 min` -> return 201 with a payment reference.
+  `POST /api/bookings/{id}/pay/` confirms it; the beat task expires unpaid ones.
+schema: |
+  CREATE TABLE properties_property (
+    id BIGSERIAL PRIMARY KEY, host_id INTEGER NOT NULL REFERENCES auth_user (id),
+    title VARCHAR(150) NOT NULL, city VARCHAR(80) NOT NULL, latitude NUMERIC(9,6), longitude NUMERIC(9,6),
+    nightly_price NUMERIC(10,2) NOT NULL, max_guests SMALLINT NOT NULL, cancellation_hours SMALLINT NOT NULL DEFAULT 48,
+    rating_avg NUMERIC(3,2), rating_count INTEGER NOT NULL DEFAULT 0, is_active BOOLEAN NOT NULL DEFAULT TRUE
+  );
+  CREATE TABLE properties_amenity (id SERIAL PRIMARY KEY, name VARCHAR(50) UNIQUE NOT NULL);
+  CREATE TABLE properties_blockeddate (id BIGSERIAL PRIMARY KEY, property_id BIGINT REFERENCES properties_property (id), day DATE NOT NULL, UNIQUE (property_id, day));
+  CREATE TABLE bookings_booking (
+    id BIGSERIAL PRIMARY KEY, property_id BIGINT NOT NULL REFERENCES properties_property (id),
+    guest_id INTEGER NOT NULL REFERENCES auth_user (id), check_in DATE NOT NULL, check_out DATE NOT NULL,
+    guests SMALLINT NOT NULL, total_price NUMERIC(10,2) NOT NULL,
+    status VARCHAR(12) NOT NULL,            -- pending | confirmed | cancelled | expired | completed
+    expires_at TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL,
+    CHECK (check_out > check_in)
+  );
+  -- PostgreSQL: prevent overlaps for active bookings
+  -- ALTER TABLE bookings_booking ADD CONSTRAINT no_overlap EXCLUDE USING gist
+  --   (property_id WITH =, daterange(check_in, check_out) WITH &&) WHERE (status IN ('pending','confirmed'));
+  CREATE TABLE reviews_review (
+    id BIGSERIAL PRIMARY KEY, booking_id BIGINT UNIQUE NOT NULL REFERENCES bookings_booking (id),
+    rating SMALLINT NOT NULL CHECK (rating BETWEEN 1 AND 5), comment TEXT, created_at TIMESTAMPTZ NOT NULL
+  );
+api:
+  - { method: GET, path: "/api/properties/?city=Cox's Bazar&check_in=2026-12-20&check_out=2026-12-23&guests=4&price_max=6000&amenities=wifi,ac&ordering=price", description: Available-property search }
+  - { method: POST, path: /api/properties/, description: Host creates a listing }
+  - { method: POST, path: "/api/properties/{id}/photos/", description: Upload photos }
+  - { method: POST, path: "/api/properties/{id}/blocked-dates/", description: Host blocks dates }
+  - { method: POST, path: /api/bookings/, description: "Create pending booking; 409 if dates are taken" }
+  - { method: POST, path: "/api/bookings/{id}/pay/", description: Confirm with simulated payment }
+  - { method: POST, path: "/api/bookings/{id}/cancel/", description: Cancel with refund rule }
+  - { method: POST, path: "/api/bookings/{id}/review/", description: One review after a completed stay }
+  - { method: GET, path: "/api/host/summary/?month=2026-12", description: Occupancy and revenue for the host }
+tasks:
+  - "Model properties, amenities, blocked dates, bookings and reviews with constraints"
+  - "Write the availability query (no overlapping active bookings, no blocked days) and the search FilterSet"
+  - "Implement atomic booking creation and prove it with a threaded test"
+  - "Add Celery tasks and beat schedules for expiry and reminders"
+  - "Cache search results with versioned keys and invalidate on booking/blocked-date changes"
+  - "Dockerise with compose and write production settings"
+milestones:
+  - id: m1
+    title: Listings and search
+    description: Hosts manage listings; guests search by availability.
+    acceptance:
+      - "Search returns only properties free for every night of the range and not blocked"
+      - "Filters, ordering and pagination work together; list endpoint has constant query count"
+  - id: m2
+    title: Safe bookings
+    description: No double-booking, ever.
+    acceptance:
+      - "Overlapping booking returns 409"
+      - "A test that fires two concurrent booking requests for the same dates creates exactly one booking"
+      - "Total price is computed server-side with Decimal, including seasonal prices"
+  - id: m3
+    title: Payments, expiry and cancellations
+    description: Booking lifecycle with background jobs.
+    acceptance:
+      - "Unpaid bookings become expired after 15 minutes via a beat-scheduled task"
+      - "Cancellation refunds follow the policy and are recorded"
+  - id: m4
+    title: Reviews, caching and reporting
+    description: Ratings, faster search and host insight.
+    acceptance:
+      - "One review per completed booking; rating aggregates update via a task"
+      - "Search responses are cached and invalidated on availability changes"
+      - "Host summary returns occupancy percentage and revenue per month"
+  - id: m5
+    title: Production readiness
+    description: Containerised and documented.
+    acceptance:
+      - "docker compose up starts web, worker, beat, db and redis"
+      - "check --deploy is clean; secrets come from the environment"
+      - "README documents architecture, booking concurrency strategy and how to run tests"
+readme: |
+  # Property Rental API
+
+  Booking platform API built with Django 5.2, DRF 3.16, PostgreSQL, Redis and Celery.
+
+  ## Highlights
+  - Availability search with filters, ordering and caching
+  - Double-booking prevention (row locks + exclusion constraint)
+  - Booking lifecycle with background expiry and reminders
+
+  ## Run
+  ```bash
+  cp .env.example .env
+  docker compose up --build
+  docker compose exec web python manage.py migrate
+  docker compose exec web python manage.py seed
+  ```
+
+  ## Tests
+  `docker compose run --rm web python manage.py test`
+reviewChecklist:
+  - "Double-booking is prevented in the database, not only in Python"
+  - "Money uses Decimal; clients cannot send prices"
+  - "Celery tasks are idempotent and take ids"
+  - "Cache keys include every search parameter and are invalidated correctly"
+  - "Tests include concurrency, permission and policy edge cases"

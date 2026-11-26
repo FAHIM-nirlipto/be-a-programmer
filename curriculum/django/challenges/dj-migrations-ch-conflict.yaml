@@ -1,0 +1,66 @@
+id: dj-migrations-ch-conflict
+title: "Conflicting migrations: two 0003 files"
+module: dj-migrations
+type: code-reading
+difficulty: medium
+minutes: 12
+objective: Recognise a migration conflict after merging two branches and resolve it safely.
+lessons: [dj-migrations]
+language: python
+instructions: |
+  Rina added `Event.is_online` on her branch; Karim added `Event.ticket_price` on his. Both ran `makemigrations`
+  and both branches were merged into `main`. Now `python manage.py migrate` stops with:
+
+  ```text
+  CommandError: Conflicting migrations detected; multiple leaf nodes in the migration graph:
+  (0003_event_is_online, 0003_event_ticket_price in events).
+  To fix them run 'python manage.py makemigrations --merge'
+  ```
+
+  Here are the two migration files.
+code: |
+  # events/migrations/0003_event_is_online.py
+  from django.db import migrations, models
+
+  class Migration(migrations.Migration):
+      dependencies = [("events", "0002_registration")]
+      operations = [
+          migrations.AddField(
+              model_name="event",
+              name="is_online",
+              field=models.BooleanField(default=False),
+          ),
+      ]
+
+  # events/migrations/0003_event_ticket_price.py
+  from django.db import migrations, models
+
+  class Migration(migrations.Migration):
+      dependencies = [("events", "0002_registration")]
+      operations = [
+          migrations.AddField(
+              model_name="event",
+              name="ticket_price",
+              field=models.DecimalField(max_digits=7, decimal_places=2, default=0),
+          ),
+      ]
+question: Why does Django refuse, and what is the right fix here?
+options:
+  - "Two files with the same number are illegal; rename one to 0004_event_ticket_price.py and migrate"
+  - "Both migrations depend on 0002, so the graph has two leaves and Django will not guess an order. The operations touch different fields, so run python manage.py makemigrations --merge, which creates 0004_merge_... depending on both, then migrate"
+  - "Delete both 0003 files and the database, then run makemigrations again"
+  - "Run python manage.py migrate --fake so Django marks both as applied"
+answer: 1
+hints:
+  - Draw the graph - each migration is a node with arrows to its dependencies. How many nodes have nothing depending on them?
+  - The numbers in file names are only for humans; Django orders migrations by their dependencies.
+  - A merge migration has an empty operations list and two dependencies.
+explanation: |
+  Migrations form a dependency graph, not a numbered list. Both `0003` files depend on `0002_registration`, so
+  there are two "leaf" nodes and Django cannot know whether one must run before the other. Because these two
+  changes are independent (different columns), `makemigrations --merge` is safe: it writes a migration with
+  `dependencies` on both leaves and no operations, giving the graph a single leaf again. Renaming a file does not
+  change its `dependencies`, so the conflict remains (and renaming already-applied migrations breaks other
+  databases). `--fake` would record the migrations as applied without creating the columns - a recipe for
+  "no such column" errors. If both branches had changed the *same* field, you would instead edit one migration
+  by hand (or recreate it on top of the other) after talking to your teammate.

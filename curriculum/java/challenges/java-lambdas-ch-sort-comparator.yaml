@@ -1,0 +1,117 @@
+id: java-lambdas-ch-sort-comparator
+title: Sort the product catalogue
+module: java-lambdas
+type: write-code
+difficulty: easy
+minutes: 15
+objective: Build a multi-key Comparator from lambdas and method references and choose it at runtime.
+lessons: [java-lambdas]
+language: java
+instructions: |
+  The shop's product page has a "Sort by" drop-down. Implement it with `Comparator` built from method references.
+
+  * Input (stdin): the first line is the sort mode - `price`, `name` or `stock`. Every following non-blank line is a
+    product `name;price;stock` (price and stock are integers; a name may contain spaces).
+  * Sort rules:
+    * `price` - cheapest first; equal prices by name A-Z.
+    * `name` - by name A-Z, ignoring upper/lower case.
+    * `stock` - most stock first; equal stock by price, cheapest first.
+  * Output: the product names, one per line, in the sorted order.
+starter: |
+  import java.util.*;
+
+  record Product(String name, int price, int stock) {}
+
+  public class Main {
+      static Comparator<Product> comparatorFor(String mode) {
+          // TODO: return the right comparator for "price", "name" and "stock"
+          return (a, b) -> 0;
+      }
+
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          String mode = in.nextLine().trim();
+          List<Product> products = new ArrayList<>();
+          while (in.hasNextLine()) {
+              String line = in.nextLine().trim();
+              if (line.isEmpty()) continue;
+              String[] p = line.split(";");
+              products.add(new Product(p[0], Integer.parseInt(p[1]), Integer.parseInt(p[2])));
+          }
+          products.sort(comparatorFor(mode));
+          products.forEach(p -> System.out.println(p.name()));
+      }
+  }
+hints:
+  - "`Comparator.comparingInt(Product::price)` sorts by price; `.thenComparing(Product::name)` breaks ties."
+  - "For case-insensitive names: `Comparator.comparing(Product::name, String.CASE_INSENSITIVE_ORDER)`."
+  - "For stock: `Comparator.comparingInt(Product::stock).reversed().thenComparingInt(Product::price)` - `reversed()` must come before `thenComparing...`."
+tests:
+  - name: by price
+    input: "price\nWireless Mouse;1200;60\nGel Pen Pack;120;500\nCoffee Mug;350;120\nDotted Notebook;180;300\n"
+    expected: |
+      Gel Pen Pack
+      Dotted Notebook
+      Coffee Mug
+      Wireless Mouse
+  - name: by name ignoring case
+    input: "name\nhoodie;1500;30\nDesk Lamp;1900;15\napron;400;10\n"
+    expected: |
+      apron
+      Desk Lamp
+      hoodie
+  - name: by stock with price tie-break
+    input: "stock\nHub;2300;8\nLamp;1900;15\nKeyboard;5400;8\nPot;400;15\n"
+    expected: |
+      Pot
+      Lamp
+      Hub
+      Keyboard
+    hidden: true
+  - name: equal prices sorted by name
+    input: "price\nZ-Cable;100;1\nA-Cable;100;1\nM-Cable;50;1\n"
+    expected: |
+      M-Cable
+      A-Cable
+      Z-Cable
+    hidden: true
+  - name: no products
+    input: "name\n"
+    expected: ""
+    hidden: true
+explanation: |
+  `Comparator.comparing...` factory methods take a *key extractor* (a method reference like `Product::price`) and
+  build the comparison for you - no subtraction tricks that can overflow. Chaining with `thenComparing` adds
+  tie-breakers, and `reversed()` flips everything built so far, which is why it sits right after the stock key.
+  Returning a `Comparator` from a method is the lambda way of choosing behaviour at runtime: the caller just calls
+  `sort(comparatorFor(mode))`.
+solution: |
+  import java.util.*;
+
+  record Product(String name, int price, int stock) {}
+
+  public class Main {
+      static Comparator<Product> comparatorFor(String mode) {
+          return switch (mode) {
+              case "price" -> Comparator.comparingInt(Product::price).thenComparing(Product::name);
+              case "name" -> Comparator.comparing(Product::name, String.CASE_INSENSITIVE_ORDER);
+              case "stock" -> Comparator.comparingInt(Product::stock).reversed()
+                      .thenComparingInt(Product::price);
+              default -> throw new IllegalArgumentException("Unknown sort mode: " + mode);
+          };
+      }
+
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          String mode = in.nextLine().trim();
+          List<Product> products = new ArrayList<>();
+          while (in.hasNextLine()) {
+              String line = in.nextLine().trim();
+              if (line.isEmpty()) continue;
+              String[] p = line.split(";");
+              products.add(new Product(p[0], Integer.parseInt(p[1]), Integer.parseInt(p[2])));
+          }
+          products.sort(comparatorFor(mode));
+          products.forEach(p -> System.out.println(p.name()));
+      }
+  }

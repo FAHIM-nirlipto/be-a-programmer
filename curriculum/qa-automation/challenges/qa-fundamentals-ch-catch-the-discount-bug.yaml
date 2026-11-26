@@ -1,0 +1,81 @@
+id: qa-fundamentals-ch-catch-the-discount-bug
+title: The discount that a boundary test should have caught
+module: qa-fundamentals
+type: find-bug
+difficulty: easy
+minutes: 15
+objective: Read a requirement precisely, find the defect that breaks it, and fix it.
+lessons: [qa-fundamentals]
+language: python
+instructions: |
+  **Requirement (from the product owner):**
+
+  > Students get a discount on course fees based on their exam score (0-100):
+  > * score **80 or above**: 25% off
+  > * score **60 to 79**: 10% off
+  > * below 60: no discount
+  > Scores outside 0-100 are invalid. The final fee is rounded to the nearest whole taka.
+
+  Input: lines of `fee score`. Output for each line: the final fee, or `INVALID SCORE`.
+
+  The automated regression suite failed on some boundary cases. Find and fix the defects.
+starter: |
+  import sys
+
+  def final_fee(fee, score):
+      if score < 0 or score >= 100:
+          return "INVALID SCORE"
+      if score > 80:
+          return round(fee * 0.75)
+      if score > 60:
+          return round(fee * 0.90)
+      return round(fee)
+
+  for line in sys.stdin:
+      if line.strip():
+          fee, score = line.split()
+          print(final_fee(float(fee), int(score)))
+hints:
+  - Compare each condition with the exact words of the requirement - "80 or above", "60 to 79", "outside 0-100".
+  - Test the edges yourself - what happens for scores 60, 80 and 100?
+  - "Three comparison operators are wrong: two should be >= and one should be > (for the upper limit)."
+tests:
+  - name: clearly inside each partition
+    input: "5000 90\n5000 70\n5000 40\n"
+    expected: "3750\n4500\n5000"
+  - name: score of exactly 80
+    input: "4000 80\n"
+    expected: "3000"
+  - name: score of exactly 60 and 59
+    input: "4000 60\n4000 59\n"
+    expected: "3600\n4000"
+    hidden: true
+  - name: perfect score 100 is valid
+    input: "1000 100\n"
+    expected: "750"
+    hidden: true
+  - name: invalid scores
+    input: "1000 101\n1000 -1\n1000 0\n"
+    expected: "INVALID SCORE\nINVALID SCORE\n1000"
+    hidden: true
+explanation: |
+  All three defects sit on boundaries: `score > 80` excludes exactly 80, `score > 60` excludes exactly 60, and
+  `score >= 100` rejects a perfect score. Tests "in the middle" of each range (90, 70, 40) pass and give false
+  confidence; only tests at and around each boundary (59/60, 79/80, 100/101, -1/0) expose the problems. This is why
+  boundary value analysis is one of the first techniques every tester learns.
+solution: |
+  import sys
+
+  def final_fee(fee, score):
+      if score < 0 or score > 100:
+          return "INVALID SCORE"
+      if score >= 80:
+          return round(fee * 0.75)
+      if score >= 60:
+          return round(fee * 0.90)
+      return round(fee)
+
+  for line in sys.stdin:
+      if line.strip():
+          fee, score = line.split()
+          print(final_fee(float(fee), int(score)))

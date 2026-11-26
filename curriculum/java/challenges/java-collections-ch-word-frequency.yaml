@@ -1,0 +1,109 @@
+id: java-collections-ch-word-frequency
+title: Top three words
+module: java-collections
+type: write-code
+difficulty: easy
+minutes: 20
+objective: Count occurrences with a Map and sort the entries by more than one key.
+lessons: [java-collections-lists-sets-maps]
+language: java
+instructions: |
+  The support team wants to know which words customers use most in their complaints.
+
+  * Input (stdin): any amount of text, over one or more lines.
+  * Treat words case-insensitively and split on anything that is not a letter (`[^a-zA-Z]+`).
+  * Output: the **three** most frequent words, one per line, as `word count`.
+    Sort by count (highest first); when counts are equal, sort alphabetically.
+    Print fewer lines if there are fewer than three distinct words.
+  * If there are no words at all, print `no words`.
+
+  Example input:
+
+  ```text
+  Late delivery. Delivery was late again!
+  Box damaged, delivery late.
+  ```
+
+  Output:
+
+  ```text
+  delivery 3
+  late 3
+  again 1
+  ```
+starter: |
+  import java.util.*;
+
+  public class Main {
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          StringBuilder text = new StringBuilder();
+          while (in.hasNextLine()) {
+              text.append(in.nextLine()).append(' ');
+          }
+          // TODO: count the words in a Map<String, Integer> and print the top three
+      }
+  }
+hints:
+  - Lower-case the text, split it with `split("[^a-zA-Z]+")` and skip empty strings - the split can produce one at the start.
+  - "`counts.merge(word, 1, Integer::sum)` counts in one line. Then sort `new ArrayList<>(counts.entrySet())`."
+  - "Comparator: `Map.Entry.<String, Integer>comparingByValue().reversed().thenComparing(Map.Entry.comparingByKey())`, then print the first `Math.min(3, list.size())` entries."
+tests:
+  - name: example from the task
+    input: "Late delivery. Delivery was late again!\nBox damaged, delivery late.\n"
+    expected: |
+      delivery 3
+      late 3
+      again 1
+  - name: fewer than three words
+    input: "ok OK ok\n"
+    expected: "ok 3"
+  - name: empty input
+    input: ""
+    expected: "no words"
+    hidden: true
+  - name: only punctuation and numbers
+    input: "123 !!! 456 ...\n"
+    expected: "no words"
+    hidden: true
+  - name: ties broken alphabetically
+    input: "pear apple fig\nfig apple pear\nzebra\n"
+    expected: |
+      apple 2
+      fig 2
+      pear 2
+    hidden: true
+explanation: |
+  A `HashMap<String, Integer>` with `merge` counts each word in O(1) average time. Maps are not sorted by value,
+  so we copy the entries into a list and sort it with a two-level comparator: count descending, then the word
+  ascending to make ties deterministic. Splitting on `[^a-zA-Z]+` can produce an empty first token when the text
+  starts with punctuation, so empty strings are skipped - that is also what makes the "only numbers" case print
+  `no words`.
+solution: |
+  import java.util.*;
+
+  public class Main {
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          StringBuilder text = new StringBuilder();
+          while (in.hasNextLine()) {
+              text.append(in.nextLine()).append(' ');
+          }
+          Map<String, Integer> counts = new HashMap<>();
+          for (String w : text.toString().toLowerCase().split("[^a-zA-Z]+")) {
+              if (!w.isEmpty()) {
+                  counts.merge(w, 1, Integer::sum);
+              }
+          }
+          if (counts.isEmpty()) {
+              System.out.println("no words");
+              return;
+          }
+          List<Map.Entry<String, Integer>> entries = new ArrayList<>(counts.entrySet());
+          entries.sort(Map.Entry.<String, Integer>comparingByValue().reversed()
+                  .thenComparing(Map.Entry.comparingByKey()));
+          for (int i = 0; i < Math.min(3, entries.size()); i++) {
+              System.out.println(entries.get(i).getKey() + " " + entries.get(i).getValue());
+          }
+      }
+  }

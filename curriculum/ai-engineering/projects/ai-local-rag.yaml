@@ -1,0 +1,157 @@
+id: ai-local-rag
+title: Local RAG Application with Evaluation
+track: ai-engineering
+level: advanced
+hours: 30
+summary: >
+  The track's portfolio project - a complete retrieval-augmented generation application that runs 100% locally:
+  embeddings and chat through Ollama, a vector index in SQLite, hybrid retrieval, a small web UI, an evaluation
+  set and a README that documents its limits.
+scenario: |
+  A university department in Rajshahi has years of course handbooks, lab manuals and exam regulations as PDFs and
+  Markdown. Students keep emailing the office with questions that are answered somewhere in those files. The
+  department cannot send student data or internal documents to a cloud AI service. They want a local web app on a
+  department server that answers questions with citations, lets staff add new documents, and comes with evidence
+  (an evaluation report) that it is accurate enough to deploy.
+functional:
+  - Upload or drop documents into a folder; ingestion chunks, embeds (nomic-embed-text) and stores them
+  - Hybrid retrieval - vector similarity plus keyword (BM25 or TF-IDF) scores merged with reciprocal rank fusion
+  - Metadata filters (course code, document type) applied inside retrieval
+  - Grounded answer generation with citations and a refusal when evidence is missing
+  - Web UI with a question box, streamed answer, and expandable source passages
+  - Evaluation command producing EM/F1, hit@k and refusal accuracy, saved per run for comparison
+  - Re-index only changed documents (content hashes)
+nonFunctional:
+  - No network access needed after models are pulled; no third-party API keys
+  - p95 answer latency under 15 seconds on the target machine with a small model (documented)
+  - Retrieval and generation are separately testable modules with unit tests
+  - Uploaded files are validated (type, size) and user input is never executed
+  - Prompt-injection test cases are part of the evaluation set
+architecture: |
+  ```text
+   Browser UI ----HTTP----> Web API (FastAPI or Django)
+                               |
+            +------------------+-------------------+
+            v                                      v
+       ingest service                         query service
+   load -> chunk -> embed --> SQLite        embed(question) -> vector top-k --+
+   (Ollama /api/embed)        chunks         keyword top-k ---------------------+--> RRF merge -> filter
+                              vectors                                                     |
+                              docs                                         grounded prompt v
+                                                                     Ollama /api/chat (stream) --> answer + citations
+   eval/  eval_set.jsonl -> run_eval.py -> reports/<date>.json
+  ```
+
+  Vectors can be stored as JSON or BLOB columns and searched by brute force (fine for tens of thousands of chunks),
+  or with the sqlite-vec extension.
+schema: |
+  CREATE TABLE documents (
+      id INTEGER PRIMARY KEY,
+      path TEXT NOT NULL UNIQUE,
+      course_code TEXT,
+      doc_type TEXT,
+      content_hash TEXT NOT NULL,
+      ingested_at TEXT NOT NULL
+  );
+  CREATE TABLE chunks (
+      id INTEGER PRIMARY KEY,
+      document_id INTEGER NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+      position INTEGER NOT NULL,
+      heading TEXT,
+      text TEXT NOT NULL,
+      embedding BLOB NOT NULL          -- float32 array, normalised
+  );
+  CREATE TABLE eval_runs (
+      id INTEGER PRIMARY KEY,
+      created_at TEXT NOT NULL,
+      model TEXT NOT NULL,
+      config_json TEXT NOT NULL,
+      results_json TEXT NOT NULL
+  );
+api:
+  - { method: POST, path: /api/documents, description: Upload a document (multipart); triggers ingestion }
+  - { method: GET, path: /api/documents, description: List documents with chunk counts and ingestion time }
+  - { method: DELETE, path: "/api/documents/{id}", description: Remove a document and its chunks }
+  - { method: POST, path: /api/ask, description: "Body {question, filters}; streams the answer, then the citations" }
+  - { method: GET, path: /api/eval/runs, description: Past evaluation runs with their scores }
+tasks:
+  - Read the starter project and run it end to end with the sample documents
+  - Implement heading-aware chunking with overlap and content hashing
+  - Implement embedding ingestion via Ollama /api/embed with batching
+  - Implement vector search, keyword search and reciprocal rank fusion
+  - Implement the grounded prompt, streaming answer and citation rendering
+  - Build an evaluation set of 40+ questions including unanswerable and injection cases
+  - Run experiments (chunk size, k, hybrid vs vector-only) and record the results
+  - Write the README with architecture, results table and limitations
+milestones:
+  - id: m1
+    title: Ingestion pipeline
+    description: Documents are chunked, embedded and stored; re-ingestion is incremental.
+    acceptance:
+      - Changing one document re-embeds only that document
+      - Unit tests cover chunking edge cases (empty file, single long paragraph)
+  - id: m2
+    title: Hybrid retrieval
+    description: Vector and keyword retrieval merged with filters.
+    acceptance:
+      - A debug endpoint or CLI shows both rankings and the merged result
+      - hit@5 measured for vector-only, keyword-only and hybrid
+  - id: m3
+    title: Grounded, streamed answers in the UI
+    description: Users ask questions in the browser and see sources.
+    acceptance:
+      - Answers stream and show expandable citations
+      - Questions without evidence get a clear refusal
+  - id: m4
+    title: Evaluation and safety
+    description: Repeatable evaluation with stored runs, including injection tests.
+    acceptance:
+      - run_eval.py stores a run with config and scores
+      - Injected instructions inside a test document do not change the assistant's behaviour in the eval
+  - id: m5
+    title: Portfolio-ready
+    description: Documentation and polish.
+    acceptance:
+      - README has setup steps that work on a clean machine, a results table and an honest limitations section
+      - Configuration (models, k, chunk size) lives in one config file
+implementations:
+  - stack: Python 3.12 + SQLite + Ollama
+    path: starter-projects/ai/local-rag
+    run: |
+      cd starter-projects/ai/local-rag
+      ollama pull llama3.2
+      ollama pull nomic-embed-text
+      python -m venv .venv
+      .venv\Scripts\activate        # Windows (macOS/Linux: source .venv/bin/activate)
+      pip install -r requirements.txt
+      python ingest.py sample-docs/
+      python app.py
+readme: |
+  # Local RAG
+
+  Ask questions about your own documents with cited answers. Runs entirely on your machine with Ollama.
+
+  ## Architecture
+  (diagram and one paragraph per component)
+
+  ## Setup
+  1. `ollama pull llama3.2` and `ollama pull nomic-embed-text`
+  2. `pip install -r requirements.txt`
+  3. `python ingest.py sample-docs/` then `python app.py` and open http://localhost:8000
+
+  ## Results
+  | configuration | hit@5 | F1 | refusal accuracy | p95 latency |
+  |---|---|---|---|---|
+
+  ## Limitations
+  Be specific: document types that parse badly, question types that fail, hardware assumptions.
+
+  ## Safety
+  How uploads are validated, how prompt injection is mitigated and tested, what data is logged.
+reviewChecklist:
+  - Runs offline after models are pulled; no API keys anywhere in the repository
+  - Chunking, retrieval and generation are separate, tested modules
+  - Hybrid retrieval is measured against vector-only with real numbers
+  - The evaluation set contains unanswerable and prompt-injection cases
+  - Answers always cite sources or refuse
+  - README limitations section is honest and specific

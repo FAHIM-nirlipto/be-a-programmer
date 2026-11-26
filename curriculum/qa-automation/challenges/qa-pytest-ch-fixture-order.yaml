@@ -1,0 +1,68 @@
+id: qa-pytest-ch-fixture-order
+title: "Predict the output: fixture setup and teardown order"
+module: qa-pytest
+type: predict-output
+difficulty: medium
+minutes: 15
+objective: Understand how yield fixtures wrap tests, in which order they tear down, and that teardown runs after failures.
+lessons: [qa-pytest]
+language: python
+instructions: |
+  The program below imitates how pytest runs two **yield fixtures** around each test (pytest itself is not used, so it
+  runs anywhere). `user` depends on `db`. Read it **without running it** and type exactly what it prints.
+code: |
+  log = []
+
+  def db_fixture():
+      log.append("db setup")
+      yield "db"
+      log.append("db teardown")
+
+  def user_fixture(db):
+      log.append(f"user setup using {db}")
+      yield "rina"
+      log.append("user teardown")
+
+  def run_test(name, body):
+      db_gen = db_fixture()
+      db = next(db_gen)
+      user_gen = user_fixture(db)
+      user = next(user_gen)
+      try:
+          body(user)
+          log.append(f"{name} PASSED")
+      except AssertionError:
+          log.append(f"{name} FAILED")
+      finally:
+          for gen in (user_gen, db_gen):
+              next(gen, None)
+
+  def test_ok(user):
+      assert user == "rina"
+
+  def test_bad(user):
+      assert user == "karim"
+
+  run_test("test_ok", test_ok)
+  run_test("test_bad", test_bad)
+  print("\n".join(log))
+answer: |
+  db setup
+  user setup using db
+  test_ok PASSED
+  user teardown
+  db teardown
+  db setup
+  user setup using db
+  test_bad FAILED
+  user teardown
+  db teardown
+hints:
+  - "next(generator) runs a fixture up to its yield; calling next again runs the code after the yield."
+  - Setup happens in dependency order (db before user); teardown happens in the reverse order.
+  - The finally block runs whether the test passed or failed.
+explanation: |
+  Each yield fixture runs its setup up to `yield`, hands its value to the test, and finishes (teardown) afterwards.
+  Because `user` depends on `db`, setup runs db first and teardown runs in reverse - user first, then db - exactly like
+  pytest. The `finally` block guarantees teardown even when the assertion in `test_bad` fails. With function scope,
+  everything is set up again for the second test, which is what keeps tests independent.

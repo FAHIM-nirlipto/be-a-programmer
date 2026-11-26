@@ -1,0 +1,100 @@
+id: fs-javascript-ch-fix-async-total
+title: Fix the cart total that is always zero
+module: fs-javascript
+type: find-bug
+difficulty: medium
+minutes: 20
+objective: Fix async code that uses forEach with await and ignores failed lookups.
+lessons: [fs-javascript-async]
+language: javascript
+instructions: |
+  A checkout page computes the cart total by looking up each product's price with an asynchronous call
+  (`getPrice`, simulated here). Customers report that the total is always `0`.
+
+  Input (stdin): one line per cart item, `productId quantity`.
+
+  Required output:
+
+  * `total: <sum of price * quantity>` for all items whose price was found
+  * if any product id is unknown, an extra first line `missing: <ids in input order, comma separated>`
+  * an empty cart prints `total: 0`
+
+  Fix the bugs. Keep using the asynchronous `getPrice` function (do not read `PRICES` directly).
+starter: |
+  const PRICES = { p1: 120, p2: 60, p3: 1850 };
+  const getPrice = id =>
+    new Promise((resolve, reject) =>
+      setTimeout(() => (id in PRICES ? resolve(PRICES[id]) : reject(new Error(`unknown product ${id}`))), 5));
+
+  const lines = require("fs").readFileSync(0, "utf8").split("\n").map(l => l.trim()).filter(Boolean);
+  const items = lines.map(l => {
+    const [id, qty] = l.split(" ");
+    return { id, qty: Number(qty) };
+  });
+
+  async function cartTotal(items) {
+    let total = 0;
+    items.forEach(async item => {
+      const price = await getPrice(item.id);
+      total += price * item.qty;
+    });
+    return total;
+  }
+
+  cartTotal(items).then(total => console.log(`total: ${total}`));
+hints:
+  - "forEach does not wait for the async callbacks - cartTotal returns before any price arrives. Try a for...of loop, or Promise.all with map."
+  - An unknown product makes getPrice reject. Wrap each lookup in try/catch (or use Promise.allSettled) and remember the missing ids.
+  - "Print the missing line before the total, and only when at least one id was missing."
+tests:
+  - name: normal cart
+    input: "p1 2\np2 3\n"
+    expected: "total: 420"
+  - name: unknown product
+    input: "p1 1\nx9 4\np3 1\n"
+    expected: "missing: x9\ntotal: 1970"
+  - name: empty cart
+    input: "\n"
+    expected: "total: 0"
+    hidden: true
+  - name: several unknown in order
+    input: "zz 1\np2 1\naa 2\n"
+    expected: "missing: zz,aa\ntotal: 60"
+    hidden: true
+  - name: quantity zero and repeated product
+    input: "p1 0\np1 1\np1 1\n"
+    expected: "total: 240"
+    hidden: true
+explanation: |
+  `Array.prototype.forEach` calls the async callback for each item but ignores the promises it returns, so
+  `cartTotal` returns `0` before any `await` completes. A `for...of` loop with `await` (sequential) or
+  `Promise.all(items.map(...))` (parallel) actually waits. The second bug is an unhandled rejection: an unknown
+  product used to crash the process (or silently drop the item); catching the error per item lets the page show a
+  useful message and still compute the rest.
+solution: |
+  const PRICES = { p1: 120, p2: 60, p3: 1850 };
+  const getPrice = id =>
+    new Promise((resolve, reject) =>
+      setTimeout(() => (id in PRICES ? resolve(PRICES[id]) : reject(new Error(`unknown product ${id}`))), 5));
+
+  const lines = require("fs").readFileSync(0, "utf8").split("\n").map(l => l.trim()).filter(Boolean);
+  const items = lines.map(l => {
+    const [id, qty] = l.split(" ");
+    return { id, qty: Number(qty) };
+  });
+
+  async function cartTotal(items) {
+    const results = await Promise.allSettled(items.map(item => getPrice(item.id)));
+    let total = 0;
+    const missing = [];
+    results.forEach((r, i) => {
+      if (r.status === "fulfilled") total += r.value * items[i].qty;
+      else missing.push(items[i].id);
+    });
+    return { total, missing };
+  }
+
+  cartTotal(items).then(({ total, missing }) => {
+    if (missing.length > 0) console.log(`missing: ${missing.join(",")}`);
+    console.log(`total: ${total}`);
+  });

@@ -1,0 +1,41 @@
+id: ml-sklearn-ch-fit-transform-reading
+title: fit_transform on the test set
+module: ml-sklearn
+type: code-reading
+difficulty: easy
+minutes: 8
+objective: Understand the difference between fit_transform and transform and why it matters for new data.
+lessons: [ml-sklearn, ml-feature-engineering]
+language: python
+instructions: |
+  Read this snippet (it needs scikit-learn, so it is shown for reading only). The training areas are 800, 1000 and
+  1200 square feet. Two new flats of 1000 and 2000 square feet arrive for prediction.
+code: |
+  import numpy as np
+  from sklearn.preprocessing import MinMaxScaler
+
+  X_train = np.array([[800], [1000], [1200]])
+  X_new = np.array([[1000], [2000]])
+
+  scaler = MinMaxScaler()
+  train_scaled = scaler.fit_transform(X_train)
+  new_scaled = scaler.fit_transform(X_new)      # <-- look here
+
+  print(train_scaled.ravel())    # [0.  0.5 1. ]
+  print(new_scaled.ravel())
+question: What does the last line print, and what is the problem?
+options:
+  - "[0.5 3. ] - correct, the new flats are scaled with the training min and max"
+  - "[0. 1.] - the scaler was refitted on the two new rows, so a 1000 sqft flat now looks like the smallest possible flat and its value no longer means the same as in training"
+  - "An error, because a scaler can only be fitted once"
+  - "[0.5 1. ] - values are clipped to the training range"
+answer: 1
+hints:
+  - fit_transform first fits (learns min and max from the data it receives) and then transforms that same data.
+  - What are the min and max of X_new alone?
+explanation: |
+  The second `fit_transform` forgets the training statistics and learns new ones from `X_new` (min 1000, max 2000),
+  so the 1000 sqft flat becomes 0.0 and the 2000 sqft flat 1.0. In training, 1000 sqft meant 0.5 - the model would
+  now receive inputs on a different scale and its predictions become nonsense. The correct call is
+  `scaler.transform(X_new)`, which gives `[0.5 3. ]` (no clipping by default). Rule of thumb: `fit` /
+  `fit_transform` only on training data; `transform` / `predict` everywhere else. A `Pipeline` enforces this for you.

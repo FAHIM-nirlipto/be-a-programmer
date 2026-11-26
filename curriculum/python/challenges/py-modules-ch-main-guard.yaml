@@ -1,0 +1,59 @@
+id: py-modules-ch-main-guard
+title: "Code reading: what runs on import?"
+module: py-modules
+type: code-reading
+difficulty: medium
+minutes: 8
+objective: Predict which top-level code runs when a module is imported versus executed directly.
+lessons: [py-modules]
+language: python
+instructions: |
+  A project has two files, shown together below. The developer runs **`python main.py`**. Read both files and choose
+  the exact output.
+code: |
+  # ---------- pricing.py ----------
+  print("loading pricing")
+  VAT = 0.15
+
+  def add_vat(price):
+      return round(price * (1 + VAT), 2)
+
+  if __name__ == "__main__":
+      print("self-test:", add_vat(100))
+
+  # ---------- main.py ----------
+  import pricing
+  from pricing import add_vat
+
+  print("main sees", pricing.__name__)
+  print(add_vat(200))
+question: What does `python main.py` print?
+options:
+  - |
+    loading pricing
+    main sees pricing
+    230.0
+  - |
+    loading pricing
+    loading pricing
+    main sees pricing
+    230.0
+  - |
+    loading pricing
+    self-test: 115.0
+    main sees pricing
+    230.0
+  - |
+    loading pricing
+    main sees __main__
+    230.0
+answer: 0
+hints:
+  - Inside pricing.py, what is the value of __name__ when the file is imported rather than run?
+  - A module's top-level code runs the first time it is imported. Does the second import statement run it again?
+  - Imported modules are cached in sys.modules, so the second import only looks the module up.
+explanation: |
+  The first `import pricing` executes `pricing.py` once: it prints `loading pricing` and defines the names. Its
+  `__name__` is `"pricing"`, so the self-test under the `__main__` guard is skipped. `from pricing import add_vat`
+  reuses the cached module from `sys.modules` - nothing is printed again. `pricing.__name__` is `"pricing"` (only
+  `main.py` itself has `__name__ == "__main__"`), and `add_vat(200)` is `230.0`.

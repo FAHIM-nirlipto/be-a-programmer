@@ -1,0 +1,136 @@
+id: dj-orm-ch-field-lookups
+title: Build a mini QuerySet filter with field lookups
+module: dj-orm
+type: write-code
+difficulty: medium
+minutes: 25
+objective: Understand Django's field__lookup syntax by implementing exact, gte, lte, icontains and in.
+lessons: [dj-orm-querying-basics]
+language: python
+instructions: |
+  In Django you write `Event.objects.filter(capacity__gte=100, title__icontains="ai")`. Each keyword is
+  `<field>__<lookup>`; a keyword without `__` means `exact`, and all conditions are combined with AND.
+
+  Implement `matches(row, lookups)` for this in-memory list of events. Supported lookups:
+
+  | Lookup | Meaning |
+  |---|---|
+  | `exact` (or no suffix) | `value == wanted` |
+  | `gte` / `lte` | `value >= wanted` / `value <= wanted` |
+  | `icontains` | `wanted.lower()` is inside `value.lower()` |
+  | `in` | `value` is one of the items in `wanted` (a list) |
+
+  **Input:** one query per line written as space-separated `key=value` pairs, e.g. `capacity__gte=100 venue=Hall`
+  (values never contain spaces). Numbers are converted to `int` automatically and `in` values are
+  comma-separated - the parsing is already written.
+  **Output:** for each query, the matching titles joined by `, ` in their original order, or `(none)`.
+starter: |
+  import sys
+
+  EVENTS = [
+      {"title": "AI Meetup", "venue": "Hall", "capacity": 120, "is_published": 1},
+      {"title": "Robot Race", "venue": "Lab", "capacity": 40, "is_published": 1},
+      {"title": "Chai and Code", "venue": "Cafe", "capacity": 25, "is_published": 0},
+      {"title": "Fair of AI Startups", "venue": "Hall", "capacity": 300, "is_published": 1},
+  ]
+
+  def matches(row, lookups):
+      # TODO: support field__exact, field__gte, field__lte, field__icontains, field__in
+      for key, wanted in lookups.items():
+          if row.get(key) != wanted:
+              return False
+      return True
+
+  def parse(line):
+      lookups = {}
+      for pair in line.split():
+          key, raw = pair.split("=", 1)
+          if key.endswith("__in"):
+              value = [int(v) if v.isdigit() else v for v in raw.split(",")]
+          else:
+              value = int(raw) if raw.isdigit() else raw
+          lookups[key] = value
+      return lookups
+
+  for line in sys.stdin:
+      if line.strip():
+          lookups = parse(line)
+          titles = [e["title"] for e in EVENTS if matches(e, lookups)]
+          print(", ".join(titles) if titles else "(none)")
+hints:
+  - "Split each key once from the right: `field, _, lookup = key.partition(\"__\")`, and treat an empty lookup as `exact`."
+  - A small dict that maps a lookup name to a two-argument function (value, wanted) -> bool keeps the code tidy.
+  - "`icontains` is `wanted.lower() in value.lower()`; `in` is `value in wanted`. Return False as soon as one condition fails."
+tests:
+  - name: exact and gte
+    input: "venue=Hall\ncapacity__gte=100\n"
+    expected: |
+      AI Meetup, Fair of AI Startups
+      AI Meetup, Fair of AI Startups
+  - name: icontains is case-insensitive
+    input: "title__icontains=ai\ntitle__icontains=CODE\n"
+    expected: |
+      AI Meetup, Chai and Code, Fair of AI Startups
+      Chai and Code
+  - name: combined conditions are AND
+    input: "title__icontains=ai capacity__lte=100\nis_published=1 capacity__lte=40\n"
+    expected: |
+      Chai and Code
+      Robot Race
+    hidden: true
+  - name: in lookup and no match
+    input: "venue__in=Lab,Cafe\ncapacity__in=40,300\ncapacity__gte=1000\nvenue__exact=Lab\n"
+    expected: |
+      Robot Race, Chai and Code
+      Robot Race, Fair of AI Startups
+      (none)
+      Robot Race
+    hidden: true
+explanation: |
+  Django parses every keyword argument of `filter()` the same way: the part before `__` names the field (or a
+  relation to follow), the last part names the lookup, and the lookup decides which SQL operator is used -
+  `exact` becomes `=`, `gte` becomes `>=`, `icontains` becomes a case-insensitive `LIKE '%...%'`, `in` becomes
+  `IN (...)`. All keywords in one `filter()` call are ANDed together. A dispatch table of small functions is
+  exactly how you keep such a feature extensible, and it is close in spirit to Django's registered `Lookup` classes.
+solution: |
+  import sys
+
+  EVENTS = [
+      {"title": "AI Meetup", "venue": "Hall", "capacity": 120, "is_published": 1},
+      {"title": "Robot Race", "venue": "Lab", "capacity": 40, "is_published": 1},
+      {"title": "Chai and Code", "venue": "Cafe", "capacity": 25, "is_published": 0},
+      {"title": "Fair of AI Startups", "venue": "Hall", "capacity": 300, "is_published": 1},
+  ]
+
+  LOOKUPS = {
+      "exact": lambda value, wanted: value == wanted,
+      "gte": lambda value, wanted: value >= wanted,
+      "lte": lambda value, wanted: value <= wanted,
+      "icontains": lambda value, wanted: str(wanted).lower() in str(value).lower(),
+      "in": lambda value, wanted: value in wanted,
+  }
+
+  def matches(row, lookups):
+      for key, wanted in lookups.items():
+          field, _, lookup = key.partition("__")
+          test = LOOKUPS[lookup or "exact"]
+          if not test(row.get(field), wanted):
+              return False
+      return True
+
+  def parse(line):
+      lookups = {}
+      for pair in line.split():
+          key, raw = pair.split("=", 1)
+          if key.endswith("__in"):
+              value = [int(v) if v.isdigit() else v for v in raw.split(",")]
+          else:
+              value = int(raw) if raw.isdigit() else raw
+          lookups[key] = value
+      return lookups
+
+  for line in sys.stdin:
+      if line.strip():
+          lookups = parse(line)
+          titles = [e["title"] for e in EVENTS if matches(e, lookups)]
+          print(", ".join(titles) if titles else "(none)")

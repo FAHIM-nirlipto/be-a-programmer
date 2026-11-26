@@ -1,0 +1,44 @@
+id: java-sql-ch-dept-headcount
+title: Headcount and salary per department
+module: java-sql
+type: sql
+difficulty: easy
+minutes: 12
+objective: Use LEFT JOIN with COUNT(column) so departments without employees show 0.
+lessons: [java-sql]
+language: sql
+dataset: hr
+ordered: true
+instructions: |
+  HR wants a department overview for the intranet.
+
+  Return `department`, `location`, `headcount` and `avg_salary` (rounded to the nearest whole number; `NULL` when
+  the department has nobody) for **every** department, including empty ones. Employees without a department are
+  not part of this report.
+
+  Order by `headcount` descending, then `department` ascending.
+
+  Tables (dataset `hr`): `departments(id, name, location)`, `employees(id, ..., salary, department_id)`.
+starter: |
+  SELECT d.name AS department, COUNT(*) AS headcount
+  FROM departments d
+  JOIN employees e ON e.department_id = d.id
+  GROUP BY d.name;
+hints:
+  - An INNER JOIN drops departments without employees. Which join keeps them?
+  - "`COUNT(*)` counts the joined row even when the employee side is NULL - use `COUNT(e.id)` instead."
+  - "`ROUND(AVG(e.salary))` returns NULL automatically for an empty group."
+explanation: |
+  `LEFT JOIN employees` keeps every department; for a department with no staff the employee columns are `NULL`.
+  `COUNT(e.id)` counts only non-NULL ids, giving `0` there, whereas `COUNT(*)` would count the single NULL-padded
+  row as `1` - a classic reporting bug. `AVG` ignores NULLs and returns `NULL` for an empty group. Pavel, who has no
+  department yet, is excluded naturally because the join starts from `departments`.
+solution: |
+  SELECT d.name AS department,
+         d.location,
+         COUNT(e.id) AS headcount,
+         ROUND(AVG(e.salary)) AS avg_salary
+  FROM departments d
+  LEFT JOIN employees e ON e.department_id = d.id
+  GROUP BY d.id, d.name, d.location
+  ORDER BY headcount DESC, department;

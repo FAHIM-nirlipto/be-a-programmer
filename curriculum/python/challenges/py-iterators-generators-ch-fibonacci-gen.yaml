@@ -1,0 +1,74 @@
+id: py-iterators-generators-ch-fibonacci-gen
+title: Fibonacci with a generator
+module: py-iterators-generators
+type: write-code
+difficulty: easy
+minutes: 15
+objective: Write an endless generator and consume only part of it with a limit.
+lessons: [py-iterators-generators]
+language: python
+instructions: |
+  Write an **endless** generator `fib()` that yields the Fibonacci numbers `0, 1, 1, 2, 3, 5, 8, ...` forever.
+  Then use it to answer a query.
+
+  * Input (stdin): one line with an integer `limit` (it can be 0 or negative).
+  * Output: every Fibonacci number that is **less than or equal to** `limit`, on one line separated by single
+    spaces, then a second line `count=<how many>`. If there are none, print an empty first line and `count=0`.
+
+  Example: `limit = 10` prints `0 1 1 2 3 5 8` and `count=7`.
+
+  The generator itself must not know about `limit` - stop consuming it from the outside
+  (`itertools.takewhile` or a `for` loop with `break`).
+starter: |
+  def fib():
+      # TODO: yield Fibonacci numbers forever
+      return [0, 1, 1, 2, 3, 5, 8]
+
+
+  limit = int(input())
+  result = [n for n in fib() if n <= limit]
+  print(" ".join(map(str, result)))
+  print(f"count={len(result)}")
+hints:
+  - Keep two variables a, b = 0, 1 inside a while True loop.
+  - Each turn, yield a, then move forward with a, b = b, a + b.
+  - "Outside, a list comprehension over an endless generator never ends - use itertools.takewhile(lambda n: n <= limit, fib())."
+tests:
+  - name: limit 10
+    input: "10\n"
+    expected: "0 1 1 2 3 5 8\ncount=7"
+  - name: limit 1 includes both ones
+    input: "1\n"
+    expected: "0 1 1\ncount=3"
+  - name: negative limit
+    input: "-5\n"
+    expected: "\ncount=0"
+    hidden: true
+  - name: large limit
+    input: "1000000\n"
+    expected: "0 1 1 2 3 5 8 13 21 34 55 89 144 233 377 610 987 1597 2584 4181 6765 10946 17711 28657 46368 75025 121393 196418 317811 514229 832040\ncount=31"
+    hidden: true
+  - name: zero
+    input: "0\n"
+    expected: "0\ncount=1"
+    hidden: true
+explanation: |
+  An endless generator is safe because it only computes a value when asked. `itertools.takewhile` keeps asking
+  while the condition is true and stops at the first number above the limit, so the infinite loop inside `fib()`
+  simply stays paused forever and is garbage-collected. Because Fibonacci numbers only grow, stopping at the first
+  large value is correct. Note how the hidden "negative limit" case still prints an empty line.
+solution: |
+  import itertools
+
+
+  def fib():
+      a, b = 0, 1
+      while True:
+          yield a
+          a, b = b, a + b
+
+
+  limit = int(input())
+  result = list(itertools.takewhile(lambda n: n <= limit, fib()))
+  print(" ".join(map(str, result)))
+  print(f"count={len(result)}")

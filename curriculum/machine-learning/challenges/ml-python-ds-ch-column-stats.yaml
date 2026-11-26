@@ -1,0 +1,88 @@
+id: ml-python-ds-ch-column-stats
+title: Column means from a CSV
+module: ml-python-ds
+type: write-code
+difficulty: easy
+minutes: 15
+objective: Parse a small CSV table from stdin, handle empty cells and compute a mean per column.
+lessons: [ml-python-ds]
+language: python
+instructions: |
+  You receive a small numeric table on **stdin** in CSV form:
+
+  * line 1: the column names, separated by commas, e.g. `area,price`
+  * every following line: one row of numbers separated by commas. A cell may be **empty**, which means
+    "missing" - skip it (do not count it as 0).
+
+  For every column, in header order, print `name mean` where the mean of the non-missing values is rounded with
+  `round(value, 2)`. If a column has no values at all, print `name n/a`.
+
+  Example input:
+
+  ```text
+  area,price
+  1000,5000
+  800,3000
+  1200,6100
+  ```
+
+  Output:
+
+  ```text
+  area 1000.0
+  price 4700.0
+  ```
+starter: |
+  import sys
+
+  lines = sys.stdin.read().splitlines()
+  header = lines[0].split(",")
+  for name in header:
+      # TODO: collect the values of this column and print the mean
+      print(name, 0)
+hints:
+  - Build one list per column (a list of lists), then walk through the data lines and append each non-empty cell to its column's list.
+  - "Strip each cell before checking it: `cell.strip() == ''` means missing. Convert the rest with float()."
+  - Use enumerate(line.split(",")) to know which column a cell belongs to, and check `if values` before dividing.
+tests:
+  - name: example
+    input: "area,price\n1000,5000\n800,3000\n1200,6100\n"
+    expected: |
+      area 1000.0
+      price 4700.0
+  - name: empty cells are skipped
+    input: "hours,score\n2,50\n,70\n4,\n"
+    expected: |
+      hours 3.0
+      score 60.0
+  - name: negative decimals, single column
+    input: "temp\n-5\n-3.5\n"
+    expected: "temp -4.25"
+    hidden: true
+  - name: a column with no values
+    input: "a,b\n1,\n2,\n"
+    expected: |
+      a 1.5
+      b n/a
+    hidden: true
+explanation: |
+  The reference solution keeps one list per column. Every data line is split on commas; empty cells are skipped
+  instead of being turned into zeros, which would silently drag the mean down - a classic cleaning bug. The `n/a`
+  branch avoids a ZeroDivisionError when a column is completely empty. pandas does exactly the same with
+  `pd.read_csv(...).mean()`, which skips `NaN` by default.
+solution: |
+  import sys
+
+  lines = [line for line in sys.stdin.read().splitlines() if line.strip()]
+  header = [h.strip() for h in lines[0].split(",")]
+  columns = [[] for _ in header]
+  for line in lines[1:]:
+      for i, cell in enumerate(line.split(",")):
+          cell = cell.strip()
+          if cell:
+              columns[i].append(float(cell))
+  for name, values in zip(header, columns):
+      if values:
+          print(name, round(sum(values) / len(values), 2))
+      else:
+          print(name, "n/a")

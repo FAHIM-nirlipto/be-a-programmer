@@ -1,0 +1,117 @@
+id: py-decorators-ch-retry
+title: A retry decorator with arguments
+module: py-decorators
+type: write-code
+difficulty: medium
+minutes: 25
+objective: Write a decorator factory that retries only selected exceptions a limited number of times.
+lessons: [py-decorators]
+language: python
+instructions: |
+  A payment gateway sometimes times out. Implement `retry(times, exceptions)` so that the decorated function is
+  called again when it raises one of `exceptions`, up to `times` attempts in total.
+
+  Rules:
+
+  * After each failed attempt with a retryable exception print `attempt <i>: <message>`.
+  * If every attempt fails, raise `RuntimeError("gave up after <times> attempt(s)")`.
+  * Exceptions that are **not** in `exceptions` must not be retried - let them propagate immediately.
+  * On success, return the function's result.
+
+  The simulation reads its script from stdin: line 1 is `times`; line 2 is a comma-separated list of outcomes the
+  fake gateway returns on successive calls: `fail` (raises `ConnectionError("timeout")`), `bad` (raises
+  `ValueError("bad data")`) or `ok`. Do not change the code below `retry`.
+
+  Example: `3` / `fail,fail,ok` prints `attempt 1: timeout`, `attempt 2: timeout`, `result: ok`.
+starter: |
+  import functools
+
+
+  def retry(times, exceptions=(Exception,)):
+      def decorator(func):
+          return func  # TODO: return a wrapper that retries
+      return decorator
+
+
+  times = int(input())
+  outcomes = input().strip().split(",")
+
+
+  @retry(times=times, exceptions=(ConnectionError,))
+  def charge():
+      outcome = outcomes.pop(0) if outcomes else "ok"
+      if outcome == "fail":
+          raise ConnectionError("timeout")
+      if outcome == "bad":
+          raise ValueError("bad data")
+      return "ok"
+
+
+  try:
+      print(f"result: {charge()}")
+  except Exception as e:
+      print(f"ERROR: {e}")
+hints:
+  - Inside the wrapper, loop for attempt in range(1, times + 1) and try to return func(*args, **kwargs).
+  - Catch only the configured exceptions (except exceptions as e:) and print the attempt line there. Anything else escapes on its own.
+  - After the loop ends without returning, raise RuntimeError with the required message.
+tests:
+  - name: succeeds on third try
+    input: "3\nfail,fail,ok\n"
+    expected: "attempt 1: timeout\nattempt 2: timeout\nresult: ok"
+  - name: gives up
+    input: "2\nfail,fail,fail\n"
+    expected: "attempt 1: timeout\nattempt 2: timeout\nERROR: gave up after 2 attempt(s)"
+  - name: non-retryable error stops immediately
+    input: "3\nfail,bad,ok\n"
+    expected: "attempt 1: timeout\nERROR: bad data"
+    hidden: true
+  - name: single attempt allowed
+    input: "1\nfail,ok\n"
+    expected: "attempt 1: timeout\nERROR: gave up after 1 attempt(s)"
+    hidden: true
+  - name: first try works
+    input: "5\nok\n"
+    expected: "result: ok"
+    hidden: true
+explanation: |
+  `retry(times=..., exceptions=...)` is called first and returns `decorator`; `decorator(charge)` returns the
+  wrapper. The wrapper's loop returns on the first success. Because the `except` clause names only the configured
+  exception types, a `ValueError` escapes the wrapper at once - retrying a bug or bad data would only waste time.
+  In production you would also wait between attempts (often with exponential backoff) and log instead of print.
+solution: |
+  import functools
+
+
+  def retry(times, exceptions=(Exception,)):
+      def decorator(func):
+          @functools.wraps(func)
+          def wrapper(*args, **kwargs):
+              for attempt in range(1, times + 1):
+                  try:
+                      return func(*args, **kwargs)
+                  except exceptions as e:
+                      print(f"attempt {attempt}: {e}")
+              raise RuntimeError(f"gave up after {times} attempt(s)")
+          return wrapper
+      return decorator
+
+
+  times = int(input())
+  outcomes = input().strip().split(",")
+
+
+  @retry(times=times, exceptions=(ConnectionError,))
+  def charge():
+      outcome = outcomes.pop(0) if outcomes else "ok"
+      if outcome == "fail":
+          raise ConnectionError("timeout")
+      if outcome == "bad":
+          raise ValueError("bad data")
+      return "ok"
+
+
+  try:
+      print(f"result: {charge()}")
+  except Exception as e:
+      print(f"ERROR: {e}")

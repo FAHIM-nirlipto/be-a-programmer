@@ -1,0 +1,92 @@
+id: fs-react-ch-render-task-list
+title: A pure TaskList component
+module: fs-react
+type: write-code
+difficulty: easy
+minutes: 20
+objective: Write a component as a pure function of its props, with derived values and an empty state.
+lessons: [fs-react]
+language: javascript
+instructions: |
+  In React, a component should be a **pure function of its props**: same props, same output. Practise that without
+  a browser - your "component" returns lines of text instead of JSX.
+
+  Input (stdin):
+
+  * Line 1: the filter - `all`, `active` or `done`
+  * Following lines: tasks as `title|done` where done is `true` or `false`
+
+  Implement `TaskList({ tasks, filter })` returning an array of lines, then print them:
+
+  1. A heading `Tasks (<doneCount>/<total> done)` - counted over **all** tasks, not only the visible ones.
+  2. One line per visible task: `[x] <title>` for done tasks, `[ ] <title>` for the rest, in input order.
+  3. If no task is visible, the line `Nothing to show` instead.
+
+  An unknown filter value behaves like `all`.
+starter: |
+  const [filter, ...rest] = require("fs").readFileSync(0, "utf8").split("\n").map(l => l.trim());
+  const tasks = rest.filter(Boolean).map(l => {
+    const [title, done] = l.split("|");
+    return { title, done: done === "true" };
+  });
+
+  function TaskList({ tasks, filter }) {
+    // TODO: derive the visible tasks and the done count
+    return tasks.map(t => t.title);
+  }
+
+  console.log(TaskList({ tasks, filter }).join("\n"));
+hints:
+  - Derive two values from props - visible = tasks.filter(...) and doneCount = tasks.filter(t => t.done).length.
+  - "Use a small lookup: active keeps !t.done, done keeps t.done, anything else keeps every task."
+  - Build the result array with the heading first, then either the mapped lines or 'Nothing to show'.
+tests:
+  - name: all tasks
+    input: "all\nDesign page|true\nWrite API|false\nDeploy|false\n"
+    expected: "Tasks (1/3 done)\n[x] Design page\n[ ] Write API\n[ ] Deploy"
+  - name: active filter keeps the overall count
+    input: "active\nDesign page|true\nWrite API|false\n"
+    expected: "Tasks (1/2 done)\n[ ] Write API"
+  - name: done filter with nothing done
+    input: "done\nA|false\nB|false\n"
+    expected: "Tasks (0/2 done)\nNothing to show"
+    hidden: true
+  - name: no tasks at all
+    input: "all\n"
+    expected: "Tasks (0/0 done)\nNothing to show"
+    hidden: true
+  - name: unknown filter acts like all
+    input: "everything\nX|true\n"
+    expected: "Tasks (1/1 done)\n[x] X"
+    hidden: true
+explanation: |
+  Both the visible list and the counter are **derived** from props at render time; nothing is stored or mutated.
+  That is the habit that keeps React components predictable: if the heading were kept in separate state, it could
+  drift out of sync with the list. The empty state is part of the design, not an afterthought - real UIs always need
+  one.
+solution: |
+  const [filter, ...rest] = require("fs").readFileSync(0, "utf8").split("\n").map(l => l.trim());
+  const tasks = rest.filter(Boolean).map(l => {
+    const [title, done] = l.split("|");
+    return { title, done: done === "true" };
+  });
+
+  const FILTERS = {
+    active: t => !t.done,
+    done: t => t.done,
+  };
+
+  function TaskList({ tasks, filter }) {
+    const keep = FILTERS[filter] || (() => true);
+    const visible = tasks.filter(keep);
+    const doneCount = tasks.filter(t => t.done).length;
+    const lines = [`Tasks (${doneCount}/${tasks.length} done)`];
+    if (visible.length === 0) {
+      lines.push("Nothing to show");
+    } else {
+      lines.push(...visible.map(t => `${t.done ? "[x]" : "[ ]"} ${t.title}`));
+    }
+    return lines;
+  }
+
+  console.log(TaskList({ tasks, filter }).join("\n"));

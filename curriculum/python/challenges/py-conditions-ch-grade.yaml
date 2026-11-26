@@ -1,0 +1,88 @@
+id: py-conditions-ch-grade
+title: Exam grade calculator
+module: py-conditions
+type: write-code
+difficulty: easy
+minutes: 15
+objective: Write an if/elif/else chain with correct branch order and boundary handling.
+lessons: [py-conditions]
+language: python
+instructions: |
+  Convert an exam score into a letter grade.
+
+  * Input (stdin): one line with a whole-number score.
+  * Output: one line.
+
+  | score | output |
+  |---|---|
+  | below 0 or above 100 | `Invalid score` |
+  | 80 - 100 | `A+` |
+  | 70 - 79 | `A` |
+  | 60 - 69 | `B` |
+  | 50 - 59 | `C` |
+  | 40 - 49 | `D` |
+  | 0 - 39 | `F` |
+
+  Boundaries are inclusive: `80` is `A+`, `79` is `A`, `40` is `D`.
+starter: |
+  score = int(input())
+  # TODO: print the grade
+hints:
+  - Handle the invalid scores first, so the rest of the chain only sees 0..100.
+  - Check from the highest grade down. Then each elif only needs a single >= comparison.
+  - "Example shape: if score >= 80: ... elif score >= 70: ... and finally else: print(\"F\")."
+tests:
+  - name: top grade
+    input: "92\n"
+    expected: "A+"
+  - name: middle
+    input: "65\n"
+    expected: "B"
+  - name: fail
+    input: "12\n"
+    expected: "F"
+  - name: exact boundary 80
+    input: "80\n"
+    expected: "A+"
+    hidden: true
+  - name: exact boundary 40
+    input: "40\n"
+    expected: "D"
+    hidden: true
+  - name: just below a boundary
+    input: "79\n"
+    expected: "A"
+    hidden: true
+  - name: negative
+    input: "-5\n"
+    expected: "Invalid score"
+    hidden: true
+  - name: above 100
+    input: "101\n"
+    expected: "Invalid score"
+    hidden: true
+  - name: zero
+    input: "0\n"
+    expected: "F"
+    hidden: true
+explanation: |
+  Validation comes first with a chained comparison: `not 0 <= score <= 100`. After that, checking from the top grade
+  downwards means every `elif` can use one `>=` test, because all higher scores were already handled by earlier
+  branches. Testing the exact boundary values (80, 79, 40, 0, 100) is how you prove the chain is right.
+solution: |
+  score = int(input())
+
+  if not 0 <= score <= 100:
+      print("Invalid score")
+  elif score >= 80:
+      print("A+")
+  elif score >= 70:
+      print("A")
+  elif score >= 60:
+      print("B")
+  elif score >= 50:
+      print("C")
+  elif score >= 40:
+      print("D")
+  else:
+      print("F")

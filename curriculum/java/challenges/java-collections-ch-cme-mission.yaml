@@ -1,0 +1,153 @@
+id: java-collections-ch-cme-mission
+title: "Debugging mission: the cart that refused to shrink"
+module: java-collections
+type: debugging-mission
+difficulty: medium
+minutes: 20
+objective: Diagnose a ConcurrentModificationException and remove elements from a list safely.
+lessons: [java-collections-lists-sets-maps]
+language: java
+scenario: |
+  The shop's checkout service removes out-of-stock items from a customer's cart before showing the total. It worked
+  in the demo, where the out-of-stock item always happened to be the second-to-last one in the cart. In production,
+  customer Fuad's checkout page shows a 500 error and the log contains the trace below.
+
+  Fuad's cart had a USB-C hub, a SQL book that is out of stock, a coffee mug and a hoodie. Nobody else touches the cart while
+  this code runs - there is only one thread.
+
+  Find out why the loop crashes and fix the removal so that every out-of-stock item is removed and the rest of the
+  program works unchanged.
+errorOutput: |
+  Exception in thread "main" java.util.ConcurrentModificationException
+  	at java.base/java.util.ArrayList$Itr.checkForComodification(ArrayList.java:1095)
+  	at java.base/java.util.ArrayList$Itr.next(ArrayList.java:1049)
+  	at Main.removeOutOfStock(Main.java:9)
+  	at Main.main(Main.java:23)
+hypotheses:
+  - text: The for-each loop uses a hidden Iterator, and calling cart.remove(...) inside it changes the list behind the iterator's back.
+    correct: true
+  - text: Another thread is modifying the cart at the same time.
+    correct: false
+    why: Despite its name, ConcurrentModificationException is thrown here with a single thread - the scenario says only one thread runs. It means "modified during iteration", not "modified by two threads".
+  - text: The cart is an immutable List.of(...), so remove is not allowed.
+    correct: false
+    why: An immutable list would throw UnsupportedOperationException, and the cart is created with new ArrayList<>().
+  - text: ArrayList cannot hold more than two items with the same price.
+    correct: false
+    why: Lists accept any number of duplicates; prices play no part in removal.
+rootCause: |
+  `for (String item : cart)` is compiled into an `Iterator` loop. The iterator remembers the list's modification
+  count (`modCount`). `cart.remove(item)` changes the list directly, so on the next call to `next()` the iterator
+  sees that `modCount` changed and throws `ConcurrentModificationException` to protect you from skipping or
+  repeating elements.
+
+  The demo never failed because when the removed item is the *second-to-last* element, the list shrinks so that
+  `hasNext()` returns `false` before `next()` runs the check. The loop ends quietly and the last element is never
+  examined - the bug was hiding, not absent.
+
+  Fix it with `cart.removeIf(item -> isOutOfStock(item))`, or with an explicit `Iterator` and `it.remove()`, or by
+  building a new filtered list with a stream. All three keep the iterator and the list in agreement.
+instructions: |
+  Fix `removeOutOfStock` so it never throws and removes **every** out-of-stock item.
+
+  * Input (stdin): one cart item name per line (a name may contain spaces). Blank lines are ignored.
+  * The out-of-stock items are fixed in the program: `SQL Pocket Reference`, `Desk Organizer`, `Plant Pot`.
+  * Output: the remaining items, one per line, in their original order, then a line `items: <count>`.
+starter: |
+  import java.util.*;
+
+  public class Main {
+      static final Set<String> OUT_OF_STOCK = Set.of("SQL Pocket Reference", "Desk Organizer", "Plant Pot");
+
+      static boolean isOutOfStock(String item) { return OUT_OF_STOCK.contains(item); }
+
+      static void removeOutOfStock(List<String> cart) {
+          for (String item : cart) {
+              if (isOutOfStock(item)) {
+                  cart.remove(item);
+              }
+          }
+      }
+
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          List<String> cart = new ArrayList<>();
+          while (in.hasNextLine()) {
+              String line = in.nextLine().trim();
+              if (!line.isEmpty()) cart.add(line);
+          }
+          removeOutOfStock(cart);
+          for (String item : cart) System.out.println(item);
+          System.out.println("items: " + cart.size());
+      }
+  }
+hints:
+  - Read the trace from the top. Which method is `ArrayList$Itr.next` - and who created that iterator?
+  - A for-each loop over a List uses an Iterator. You may only change the list through that iterator while looping.
+  - "`cart.removeIf(Main::isOutOfStock);` replaces the whole loop."
+tests:
+  - name: "Fuad's cart"
+    input: "USB-C Hub\nSQL Pocket Reference\nCoffee Mug\nHoodie\n"
+    expected: |
+      USB-C Hub
+      Coffee Mug
+      Hoodie
+      items: 3
+  - name: two out-of-stock items next to each other
+    input: "Plant Pot\nDesk Organizer\nHoodie\nGel Pen Pack\n"
+    expected: |
+      Hoodie
+      Gel Pen Pack
+      items: 2
+  - name: everything out of stock
+    input: "Plant Pot\nSQL Pocket Reference\nDesk Organizer\nPlant Pot\n"
+    expected: "items: 0"
+    hidden: true
+  - name: empty cart
+    input: ""
+    expected: "items: 0"
+    hidden: true
+  - name: nothing to remove, with blank lines
+    input: "Hoodie\n\nCoffee Mug\n"
+    expected: |
+      Hoodie
+      Coffee Mug
+      items: 2
+    hidden: true
+explanation: |
+  `removeIf` iterates with the list's own iterator and removes matching elements safely (for `ArrayList` it even
+  does it in a single pass). An explicit loop works too:
+
+  ```java
+  Iterator<String> it = cart.iterator();
+  while (it.hasNext()) {
+      if (isOutOfStock(it.next())) it.remove();
+  }
+  ```
+
+  Avoid the "fix" of looping by index and calling `remove(i)` - it skips the element that slides into position `i`
+  unless you also decrement `i`, which is exactly the kind of bug the exception was protecting you from.
+solution: |
+  import java.util.*;
+
+  public class Main {
+      static final Set<String> OUT_OF_STOCK = Set.of("SQL Pocket Reference", "Desk Organizer", "Plant Pot");
+
+      static boolean isOutOfStock(String item) { return OUT_OF_STOCK.contains(item); }
+
+      static void removeOutOfStock(List<String> cart) {
+          cart.removeIf(Main::isOutOfStock);
+      }
+
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          List<String> cart = new ArrayList<>();
+          while (in.hasNextLine()) {
+              String line = in.nextLine().trim();
+              if (!line.isEmpty()) cart.add(line);
+          }
+          removeOutOfStock(cart);
+          for (String item : cart) System.out.println(item);
+          System.out.println("items: " + cart.size());
+      }
+  }

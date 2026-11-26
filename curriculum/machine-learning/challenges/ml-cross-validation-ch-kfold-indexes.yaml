@@ -1,0 +1,90 @@
+id: ml-cross-validation-ch-kfold-indexes
+title: K-fold split indexes
+module: ml-cross-validation
+type: write-code
+difficulty: medium
+minutes: 20
+objective: Generate k-fold test ranges exactly like scikit-learn's KFold without shuffling.
+lessons: [ml-cross-validation]
+language: python
+instructions: |
+  **stdin** contains two integers `n k`: the number of rows and the number of folds.
+
+  Split the row indexes `0 .. n-1` into `k` consecutive folds, the way `KFold(n_splits=k)` does without shuffling:
+  every fold gets `n // k` rows, and the **first `n % k` folds get one extra row**.
+
+  For each fold print `fold i: test a-b train t`, where `a-b` is the inclusive index range of the test rows and `t`
+  is the number of training rows (all the others). Folds are numbered from 1.
+
+  If `k < 2` or `k > n`, print only `invalid`.
+
+  Example, input `10 3`:
+
+  ```text
+  fold 1: test 0-3 train 6
+  fold 2: test 4-6 train 7
+  fold 3: test 7-9 train 7
+  ```
+starter: |
+  n, k = map(int, input().split())
+  size = n // k
+  for i in range(k):
+      start = i * size
+      end = start + size - 1
+      print(f"fold {i + 1}: test {start}-{end} train {n - size}")
+hints:
+  - With n = 10 and k = 3 the fold sizes must be 4, 3, 3 - the starter makes them 3, 3, 3 and loses row 9.
+  - "Build the list of sizes first: n // k + 1 for the first n % k folds, n // k for the rest."
+  - Keep a running start index; the fold covers start .. start + size - 1, then start moves forward by size.
+tests:
+  - name: uneven folds
+    input: "10 3\n"
+    expected: |
+      fold 1: test 0-3 train 6
+      fold 2: test 4-6 train 7
+      fold 3: test 7-9 train 7
+  - name: even folds
+    input: "6 2\n"
+    expected: |
+      fold 1: test 0-2 train 3
+      fold 2: test 3-5 train 3
+  - name: leave-one-out
+    input: "4 4\n"
+    expected: |
+      fold 1: test 0-0 train 3
+      fold 2: test 1-1 train 3
+      fold 3: test 2-2 train 3
+      fold 4: test 3-3 train 3
+    hidden: true
+  - name: more folds than rows
+    input: "3 5\n"
+    expected: "invalid"
+    hidden: true
+  - name: eleven rows in four folds
+    input: "11 4\n"
+    expected: |
+      fold 1: test 0-2 train 8
+      fold 2: test 3-5 train 8
+      fold 3: test 6-8 train 8
+      fold 4: test 9-10 train 9
+    hidden: true
+  - name: one fold is not cross-validation
+    input: "5 1\n"
+    expected: "invalid"
+    hidden: true
+explanation: |
+  `KFold` spreads the remainder over the first folds, so fold sizes never differ by more than one and every row is
+  tested exactly once. Without shuffling the folds are consecutive blocks - fine for this exercise, risky for real
+  data sorted by date or by label, which is why you normally pass `shuffle=True, random_state=...` (or use
+  `TimeSeriesSplit` when order matters). scikit-learn raises an error for `n_splits < 2` or more splits than rows,
+  just like the `invalid` rule here.
+solution: |
+  n, k = map(int, input().split())
+  if k < 2 or k > n:
+      print("invalid")
+  else:
+      sizes = [n // k + (1 if i < n % k else 0) for i in range(k)]
+      start = 0
+      for i, size in enumerate(sizes):
+          print(f"fold {i + 1}: test {start}-{start + size - 1} train {n - size}")
+          start += size

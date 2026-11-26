@@ -1,0 +1,99 @@
+id: py-oop-ch-vector-dunder
+title: A 2D Vector that feels built-in
+module: py-oop
+type: write-code
+difficulty: medium
+minutes: 25
+objective: Implement __repr__, __eq__, __add__, __sub__ and __mul__ so a class works with Python operators.
+lessons: [py-oop-inheritance]
+language: python
+instructions: |
+  A small game engine needs a `Vector` type for positions and speeds. Make the class below work with normal
+  operators. **Do not change the code at the bottom** that reads input and prints results.
+
+  Implement on `Vector`:
+
+  * `__repr__` -> `Vector(x, y)`, e.g. `Vector(3, -1)`
+  * `__add__` and `__sub__` -> a **new** Vector, component by component
+  * `__mul__` with a number -> a new Vector scaled by that number
+  * `__eq__` -> True when both components are equal
+
+  Input (stdin): three lines - vector `a` as `x y`, vector `b` as `x y`, and an integer `k`.
+  Output: four lines: `a + b`, `a - b`, `a * k` and `a == b`.
+
+  Example: input `1 2` / `3 4` / `2` prints `Vector(4, 6)`, `Vector(-2, -2)`, `Vector(2, 4)`, `False`.
+starter: |
+  class Vector:
+      def __init__(self, x, y):
+          self.x = x
+          self.y = y
+
+      # TODO: __repr__, __add__, __sub__, __mul__, __eq__
+
+
+  ax, ay = map(int, input().split())
+  bx, by = map(int, input().split())
+  k = int(input())
+  a = Vector(ax, ay)
+  b = Vector(bx, by)
+  print(a + b)
+  print(a - b)
+  print(a * k)
+  print(a == b)
+hints:
+  - Each dunder receives self and other. Read other.x and other.y.
+  - __add__ must return Vector(self.x + other.x, self.y + other.y) - a new object, not a modified self.
+  - "__repr__ should return a string: f\"Vector({self.x}, {self.y})\". In __eq__, return NotImplemented if other is not a Vector."
+tests:
+  - name: example
+    input: "1 2\n3 4\n2\n"
+    expected: "Vector(4, 6)\nVector(-2, -2)\nVector(2, 4)\nFalse"
+  - name: equal vectors
+    input: "5 5\n5 5\n1\n"
+    expected: "Vector(10, 10)\nVector(0, 0)\nVector(5, 5)\nTrue"
+  - name: negatives and zero factor
+    input: "-3 7\n2 -9\n0\n"
+    expected: "Vector(-1, -2)\nVector(-5, 16)\nVector(0, 0)\nFalse"
+    hidden: true
+  - name: large numbers
+    input: "1000000 -1000000\n1 1\n-3\n"
+    expected: "Vector(1000001, -999999)\nVector(999999, -1000001)\nVector(-3000000, 3000000)\nFalse"
+    hidden: true
+explanation: |
+  `print(a + b)` makes Python call `a.__add__(b)` and then `str()` on the result; with no `__str__`, `__repr__` is
+  used. Returning new objects keeps vectors behaving like numbers - `a + b` never changes `a`. `__eq__` returns
+  `NotImplemented` for unrelated types so Python can fall back sensibly. A `@dataclass(frozen=True)` would give you
+  `__repr__` and `__eq__` automatically, though its repr would be `Vector(x=1, y=2)`.
+solution: |
+  class Vector:
+      def __init__(self, x, y):
+          self.x = x
+          self.y = y
+
+      def __repr__(self):
+          return f"Vector({self.x}, {self.y})"
+
+      def __add__(self, other):
+          return Vector(self.x + other.x, self.y + other.y)
+
+      def __sub__(self, other):
+          return Vector(self.x - other.x, self.y - other.y)
+
+      def __mul__(self, factor):
+          return Vector(self.x * factor, self.y * factor)
+
+      def __eq__(self, other):
+          if not isinstance(other, Vector):
+              return NotImplemented
+          return self.x == other.x and self.y == other.y
+
+
+  ax, ay = map(int, input().split())
+  bx, by = map(int, input().split())
+  k = int(input())
+  a = Vector(ax, ay)
+  b = Vector(bx, by)
+  print(a + b)
+  print(a - b)
+  print(a * k)
+  print(a == b)

@@ -1,0 +1,129 @@
+id: java-generics-ch-generic-max
+title: One max method for every type
+module: java-generics
+type: write-code
+difficulty: medium
+minutes: 20
+objective: Write a bounded generic method that works for Integers, Strings and dates without duplication.
+lessons: [java-generics]
+language: java
+instructions: |
+  The reporting team has three copy-pasted methods: `maxInt`, `maxString` and `maxDate`. Replace them with **one**
+  generic method:
+
+  ```java
+  static <T extends Comparable<? super T>> Optional<T> maxOf(List<T> items)
+  ```
+
+  It returns the largest element, or `Optional.empty()` for an empty list.
+
+  * Input (stdin): first line is the type - `int`, `text` or `date` (ISO dates like `2025-03-14`).
+    The second line (it may be missing or blank) holds space-separated values of that type.
+  * Output: the maximum value, or `empty` when there are no values.
+
+  `main` already parses the input into the right `List`; you only write `maxOf` and use it.
+starter: |
+  import java.time.LocalDate;
+  import java.util.*;
+
+  public class Main {
+      // TODO: replace this with a generic method <T extends Comparable<? super T>> Optional<T> maxOf(List<T> items)
+      static Optional<Integer> maxOf(List<Integer> items) {
+          return Optional.empty();
+      }
+
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          String type = in.nextLine().trim();
+          String line = in.hasNextLine() ? in.nextLine().trim() : "";
+          String[] tokens = line.isEmpty() ? new String[0] : line.split("\\s+");
+          Optional<?> result;
+          switch (type) {
+              case "int" -> {
+                  List<Integer> xs = new ArrayList<>();
+                  for (String t : tokens) xs.add(Integer.parseInt(t));
+                  result = maxOf(xs);
+              }
+              case "date" -> {
+                  List<LocalDate> ds = new ArrayList<>();
+                  for (String t : tokens) ds.add(LocalDate.parse(t));
+                  result = Optional.empty(); // TODO: use maxOf(ds)
+              }
+              default -> result = Optional.empty(); // TODO: use maxOf(Arrays.asList(tokens))
+          }
+          System.out.println(result.map(Object::toString).orElse("empty"));
+      }
+  }
+hints:
+  - The bound `T extends Comparable<? super T>` is what allows you to call `a.compareTo(b)` inside the method.
+  - Start with `Optional.empty()` when the list is empty; otherwise keep a `best` variable and replace it whenever `item.compareTo(best) > 0`.
+  - "After making the method generic, call it in all three branches: `maxOf(xs)`, `maxOf(ds)` and `maxOf(Arrays.asList(tokens))`."
+tests:
+  - name: integers
+    input: "int\n4 17 -3 9\n"
+    expected: "17"
+  - name: words
+    input: "text\npear apple zucchini mango\n"
+    expected: "zucchini"
+  - name: dates
+    input: "date\n2025-03-14 2024-12-31 2025-11-02\n"
+    expected: "2025-11-02"
+    hidden: true
+  - name: only negative numbers
+    input: "int\n-8 -2 -15\n"
+    expected: "-2"
+    hidden: true
+  - name: empty list
+    input: "text\n\n"
+    expected: "empty"
+    hidden: true
+  - name: missing second line
+    input: "date\n"
+    expected: "empty"
+    hidden: true
+checks:
+  mustContain: ["<\\s*T\\s+extends\\s+Comparable"]
+explanation: |
+  `<T extends Comparable<? super T>>` declares a type parameter with an upper bound: any type that can be compared
+  with its own kind. The `? super T` part matters: `Integer` and `String` implement `Comparable<Integer>` and
+  `Comparable<String>`, but `LocalDate` implements `Comparable<ChronoLocalDate>` - a supertype of itself. With the
+  simpler bound `Comparable<T>` the date branch would not compile. With it, one method serves all three, and the compiler still rejects a list of objects that cannot be compared. Returning
+  `Optional<T>` makes the empty case explicit instead of throwing or returning `null`. The JDK version of the same
+  idea is `Collections.max` (which throws on an empty list) and `stream().max(Comparator.naturalOrder())` (which
+  returns an `Optional`).
+solution: |
+  import java.time.LocalDate;
+  import java.util.*;
+
+  public class Main {
+      static <T extends Comparable<? super T>> Optional<T> maxOf(List<T> items) {
+          if (items.isEmpty()) return Optional.empty();
+          T best = items.get(0);
+          for (T item : items) {
+              if (item.compareTo(best) > 0) best = item;
+          }
+          return Optional.of(best);
+      }
+
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          String type = in.nextLine().trim();
+          String line = in.hasNextLine() ? in.nextLine().trim() : "";
+          String[] tokens = line.isEmpty() ? new String[0] : line.split("\\s+");
+          Optional<?> result;
+          switch (type) {
+              case "int" -> {
+                  List<Integer> xs = new ArrayList<>();
+                  for (String t : tokens) xs.add(Integer.parseInt(t));
+                  result = maxOf(xs);
+              }
+              case "date" -> {
+                  List<LocalDate> ds = new ArrayList<>();
+                  for (String t : tokens) ds.add(LocalDate.parse(t));
+                  result = maxOf(ds);
+              }
+              default -> result = maxOf(Arrays.asList(tokens));
+          }
+          System.out.println(result.map(Object::toString).orElse("empty"));
+      }
+  }

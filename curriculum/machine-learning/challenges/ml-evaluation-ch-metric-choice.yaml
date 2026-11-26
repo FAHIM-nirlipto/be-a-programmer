@@ -1,0 +1,34 @@
+id: ml-evaluation-ch-metric-choice
+title: Choose the metric for an SMS spam filter
+module: ml-evaluation
+type: multiple-choice
+difficulty: medium
+minutes: 8
+objective: Choose an evaluation metric from the business cost of false positives and false negatives.
+lessons: [ml-evaluation]
+instructions: |
+  A phone company will move messages that its classifier marks as spam into a hidden folder that almost nobody
+  opens. Customers have told support two things:
+
+  * "A few spam messages in my inbox are annoying, but fine."
+  * "If a message from my bank or my child's school disappears, I will switch provider."
+
+  About 15% of messages are spam. The team compares three models on a validation set and must pick **one primary
+  metric** to optimise (subject to the other metrics staying reasonable).
+question: Which primary metric fits this situation best?
+options:
+  - "Accuracy, because it summarises all four cells of the confusion matrix"
+  - "Recall of the spam class, so that as much spam as possible is removed"
+  - "Precision of the spam class, so that a message marked as spam is almost always really spam"
+  - "R², because it measures explained variance"
+answer: 2
+hints:
+  - Which mistake do customers say is unacceptable - a false positive or a false negative for the spam class?
+  - A false positive here is a real message predicted as spam. Which metric has false positives in its denominator?
+explanation: |
+  Losing a real message (a **false positive** for the spam class) is the expensive error, so you want the model's
+  spam predictions to be trustworthy: **precision = TP / (TP + FP)**. In practice you would raise the decision
+  threshold until precision reaches a target such as 0.99 and then maximise recall at that level, perhaps with the
+  scikit-learn `precision_recall_curve`. Recall-first would remove more spam but hide more real messages - the right
+  choice for, say, cancer screening, not here. Accuracy is dominated by the 85% ham majority, and R² is a
+  regression metric.

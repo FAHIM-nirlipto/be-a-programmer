@@ -1,0 +1,38 @@
+id: java-jvm-memory-ch-stack-or-heap
+title: Stack or heap?
+module: java-jvm-memory
+type: multiple-choice
+difficulty: medium
+minutes: 5
+objective: Place local variables, references and objects in the right JVM memory area.
+lessons: [java-jvm-memory]
+language: java
+instructions: |
+  Look at the method below and answer the question about where things live while `total` is executing.
+
+  ```java
+  static int total(List<Integer> prices) {
+      int sum = 0;
+      StringBuilder log = new StringBuilder("prices:");
+      for (Integer p : prices) {
+          sum += p;
+          log.append(' ').append(p);
+      }
+      return sum;
+  }
+  ```
+question: Which statement is correct while total(...) runs on the main thread?
+options:
+  - "sum, log and the StringBuilder object all live on the stack, because they were created inside the method"
+  - "sum and the reference variable log live in total's stack frame; the StringBuilder object and the List live on the heap"
+  - "Everything lives on the heap; the stack only stores method names"
+  - "sum lives in metaspace because it is an int"
+answer: 1
+hints:
+  - Ask for each item - is it a local variable (stack frame) or an object created with new (heap)?
+  - A local variable of a reference type holds only an arrow (reference) to an object.
+explanation: |
+  Local variables - the primitive `sum`, the parameter `prices` and the reference `log` - live in the stack frame of
+  `total` and disappear when it returns. Every object, including the `StringBuilder`, the `List` and its boxed
+  `Integer` elements, lives on the shared heap; the `StringBuilder` becomes garbage after the method returns
+  because nothing references it any more. Metaspace holds class metadata, not variable values.

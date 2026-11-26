@@ -1,0 +1,35 @@
+id: db-sql-basics-ch-dhaka-students
+title: Senior students in Dhaka
+module: db-sql-basics
+type: sql
+difficulty: easy
+minutes: 10
+objective: Filter rows with WHERE and combine conditions with AND, then sort the result.
+lessons: [db-sql-basics-select]
+language: sql
+dataset: school
+ordered: true
+instructions: |
+  The Dhaka campus is organising a career fair for **grade 9 and above**. List the students who live in
+  **Dhaka** and are in **grade 9 or higher**.
+
+  Return the columns `first_name`, `last_name`, `grade`, sorted by `grade` from highest to lowest, and students in
+  the same grade by `last_name` A to Z.
+starter: |
+  SELECT first_name, last_name, grade
+  FROM students;
+hints:
+  - "You need two conditions in WHERE: one on city and one on grade."
+  - "Text values need single quotes: city = 'Dhaka'. 'Grade 9 or higher' means >= 9."
+  - "ORDER BY can take two columns: ORDER BY grade DESC, last_name ASC."
+solution: |
+  SELECT first_name, last_name, grade
+  FROM students
+  WHERE city = 'Dhaka'
+    AND grade >= 9
+  ORDER BY grade DESC, last_name ASC;
+explanation: |
+  `WHERE` keeps only the rows for which **both** conditions are true. The sort uses two keys: the database first
+  orders by `grade` descending and only looks at `last_name` to break ties between students in the same grade.
+  Without the second key the order inside one grade would be whatever the engine happens to produce - and that can
+  change between runs or database versions.

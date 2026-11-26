@@ -1,0 +1,45 @@
+id: ml-pandas-ch-groupby-reading
+title: Read a pandas group-by
+module: ml-pandas
+type: code-reading
+difficulty: medium
+minutes: 10
+objective: Predict the result of filter, groupby and aggregation in pandas, including how NaN is handled.
+lessons: [ml-pandas]
+language: python
+instructions: |
+  Read the pandas code below (shown for reading only - it needs pandas) and choose the table it prints.
+code: |
+  import pandas as pd
+
+  df = pd.DataFrame({
+      "city":  ["Dhaka", "Sylhet", "Dhaka", "Khulna", "Sylhet", "Dhaka"],
+      "beds":  [3, 2, 1, 3, 4, 2],
+      "price": [5200, 2100, 2900, 2400, None, 4100],
+  })
+
+  result = (df[df["beds"] >= 2]
+            .groupby("city")["price"]
+            .agg(["count", "mean"]))
+  print(result)
+question: Which output is correct?
+options:
+  - |
+    count = Dhaka 3, Khulna 1, Sylhet 2; mean = Dhaka 4066.67, Khulna 2400.0, Sylhet 1050.0
+  - |
+    count = Dhaka 2, Khulna 1, Sylhet 1; mean = Dhaka 4650.0, Khulna 2400.0, Sylhet 2100.0
+  - |
+    count = Dhaka 2, Khulna 1, Sylhet 2; mean = Dhaka 4650.0, Khulna 2400.0, Sylhet 2100.0
+  - |
+    count = Dhaka 2, Sylhet 1, Khulna 1 (in order of appearance); mean = Dhaka 4650.0, Sylhet 2100.0, Khulna 2400.0
+answer: 1
+hints:
+  - First apply the filter beds >= 2. Which Dhaka row disappears?
+  - "count and mean both skip NaN. How many non-missing Sylhet prices survive the filter?"
+  - groupby sorts the group keys alphabetically by default (sort=True).
+explanation: |
+  The filter removes the 1-bed Dhaka flat. Remaining prices: Dhaka 5200 and 4100, Sylhet 2100 and NaN, Khulna 2400.
+  `count` counts **non-missing** values, so Sylhet has count 1, and `mean` skips the NaN as well, giving 2100.0
+  (not 1050, which would treat NaN as 0). Dhaka's mean is (5200 + 4100) / 2 = 4650.0. Group keys come out sorted
+  alphabetically - Dhaka, Khulna, Sylhet - because `groupby(..., sort=True)` is the default. If you need the number
+  of rows including missing values, use `size()` instead of `count`.

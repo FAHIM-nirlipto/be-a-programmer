@@ -1,0 +1,59 @@
+# Be A Programmer with Docker Compose.
+#   docker compose up --build                 → http://localhost:5178
+#   docker compose --profile postgres up      → also start PostgreSQL (set SPRING_PROFILES_ACTIVE=postgres in .env)
+#   docker compose --profile ai up            → also start Ollama (then: docker compose exec ollama ollama pull llama3.2
+#                                               and set OLLAMA_MODEL=llama3.2, OLLAMA_BASE_URL=http://ollama:11434)
+# NOTE: tested configuration files are provided, but this compose file has not been run on the machine it was
+# written on (no Docker there). See docs/DOCKER_SETUP.md.
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      CORS_ALLOWED_ORIGINS: http://localhost:5178
+    volumes:
+      - bap-data:/app/data
+    # Learner code runs inside this container. Keep it unprivileged and resource-limited.
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    pids_limit: 512
+    mem_limit: 2g
+    cpus: 2
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: .
+      dockerfile: docker/frontend.Dockerfile
+    ports:
+      - "5178:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:16-alpine
+    profiles: ["postgres"]
+    environment:
+      POSTGRES_DB: beaprogrammer
+      POSTGRES_USER: beaprogrammer
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-change-me}
+    volumes:
+      - bap-pg:/var/lib/postgresql/data
+
+  ollama:
+    image: ollama/ollama:latest
+    profiles: ["ai"]
+    volumes:
+      - bap-ollama:/root/.ollama
+
+volumes:
+  bap-data:
+  bap-pg:
+  bap-ollama:

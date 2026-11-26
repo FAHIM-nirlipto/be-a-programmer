@@ -1,0 +1,36 @@
+id: db-joins-ch-course-teachers
+title: Course catalogue with teachers
+module: db-joins
+type: sql
+difficulty: easy
+minutes: 15
+objective: Choose LEFT JOIN when rows without a match must still appear.
+lessons: [db-joins-inner-outer]
+language: sql
+dataset: school
+ordered: true
+instructions: |
+  The school website shows a course catalogue. Every course must be listed, together with the name of the teacher
+  who teaches it. Some courses do not have a teacher yet - they must **still appear**, with `NULL` as the teacher.
+
+  Return `code`, `title`, `teacher` (the teacher's `full_name`), sorted by `code`.
+starter: |
+  SELECT c.code, c.title, t.full_name AS teacher
+  FROM courses c
+  JOIN teachers t ON t.id = c.teacher_id
+  ORDER BY c.code;
+hints:
+  - "Count the rows the starter returns and compare with SELECT COUNT(*) FROM courses. Which course is missing?"
+  - "An INNER JOIN drops rows that have no partner. CS202 has teacher_id = NULL."
+  - "Change JOIN to LEFT JOIN so every course is kept even without a teacher."
+solution: |
+  SELECT c.code, c.title, t.full_name AS teacher
+  FROM courses c
+  LEFT JOIN teachers t ON t.id = c.teacher_id
+  ORDER BY c.code;
+explanation: |
+  `JOIN` (inner join) keeps only pairs that match the `ON` condition. `CS202 Web Development` has no teacher, so the
+  inner join silently drops it - a bug nobody notices until a parent asks why the course is missing from the site.
+  `LEFT JOIN` keeps every row from the left table (`courses`) and fills the right side with `NULL` when there is no
+  match. Ask yourself for every join: "may the left row exist without a partner?" If yes, you probably want an
+  outer join.

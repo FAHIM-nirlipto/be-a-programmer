@@ -1,0 +1,38 @@
+id: db-aggregations-ch-payment-methods
+title: Which payment methods matter?
+module: db-aggregations
+type: sql
+difficulty: easy
+minutes: 10
+objective: Group a single table and compute count, sum and share of the total.
+lessons: [db-aggregations-group-by]
+language: sql
+dataset: shop
+ordered: true
+instructions: |
+  The shop pays a fee on every card and bKash payment and wants to know how money arrives.
+
+  From `payments`, return per `method`: `payments` (count), `amount` (sum) and `share_pct` - that method's percentage
+  of all money received, rounded to 1 decimal. Sort by `amount` descending.
+starter: |
+  SELECT method,
+         COUNT(*) AS payments,
+         SUM(amount) AS amount
+  FROM payments
+  ORDER BY amount DESC;
+hints:
+  - "Without GROUP BY, an aggregate query returns one single row for the whole table."
+  - "GROUP BY method. For the share you need the grand total: a scalar sub-query works."
+  - "ROUND(100.0 * SUM(amount) / (SELECT SUM(amount) FROM payments), 1) AS share_pct"
+solution: |
+  SELECT method,
+         COUNT(*) AS payments,
+         SUM(amount) AS amount,
+         ROUND(100.0 * SUM(amount) / (SELECT SUM(amount) FROM payments), 1) AS share_pct
+  FROM payments
+  GROUP BY method
+  ORDER BY amount DESC;
+explanation: |
+  `GROUP BY method` creates one bucket per payment method. The grand total comes from a scalar sub-query that runs
+  once for the whole statement. Multiplying by `100.0` (not `100`) guarantees decimal arithmetic in databases where
+  integer division would truncate. A window function gives the same total: `SUM(SUM(amount)) OVER ()`.

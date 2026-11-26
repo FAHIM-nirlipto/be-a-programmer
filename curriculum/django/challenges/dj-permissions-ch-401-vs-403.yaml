@@ -1,0 +1,44 @@
+id: dj-permissions-ch-401-vs-403
+title: 401 or 403?
+module: dj-permissions
+type: multiple-choice
+difficulty: medium
+minutes: 8
+objective: Predict DRF's status code for unauthenticated versus unauthorised requests.
+lessons: [dj-permissions, dj-jwt]
+instructions: |
+  The Campus Events API is configured like this:
+
+  ```python
+  REST_FRAMEWORK = {
+      "DEFAULT_AUTHENTICATION_CLASSES": [
+          "rest_framework_simplejwt.authentication.JWTAuthentication",
+      ],
+      "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
+  }
+  ```
+
+  `EventViewSet` additionally uses `IsOrganizerOrReadOnly` (writes only by the event's organiser).
+
+  * Request A: `DELETE /api/events/4/` with **no** `Authorization` header.
+  * Request B: `DELETE /api/events/4/` with a **valid** access token for student `tom`, who is not the organiser.
+question: What status codes do requests A and B receive?
+options:
+  - "A: 403, B: 403"
+  - "A: 401, B: 403"
+  - "A: 401, B: 401"
+  - "A: 404, B: 403"
+  - "A: 403, B: 401"
+answer: 1
+hints:
+  - Separate "I do not know who you are" from "I know who you are, but no".
+  - JWTAuthentication can produce a WWW-Authenticate header ("Bearer realm=..."). DRF uses that to choose between 401 and 403 for anonymous users.
+  - Tom is authenticated; his request passes IsAuthenticated but fails the object permission.
+explanation: |
+  Request A is anonymous. `IsAuthenticated` denies it, and because the first authentication class
+  (`JWTAuthentication`) supplies a `WWW-Authenticate` header, DRF raises `NotAuthenticated` and answers **401**.
+  Request B is authenticated, passes `IsAuthenticated`, but `has_object_permission` returns `False` inside
+  `get_object()`, so DRF answers **403** with `PermissionDenied`.
+
+  Watch out: if the project used **only** `SessionAuthentication`, request A would also receive **403**, because
+  session auth has no `WWW-Authenticate` header to send - a classic surprise in tests.

@@ -1,0 +1,30 @@
+id: dj-intro-ch-mvt-roles
+title: Who does what in Model-View-Template?
+module: dj-intro
+type: multiple-choice
+difficulty: easy
+minutes: 5
+objective: Map a feature request onto Django's model, view, template and URLconf responsibilities.
+lessons: [dj-intro]
+instructions: |
+  The Campus Events product owner asks: *"The events page should only show events that are published, sorted by
+  start time, and each title should be shown in bold."*
+
+  A new developer proposes four ways to split the work across the Django files of the `events` app.
+question: Which split follows Django's Model-View-Template responsibilities?
+options:
+  - "events/urls.py filters published events; events/models.py sorts them; the template makes titles bold"
+  - "events/models.py defines the Event fields (including is_published and starts_at); events/views.py queries Event.objects.filter(is_published=True).order_by(\"starts_at\") and passes it to render(); events/templates/events/event_list.html wraps each title in <strong>"
+  - "The template runs the database query with {% for e in Event.objects.all %} and skips unpublished ones; the view only returns the template name"
+  - "Everything goes in events/views.py: build an HTML string with the query results and <strong> tags and return it, so templates are not needed"
+answer: 1
+hints:
+  - The model describes data, the view decides which data a request needs, the template decides how it looks.
+  - The Django template language deliberately cannot call methods with arguments, so it cannot run filter() queries.
+  - URLconfs only map paths to views - they never touch the database.
+explanation: |
+  In Django's MVT pattern the **model** (`models.py`) describes the data and talks to the database, the **view**
+  (`views.py`) receives the request, asks the model for exactly the data it needs (`filter(...).order_by(...)`) and
+  chooses a template, and the **template** turns that data into HTML. The URLconf only routes paths to views.
+  Option 4 works but throws away auto-escaping and makes the HTML hard to change; option 3 is impossible because
+  templates cannot call `filter()` with arguments, which is a deliberate design choice to keep logic out of HTML.

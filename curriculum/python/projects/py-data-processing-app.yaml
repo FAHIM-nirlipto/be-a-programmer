@@ -1,0 +1,187 @@
+id: py-data-processing-app
+title: Concurrent Data Processing Pipeline
+track: python
+level: advanced
+hours: 35
+summary: >
+  Build a production-style data pipeline that ingests large log or event files plus enrichment data from an HTTP
+  API, processes them in a streaming fashion with generators, runs I/O concurrently with asyncio, stores results in
+  SQLite or PostgreSQL, and exposes a CLI with configuration, structured logging, profiling and a full test suite.
+  It combines everything from the intermediate and professional stages.
+scenario: |
+  "ParcelGo", a delivery start-up in Dhaka, writes one JSON-lines event file per hour from its rider app: parcel
+  picked up, rider location ping, delivered, failed delivery. Files reach 2 GB on busy days. Operations managers need
+  a daily dashboard table: deliveries per area, average delivery time, failure reasons, and the slowest riders. Area
+  names come from a separate geo API that is slow and rate-limited (max 5 parallel requests). The current Jupyter
+  notebook loads everything into memory and crashes. You are asked to build a robust pipeline that a cron job can run
+  every hour.
+functional:
+  - "Stream JSON-lines files (optionally .gz) line by line with generators; never load a whole file into memory."
+  - "Validate each event (schema, timestamps, known event types); route invalid events to a dead-letter file with the reason."
+  - "Enrich events with area names from an HTTP API using asyncio with a concurrency limit, timeouts, retries and an in-memory + on-disk cache."
+  - "Aggregate per day and area: deliveries, failures by reason, median and 95th percentile delivery time, slowest riders."
+  - Store aggregates in a database (SQLite by default, PostgreSQL via a DATABASE_URL) with idempotent upserts.
+  - "CLI: `pipeline run --input events/ --since 2026-11-01`, `pipeline report --day 2026-11-19`, `pipeline replay-dead-letters`."
+  - "Checkpointing: processed files are recorded so a re-run skips them; --force reprocesses."
+nonFunctional:
+  - "Memory stays flat (under ~200 MB) for a 2 GB input file - measure with tracemalloc or the OS monitor."
+  - "Throughput target: at least 50,000 events per second for parsing and aggregation on a laptop; profile with cProfile and document the hot spots."
+  - "Configuration via a TOML file and environment variables, validated at start-up."
+  - "Structured logging (key=value or JSON) with run id, file name and counts; ERROR logs include tracebacks."
+  - "Type-checked (mypy --strict), linted and formatted (ruff), tested with pytest including async tests and a fake API."
+  - "Packaged with pyproject.toml, src layout and a console script; optional Dockerfile."
+architecture: |
+  A streaming pipeline built from small, testable stages connected by generators, with an async enrichment step.
+
+  ```text
+   events/*.jsonl(.gz)
+        │  reader.py        generator: (file, line_no, raw)
+        ▼
+   parser.py / validator.py ──────────────> dead_letters.jsonl (reason, file, line)
+        │  Event dataclasses
+        ▼
+   enricher.py  asyncio + Semaphore(5) + timeout + retry + cache ──> geo API (HTTP)
+        │  EnrichedEvent
+        ▼
+   aggregator.py  rolling per-(day, area) state, percentile sketch
+        │
+        ▼
+   store.py  repository: SQLite (default) | PostgreSQL (psycopg)  ── idempotent upsert
+        │
+        ▼
+   cli.py   run | report | replay-dead-letters      config.py (tomllib + env)   logging setup
+  ```
+schema: |
+  CREATE TABLE processed_files (
+      path        TEXT PRIMARY KEY,
+      sha256      TEXT NOT NULL,
+      events      INTEGER NOT NULL,
+      invalid     INTEGER NOT NULL,
+      finished_at TEXT NOT NULL
+  );
+
+  CREATE TABLE daily_area_stats (
+      day             TEXT NOT NULL,
+      area            TEXT NOT NULL,
+      delivered       INTEGER NOT NULL DEFAULT 0,
+      failed          INTEGER NOT NULL DEFAULT 0,
+      median_minutes  REAL,
+      p95_minutes     REAL,
+      PRIMARY KEY (day, area)
+  );
+
+  CREATE TABLE failure_reasons (
+      day     TEXT NOT NULL,
+      area    TEXT NOT NULL,
+      reason  TEXT NOT NULL,
+      count   INTEGER NOT NULL,
+      PRIMARY KEY (day, area, reason)
+  );
+
+  CREATE TABLE rider_stats (
+      day             TEXT NOT NULL,
+      rider_id        TEXT NOT NULL,
+      deliveries      INTEGER NOT NULL,
+      avg_minutes     REAL NOT NULL,
+      PRIMARY KEY (day, rider_id)
+  );
+api:
+  - { method: GET, path: "/v1/areas/lookup?lat={lat}&lng={lng}", description: "External geo API: returns {area, city} for a coordinate (rate limit 5 concurrent)" }
+tasks:
+  - Write a generator of fake events (with configurable error rate) to produce realistic test files of any size.
+  - Implement the streaming reader (plain and gzip) and prove flat memory with tracemalloc on a large generated file.
+  - Define Event dataclasses and validation; write the dead-letter output.
+  - Implement the async enricher with Semaphore, timeouts, retries with backoff and caching; test it against a fake async API.
+  - Implement aggregation (including percentiles) and check it against a small hand-calculated example.
+  - Implement the repository for SQLite with upserts, then a PostgreSQL variant selected by DATABASE_URL.
+  - Add checkpointing, the CLI, configuration and structured logging.
+  - Profile a 1-million-event run, optimise the top hot spot, and document before/after numbers.
+  - Package the project and write the README and an architecture decision record.
+milestones:
+  - id: m1
+    title: Streaming ingestion
+    description: Read huge files without running out of memory.
+    acceptance:
+      - A 1-million-event generated file is processed with flat memory (tracemalloc peak documented).
+      - Invalid lines go to the dead-letter file with file, line number and reason; the run continues.
+      - Reader, parser and validator have unit tests including gzip input and malformed JSON.
+  - id: m2
+    title: Async enrichment
+    description: Call a slow, rate-limited API efficiently and politely.
+    acceptance:
+      - Never more than 5 requests are in flight (asserted by the fake API in a test).
+      - Timeouts and 5xx responses are retried with backoff; 4xx are not.
+      - Repeated coordinates are served from the cache (request counter test).
+  - id: m3
+    title: Aggregation and storage
+    description: Produce numbers operations can trust.
+    acceptance:
+      - Aggregates for a small fixture match a hand-calculated table (including median and p95).
+      - Re-running the same input produces identical database contents (idempotent upserts).
+      - The same code runs against SQLite and PostgreSQL (CI or a documented manual run with Docker).
+  - id: m4
+    title: Operability
+    description: Make it safe to run unattended every hour.
+    acceptance:
+      - Checkpointing skips already processed files; --force reprocesses them.
+      - Logs contain a run id, per-file counts and timing; failures include tracebacks.
+      - Invalid configuration stops the program at start-up with a clear message.
+  - id: m5
+    title: Performance and quality
+    description: Prove it is fast enough and maintainable.
+    acceptance:
+      - cProfile output before and after one optimisation is included in docs/ with the measured speed-up.
+      - mypy --strict, ruff check and ruff format --check pass; at least 40 tests pass, including async tests.
+      - "The package installs with pip and runs as `pipeline run ...`; README explains architecture and operations."
+implementations:
+  - stack: Python 3.12+ (asyncio, dataclasses, sqlite3, tomllib, logging) + httpx or aiohttp + psycopg 3 + pytest + pytest-asyncio
+    run: |
+      python -m venv .venv
+      .venv\Scripts\activate            # macOS/Linux: source .venv/bin/activate
+      python -m pip install -e ".[dev]"
+      python -m pipeline.fake_events --events 1000000 --out events/2026-11-19-10.jsonl.gz
+      pipeline run --input events/ --config pipeline.toml
+      pipeline report --day 2026-11-19
+      python -m pytest -q && mypy src && ruff check .
+readme: |
+  # ParcelGo Event Pipeline
+
+  Streams rider-app events, enriches them with area names, and stores daily delivery statistics.
+
+  ## Architecture
+  (diagram and one paragraph per stage)
+
+  ## Running
+  ```bash
+  pipeline run --input events/ --since 2026-11-01
+  pipeline report --day 2026-11-19
+  ```
+
+  ## Configuration
+  | Key / env var | Default | Meaning |
+  |---|---|---|
+  | DATABASE_URL | sqlite:///pipeline.db | Where aggregates are stored |
+  | geo.max_concurrency | 5 | Parallel API requests |
+
+  ## Performance
+  | Run | Events | Time | Peak memory |
+  |---|---|---|---|
+  | before optimisation | 1,000,000 | | |
+  | after | 1,000,000 | | |
+
+  ## Operations
+  Checkpoints, dead letters, re-running, what the logs mean.
+
+  ## Design decisions
+  Why generators, why asyncio for enrichment, why upserts.
+
+  ## What I learned
+reviewChecklist:
+  - No stage loads a whole input file into memory; generators connect the stages.
+  - The async enricher limits concurrency, sets timeouts and retries only retryable failures.
+  - Database writes are parameterised, transactional and idempotent.
+  - Aggregation logic is pure and tested against a hand-calculated fixture.
+  - Configuration is validated at start-up; secrets only via environment variables.
+  - Logging is structured and configured once; no print statements in library code.
+  - Performance claims are backed by profiler output and measurements.
+  - mypy --strict, ruff and the full test suite pass; README explains how to operate the pipeline.

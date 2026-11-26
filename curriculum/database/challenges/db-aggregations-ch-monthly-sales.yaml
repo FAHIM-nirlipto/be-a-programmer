@@ -1,0 +1,48 @@
+id: db-aggregations-ch-monthly-sales
+title: Monthly sales report
+module: db-aggregations
+type: sql
+difficulty: medium
+minutes: 20
+objective: Group by a value computed from a date and count distinct orders next to a revenue sum.
+lessons: [db-aggregations-group-by]
+language: sql
+dataset: shop
+ordered: true
+instructions: |
+  Finance needs a monthly sales report for 2025, excluding cancelled orders.
+
+  Return:
+
+  * `month` - in the form `YYYY-MM` (use `strftime('%Y-%m', ordered_at)`)
+  * `orders` - the number of **different** orders in that month
+  * `revenue` - the sum of `quantity * unit_price`
+
+  Sorted by `month`.
+starter: |
+  SELECT strftime('%Y-%m', o.ordered_at) AS month,
+         COUNT(*) AS orders,
+         SUM(oi.quantity * oi.unit_price) AS revenue
+  FROM orders o
+  JOIN order_items oi ON oi.order_id = o.id
+  GROUP BY month
+  ORDER BY month;
+hints:
+  - "Look at January: there are two orders, but how many order LINES? Which number does COUNT(*) give you?"
+  - "COUNT(DISTINCT o.id) counts each order once, even if it has several lines."
+  - "Also exclude o.status = 'CANCELLED' in a WHERE clause."
+solution: |
+  SELECT strftime('%Y-%m', o.ordered_at) AS month,
+         COUNT(DISTINCT o.id) AS orders,
+         SUM(oi.quantity * oi.unit_price) AS revenue
+  FROM orders o
+  JOIN order_items oi ON oi.order_id = o.id
+  WHERE o.status <> 'CANCELLED'
+  GROUP BY month
+  ORDER BY month;
+explanation: |
+  After joining `order_items` there is one row **per line**, not per order, so `COUNT(*)` over-counts. `COUNT(DISTINCT
+  o.id)` fixes it. `strftime('%Y-%m', ...)` turns a timestamp into a month bucket; Oracle's equivalent is
+  `TO_CHAR(ordered_at, 'YYYY-MM')` or `TRUNC(ordered_at, 'MM')`, PostgreSQL's is `date_trunc('month', ordered_at)`.
+  SQLite (like PostgreSQL) lets you reuse the alias `month` in `GROUP BY`; Oracle before 23ai does not, so you would
+  repeat the expression there.

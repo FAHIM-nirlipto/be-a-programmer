@@ -1,0 +1,47 @@
+id: ai-llms-ch-predict-temperature
+title: "Predict the output: temperature and greedy decoding"
+module: ai-llms
+type: predict-output
+difficulty: medium
+minutes: 10
+objective: Understand how temperature changes the token distribution and what greedy decoding picks.
+lessons: [ai-llms]
+language: python
+instructions: |
+  Read the program **without running it** and type exactly what it prints.
+  You do not need to compute exponentials: reason about what the code compares and returns.
+code: |
+  import math
+
+  def softmax(logits, t):
+      exps = [math.exp(x / t) for x in logits]
+      total = sum(exps)
+      return [e / total for e in exps]
+
+  vocab = ["yes", "no", "maybe"]
+  logits = [1.0, 3.0, 2.0]
+
+  greedy = vocab[logits.index(max(logits))]
+  print(greedy)
+
+  cold = softmax(logits, 0.1)
+  hot = softmax(logits, 10.0)
+  print(round(cold[1], 2))
+  print(hot[1] < cold[1])
+  print(round(sum(hot), 2))
+  print(sorted(vocab, key=lambda w: logits[vocab.index(w)], reverse=True))
+answer: |
+  no
+  1.0
+  True
+  1.0
+  ['no', 'maybe', 'yes']
+hints:
+  - Greedy decoding just takes the token with the highest logit.
+  - At a very low temperature almost all probability goes to the top token; at a high temperature the probabilities become nearly equal.
+  - Probabilities from softmax always sum to 1, whatever the temperature.
+explanation: |
+  `no` has the largest logit (3.0), so greedy decoding picks it. At `t=0.1` the scaled logits are 10, 30 and 20, so
+  "no" gets about 0.99995 of the probability, which rounds to `1.0`. At `t=10` the scaled logits are 0.1, 0.3 and
+  0.2, so the distribution is almost flat and "no" drops to about 0.37 - smaller than before, hence `True`. Softmax
+  output always sums to 1. The final line sorts the words by logit, highest first.

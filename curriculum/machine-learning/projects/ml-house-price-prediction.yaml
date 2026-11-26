@@ -1,0 +1,142 @@
+id: ml-house-price-prediction
+title: House Price Prediction
+track: machine-learning
+level: intermediate
+hours: 20
+summary: >
+  Build an end-to-end regression project on the academy's house-price dataset: explore and clean the data, engineer
+  features, compare a baseline, linear models and a random forest with cross-validation, and deliver a saved
+  pipeline plus a short report that explains the price drivers and the expected error in thousand taka.
+scenario: |
+  **Bari Properties**, a small real-estate agency working in five Bangladeshi cities, prices new listings by gut
+  feeling. Sellers complain that some flats sit unsold for months while others sell in a week, which suggests the
+  asking prices are inconsistent. The owner wants a tool that suggests a fair asking price from basic facts about a
+  flat (area, rooms, age, distance to the centre, city) and wants to know, in plain words, **how far off** the
+  suggestion usually is and **which factors** move the price most. You get last year's 240 listings
+  (`datasets/ml/house_prices.csv`).
+functional:
+  - Load datasets/ml/house_prices.csv and produce an EDA summary (shape, types, missing values, distributions, price by city, correlations).
+  - Clean the data inside a pipeline (median imputation for age_years and distance_km) - no manual edits to the CSV.
+  - Hold out a test set (20%, fixed random_state) before any modelling decision.
+  - Compare at least four models with 5-fold cross-validation on the training set - a mean baseline, LinearRegression, Ridge and RandomForestRegressor.
+  - Tune at least one hyperparameter with GridSearchCV over the whole pipeline.
+  - Report MAE, RMSE and R² of the final model on the test set, and compare with the baseline.
+  - Explain the price drivers (coefficients of the scaled linear model and permutation importance of the forest).
+  - Save the final pipeline with joblib and provide a predict.py script that prices a flat given on the command line.
+nonFunctional:
+  - Reproducible - fixed random_state everywhere and a requirements.txt with pinned versions (Python 3.12+, numpy 2, pandas 2+, scikit-learn 1.5+).
+  - No data leakage - every fitted step (imputer, scaler, encoder) lives inside the pipeline.
+  - Readable - notebooks or scripts with headings, and a findings section written for a non-technical reader.
+  - predict.py validates its input and prints a clear error for an unknown city or impossible area.
+architecture: |
+  A small Python project with a reusable training script, a saved model artifact and a thin prediction script.
+
+  ```text
+  datasets/ml/house_prices.csv
+            |
+            v
+  notebooks/01_eda.ipynb  ---- findings ----> reports/findings.md
+            |
+            v
+  src/train.py
+    load -> train_test_split(test_size=0.2, random_state=42)
+         -> Pipeline[ ColumnTransformer( num: SimpleImputer(median) -> StandardScaler
+                                         cat: OneHotEncoder(handle_unknown="ignore") ),
+                      model ]
+         -> cross_val_score / GridSearchCV on TRAIN only
+         -> evaluate once on TEST -> reports/metrics.json
+         -> joblib.dump -> models/house_price_pipeline.joblib
+            |
+            v
+  src/predict.py --area 1100 --bedrooms 3 --bathrooms 2 --age 5 --distance 4.5 --city Dhaka
+  ```
+tasks:
+  - Create the project folder, a virtual environment and requirements.txt (pip install "numpy>=2.0,<3" "pandas>=2.2" "scikit-learn>=1.5" "matplotlib>=3.9" joblib).
+  - Do the EDA - shape, missing values, histogram of price_k, scatter of area_sqft vs price_k, mean price per city, correlation table.
+  - Write five "observation -> decision" findings.
+  - Split off the test set and never look at it until the final evaluation.
+  - Build the ColumnTransformer and pipeline; check the transformed feature names with get_feature_names_out().
+  - Cross-validate the baseline and three models; record mean and std of MAE.
+  - Tune Ridge alpha and the forest's max_depth / min_samples_leaf with GridSearchCV.
+  - Evaluate the chosen pipeline on the test set and plot residuals vs predictions.
+  - Compute permutation importance and write the price-driver explanation.
+  - Save the pipeline and write predict.py with argparse and input validation.
+milestones:
+  - id: m1
+    title: Understand the data
+    description: Explore the dataset and write down what you found before building any model.
+    acceptance:
+      - EDA notebook runs top to bottom without errors.
+      - Missing values per column are reported (age_years 3, distance_km 2).
+      - At least three charts with titles and axis labels are included.
+      - reports/findings.md lists at least five observation -> decision lines.
+  - id: m2
+    title: Leak-free pipeline and baseline
+    description: Split the data and build the preprocessing pipeline with a baseline model.
+    acceptance:
+      - The test set is created once with a fixed random_state and is not used for any decision.
+      - Imputation, scaling and one-hot encoding are inside one Pipeline / ColumnTransformer.
+      - A DummyRegressor(strategy="mean") baseline has a cross-validated MAE recorded.
+  - id: m3
+    title: Compare and tune models
+    description: Cross-validate several models and tune the most promising one.
+    acceptance:
+      - A table shows CV MAE (mean +/- std) for baseline, LinearRegression, Ridge and RandomForestRegressor.
+      - GridSearchCV is run on the whole pipeline using step__parameter names.
+      - The choice of the final model is justified in two or three sentences.
+  - id: m4
+    title: Evaluate, explain and ship
+    description: Evaluate on the test set once, explain the model and make it usable.
+    acceptance:
+      - Test MAE, RMSE and R² are reported next to the baseline's test MAE.
+      - A residual plot is included and any pattern is discussed.
+      - The top price drivers are explained in plain words.
+      - models/house_price_pipeline.joblib exists and predict.py prices a flat from command-line arguments.
+      - predict.py rejects an unknown city with a helpful message.
+implementations:
+  - stack: Python 3.12 + scikit-learn
+    path: starter-projects/machine-learning/house-price-prediction
+    run: |
+      cd starter-projects/machine-learning/house-price-prediction
+      python -m venv .venv && .venv/Scripts/activate    # source .venv/bin/activate on macOS/Linux
+      pip install -r requirements.txt
+      python src/train.py
+      python src/predict.py --area 1100 --bedrooms 3 --bathrooms 2 --age 5 --distance 4.5 --city Dhaka
+readme: |
+  # House Price Prediction
+
+  Suggests a fair asking price (in thousand taka) for a flat in Dhaka, Chattogram, Sylhet, Khulna or Rajshahi.
+
+  ## Results
+  | Model | CV MAE | Test MAE | Test R² |
+  |---|---|---|---|
+  | Baseline (mean) | ... | ... | ... |
+  | Ridge (alpha=...) | ... | ... | ... |
+  | Random forest | ... | ... | ... |
+
+  In plain words: the suggested price is usually within about **... thousand taka** of the real price.
+
+  ## What drives the price
+  1. ...
+  2. ...
+
+  ## How to run
+  ```bash
+  pip install -r requirements.txt
+  python src/train.py
+  python src/predict.py --area 1100 --bedrooms 3 --bathrooms 2 --age 5 --distance 4.5 --city Dhaka
+  ```
+
+  ## Data
+  `datasets/ml/house_prices.csv` - 240 synthetic listings, CC0. See datasets/ml/README.md.
+
+  ## Limitations
+  Small dataset, synthetic prices, no information about floor, view or building quality.
+reviewChecklist:
+  - The test set is used exactly once, at the end.
+  - All preprocessing is inside the saved pipeline - predict.py does no manual scaling or encoding.
+  - Every reported metric is compared with the baseline.
+  - Results are reproducible from a fresh clone with the documented commands.
+  - Charts have titles, axis labels and units.
+  - The README explains the error in thousand taka in one plain sentence.
+  - Library versions are pinned in requirements.txt.

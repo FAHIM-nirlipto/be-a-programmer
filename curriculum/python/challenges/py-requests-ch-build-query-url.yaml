@@ -1,0 +1,85 @@
+id: py-requests-ch-build-query-url
+title: Build request URLs like requests does
+module: py-requests
+type: write-code
+difficulty: medium
+minutes: 25
+objective: Merge, encode and sort query parameters with urllib.parse instead of string concatenation.
+lessons: [py-requests, py-http-apis]
+language: python
+instructions: |
+  `requests.get(url, params=...)` hides URL encoding from you. Your team's logging tool needs to reproduce **exactly**
+  which URL a call will hit, so you write that part yourself with `urllib.parse`.
+
+  * Input line 1: a base URL, which may already contain a query string and/or a `#fragment`.
+  * Following lines: `key=value` (split on the **first** `=` only; the value may contain `=`, `&`, `/`, spaces or
+    non-ASCII letters). A key may repeat - keep all its values in input order. Lines with an empty value are ignored.
+  * Keys given in the input **replace** the same keys from the base URL's existing query; other existing parameters
+    are kept.
+  * Sort all parameters by key (stable, so repeated keys keep their order) and encode them with `%20` for spaces
+    (`urlencode(..., quote_via=quote)`).
+  * Output: the final URL (no `?` if there are no parameters; keep the fragment), then `params=<number of pairs>`.
+
+  Example: base `https://api.example.com/search` with `q=red shoes`, `page=2`, `tag=new`, `tag=sale` prints
+  `https://api.example.com/search?page=2&q=red%20shoes&tag=new&tag=sale` and `params=4`.
+starter: |
+  import sys
+
+  lines = sys.stdin.read().splitlines()
+  base = lines[0]
+  params = [line for line in lines[1:] if line]
+  print(base + "?" + "&".join(params))
+  print(f"params={len(params)}")
+hints:
+  - "urllib.parse.urlsplit(base) gives scheme, netloc, path, query and fragment; parse_qsl(query) turns the existing query into (key, value) pairs."
+  - "Drop existing pairs whose key appears in the new input, append the new pairs, then sort with key=lambda kv: kv[0] (Python's sort is stable)."
+  - urlencode(pairs, quote_via=quote) encodes everything, and urlunsplit((scheme, netloc, path, query, fragment)) rebuilds the URL - it omits ? when query is empty.
+tests:
+  - name: example
+    input: "https://api.example.com/search\nq=red shoes\npage=2\ntag=new\ntag=sale\n"
+    expected: "https://api.example.com/search?page=2&q=red%20shoes&tag=new&tag=sale\nparams=4"
+  - name: merge with existing query and fragment
+    input: "https://shop.example.com/items?sort=price&page=1#top\npage=3\nq=\n"
+    expected: "https://shop.example.com/items?page=3&sort=price#top\nparams=2"
+  - name: special characters and unicode
+    input: "https://api.example.com/find\nq=a&b=c/d\ncity=Dhaka café\n"
+    expected: "https://api.example.com/find?city=Dhaka%20caf%C3%A9&q=a%26b%3Dc%2Fd\nparams=2"
+    hidden: true
+  - name: no parameters at all
+    input: "https://api.example.com/ping\n"
+    expected: "https://api.example.com/ping\nparams=0"
+    hidden: true
+  - name: existing parameters only are sorted
+    input: "https://a.io/x?z=1&a=2\n"
+    expected: "https://a.io/x?a=2&z=1\nparams=2"
+    hidden: true
+checks:
+  mustContain: ["urlencode"]
+explanation: |
+  Gluing strings with `+` and `&` breaks as soon as a value contains `&`, `=`, `/` or a space - the server then sees
+  different parameters than you intended (and sometimes that is a security problem). `urlsplit` / `urlunsplit` treat
+  the URL as structured parts, `parse_qsl` decodes the existing query, and `urlencode` with `quote_via=quote` encodes
+  every value (`safe=''` by default, so even `/` becomes `%2F`). Sorting gives a canonical form, which is what
+  caching layers and request-signing schemes (for example cloud storage APIs) rely on.
+solution: |
+  import sys
+  from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
+
+  lines = sys.stdin.read().splitlines()
+  parts = urlsplit(lines[0].strip())
+
+  new_pairs = []
+  for line in lines[1:]:
+      if "=" not in line:
+          continue
+      key, value = line.split("=", 1)
+      if value:
+          new_pairs.append((key, value))
+
+  new_keys = {key for key, _ in new_pairs}
+  pairs = [(k, v) for k, v in parse_qsl(parts.query) if k not in new_keys] + new_pairs
+  pairs.sort(key=lambda kv: kv[0])
+
+  query = urlencode(pairs, quote_via=quote)
+  print(urlunsplit((parts.scheme, parts.netloc, parts.path, query, parts.fragment)))
+  print(f"params={len(pairs)}")

@@ -1,0 +1,62 @@
+id: dj-testing-ch-predict-test-run
+title: "Predict the output: a test run with a failure and an error"
+module: dj-testing
+type: predict-output
+difficulty: medium
+minutes: 10
+objective: Understand test discovery, fixture order, failures versus errors and tearDown behaviour.
+lessons: [dj-testing]
+language: python
+instructions: |
+  Read the test case and the code that runs it. Type exactly what the program prints - three lines - without running
+  it. Tests are run in alphabetical order of their method names.
+code: |
+  import unittest
+
+  log = []
+
+  class RegistrationTests(unittest.TestCase):
+      @classmethod
+      def setUpClass(cls):
+          log.append("class")
+
+      def setUp(self):
+          log.append("setUp")
+          self.seats = 2
+
+      def tearDown(self):
+          log.append("tearDown")
+
+      def test_register(self):
+          self.seats -= 1
+          self.assertEqual(self.seats, 1)
+
+      def test_full(self):
+          self.seats -= 2
+          self.assertEqual(self.seats, 1)
+
+      def test_ratio(self):
+          print_ratio = self.seats / 0
+
+      def check_helper(self):
+          log.append("helper")
+
+  result = unittest.TestResult()
+  unittest.defaultTestLoader.loadTestsFromTestCase(RegistrationTests).run(result)
+  print(result.testsRun, len(result.failures), len(result.errors))
+  print(log.count("setUp"), log.count("tearDown"), log.count("class"), "helper" in log)
+  print([t.id().split(".")[-1] for t, _ in result.failures + result.errors])
+answer: |
+  3 1 1
+  3 3 1 False
+  ['test_full', 'test_ratio']
+hints:
+  - Only methods whose names start with "test" are collected. How many are there?
+  - A failed assertion is a failure; any other exception (like ZeroDivisionError) is an error.
+  - tearDown still runs after a test fails or errors, as long as setUp succeeded. setUpClass runs once per class.
+explanation: |
+  Three tests are discovered (`check_helper` does not start with `test`). `test_register` passes; `test_full` ends with
+  `seats == 0`, so `assertEqual` raises `AssertionError` - a **failure**; `test_ratio` raises `ZeroDivisionError` - an
+  **error** (the test itself is broken or the code crashed). `setUp` and `tearDown` run around each of the three tests
+  even when they fail, and `setUpClass` runs once. The last line lists failures first, then errors, giving
+  `['test_full', 'test_ratio']`. Django's test runner reports the same distinction as `FAILED (failures=1, errors=1)`.

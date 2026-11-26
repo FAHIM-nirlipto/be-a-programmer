@@ -1,0 +1,66 @@
+id: py-debugging-ch-read-traceback
+title: "Code reading: find the bug from the traceback"
+module: py-debugging
+type: code-reading
+difficulty: medium
+minutes: 10
+objective: Read a multi-frame traceback bottom-up and connect it to the data that caused it.
+lessons: [py-debugging]
+language: python
+instructions: |
+  A nightly payroll script crashed. Below is the code and, in the comment at the bottom, the traceback the server
+  printed. Read the traceback **from the bottom up** and choose the real root cause.
+code: |
+  # payroll.py
+  import csv
+
+  def load(path):
+      with open(path, newline="", encoding="utf-8") as f:
+          return list(csv.DictReader(f))
+
+  def monthly_pay(row):
+      hours = float(row["hours"])
+      rate = float(row["rate"])
+      return round(hours * rate, 2)
+
+  def run(path):
+      rows = load(path)
+      return {row["name"]: monthly_pay(row) for row in rows}
+
+  print(run("staff.csv"))
+
+  # staff.csv
+  # name,hours,rate
+  # Rina,160,450
+  # Tamim,,500
+  # Nadia,152,480
+  #
+  # Traceback (most recent call last):
+  #   File "payroll.py", line 17, in <module>
+  #     print(run("staff.csv"))
+  #           ~~~^^^^^^^^^^^^^
+  #   File "payroll.py", line 15, in run
+  #     return {row["name"]: monthly_pay(row) for row in rows}
+  #                          ~~~~~~~~~~~^^^^^
+  #   File "payroll.py", line 9, in monthly_pay
+  #     hours = float(row["hours"])
+  #             ~~~~~^^^^^^^^^^^^^^
+  # ValueError: could not convert string to float: ''
+question: Which explanation is correct?
+options:
+  - "Line 17 is wrong because run() is called with a relative path; the traceback starts there."
+  - "The CSV has a row (Tamim) with an empty hours field. csv gives '' for it and float('') raises ValueError on line 9."
+  - "The rate column contains integers, and float() cannot convert integers."
+  - "DictReader failed to read the header, so row['hours'] does not exist."
+answer: 1
+hints:
+  - Start with the very last line - what type of exception, and what exact value is in the message?
+  - "The frame just above the message is line 9. Which input value would make float() see an empty string?"
+  - A missing key would be a KeyError, not a ValueError. Look at the data rows in the comment.
+explanation: |
+  The last line, `ValueError: could not convert string to float: ''`, tells you **what**: `float()` received an empty
+  string. The frame directly above points to **where**: line 9, `float(row["hours"])`. The upper frames (lines 15
+  and 17) only show **how** execution got there. The data explains **why**: Tamim's row is `Tamim,,500`, and
+  `csv.DictReader` returns `''` for an empty field. It is not a `KeyError`, so the header was read correctly. The fix
+  is a data-validation decision (skip and log the row, treat as 0, or stop with a clear message naming the row) -
+  not wrapping the whole `run()` in `try/except`.

@@ -1,0 +1,40 @@
+id: db-normalization-ch-identify-nf
+title: Which normal form is broken?
+module: db-normalization
+type: code-reading
+difficulty: medium
+minutes: 10
+objective: Spot a partial dependency on a composite key and choose the right decomposition.
+lessons: [db-normalization]
+language: sql
+instructions: |
+  A junior developer designed this table for the school's results. Read the column comments - they describe which
+  facts determine which values.
+code: |
+  CREATE TABLE results (
+      student_id    INTEGER NOT NULL,
+      course_id     INTEGER NOT NULL,
+      term          TEXT    NOT NULL,
+      score         INTEGER,          -- depends on (student_id, course_id, term)
+      course_title  TEXT    NOT NULL, -- depends on course_id only
+      credits       INTEGER NOT NULL, -- depends on course_id only
+      PRIMARY KEY (student_id, course_id, term)
+  );
+question: What is wrong with this design, and what is the fix?
+options:
+  - "It violates 1NF because the primary key has three columns; use a single surrogate id instead."
+  - "It violates 2NF: course_title and credits depend on only part of the key (course_id). Move them to a courses table and keep only course_id here."
+  - "It violates 3NF because score depends on a non-key column; move score to another table."
+  - "Nothing is wrong; storing the title next to every result makes reports faster, so it is the recommended design."
+answer: 1
+hints:
+  - "All values are atomic, so 1NF is fine. Look at what each non-key column depends on."
+  - "2NF says: no non-key column may depend on just a PART of a composite key."
+  - "If a course is renamed, how many rows would you have to update?"
+explanation: |
+  The key is `(student_id, course_id, term)`, but `course_title` and `credits` are determined by `course_id` alone - a
+  **partial dependency**, which breaks **second normal form**. The symptoms are update anomalies (renaming a course
+  means changing many rows, and missing one leaves contradictions), insertion anomalies (you cannot store a new course
+  until someone enrols) and deletion anomalies (deleting the last result loses the course). Moving those columns to a
+  `courses` table - exactly how the school dataset is designed - fixes all three. Deliberate denormalisation for
+  reporting can be fine later, but it is a conscious trade-off, not a default.

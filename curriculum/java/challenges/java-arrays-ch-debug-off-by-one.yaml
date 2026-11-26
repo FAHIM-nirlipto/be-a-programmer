@@ -1,0 +1,171 @@
+id: java-arrays-ch-debug-off-by-one
+title: "Debugging mission: the sales report that crashes every Monday"
+module: java-arrays
+type: debugging-mission
+difficulty: medium
+minutes: 20
+objective: Read an ArrayIndexOutOfBoundsException stack trace, find the off-by-one loop bound and fix it.
+lessons: [java-arrays, java-exceptions]
+language: java
+scenario: |
+  Farhana, the sales manager of a small electronics chain, runs a weekly report every Monday. It reads the number of
+  days and the daily sales, then prints how much sales changed from one day to the next and which day had the
+  biggest jump. A junior developer added the "daily change" feature on Friday. This Monday the report crashed before
+  printing a single line. Farhana pasted the console output into the support ticket below.
+
+  She expected, for the input `7` / `1200 1350 1100 1600 1580 2100 2050`:
+
+  ```text
+  Day 2: +150
+  Day 3: -250
+  Day 4: +500
+  Day 5: -20
+  Day 6: +520
+  Day 7: -50
+  Biggest jump: Day 6
+  ```
+errorOutput: |
+  Exception in thread "main" java.lang.ArrayIndexOutOfBoundsException: Index 7 out of bounds for length 7
+  	at Main.dailyChanges(Main.java:8)
+  	at Main.main(Main.java:34)
+hypotheses:
+  - text: The loop in dailyChanges runs one step too far - on the last iteration it reads sales[i + 1] past the end of the array.
+    correct: true
+  - text: The Scanner read the wrong number of values, so the sales array is too short.
+    correct: false
+    why: "The message says the array has length 7, which matches the 7 days in the input. Reading worked; the crash is inside dailyChanges, not in the input loop."
+  - text: bestDayIndex starts at index 1 instead of 0 and goes out of bounds.
+    correct: false
+    why: The top frame of the stack trace is Main.dailyChanges at line 8. bestDayIndex is never reached - main is still at line 34, the call to dailyChanges.
+  - text: The JVM ran out of memory because the array is too large.
+    correct: false
+    why: Memory problems produce OutOfMemoryError, not ArrayIndexOutOfBoundsException. And 7 ints are tiny.
+instructions: |
+  1. Read the stack trace from the top: which **method** and **line** threw, and what do "Index 7" and "length 7" mean?
+  2. Pick the most likely hypothesis.
+  3. Fix the bug with the smallest correct change. Do not change the output format.
+
+  * Input (stdin): `n`, then `n` daily sales figures.
+  * Output: one line per day from day 2 (`Day <d>: +<change>` or `Day <d>: -<change>`), then
+    `Biggest jump: Day <d>`. With fewer than 2 days, print `Not enough data`.
+starter: |
+  import java.util.Scanner;
+
+  public class Main {
+
+      static int[] dailyChanges(int[] sales) {
+          int[] changes = new int[sales.length - 1];
+          for (int i = 0; i < sales.length; i++) {
+              changes[i] = sales[i + 1] - sales[i];
+          }
+          return changes;
+      }
+
+      static int bestDayIndex(int[] changes) {
+          int best = 0;
+          for (int i = 1; i < changes.length; i++) {
+              if (changes[i] > changes[best]) {
+                  best = i;
+              }
+          }
+          return best;
+      }
+
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          int n = in.nextInt();
+          int[] sales = new int[n];
+          for (int i = 0; i < n; i++) {
+              sales[i] = in.nextInt();
+          }
+          if (n < 2) {
+              System.out.println("Not enough data");
+              return;
+          }
+          int[] changes = dailyChanges(sales);
+          for (int i = 0; i < changes.length; i++) {
+              String sign = changes[i] >= 0 ? "+" : "";
+              System.out.println("Day " + (i + 2) + ": " + sign + changes[i]);
+          }
+          System.out.println("Biggest jump: Day " + (bestDayIndex(changes) + 2));
+      }
+  }
+hints:
+  - "The top frame says Main.dailyChanges, line 8: changes[i] = sales[i + 1] - sales[i]. Valid indexes for a length-7 array are 0..6."
+  - What is the largest value i takes in that loop? What index does sales[i + 1] then use?
+  - A loop that reads element i + 1 must stop one earlier - it should run while i < sales.length - 1 (which is also changes.length).
+tests:
+  - name: weekly report from the ticket
+    input: "7\n1200 1350 1100 1600 1580 2100 2050\n"
+    expected: "Day 2: +150\nDay 3: -250\nDay 4: +500\nDay 5: -20\nDay 6: +520\nDay 7: -50\nBiggest jump: Day 6"
+  - name: two days
+    input: "2\n500 800\n"
+    expected: "Day 2: +300\nBiggest jump: Day 2"
+  - name: one day
+    input: "1\n999\n"
+    expected: "Not enough data"
+    hidden: true
+  - name: all falling
+    input: "4\n900 700 650 100\n"
+    expected: "Day 2: -200\nDay 3: -50\nDay 4: -550\nBiggest jump: Day 3"
+    hidden: true
+  - name: flat sales
+    input: "3\n400 400 400\n"
+    expected: "Day 2: +0\nDay 3: +0\nBiggest jump: Day 2"
+    hidden: true
+rootCause: |
+  `dailyChanges` compares each day with the **next** day (`sales[i + 1]`), so the last valid `i` is
+  `sales.length - 2`. The loop used `i < sales.length`, so on the final iteration `i` was 6 and `sales[i + 1]` asked
+  for index 7 of a length-7 array. Java checks every array access and throws `ArrayIndexOutOfBoundsException`
+  immediately - which is good: in languages without bounds checks this would silently read garbage memory.
+
+  Fix: loop `for (int i = 0; i < changes.length; i++)` (or `i < sales.length - 1`). Tying the bound to the array you
+  write into (`changes.length`) makes the intent obvious. Lessons for next time: whenever a loop body uses `i + 1` or
+  `i - 1`, re-check both ends of the loop; and read the stack trace from the top - the first frame from your own
+  code (`Main.dailyChanges(Main.java:8)`) points straight at the bug.
+explanation: |
+  The stack trace gave everything needed: the exception type (an index problem), the bad index and the length (7 and
+  7 - one past the end), and the exact method and line. Changing the loop bound to `changes.length` processes the six
+  pairs of consecutive days and nothing more.
+solution: |
+  import java.util.Scanner;
+
+  public class Main {
+
+      static int[] dailyChanges(int[] sales) {
+          int[] changes = new int[sales.length - 1];
+          for (int i = 0; i < changes.length; i++) {
+              changes[i] = sales[i + 1] - sales[i];
+          }
+          return changes;
+      }
+
+      static int bestDayIndex(int[] changes) {
+          int best = 0;
+          for (int i = 1; i < changes.length; i++) {
+              if (changes[i] > changes[best]) {
+                  best = i;
+              }
+          }
+          return best;
+      }
+
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          int n = in.nextInt();
+          int[] sales = new int[n];
+          for (int i = 0; i < n; i++) {
+              sales[i] = in.nextInt();
+          }
+          if (n < 2) {
+              System.out.println("Not enough data");
+              return;
+          }
+          int[] changes = dailyChanges(sales);
+          for (int i = 0; i < changes.length; i++) {
+              String sign = changes[i] >= 0 ? "+" : "";
+              System.out.println("Day " + (i + 2) + ": " + sign + changes[i]);
+          }
+          System.out.println("Biggest jump: Day " + (bestDayIndex(changes) + 2));
+      }
+  }

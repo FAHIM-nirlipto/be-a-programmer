@@ -1,0 +1,48 @@
+id: db-transactions-ch-predict-rollback
+title: "Predict the output: what survives a rollback?"
+module: db-transactions
+type: predict-output
+difficulty: medium
+minutes: 10
+objective: Trace commit, rollback and savepoints through a small sqlite3 program.
+lessons: [db-transactions]
+language: python
+instructions: |
+  Read the program **without running it** and type exactly what it prints, one value per line.
+  `isolation_level=None` means Python never opens transactions on its own: only the explicit `BEGIN`, `SAVEPOINT`,
+  `COMMIT` and `ROLLBACK` statements do.
+code: |
+  import sqlite3
+
+  db = sqlite3.connect(":memory:", isolation_level=None)
+  db.execute("CREATE TABLE t (n INTEGER)")
+
+  db.execute("INSERT INTO t VALUES (1)")          # autocommit
+
+  db.execute("BEGIN")
+  db.execute("INSERT INTO t VALUES (2)")
+  db.execute("ROLLBACK")
+  print(db.execute("SELECT COUNT(*) FROM t").fetchone()[0])
+
+  db.execute("BEGIN")
+  db.execute("INSERT INTO t VALUES (3)")
+  db.execute("SAVEPOINT before_four")
+  db.execute("INSERT INTO t VALUES (4)")
+  db.execute("ROLLBACK TO before_four")
+  db.execute("INSERT INTO t VALUES (5)")
+  db.execute("COMMIT")
+  print(db.execute("SELECT COUNT(*) FROM t").fetchone()[0])
+  print(db.execute("SELECT group_concat(n, ',') FROM (SELECT n FROM t ORDER BY n)").fetchone()[0])
+answer: |
+  1
+  3
+  1,3,5
+hints:
+  - "The first INSERT runs outside any transaction, so it is committed immediately."
+  - "ROLLBACK undoes everything since BEGIN; ROLLBACK TO a savepoint only undoes the work after that savepoint."
+  - "After the second block the table holds 1, then 3 and 5 - but not 4."
+explanation: |
+  Row 1 is autocommitted. Row 2 is inside a transaction that is rolled back, so the first count is `1`. In the second
+  transaction row 3 is inserted, a savepoint is set, row 4 is inserted and then undone by `ROLLBACK TO before_four`
+  (the transaction stays open), row 5 is inserted and `COMMIT` makes 3 and 5 permanent. Count `3`, values `1,3,5`.
+  Oracle and PostgreSQL support the same `SAVEPOINT name` / `ROLLBACK TO [SAVEPOINT] name` idea.

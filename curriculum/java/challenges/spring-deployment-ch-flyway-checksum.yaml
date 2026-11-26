@@ -1,0 +1,51 @@
+id: spring-deployment-ch-flyway-checksum
+title: "Flyway: migration checksum mismatch"
+module: spring-deployment
+type: code-reading
+difficulty: medium
+minutes: 10
+objective: Understand why Flyway refuses to start after an applied migration was edited, and fix it the safe way.
+lessons: [spring-deployment]
+language: text
+instructions: |
+  The new version of the Library API deploys to staging and crashes on startup. `git log` shows that yesterday
+  someone added a column to `V2__create_loan.sql` - a file that was already applied to staging last week.
+code: |
+  src/main/resources/db/migration/
+      V1__create_book_and_author.sql
+      V2__create_loan.sql          <- edited yesterday: added "renewal_count INT NOT NULL DEFAULT 0"
+      V3__add_book_isbn_index.sql
+
+  ERROR 1 --- [library] [main] o.s.boot.SpringApplication : Application run failed
+
+  org.springframework.beans.factory.BeanCreationException: Error creating bean with name 'flywayInitializer'
+  defined in class path resource [org/springframework/boot/autoconfigure/flyway/FlywayAutoConfiguration$FlywayConfiguration.class]:
+  Validate failed: Migrations have failed validation
+  Migration checksum mismatch for migration version 2
+  -> Applied to database : 1846321409
+  -> Resolved locally    : -207563211
+  Either revert the changes to the migration, or run repair to update the schema history.
+  Need more flexibility with validation rules? Learn more: https://rd.gt/3AbJUZE
+  ...
+  Caused by: org.flywaydb.core.api.exception.FlywayValidateException: Validate failed: Migrations have failed validation
+question: What should the team do?
+options:
+  - "Delete the flyway_schema_history table so Flyway runs all migrations again"
+  - "Revert V2__create_loan.sql to the exact content that was applied, and put the new column in a new migration V4__add_loan_renewal_count.sql"
+  - "Set spring.flyway.validate-on-migrate=false in production so the error disappears"
+  - "Switch to spring.jpa.hibernate.ddl-auto=update so Hibernate adds the column automatically"
+answer: 1
+hints:
+  - Flyway stores a checksum of every applied migration in flyway_schema_history. What does a different checksum tell it?
+  - Applied migrations are history. How do you change history in a database that already ran the old version?
+explanation: |
+  Flyway remembers each applied script and its checksum. On startup it recalculates the checksums of the files on
+  the classpath; a mismatch means "the script I ran is not the script you are showing me", and staging's schema
+  can no longer be reproduced from the files. Flyway stops instead of guessing - exactly what you want.
+
+  The rule: **never edit a migration after it has been applied anywhere shared.** Revert V2 and add
+  `V4__add_loan_renewal_count.sql` with `ALTER TABLE loan ADD COLUMN renewal_count INT NOT NULL DEFAULT 0;`.
+  Every environment then moves forward the same way. `flyway repair` is only for the rare case where you are sure
+  the edit was cosmetic (comments, whitespace). Deleting the history table makes Flyway try to recreate existing
+  tables, disabling validation hides real drift, and `ddl-auto=update` in production gives up control over
+  schema changes - use `ddl-auto=validate` alongside Flyway instead.

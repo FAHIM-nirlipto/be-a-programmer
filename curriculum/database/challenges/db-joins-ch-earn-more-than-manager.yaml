@@ -1,0 +1,38 @@
+id: db-joins-ch-earn-more-than-manager
+title: Paid more than the boss?
+module: db-joins
+type: sql
+difficulty: medium
+minutes: 15
+objective: Use a self join to compare each row with a related row of the same table.
+lessons: [db-joins-self-anti]
+language: sql
+dataset: hr
+instructions: |
+  A classic interview question, asked here with a twist: the compensation committee wants to find employees who
+  earn **at least 70% of their direct manager's salary** (a sign that the pay bands are too compressed).
+
+  Return `employee`, `employee_salary`, `manager`, `manager_salary`, where the names are `first_name || ' ' ||
+  last_name`. The CEO has no manager and must not appear.
+starter: |
+  SELECT e.first_name || ' ' || e.last_name AS employee,
+         e.salary AS employee_salary
+  FROM employees e
+  WHERE e.manager_id IS NOT NULL;
+hints:
+  - "The manager is also a row in employees. You need the table twice, with two different aliases."
+  - "JOIN employees m ON m.id = e.manager_id gives every employee next to their manager."
+  - "Filter with WHERE e.salary >= 0.7 * m.salary."
+solution: |
+  SELECT e.first_name || ' ' || e.last_name AS employee,
+         e.salary AS employee_salary,
+         m.first_name || ' ' || m.last_name AS manager,
+         m.salary AS manager_salary
+  FROM employees e
+  JOIN employees m ON m.id = e.manager_id
+  WHERE e.salary >= 0.7 * m.salary;
+explanation: |
+  A **self join** treats one table as two: `e` is "the employee" and `m` is "the manager". The join condition
+  `m.id = e.manager_id` pairs each employee with the row of their boss. The inner join automatically removes the
+  CEO, whose `manager_id` is `NULL` (NULL never equals anything). The same pattern answers the textbook question
+  "employees earning more than their manager" - just change the condition to `e.salary > m.salary`.

@@ -1,0 +1,118 @@
+id: dj-serializers-ch-validate-event
+title: Validate event payloads like a serializer
+module: dj-serializers
+type: write-code
+difficulty: medium
+minutes: 25
+objective: Implement field-level and object-level validation in the same order DRF uses.
+lessons: [dj-serializers]
+language: python
+instructions: |
+  The Campus Events import tool receives event rows from a spreadsheet. Validate each row exactly like an
+  `EventSerializer` would.
+
+  **Input (stdin):** one event per line, four fields separated by `;`: `title;capacity;start;end`
+  (`start`/`end` are `HH:MM` times on the same day).
+
+  **Rules, checked in this order:**
+
+  1. `title` (after stripping spaces): empty -> `title=required`; longer than 60 characters -> `title=too long`
+  2. `capacity`: not an integer -> `capacity=not an integer`; outside 1..500 -> `capacity=out of range`
+  3. `start`, then `end`: must be `H:MM` or `HH:MM` with hour 0-23 and minute 0-59, else `start=invalid time` /
+     `end=invalid time`
+  4. **Only if rules 1-3 produced no error:** end must be strictly after start, else
+     `non_field=end must be after start`
+
+  **Output:** one line per event: `OK`, or `ERR ` followed by all errors joined with `, ` in rule order.
+
+  ```text
+  Input:  ;0;18:00;22:00
+  Output: ERR title=required, capacity=out of range
+  ```
+starter: |
+  import sys
+
+  for line in sys.stdin:
+      line = line.rstrip("\n")
+      if not line:
+          continue
+      title, capacity, start, end = line.split(";")
+      # TODO: validate the fields in order and collect "field=message" strings
+      print("OK")
+hints:
+  - Collect errors in a list of strings, then print "OK" if the list is empty or "ERR " + ", ".join(errors).
+  - int() raises ValueError for text like "abc" - catch it to report "not an integer". Write a helper parse_time() that returns minutes since midnight or None.
+  - The cross-field rule is just `if not errors and end_minutes <= start_minutes:` - remember equal times are also an error.
+tests:
+  - name: a valid event
+    input: "Hack Night;40;18:00;22:00\n"
+    expected: "OK"
+  - name: two field errors
+    input: ";0;18:00;22:00\n"
+    expected: "ERR title=required, capacity=out of range"
+  - name: ends before it starts
+    input: "Late Show;10;18:00;17:00\n"
+    expected: "ERR non_field=end must be after start"
+  - name: whitespace title and text capacity
+    input: "   ;abc;9:00;10:00\n"
+    expected: "ERR title=required, capacity=not an integer"
+    hidden: true
+  - name: equal times and boundaries
+    input: "Talk;500;10:00;10:00\nMini;1;0:00;23:59\n"
+    expected: "ERR non_field=end must be after start\nOK"
+    hidden: true
+  - name: bad time skips the cross-field rule
+    input: "Big;501;25:00;10:00\nNeg;-5;10:00;9:60\n"
+    expected: "ERR capacity=out of range, start=invalid time\nERR capacity=out of range, end=invalid time"
+    hidden: true
+  - name: long title
+    input: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA;20;10:00;11:00\nBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB;20;10:00;11:00\n"
+    expected: "ERR title=too long\nOK"
+    hidden: true
+explanation: |
+  The solution mirrors DRF's order: every field is checked and **all** field errors are collected (the user sees
+  every problem at once), and the cross-field rule runs only when the individual fields are valid - exactly like
+  `validate(self, attrs)` is skipped when a field failed. Without that guard you would compare a time that could not
+  even be parsed. Times are converted to "minutes since midnight" so that comparing them is plain integer comparison.
+solution: |
+  import sys
+
+  def parse_time(text):
+      parts = text.strip().split(":")
+      if len(parts) != 2 or not parts[0].isdigit() or not parts[1].isdigit() or len(parts[1]) != 2:
+          return None
+      hour, minute = int(parts[0]), int(parts[1])
+      if hour > 23 or minute > 59:
+          return None
+      return hour * 60 + minute
+
+  def validate(line):
+      title, capacity, start, end = line.split(";")
+      errors = []
+      title = title.strip()
+      if not title:
+          errors.append("title=required")
+      elif len(title) > 60:
+          errors.append("title=too long")
+      try:
+          cap = int(capacity.strip())
+          if not 1 <= cap <= 500:
+              errors.append("capacity=out of range")
+      except ValueError:
+          errors.append("capacity=not an integer")
+      start_min = parse_time(start)
+      end_min = parse_time(end)
+      if start_min is None:
+          errors.append("start=invalid time")
+      if end_min is None:
+          errors.append("end=invalid time")
+      if not errors and end_min <= start_min:
+          errors.append("non_field=end must be after start")
+      return errors
+
+  for line in sys.stdin:
+      line = line.rstrip("\n")
+      if not line:
+          continue
+      errors = validate(line)
+      print("OK" if not errors else "ERR " + ", ".join(errors))

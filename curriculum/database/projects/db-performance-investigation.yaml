@@ -1,0 +1,174 @@
+id: db-performance-investigation
+title: Production Performance Investigation
+track: database
+level: professional
+hours: 30
+summary: >
+  Reproduce a realistic "the system got slow" incident on a database you scale up yourself, then investigate it the
+  way a professional DBA or senior developer would. You measure first, form hypotheses, read execution plans, fix
+  the root causes (missing and wrong indexes, non-sargable predicates, N+1 access, OFFSET pagination) and publish an
+  evidence-based write-up with before/after plans and timings.
+scenario: |
+  A school-management SaaS company runs the `school` schema for 400 schools. Since the start of term, teachers
+  complain that the "student results" page takes 8 seconds and the nightly report job overlaps with morning traffic.
+  The CTO wants a written investigation by Friday: what is slow, why, what was changed, how much faster it is, and
+  what monitoring would have caught it earlier. "Add more hardware" is not an acceptable answer without evidence.
+functional:
+  - A data generator that scales the school schema to at least 200,000 students and 2,000,000 enrollments (deterministic seed).
+  - A workload script with the 6 slow queries supplied below, and timing measurement (median of 5 runs).
+  - "A baseline: timing table and EXPLAIN QUERY PLAN output for every workload query before any change."
+  - "At least 4 fixes: index design, query rewrite (sargable), N+1 replacement, keyset pagination."
+  - After-fix timings and plans for every query, plus the write-cost impact of the new indexes on a bulk insert.
+  - "Optional: repeat two queries on Oracle Database Free (DBMS_XPLAN.DISPLAY_CURSOR with ALLSTATS LAST) or PostgreSQL (EXPLAIN (ANALYZE, BUFFERS))."
+  - "A written report: problem statement, method, findings, changes, results, risks, monitoring recommendations."
+nonFunctional:
+  - Every claim in the report is backed by a measurement or a plan excerpt.
+  - Measurements are reproducible (scripted, fixed random seed, same machine, warm cache noted).
+  - Fixes do not change query results - verified by comparing result sets before and after.
+  - The report is readable by a non-DBA manager in its first page (executive summary).
+architecture: |
+  ```text
+   generate.py --seed 42 --schools 400   -->  perf.db (SQLite, scaled school schema)
+           |
+   workload/q1..q6.sql  -->  bench.py  -->  results/baseline.csv + plans/baseline/*.txt
+           |                                 (EXPLAIN QUERY PLAN per query)
+           v
+   fixes/001_indexes.sql, rewritten queries, app-side N+1 fix
+           |
+   bench.py again  -->  results/after.csv + plans/after/*.txt
+           |
+   compare.py  -->  report/REPORT.md (tables, plan diffs, write-cost numbers)
+
+   optional: same q1, q4 on Oracle Free / PostgreSQL with DBMS_XPLAN or EXPLAIN ANALYZE
+  ```
+
+  The six workload queries (supplied, intentionally flawed):
+
+  ```text
+   q1  results page:   WHERE substr(e.term,1,4) = '2025' AND e.student_id = ?
+   q2  search:         WHERE lower(s.last_name) LIKE '%rahman%'
+   q3  course roster:  join enrollments -> students with no index on course_id
+   q4  teacher report: correlated sub-query per course computing AVG(score) twice
+   q5  student list:   ORDER BY last_name LIMIT 50 OFFSET 150000
+   q6  app loop:       one SELECT per student to fetch their enrollments (N+1)
+  ```
+schema: |
+  -- same tables as datasets/sql/school.sql, plus a schools table for multi-tenancy
+  CREATE TABLE schools (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
+
+  CREATE TABLE students (
+      id          INTEGER PRIMARY KEY,
+      school_id   INTEGER NOT NULL REFERENCES schools(id),
+      first_name  TEXT NOT NULL,
+      last_name   TEXT NOT NULL,
+      grade       INTEGER NOT NULL CHECK (grade BETWEEN 6 AND 12),
+      email       TEXT UNIQUE
+  );
+
+  CREATE TABLE courses (
+      id         INTEGER PRIMARY KEY,
+      school_id  INTEGER NOT NULL REFERENCES schools(id),
+      code       TEXT NOT NULL,
+      title      TEXT NOT NULL,
+      UNIQUE (school_id, code)
+  );
+
+  CREATE TABLE enrollments (
+      student_id  INTEGER NOT NULL REFERENCES students(id),
+      course_id   INTEGER NOT NULL REFERENCES courses(id),
+      term        TEXT NOT NULL,
+      score       INTEGER CHECK (score BETWEEN 0 AND 100),
+      PRIMARY KEY (student_id, course_id, term)
+  );
+
+  -- candidate fixes are NOT created up front; you add them in fixes/ and justify each one, e.g.
+  -- CREATE INDEX idx_enrollments_course_term ON enrollments(course_id, term, score);
+  -- CREATE INDEX idx_students_school_last ON students(school_id, last_name, id);
+tasks:
+  - Write generate.py (stdlib only, deterministic) and record row counts and file size.
+  - Write bench.py that runs each query 5 times, records the median and saves EXPLAIN QUERY PLAN output.
+  - Record the baseline; write one hypothesis per query before changing anything.
+  - "Fix q1: make the predicate sargable (term range or equality) and confirm SEARCH ... USING INDEX."
+  - "Fix q2: explain why the leading wildcard cannot use a B-tree; propose FTS5 or a prefix search and measure."
+  - "Fix q3/q4: design composite or covering indexes; rewrite q4 with a single GROUP BY or window function."
+  - "Fix q5: implement keyset pagination and compare page 1 vs page 3000 timings."
+  - "Fix q6: replace the loop with one join or an IN batch and measure total time for 500 students."
+  - Measure the cost of the new indexes on inserting 100,000 enrollments.
+  - "Optional: run q1 and q4 on Oracle Database Free with DBMS_XPLAN.DISPLAY_CURSOR(format => 'ALLSTATS LAST') or on PostgreSQL with EXPLAIN (ANALYZE, BUFFERS) and compare estimated vs actual rows."
+  - Write REPORT.md with an executive summary, evidence tables and monitoring recommendations.
+milestones:
+  - id: m1
+    title: Reproducible environment
+    description: Generate the scaled database and the benchmark harness.
+    acceptance:
+      - Running generate.py twice with the same seed produces identical row counts and checksums.
+      - bench.py prints median timings for q1-q6 and stores the plans as text files.
+  - id: m2
+    title: Baseline and hypotheses
+    description: Measure before touching anything.
+    acceptance:
+      - A baseline table lists each query, median time and the key plan line (SCAN / SEARCH / TEMP B-TREE).
+      - Each query has a written hypothesis that is later confirmed or rejected.
+  - id: m3
+    title: Index and query fixes
+    description: Apply the fixes one at a time and re-measure after each.
+    acceptance:
+      - Every new index is linked to the query and plan line it improves.
+      - Before/after EXPLAIN QUERY PLAN excerpts are shown side by side for q1, q3 and q4.
+      - Result sets of every rewritten query equal the original results (scripted comparison).
+  - id: m4
+    title: Application-side fixes
+    description: Pagination and N+1.
+    acceptance:
+      - Keyset pagination time is roughly constant from page 1 to page 3000 (numbers shown).
+      - The N+1 replacement issues a constant number of queries, independent of the number of students.
+  - id: m5
+    title: Trade-offs and cross-engine evidence
+    description: Show what the fixes cost and, optionally, how other engines report them.
+    acceptance:
+      - The bulk-insert cost with and without the new indexes is measured and discussed.
+      - Optional section shows DBMS_XPLAN or EXPLAIN ANALYZE output with estimated vs actual rows explained.
+  - id: m6
+    title: The write-up
+    description: Publish the investigation report.
+    acceptance:
+      - Page 1 is an executive summary with the 3 biggest wins in plain words and numbers.
+      - The report lists risks, rejected ideas and what monitoring (slow query log, pg_stat_statements, AWR) would detect a regression.
+      - A reviewer can rerun everything from the README in under 30 minutes.
+readme: |
+  # Performance Investigation - School SaaS
+
+  ## Executive summary
+  (3-5 sentences: what was slow, why, what changed, how much faster)
+
+  ## Environment
+  Machine, SQLite version, dataset size, seed, warm/cold cache.
+
+  ## Method
+  Measure -> hypothesise -> change one thing -> re-measure.
+
+  ## Findings
+  | Query | Before (ms) | After (ms) | Root cause | Fix |
+  |---|---|---|---|---|
+
+  ## Evidence
+  ### q1 before
+  ```text
+  (EXPLAIN QUERY PLAN output)
+  ```
+  ### q1 after
+  ```text
+  ```
+
+  ## Write-cost of new indexes
+  ## Risks and rejected ideas
+  ## Monitoring recommendations
+  ## How to reproduce
+reviewChecklist:
+  - Baseline captured before any change; one change at a time.
+  - Each fix has before/after plan evidence and timings (median, not a single run).
+  - Rewritten queries return identical results.
+  - Index write costs are measured, not assumed.
+  - No claim without evidence; numbers include units and environment.
+  - Executive summary understandable by a non-specialist.
+  - Everything reproducible from scripts with a fixed seed.

@@ -1,0 +1,46 @@
+id: db-normalization-ch-flat-report
+title: Rebuild the spreadsheet from normalised tables
+module: db-normalization
+type: sql
+difficulty: medium
+minutes: 20
+objective: Reassemble a denormalised view from normalised tables with joins.
+lessons: [db-normalization]
+language: sql
+dataset: school
+ordered: true
+instructions: |
+  Before the database existed, the school kept one big spreadsheet with a row per enrolment:
+  student name, course title, teacher name, department, term and score - the teacher's name typed again on every row.
+  The database splits that into five normalised tables. Prove that nothing was lost by rebuilding the spreadsheet
+  for **term 2025-T2** only.
+
+  Columns: `student` (`first_name || ' ' || last_name`), `course` (title), `teacher` (full name, `NULL` if the
+  course has none), `department` (department name of the course), `score`.
+  Sort by `course`, then `student`.
+starter: |
+  SELECT e.student_id, e.course_id, e.term, e.score
+  FROM enrollments e
+  WHERE e.term = '2025-T2';
+hints:
+  - "Every id in enrollments points to another table: students, courses - and courses point to teachers and departments."
+  - "Four joins are needed. One of them must be a LEFT JOIN because a 2025-T2 course has no teacher."
+  - "JOIN students s, JOIN courses c, LEFT JOIN teachers t ON t.id = c.teacher_id, JOIN departments d ON d.id = c.department_id"
+solution: |
+  SELECT s.first_name || ' ' || s.last_name AS student,
+         c.title AS course,
+         t.full_name AS teacher,
+         d.name AS department,
+         e.score
+  FROM enrollments e
+  JOIN students s     ON s.id = e.student_id
+  JOIN courses c      ON c.id = e.course_id
+  LEFT JOIN teachers t ON t.id = c.teacher_id
+  JOIN departments d  ON d.id = c.department_id
+  WHERE e.term = '2025-T2'
+  ORDER BY course, student;
+explanation: |
+  Normalisation stores each fact once (a teacher's name lives only in `teachers`) and joins put the facts back
+  together when a report needs them. If a teacher changes their name, one `UPDATE` fixes every report - in the old
+  spreadsheet you would have to fix every row and would inevitably miss some (an *update anomaly*). In production a
+  report like this is often saved as a `VIEW` so nobody has to remember the joins.

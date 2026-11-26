@@ -1,0 +1,54 @@
+id: fund-variables-types-ch-minutes-to-hours
+title: Minutes to hours
+module: fund-variables-types
+type: write-code
+difficulty: easy
+minutes: 10
+objective: Convert text input to an int and split a quantity with // and %.
+lessons: [fund-variables-types]
+language: python
+instructions: |
+  A video platform stores the length of every video in **minutes**, but the website should show it as hours and
+  minutes.
+
+  * Input (stdin): one line with a whole number of minutes, `0` or more, e.g. `125`
+  * Output: one line in the form `H h M min`, e.g. `2 h 5 min`
+
+  Always print both parts, even when one of them is zero (`0 h 45 min`, `3 h 0 min`).
+starter: |
+  minutes = input()
+  # TODO: calculate the hours and the remaining minutes, then print "H h M min"
+  print(minutes)
+hints:
+  - input() gives you text. Convert it to an int before doing any maths.
+  - An hour has 60 minutes. One operator gives the number of whole hours, another gives what is left over.
+  - "hours = total // 60 and rest = total % 60, then print with an f-string: f\"{hours} h {rest} min\""
+tests:
+  - name: two hours and a bit
+    input: "125\n"
+    expected: "2 h 5 min"
+  - name: less than an hour
+    input: "45\n"
+    expected: "0 h 45 min"
+  - name: exactly three hours
+    input: "180\n"
+    expected: "3 h 0 min"
+    hidden: true
+  - name: zero minutes
+    input: "0\n"
+    expected: "0 h 0 min"
+    hidden: true
+  - name: a very long live stream
+    input: "100000\n"
+    expected: "1666 h 40 min"
+    hidden: true
+explanation: |
+  `int(input())` turns the typed text into a number. `total // 60` is floor division, which keeps only the whole
+  hours, and `total % 60` is the remainder, which is exactly the minutes that did not fill a full hour. Python's
+  `int` has no upper limit, so even huge values work. An f-string builds the final text without any manual
+  `str()` conversions.
+solution: |
+  total = int(input())
+  hours = total // 60
+  rest = total % 60
+  print(f"{hours} h {rest} min")

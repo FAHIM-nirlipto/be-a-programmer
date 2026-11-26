@@ -1,0 +1,106 @@
+id: java-conditions-ch-day-type-switch
+title: Refactor to a switch expression
+module: java-conditions
+type: refactor
+difficulty: medium
+minutes: 15
+objective: Replace a fall-through-prone classic switch with a Java 14+ switch expression without changing behaviour.
+lessons: [java-conditions]
+language: java
+instructions: |
+  The office attendance app classifies a day name into a work type. The code works, but it is long, uses `break`
+  everywhere and a missing `break` already caused one production bug.
+
+  Refactor it to a **switch expression with arrow cases** (`case "Fri", "Sat" -> ...`) that assigns the result to
+  `type`. Behaviour must stay exactly the same:
+
+  * Input (stdin): one day name, e.g. `Mon` (case-sensitive, three letters).
+  * Output: `Mon: office day`, `Thu: half day`, `Fri: weekend`, and `???: unknown day` for anything else.
+
+  Checks: your solution must contain `->` and must **not** contain `break`.
+starter: |
+  import java.util.Scanner;
+
+  public class Main {
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          String day = in.nextLine().strip();
+          String type;
+          switch (day) {
+              case "Sun":
+                  type = "office day";
+                  break;
+              case "Mon":
+                  type = "office day";
+                  break;
+              case "Tue":
+                  type = "office day";
+                  break;
+              case "Wed":
+                  type = "office day";
+                  break;
+              case "Thu":
+                  type = "half day";
+                  break;
+              case "Fri":
+                  type = "weekend";
+                  break;
+              case "Sat":
+                  type = "weekend";
+              default:
+                  type = "unknown day";
+          }
+          System.out.println(day + ": " + type);
+      }
+  }
+hints:
+  - "A switch expression looks like: String type = switch (day) { case ... -> ...; default -> ...; };"
+  - Several labels can share one arrow, separated by commas - case "Sun", "Mon", "Tue", "Wed" -> "office day";
+  - Look closely at the original "Sat" case. Is the current behaviour really right? The spec says Sat is a weekend day.
+tests:
+  - name: office day
+    input: "Mon\n"
+    expected: "Mon: office day"
+  - name: half day
+    input: "Thu\n"
+    expected: "Thu: half day"
+  - name: Friday
+    input: "Fri\n"
+    expected: "Fri: weekend"
+  - name: Saturday (the hidden fall-through bug)
+    input: "Sat\n"
+    expected: "Sat: weekend"
+    hidden: true
+  - name: unknown
+    input: "Funday\n"
+    expected: "Funday: unknown day"
+    hidden: true
+  - name: wrong case is unknown
+    input: "mon\n"
+    expected: "mon: unknown day"
+    hidden: true
+checks:
+  mustContain: ["->"]
+  mustNotContain: ["\\bbreak\\b"]
+explanation: |
+  The arrow form never falls through, so the missing `break` after `case "Sat"` - which silently turned every
+  Saturday into "unknown day" - becomes impossible. Grouping labels (`case "Sun", "Mon", "Tue", "Wed"`) removes the
+  duplication, and because the switch is an *expression* assigned to `type`, the compiler insists on a `default`,
+  so `type` is always initialised. Twenty-five lines become eight, and the bug is fixed as a side effect - a typical
+  win of a good refactor.
+solution: |
+  import java.util.Scanner;
+
+  public class Main {
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          String day = in.nextLine().strip();
+          String type = switch (day) {
+              case "Sun", "Mon", "Tue", "Wed" -> "office day";
+              case "Thu" -> "half day";
+              case "Fri", "Sat" -> "weekend";
+              default -> "unknown day";
+          };
+          System.out.println(day + ": " + type);
+      }
+  }

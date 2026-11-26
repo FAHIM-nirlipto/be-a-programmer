@@ -1,0 +1,81 @@
+id: fund-files-ch-line-stats
+title: Save and analyse a journal
+module: fund-files
+type: write-code
+difficulty: medium
+minutes: 20
+objective: Write text to a file, reopen it and compute statistics while reading line by line.
+lessons: [fund-files]
+language: python
+instructions: |
+  A journaling app saves every entry to a file and then shows statistics about the file.
+
+  1. Read **all** lines from stdin (each line is one journal entry; the input may be empty).
+  2. Write them to a file called `journal.txt` in the current folder, one entry per line (mode `"w"`).
+  3. **Reopen** `journal.txt` for reading and compute the statistics from the file, not from the input.
+
+  Print exactly three lines:
+
+  ```text
+  lines N
+  words W
+  longest L
+  ```
+
+  where `N` is the number of entries, `W` the total number of words (split on whitespace) and `L` the length in
+  characters of the longest entry **without** its newline. For no entries print `lines 0`, `words 0`, `longest 0`.
+starter: |
+  import sys
+
+  entries = sys.stdin.read().splitlines()
+  # TODO: write the entries to journal.txt, then reopen it and compute the statistics
+  print("lines", len(entries))
+hints:
+  - Use with open("journal.txt", "w", encoding="utf-8") and write each entry followed by "\n".
+  - Open the file again with mode "r" and loop over it; every line you read still ends with "\n".
+  - "Keep three accumulators - a line counter, a word counter (len(line.split())) and the max of len(line.rstrip(\"\\n\"))."
+tests:
+  - name: three entries
+    input: "Woke up early\nWrote some Python code today\nTired\n"
+    expected: "lines 3\nwords 9\nlongest 28"
+  - name: single entry
+    input: "Hello file\n"
+    expected: "lines 1\nwords 2\nlongest 10"
+  - name: no entries
+    input: ""
+    expected: "lines 0\nwords 0\nlongest 0"
+    hidden: true
+  - name: blank entry and extra spaces
+    input: "a  b   c\n\n   spaced out   \n"
+    expected: "lines 3\nwords 5\nlongest 16"
+    hidden: true
+  - name: unicode entry
+    input: "আজ ভালো দিন\nok\n"
+    expected: "lines 2\nwords 4\nlongest 11"
+    hidden: true
+explanation: |
+  Writing with `"w"` creates (or empties) `journal.txt`; each `write` adds the entry plus a newline so lines stay
+  separate. Reopening the file proves the data really reached the disk - closing the first `with` block flushed it.
+  While reading, `rstrip("\n")` removes only the newline, so leading and trailing spaces still count towards the
+  length, and `split()` with no argument ignores runs of spaces when counting words. `encoding="utf-8"` keeps the
+  Bangla entry intact on every operating system, and `len()` counts characters, not bytes.
+solution: |
+  import sys
+
+  entries = sys.stdin.read().splitlines()
+  with open("journal.txt", "w", encoding="utf-8") as f:
+      for entry in entries:
+          f.write(entry + "\n")
+
+  lines = 0
+  words = 0
+  longest = 0
+  with open("journal.txt", encoding="utf-8") as f:
+      for line in f:
+          text = line.rstrip("\n")
+          lines += 1
+          words += len(text.split())
+          longest = max(longest, len(text))
+  print("lines", lines)
+  print("words", words)
+  print("longest", longest)

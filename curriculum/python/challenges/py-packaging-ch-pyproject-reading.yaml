@@ -1,0 +1,56 @@
+id: py-packaging-ch-pyproject-reading
+title: "Code reading: what will this pyproject.toml install?"
+module: py-packaging
+type: code-reading
+difficulty: medium
+minutes: 10
+objective: Read pyproject.toml metadata - dependencies, extras, entry points and Python requirements.
+lessons: [py-packaging]
+language: toml
+instructions: |
+  You are reviewing the packaging of an internal tool. Read the `pyproject.toml` and the project layout in the
+  comments, then answer the question.
+code: |
+  # Layout:
+  #   pyproject.toml
+  #   src/invoicer/__init__.py
+  #   src/invoicer/cli.py      (defines def run(): ...)
+  #   src/invoicer/pdf.py
+
+  [build-system]
+  requires = ["hatchling"]
+  build-backend = "hatchling.build"
+
+  [project]
+  name = "acme-invoicer"
+  version = "2.1.0"
+  requires-python = ">=3.11"
+  dependencies = [
+      "jinja2>=3.1,<4",
+      "httpx>=0.27",
+  ]
+
+  [project.optional-dependencies]
+  pdf = ["weasyprint>=62"]
+  dev = ["pytest>=8", "ruff"]
+
+  [project.scripts]
+  invoice = "invoicer.cli:run"
+question: |
+  A colleague on Python 3.12 runs `pip install "acme-invoicer[pdf]"` in a fresh venv. Which statement is correct?
+options:
+  - "It installs jinja2, httpx, weasyprint, pytest and ruff, and creates a command named acme-invoicer."
+  - "It installs jinja2, httpx and weasyprint, creates a command named invoice, and the code is imported with import invoicer."
+  - "It fails because the distribution name acme-invoicer does not match the folder invoicer."
+  - "It installs only weasyprint, because extras replace the normal dependencies."
+answer: 1
+hints:
+  - Extras are added on top of the normal dependencies, and only the extras you name in square brackets are installed.
+  - The command name is the key in [project.scripts], not the project name.
+  - The distribution name (what pip installs) and the import package name (the folder under src/) are allowed to differ.
+explanation: |
+  `pip install "acme-invoicer[pdf]"` installs the runtime `dependencies` (jinja2 and httpx) **plus** the `pdf` extra
+  (weasyprint); the `dev` extra is not requested, so pytest and ruff are not installed. `[project.scripts]` creates
+  an executable named `invoice` that calls `invoicer.cli.run`. The distribution name `acme-invoicer` and the import
+  name `invoicer` differ, which is legal (like `pip install beautifulsoup4` / `import bs4`) - but worth documenting in
+  the README. Python 3.12 satisfies `requires-python = ">=3.11"`.

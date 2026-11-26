@@ -1,0 +1,47 @@
+id: db-plsql-ch-block-output
+title: Trace a PL/SQL block
+module: db-plsql
+type: code-reading
+difficulty: medium
+minutes: 10
+objective: Trace variables, a FOR loop, IF/ELSIF and DBMS_OUTPUT in an anonymous PL/SQL block.
+lessons: [db-plsql]
+language: sql
+instructions: |
+  The block below runs in SQL*Plus on Oracle 19c after `SET SERVEROUTPUT ON`. It does not touch any table.
+  Trace it by hand.
+code: |
+  DECLARE
+      v_total  NUMBER := 0;
+      v_label  VARCHAR2(20);
+  BEGIN
+      FOR i IN 1 .. 5 LOOP
+          IF MOD(i, 2) = 0 THEN
+              v_total := v_total + i * 10;
+          ELSIF i = 5 THEN
+              EXIT;
+          ELSE
+              v_total := v_total + i;
+          END IF;
+      END LOOP;
+
+      v_label := CASE WHEN v_total > 50 THEN 'big' ELSE 'small' END;
+      DBMS_OUTPUT.PUT_LINE(v_total || ' ' || v_label);
+  END;
+  /
+question: What does the block print?
+options:
+  - "64 big"
+  - "60 big"
+  - "15 small"
+  - "Nothing - a FOR loop cannot contain EXIT."
+answer: 0
+hints:
+  - "Walk i through 1, 2, 3, 4, 5 and write v_total after each step."
+  - "Even numbers add i * 10; odd numbers add i - except 5, which leaves the loop first."
+  - "1 + 20 + 3 + 40 = ?"
+explanation: |
+  i=1 is odd -> total 1. i=2 is even -> +20 = 21. i=3 -> +3 = 24. i=4 -> +40 = 64. i=5 hits the `ELSIF i = 5` branch
+  and `EXIT` leaves the loop before adding anything. 64 > 50, so the label is `big` and the line printed is `64 big`.
+  `EXIT` (and `EXIT WHEN condition`) is allowed in every PL/SQL loop type. The `/` on its own line tells SQL*Plus to
+  send the block to the server; without `SET SERVEROUTPUT ON` the `DBMS_OUTPUT` buffer is never displayed.

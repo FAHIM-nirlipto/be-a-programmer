@@ -1,0 +1,133 @@
+id: py-functions-ch-debug-mutable-default
+title: "Debugging mission: the shopping carts that share items"
+module: py-functions
+type: debugging-mission
+difficulty: medium
+minutes: 20
+objective: Diagnose and fix the mutable default argument bug.
+lessons: [py-functions-args]
+language: python
+scenario: |
+  A small online grocery's checkout service builds each customer's cart with `add(item)`. Support tickets are piling
+  up: **the second customer's receipt contains the first customer's items too**, and the third customer sees everyone's
+  items. The developer swears that every customer gets "a fresh empty cart" because the function's default is `[]`.
+  There is no error message - only wrong receipts.
+instructions: |
+  The program reads orders from stdin. Each line is `customer: item1, item2, ...`. For every customer it builds a
+  new cart with `add()` and prints `customer -> item1, item2` (or `customer -> (empty)` when the line lists no items).
+
+  1. Pick the most likely root cause from the hypotheses.
+  2. Fix the bug **in `add`** so that every customer gets an independent cart. Keep the signature compatible:
+     calling `add(item)` without a cart must still start a new cart, and `add(item, cart)` must still append to the
+     given cart.
+errorOutput: |
+  $ python main.py < orders.txt
+  rina -> tea, milk
+  karim -> tea, milk, rice
+  mitu -> tea, milk, rice, eggs, bread
+  # expected:
+  # karim -> rice
+  # mitu -> eggs, bread
+hypotheses:
+  - text: The default list in `def add(item, items=[])` is created once, when the function is defined, so every call that omits `items` appends to the same shared list.
+    correct: true
+  - text: The input lines are not stripped, so the items of the previous line are read again.
+    correct: false
+    why: Each line is split independently; stray whitespace could only change spacing, never bring back items from an earlier line.
+  - text: Python caches the return value of functions, so add() keeps returning the old result.
+    correct: false
+    why: Python does not memoise functions automatically. The function really runs every time - it just appends to an object that survives between calls.
+  - text: The `cart` variable in the loop is global, so it is never reset.
+    correct: false
+    why: "`cart` is reassigned on every loop iteration. The problem is what `add` returns for the first item: the same old list object."
+starter: |
+  import sys
+
+
+  def add(item, items=[]):
+      """Add item to the cart and return the cart. Start a new cart if none is given."""
+      items.append(item)
+      return items
+
+
+  for line in sys.stdin:
+      line = line.strip()
+      if not line:
+          continue
+      customer, _, rest = line.partition(":")
+      products = [p.strip() for p in rest.split(",") if p.strip()]
+      cart = None
+      for product in products:
+          cart = add(product) if cart is None else add(product, cart)
+      print(f"{customer.strip()} -> {', '.join(cart) if cart else '(empty)'}")
+hints:
+  - Print id(cart) for each customer. Is it a different list object each time?
+  - Default values are evaluated once, at the moment the def statement runs - not on every call.
+  - "Use None as the default and create the list inside the function: if items is None: items = []"
+tests:
+  - name: three customers
+    input: "rina: tea, milk\nkarim: rice\nmitu: eggs, bread\n"
+    expected: |
+      rina -> tea, milk
+      karim -> rice
+      mitu -> eggs, bread
+  - name: single customer
+    input: "sabbir: salt\n"
+    expected: "sabbir -> salt"
+  - name: customer without items in the middle
+    input: "a: x\nb:\nc: y, z\n"
+    expected: |
+      a -> x
+      b -> (empty)
+      c -> y, z
+    hidden: true
+  - name: same item for everyone
+    input: "a: tea\nb: tea\nc: tea\n"
+    expected: |
+      a -> tea
+      b -> tea
+      c -> tea
+    hidden: true
+rootCause: |
+  `items=[]` is evaluated **once**, when Python executes the `def` statement. That single list object is stored on the
+  function (you can see it in `add.__defaults__`) and reused by every call that does not pass `items`. The first
+  customer's items were appended to it, and every later "new" cart was the very same list.
+
+  The idiomatic fix is the `None` sentinel:
+
+  ```python
+  def add(item, items=None):
+      if items is None:
+          items = []
+      items.append(item)
+      return items
+  ```
+
+  The same trap applies to `{}`, `set()` and any other mutable default. Linters such as Ruff (rule B006) and Pylint
+  (W0102) flag it automatically.
+explanation: |
+  A default value belongs to the function object, not to the call. Mutable defaults therefore leak state between
+  calls. Using `None` as the default and creating a fresh list inside the body gives every call that omits `items`
+  its own list, while callers that pass a cart still append to it.
+solution: |
+  import sys
+
+
+  def add(item, items=None):
+      """Add item to the cart and return the cart. Start a new cart if none is given."""
+      if items is None:
+          items = []
+      items.append(item)
+      return items
+
+
+  for line in sys.stdin:
+      line = line.strip()
+      if not line:
+          continue
+      customer, _, rest = line.partition(":")
+      products = [p.strip() for p in rest.split(",") if p.strip()]
+      cart = None
+      for product in products:
+          cart = add(product) if cart is None else add(product, cart)
+      print(f"{customer.strip()} -> {', '.join(cart) if cart else '(empty)'}")

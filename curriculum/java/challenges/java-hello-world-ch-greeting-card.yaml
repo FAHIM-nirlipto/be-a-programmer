@@ -1,0 +1,76 @@
+id: java-hello-world-ch-greeting-card
+title: Print a greeting card
+module: java-hello-world
+type: write-code
+difficulty: easy
+minutes: 10
+objective: Read input with Scanner and print formatted text with println and string concatenation.
+lessons: [java-hello-world]
+language: java
+instructions: |
+  An event app prints a small welcome card for every guest.
+
+  * Input (stdin): line 1 is the guest's name, line 2 is the event name.
+  * Output: exactly three lines:
+
+  ```text
+  ****************
+  Welcome, <name>!
+  Enjoy <event>.
+  ```
+
+  The first line is always 16 stars. Remove spaces around the input values (use `strip()`).
+
+  Example - input `Nadia` and `Java Meetup` prints:
+
+  ```text
+  ****************
+  Welcome, Nadia!
+  Enjoy Java Meetup.
+  ```
+starter: |
+  import java.util.Scanner;
+
+  public class Main {
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          String name = in.nextLine();
+          // TODO: read the event name and print the three lines
+      }
+  }
+hints:
+  - Read the second line with another in.nextLine() and store it in a variable.
+  - "Clean both values with strip(), e.g. name = name.strip();"
+  - Build the lines with +, e.g. "Welcome, " + name + "!" - and remember the full stop after the event.
+tests:
+  - name: example
+    input: "Nadia\nJava Meetup\n"
+    expected: "****************\nWelcome, Nadia!\nEnjoy Java Meetup."
+  - name: another guest
+    input: "Arif\nHackathon 2026\n"
+    expected: "****************\nWelcome, Arif!\nEnjoy Hackathon 2026."
+  - name: extra spaces around input
+    input: "   Rina Akter  \n  Tech Talk \n"
+    expected: "****************\nWelcome, Rina Akter!\nEnjoy Tech Talk."
+    hidden: true
+  - name: single letter name
+    input: "Z\nX\n"
+    expected: "****************\nWelcome, Z!\nEnjoy X."
+    hidden: true
+explanation: |
+  `nextLine()` reads a whole line, including spaces inside it (so "Java Meetup" stays one value), and `strip()`
+  removes leading and trailing whitespace. The card is just three `println` calls; concatenation with `+` glues the
+  fixed text and the variables together. `"*".repeat(16)` (Java 11+) is a neat way to build the border.
+solution: |
+  import java.util.Scanner;
+
+  public class Main {
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          String name = in.nextLine().strip();
+          String event = in.nextLine().strip();
+          System.out.println("*".repeat(16));
+          System.out.println("Welcome, " + name + "!");
+          System.out.println("Enjoy " + event + ".");
+      }
+  }

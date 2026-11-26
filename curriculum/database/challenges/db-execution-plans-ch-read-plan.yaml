@@ -1,0 +1,47 @@
+id: db-execution-plans-ch-read-plan
+title: Read a SQLite query plan
+module: db-execution-plans
+type: code-reading
+difficulty: medium
+minutes: 10
+objective: Interpret SCAN, SEARCH and temporary B-tree lines in EXPLAIN QUERY PLAN output.
+lessons: [db-execution-plans]
+language: text
+instructions: |
+  A report on the shop database is slow. The developer ran `EXPLAIN QUERY PLAN` on it:
+
+  ```sql
+  SELECT c.name, SUM(oi.quantity * oi.unit_price) AS revenue
+  FROM order_items oi
+  JOIN orders o    ON o.id = oi.order_id
+  JOIN customers c ON c.id = o.customer_id
+  GROUP BY c.name
+  ORDER BY revenue DESC;
+  ```
+
+  and got the plan below (SQLite 3.4x).
+code: |
+  QUERY PLAN
+  |--SCAN oi
+  |--SEARCH o USING INTEGER PRIMARY KEY (rowid=?)
+  |--SEARCH c USING INTEGER PRIMARY KEY (rowid=?)
+  |--USE TEMP B-TREE FOR GROUP BY
+  `--USE TEMP B-TREE FOR ORDER BY
+question: Which reading of this plan is correct?
+options:
+  - "Every table is read completely three times, once per join."
+  - "order_items is read from start to end; for each line the matching order and customer are found by primary-key lookups; then temporary B-trees are built to group and to sort the result."
+  - "The query uses no indexes at all, so adding an index on customers.name will remove every SCAN."
+  - "USE TEMP B-TREE means a temporary table was written to disk, which is always a serious problem."
+answer: 1
+hints:
+  - "SCAN means 'read every row of this table'; SEARCH means 'jump to matching rows using an index or the rowid'."
+  - "The lines are listed in nested-loop order: the first table is the outer loop."
+  - "Grouping and sorting by computed values need somewhere to put intermediate rows."
+explanation: |
+  SQLite chose `order_items` as the outer loop and scans it completely - it has to, because the report needs every
+  line. For each line it seeks the order and the customer by `INTEGER PRIMARY KEY` (the rowid), which is as cheap as a
+  lookup gets. `USE TEMP B-TREE FOR GROUP BY` / `FOR ORDER BY` mean SQLite builds temporary sorted structures to group
+  by `c.name` and to sort by the computed `revenue` - normal and cheap for small results, worth watching for big ones.
+  A SCAN is not automatically bad: when you need all rows, scanning is the best plan. An index on `customers.name`
+  would not change the scan of `order_items`.

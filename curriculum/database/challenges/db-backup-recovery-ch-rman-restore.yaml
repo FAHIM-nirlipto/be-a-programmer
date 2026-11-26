@@ -1,0 +1,32 @@
+id: db-backup-recovery-ch-rman-restore
+title: Recover to just before the mistake
+module: db-backup-recovery
+type: multiple-choice
+difficulty: hard
+minutes: 15
+objective: Choose a recovery approach that meets RPO given the backup strategy and the type of failure.
+lessons: [db-backup-recovery]
+instructions: |
+  An Oracle 19c production database runs in **ARCHIVELOG** mode. RMAN takes a full backup every night at 01:00 with
+  `BACKUP DATABASE PLUS ARCHIVELOG;` and archived redo logs are backed up every 30 minutes.
+
+  At 14:12 a developer runs `DELETE FROM payments;` and commits. It is noticed at 14:40. Since then other tables have
+  received new, valid data. The business wants the payments back with as little data loss as possible.
+question: Which plan is the most sensible?
+options:
+  - "Restore last night's 01:00 backup over production; losing 13 hours of data is acceptable."
+  - "Use Flashback Query / Flashback Table (if undo still covers 14:11) to bring back the payments rows, or restore a copy of the database to 14:11 elsewhere (point-in-time recovery) and copy the rows back - leaving production's newer data intact."
+  - "Run RECOVER DATABASE on production without RESTORE; redo will undo the delete."
+  - "Nothing can be done because the DELETE was committed."
+answer: 1
+hints:
+  - "The failure is a logical mistake in one table, not a lost disk. Does the whole database need to go back in time?"
+  - "Oracle keeps undo for recent changes, and RMAN can rebuild the database at any SCN/time covered by archived logs."
+  - "Avoid throwing away good data that arrived after 14:12 in other tables."
+explanation: |
+  Restoring production to the nightly backup would violate any sensible RPO and destroy good data. Because only one
+  table was damaged, the targeted options are best: `SELECT ... AS OF TIMESTAMP` / `FLASHBACK TABLE payments TO
+  TIMESTAMP ...` (needs enough undo retention and, for FLASHBACK TABLE, row movement enabled), or a **point-in-time
+  recovery of a copy** (RMAN `RESTORE`/`RECOVER ... UNTIL TIME` on another host, or RMAN's `RECOVER TABLE` in 12c+)
+  followed by copying the rows back. Recovery applies redo to move *forward* in time, so `RECOVER` alone cannot undo a
+  committed delete. Whatever you choose, practise it before the day you need it.

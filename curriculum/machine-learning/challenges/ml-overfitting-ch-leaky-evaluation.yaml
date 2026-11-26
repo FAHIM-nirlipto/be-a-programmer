@@ -1,0 +1,183 @@
+id: ml-overfitting-ch-leaky-evaluation
+title: "Debugging mission: the churn model that was too good to be true"
+module: ml-overfitting
+type: debugging-mission
+difficulty: medium
+minutes: 25
+objective: Find and fix data leakage that lets test rows reach the model, so the reported accuracy becomes honest.
+lessons: [ml-overfitting, ml-evaluation]
+language: python
+instructions: |
+  Read the scenario and the suspicious log, pick the most likely root cause, then fix the program.
+
+  * Input (stdin): one integer, the random seed (e.g. `42`).
+  * Output: three lines - `train rows N`, `test rows M`, `test accuracy A` (three decimals).
+
+  Keep the data generation, the 75/25 split, the 1-nearest-neighbour model and the output format exactly as they
+  are. Only the leak may change - the fixed program must report the **honest** test accuracy.
+scenario: |
+  A junior data scientist at a mobile operator built a churn predictor: given a customer's monthly app visits and
+  number of support tickets, predict whether they will cancel (1) or stay (0). The script uses a
+  1-nearest-neighbour model and a 75/25 train/test split, and it reports **98-100% test accuracy** on every run.
+
+  The product manager is thrilled and wants to launch next week. The team lead is suspicious: churn is noisy -
+  people leave for reasons no app log can see - and a quick pilot on last month's customers only got about 80%.
+  She asks you to find out why the evaluation is so optimistic **before** anyone presents the number.
+
+  The program reads a random seed from stdin (the same seed generates the data and the split) and prints the
+  train size, test size and test accuracy. Fix the bug so the accuracy is computed honestly. Do not change the data
+  generation, the split ratio, the model type or the output format.
+errorOutput: |
+  $ echo 42 | python churn_eval.py
+  train rows 150
+  test rows 50
+  test accuracy 1.000
+  $ echo 7 | python churn_eval.py
+  train rows 150
+  test rows 50
+  test accuracy 0.980
+  # pilot on real customers last month: 0.79 accuracy
+hypotheses:
+  - text: The test rows are reaching the model - the nearest-neighbour search looks through the full dataset instead of only the training rows, so every test row finds itself at distance 0.
+    correct: true
+  - text: The model is underfitting because k = 1 is too small.
+    correct: false
+    why: k = 1 makes a model overfit, not underfit - and overfitting alone would show high training accuracy, not high test accuracy.
+  - text: The dataset is too small; with 10,000 rows the accuracy would drop to 80%.
+    correct: false
+    why: More data would not fix an evaluation that compares test rows with themselves; the leak scales with the data.
+  - text: The random seed is the same for data generation and splitting, which makes the split non-random.
+    correct: false
+    why: Reusing a seed makes the run reproducible, but the shuffle is still a fair random split. The rows land in train or test correctly - the model just ignores that.
+  - text: Accuracy is the wrong metric; with F1 the number would be honest.
+    correct: false
+    why: The classes are roughly balanced here, and any metric computed on leaked predictions is inflated. Fix the leak first, then choose metrics.
+starter: |
+  import random
+  import sys
+
+  seed = int(sys.stdin.read().strip() or "42")
+  gen = random.Random(seed)
+
+  # Synthetic churn data: (monthly_visits, support_tickets) -> churned (1) or stayed (0)
+  rows = []
+  for _ in range(200):
+      visits = round(gen.uniform(0, 20), 1)
+      tickets = gen.randint(0, 8)
+      risk = 0.35 * tickets - 0.18 * visits + gen.gauss(0, 0.8)
+      rows.append((visits, tickets, 1 if risk > 0 else 0))
+
+
+  def train_test_split(data, test_ratio, seed):
+      shuffled = data[:]
+      random.Random(seed).shuffle(shuffled)
+      n_test = int(len(shuffled) * test_ratio)
+      return shuffled[n_test:], shuffled[:n_test]
+
+
+  def knn_predict(point, train, k=1):
+      by_distance = sorted(rows, key=lambda r: (r[0] - point[0]) ** 2 + (r[1] - point[1]) ** 2)
+      votes = [r[2] for r in by_distance[:k]]
+      return 1 if sum(votes) * 2 > k else 0
+
+
+  train, test = train_test_split(rows, 0.25, seed)
+  correct = sum(knn_predict(r, train) == r[2] for r in test)
+  print("train rows", len(train))
+  print("test rows", len(test))
+  print("test accuracy", f"{correct / len(test):.3f}")
+hints:
+  - A 1-nearest-neighbour model scores 100% on any row it has already seen. Which rows can the model see when it predicts a test row?
+  - Look at every function parameter. Is each one actually used inside its function?
+  - knn_predict receives train but sorts a different, global list. Which list contains the test rows too?
+tests:
+  - name: seed 42
+    input: "42\n"
+    expected: |
+      train rows 150
+      test rows 50
+      test accuracy 0.820
+  - name: seed 7
+    input: "7\n"
+    expected: |
+      train rows 150
+      test rows 50
+      test accuracy 0.820
+  - name: seed 2026
+    input: "2026\n"
+    expected: |
+      train rows 150
+      test rows 50
+      test accuracy 0.820
+    hidden: true
+  - name: seed 1 (harder split)
+    input: "1\n"
+    expected: |
+      train rows 150
+      test rows 50
+      test accuracy 0.720
+    hidden: true
+  - name: seed 5
+    input: "5\n"
+    expected: |
+      train rows 150
+      test rows 50
+      test accuracy 0.840
+    hidden: true
+checks:
+  mustContain: ["sorted\\(\\s*train"]
+rootCause: |
+  `knn_predict(point, train)` accepts the training rows as a parameter but never uses it: it sorts the **global**
+  `rows` list, which contains all 200 rows - including the 50 test rows. For every test row, the nearest neighbour
+  is the row itself (distance 0), so the "prediction" is just the true label read back. Only rare exact duplicates
+  with a different label break the perfect score, which is why the report showed 98-100%.
+
+  This is **train-test contamination**, one form of data leakage. The fix is one word - search `train`, not `rows`:
+
+  ```python
+  by_distance = sorted(train, key=lambda r: ...)
+  ```
+
+  The honest accuracy is about 0.72-0.84 depending on the seed, which matches the pilot. Lessons for real projects:
+  treat a too-good score as a bug report; make sure nothing in the prediction path can reach test data (pass data
+  explicitly, avoid globals, put preprocessing inside a pipeline); and check for overlapping or duplicated rows
+  between train and test.
+explanation: |
+  The split itself was correct - 150 training rows and 50 test rows. The leak happened later, inside the model: a
+  global variable shadowed the intended parameter. Nearest-neighbour models make this kind of leak especially
+  dramatic because a memorised row is always its own perfect match. After the fix, the model only compares a test
+  row with training rows, so its accuracy reflects how well it generalises to customers it has never seen.
+solution: |
+  import random
+  import sys
+
+  seed = int(sys.stdin.read().strip() or "42")
+  gen = random.Random(seed)
+
+  # Synthetic churn data: (monthly_visits, support_tickets) -> churned (1) or stayed (0)
+  rows = []
+  for _ in range(200):
+      visits = round(gen.uniform(0, 20), 1)
+      tickets = gen.randint(0, 8)
+      risk = 0.35 * tickets - 0.18 * visits + gen.gauss(0, 0.8)
+      rows.append((visits, tickets, 1 if risk > 0 else 0))
+
+
+  def train_test_split(data, test_ratio, seed):
+      shuffled = data[:]
+      random.Random(seed).shuffle(shuffled)
+      n_test = int(len(shuffled) * test_ratio)
+      return shuffled[n_test:], shuffled[:n_test]
+
+
+  def knn_predict(point, train, k=1):
+      by_distance = sorted(train, key=lambda r: (r[0] - point[0]) ** 2 + (r[1] - point[1]) ** 2)
+      votes = [r[2] for r in by_distance[:k]]
+      return 1 if sum(votes) * 2 > k else 0
+
+
+  train, test = train_test_split(rows, 0.25, seed)
+  correct = sum(knn_predict(r, train) == r[2] for r in test)
+  print("train rows", len(train))
+  print("test rows", len(test))
+  print("test accuracy", f"{correct / len(test):.3f}")

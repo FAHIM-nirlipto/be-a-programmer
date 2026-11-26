@@ -1,0 +1,89 @@
+id: java-operators-ch-change-maker
+title: Cash change maker
+module: java-operators
+type: write-code
+difficulty: easy
+minutes: 15
+objective: Use integer division and the remainder operator to break an amount into notes.
+lessons: [java-operators]
+language: java
+instructions: |
+  A shop's cash drawer has notes of **500, 100, 50, 20, 10, 5, 2 and 1** taka. Given an amount of change, print how
+  many of each note to give, always using the largest notes first.
+
+  * Input (stdin): one non-negative whole number, the amount (it fits in an `int`).
+  * Output: one line per note value **that is used at least once**, from largest to smallest, in the format
+    `<note> x <count>`. If the amount is 0, print `No change`.
+
+  Example - input `1388`:
+
+  ```text
+  500 x 2
+  100 x 3
+  50 x 1
+  20 x 1
+  10 x 1
+  5 x 1
+  2 x 1
+  1 x 1
+  ```
+starter: |
+  import java.util.Scanner;
+
+  public class Main {
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          int amount = in.nextInt();
+          int[] notes = {500, 100, 50, 20, 10, 5, 2, 1};
+          // TODO: for each note, work out the count and the remaining amount
+      }
+  }
+hints:
+  - For a note value n, amount / n tells you how many notes of that value fit.
+  - After giving those notes, amount % n is what is still left to pay out.
+  - Loop over the notes array, print only when the count is greater than 0, and handle amount == 0 before the loop.
+tests:
+  - name: example
+    input: "1388\n"
+    expected: "500 x 2\n100 x 3\n50 x 1\n20 x 1\n10 x 1\n5 x 1\n2 x 1\n1 x 1"
+  - name: round amount
+    input: "700\n"
+    expected: "500 x 1\n100 x 2"
+  - name: zero
+    input: "0\n"
+    expected: "No change"
+    hidden: true
+  - name: small coins only
+    input: "9\n"
+    expected: "5 x 1\n2 x 2"
+    hidden: true
+  - name: large amount
+    input: "1000000\n"
+    expected: "500 x 2000"
+    hidden: true
+explanation: |
+  For each note value from largest to smallest, `amount / note` is the number of notes and `amount % note` is the
+  remainder still to pay. Updating `amount` with the remainder (`amount %= note`) prepares the next, smaller note.
+  This "greedy" approach gives the minimum number of notes for this currency system. The zero case is handled first
+  so the program prints a clear message instead of nothing.
+solution: |
+  import java.util.Scanner;
+
+  public class Main {
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          int amount = in.nextInt();
+          int[] notes = {500, 100, 50, 20, 10, 5, 2, 1};
+          if (amount == 0) {
+              System.out.println("No change");
+              return;
+          }
+          for (int note : notes) {
+              int count = amount / note;
+              amount %= note;
+              if (count > 0) {
+                  System.out.println(note + " x " + count);
+              }
+          }
+      }
+  }

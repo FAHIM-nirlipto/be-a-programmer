@@ -1,0 +1,118 @@
+# Gamification rules. XP rewards demonstrated learning OUTCOMES only - never page views, clicks or time spent.
+# Every reward is idempotent (the same lesson/challenge/milestone pays once).
+
+xp:
+  lessonCompleted: 50        # quiz passed (>= 70%) AND exercise solved when the lesson has one
+  perfectQuiz: 10            # bonus the first time a lesson quiz scores 100%
+  exercisePassed: 20
+  challengeEasy: 30
+  challengeMedium: 60
+  challengeHard: 100
+  hintPenaltyPercent: 10     # each revealed hint reduces a challenge reward by 10% (max 50%)
+  solutionRevealedPercent: 25 # solving after revealing the solution pays only 25%
+  milestoneCompleted: 40
+  projectCompleted: 200
+  interviewAnswer: 5
+  weeklyChallengeBonus: 50
+
+levels:
+  - { title: Curious Beginner, minXp: 0 }
+  - { title: Code Explorer, minXp: 200 }
+  - { title: Logic Builder, minXp: 600 }
+  - { title: Junior Coder, minXp: 1200 }
+  - { title: Problem Solver, minXp: 2200 }
+  - { title: Developer in Training, minXp: 3600 }
+  - { title: Project Builder, minXp: 5500 }
+  - { title: Professional Mindset, minXp: 8000 }
+
+# Rule keys (all conditions in a rule must hold):
+#   exercisesPassed: N                       lessonsCompleted: N   (+ optional modules / tracks)
+#   challengesSolved: N (+ optional types / modules / tracks)
+#   milestonesCompleted: N                   projectsCompleted: N  (+ optional tracks)
+#   streakDays: N                            perfectQuizzes: N     interviewAnswers: N
+achievements:
+  - id: first-program
+    title: First Program
+    description: You wrote code that produced exactly the expected output.
+    icon: play
+    rule: { exercisesPassed: 1 }
+  - id: first-lesson
+    title: First Lesson Mastered
+    description: Passed the quiz and exercise of your first lesson.
+    icon: book-open
+    rule: { lessonsCompleted: 1 }
+  - id: first-bug-fixed
+    title: First Bug Fixed
+    description: Found and fixed a bug in broken code.
+    icon: bug
+    rule: { challengesSolved: 1, types: [find-bug, debugging-mission] }
+  - id: debug-detective
+    title: Debug Detective
+    description: Solved 5 debugging challenges - you investigate before you guess.
+    icon: search
+    rule: { challengesSolved: 5, types: [find-bug, debugging-mission] }
+  - id: challenges-10
+    title: 10 Challenges Completed
+    description: Ten challenges solved. Practice is turning into skill.
+    icon: trophy
+    rule: { challengesSolved: 10 }
+  - id: challenges-50
+    title: Half a Hundred
+    description: Fifty challenges solved.
+    icon: medal
+    rule: { challengesSolved: 50 }
+  - id: first-db-query
+    title: First Database Query
+    description: Your SQL returned exactly the right rows.
+    icon: database
+    rule: { challengesSolved: 1, types: [sql] }
+  - id: first-api
+    title: First API
+    description: Completed a lesson on building REST APIs.
+    icon: plug
+    rule: { lessonsCompleted: 1, modules: [java-rest-fundamentals, spring-mvc, dj-drf, dj-views, fs-rest, py-http-apis] }
+  - id: first-test-suite
+    title: First Test Suite
+    description: Completed a lesson on automated testing.
+    icon: check-circle
+    rule: { lessonsCompleted: 1, modules: [java-junit, py-pytest, spring-testing, dj-testing, qa-pytest, qa-junit, fs-testing] }
+  - id: first-deployment
+    title: First Deployment
+    description: Completed a lesson on deploying software.
+    icon: rocket
+    rule: { lessonsCompleted: 1, modules: [spring-deployment, dj-deployment, fs-deployment, ml-deployment, ai-deployment] }
+  - id: first-milestone
+    title: Milestone Reached
+    description: Completed your first project milestone.
+    icon: flag
+    rule: { milestonesCompleted: 1 }
+  - id: first-backend-project
+    title: First Backend Project
+    description: Completed every milestone of a backend project.
+    icon: server
+    rule: { projectsCompleted: 1, tracks: [java, django, python, full-stack] }
+  - id: explorer-graduate
+    title: Programming Explorer
+    description: Completed Stage 0 - you know what programming really is.
+    icon: compass
+    rule: { lessonsCompleted: 7, tracks: [fundamentals] }
+  - id: streak-3
+    title: Warming Up
+    description: Learned something real three days in a row.
+    icon: flame
+    rule: { streakDays: 3 }
+  - id: streak-7
+    title: One Week Strong
+    description: A seven-day learning streak.
+    icon: flame
+    rule: { streakDays: 7 }
+  - id: perfectionist
+    title: Careful Thinker
+    description: Five quizzes with a perfect score.
+    icon: target
+    rule: { perfectQuizzes: 5 }
+  - id: interview-ready-ish
+    title: Interview Practice
+    description: Answered 10 interview questions in your own words.
+    icon: message-square
+    rule: { interviewAnswers: 10 }

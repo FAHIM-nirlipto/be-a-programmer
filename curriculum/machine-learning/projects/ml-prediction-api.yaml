@@ -1,0 +1,134 @@
+id: ml-prediction-api
+title: House Price Prediction API
+track: machine-learning
+level: professional
+hours: 30
+summary: >
+  Serve the trained house-price pipeline as a production-grade FastAPI service - validated requests, single and batch
+  prediction, health and model-info endpoints, structured logging of predictions, automated tests, a Docker image
+  and basic monitoring of input drift - the kind of service an ML engineer is expected to own end to end.
+scenario: |
+  **Bari Properties** (from the house-price project) now wants agents to get a price suggestion directly inside
+  their listing app, and a partner website wants to call the same service. The app team needs a stable HTTP API with
+  clear errors; the owner needs to know that the suggestions stay reliable over time. You must package the saved
+  scikit-learn pipeline in a service that starts quickly, rejects bad input politely, logs what it predicts, can be
+  deployed as a container and tells you when incoming listings start to look different from the training data.
+functional:
+  - POST /v1/predict accepts one listing (area_sqft, bedrooms, bathrooms, optional age_years and distance_km, city) and returns price_k, model_version and a request_id.
+  - POST /v1/predict/batch accepts up to 100 listings and returns predictions in the same order.
+  - GET /health returns service status and whether the model is loaded; GET /v1/model returns model version, training date, features and test metrics.
+  - Pydantic v2 models validate every field (types, ranges, allowed cities) and return 422 with field-level messages.
+  - The pipeline is loaded once at start-up via a lifespan handler; a missing model file gives 503 on predict, not a crash.
+  - Every prediction is logged as a JSON line (timestamp, request_id, model_version, inputs, output, latency).
+  - A drift report script compares the distribution of logged inputs with the training data (mean shift and share of unseen ranges per feature).
+  - Configuration (model path, log level) comes from environment variables.
+nonFunctional:
+  - p95 latency under 50 ms for a single prediction on a laptop.
+  - Tests with pytest and FastAPI's TestClient - happy path, validation errors, batch limit, model-missing behaviour; coverage of the API module at least 80%.
+  - Docker image based on python:3.12-slim, runs as a non-root user, with pinned dependencies (fastapi>=0.115, uvicorn, scikit-learn version identical to training).
+  - The OpenAPI docs at /docs include examples for every endpoint.
+  - No secrets or personal data in logs or the repository.
+architecture: |
+  ```text
+            listing app / partner site
+                       |  HTTPS JSON
+                       v
+  +--------------------------------------------------+
+  | FastAPI service (uvicorn)                        |
+  |  lifespan: joblib.load(MODEL_PATH)  -> app.state  |
+  |  /health   /v1/model                             |
+  |  /v1/predict  /v1/predict/batch                  |
+  |     Pydantic validation -> DataFrame -> pipeline |
+  |     -> response + JSON log line                  |
+  +--------------------------------------------------+
+            |                         |
+   models/house_price_pipeline.joblib  logs/predictions.jsonl
+   models/model_card.json                     |
+                                              v
+                                 scripts/drift_report.py  -> reports/drift.md
+  ```
+api:
+  - { method: GET, path: /health, description: "Liveness and readiness - status and model_loaded flag" }
+  - { method: GET, path: /v1/model, description: "Model version, training date, feature list and test metrics from the model card" }
+  - { method: POST, path: /v1/predict, description: "Predict the price of one listing; 422 on invalid input, 503 if the model is not loaded" }
+  - { method: POST, path: /v1/predict/batch, description: "Predict up to 100 listings in one call; 422 if the list is empty or too long" }
+tasks:
+  - Export the trained pipeline from the house-price project together with a model_card.json (version, date, features, metrics, library versions).
+  - Create the FastAPI app with lifespan loading and settings from environment variables.
+  - Write the Pydantic request and response models with examples.
+  - Implement single and batch prediction with request ids and latency measurement.
+  - Add JSON-line prediction logging.
+  - Write the tests with TestClient, including a fake model for the model-missing case.
+  - Write the Dockerfile and a docker compose file; verify the container starts and /health is OK.
+  - Write the drift report script and run it on a simulated log with shifted areas.
+  - Measure latency with a small load test and document it.
+milestones:
+  - id: m1
+    title: Working prediction endpoint
+    description: Serve the existing pipeline over HTTP.
+    acceptance:
+      - POST /v1/predict returns a price for a valid listing and the same value as calling the pipeline directly.
+      - The model is loaded once at start-up, not per request.
+      - GET /health reports model_loaded true.
+  - id: m2
+    title: Validation and errors
+    description: Make the API safe to call.
+    acceptance:
+      - Invalid types, out-of-range values and unknown cities return 422 with field-level messages.
+      - A missing model file results in 503 from predict endpoints and a clear log message.
+      - Batch requests over 100 items are rejected with 422.
+  - id: m3
+    title: Tests, logging and container
+    description: Make the service maintainable and deployable.
+    acceptance:
+      - pytest passes with at least 80% coverage of the API module.
+      - Each prediction writes one JSON log line with request_id, model_version, inputs, output and latency.
+      - docker build and docker run work; the container runs as a non-root user.
+  - id: m4
+    title: Monitoring and documentation
+    description: Know when the model's inputs change and document how to operate the service.
+    acceptance:
+      - The drift report flags a feature whose mean shifted noticeably in a simulated log.
+      - The README documents endpoints with curl examples, configuration, latency numbers and how to roll out a new model version.
+implementations: []
+readme: |
+  # House Price Prediction API
+
+  FastAPI service that serves the house-price pipeline (model version `...`).
+
+  ## Run locally
+  ```bash
+  pip install -r requirements.txt
+  MODEL_PATH=models/house_price_pipeline.joblib uvicorn app.main:app --reload
+  ```
+
+  ## Run with Docker
+  ```bash
+  docker build -t house-price-api .
+  docker run -p 8000:8000 house-price-api
+  ```
+
+  ## Example
+  ```bash
+  curl -X POST http://localhost:8000/v1/predict -H "Content-Type: application/json" \
+       -d '{"area_sqft": 1100, "bedrooms": 3, "bathrooms": 2, "city": "Dhaka"}'
+  ```
+
+  ## Endpoints
+  | Method | Path | Purpose |
+  |---|---|---|
+  | GET | /health | liveness / readiness |
+  | GET | /v1/model | model card |
+  | POST | /v1/predict | one listing |
+  | POST | /v1/predict/batch | up to 100 listings |
+
+  ## Operations
+  Logs: `logs/predictions.jsonl`. Drift report: `python scripts/drift_report.py`.
+  Releasing a new model: ...
+reviewChecklist:
+  - The service uses the exact saved pipeline - no re-implemented preprocessing.
+  - Bad input never produces a 500.
+  - Library versions in the image match the versions used for training.
+  - Tests cover success, validation errors, batch limits and model-missing behaviour.
+  - Logs allow every prediction to be traced to a model version.
+  - The drift check is documented and runnable.

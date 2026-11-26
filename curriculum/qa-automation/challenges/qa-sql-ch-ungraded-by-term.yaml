@@ -1,0 +1,47 @@
+id: qa-sql-ch-ungraded-by-term
+title: Grading completeness report per term
+module: qa-sql
+type: sql
+difficulty: medium
+minutes: 20
+objective: Use COUNT(*) versus COUNT(column) and GROUP BY to verify a completeness rule.
+lessons: [qa-sql]
+dataset: school
+language: sql
+ordered: true
+instructions: |
+  Before results are published, QA must confirm that every enrollment has been graded. `score` is NULL while a grade
+  is missing.
+
+  Return one row per `term` with:
+
+  * `term`
+  * `enrollments` - number of enrollments in that term
+  * `ungraded` - how many of them have no score yet
+  * `avg_score` - average of the existing scores, rounded to 1 decimal place
+
+  Order by `term`.
+starter: |
+  SELECT term,
+         COUNT(score) AS enrollments,
+         COUNT(*) - COUNT(*) AS ungraded,
+         AVG(score) AS avg_score
+  FROM enrollments
+  GROUP BY term;
+hints:
+  - COUNT(*) counts rows; COUNT(score) counts only rows where score is not NULL.
+  - The number of ungraded rows is the difference between those two counts (or SUM(score IS NULL) in SQLite).
+  - Wrap the average in ROUND(..., 1) and add ORDER BY term.
+solution: |
+  SELECT term,
+         COUNT(*) AS enrollments,
+         COUNT(*) - COUNT(score) AS ungraded,
+         ROUND(AVG(score), 1) AS avg_score
+  FROM enrollments
+  GROUP BY term
+  ORDER BY term;
+explanation: |
+  `COUNT(*)` counts every enrollment while `COUNT(score)` skips NULL scores, so their difference is exactly the number of
+  ungraded enrollments. `AVG` also ignores NULLs, which is correct here (an ungraded exam is not a zero) but would hide the
+  problem if you only looked at the average - which is why the report shows the ungraded count explicitly. The starter
+  swapped the counts and subtracted a number from itself, so it would always claim zero ungraded enrollments.

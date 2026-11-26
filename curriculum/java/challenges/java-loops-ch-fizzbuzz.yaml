@@ -1,0 +1,88 @@
+id: java-loops-ch-fizzbuzz
+title: FizzBuzz, the honest way
+module: java-loops
+type: write-code
+difficulty: easy
+minutes: 15
+objective: Combine a counting loop with conditions in the correct order.
+lessons: [java-loops]
+language: java
+instructions: |
+  The classic interview warm-up. Read a whole number `n` and print the numbers from 1 to `n`, one per line, but:
+
+  * for multiples of 3 print `Fizz` instead of the number,
+  * for multiples of 5 print `Buzz`,
+  * for multiples of both 3 and 5 print `FizzBuzz`.
+
+  If `n` is 0 or negative, print nothing.
+
+  Example - input `5`:
+
+  ```text
+  1
+  2
+  Fizz
+  4
+  Buzz
+  ```
+starter: |
+  import java.util.Scanner;
+
+  public class Main {
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          int n = in.nextInt();
+          // TODO: loop from 1 to n and print the right word or number
+      }
+  }
+hints:
+  - A for loop from 1 up to and including n gives you every number.
+  - Use the remainder operator - i % 3 == 0 means i is a multiple of 3.
+  - Think about the order of your if-statements. A number divisible by both 3 and 5 is divisible by 15 - check that first.
+tests:
+  - name: small range
+    input: "5\n"
+    expected: "1\n2\nFizz\n4\nBuzz"
+  - name: up to 15
+    input: "15\n"
+    expected: "1\n2\nFizz\n4\nBuzz\nFizz\n7\n8\nFizz\nBuzz\n11\nFizz\n13\n14\nFizzBuzz"
+  - name: just one
+    input: "1\n"
+    expected: "1"
+    hidden: true
+  - name: zero prints nothing
+    input: "0\n"
+    expected: ""
+    hidden: true
+  - name: negative prints nothing
+    input: "-3\n"
+    expected: ""
+    hidden: true
+  - name: around 30
+    input: "31\n"
+    expected: "1\n2\nFizz\n4\nBuzz\nFizz\n7\n8\nFizz\nBuzz\n11\nFizz\n13\n14\nFizzBuzz\n16\n17\nFizz\n19\nBuzz\nFizz\n22\n23\nFizz\nBuzz\n26\nFizz\n28\n29\nFizzBuzz\n31"
+    hidden: true
+explanation: |
+  The trap is the order of the conditions: if you test `i % 3 == 0` first, 15 prints `Fizz` and the `FizzBuzz` branch
+  is never reached. Testing `i % 15 == 0` (or `i % 3 == 0 && i % 5 == 0`) first fixes it. A `for` loop from 1 to `n`
+  with `<=` naturally runs zero times for `n <= 0`, so the edge cases need no extra code.
+solution: |
+  import java.util.Scanner;
+
+  public class Main {
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          int n = in.nextInt();
+          for (int i = 1; i <= n; i++) {
+              if (i % 15 == 0) {
+                  System.out.println("FizzBuzz");
+              } else if (i % 3 == 0) {
+                  System.out.println("Fizz");
+              } else if (i % 5 == 0) {
+                  System.out.println("Buzz");
+              } else {
+                  System.out.println(i);
+              }
+          }
+      }
+  }

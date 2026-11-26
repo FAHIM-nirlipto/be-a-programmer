@@ -1,0 +1,38 @@
+id: db-tuning-ch-wait-events
+title: Read the top wait events
+module: db-tuning
+type: code-reading
+difficulty: hard
+minutes: 15
+objective: Map Oracle wait events to their most likely causes before changing anything.
+lessons: [db-tuning]
+language: text
+instructions: |
+  Users of an order-entry system complain that **saving an order** takes seconds at peak times, while searching is
+  fast. The "Top Foreground Events by Total Wait Time" section of a one-hour AWR report (Oracle 19c) shows:
+code: |
+  Event                              Waits     Total Wait Time (sec)  Avg Wait  % DB time  Wait Class
+  ------------------------------- ---------- ---------------------- --------- ---------- -----------
+  log file sync                      412,880                  2,890     7.0ms       48.1  Commit
+  DB CPU                                                        1,410                23.5
+  enq: TX - row lock contention        3,215                    960   298.6ms       16.0  Application
+  db file sequential read            180,442                    310     1.7ms        5.2  User I/O
+question: Which interpretation is best?
+options:
+  - "The disks are too slow for index lookups; db file sequential read is the main problem."
+  - "Most time is spent waiting for commits to be written to the redo log (log file sync) - check commit frequency (e.g. committing after every row) and redo log write latency; second, sessions are blocking each other on the same rows (row lock contention), so look for hot rows such as a counter table and long transactions."
+  - "DB CPU is 23.5%, so the server needs more CPUs before anything else."
+  - "Wait events are not useful; the fix is to rebuild all indexes."
+answer: 1
+hints:
+  - "Rank by % DB time: which event dominates, and which wait class does it belong to?"
+  - "log file sync happens each time a session commits and waits for LGWR to write the redo."
+  - "enq: TX - row lock contention means one session waits for a row another session has locked and not yet committed."
+explanation: |
+  `log file sync` at 48% of DB time with ~413K waits in an hour points to **very frequent commits** (often
+  row-by-row commits in a loop) and/or slow redo log storage; batching commits per business transaction and putting
+  redo logs on fast storage are the usual fixes. `enq: TX - row lock contention` with a 300 ms average means sessions
+  queue on the same rows - a classic culprit is a "next order number" table updated by every insert (use a sequence or
+  identity column instead) or transactions that stay open too long. `db file sequential read` (single-block reads,
+  typically index access) is only 5% and fast at 1.7 ms. Diagnose with data like this before changing parameters or
+  buying hardware. (AWR and ASH require the Oracle Diagnostics Pack licence; Statspack is the free alternative.)

@@ -1,0 +1,40 @@
+id: fund-git-ch-which-command
+title: "Which Git command? Rescue the half-finished commit"
+module: fund-git
+type: multiple-choice
+difficulty: easy
+minutes: 5
+objective: Pick the right Git command for a realistic everyday situation.
+lessons: [fund-git-basics, fund-git-branches, fund-git-github]
+instructions: |
+  Read the situation and choose the single command that solves it.
+
+  You edited `cart.py` and `notes.txt`. You ran `git add .` and then realised that `notes.txt` contains private
+  notes that must **not** be part of the next commit. You still want to keep your edits to `notes.txt` on disk,
+  and `cart.py` should stay staged.
+
+  Here is what `git status` shows:
+
+  ```text
+  On branch fix/cart-total
+  Changes to be committed:
+    modified:   cart.py
+    modified:   notes.txt
+  ```
+question: Which command removes notes.txt from the staging area but keeps your edits in the file?
+options:
+  - "git restore notes.txt"
+  - "git restore --staged notes.txt"
+  - "git rm notes.txt"
+  - "git reset --hard"
+answer: 1
+hints:
+  - You want to change what is in the staging area, not what is in the file itself.
+  - Look for an option that tells restore to work on the staged copy.
+  - "One of these commands deletes the file, one throws away every unsaved change, and one only touches the working copy."
+explanation: |
+  `git restore --staged notes.txt` unstages the file: the staging area goes back to the last commit's version, while
+  your edits stay in the working directory. Plain `git restore notes.txt` would overwrite the file's edits with the
+  staged copy (and the file would still be staged). `git rm notes.txt` deletes the file and stages the deletion.
+  `git reset --hard` throws away **all** uncommitted changes in every file - never use it to fix a staging mistake.
+  Afterwards, add `notes.txt` to `.gitignore` if it should never be committed.

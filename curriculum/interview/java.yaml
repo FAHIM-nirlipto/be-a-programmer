@@ -1,0 +1,537 @@
+id: java
+title: Java Developer Interview
+track: java
+questions:
+  # ---------------------------------------------------------------- core Java
+  - id: java-iq-1
+    type: concept
+    difficulty: easy
+    question: What is the difference between the JDK, the JRE and the JVM?
+    keyPoints: ["JVM runs bytecode", "JRE = JVM + standard libraries", "JDK = JRE + compiler and tools (javac, jshell, jar)"]
+    answer: |
+      The **JVM** is the virtual machine that loads and executes bytecode (`.class` files), with the JIT compiler and
+      garbage collector. The **JRE** was the JVM plus the standard class library - enough to *run* programs. The
+      **JDK** adds development tools such as `javac`, `jar`, `jshell`, `jdeps` and `jlink`. Since Java 11 vendors
+      ship only the JDK (you can build a slim runtime with `jlink`), so in practice you install a JDK 21.
+  - id: java-iq-2
+    type: concept
+    difficulty: easy
+    question: What is the difference between == and equals() in Java?
+    keyPoints: ["== compares primitive values or references", "equals compares logical content", "String pool makes == look like it works", "override equals together with hashCode"]
+    answer: |
+      For primitives `==` compares values. For objects `==` checks whether two references point to the **same
+      object**. `equals()` asks whether two objects are **logically equal**; `Object.equals` defaults to `==`, and
+      classes such as `String`, `Integer` and records override it. `"a" == "a"` may be true because of the string
+      pool, but `new String("a") == "a"` is false - always compare strings with `equals`. If you override
+      `equals`, you must override `hashCode` too.
+  - id: java-iq-3
+    type: concept
+    difficulty: easy
+    question: Why are Strings immutable in Java, and when should you use StringBuilder?
+    keyPoints: ["safe to share and cache (string pool)", "thread-safe", "safe as HashMap keys", "StringBuilder for repeated concatenation in loops"]
+    answer: |
+      Immutability lets the JVM share identical literals in the string pool, makes Strings inherently thread-safe,
+      lets them cache their hash code (great as `HashMap` keys) and prevents security checks from being bypassed by
+      changing a string after validation. The cost: every modification creates a new object. In a loop that builds
+      a large string, use `StringBuilder` (not synchronized, faster than `StringBuffer`) to avoid creating many
+      temporary strings. A single `a + b + c` expression is fine - the compiler optimises it.
+  - id: java-iq-4
+    type: concept
+    difficulty: medium
+    question: Is Java pass-by-value or pass-by-reference?
+    keyPoints: ["always pass-by-value", "for objects the value is a reference", "mutating the object is visible", "reassigning the parameter is not"]
+    answer: |
+      Java is **always pass-by-value**. For an object parameter, the value copied is the *reference*. So the method
+      can mutate the object the caller sees (`list.add(x)` is visible), but reassigning the parameter
+      (`list = new ArrayList<>()`) only changes the local copy and the caller never notices.
+  - id: java-iq-5
+    type: concept
+    difficulty: medium
+    question: What is the difference between checked and unchecked exceptions? When do you use each?
+    keyPoints: ["checked must be caught or declared", "unchecked extend RuntimeException", "checked for recoverable external conditions", "unchecked for programming errors", "Spring rolls back on unchecked by default"]
+    answer: |
+      **Checked** exceptions (subclasses of `Exception` but not `RuntimeException`, e.g. `IOException`,
+      `SQLException`) must be caught or declared with `throws`. **Unchecked** exceptions (`RuntimeException` and
+      subclasses, e.g. `IllegalArgumentException`, `NullPointerException`) need not be. Use checked exceptions for
+      recoverable conditions the caller can realistically handle; use unchecked ones for programming errors and for
+      domain errors in layered applications - most modern frameworks (Spring) prefer unchecked exceptions and
+      `@Transactional` rolls back on them by default. Never swallow exceptions silently.
+  - id: java-iq-6
+    type: technical
+    difficulty: medium
+    question: What are records in Java and when would you use them?
+    keyPoints: ["immutable data carriers (Java 16)", "generate constructor, accessors, equals, hashCode, toString", "good for DTOs and value objects", "not for JPA entities"]
+    answer: |
+      A `record` (Java 16+) is a concise, immutable data class: `record Point(int x, int y) {}` generates a canonical
+      constructor, accessors `x()`/`y()`, and `equals`, `hashCode` and `toString` based on all components. Use them
+      for DTOs, API request/response bodies, query results, map keys and value objects. You can add a compact
+      constructor for validation. They are a poor fit for JPA entities, which need a no-arg constructor and mutable
+      state managed by Hibernate.
+  - id: java-iq-7
+    type: coding
+    difficulty: easy
+    question: Write a method that checks whether a string is a palindrome, ignoring case and non-letters.
+    keyPoints: ["normalise the input", "two pointers from both ends", "O(n) time, O(1) extra space"]
+    answer: |
+      Normalise (lower-case, keep letters/digits) and compare characters with two indexes moving towards each other;
+      stop at the first mismatch. That is O(n) time. `new StringBuilder(s).reverse()` works too but allocates a copy.
+      Clarify the rules (spaces? accents? empty string?) before coding - interviewers watch for that.
+    challenge: java-strings-ch-palindrome
+  # ---------------------------------------------------------------- OOP
+  - id: java-iq-8
+    type: concept
+    difficulty: easy
+    question: Explain the four pillars of object-oriented programming with a Java example.
+    keyPoints: ["encapsulation - private fields + methods", "inheritance - extends", "polymorphism - one interface, many implementations", "abstraction - interfaces/abstract classes hide details"]
+    answer: |
+      **Encapsulation**: a `BankAccount` keeps `balance` private and exposes `deposit`/`withdraw` that enforce
+      rules. **Inheritance**: `SavingsAccount extends BankAccount` reuses and specialises behaviour.
+      **Polymorphism**: code that calls `account.monthlyFee()` works for every subtype, each answering differently
+      (dynamic dispatch). **Abstraction**: a `PaymentGateway` interface hides whether bKash or a card processor is
+      used. Mention that composition is often preferred over deep inheritance.
+  - id: java-iq-9
+    type: concept
+    difficulty: medium
+    question: Abstract class or interface - how do you choose?
+    keyPoints: ["interface = capability/contract, multiple implementation", "default methods since Java 8", "abstract class can hold state and constructors", "single inheritance of classes"]
+    answer: |
+      Use an **interface** to describe a capability or contract that unrelated classes can implement - a class can
+      implement many. Since Java 8 interfaces can have `default` and `static` methods, and since Java 9 private
+      methods, but no instance state. Use an **abstract class** when related classes share state, constructors or a
+      template algorithm (template method pattern); a class can extend only one. In Spring code, services and
+      repositories are usually interfaces (or concrete classes) - abstract classes are rarer.
+  - id: java-iq-10
+    type: concept
+    difficulty: medium
+    question: What is the difference between method overloading and overriding?
+    keyPoints: ["overloading - same name, different parameters, compile time", "overriding - subclass replaces inherited method, runtime", "@Override annotation", "equals(Object) trap"]
+    answer: |
+      **Overloading**: several methods with the same name but different parameter lists in one class; the compiler
+      picks one at compile time. **Overriding**: a subclass provides its own implementation of an inherited method
+      with the same signature; the JVM picks it at runtime based on the object's real type. Always add
+      `@Override` - it catches mistakes such as writing `equals(Customer c)`, which overloads instead of overriding
+      `equals(Object)`.
+  - id: java-iq-11
+    type: concept
+    difficulty: medium
+    question: What does "composition over inheritance" mean?
+    keyPoints: ["has-a vs is-a", "inheritance couples to parent internals", "composition + interfaces is flexible", "strategy pattern"]
+    answer: |
+      Prefer building objects that **contain** collaborators (has-a) over extending classes (is-a). Inheritance
+      couples a subclass to its parent's implementation, so changes in the parent can break subclasses (fragile base
+      class), and Java allows only one parent. Composing small objects behind interfaces - e.g. a `PriceCalculator`
+      that holds a `DiscountPolicy` - lets you swap behaviour at runtime and test parts in isolation. Use
+      inheritance only for real "is-a" relationships.
+  # ---------------------------------------------------------------- collections & generics
+  - id: java-iq-12
+    type: concept
+    difficulty: easy
+    question: What is the difference between List, Set and Map, and which implementations do you use most?
+    keyPoints: ["List ordered with duplicates", "Set unique", "Map key-value", "ArrayList/HashSet/HashMap defaults", "Tree* sorted, LinkedHash* insertion order"]
+    answer: |
+      A `List` is an ordered sequence that allows duplicates (`ArrayList`). A `Set` holds unique elements (`HashSet`,
+      `LinkedHashSet` for insertion order, `TreeSet` for sorted). A `Map` maps unique keys to values (`HashMap`,
+      `LinkedHashMap`, `TreeMap`). Declare variables with the interface type. `ArrayList` beats `LinkedList` in
+      almost all real workloads; use `ArrayDeque` for queues and stacks.
+    challenge: java-collections-ch-word-frequency
+  - id: java-iq-13
+    type: technical
+    difficulty: medium
+    question: How does a HashMap work internally?
+    keyPoints: ["array of buckets", "hashCode picks bucket", "equals inside bucket", "load factor 0.75 and resize", "treeified buckets since Java 8", "O(1) average"]
+    answer: |
+      A `HashMap` is an array of buckets. `put` computes the key's `hashCode()`, spreads the bits and picks a bucket
+      index; inside the bucket, entries are compared with `equals()`. Collisions are stored as a linked list, which
+      Java 8+ converts into a balanced tree when a bucket grows beyond 8 entries (if the table is large enough). When
+      the size exceeds capacity x load factor (default 0.75) the table doubles and entries are redistributed.
+      Lookups are O(1) on average, O(log n) worst case per bucket. That is why keys need a consistent
+      `equals`/`hashCode` and should be immutable.
+  - id: java-iq-14
+    type: debugging
+    difficulty: medium
+    question: A HashSet of your objects contains "duplicates". What is the likely cause?
+    keyPoints: ["equals overridden without hashCode", "or hashCode inconsistent with equals", "mutable fields changed after insertion", "records fix it"]
+    answer: |
+      Almost always a broken `equals`/`hashCode` contract: `equals` was overridden but `hashCode` was not, or
+      `hashCode` uses different fields or normalisation than `equals` (for example case-sensitive vs
+      case-insensitive email). Equal objects then land in different buckets and `equals` is never called. Another
+      cause is mutating a field used in `hashCode` after inserting the object. Fix by deriving both methods from the
+      same immutable fields (or using a record) and add a test that inserts two equal objects.
+    challenge: java-collections-ch-hashset-duplicates-mission
+  - id: java-iq-15
+    type: debugging
+    difficulty: medium
+    question: What causes ConcurrentModificationException in a single-threaded program, and how do you fix it?
+    keyPoints: ["structural change during iteration", "for-each uses Iterator", "removeIf / Iterator.remove", "fail-fast modCount"]
+    answer: |
+      Collections such as `ArrayList` have *fail-fast* iterators: they track a modification counter and throw if the
+      collection is structurally changed outside the iterator. A for-each loop uses an iterator, so `list.remove(x)`
+      inside it triggers the exception - no second thread needed. Fix with `list.removeIf(predicate)`, an explicit
+      `Iterator` with `it.remove()`, or by collecting a new list with a stream.
+    challenge: java-collections-ch-cme-mission
+  - id: java-iq-16
+    type: concept
+    difficulty: medium
+    question: What are generics, what is type erasure, and what does "? extends T" mean?
+    keyPoints: ["compile-time type safety, no casts", "erasure removes type args at runtime", "cannot new T()", "PECS - producer extends, consumer super"]
+    answer: |
+      Generics let classes and methods take type parameters (`List<String>`), so the compiler checks types and you
+      need no casts. **Type erasure** means type arguments are removed in bytecode - at runtime `List<String>` and
+      `List<Integer>` are both `List`, which is why you cannot write `new T()` or `instanceof List<String>`.
+      Generics are invariant: `List<Integer>` is not a `List<Number>`. Wildcards fix that: `List<? extends Number>`
+      can be read as Numbers (producer), `List<? super Integer>` accepts Integers (consumer) - PECS.
+    challenge: java-generics-ch-generic-max
+  # ---------------------------------------------------------------- functional
+  - id: java-iq-17
+    type: concept
+    difficulty: medium
+    question: What is a functional interface and how do lambdas relate to it?
+    keyPoints: ["exactly one abstract method", "lambda implements it", "java.util.function - Function, Predicate, Supplier, Consumer", "effectively final captures", "method references"]
+    answer: |
+      A functional interface has exactly one abstract method (`Runnable`, `Comparator`, `Function<T,R>`,
+      `Predicate<T>`...); `@FunctionalInterface` documents and enforces it. A lambda is an implementation of that
+      single method, created where a functional interface is expected. Lambdas can capture effectively final local
+      variables. Method references (`String::length`, `System.out::println`, `ArrayList::new`) are shorthand for
+      lambdas that just call a method.
+    challenge: java-lambdas-ch-sort-comparator
+  - id: java-iq-18
+    type: coding
+    difficulty: medium
+    question: Using streams, group a list of students by city and print the names per city in alphabetical order.
+    keyPoints: ["groupingBy with TreeMap::new", "downstream mapping collector", "sorted names", "deterministic output"]
+    answer: |
+      `students.stream().collect(groupingBy(Student::city, TreeMap::new, mapping(Student::name, toList())))` gives a
+      sorted map of city to names; sort each list (or collect into a `TreeSet`) before printing. Explain why a
+      `HashMap` would produce an unpredictable order, and mention `counting()`, `averagingInt()` as other downstream
+      collectors.
+    challenge: java-streams-ch-group-by-city
+  - id: java-iq-19
+    type: concept
+    difficulty: medium
+    question: What is the difference between intermediate and terminal stream operations? Why are streams lazy?
+    keyPoints: ["intermediate returns a Stream", "terminal produces a result", "nothing runs without terminal op", "short-circuiting", "single use"]
+    answer: |
+      Intermediate operations (`filter`, `map`, `sorted`, `distinct`, `limit`) return a new stream and only describe
+      the work. A terminal operation (`collect`, `toList`, `count`, `forEach`, `findFirst`, `anyMatch`) triggers the
+      pipeline. Laziness lets the stream process element by element and short-circuit: `filter(...).findFirst()`
+      stops at the first match instead of filtering the entire list. A stream can be consumed only once.
+    challenge: java-streams-ch-top-scorers
+  - id: java-iq-20
+    type: concept
+    difficulty: medium
+    question: How should Optional be used - and how should it NOT be used?
+    keyPoints: ["return type for maybe-absent results", "map/orElse/orElseThrow", "not for fields or parameters", "avoid get() without check", "orElseGet for expensive defaults"]
+    answer: |
+      Use `Optional<T>` as a **return type** when a result may be absent (`findById`). Consume it with `map`,
+      `filter`, `orElse`, `orElseGet` (lazy default) or `orElseThrow(() -> new NotFoundException(id))`. Do not use it
+      for fields, method parameters or collections (return an empty list instead), and do not call `get()` without
+      checking - that just moves the `NullPointerException` to a `NoSuchElementException`.
+    challenge: java-functional-ch-predict-optional
+  # ---------------------------------------------------------------- concurrency
+  - id: java-iq-21
+    type: concept
+    difficulty: medium
+    question: What is a race condition? Show how count++ can go wrong and how to fix it.
+    keyPoints: ["read-modify-write not atomic", "lost update", "synchronized", "AtomicInteger / LongAdder", "volatile is not enough"]
+    answer: |
+      A race condition is when the result depends on the timing of threads. `count++` is read, add, write: two
+      threads can read 5, both write 6, and one increment is lost. Fixes: make the critical section `synchronized`
+      (or use a `ReentrantLock`), use `AtomicInteger.incrementAndGet()` or `LongAdder` for counters, or avoid shared
+      mutable state (confine data per thread, use immutable objects). `volatile` gives visibility but not atomicity.
+  - id: java-iq-22
+    type: technical
+    difficulty: medium
+    question: Why use an ExecutorService instead of creating threads manually? What are Future and CompletableFuture?
+    keyPoints: ["thread reuse, bounded pool", "task submission separates what from how", "Future.get blocks", "CompletableFuture chains async stages", "shut down the executor"]
+    answer: |
+      Creating a platform thread per task is expensive and unbounded. An `ExecutorService` reuses a pool of threads,
+      bounds concurrency and separates *what* to run (Runnable/Callable) from *how* it runs. `submit` returns a
+      `Future` whose `get()` waits for the result and rethrows task exceptions. `CompletableFuture` lets you compose
+      asynchronous steps (`thenApply`, `thenCombine`, `exceptionally`) without blocking. Always shut down executors
+      (try-with-resources since Java 19). For many blocking I/O tasks in Java 21, use
+      `Executors.newVirtualThreadPerTaskExecutor()`.
+    challenge: java-concurrency-ch-parallel-sum
+  - id: java-iq-23
+    type: concept
+    difficulty: hard
+    question: What is a deadlock and how do you prevent or diagnose it?
+    keyPoints: ["circular wait on locks", "consistent lock ordering", "tryLock with timeout", "short critical sections", "thread dump with jstack"]
+    answer: |
+      A deadlock happens when threads wait for each other in a cycle - T1 holds lock A and waits for B, T2 holds B
+      and waits for A. Prevent it by always acquiring locks in the same global order, holding locks briefly and
+      never calling unknown code (or doing I/O) while holding a lock, or using `tryLock` with a timeout. Diagnose
+      with a thread dump (`jstack <pid>`, `jcmd <pid> Thread.print` or the IDE) - the JVM reports "Found one
+      Java-level deadlock" with the threads and locks involved. Databases have the same problem with row locks.
+  - id: java-iq-24
+    type: concept
+    difficulty: medium
+    question: What are virtual threads in Java 21, and when do they help?
+    keyPoints: ["lightweight threads managed by the JVM", "cheap to block", "great for I/O-bound request handling", "no help for CPU-bound work", "avoid pinning and pooling them"]
+    answer: |
+      Virtual threads (final in Java 21) are lightweight threads scheduled by the JVM onto a small number of carrier
+      OS threads. When a virtual thread blocks on I/O, it is unmounted and the carrier runs another one, so you can
+      have hundreds of thousands of them with simple blocking code. They help I/O-heavy servers (Spring Boot
+      supports them with `spring.threads.virtual.enabled=true`), not CPU-bound computation. Do not pool them, and
+      be aware that long `synchronized` blocks around blocking calls can pin a carrier thread (improved in later
+      JDKs).
+    challenge: java-multithreading-ch-predict-join
+  # ---------------------------------------------------------------- JVM / GC
+  - id: java-iq-25
+    type: concept
+    difficulty: medium
+    question: Explain the difference between stack and heap memory in the JVM.
+    keyPoints: ["stack per thread - frames, locals, references", "heap shared - objects", "StackOverflowError vs OutOfMemoryError", "-Xss / -Xmx", "metaspace for classes"]
+    answer: |
+      Each thread has its own **stack** of frames holding local variables, primitive values and references; a frame
+      disappears when its method returns. All **objects** live on the shared **heap** and are reclaimed by the
+      garbage collector when unreachable. Class metadata lives in **metaspace** (native memory). Deep or infinite
+      recursion overflows the stack (`StackOverflowError`); too many live objects exhaust the heap
+      (`OutOfMemoryError: Java heap space`). `-Xss` sizes stacks, `-Xms`/`-Xmx` size the heap.
+    challenge: java-jvm-memory-ch-stack-or-heap
+  - id: java-iq-26
+    type: concept
+    difficulty: medium
+    question: How does garbage collection decide what to free? Can Java have memory leaks?
+    keyPoints: ["reachability from GC roots", "cycles collected", "generational hypothesis", "G1 default, ZGC low latency", "leaks = unintended references (static caches, listeners, ThreadLocal)"]
+    answer: |
+      The collector traces from GC roots (thread stacks, static fields, JNI refs) and frees every object it cannot
+      reach - cycles included. Heaps are generational because most objects die young: frequent cheap young
+      collections, rarer old-generation work. G1 is the default in Java 21; ZGC offers sub-millisecond pauses for
+      large heaps; Parallel favours throughput. Yes, Java leaks: objects that are still referenced but no longer
+      needed - static collections that only grow, unbounded caches, unregistered listeners, `ThreadLocal`s in thread
+      pools. Find them with a heap dump (`-XX:+HeapDumpOnOutOfMemoryError`) and a profiler.
+    challenge: java-gc-ch-reachability
+  # ---------------------------------------------------------------- debugging & testing
+  - id: java-iq-27
+    type: debugging
+    difficulty: easy
+    question: How do you approach a production NullPointerException with only a stack trace?
+    keyPoints: ["read type and helpful NPE message", "top frame in your own code", "deepest Caused by", "reproduce with a test", "fix root cause not symptom"]
+    answer: |
+      Read the exception type and message (Java 14+ helpful NPE messages name the null expression), then find the
+      first frame in our own package and the deepest `Caused by`. Look at that line and ask which value can be null
+      and why - follow the callers. Reproduce it with a unit test or locally with a breakpoint (conditional or
+      exception breakpoint), fix the root cause (validation, `Optional`, required constructor arguments) rather
+      than sprinkling null checks, and keep the test as a regression guard.
+    challenge: java-debugging-ch-read-stack-trace
+  - id: java-iq-28
+    type: technical
+    difficulty: easy
+    question: What makes a good unit test? Show the structure you use with JUnit 5.
+    keyPoints: ["Arrange-Act-Assert", "one behaviour per test", "fast, isolated, repeatable", "assertEquals(expected, actual), assertThrows", "@BeforeEach fresh state", "@ParameterizedTest for tables"]
+    answer: |
+      A good unit test is fast, isolated (no real DB/network), repeatable, checks one behaviour and has a name that
+      describes it. Structure: **Arrange** the objects, **Act** once, **Assert** the outcome. With JUnit 5:
+      `@Test`, `assertEquals(expected, actual)`, `assertThrows(Type.class, () -> ...)`, `@BeforeEach` for fresh
+      state, `@ParameterizedTest` + `@CsvSource` for input tables. Cover edge cases (empty, zero, negative, null,
+      boundaries), not only the happy path.
+    challenge: java-junit-ch-read-test
+  - id: java-iq-29
+    type: technical
+    difficulty: medium
+    question: When do you use Mockito mocks, and when is a fake or a real dependency better?
+    keyPoints: ["mock collaborators not the class under test", "when/thenReturn, verify", "fakes for repositories", "Testcontainers / @DataJpaTest for real DB", "don't over-verify"]
+    answer: |
+      Mocks replace collaborators that are slow, external or hard to set up (payment gateway, email, other
+      services) and let you verify interactions that matter (`verify(mailer).send(...)`, `never()`). Do not mock the
+      class under test or value objects. A hand-written fake (in-memory repository) is often clearer than many
+      `when(...)` lines. For persistence logic, test against a real database (`@DataJpaTest`, Testcontainers) -
+      mocking a repository cannot catch a wrong query.
+    challenge: java-mockito-ch-read-verify
+  - id: java-iq-30
+    type: concept
+    difficulty: easy
+    question: Maven vs Gradle - what do they do and how do they differ?
+    keyPoints: ["dependency management + build lifecycle", "pom.xml XML vs Groovy/Kotlin DSL", "scopes vs configurations", "wrapper", "Gradle incremental/build cache"]
+    answer: |
+      Both download dependencies (with transitive resolution from Maven Central), compile, test and package Java
+      projects using the same `src/main/java` layout. Maven uses a declarative `pom.xml` and a fixed lifecycle
+      (`compile -> test -> package -> verify -> install`), with scopes like `test` and `runtime`. Gradle uses a
+      Groovy/Kotlin script and a task graph with configurations (`implementation`, `testImplementation`), plus
+      incremental builds and a build cache that make large builds faster. Always use the wrapper (`mvnw`,
+      `gradlew`) so everyone builds with the same version.
+  # ---------------------------------------------------------------- SQL / JDBC / transactions
+  - id: java-iq-31
+    type: sql
+    difficulty: medium
+    question: Write a query for the top five students by average score who have at least three graded courses.
+    keyPoints: ["JOIN", "WHERE score IS NOT NULL before grouping", "GROUP BY + HAVING COUNT >= 3", "ORDER BY avg DESC with a tie-breaker", "LIMIT 5"]
+    answer: |
+      Join students to enrollments, filter ungraded rows in `WHERE`, group by student, keep groups with
+      `HAVING COUNT(*) >= 3`, order by `AVG(score) DESC` plus a deterministic tie-breaker, and `LIMIT 5`. Explain
+      why the condition on the count cannot go in `WHERE`.
+    challenge: java-sql-ch-top-students
+  - id: java-iq-32
+    type: sql
+    difficulty: medium
+    question: What is the difference between INNER JOIN and LEFT JOIN? Why does COUNT(*) give 1 for an empty department?
+    keyPoints: ["INNER keeps matches only", "LEFT keeps all left rows with NULLs", "COUNT(*) counts rows, COUNT(col) skips NULL", "filter right table in ON not WHERE"]
+    answer: |
+      `INNER JOIN` returns only rows with a match on both sides; `LEFT JOIN` returns every row of the left table and
+      `NULL`s when there is no match. For a department without employees the LEFT JOIN produces one row padded with
+      NULLs, so `COUNT(*)` says 1 while `COUNT(e.id)` correctly says 0. Also, a `WHERE` condition on the right table
+      silently turns a LEFT JOIN into an INNER JOIN - put such conditions in the `ON` clause.
+    challenge: java-sql-ch-dept-headcount
+  - id: java-iq-33
+    type: sql
+    difficulty: hard
+    question: Find all orders that have no payment and are not cancelled. Which approaches can you use?
+    keyPoints: ["LEFT JOIN ... IS NULL anti-join", "NOT EXISTS", "NOT IN pitfalls with NULL", "aggregate totals with GROUP BY"]
+    answer: |
+      An anti-join: `LEFT JOIN payments p ON p.order_id = o.id WHERE p.id IS NULL AND o.status <> 'CANCELLED'`, or
+      `WHERE NOT EXISTS (SELECT 1 FROM payments p WHERE p.order_id = o.id)`. Avoid `NOT IN (SELECT order_id ...)`
+      when the subquery can return NULL - then it returns no rows at all. Join `order_items` and `GROUP BY` to add
+      the order total.
+    challenge: java-jdbc-ch-unpaid-orders
+  - id: java-iq-34
+    type: technical
+    difficulty: medium
+    question: What is SQL injection and how does PreparedStatement prevent it?
+    keyPoints: ["user input becomes SQL", "' OR '1'='1", "parameters sent separately from SQL text", "identifiers need allow-lists", "ORMs still vulnerable with string-built queries"]
+    answer: |
+      SQL injection happens when user input is concatenated into SQL text, so crafted input such as
+      `x' OR '1'='1` changes the query's meaning (dump or delete data, bypass login). A `PreparedStatement` sends the
+      SQL with `?` placeholders first and the values separately; the database never parses values as SQL. Table or
+      column names cannot be parameters - validate them against an allow-list. JPA/JPQL built by string
+      concatenation is just as vulnerable; use named parameters.
+  - id: java-iq-35
+    type: technical
+    difficulty: medium
+    question: Explain ACID and show how you run a transaction in JDBC and in Spring.
+    keyPoints: ["atomicity, consistency, isolation, durability", "setAutoCommit(false), commit, rollback", "@Transactional proxy", "rollback on RuntimeException by default", "self-invocation pitfall"]
+    answer: |
+      **A**tomicity: all or nothing. **C**onsistency: constraints hold. **I**solation: concurrent transactions do not
+      see each other's partial work (to the chosen level). **D**urability: committed data survives crashes. In JDBC:
+      `con.setAutoCommit(false)`, run statements, `con.commit()`, and `con.rollback()` in the catch block. In Spring:
+      annotate a public service method with `@Transactional`; a proxy begins, commits, or rolls back on unchecked
+      exceptions. Pitfalls: calling a `@Transactional` method from the same class bypasses the proxy, and checked
+      exceptions commit unless `rollbackFor` is set.
+    challenge: java-transactions-ch-stock-transfer
+  - id: java-iq-36
+    type: concept
+    difficulty: hard
+    question: What are isolation levels and which anomalies do they prevent?
+    keyPoints: ["dirty read", "non-repeatable read", "phantom read", "READ COMMITTED default in PostgreSQL", "trade-off with concurrency", "optimistic locking with @Version"]
+    answer: |
+      READ UNCOMMITTED allows dirty reads; READ COMMITTED (PostgreSQL/Oracle default) prevents dirty reads;
+      REPEATABLE READ (MySQL default) also prevents non-repeatable reads; SERIALIZABLE prevents phantoms and behaves
+      as if transactions ran one after another. Stronger levels reduce anomalies but increase locking or
+      serialization failures. Many applications stay on READ COMMITTED and protect critical updates with atomic SQL
+      (`stock = stock - ?`), `SELECT ... FOR UPDATE`, or optimistic locking (`@Version` in JPA).
+    challenge: java-transactions-ch-rollback-delete
+  # ---------------------------------------------------------------- Spring Boot / REST / security
+  - id: java-iq-37
+    type: concept
+    difficulty: medium
+    question: What is dependency injection and why does Spring prefer constructor injection?
+    keyPoints: ["container creates and wires beans", "inversion of control", "constructor injection - immutable, required, testable", "no @Autowired needed with one constructor"]
+    answer: |
+      With dependency injection, objects receive their collaborators instead of creating them; the Spring container
+      builds beans and wires them together (inversion of control). Constructor injection makes dependencies
+      explicit and required, allows `final` fields, works without Spring in unit tests (`new OrderService(fakeRepo)`)
+      and reveals classes with too many dependencies. With a single constructor, `@Autowired` is unnecessary.
+      Missing beans fail fast at startup with `NoSuchBeanDefinitionException`.
+    challenge: spring-di-ch-missing-bean-mission
+  - id: java-iq-38
+    type: concept
+    difficulty: medium
+    question: What happens when a Spring Boot application starts?
+    keyPoints: ["SpringApplication.run", "auto-configuration based on classpath and properties", "component scan from main package", "bean creation and DI", "embedded Tomcat starts"]
+    answer: |
+      `SpringApplication.run` creates the `ApplicationContext`, loads configuration (`application.properties`,
+      profiles, environment variables), scans components under the main class's package, and applies
+      **auto-configuration**: conditional configuration classes that create beans when a library is on the
+      classpath (e.g. a `DataSource` + HikariCP when a JDBC driver and URL exist). It then instantiates and wires
+      beans, runs `CommandLineRunner`s, and starts the embedded web server (Tomcat on 8080 by default).
+  - id: java-iq-39
+    type: concept
+    difficulty: easy
+    question: Which HTTP methods and status codes do you use for a CRUD REST API?
+    keyPoints: ["GET 200, POST 201 + Location, PUT 200/204, DELETE 204", "400 validation, 404 missing, 409 conflict", "idempotency of PUT/DELETE", "plural nouns, no verbs in URLs"]
+    answer: |
+      `GET /api/students` and `/api/students/{id}` -> 200 (404 if missing); `POST /api/students` -> 201 Created
+      with a `Location` header; `PUT /api/students/{id}` -> 200 or 204; `DELETE` -> 204. Validation errors -> 400,
+      duplicates -> 409, unexpected failures -> 500. GET is safe; GET, PUT and DELETE are idempotent, POST is not.
+      Use plural nouns, query parameters for filtering and paging, and DTOs instead of entities.
+    challenge: spring-mvc-ch-router
+  - id: java-iq-40
+    type: concept
+    difficulty: medium
+    question: What is the difference between 401 and 403, and how does JWT authentication work in a Spring Boot API?
+    keyPoints: ["401 not authenticated", "403 authenticated but not authorised", "login returns signed token", "Bearer header on each request", "signature and expiry checked, stateless"]
+    answer: |
+      **401 Unauthorized** means the request has no valid credentials; **403 Forbidden** means the user is known but
+      lacks permission. With JWT, the client logs in once and receives a token signed by the server (header,
+      payload with subject/roles/expiry, signature). It sends `Authorization: Bearer <token>` on each request; a
+      Spring Security filter verifies the signature and expiry and builds the `Authentication` - no server-side
+      session. Keep tokens short-lived, never put secrets in the payload (it is only Base64-encoded), and protect
+      the signing key.
+    challenge: spring-security-ch-role-prefix-mission
+  - id: java-iq-41
+    type: concept
+    difficulty: medium
+    question: How do you store user passwords securely?
+    keyPoints: ["never plain text or reversible encryption", "slow adaptive hash - bcrypt/argon2", "per-user salt", "PasswordEncoder in Spring", "compare with matches()"]
+    answer: |
+      Never store passwords in plain text or with reversible encryption, and not with fast hashes like MD5/SHA-256.
+      Use a slow, salted, adaptive hash such as bcrypt or Argon2 - in Spring, a `PasswordEncoder`
+      (`BCryptPasswordEncoder` or `PasswordEncoderFactories.createDelegatingPasswordEncoder()`). Store only the
+      hash, verify with `encoder.matches(raw, hash)`, and rate-limit login attempts.
+  - id: java-iq-42
+    type: debugging
+    difficulty: medium
+    question: Your API endpoint that lists orders is slow and the logs show hundreds of SQL queries per request. What is happening?
+    keyPoints: ["N+1 query problem", "lazy associations loaded per row", "JOIN FETCH / entity graph / DTO projection", "pagination", "enable SQL logging to confirm"]
+    answer: |
+      Classic **N+1**: one query loads N orders, then accessing a lazy association (customer, items) inside a loop or
+      during JSON serialization triggers one extra query per order. Confirm with SQL logging or Hibernate
+      statistics. Fix with a `JOIN FETCH` query, an `@EntityGraph`, batch fetching, or a DTO projection that selects
+      exactly the needed columns - and paginate the endpoint.
+    challenge: spring-hibernate-ch-n-plus-one
+  # ---------------------------------------------------------------- system design & behavioral
+  - id: java-iq-43
+    type: system-design
+    difficulty: hard
+    question: Design the backend for a library management system with a REST API. What layers and components would you create?
+    keyPoints: ["controller - service - repository layers", "DTOs and validation", "transactions in services", "database schema with constraints", "auth with roles", "tests at each layer", "pagination and error handling"]
+    answer: |
+      Start with requirements (books, members, loans, fines, roles). Model tables `books`, `members`, `loans` with
+      foreign keys and unique constraints. Layers: `@RestController`s that map HTTP to DTOs and validate input
+      (`@Valid`); `@Service`s holding business rules (max loans, fines) in `@Transactional` methods; Spring Data
+      repositories. Add a global `@RestControllerAdvice` for consistent errors, pagination on list endpoints,
+      Spring Security with JWT and roles (MEMBER, LIBRARIAN), Flyway migrations, logging, OpenAPI docs and a
+      Dockerfile. Testing: unit tests for services with fakes/mocks, `@DataJpaTest` for queries, `@WebMvcTest` or
+      full `@SpringBootTest` for endpoints. Discuss trade-offs instead of listing technologies.
+  - id: java-iq-44
+    type: behavioral
+    difficulty: easy
+    question: Tell me about a bug that took you a long time to find. How did you find it, and what did you learn?
+    keyPoints: ["STAR - situation, task, action, result", "systematic method - reproduce, hypothesise, verify", "tools - stack trace, debugger, logs", "regression test", "lesson applied later"]
+    answer: |
+      Use the STAR structure. Describe the situation briefly, then focus on your **method**: how you reproduced
+      the bug, which hypotheses you formed, how you verified them (stack trace, debugger breakpoints, logs, a failing
+      test), and the root cause. Finish with the result and what you changed afterwards - a regression test, a code
+      review checklist item, better logging. Interviewers look for a calm, systematic process and ownership, not a
+      heroic story.
+  - id: java-iq-45
+    type: behavioral
+    difficulty: easy
+    question: How do you handle code review feedback you disagree with?
+    keyPoints: ["assume good intent", "ask for reasoning", "discuss with evidence - tests, benchmarks, docs", "agree on team conventions", "disagree and commit"]
+    answer: |
+      Start by assuming good intent and asking questions to understand the reviewer's concern. Explain your
+      reasoning with evidence (a test, a benchmark, documentation) rather than opinions. If it is a matter of taste,
+      follow the team's conventions; if it matters, take a short call or involve a third person. Once a decision is
+      made, commit to it. Mention that you also learn from reviews and give constructive, specific feedback
+      yourself.
+  - id: java-iq-46
+    type: behavioral
+    difficulty: easy
+    question: How do you keep learning, and how would you get productive in an unfamiliar Java codebase?
+    keyPoints: ["read README, build and run tests first", "follow one request end to end", "small first contribution", "ask good questions", "write notes/docs for the next person"]
+    answer: |
+      First make it build and run, and run the tests. Then follow a single feature end to end - controller,
+      service, repository, database - with the debugger, and read the tests as documentation. Pick a small ticket
+      to make a first real contribution, ask focused questions after trying for a reasonable time, and write down
+      what you learned (improving the README helps the next newcomer). For ongoing learning, mention concrete
+      habits: release notes of Java/Spring, building side projects, reading other people's pull requests.

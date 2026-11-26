@@ -1,0 +1,140 @@
+id: dj-drf-auth-api
+title: Production-grade Authentication Service with DRF
+track: django
+level: professional
+hours: 60
+summary: >
+  A reusable, security-focused authentication API: registration with e-mail verification, JWT access/refresh with
+  rotation and blacklisting, logout from all devices, password reset, optional TOTP two-factor authentication,
+  role/permission management, rate limiting, audit logging and full deployment. The kind of service a real team
+  trusts for every other app.
+scenario: |
+  A software house builds five apps for the same university (Campus Events, library, hostel, alumni, exams). Each
+  app re-implemented login differently, one stored password-reset tokens in plain text, and none can revoke a stolen
+  session. The CTO asks you to build one authentication service with a documented API, strong security defaults and
+  an audit trail, which all apps will use. It must pass an external security review before launch.
+functional:
+  - "Register with e-mail and password; e-mail verification link (signed, single-use, 24-hour expiry) activates the account"
+  - "Log in with e-mail and password returning access (10 min) and refresh (7 days) tokens; refresh rotation with blacklist"
+  - "Logout (blacklist the current refresh token) and logout from all devices"
+  - "Password reset by e-mail with a signed, single-use, time-limited token; changing the password revokes all refresh tokens"
+  - "Optional TOTP two-factor authentication with backup codes; login returns a short-lived 2FA challenge token first"
+  - "Roles and permissions per application (e.g. events.organizer) included as token claims"
+  - "Active sessions/devices list with the ability to revoke one"
+  - "Admin endpoints to lock/unlock users and view the audit log"
+nonFunctional:
+  - "Passwords hashed with Argon2 (argon2-cffi) and validated by Django's password validators"
+  - "Login, token refresh, registration and reset endpoints throttled per IP and per account; account lockout after repeated failures"
+  - "No user enumeration: identical responses and timing for unknown e-mail on login and reset"
+  - "Audit log for login success/failure, password changes, 2FA changes and admin actions - without secrets"
+  - "Tokens signed with a dedicated key (SIGNING_KEY) that can be rotated; clock leeway configured"
+  - "OpenAPI documentation; 90%+ test coverage of the auth module; check --deploy clean; Docker deployment with HTTPS"
+architecture: |
+  ```text
+  client apps --HTTPS--> nginx --> Gunicorn --> DRF auth service
+                                       accounts:  User (email login, custom user model), EmailVerification
+                                       tokens:    Simple JWT (+ token_blacklist), custom claims (roles, app perms)
+                                       mfa:       TOTP secret (encrypted at rest), BackupCode (hashed)
+                                       security:  throttles, lockout, audit (AuditEvent)
+                                       devices:   OutstandingToken metadata (user agent, IP, last used)
+                         PostgreSQL | Redis (throttling cache, Celery broker) | Celery (e-mails, cleanup of expired tokens)
+  Other apps verify access tokens locally with the public key (RS256) or call /api/auth/token/verify/.
+  ```
+schema: |
+  CREATE TABLE accounts_user (
+    id BIGSERIAL PRIMARY KEY, email VARCHAR(254) UNIQUE NOT NULL, password VARCHAR(128) NOT NULL,
+    is_active BOOLEAN NOT NULL DEFAULT FALSE, is_staff BOOLEAN NOT NULL DEFAULT FALSE,
+    email_verified_at TIMESTAMPTZ, failed_logins SMALLINT NOT NULL DEFAULT 0, locked_until TIMESTAMPTZ,
+    date_joined TIMESTAMPTZ NOT NULL
+  );
+  CREATE TABLE mfa_totpdevice (id BIGSERIAL PRIMARY KEY, user_id BIGINT UNIQUE REFERENCES accounts_user (id), secret_encrypted TEXT NOT NULL, confirmed BOOLEAN NOT NULL DEFAULT FALSE);
+  CREATE TABLE mfa_backupcode (id BIGSERIAL PRIMARY KEY, user_id BIGINT REFERENCES accounts_user (id), code_hash VARCHAR(128) NOT NULL, used_at TIMESTAMPTZ);
+  CREATE TABLE security_auditevent (id BIGSERIAL PRIMARY KEY, user_id BIGINT REFERENCES accounts_user (id), event VARCHAR(40) NOT NULL, ip INET, user_agent VARCHAR(255), metadata JSONB NOT NULL DEFAULT '{}', created_at TIMESTAMPTZ NOT NULL);
+  CREATE INDEX audit_user_time_idx ON security_auditevent (user_id, created_at DESC);
+  -- token_blacklist_outstandingtoken / token_blacklist_blacklistedtoken come from rest_framework_simplejwt.token_blacklist
+api:
+  - { method: POST, path: /api/auth/register/, description: "Create inactive account; send verification e-mail; 201" }
+  - { method: POST, path: /api/auth/verify-email/, description: "Activate with signed token; 400 if expired/used" }
+  - { method: POST, path: /api/auth/login/, description: "Tokens, or {mfaRequired, challengeToken} when 2FA is on" }
+  - { method: POST, path: /api/auth/login/mfa/, description: "Exchange challenge + TOTP/backup code for tokens" }
+  - { method: POST, path: /api/auth/token/refresh/, description: Rotate refresh token; old one blacklisted }
+  - { method: POST, path: /api/auth/logout/, description: Blacklist the given refresh token }
+  - { method: POST, path: /api/auth/logout-all/, description: Blacklist every outstanding refresh token of the user }
+  - { method: POST, path: /api/auth/password/reset/, description: "Always 202; e-mail sent only if the account exists" }
+  - { method: POST, path: /api/auth/password/reset/confirm/, description: Set new password with a single-use token }
+  - { method: GET, path: /api/auth/sessions/, description: List devices/sessions }
+  - { method: DELETE, path: "/api/auth/sessions/{id}/", description: Revoke one session }
+  - { method: POST, path: /api/auth/mfa/setup/, description: Start TOTP setup (otpauth URI) }
+  - { method: GET, path: /api/admin/audit/, description: "Staff: filtered, paginated audit log" }
+tasks:
+  - "Create a custom user model with e-mail as USERNAME_FIELD before the first migration"
+  - "Configure Argon2, password validators and Simple JWT with rotation, blacklist and a dedicated signing key"
+  - "Implement verification and reset tokens with django.core.signing or PasswordResetTokenGenerator"
+  - "Implement throttles, lockout and enumeration-safe responses"
+  - "Implement TOTP with pyotp, encrypted secrets and hashed backup codes"
+  - "Implement sessions/devices on top of OutstandingToken"
+  - "Write the audit log, OpenAPI docs (drf-spectacular), tests and deployment"
+milestones:
+  - id: m1
+    title: Accounts and verification
+    description: Custom user model, registration and e-mail verification.
+    acceptance:
+      - "Custom user model with e-mail login is in place from migration 0001"
+      - "Unverified users cannot log in; verification links expire and work only once"
+  - id: m2
+    title: Tokens and sessions
+    description: JWT lifecycle with revocation.
+    acceptance:
+      - "Refresh rotation blacklists the previous token; reuse of an old refresh token is rejected"
+      - "Logout and logout-all revoke refresh tokens; the sessions list shows devices"
+      - "Custom claims carry roles; access tokens expire after 10 minutes"
+  - id: m3
+    title: Password reset and hardening
+    description: Safe recovery and brute-force protection.
+    acceptance:
+      - "Reset responses are identical for known and unknown e-mails"
+      - "Reset tokens are single-use and invalid after a password change; all sessions are revoked"
+      - "Throttling returns 429 with Retry-After; repeated failures lock the account temporarily"
+  - id: m4
+    title: Two-factor authentication and audit
+    description: Optional TOTP and a complete audit trail.
+    acceptance:
+      - "Users can enable TOTP, log in with codes or single-use backup codes, and disable it with re-authentication"
+      - "Every security-relevant event is audited without passwords, tokens or secrets"
+  - id: m5
+    title: Security review and deployment
+    description: Ready for an external review.
+    acceptance:
+      - "Coverage of the auth package is at least 90%; tests cover every failure path"
+      - "check --deploy is clean; HTTPS, HSTS and secure headers configured; secrets from the environment"
+      - "A threat model document lists assets, attacks considered and mitigations"
+      - "OpenAPI docs and a client integration guide for the other university apps"
+readme: |
+  # Auth Service
+
+  Central authentication for university apps - Django 5.2, DRF 3.16, Simple JWT, Argon2, PostgreSQL, Redis, Celery.
+
+  ## Security features
+  E-mail verification - JWT rotation + blacklist - logout everywhere - enumeration-safe reset - TOTP 2FA - throttling
+  and lockout - audit log.
+
+  ## Run
+  ```bash
+  cp .env.example .env      # set DJANGO_SECRET_KEY, JWT_SIGNING_KEY, DATABASE_URL, REDIS_URL, EMAIL_*
+  docker compose up --build
+  docker compose exec web python manage.py migrate
+  ```
+
+  ## Integrating an app
+  Send users to `/api/auth/login/`, store the access token in memory, refresh before expiry, verify tokens with the
+  published key, read roles from the `roles` claim.
+
+  ## Tests
+  `docker compose run --rm web coverage run manage.py test && coverage report`
+reviewChecklist:
+  - "No plaintext secrets: passwords Argon2, backup codes hashed, TOTP secrets encrypted, tokens not logged"
+  - "Responses do not reveal whether an e-mail is registered"
+  - "Every token type has an expiry and a revocation story"
+  - "Throttling and lockout cannot be bypassed by changing letter case of the e-mail"
+  - "Audit log entries exist for all security events and contain no secrets"
+  - "Threat model and integration guide are complete and accurate"

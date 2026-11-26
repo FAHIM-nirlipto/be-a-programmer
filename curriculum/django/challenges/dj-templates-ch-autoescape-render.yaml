@@ -1,0 +1,103 @@
+id: dj-templates-ch-autoescape-render
+title: Render an event list with auto-escaping
+module: dj-templates
+type: find-bug
+difficulty: medium
+minutes: 15
+objective: See why template engines escape variables by default and reproduce it with string.Template and html.escape.
+lessons: [dj-templates]
+language: python
+instructions: |
+  A mini template renderer for the Campus Events list page reads events from stdin and prints HTML. A student
+  organiser created an event titled `<script>alert('hi')</script>` and it ran as JavaScript on everyone's page -
+  a stored XSS bug.
+
+  Django's template engine avoids this by **auto-escaping** every `{{ variable }}`. Fix the renderer so it does
+  the same: every value inserted into the HTML must be escaped with `html.escape` (which also escapes quotes).
+
+  Also handle the empty case like `{% empty %}` does: if there are no events, print `<li>No events yet.</li>`
+  between the `<ul>` tags.
+
+  **Input:** lines of `title|venue`. **Output:** the HTML, exactly as the template would produce it.
+starter: |
+  import sys
+  from string import Template
+
+  ITEM = Template('<li class="event">$title at $venue</li>')
+
+  def render(rows):
+      lines = ["<ul>"]
+      for title, venue in rows:
+          lines.append(ITEM.substitute(title=title, venue=venue))
+      lines.append("</ul>")
+      return "\n".join(lines)
+
+  rows = []
+  for line in sys.stdin:
+      line = line.rstrip("\n")
+      if line:
+          title, venue = line.split("|", 1)
+          rows.append((title, venue))
+  print(render(rows))
+hints:
+  - The template itself is trusted text written by developers; the values are untrusted text typed by users.
+  - Escape each value just before it is substituted, not the whole finished HTML (that would break the real tags).
+  - "Use `html.escape(value)` for both title and venue, and add an `if not rows:` branch for the empty message."
+tests:
+  - name: normal events
+    input: "AI Meetup|Main Hall\nRobot Race|Lab 2\n"
+    expected: |
+      <ul>
+      <li class="event">AI Meetup at Main Hall</li>
+      <li class="event">Robot Race at Lab 2</li>
+      </ul>
+  - name: script injection is escaped
+    input: "<script>alert('hi')</script>|Main Hall\n"
+    expected: |
+      <ul>
+      <li class="event">&lt;script&gt;alert(&#x27;hi&#x27;)&lt;/script&gt; at Main Hall</li>
+      </ul>
+  - name: ampersands and quotes
+    input: "Tea & \"Talk\"|Cafe <B>\n"
+    expected: |
+      <ul>
+      <li class="event">Tea &amp; &quot;Talk&quot; at Cafe &lt;B&gt;</li>
+      </ul>
+    hidden: true
+  - name: no events
+    input: ""
+    expected: |
+      <ul>
+      <li>No events yet.</li>
+      </ul>
+    hidden: true
+explanation: |
+  Template text is written by developers and is trusted; variable values come from users and are not. Escaping
+  converts `<`, `>`, `&`, `"` and `'` into HTML entities so the browser shows them as characters instead of
+  interpreting them as markup. Django does this automatically for every `{{ value }}`; you switch it off only with
+  `|safe` or `{% autoescape off %}` and only for HTML you produced yourself. (Django's own `escape` writes `'` as
+  `&#x27;` too, the same as `html.escape`.) The `{% for %} ... {% empty %}` tag pair is Django's tidy way to render
+  a fallback when the list is empty.
+solution: |
+  import html
+  import sys
+  from string import Template
+
+  ITEM = Template('<li class="event">$title at $venue</li>')
+
+  def render(rows):
+      lines = ["<ul>"]
+      for title, venue in rows:
+          lines.append(ITEM.substitute(title=html.escape(title), venue=html.escape(venue)))
+      if not rows:
+          lines.append("<li>No events yet.</li>")
+      lines.append("</ul>")
+      return "\n".join(lines)
+
+  rows = []
+  for line in sys.stdin:
+      line = line.rstrip("\n")
+      if line:
+          title, venue = line.split("|", 1)
+          rows.append((title, venue))
+  print(render(rows))

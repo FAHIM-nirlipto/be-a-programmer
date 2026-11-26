@@ -1,0 +1,35 @@
+id: db-sql-basics-ch-recent-hires
+title: Recent hires report
+module: db-sql-basics
+type: sql
+difficulty: easy
+minutes: 10
+objective: Filter on ISO date strings and sort chronologically.
+lessons: [db-sql-basics-select]
+language: sql
+dataset: hr
+ordered: true
+instructions: |
+  HR wants to check in with everyone who joined the company **on or after 1 January 2023**.
+
+  Return `first_name`, `last_name`, `hire_date` and `salary`, oldest hire first.
+
+  Dates in this database are stored as ISO text (`YYYY-MM-DD`), which sorts and compares correctly as text.
+starter: |
+  SELECT first_name, last_name, hire_date, salary
+  FROM employees
+  ORDER BY hire_date;
+hints:
+  - "You need a WHERE clause on hire_date."
+  - "Because the dates are ISO text, you can compare them with >= and a string literal."
+  - "WHERE hire_date >= '2023-01-01'"
+solution: |
+  SELECT first_name, last_name, hire_date, salary
+  FROM employees
+  WHERE hire_date >= '2023-01-01'
+  ORDER BY hire_date;
+explanation: |
+  ISO-8601 dates (`2023-01-09`) put the biggest unit first, so comparing them as text gives the same answer as
+  comparing them as dates. That is why SQLite applications store dates this way. In Oracle you would use a real
+  `DATE` column and write `hire_date >= DATE '2023-01-01'`; comparing a DATE with a plain string there relies on
+  the session's `NLS_DATE_FORMAT` and is a classic source of bugs.

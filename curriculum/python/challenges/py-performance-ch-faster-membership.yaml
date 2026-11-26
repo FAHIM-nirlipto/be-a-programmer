@@ -1,0 +1,100 @@
+id: py-performance-ch-faster-membership
+title: Speed up the spam filter with sets
+module: py-performance
+type: refactor
+difficulty: medium
+minutes: 20
+objective: Replace O(n) list lookups inside a loop with set lookups and fix a duplicate-counting bug on the way.
+lessons: [py-performance]
+language: python
+instructions: |
+  A mail server checks every incoming message against a block list. With 50,000 blocked addresses and a million
+  messages a day, the current code is far too slow: both `e in blocked` and the bookkeeping use **lists**, so every
+  check scans a whole list. It also has a bug: a sender who is blocked several times appears several times in the
+  report.
+
+  Refactor it:
+
+  * Use **sets** for the block list and for remembering which blocked senders were already reported.
+  * Keep the report order: blocked senders in order of their **first** appearance.
+  * Addresses are compared case-insensitively and with surrounding spaces removed.
+
+  Input: line 1 is `blocked: addr1, addr2, ...` (the list may be empty); every further non-blank line is the sender
+  of one incoming message.
+  Output: `allowed=<messages allowed> blocked=<messages blocked>`, then `blocked senders: a, b` (unique, first-seen
+  order) or `blocked senders: none`.
+starter: |
+  import sys
+
+  lines = sys.stdin.read().splitlines()
+  blocked = [e.strip().lower() for e in lines[0].split(":", 1)[1].split(",") if e.strip()]
+
+  allowed = 0
+  hits = []
+  for sender in lines[1:]:
+      e = sender.strip().lower()
+      if not e:
+          continue
+      if e in blocked:
+          hits.append(e)
+      else:
+          allowed += 1
+
+  print(f"allowed={allowed} blocked={len(hits)}")
+  print("blocked senders: " + (", ".join(hits) or "none"))
+hints:
+  - Build the block list with a set comprehension - {e.strip().lower() for e in ...}.
+  - You need a counter for blocked messages, a set of senders already reported, and a list to keep their order.
+  - "if e in blocked: count += 1; if e not in reported: reported.add(e); order.append(e)"
+tests:
+  - name: no repeats
+    input: "blocked: spam@x.com, ads@y.com\nrina@shop.com\nspam@x.com\ntamim@shop.com\n"
+    expected: "allowed=2 blocked=1\nblocked senders: spam@x.com"
+  - name: repeated blocked sender reported once
+    input: "blocked: spam@x.com, ads@y.com\nads@y.com\nSPAM@x.com\n ads@y.com \nok@z.com\n"
+    expected: "allowed=1 blocked=3\nblocked senders: ads@y.com, spam@x.com"
+  - name: empty block list
+    input: "blocked:\na@b.com\nc@d.com\n"
+    expected: "allowed=2 blocked=0\nblocked senders: none"
+    hidden: true
+  - name: everything blocked, many repeats
+    input: "blocked: a@a.com,b@b.com\nb@b.com\na@a.com\nb@b.com\nA@A.COM\nb@b.com\n"
+    expected: "allowed=0 blocked=5\nblocked senders: b@b.com, a@a.com"
+    hidden: true
+  - name: no messages
+    input: "blocked: x@x.com\n"
+    expected: "allowed=0 blocked=0\nblocked senders: none"
+    hidden: true
+checks:
+  mustContain: ["set\\(|\\{\\s*e\\b|\\{[^}]*\\bfor\\b"]
+  mustNotContain: ["blocked\\s*=\\s*\\["]
+explanation: |
+  `e in some_list` compares against every element - O(n) - so the original loop is O(messages x blocked).
+  A set uses hashing, making each check O(1) on average, so the whole run becomes O(messages + blocked). The same
+  idea fixes the report: a `reported` set answers "have I listed this sender yet?" instantly, while a separate list
+  preserves first-seen order (sets are unordered). With realistic sizes this turns minutes into well under a second,
+  and the duplicate bug disappears because the bookkeeping now says exactly what it means.
+solution: |
+  import sys
+
+  lines = sys.stdin.read().splitlines()
+  blocked = {e.strip().lower() for e in lines[0].split(":", 1)[1].split(",") if e.strip()}
+
+  allowed = 0
+  blocked_count = 0
+  reported = set()
+  order = []
+  for sender in lines[1:]:
+      e = sender.strip().lower()
+      if not e:
+          continue
+      if e in blocked:
+          blocked_count += 1
+          if e not in reported:
+              reported.add(e)
+              order.append(e)
+      else:
+          allowed += 1
+
+  print(f"allowed={allowed} blocked={blocked_count}")
+  print("blocked senders: " + (", ".join(order) or "none"))

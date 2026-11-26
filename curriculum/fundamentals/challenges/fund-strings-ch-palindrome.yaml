@@ -1,0 +1,62 @@
+id: fund-strings-ch-palindrome
+title: Palindrome detector
+module: fund-strings
+type: write-code
+difficulty: medium
+minutes: 15
+objective: Normalise text (case, spaces, punctuation) before comparing it with its reverse.
+lessons: [fund-strings]
+language: python
+instructions: |
+  A word game needs to recognise **palindromes** - phrases that read the same forwards and backwards once you
+  ignore capital letters, spaces and punctuation. Only letters and digits count.
+
+  * Input (stdin): one line of text, e.g. `Was it a car or a cat I saw?`
+  * Output: `yes` if it is a palindrome, otherwise `no`.
+
+  A line with no letters or digits at all (for example only punctuation, or an empty line) counts as `yes` -
+  there is nothing that breaks the symmetry.
+starter: |
+  text = input()
+  if text == text[::-1]:
+      print("yes")
+  else:
+      print("no")
+hints:
+  - The starter compares the raw text. Which characters should be thrown away before comparing?
+  - "Build a cleaned string that keeps only characters where ch.isalnum() is True, in lowercase."
+  - Then compare the cleaned string with cleaned[::-1].
+tests:
+  - name: classic phrase
+    input: "Was it a car or a cat I saw?\n"
+    expected: "yes"
+  - name: not a palindrome
+    input: "Hello, world\n"
+    expected: "no"
+  - name: mixed case single word
+    input: "Racecar\n"
+    expected: "yes"
+    hidden: true
+  - name: punctuation only
+    input: "?!. ,\n"
+    expected: "yes"
+    hidden: true
+  - name: digits count
+    input: "12 3 21\n"
+    expected: "yes"
+    hidden: true
+  - name: almost a palindrome
+    input: "Step on no petsx\n"
+    expected: "no"
+    hidden: true
+explanation: |
+  The raw string contains spaces, capitals and a question mark that break the mirror comparison. Keeping only
+  `isalnum()` characters and lowercasing them produces `wasitacaroracatisaw`, which equals its reverse. Because an
+  empty cleaned string equals its own reverse, the punctuation-only case needs no special code.
+solution: |
+  text = input()
+  cleaned = "".join(ch.lower() for ch in text if ch.isalnum())
+  if cleaned == cleaned[::-1]:
+      print("yes")
+  else:
+      print("no")

@@ -1,0 +1,122 @@
+id: qa-api-testing-ch-page-contract
+title: Contract-check paged API responses
+module: qa-api-testing
+type: write-code
+difficulty: medium
+minutes: 35
+objective: Turn an API contract into automated checks on status, shape, types and invariants.
+lessons: [qa-api-testing]
+language: python
+instructions: |
+  The contract for `GET /api/students?page=&size=` says a successful response is status 200 with this body:
+
+  ```json
+  { "content": [ { "id": 1, "email": "a@x.org", "grade": 9, "...": "..." } ],
+    "page": 0, "size": 20, "totalElements": 57, "totalPages": 3 }
+  ```
+
+  Each stdin line is a recorded response: `STATUS|BODY`. For each line print `PASS` or `FAIL: ` followed by the
+  problems joined with `; `, checking in this order:
+
+  1. status is not 200 -> only `expected status 200, got <status>`
+  2. body is not valid JSON or not an object -> only `body is not a JSON object`
+  3. any of `content`, `page`, `size`, `totalElements`, `totalPages` missing -> only `missing <key>` for each missing
+     key (in that order)
+  4. `len(content) > size` -> `content has <n> items but size is <size>`
+  5. `totalPages` differs from `ceil(totalElements / size)` -> `totalPages should be <expected>`
+  6. for each student (0-based index i), in order: `student[i] id is not an integer` (bool does not count),
+     `student[i] invalid email` (no `@`), `student[i] grade out of range` (not an integer 1-12)
+starter: |
+  import json
+  import sys
+
+  for line in sys.stdin:
+      if not line.strip():
+          continue
+      status, body = line.rstrip("\n").split("|", 1)
+      if status == "200":
+          print("PASS")
+      else:
+          print("FAIL")
+hints:
+  - "Parse with json.loads inside try/except and check isinstance(data, dict)."
+  - "Expected pages: math.ceil(total / size) - and for 0 elements that gives 0."
+  - "For ids: isinstance(v, int) and not isinstance(v, bool). Collect all problems in a list, then join."
+tests:
+  - name: valid page and wrong status
+    input: |
+      200|{"content": [{"id": 1, "email": "a@x.org", "grade": 9}], "page": 0, "size": 20, "totalElements": 1, "totalPages": 1}
+      500|{"error": "Internal Server Error"}
+    expected: "PASS\nFAIL: expected status 200, got 500"
+  - name: inconsistent paging
+    input: |
+      200|{"content": [{"id": 1, "email": "a@x.org", "grade": 9}, {"id": 2, "email": "b@x.org", "grade": 10}], "page": 0, "size": 1, "totalElements": 57, "totalPages": 57}
+      200|{"content": [], "page": 0, "size": 20, "totalElements": 57, "totalPages": 2}
+    expected: "FAIL: content has 2 items but size is 1\nFAIL: totalPages should be 3"
+  - name: missing keys and broken body
+    input: |
+      200|{"content": [], "page": 0}
+      200|<html>Error</html>
+      200|[1, 2]
+    expected: "FAIL: missing size; missing totalElements; missing totalPages\nFAIL: body is not a JSON object\nFAIL: body is not a JSON object"
+    hidden: true
+  - name: bad student records
+    input: |
+      200|{"content": [{"id": "1", "email": "a.x.org", "grade": 0}, {"id": true, "email": "b@x.org", "grade": 12}, {"id": 3, "email": "c@x.org", "grade": 9.5}], "page": 0, "size": 5, "totalElements": 3, "totalPages": 1}
+    expected: "FAIL: student[0] id is not an integer; student[0] invalid email; student[0] grade out of range; student[1] id is not an integer; student[2] grade out of range"
+    hidden: true
+  - name: empty result set is valid
+    input: |
+      200|{"content": [], "page": 0, "size": 20, "totalElements": 0, "totalPages": 0}
+    expected: "PASS"
+    hidden: true
+explanation: |
+  A contract test checks what every consumer relies on - status, shape, types and invariants - without depending on
+  particular data. The invariants are the interesting part: a page can never hold more items than its size, and the page
+  count must follow from the totals, otherwise a frontend shows empty or missing pages. Checking types strictly (a string
+  `"1"` or a boolean is not an integer id) catches serialisation regressions that a quick eyeball misses.
+solution: |
+  import json
+  import math
+  import sys
+
+  KEYS = ["content", "page", "size", "totalElements", "totalPages"]
+
+  def is_int(v):
+      return isinstance(v, int) and not isinstance(v, bool)
+
+  def check(status, body):
+      if status != "200":
+          return [f"expected status 200, got {status}"]
+      try:
+          data = json.loads(body)
+      except json.JSONDecodeError:
+          return ["body is not a JSON object"]
+      if not isinstance(data, dict):
+          return ["body is not a JSON object"]
+      missing = [f"missing {k}" for k in KEYS if k not in data]
+      if missing:
+          return missing
+      problems = []
+      content, size = data["content"], data["size"]
+      if len(content) > size:
+          problems.append(f"content has {len(content)} items but size is {size}")
+      expected_pages = math.ceil(data["totalElements"] / size)
+      if data["totalPages"] != expected_pages:
+          problems.append(f"totalPages should be {expected_pages}")
+      for i, s in enumerate(content):
+          if not is_int(s.get("id")):
+              problems.append(f"student[{i}] id is not an integer")
+          if "@" not in str(s.get("email", "")):
+              problems.append(f"student[{i}] invalid email")
+          grade = s.get("grade")
+          if not (is_int(grade) and 1 <= grade <= 12):
+              problems.append(f"student[{i}] grade out of range")
+      return problems
+
+  for line in sys.stdin:
+      if not line.strip():
+          continue
+      status, body = line.rstrip("\n").split("|", 1)
+      problems = check(status, body)
+      print("PASS" if not problems else "FAIL: " + "; ".join(problems))

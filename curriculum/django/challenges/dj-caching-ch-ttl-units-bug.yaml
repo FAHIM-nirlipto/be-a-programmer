@@ -1,0 +1,150 @@
+id: dj-caching-ch-ttl-units-bug
+title: "Debugging mission: the seat count that never refreshes"
+module: dj-caching
+type: debugging-mission
+difficulty: medium
+minutes: 20
+objective: Find a seconds-versus-milliseconds bug that makes cached values effectively never expire.
+lessons: [dj-caching]
+language: python
+scenario: |
+  Students complain that the Robotics Fair page says "40 seats left" all afternoon although the event filled up at
+  lunchtime. The team caches the seat count for 60 seconds with a small helper class written by a developer who
+  previously worked on a JavaScript project. Invalidation on registration was not implemented yet - the 60-second
+  timeout was supposed to be good enough. A support engineer replayed the afternoon with a fake clock (in seconds)
+  and captured this:
+errorOutput: |
+  $ python replay.py < afternoon.txt
+  t=0 SET seats 40 (timeout 60)
+  t=61 GET seats -> 40        <- expected miss
+  t=7200 GET seats -> 40      <- two hours later, still cached
+  t=60001 GET seats -> miss
+hypotheses:
+  - text: The expiry time mixes units - the clock returns seconds but the timeout is converted to milliseconds before being added.
+    correct: true
+  - text: The cache key is different between SET and GET, so GET reads an old entry.
+    correct: false
+    why: The same key "seats" is used, and a different key would produce a miss, not a stale hit.
+  - text: The comparison should be "now > expires_at" instead of "now >= expires_at".
+    correct: false
+    why: That only changes the result at one exact instant; the value is still cached two hours later, which is a factor-of-1000 problem, not an off-by-one.
+  - text: Python dictionaries keep values forever, so a dict cannot be used for a cache.
+    correct: false
+    why: The class deletes entries on expiry - the expiry time itself is what is wrong.
+instructions: |
+  Fix the `Cache` class so a timeout given in **seconds** expires after that many seconds of the (seconds-based)
+  clock. Do not change the command handling or the output format.
+
+  **Input (stdin):** commands `SET <key> <value> <timeout_seconds>`, `ADVANCE <seconds>` and `GET <key>`.
+  `SET` and `GET` print the lines shown in the error output (without the arrows).
+starter: |
+  import sys
+
+  class Cache:
+      def __init__(self, clock):
+          self.clock = clock
+          self.store = {}
+
+      def set(self, key, value, timeout):
+          # timeout is converted to milliseconds for precision
+          self.store[key] = (value, self.clock() + timeout * 1000)
+
+      def get(self, key):
+          item = self.store.get(key)
+          if item is None:
+              return None
+          value, expires_at = item
+          if self.clock() >= expires_at:
+              del self.store[key]
+              return None
+          return value
+
+  now = [0]
+  cache = Cache(clock=lambda: now[0])          # the clock counts seconds, like time.time()
+
+  for line in sys.stdin:
+      parts = line.split()
+      if not parts:
+          continue
+      if parts[0] == "SET":
+          cache.set(parts[1], parts[2], int(parts[3]))
+          print(f"t={now[0]} SET {parts[1]} {parts[2]} (timeout {parts[3]})")
+      elif parts[0] == "ADVANCE":
+          now[0] += int(parts[1])
+      elif parts[0] == "GET":
+          value = cache.get(parts[1])
+          print(f"t={now[0]} GET {parts[1]} -> {value if value is not None else 'miss'}")
+hints:
+  - Compare the units of the two things being added in set().
+  - The clock is a seconds counter. What is 0 + 60 * 1000 in seconds?
+  - The expiry time should simply be the current time plus the timeout, both in seconds.
+tests:
+  - name: the afternoon replay
+    input: "SET seats 40 60\nADVANCE 61\nGET seats\nADVANCE 7139\nGET seats\n"
+    expected: "t=0 SET seats 40 (timeout 60)\nt=61 GET seats -> miss\nt=7200 GET seats -> miss"
+  - name: still valid inside the timeout
+    input: "SET seats 40 60\nADVANCE 59\nGET seats\n"
+    expected: "t=0 SET seats 40 (timeout 60)\nt=59 GET seats -> 40"
+  - name: refreshed value after expiry
+    input: "SET seats 40 30\nADVANCE 30\nGET seats\nSET seats 12 30\nADVANCE 10\nGET seats\n"
+    expected: "t=0 SET seats 40 (timeout 30)\nt=30 GET seats -> miss\nt=30 SET seats 12 (timeout 30)\nt=40 GET seats -> 12"
+  - name: exact boundary
+    input: "SET a 1 5\nADVANCE 5\nGET a\n"
+    expected: "t=0 SET a 1 (timeout 5)\nt=5 GET a -> miss"
+    hidden: true
+  - name: zero timeout and unknown key
+    input: "SET a 1 0\nGET a\nGET b\n"
+    expected: "t=0 SET a 1 (timeout 0)\nt=0 GET a -> miss\nt=0 GET b -> miss"
+    hidden: true
+  - name: keys expire independently
+    input: "SET a 1 10\nADVANCE 5\nSET b 2 10\nADVANCE 6\nGET a\nGET b\nADVANCE 4\nGET b\n"
+    expected: "t=0 SET a 1 (timeout 10)\nt=5 SET b 2 (timeout 10)\nt=11 GET a -> miss\nt=11 GET b -> 2\nt=15 GET b -> miss"
+    hidden: true
+rootCause: |
+  `set()` added `timeout * 1000` to a clock that counts **seconds**. A 60-second timeout became 60,000 seconds -
+  almost 17 hours - so in practice the value never expired during the day. The comment "for precision" shows the
+  misconception: the developer assumed a millisecond clock, as in JavaScript's `Date.now()`. The fix is
+  `self.clock() + timeout`. To prevent this class of bug, name units explicitly (`timeout_seconds`, `expires_at_s`),
+  use `time.monotonic()` for durations, remember that Django's cache timeouts are in seconds while Redis `PEXPIRE` and
+  `PX` use milliseconds, and add a test that advances a fake clock just past the timeout.
+explanation: |
+  Units bugs are silent: nothing crashes, the numbers are just 1000 times too big or too small. The replay with a
+  fake clock is the key debugging technique - it turns "it sometimes shows stale data" into a deterministic
+  reproduction where the factor of 1000 is visible (the value finally expires at t=60001).
+solution: |
+  import sys
+
+  class Cache:
+      def __init__(self, clock):
+          self.clock = clock
+          self.store = {}
+
+      def set(self, key, value, timeout):
+          # clock and timeout are both in seconds
+          self.store[key] = (value, self.clock() + timeout)
+
+      def get(self, key):
+          item = self.store.get(key)
+          if item is None:
+              return None
+          value, expires_at = item
+          if self.clock() >= expires_at:
+              del self.store[key]
+              return None
+          return value
+
+  now = [0]
+  cache = Cache(clock=lambda: now[0])          # the clock counts seconds, like time.time()
+
+  for line in sys.stdin:
+      parts = line.split()
+      if not parts:
+          continue
+      if parts[0] == "SET":
+          cache.set(parts[1], parts[2], int(parts[3]))
+          print(f"t={now[0]} SET {parts[1]} {parts[2]} (timeout {parts[3]})")
+      elif parts[0] == "ADVANCE":
+          now[0] += int(parts[1])
+      elif parts[0] == "GET":
+          value = cache.get(parts[1])
+          print(f"t={now[0]} GET {parts[1]} -> {value if value is not None else 'miss'}")

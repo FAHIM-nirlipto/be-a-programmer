@@ -1,0 +1,83 @@
+id: fs-html-ch-escape-html
+title: Escape user comments before rendering
+module: fs-html
+type: write-code
+difficulty: easy
+minutes: 15
+objective: Prevent cross-site scripting by escaping HTML special characters in the right order.
+lessons: [fs-html]
+language: javascript
+instructions: |
+  A blog shows visitor comments. Each line of stdin is one comment. Print an HTML list where every comment is
+  escaped so it is displayed as text:
+
+  | character | replace with |
+  |---|---|
+  | `&` | `&amp;` |
+  | `<` | `&lt;` |
+  | `>` | `&gt;` |
+  | `"` | `&quot;` |
+  | `'` | `&#39;` |
+
+  Output: `<ul>` on the first line, then one `<li>...</li>` line per non-empty comment, then `</ul>`.
+  If there are no comments print `<p>No comments yet.</p>` instead of the list.
+starter: |
+  const lines = require("fs").readFileSync(0, "utf8").split("\n").map(l => l.replace(/\r$/, ""));
+  const comments = lines.filter(l => l.trim() !== "");
+
+  console.log("<ul>");
+  for (const c of comments) {
+    console.log(`<li>${c}</li>`);
+  }
+  console.log("</ul>");
+hints:
+  - Write a function escapeHtml(text) that chains replaceAll calls.
+  - "Order matters: if you replace < with &lt; first and & afterwards, &lt; becomes &amp;lt;."
+  - Replace & first, then < > " and '. Check comments.length === 0 before printing the list.
+tests:
+  - name: script tag is neutralised
+    input: "Nice post!\n<script>alert('x')</script>\n"
+    expected: "<ul>\n<li>Nice post!</li>\n<li>&lt;script&gt;alert(&#39;x&#39;)&lt;/script&gt;</li>\n</ul>"
+  - name: ampersand and quotes
+    input: "Tom & Jerry say \"hi\"\n"
+    expected: "<ul>\n<li>Tom &amp; Jerry say &quot;hi&quot;</li>\n</ul>"
+  - name: no comments
+    input: "\n   \n"
+    expected: "<p>No comments yet.</p>"
+    hidden: true
+  - name: existing entity is escaped, not trusted
+    input: "5 &lt; 6\n"
+    expected: "<ul>\n<li>5 &amp;lt; 6</li>\n</ul>"
+    hidden: true
+  - name: attribute injection
+    input: "\" onmouseover=\"steal()\n"
+    expected: "<ul>\n<li>&quot; onmouseover=&quot;steal()</li>\n</ul>"
+    hidden: true
+explanation: |
+  Escaping converts characters that have meaning in HTML into entities, so the browser displays them instead of
+  interpreting them. `&` must be replaced first, otherwise the `&` inside freshly created entities would be escaped
+  again. Text that already looks like an entity is user data too and is escaped like everything else. Quotes matter
+  when values end up inside attributes. In real projects frameworks such as React escape text for you - which is why
+  `dangerouslySetInnerHTML` has that name.
+solution: |
+  const lines = require("fs").readFileSync(0, "utf8").split("\n").map(l => l.replace(/\r$/, ""));
+  const comments = lines.filter(l => l.trim() !== "");
+
+  function escapeHtml(text) {
+    return text
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll('"', "&quot;")
+      .replaceAll("'", "&#39;");
+  }
+
+  if (comments.length === 0) {
+    console.log("<p>No comments yet.</p>");
+  } else {
+    console.log("<ul>");
+    for (const c of comments) {
+      console.log(`<li>${escapeHtml(c)}</li>`);
+    }
+    console.log("</ul>");
+  }

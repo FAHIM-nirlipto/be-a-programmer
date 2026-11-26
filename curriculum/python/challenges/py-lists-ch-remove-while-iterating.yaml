@@ -1,0 +1,71 @@
+id: py-lists-ch-remove-while-iterating
+title: The refund filter that skips orders
+module: py-lists
+type: find-bug
+difficulty: medium
+minutes: 15
+objective: Recognise why removing items from a list while iterating over it skips elements, and fix it.
+lessons: [py-lists, py-comprehensions]
+language: python
+instructions: |
+  An accounting script must remove all **refunded orders** (negative amounts) before summing the day's sales.
+
+  * Input (stdin): one line of whole-number amounts separated by spaces.
+  * Output: two lines - the kept amounts separated by spaces (or `none` if nothing is left), then `Sales: N`.
+
+  The script works on most days, but on days with two refunds in a row the total is wrong. Find and fix the bug.
+starter: |
+  amounts = [int(x) for x in input().split()]
+
+  for amount in amounts:
+      if amount < 0:
+          amounts.remove(amount)
+
+  print(" ".join(map(str, amounts)) or "none")
+  print(f"Sales: {sum(amounts)}")
+hints:
+  - "Trace it by hand with 100 -20 -30 50. Which index is the loop at after the first remove()?"
+  - Removing an item shifts all later items one position to the left, so the loop jumps over the next item.
+  - Do not modify the list you are looping over. Build a new list containing only the amounts you want to keep.
+tests:
+  - name: two refunds in a row
+    input: "100 -20 -30 50\n"
+    expected: |
+      100 50
+      Sales: 150
+  - name: one refund
+    input: "200 -50 300\n"
+    expected: |
+      200 300
+      Sales: 500
+  - name: all refunds
+    input: "-1 -2 -3 -4\n"
+    expected: |
+      none
+      Sales: 0
+    hidden: true
+  - name: no refunds
+    input: "10 20 30\n"
+    expected: |
+      10 20 30
+      Sales: 60
+    hidden: true
+  - name: refunds at the end
+    input: "5 0 -5 -5\n"
+    expected: |
+      5 0
+      Sales: 5
+    hidden: true
+explanation: |
+  A `for` loop over a list walks by index. When `remove()` deletes the item at the current position, everything after
+  it shifts left and the loop's next step skips the element that moved into the current slot - so the second of two
+  consecutive refunds survives. The safe, idiomatic fix is to build a new list:
+  `amounts = [a for a in amounts if a >= 0]`. (Iterating over a copy, `for a in amounts[:]`, also works but is
+  slower because `remove` searches the list each time.)
+solution: |
+  amounts = [int(x) for x in input().split()]
+
+  amounts = [amount for amount in amounts if amount >= 0]
+
+  print(" ".join(map(str, amounts)) or "none")
+  print(f"Sales: {sum(amounts)}")

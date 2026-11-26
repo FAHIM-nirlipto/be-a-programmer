@@ -1,0 +1,86 @@
+id: ai-vector-db-ch-top-k-search
+title: Top-k search with a metadata filter
+module: ai-vector-db
+type: write-code
+difficulty: medium
+minutes: 25
+objective: Implement brute-force nearest-neighbour search with filtering and deterministic tie-breaking.
+lessons: [ai-vector-db]
+language: python
+instructions: |
+  Build the search step of a tiny vector database.
+
+  Input (stdin):
+
+  * Line 1: `k tag` - how many results to return and the tag to filter on (`*` means no filter)
+  * Line 2: the query vector, numbers separated by spaces
+  * Every following line: `id tag v1 v2 ...` - one stored record
+
+  Score every record whose tag matches (or every record if the tag is `*`) with **cosine similarity**.
+  Print the best `k` records, one per line, as `id score` with the score formatted `f"{score:.3f}"`.
+  Higher score first; on equal scores the smaller id comes first. Records whose vector has zero length are skipped.
+  If nothing matches print `NO RESULTS`.
+starter: |
+  import math
+  import sys
+
+  lines = [l for l in sys.stdin.read().splitlines() if l.strip()]
+  k_text, tag = lines[0].split()
+  k = int(k_text)
+  query = [float(v) for v in lines[1].split()]
+  # TODO: parse records, filter, score, sort, print
+hints:
+  - "Split each record line: parts[0] is the id (int), parts[1] the tag, parts[2:] the vector."
+  - "Sort with key=lambda r: (-score, rec_id) to get both orderings in one go."
+  - Remember the zero-length guard and the NO RESULTS case when the filtered list is empty.
+tests:
+  - name: no filter
+    input: "2 *\n1 0\n1 hr 1 0\n2 it 0 1\n3 hr 1 1\n"
+    expected: "1 1.000\n3 0.707"
+  - name: filter by tag
+    input: "5 it\n1 0\n1 hr 1 0\n2 it 0 1\n3 it 3 4\n"
+    expected: "3 0.600\n2 0.000"
+  - name: ties broken by id
+    input: "2 *\n1 1\n9 a 1 1\n4 a 1 1\n7 a 0 1\n"
+    expected: "4 1.000\n9 1.000"
+    hidden: true
+  - name: nothing matches the tag
+    input: "3 sales\n1 0\n1 hr 1 0\n"
+    expected: "NO RESULTS"
+    hidden: true
+  - name: zero vector skipped and k larger than matches
+    input: "10 *\n0 1\n1 x 0 0\n2 x 0 -1\n"
+    expected: "2 -1.000"
+    hidden: true
+explanation: |
+  Brute-force search scores every candidate and sorts. Filtering happens *before* scoring, exactly as a real vector
+  database applies a `where` clause inside the query. Sorting by `(-score, id)` makes results deterministic, which
+  matters for tests and for caching. Slicing `[:k]` naturally handles `k` larger than the number of matches.
+solution: |
+  import math
+  import sys
+
+  lines = [l for l in sys.stdin.read().splitlines() if l.strip()]
+  k_text, tag = lines[0].split()
+  k = int(k_text)
+  query = [float(v) for v in lines[1].split()]
+  qn = math.sqrt(sum(x * x for x in query))
+
+  results = []
+  for line in lines[2:]:
+      parts = line.split()
+      rec_id, rec_tag = int(parts[0]), parts[1]
+      vec = [float(v) for v in parts[2:]]
+      if tag != "*" and rec_tag != tag:
+          continue
+      vn = math.sqrt(sum(x * x for x in vec))
+      if vn == 0 or qn == 0:
+          continue
+      score = sum(a * b for a, b in zip(query, vec)) / (qn * vn)
+      results.append((rec_id, score))
+
+  results.sort(key=lambda r: (-r[1], r[0]))
+  if not results:
+      print("NO RESULTS")
+  for rec_id, score in results[:k]:
+      print(f"{rec_id} {score:.3f}")

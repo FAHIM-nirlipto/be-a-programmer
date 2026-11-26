@@ -1,0 +1,27 @@
+id: fund-source-code-languages-ch-compiled-vs-interpreted
+title: Compiled or interpreted? Find the true statement
+module: fund-source-code-languages
+type: multiple-choice
+difficulty: easy
+minutes: 5
+objective: Distinguish compilers, interpreters and Java's bytecode + JVM model.
+lessons: [fund-source-code-languages]
+instructions: |
+  Your friend is preparing for an internship interview and has written four notes about how programs are run.
+  Only one of them is completely correct. Pick it.
+question: Which statement is correct?
+options:
+  - "A Python program with a syntax error on its last line will still print the output of its first lines before failing."
+  - "Java source code is compiled by javac into bytecode, and the Java Virtual Machine runs that bytecode, which is why the same .class files work on Windows, Linux and macOS."
+  - "Compiled languages never have runtime errors, because the compiler checks everything."
+  - "An interpreter turns the whole program into a .exe file before running it."
+answer: 1
+hints:
+  - Remember the difference between a syntax error (found before running) and a runtime error (found while running).
+  - Can a compiler know in advance that a user will type 0 as a divisor?
+  - Think about what "write once, run anywhere" means and which language made that slogan famous.
+explanation: |
+  Java compiles to portable **bytecode** and the **JVM** on each operating system runs it - so the second statement
+  is correct. The first is wrong: Python checks the grammar of the whole file first, so a syntax error anywhere
+  means nothing runs. The third is wrong: a compiled program can still divide by zero or run out of memory at
+  runtime. The fourth describes a compiler, not an interpreter.

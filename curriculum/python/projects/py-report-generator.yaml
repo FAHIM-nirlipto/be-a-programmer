@@ -1,0 +1,140 @@
+id: py-report-generator
+title: Automated Sales Report Generator
+track: python
+level: intermediate
+hours: 20
+summary: >
+  Build a tool that reads raw sales CSV files, validates and loads them into SQLite, computes KPIs with SQL and
+  Python, and renders a monthly report as Markdown and HTML (with string.Template or Jinja2). Practises CSV
+  validation, sqlite3, aggregation, templating, logging, packaging and testing.
+scenario: |
+  "Green Leaf Grocers" has five branches. Every branch manager emails a CSV of daily sales; the head office
+  accountant spends two days each month copying numbers into a spreadsheet for the owner. Half the files have small
+  problems - a missing price, a date in the wrong format, a branch name typed differently. The owner wants a report
+  on the 1st of every month: revenue per branch, best-selling products, growth vs last month and a list of data
+  problems found.
+functional:
+  - "Read every CSV in an input folder (columns: date, branch, product, category, qty, unit_price)."
+  - "Validate rows: required fields, numeric qty/price > 0, ISO dates, known branches (with alias mapping); invalid rows are collected with file name, line number and reason."
+  - Load valid rows into SQLite in one transaction per file; re-running for the same files does not duplicate data.
+  - "Compute KPIs: total revenue, revenue per branch, top 10 products, revenue per category, month-over-month growth per branch."
+  - Render a Markdown and an HTML report from templates, including a data-quality section.
+  - "CLI: `report build --month 2026-11 --input data/ --out reports/`."
+nonFunctional:
+  - "Revenue calculations use Decimal or integer cents; totals reconcile with a manual check of the sample data."
+  - "Logging to console and a log file; --verbose for debug output."
+  - Validation and KPI functions are pure and covered by tests; one end-to-end test builds a report from fixture files.
+  - "Processing 100,000 rows takes less than 10 seconds (measure and document it)."
+  - "Installable package with pyproject.toml and a console script."
+architecture: |
+  An ETL pipeline: Extract -> Validate -> Load -> Aggregate -> Render.
+
+  ```text
+   data/*.csv ──> reader.py (csv.DictReader, generator of rows with file/line info)
+                     │
+                     ▼
+                validator.py ──> problems: list[Problem]
+                     │ valid rows
+                     ▼
+                loader.py (sqlite3, executemany, one transaction per file, UNIQUE source key)
+                     │
+                     ▼
+                kpis.py (SQL GROUP BY + Python for growth %)  ──> ReportData dataclass
+                     │
+                     ▼
+                render.py (templates/report.md.tmpl, report.html.tmpl) ──> reports/2026-11.md / .html
+  ```
+schema: |
+  CREATE TABLE sales (
+      id          INTEGER PRIMARY KEY,
+      source_file TEXT NOT NULL,
+      source_line INTEGER NOT NULL,
+      sale_date   TEXT NOT NULL,
+      branch      TEXT NOT NULL,
+      product     TEXT NOT NULL,
+      category    TEXT NOT NULL,
+      qty         INTEGER NOT NULL CHECK (qty > 0),
+      unit_cents  INTEGER NOT NULL CHECK (unit_cents > 0),
+      UNIQUE (source_file, source_line)
+  );
+  CREATE INDEX idx_sales_date_branch ON sales (sale_date, branch);
+tasks:
+  - Create realistic sample CSV files (including deliberate errors) as test fixtures.
+  - Write the row reader as a generator that yields rows with file name and line number.
+  - Write validation rules with a Problem dataclass and test every rule.
+  - Load valid rows with executemany inside a transaction; make re-runs idempotent.
+  - Write the KPI queries and the growth calculation; check the numbers by hand for the fixtures.
+  - Create Markdown and HTML templates and the render step.
+  - Add the CLI, logging, packaging and a performance measurement with 100,000 generated rows.
+milestones:
+  - id: m1
+    title: Read and validate
+    description: Trust nothing that comes from a spreadsheet.
+    acceptance:
+      - Every invalid row is reported with file, line and a human-readable reason.
+      - Branch aliases ("Dhanmondi Br.", "dhanmondi") map to one canonical name.
+      - Validation tests cover missing values, bad numbers, bad dates and unknown branches.
+  - id: m2
+    title: Load into SQLite
+    description: One reliable store for all branches.
+    acceptance:
+      - Loading the same folder twice leaves the row count unchanged.
+      - A crash in the middle of a file leaves no partial data from that file.
+  - id: m3
+    title: KPIs
+    description: Answer the owner's questions with numbers that add up.
+    acceptance:
+      - Total revenue equals the sum of branch revenues (asserted in a test).
+      - Month-over-month growth handles a branch with no sales last month (shown as "new").
+      - Top products are correct for the fixture data (checked by hand once, then by a test).
+  - id: m4
+    title: Render the report
+    description: Something the owner actually wants to read.
+    acceptance:
+      - The Markdown and HTML reports contain summary, branch table, top products, categories and data problems.
+      - Numbers are formatted with thousands separators and 2 decimals.
+      - An end-to-end test builds a report from fixture files and compares key lines.
+  - id: m5
+    title: Package and measure
+    description: Make it a real tool.
+    acceptance:
+      - "`report build ...` works after pip install -e ."
+      - README documents a measured run time for 100,000 rows and where the time is spent (cProfile output).
+implementations:
+  - stack: Python 3.12+ (csv, sqlite3, decimal, string.Template or Jinja2, logging, argparse) + pytest
+    run: |
+      python -m venv .venv
+      .venv\Scripts\activate            # macOS/Linux: source .venv/bin/activate
+      python -m pip install -e ".[dev]"
+      report build --month 2026-11 --input data/ --out reports/
+      python -m pytest -q
+readme: |
+  # Sales Report Generator
+
+  Turns branch sales CSVs into a validated SQLite store and a monthly Markdown/HTML report.
+
+  ## Run
+  ```bash
+  report build --month 2026-11 --input data/ --out reports/
+  ```
+
+  ## Pipeline
+  Extract -> Validate -> Load -> Aggregate -> Render (diagram).
+
+  ## Data quality rules
+  | Rule | Example problem |
+  |---|---|
+  | qty must be a positive integer | "line 14: qty 'two' is not a number" |
+
+  ## Performance
+  100,000 rows: X.X s (measured on ...). Hot spot: ...
+
+  ## What I learned
+reviewChecklist:
+  - Invalid data never crashes the run; it is reported with file and line.
+  - Money uses integer cents or Decimal end to end.
+  - SQL is parameterised; loading is transactional and idempotent.
+  - KPI numbers reconcile (totals equal sums of parts) and are tested.
+  - Templates contain no business logic; logic lives in tested Python functions.
+  - Logging configured once; --verbose works.
+  - Performance measured and documented, not guessed.

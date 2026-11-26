@@ -1,0 +1,143 @@
+id: dj-blog
+title: Campus Blog (server-rendered Django)
+track: django
+level: beginner
+hours: 15
+summary: >
+  A classic first Django project: a multi-author blog with posts, categories, comments, login and an admin. You
+  practise models, migrations, the ORM, URL routing, class-based views, templates, forms, authentication and tests -
+  then add a small read-only JSON API with DRF.
+scenario: |
+  The university's Computer Club wants a blog where members publish tutorials and event reports. Visitors read posts
+  and browse by category; logged-in members write and edit **their own** posts and comment; the club president
+  moderates comments in the Django admin. They currently use a shared Google Doc and lose formatting every week.
+functional:
+  - "Home page listing published posts, newest first, 10 per page"
+  - "Post detail page with author, date, category and approved comments"
+  - "Browse posts by category and search by title"
+  - "Members can sign up, log in and log out"
+  - "Logged-in members create, edit and delete only their own posts (draft or published)"
+  - "Logged-in members add comments; comments appear after approval in the admin"
+  - "Read-only JSON API: GET /api/posts/ and GET /api/posts/{slug}/ with DRF"
+nonFunctional:
+  - "Slugs are unique and generated from the title"
+  - "All forms validate input and show friendly errors; CSRF protection stays on"
+  - "Templates use a base layout and escape user content (no |safe on user input)"
+  - "Tests cover models, permissions (editing someone else's post returns 403/404) and the main pages"
+architecture: |
+  One Django project (`config`) with a `blog` app and Django's built-in auth.
+
+  ```text
+  browser --> urls.py --> blog/views.py (ListView, DetailView, CreateView, UpdateView, DeleteView)
+                              |  LoginRequiredMixin + UserPassesTestMixin (author only)
+                              |  forms.py (PostForm, CommentForm)
+                              v
+                          models.py: Category 1--* Post *--1 User ; Post 1--* Comment
+                              |
+                          templates/ base.html, blog/post_list.html, post_detail.html, post_form.html
+  /api/posts/ --> api.py (ReadOnlyModelViewSet + PostSerializer)
+  /admin/     --> admin.py (comment moderation actions)
+  ```
+schema: |
+  CREATE TABLE blog_category (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name VARCHAR(50) NOT NULL UNIQUE,
+    slug VARCHAR(50) NOT NULL UNIQUE
+  );
+  CREATE TABLE blog_post (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title VARCHAR(200) NOT NULL,
+    slug VARCHAR(220) NOT NULL UNIQUE,
+    body TEXT NOT NULL,
+    status VARCHAR(10) NOT NULL DEFAULT 'draft',
+    author_id INTEGER NOT NULL REFERENCES auth_user (id),
+    category_id INTEGER REFERENCES blog_category (id),
+    published_at DATETIME,
+    created_at DATETIME NOT NULL,
+    updated_at DATETIME NOT NULL
+  );
+  CREATE TABLE blog_comment (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    post_id INTEGER NOT NULL REFERENCES blog_post (id) ON DELETE CASCADE,
+    author_id INTEGER NOT NULL REFERENCES auth_user (id),
+    body TEXT NOT NULL,
+    approved BOOLEAN NOT NULL DEFAULT 0,
+    created_at DATETIME NOT NULL
+  );
+api:
+  - { method: GET, path: /, description: Published posts, paginated }
+  - { method: GET, path: "/posts/{slug}/", description: Post detail with approved comments }
+  - { method: GET, path: "/category/{slug}/", description: Posts in a category }
+  - { method: GET, path: "/posts/new/", description: Create form (login required) }
+  - { method: POST, path: "/posts/{slug}/comments/", description: Add a comment (login required) }
+  - { method: GET, path: /api/posts/, description: Read-only JSON list (DRF) }
+  - { method: GET, path: "/api/posts/{slug}/", description: Read-only JSON detail }
+tasks:
+  - "Create the project and the blog app; register it in INSTALLED_APPS"
+  - "Write the models, make and apply migrations, register them in the admin"
+  - "Build list/detail views and templates with a base layout"
+  - "Add sign-up, login and logout with django.contrib.auth views"
+  - "Add create/update/delete views restricted to the author"
+  - "Add comments with a form and moderation in the admin"
+  - "Add the read-only DRF endpoints"
+  - "Write tests and a README"
+milestones:
+  - id: m1
+    title: Models and admin
+    description: Design Category, Post and Comment and manage them in the admin.
+    acceptance:
+      - "Migrations apply cleanly on a fresh database"
+      - "Posts can be created in the admin with an auto-filled slug (prepopulated_fields)"
+      - "The admin can approve comments with a bulk action"
+  - id: m2
+    title: Public pages
+    description: Readers can browse and read posts.
+    acceptance:
+      - "Home lists only published posts, newest first, 10 per page"
+      - "Detail pages use slugs and show only approved comments"
+      - "Category pages and title search work"
+  - id: m3
+    title: Accounts and authoring
+    description: Members sign up and manage their own posts.
+    acceptance:
+      - "Sign-up, login and logout work"
+      - "Only the author can edit or delete a post; others get 403 (or 404)"
+      - "Form errors are shown next to the fields"
+  - id: m4
+    title: Comments and API
+    description: Engagement and a first JSON API.
+    acceptance:
+      - "Logged-in users can comment; comments wait for approval"
+      - "GET /api/posts/ returns published posts as JSON with pagination"
+  - id: m5
+    title: Tests and README
+    description: Prove it works and explain how to run it.
+    acceptance:
+      - "At least 12 tests pass with python manage.py test"
+      - "README explains setup, demo accounts and features with screenshots"
+readme: |
+  # Campus Blog
+
+  A multi-author blog built with Django 5.2.
+
+  ## Features
+  Posts with categories, slugs and drafts - comments with moderation - sign-up/login - author-only editing - read-only
+  JSON API.
+
+  ## Run
+  ```bash
+  python -m venv .venv && source .venv/bin/activate
+  pip install -r requirements.txt
+  python manage.py migrate
+  python manage.py createsuperuser
+  python manage.py runserver
+  ```
+
+  ## Tests
+  `python manage.py test`
+reviewChecklist:
+  - "No user content is rendered with |safe"
+  - "Edit and delete views check the author on the server, not only by hiding buttons"
+  - "List pages use select_related('author', 'category') to avoid N+1 queries"
+  - "Slugs are unique even when two posts have the same title"
+  - "Tests pass and cover permissions"

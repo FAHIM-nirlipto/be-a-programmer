@@ -1,0 +1,46 @@
+id: db-functions-ch-tenure-years
+title: Long-service awards
+module: db-functions
+type: sql
+difficulty: medium
+minutes: 20
+objective: Use date and string functions to compute values per row.
+lessons: [db-functions]
+language: sql
+dataset: hr
+ordered: true
+instructions: |
+  The company gives a long-service award to everyone with **at least 6 full years** of service on the reference
+  date **2026-01-01**.
+
+  Return:
+
+  * `employee` - `upper(last_name) || ', ' || first_name` (e.g. `HASAN, Zahid`)
+  * `hire_date`
+  * `years` - full years of service on 2026-01-01, computed as
+    `CAST((julianday('2026-01-01') - julianday(hire_date)) / 365.25 AS INTEGER)`
+
+  Only employees with `years >= 6`, sorted by `years` descending, then `employee`.
+starter: |
+  SELECT last_name || ' ' || first_name AS employee,
+         hire_date,
+         (julianday('2026-01-01') - julianday(hire_date)) AS years
+  FROM employees
+  ORDER BY years DESC;
+hints:
+  - "julianday() returns days, so the starter shows days, not years - divide by 365.25 and cast to INTEGER."
+  - "Format the name with upper(last_name) || ', ' || first_name."
+  - "You can filter on the computed alias in an outer query, or repeat the expression in WHERE."
+solution: |
+  SELECT upper(last_name) || ', ' || first_name AS employee,
+         hire_date,
+         CAST((julianday('2026-01-01') - julianday(hire_date)) / 365.25 AS INTEGER) AS years
+  FROM employees
+  WHERE CAST((julianday('2026-01-01') - julianday(hire_date)) / 365.25 AS INTEGER) >= 6
+  ORDER BY years DESC, employee;
+explanation: |
+  `julianday()` turns a date into a day number, so subtracting two of them gives days; dividing by 365.25 and casting
+  to `INTEGER` truncates to full years. In Oracle you would write `TRUNC(MONTHS_BETWEEN(DATE '2026-01-01',
+  hire_date) / 12)` and `UPPER(last_name) || ', ' || first_name`; PostgreSQL has `date_part('year',
+  age(DATE '2026-01-01', hire_date))`. Using a fixed reference date instead of `'now'` keeps the report reproducible.
+  Note that `WHERE` cannot reference the alias `years` in standard SQL, so the expression is repeated.

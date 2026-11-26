@@ -1,0 +1,225 @@
+id: java-classes-objects-ch-debug-null-customer
+title: "Debugging mission: the shipping labels stop at order #1002"
+module: java-classes-objects
+type: debugging-mission
+difficulty: medium
+minutes: 25
+objective: Read a helpful NullPointerException message, find which link of an object graph is null and handle it at the right place.
+lessons: [java-classes-objects, java-encapsulation, java-exceptions]
+language: java
+scenario: |
+  An online bookshop prints shipping labels every evening from the day's orders. Each order has a customer, and each
+  customer normally has a delivery address. Last week the shop added "collect in store" - those customers have **no
+  address**. Tonight the warehouse lead, Sumon, reports that the label printer produced the first label and then the
+  job died, so 40 parcels were not shipped.
+
+  The product owner confirmed the expected behaviour: a customer without an address gets the label
+  `#<id> <name>, PICKUP IN STORE`; everyone else keeps the normal label `#<id> <name>, <street>, <CITY>`.
+
+  Tonight's input started like this:
+
+  ```text
+  3
+  1001;Rina Akter;12 Lake Road;Dhaka
+  1002;Arif Hossain;-;-
+  1003;Mitu Das;5 Hill View;Sylhet
+  ```
+errorOutput: |
+  #1001 Rina Akter, 12 Lake Road, DHAKA
+  Exception in thread "main" java.lang.NullPointerException: Cannot invoke "Address.getCity()" because the return value of "Customer.getAddress()" is null
+  	at Main.shippingLabel(Main.java:46)
+  	at Main.main(Main.java:61)
+hypotheses:
+  - text: Order 1002's customer has no address (getAddress() returns null), and shippingLabel calls getCity() on it without checking.
+    correct: true
+  - text: The customer of order 1002 is null because parse() failed to create it.
+    correct: false
+    why: "Read the helpful NPE message: the null value is \"the return value of Customer.getAddress()\". The customer exists - getAddress() was called on it successfully - but its address is null."
+  - text: The city "Dhaka" cannot be converted with toUpperCase().
+    correct: false
+    why: The label for order 1001 (Dhaka) was printed correctly - DHAKA appears in the output. The crash happens on the next order.
+  - text: Integer.parseInt fails on the order id.
+    correct: false
+    why: A parsing problem would be a NumberFormatException thrown from parse(), not a NullPointerException in shippingLabel.
+instructions: |
+  1. Read the exception message word by word - since Java 14, "helpful NullPointerExceptions" tell you **which**
+     value was null.
+  2. Pick the most likely hypothesis.
+  3. Fix `shippingLabel` so that customers without an address get `#<id> <name>, PICKUP IN STORE`. Do not change
+     the input format or the normal label.
+
+  * Input (stdin): `n`, then `n` lines `id;name;street;city` where street and city are `-` for store pickup.
+  * Output: one label per order.
+starter: |
+  import java.util.Scanner;
+
+  class Address {
+      private final String street;
+      private final String city;
+
+      Address(String street, String city) {
+          this.street = street;
+          this.city = city;
+      }
+
+      String getStreet() { return street; }
+      String getCity() { return city; }
+  }
+
+  class Customer {
+      private final String name;
+      private final Address address;   // null when the customer collects in store
+
+      Customer(String name, Address address) {
+          this.name = name;
+          this.address = address;
+      }
+
+      String getName() { return name; }
+      Address getAddress() { return address; }
+  }
+
+  class Order {
+      private final int id;
+      private final Customer customer;
+
+      Order(int id, Customer customer) {
+          this.id = id;
+          this.customer = customer;
+      }
+
+      int getId() { return id; }
+      Customer getCustomer() { return customer; }
+  }
+
+  public class Main {
+
+      static String shippingLabel(Order order) {
+          Customer c = order.getCustomer();
+          String city = c.getAddress().getCity().toUpperCase();
+          return "#" + order.getId() + " " + c.getName() + ", " + c.getAddress().getStreet() + ", " + city;
+      }
+
+      static Order parse(String line) {
+          String[] p = line.split(";");
+          Address address = p[2].equals("-") ? null : new Address(p[2], p[3]);
+          return new Order(Integer.parseInt(p[0]), new Customer(p[1], address));
+      }
+
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          int n = Integer.parseInt(in.nextLine().strip());
+          for (int i = 0; i < n; i++) {
+              Order order = parse(in.nextLine().strip());
+              System.out.println(shippingLabel(order));
+          }
+      }
+  }
+hints:
+  - "The message names the null value: \"the return value of Customer.getAddress()\". The top frame is Main.shippingLabel, line 46."
+  - The code assumes every customer has an address. Where should the "no address" case be decided - before the chain c.getAddress().getCity() is evaluated.
+  - Store the address in a local variable, and if it is null return "#" + order.getId() + " " + c.getName() + ", PICKUP IN STORE" early.
+tests:
+  - name: tonight's orders
+    input: "3\n1001;Rina Akter;12 Lake Road;Dhaka\n1002;Arif Hossain;-;-\n1003;Mitu Das;5 Hill View;Sylhet\n"
+    expected: "#1001 Rina Akter, 12 Lake Road, DHAKA\n#1002 Arif Hossain, PICKUP IN STORE\n#1003 Mitu Das, 5 Hill View, SYLHET"
+  - name: all delivered
+    input: "1\n7;Nadia;Road 4;Khulna\n"
+    expected: "#7 Nadia, Road 4, KHULNA"
+  - name: all pickup
+    input: "2\n8;Imran;-;-\n9;Sadia;-;-\n"
+    expected: "#8 Imran, PICKUP IN STORE\n#9 Sadia, PICKUP IN STORE"
+    hidden: true
+  - name: pickup first
+    input: "2\n10;Tania;-;-\n11;Kamal;House 2;Rajshahi\n"
+    expected: "#10 Tania, PICKUP IN STORE\n#11 Kamal, House 2, RAJSHAHI"
+    hidden: true
+  - name: no orders
+    input: "0\n"
+    expected: ""
+    hidden: true
+rootCause: |
+  The domain changed - "collect in store" made `Customer.address` optional - but `shippingLabel` still assumed every
+  customer has an address. The call chain `c.getAddress().getCity()` dereferences the result of `getAddress()`; for
+  order 1002 that result is `null`, so the JVM throws `NullPointerException`. Java's helpful NPE message (Java 14+)
+  says exactly that: *Cannot invoke "Address.getCity()" because the return value of "Customer.getAddress()" is
+  null*.
+
+  The fix belongs where the decision is made: read the address once into a local variable and handle the `null` case
+  explicitly with an early return of the pickup label. Catching `NullPointerException` around the whole loop would
+  hide the problem and still skip the label. Longer-term options: give `Customer` a method such as
+  `boolean collectsInStore()`, or return `Optional<Address>` from `getAddress()` so callers cannot forget the empty
+  case. And when a field becomes optional, search for every place that uses it.
+explanation: |
+  The error message plus the top stack frame (`Main.shippingLabel(Main.java:46)`) point directly at the broken
+  assumption. Introducing a local `Address address = c.getAddress();` makes the null check readable and avoids calling
+  `getAddress()` twice, and the early return keeps the normal path unchanged.
+solution: |
+  import java.util.Scanner;
+
+  class Address {
+      private final String street;
+      private final String city;
+
+      Address(String street, String city) {
+          this.street = street;
+          this.city = city;
+      }
+
+      String getStreet() { return street; }
+      String getCity() { return city; }
+  }
+
+  class Customer {
+      private final String name;
+      private final Address address;   // null when the customer collects in store
+
+      Customer(String name, Address address) {
+          this.name = name;
+          this.address = address;
+      }
+
+      String getName() { return name; }
+      Address getAddress() { return address; }
+  }
+
+  class Order {
+      private final int id;
+      private final Customer customer;
+
+      Order(int id, Customer customer) {
+          this.id = id;
+          this.customer = customer;
+      }
+
+      int getId() { return id; }
+      Customer getCustomer() { return customer; }
+  }
+
+  public class Main {
+
+      static String shippingLabel(Order order) {
+          Customer c = order.getCustomer();
+          Address address = c.getAddress();
+          if (address == null) {
+              return "#" + order.getId() + " " + c.getName() + ", PICKUP IN STORE";
+          }
+          return "#" + order.getId() + " " + c.getName() + ", " + address.getStreet() + ", "
+                  + address.getCity().toUpperCase();
+      }
+
+      static Order parse(String line) {
+          String[] p = line.split(";");
+          Address address = p[2].equals("-") ? null : new Address(p[2], p[3]);
+          return new Order(Integer.parseInt(p[0]), new Customer(p[1], address));
+      }
+
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          int n = Integer.parseInt(in.nextLine().strip());
+          for (int i = 0; i < n; i++) {
+              Order order = parse(in.nextLine().strip());
+              System.out.println(shippingLabel(order));
+          }
+      }
+  }

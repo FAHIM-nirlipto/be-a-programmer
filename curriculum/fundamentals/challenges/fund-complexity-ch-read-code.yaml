@@ -1,0 +1,46 @@
+id: fund-complexity-ch-read-code
+title: "Read the code: how does it grow?"
+module: fund-complexity
+type: code-reading
+difficulty: medium
+minutes: 10
+objective: Determine the time complexity of a function that combines a loop, a hidden loop and a halving loop.
+lessons: [fund-complexity]
+language: python
+instructions: |
+  A colleague asks you to review this function before it goes into a reporting job that will process lists of
+  up to a million `scores`. Work out its **time complexity** in terms of `n = len(scores)`. Look carefully at every
+  line - including operations that loop internally.
+code: |
+  def summarize(scores):
+      ranked = sorted(scores)
+      top = []
+      for s in scores:
+          if s > ranked[len(ranked) // 2] and s not in top:
+              top.append(s)
+      levels = 0
+      size = len(scores)
+      while size > 1:
+          size //= 2
+          levels += 1
+      return len(top), levels
+question: What is the worst-case time complexity of summarize, and which part dominates?
+options:
+  - "O(n log n) - the sort dominates"
+  - "O(n^2) - the `s not in top` check scans a list that can grow to n items, inside a loop over n items"
+  - "O(n) - there is only one for loop"
+  - "O(log n) - the while loop halves size"
+answer: 1
+hints:
+  - Give each part its own Big-O first - sorted(), the for loop, and the while loop.
+  - "`in` on a list is not O(1). How long can top become?"
+explanation: |
+  * `sorted(scores)` is O(n log n).
+  * The `for` loop runs n times. Inside it, `ranked[...]` is O(1), but `s not in top` scans the list `top`, which can
+    grow to about n/2 items when most scores are distinct and above the median - so the loop is O(n²) in the
+    worst case.
+  * The `while` loop halves `size` each round: O(log n).
+
+  Adding them, O(n log n) + O(n²) + O(log n) = **O(n²)**: the largest term dominates. "Only one for loop" is the
+  trap - the hidden linear scan inside it makes it quadratic. Making `top` a set (and converting at the end) brings
+  the function down to O(n log n), dominated by the sort.

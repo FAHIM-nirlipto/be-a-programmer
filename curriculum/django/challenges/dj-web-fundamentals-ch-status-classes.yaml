@@ -1,0 +1,115 @@
+id: dj-web-fundamentals-ch-status-classes
+title: Sort the server's answers into status classes
+module: dj-web-fundamentals
+type: write-code
+difficulty: easy
+minutes: 10
+objective: Recognise the five HTTP status-code classes and what each one tells the browser.
+lessons: [dj-web-fundamentals]
+language: python
+instructions: |
+  The Campus Events access log only stores the numeric status code of every response. The on-call developer wants
+  a quick label for each one.
+
+  * Input (stdin): one status code per line (there may be zero lines). A line may contain junk such as `abc`.
+  * Output: for every input line, print `<line> <label>` where the label is
+
+  | Code range | Label |
+  |---|---|
+  | 100-199 | `informational` |
+  | 200-299 | `success` |
+  | 300-399 | `redirect` |
+  | 400-499 | `client-error` |
+  | 500-599 | `server-error` |
+  | anything else (not a number, or outside 100-599) | `invalid` |
+
+  Strip surrounding whitespace from each line before you print it. Skip completely empty lines.
+
+  Example input:
+
+  ```text
+  200
+  404
+  302
+  ```
+
+  Example output:
+
+  ```text
+  200 success
+  404 client-error
+  302 redirect
+  ```
+starter: |
+  import sys
+
+  def label(code_text):
+      # TODO: return the class label for one status code
+      return "invalid"
+
+  for raw in sys.stdin:
+      line = raw.strip()
+      if line:
+          print(line, label(line))
+hints:
+  - The first digit of a valid status code tells you its class. Check that the text is a number first.
+  - "`str.isdigit()` rejects junk like `abc` and also negative numbers such as `-1`, which is what you want."
+  - Convert with `int(code_text)`, check `100 <= code <= 599`, then use `code // 100` to pick a label from a dict.
+tests:
+  - name: the common three
+    input: "200\n404\n302\n"
+    expected: |
+      200 success
+      404 client-error
+      302 redirect
+  - name: server and informational
+    input: "500\n101\n503\n"
+    expected: |
+      500 server-error
+      101 informational
+      503 server-error
+  - name: junk and out of range
+    input: "abc\n99\n600\n-1\n 201 \n"
+    expected: |
+      abc invalid
+      99 invalid
+      600 invalid
+      -1 invalid
+      201 success
+    hidden: true
+  - name: empty input and blank lines
+    input: "\n\n"
+    expected: ""
+    hidden: true
+  - name: boundaries
+    input: "100\n199\n299\n399\n499\n599\n"
+    expected: |
+      100 informational
+      199 informational
+      299 success
+      399 redirect
+      499 client-error
+      599 server-error
+    hidden: true
+explanation: |
+  HTTP groups status codes by their first digit, so `code // 100` maps any valid code to its class in one step.
+  Validating first (`isdigit()` plus the 100-599 range) keeps junk lines from crashing `int()` and stops `600` from
+  being labelled as a server error. In Django you rarely type these numbers yourself - `HttpResponseRedirect`
+  sends 302, `Http404` becomes 404 and an unhandled exception becomes 500 - but you read them in logs every day.
+solution: |
+  import sys
+
+  LABELS = {1: "informational", 2: "success", 3: "redirect", 4: "client-error", 5: "server-error"}
+
+  def label(code_text):
+      if not code_text.isdigit():
+          return "invalid"
+      code = int(code_text)
+      if not 100 <= code <= 599:
+          return "invalid"
+      return LABELS[code // 100]
+
+  for raw in sys.stdin:
+      line = raw.strip()
+      if line:
+          print(line, label(line))

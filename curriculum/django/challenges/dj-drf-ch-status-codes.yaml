@@ -1,0 +1,27 @@
+id: dj-drf-ch-status-codes
+title: Pick the right DRF response
+module: dj-drf
+type: multiple-choice
+difficulty: easy
+minutes: 5
+objective: Match API situations with the correct HTTP status code and DRF Response.
+lessons: [dj-drf]
+instructions: |
+  An organiser's app calls `POST /api/registrations/` to register a student for an event. The view validated the
+  data and saved the new `Registration` row. Which return statement is correct?
+question: Which line should the view end with after a successful create?
+options:
+  - "return Response(serializer.data)"
+  - "return Response(serializer.data, status=status.HTTP_201_CREATED)"
+  - "return Response(status=status.HTTP_204_NO_CONTENT)"
+  - "return JsonResponse({'ok': True}, status=200)"
+answer: 1
+hints:
+  - The client needs to know that something new now exists on the server.
+  - 204 means "success, but there is no body". Would the app like to know the new registration's id?
+  - The 2xx code reserved for "a new resource was created" is one above 200.
+explanation: |
+  A successful create should return **201 Created** with the new resource in the body so the client learns its id.
+  `Response(serializer.data)` would default to 200, which is not wrong enough to crash a client but hides the fact
+  that a resource was created (and DRF's own `CreateModelMixin` uses 201). 204 is for deletes or updates that return
+  nothing, and `JsonResponse` bypasses DRF's content negotiation and browsable API.

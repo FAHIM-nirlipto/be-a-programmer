@@ -1,0 +1,56 @@
+id: spring-validation-ch-read-400-log
+title: "Why 500 and not 400? The missing @Valid"
+module: spring-validation
+type: code-reading
+difficulty: medium
+minutes: 10
+objective: Notice when Bean Validation never runs and an invalid request reaches the database instead of being rejected with 400.
+lessons: [spring-validation]
+language: java
+instructions: |
+  QA sends `POST /api/books` with `{"title": "", "isbn": null, "publishedYear": 2030}` and expects
+  `400 Bad Request` with field errors. Instead they get a 500. Read the code and the log.
+code: |
+  // CreateBookRequest.java
+  public record CreateBookRequest(
+          @NotBlank @Size(max = 200) String title,
+          @NotBlank @Pattern(regexp = "97[89]-?\\d{1,5}-?\\d+-?\\d+-?\\d") String isbn,
+          @Min(1450) @Max(2100) int publishedYear,
+          @NotNull Long authorId) {
+  }
+
+  // BookController.java (excerpt)
+  @PostMapping
+  public ResponseEntity<BookResponse> create(@RequestBody CreateBookRequest request) {
+      BookResponse created = bookService.create(request);
+      return ResponseEntity.created(URI.create("/api/books/" + created.id())).body(created);
+  }
+
+  /*
+  WARN  o.h.engine.jdbc.spi.SqlExceptionHelper   : SQL Error: 23502, SQLState: 23502
+  ERROR o.h.engine.jdbc.spi.SqlExceptionHelper   : NULL not allowed for column "ISBN"; SQL statement:
+  insert into book (author_id,isbn,published_year,title,id) values (?,?,?,?,default) [23502-232]
+  ERROR o.a.c.c.C.[.[.[/].[dispatcherServlet]    : Servlet.service() for servlet [dispatcherServlet] threw exception
+  [Request processing failed: org.springframework.dao.DataIntegrityViolationException: could not execute statement
+  [NULL not allowed for column "ISBN"] ...] with root cause
+  */
+question: What is wrong?
+options:
+  - "Records cannot carry validation annotations; CreateBookRequest must be a class with setters"
+  - "The @RequestBody parameter is not annotated with @Valid (or @Validated), so the constraints are never checked and the bad data reaches the database"
+  - "spring-boot-starter-validation is not needed in Boot 3.5; the database constraint is the validation"
+  - "The ISBN regular expression is wrong, which causes the NULL error"
+answer: 1
+hints:
+  - Constraint annotations only describe rules. Something has to trigger the check - what usually sits next to @RequestBody?
+  - "If validation had run, which exception would you see in the log instead of DataIntegrityViolationException?"
+explanation: |
+  Annotations such as `@NotBlank` are just metadata. Spring MVC only runs Bean Validation on a `@RequestBody`
+  argument marked with `@Valid` (or `@Validated`). Without it, the empty title and null ISBN flow into the service,
+  Hibernate tries the INSERT, and the database's NOT NULL constraint explodes - an unhandled exception, so 500.
+
+  With `public ResponseEntity<BookResponse> create(@Valid @RequestBody CreateBookRequest request)`, the request
+  fails fast with `MethodArgumentNotValidException`, which Spring turns into 400 (and which your
+  `@RestControllerAdvice` can format with a `fieldErrors` map). Records work perfectly with Bean Validation, and you
+  do need `spring-boot-starter-validation` on the classpath - it has not been part of the web starter since Boot 2.3.
+  Keep the database constraints too: they are the last line of defence, not the user-facing validation.

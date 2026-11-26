@@ -1,0 +1,30 @@
+id: fund-security-basics-ch-hashing
+title: "Code review: how are these passwords stored?"
+module: fund-security-basics
+type: multiple-choice
+difficulty: easy
+minutes: 6
+objective: Tell hashing, encryption and encoding apart and choose a safe way to store passwords.
+lessons: [fund-security-basics]
+instructions: |
+  You are reviewing a pull request for a sign-up feature. Four teammates proposed four ways to store a user's
+  password in the database.
+question: Which proposal should you approve?
+options:
+  - "Store base64.b64encode(password) - it looks scrambled, so it is safe."
+  - "Store hashlib.md5(password).hexdigest() - hashes cannot be reversed."
+  - "Store a random per-user salt plus the result of a slow password hash such as bcrypt, Argon2 or PBKDF2 with many iterations."
+  - "Encrypt the password with AES and keep the key in the same table so login can decrypt and compare."
+answer: 2
+hints:
+  - Can anyone reverse the first option without a key? Encoding is not protection.
+  - MD5 is one-way, but think about how fast an attacker can guess billions of common passwords.
+  - Look for the option that is one-way, unique per user and deliberately slow.
+explanation: |
+  * **Base64** is encoding: anyone can decode it in one line. No protection at all.
+  * **MD5** is a one-way hash, but it is extremely fast and unsalted, so attackers can test billions of guesses per
+    second and use precomputed tables.
+  * **Salt + slow password hash** is correct. The random salt makes identical passwords produce different hashes,
+    and the slowness makes guessing expensive. Frameworks (Spring Security, Django) provide this for you.
+  * **Encryption with the key next to the data** is reversible: whoever steals the table steals the key too. A
+    system should never be able to recover a user's password.

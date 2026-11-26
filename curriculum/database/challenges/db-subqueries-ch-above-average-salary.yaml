@@ -1,0 +1,39 @@
+id: db-subqueries-ch-above-average-salary
+title: Above the department average
+module: db-subqueries
+type: sql
+difficulty: medium
+minutes: 20
+objective: Use a correlated sub-query that is re-evaluated for every outer row.
+lessons: [db-subqueries]
+language: sql
+dataset: hr
+ordered: true
+instructions: |
+  For a pay review, list employees who earn **more than the average salary of their own department**.
+  (Comparing with the company-wide average would be unfair: the CEO alone pulls it up a lot.)
+
+  Return `first_name`, `last_name`, `department_id`, `salary`, sorted by `department_id`, then `salary` descending.
+  Employees without a department are ignored.
+starter: |
+  SELECT first_name, last_name, department_id, salary
+  FROM employees
+  WHERE salary > (SELECT AVG(salary) FROM employees)
+  ORDER BY department_id, salary DESC;
+hints:
+  - "The starter compares everyone with ONE company-wide average. You need one average per department."
+  - "Give the outer table an alias (e) and refer to it inside the sub-query."
+  - "WHERE e.salary > (SELECT AVG(x.salary) FROM employees x WHERE x.department_id = e.department_id)"
+solution: |
+  SELECT e.first_name, e.last_name, e.department_id, e.salary
+  FROM employees e
+  WHERE e.salary > (SELECT AVG(x.salary)
+                    FROM employees x
+                    WHERE x.department_id = e.department_id)
+  ORDER BY e.department_id, e.salary DESC;
+explanation: |
+  The sub-query mentions `e.department_id` from the outer query, which makes it **correlated**: conceptually it runs
+  again for each employee, computing that employee's department average. Pavel has `department_id` NULL, so the
+  inner `WHERE x.department_id = NULL` matches nothing, the average is NULL and the comparison is not true - he is
+  correctly ignored. The Executive department has only the CEO, who cannot be above his own average. The same result
+  can be produced with a window function: `AVG(salary) OVER (PARTITION BY department_id)`.

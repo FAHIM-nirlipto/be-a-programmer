@@ -1,0 +1,93 @@
+id: py-functions-ch-is-prime
+title: Prime numbers with a reusable function
+module: py-functions
+type: write-code
+difficulty: medium
+minutes: 20
+objective: Write a function that returns a bool, uses early returns, and is reused from a loop.
+lessons: [py-functions, py-loops]
+language: python
+instructions: |
+  Write a function `is_prime(n)` that **returns** `True` if `n` is a prime number and `False` otherwise
+  (a prime is a whole number greater than 1 whose only divisors are 1 and itself). Then use it.
+
+  * Input (stdin): one line with two whole numbers `a b` separated by a space (`a <= b`, both can be 0 or negative).
+  * Output: all primes from `a` to `b` inclusive on one line separated by single spaces, then a second line
+    `Count: N`. If there are no primes in the range, the first line is `No primes`.
+
+  The input/output code is already written - you only need to implement `is_prime`.
+
+  Example: input `10 20` prints
+
+  ```text
+  11 13 17 19
+  Count: 4
+  ```
+starter: |
+  def is_prime(n):
+      # TODO: return True or False
+      pass
+
+
+  a, b = map(int, input().split())
+  primes = [n for n in range(a, b + 1) if is_prime(n)]
+  print(" ".join(map(str, primes)) if primes else "No primes")
+  print(f"Count: {len(primes)}")
+hints:
+  - Numbers below 2 are never prime - return False for them first (a guard clause).
+  - You only need to test divisors from 2 up to the square root of n. If any divides n evenly, return False.
+  - "for d in range(2, int(n ** 0.5) + 1): if n % d == 0: return False - and after the loop, return True."
+tests:
+  - name: teens
+    input: "10 20\n"
+    expected: |
+      11 13 17 19
+      Count: 4
+  - name: small numbers
+    input: "1 10\n"
+    expected: |
+      2 3 5 7
+      Count: 4
+  - name: no primes
+    input: "24 28\n"
+    expected: |
+      No primes
+      Count: 0
+  - name: negative start
+    input: "-10 3\n"
+    expected: |
+      2 3
+      Count: 2
+    hidden: true
+  - name: perfect square of a prime
+    input: "48 50\n"
+    expected: |
+      No primes
+      Count: 0
+    hidden: true
+  - name: bigger range
+    input: "7900 7920\n"
+    expected: |
+      7901 7907 7919
+      Count: 3
+    hidden: true
+explanation: |
+  `is_prime` first rejects everything below 2 with a guard clause. A composite number always has a divisor no larger
+  than its square root, so testing `2 .. int(n ** 0.5)` is enough - note the `+ 1`, otherwise 49 (7 * 7) would be
+  wrongly reported as prime. Because the function **returns** a bool instead of printing, the list comprehension can
+  reuse it as a filter.
+solution: |
+  def is_prime(n):
+      """Return True if n is a prime number."""
+      if n < 2:
+          return False
+      for d in range(2, int(n ** 0.5) + 1):
+          if n % d == 0:
+              return False
+      return True
+
+
+  a, b = map(int, input().split())
+  primes = [n for n in range(a, b + 1) if is_prime(n)]
+  print(" ".join(map(str, primes)) if primes else "No primes")
+  print(f"Count: {len(primes)}")

@@ -1,0 +1,44 @@
+id: dj-security-ch-disallowed-host
+title: "Read the error: DisallowedHost after going live"
+module: dj-security
+type: code-reading
+difficulty: medium
+minutes: 10
+objective: Diagnose DisallowedHost and CSRF origin errors and choose the correct, secure settings fix.
+lessons: [dj-security, dj-deployment]
+language: python
+instructions: |
+  The Campus Events site was deployed on Friday. Visitors who type `www.campus-events.example.org` get
+  **400 Bad Request**, and organisers using the React dashboard at `https://admin.campus-events.example.org` (session
+  login) get **403 CSRF verification failed. Origin checking failed** when they save an event. Read the settings and the
+  log.
+code: |
+  # config/settings/prod.py
+  DEBUG = False
+  ALLOWED_HOSTS = ["campus-events.example.org"]
+  CSRF_TRUSTED_ORIGINS = ["admin.campus-events.example.org"]
+
+  # log
+  # django.security.DisallowedHost: Invalid HTTP_HOST header: 'www.campus-events.example.org'.
+  #   You may need to add 'www.campus-events.example.org' to ALLOWED_HOSTS.
+  # Forbidden (Origin checking failed - https://admin.campus-events.example.org does not match
+  #   any trusted origins.): /api/events/12/
+question: Which change fixes both problems without weakening security?
+options:
+  - "ALLOWED_HOSTS = ['*'] and add @csrf_exempt to the event views"
+  - "Set DEBUG = True so Django accepts any host and shows the error page"
+  - "ALLOWED_HOSTS = ['campus-events.example.org', 'www.campus-events.example.org', 'admin.campus-events.example.org'] and CSRF_TRUSTED_ORIGINS = ['https://admin.campus-events.example.org']"
+  - "Remove CsrfViewMiddleware from MIDDLEWARE and keep ALLOWED_HOSTS unchanged"
+answer: 2
+hints:
+  - The first log line says exactly which host is missing. Is the admin subdomain in ALLOWED_HOSTS either?
+  - Since Django 4.0, entries in CSRF_TRUSTED_ORIGINS must include the scheme.
+  - Any option that disables a protection globally is a workaround, not a fix.
+explanation: |
+  `ALLOWED_HOSTS` must list every domain the site is served on - here `www.` and `admin.` were missing, so Django
+  raised `DisallowedHost` and answered 400 (with `DEBUG=False`). The CSRF failure has a different cause: since Django
+  4.0, `CSRF_TRUSTED_ORIGINS` entries must be full origins **with the scheme**, e.g.
+  `https://admin.campus-events.example.org`; the bare host never matches. `'*'`, `@csrf_exempt`, removing the
+  middleware or turning `DEBUG` on would all "work" while opening the site to host-header poisoning, CSRF attacks or
+  information leaks. (Often the cleaner production fix for `www.` is an nginx redirect to the main domain - but it
+  still has to reach Django's allowed hosts or be handled before Django.)

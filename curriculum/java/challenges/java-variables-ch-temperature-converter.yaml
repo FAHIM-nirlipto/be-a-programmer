@@ -1,0 +1,62 @@
+id: java-variables-ch-temperature-converter
+title: Temperature converter
+module: java-variables
+type: write-code
+difficulty: easy
+minutes: 10
+objective: Read a number, convert it using a formula with the right data types, and print it.
+lessons: [java-variables]
+language: java
+instructions: |
+  A weather station sends temperatures in **Celsius**. Your colleague needs them in **Fahrenheit**.
+
+  * Input (stdin): one line with a Celsius temperature, possibly with decimals, e.g. `36.6`
+  * Output: the Fahrenheit value **rounded to one decimal place**, e.g. `97.9`
+
+  Formula: `F = C × 9 / 5 + 32`
+
+  Tip: `String.format("%.1f", value)` formats a double with one decimal place.
+starter: |
+  import java.util.Scanner;
+
+  public class Main {
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          double celsius = in.nextDouble();
+          // TODO: calculate fahrenheit and print it with one decimal place
+      }
+  }
+hints:
+  - Store the result in a double variable called fahrenheit.
+  - "Watch out for integer division: 9 / 5 is 1 in Java. Write 9.0 / 5 instead."
+  - Print with System.out.println(String.format("%.1f", fahrenheit));
+tests:
+  - name: body temperature
+    input: "36.6\n"
+    expected: "97.9"
+  - name: freezing point
+    input: "0\n"
+    expected: "32.0"
+  - name: negative temperature
+    input: "-40\n"
+    expected: "-40.0"
+    hidden: true
+  - name: boiling point
+    input: "100\n"
+    expected: "212.0"
+    hidden: true
+explanation: |
+  The key trap is integer division: `celsius * 9 / 5` happens to work because `celsius` is already a double, but
+  `9 / 5 * celsius` would compute `1 * celsius` and give the wrong answer. Writing `9.0 / 5` makes the intent
+  explicit. `String.format("%.1f", ...)` rounds half-up to one decimal place.
+solution: |
+  import java.util.Scanner;
+
+  public class Main {
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          double celsius = in.nextDouble();
+          double fahrenheit = celsius * 9.0 / 5 + 32;
+          System.out.println(String.format("%.1f", fahrenheit));
+      }
+  }

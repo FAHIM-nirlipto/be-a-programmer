@@ -1,0 +1,221 @@
+id,label,message
+1,ham,Happy birthday! Have a great day
+2,spam,"Cheap loans approved in 5 minutes, no documents. Reply LOAN"
+3,ham,Can you bring the charger when you come home
+4,ham,The statistics class moved to room 8
+5,ham,Please send me the notes from history lecture
+6,ham,Happy birthday! Have a great day
+7,ham,"Bus is stuck in traffic, see you around 7:30"
+8,ham,"Running 20 minutes late, start without me"
+9,ham,Are we still meeting at 5pm near the station?
+10,ham,Call me when you reach the library
+11,ham,Are we still meeting at noon near the mall gate?
+12,ham,"Battery low, will text later"
+13,ham,Please send me the notes from history lecture
+14,ham,"Ok sounds good, see you at the mall gate"
+15,ham,"Running 15 minutes late, start without me"
+16,spam,Congratulations! Free smart watch for the first 100 callers. Call 0900346
+17,ham,Who is coming to the cricket match on Friday?
+18,ham,Happy birthday! Have a great day
+19,ham,Call me when you reach the canteen
+20,ham,"I left my umbrella at your place, will pick it up tomorrow"
+21,ham,"Bus is stuck in traffic, see you around 5pm"
+22,ham,Call me when you reach the station
+23,ham,Mum says dinner is at 5pm
+24,ham,"Thanks for the book, it was really helpful"
+25,ham,Can you bring the keys when you come home
+26,ham,The maths class moved to room 5
+27,ham,"I left my umbrella at your place, will pick it up tomorrow"
+28,spam,FINAL NOTICE: claim your 10000 bonus before midnight
+29,ham,Are we still meeting at 5pm near the mall gate?
+30,ham,Mum says dinner is at noon
+31,ham,Are we still meeting at noon near the library?
+32,spam,Your number won the weekly lucky draw! Collect new phone at prize-desk.example
+33,ham,"I left my book at your place, will pick it up tomorrow"
+34,ham,"Running 20 minutes late, start without me"
+35,spam,Limited offer: win a gift voucher just reply YES
+36,ham,"Running 15 minutes late, start without me"
+37,ham,Who is coming to the cricket match on Friday?
+38,ham,"Bus is stuck in traffic, see you around 5pm"
+39,ham,"Ok sounds good, see you at the canteen"
+40,ham,Please send me the notes from physics lecture
+41,ham,"I left my book at your place, will pick it up tomorrow"
+42,ham,Happy birthday! Have a great day
+43,ham,"Ok sounds good, see you at the mall gate"
+44,ham,Mum says dinner is at 5pm
+45,ham,Call me when you reach the station
+46,spam,Limited offer: win a smart watch just reply YES
+47,ham,"Battery low, will text later"
+48,ham,Please send me the notes from statistics lecture
+49,ham,Are we still meeting at 5pm near the library?
+50,ham,Did you finish the history assignment yet?
+51,ham,Call me when you reach the canteen
+52,spam,Congratulations! Free gift voucher for the first 100 callers. Call 0900594
+53,ham,"I left my charger at your place, will pick it up tomorrow"
+54,ham,Are we still meeting at 7:30 near the canteen?
+55,ham,"Bus is stuck in traffic, see you around noon"
+56,ham,"Running 20 minutes late, start without me"
+57,ham,Please send me the notes from maths lecture
+58,spam,Limited offer: win a gift voucher just reply YES
+59,ham,"Thanks for the keys, it was really helpful"
+60,ham,"Running 10 minutes late, start without me"
+61,ham,"Bus is stuck in traffic, see you around 7:30"
+62,ham,The statistics class moved to room 3
+63,ham,Are we still meeting at 7:30 near the canteen?
+64,ham,Who is coming to the cricket match on Friday?
+65,ham,Who is coming to the cricket match on Friday?
+66,ham,"Ok sounds good, see you at the library"
+67,ham,Mum says dinner is at 7:30
+68,ham,Happy birthday! Have a great day
+69,ham,Did you finish the history assignment yet?
+70,ham,"I left my book at your place, will pick it up tomorrow"
+71,ham,"I left my charger at your place, will pick it up tomorrow"
+72,ham,"Running 10 minutes late, start without me"
+73,spam,Your number won the weekly lucky draw! Collect smart watch at prize-desk.example
+74,ham,"Battery low, will text later"
+75,ham,Are we still meeting at 9am near the canteen?
+76,ham,"Battery low, will text later"
+77,ham,Can you bring the book when you come home
+78,spam,Get 50% OFF today only! Text STOP to opt out
+79,spam,Your number won the weekly lucky draw! Collect holiday trip at prize-desk.example
+80,ham,"Battery low, will text later"
+81,ham,Are we still meeting at 5pm near the mall gate?
+82,ham,"Running 20 minutes late, start without me"
+83,ham,"Bus is stuck in traffic, see you around 5pm"
+84,ham,"I left my charger at your place, will pick it up tomorrow"
+85,ham,Call me when you reach the library
+86,ham,Did you finish the history assignment yet?
+87,ham,Are we still meeting at noon near the station?
+88,ham,Happy birthday! Have a great day
+89,ham,Can you bring the umbrella when you come home
+90,ham,Did you finish the physics assignment yet?
+91,ham,Are we still meeting at 9am near the mall gate?
+92,spam,You are selected for a cash reward of 5000 taka. Send your PIN to receive
+93,ham,Happy birthday! Have a great day
+94,ham,Are we still meeting at 9am near the canteen?
+95,ham,Are we still meeting at 5pm near the station?
+96,spam,WINNER! You have won a new phone. Reply CLAIM to 70 now
+97,ham,Can you bring the keys when you come home
+98,ham,Mum says dinner is at 5pm
+99,ham,"Bus is stuck in traffic, see you around 9am"
+100,ham,Mum says dinner is at noon
+101,ham,Mum says dinner is at 9am
+102,spam,Your number won the weekly lucky draw! Collect new phone at prize-desk.example
+103,ham,"I left my charger at your place, will pick it up tomorrow"
+104,ham,Are we still meeting at noon near the mall gate?
+105,ham,"Ok sounds good, see you at the mall gate"
+106,ham,Are we still meeting at 9am near the library?
+107,ham,The statistics class moved to room 6
+108,ham,"I left my keys at your place, will pick it up tomorrow"
+109,spam,Get 80% OFF today only! Text STOP to opt out
+110,ham,Call me when you reach the library
+111,ham,"Thanks for the keys, it was really helpful"
+112,spam,WINNER! You have won a gift voucher. Reply CLAIM to 58 now
+113,ham,Did you finish the maths assignment yet?
+114,ham,Can you bring the keys when you come home
+115,ham,Please send me the notes from statistics lecture
+116,ham,Can you bring the charger when you come home
+117,ham,"Thanks for the keys, it was really helpful"
+118,spam,URGENT: your account is locked. Verify at bit-claim.example to avoid fees
+119,ham,"Bus is stuck in traffic, see you around 9am"
+120,spam,WINNER! You have won a gift voucher. Reply CLAIM to 10 now
+121,ham,"Bus is stuck in traffic, see you around 9am"
+122,ham,Did you finish the statistics assignment yet?
+123,ham,Are we still meeting at 7:30 near the library?
+124,ham,Can you bring the charger when you come home
+125,ham,Who is coming to the cricket match on Friday?
+126,ham,Who is coming to the cricket match on Friday?
+127,spam,Congratulations! Free holiday trip for the first 100 callers. Call 0900796
+128,ham,Call me when you reach the mall gate
+129,ham,Happy birthday! Have a great day
+130,ham,Can you bring the keys when you come home
+131,ham,"Battery low, will text later"
+132,ham,Please send me the notes from physics lecture
+133,ham,Call me when you reach the mall gate
+134,spam,FINAL NOTICE: claim your 5000 bonus before midnight
+135,spam,"Cheap loans approved in 5 minutes, no documents. Reply LOAN"
+136,ham,"Battery low, will text later"
+137,ham,The physics class moved to room 2
+138,ham,"Thanks for the umbrella, it was really helpful"
+139,ham,Mum says dinner is at 7:30
+140,ham,Happy birthday! Have a great day
+141,ham,Did you finish the history assignment yet?
+142,ham,Call me when you reach the canteen
+143,ham,Did you finish the maths assignment yet?
+144,ham,"Ok sounds good, see you at the mall gate"
+145,ham,Call me when you reach the canteen
+146,ham,The physics class moved to room 6
+147,ham,The physics class moved to room 7
+148,ham,"Battery low, will text later"
+149,ham,Happy birthday! Have a great day
+150,spam,URGENT: your account is locked. Verify at bit-claim.example to avoid fees
+151,ham,"I left my charger at your place, will pick it up tomorrow"
+152,ham,"Thanks for the umbrella, it was really helpful"
+153,ham,"Ok sounds good, see you at the library"
+154,ham,Who is coming to the cricket match on Friday?
+155,ham,"Battery low, will text later"
+156,ham,Did you finish the physics assignment yet?
+157,ham,Please send me the notes from maths lecture
+158,ham,Did you finish the physics assignment yet?
+159,ham,Mum says dinner is at 7:30
+160,ham,Please send me the notes from maths lecture
+161,spam,You are selected for a cash reward of 10000 taka. Send your PIN to receive
+162,spam,"Cheap loans approved in 5 minutes, no documents. Reply LOAN"
+163,ham,"Bus is stuck in traffic, see you around noon"
+164,spam,Limited offer: win a gift voucher just reply YES
+165,ham,The maths class moved to room 3
+166,ham,Please send me the notes from history lecture
+167,ham,Happy birthday! Have a great day
+168,ham,"Battery low, will text later"
+169,ham,"Bus is stuck in traffic, see you around 9am"
+170,spam,Your number won the weekly lucky draw! Collect gift voucher at prize-desk.example
+171,spam,Limited offer: win a gift voucher just reply YES
+172,ham,Did you finish the statistics assignment yet?
+173,spam,Limited offer: win a new phone just reply YES
+174,ham,Happy birthday! Have a great day
+175,ham,Please send me the notes from statistics lecture
+176,ham,Call me when you reach the station
+177,ham,Please send me the notes from physics lecture
+178,spam,"Cheap loans approved in 5 minutes, no documents. Reply LOAN"
+179,spam,Your number won the weekly lucky draw! Collect holiday trip at prize-desk.example
+180,ham,"Bus is stuck in traffic, see you around 9am"
+181,ham,"Bus is stuck in traffic, see you around 7:30"
+182,ham,Did you finish the physics assignment yet?
+183,ham,Can you bring the umbrella when you come home
+184,ham,Happy birthday! Have a great day
+185,ham,"I left my book at your place, will pick it up tomorrow"
+186,spam,You are selected for a cash reward of 10000 taka. Send your PIN to receive
+187,spam,Congratulations! Free new phone for the first 100 callers. Call 0900784
+188,ham,"Ok sounds good, see you at the canteen"
+189,ham,"I left my keys at your place, will pick it up tomorrow"
+190,ham,"Ok sounds good, see you at the library"
+191,ham,Who is coming to the cricket match on Friday?
+192,ham,"Running 15 minutes late, start without me"
+193,ham,"Bus is stuck in traffic, see you around 5pm"
+194,ham,"Battery low, will text later"
+195,ham,"Running 20 minutes late, start without me"
+196,ham,"I left my keys at your place, will pick it up tomorrow"
+197,ham,Please send me the notes from physics lecture
+198,ham,"Running 15 minutes late, start without me"
+199,ham,Happy birthday! Have a great day
+200,ham,Call me when you reach the station
+201,ham,Did you finish the statistics assignment yet?
+202,ham,Are we still meeting at 9am near the mall gate?
+203,ham,"I left my book at your place, will pick it up tomorrow"
+204,ham,Call me when you reach the canteen
+205,ham,Happy birthday! Have a great day
+206,ham,Did you finish the history assignment yet?
+207,spam,Get 80% OFF today only! Text STOP to opt out
+208,ham,Can you bring the umbrella when you come home
+209,ham,Happy birthday! Have a great day
+210,ham,"Thanks for the umbrella, it was really helpful"
+211,ham,"Thanks for the charger, it was really helpful"
+212,ham,"Battery low, will text later"
+213,ham,The maths class moved to room 9
+214,ham,"Bus is stuck in traffic, see you around 7:30"
+215,spam,URGENT: your account is locked. Verify at bit-claim.example to avoid fees
+216,ham,Are we still meeting at 5pm near the canteen?
+217,ham,Happy birthday! Have a great day
+218,spam,Your number won the weekly lucky draw! Collect new phone at prize-desk.example
+219,ham,Mum says dinner is at noon
+220,ham,Please send me the notes from physics lecture

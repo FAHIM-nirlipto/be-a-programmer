@@ -1,0 +1,95 @@
+id: ai-ollama-ch-parse-stream
+title: Reassemble a streamed Ollama chat response
+module: ai-ollama
+type: write-code
+difficulty: medium
+minutes: 20
+objective: Parse newline-delimited JSON from a streaming LLM API and report the generation speed.
+lessons: [ai-ollama]
+language: python
+instructions: |
+  Ollama's `/api/chat` streams one JSON object per line. Each object has `message.content` (the next piece of
+  text) and `done`. The final object (`"done": true`) also has `eval_count` (tokens generated) and `eval_duration`
+  (nanoseconds).
+
+  stdin contains a recorded stream (blank lines may appear and must be ignored). Print:
+
+  1. the full assistant text (all `content` pieces joined, in order)
+  2. `tokens: <eval_count>`
+  3. `speed: <tokens per second with 1 decimal>` (if `eval_duration` is 0, print `speed: n/a`)
+
+  If no object has `"done": true`, print the text collected so far and then `ERROR stream ended early`.
+  If a line is not valid JSON, print `ERROR bad line <n>` (n = 1-based line number counting blank lines too) and stop.
+starter: |
+  import json
+  import sys
+
+  text = ""
+  for line in sys.stdin:
+      chunk = json.loads(line)
+      text += chunk["message"]["content"]
+  print(text)
+hints:
+  - Use enumerate(sys.stdin, start=1) so you know the line number, and skip lines where line.strip() is empty.
+  - Keep a variable for the final object; set it when chunk.get("done") is true and break.
+  - "speed = eval_count / (eval_duration / 1_000_000_000), formatted with f'{speed:.1f}'."
+tests:
+  - name: normal stream
+    input: |
+      {"message": {"role": "assistant", "content": "Padma, "}, "done": false}
+      {"message": {"role": "assistant", "content": "Meghna, Jamuna"}, "done": false}
+      {"message": {"role": "assistant", "content": ""}, "done": true, "eval_count": 9, "eval_duration": 450000000}
+    expected: "Padma, Meghna, Jamuna\ntokens: 9\nspeed: 20.0"
+  - name: stream ended early
+    input: |
+      {"message": {"role": "assistant", "content": "Half an ans"}, "done": false}
+    expected: "Half an ans\nERROR stream ended early"
+  - name: blank lines ignored
+    input: "\n{\"message\": {\"role\": \"assistant\", \"content\": \"Hi\"}, \"done\": false}\n\n{\"message\": {\"role\": \"assistant\", \"content\": \"!\"}, \"done\": true, \"eval_count\": 2, \"eval_duration\": 3000000000}\n"
+    expected: "Hi!\ntokens: 2\nspeed: 0.7"
+    hidden: true
+  - name: corrupted line
+    input: "{\"message\": {\"role\": \"assistant\", \"content\": \"ok\"}, \"done\": false}\n\n{\"message\": {\"content\n"
+    expected: "ERROR bad line 3"
+    hidden: true
+  - name: zero duration
+    input: "{\"message\": {\"role\": \"assistant\", \"content\": \"x\"}, \"done\": true, \"eval_count\": 1, \"eval_duration\": 0}\n"
+    expected: "x\ntokens: 1\nspeed: n/a"
+    hidden: true
+explanation: |
+  Streaming APIs send newline-delimited JSON (NDJSON): every line is a complete JSON document, so you parse line by
+  line instead of the whole body. A real client must cope with blank keep-alive lines, connections that drop before
+  the final object, and corrupted data. The final object's nanosecond timings give tokens per second, the standard
+  way to compare local models.
+solution: |
+  import json
+  import sys
+
+  text = ""
+  final = None
+  error = None
+  for number, line in enumerate(sys.stdin, start=1):
+      if not line.strip():
+          continue
+      try:
+          chunk = json.loads(line)
+      except json.JSONDecodeError:
+          error = f"ERROR bad line {number}"
+          break
+      text += chunk.get("message", {}).get("content", "")
+      if chunk.get("done"):
+          final = chunk
+          break
+
+  if error:
+      print(error)
+  elif final is None:
+      print(text)
+      print("ERROR stream ended early")
+  else:
+      print(text)
+      print(f"tokens: {final['eval_count']}")
+      if final["eval_duration"] == 0:
+          print("speed: n/a")
+      else:
+          print(f"speed: {final['eval_count'] / (final['eval_duration'] / 1_000_000_000):.1f}")

@@ -1,0 +1,50 @@
+id: dj-viewsets-ch-router-urls
+title: "Predict the output: what URLs does the router build?"
+module: dj-viewsets
+type: predict-output
+difficulty: medium
+minutes: 10
+objective: Predict the URLs, allowed methods and URL names a DRF router generates for a ViewSet.
+lessons: [dj-viewsets]
+language: python
+instructions: |
+  This standard-library program imitates DRF's `SimpleRouter`. The ViewSet implements `list`, `create`,
+  `retrieve`, `partial_update` and `destroy` (but **not** `update`), plus two `@action` methods. Type exactly what it
+  prints without running it.
+code: |
+  ROUTES = [
+      ("{prefix}/", False, {"get": "list", "post": "create"}),
+      ("{prefix}/{pk}/", True, {"get": "retrieve", "put": "update",
+                                 "patch": "partial_update", "delete": "destroy"}),
+  ]
+  viewset_actions = {"list", "create", "retrieve", "partial_update", "destroy"}
+  extra_actions = [("register", True, ["post"]), ("upcoming", False, ["get"])]
+
+  def build(prefix, basename):
+      urls = []
+      for template, detail, mapping in ROUTES:
+          bound = {m: a for m, a in mapping.items() if a in viewset_actions}
+          kind = "detail" if detail else "list"
+          urls.append((template.format(prefix=prefix, pk="{pk}"), sorted(bound), f"{basename}-{kind}"))
+          for name, is_detail, methods in extra_actions:
+              if is_detail == detail:
+                  url = template.format(prefix=prefix, pk="{pk}") + name + "/"
+                  urls.append((url, sorted(methods), f"{basename}-{name}"))
+      return urls
+
+  for url, methods, name in build("events", "event"):
+      print(url, ",".join(m.upper() for m in methods), name)
+answer: |
+  events/ GET,POST event-list
+  events/upcoming/ GET event-upcoming
+  events/{pk}/ DELETE,GET,PATCH event-detail
+  events/{pk}/register/ POST event-register
+hints:
+  - The outer loop handles the list route first, then the detail route; after each one, the extra actions with the matching detail flag are added.
+  - The action update is not in viewset_actions, so PUT disappears from the detail route.
+  - Methods are sorted alphabetically before being upper-cased and joined with commas.
+explanation: |
+  This is the same order DRF's `SimpleRouter` uses: the list route, then `@action(detail=False)` routes, then the
+  detail route, then `@action(detail=True)` routes. A method is only bound when the ViewSet really implements the
+  action - so with no `update()`, a `PUT` to `/events/{pk}/` would get `405 Method Not Allowed`. URL names are
+  `<basename>-list`, `<basename>-detail` and `<basename>-<action>`, which is what you pass to `reverse()`.

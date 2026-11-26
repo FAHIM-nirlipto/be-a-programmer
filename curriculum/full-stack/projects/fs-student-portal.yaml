@@ -1,0 +1,148 @@
+id: fs-student-portal
+title: Student Portal - React Client for the Student Management API
+track: full-stack
+level: intermediate
+hours: 30
+summary: >
+  A React + TypeScript single-page application for the academy's shared Student Management API. It works unchanged
+  against either the Spring Boot or the Django backend, because both implement the same contract - login, paged
+  student search, create/edit/delete with server validation errors, courses and enrolments, and role-aware UI.
+scenario: |
+  A secondary school's office staff manage student records and course enrolments. The IT team already built the
+  backend (twice - one in Spring Boot, one in Django) following `starter-projects/API_CONTRACT.md`. Your job is the
+  front end: office admins must log in, search and page through students, add and correct records with clear
+  validation messages, enrol students in courses, and normal staff must be able to view but not change anything.
+functional:
+  - Login form calling POST /api/auth/login; store the access token and send it as a Bearer header
+  - Student list with server-side paging, sorting by last name and debounced search
+  - Student detail page with enrolments
+  - Create and edit forms with client-side checks and field errors mapped from the API's fieldErrors
+  - Delete with a confirmation dialog
+  - Course list, create course (ADMIN) and enrol a student in a course (409 shown as a friendly message)
+  - Role-aware UI - write buttons hidden for non-admins, and 403 responses handled gracefully
+  - Automatic logout and redirect to login on 401
+nonFunctional:
+  - Works against both backends by changing only VITE_API_URL
+  - TypeScript strict; API types declared once and responses validated at runtime
+  - Every page has loading, empty and error states
+  - Accessible forms (labels, error text linked with aria-describedby) and keyboard-usable dialogs
+  - Unit and component tests with Vitest + Testing Library; at least one end-to-end test with Playwright
+architecture: |
+  ```text
+   src/
+   ├── api/
+   │   ├── client.ts        fetch wrapper: base URL from VITE_API_URL, Bearer token, JSON, error -> ApiError
+   │   ├── types.ts         Student, Course, Enrollment, Page<T>, ApiErrorBody
+   │   └── students.ts      listStudents, getStudent, createStudent, updateStudent, deleteStudent, enroll...
+   ├── auth/AuthContext.tsx token + role, login/logout, 401 handling
+   ├── pages/               LoginPage, StudentsPage, StudentDetailPage, StudentFormPage, CoursesPage
+   ├── components/          Pagination, SearchBox, ConfirmDialog, FieldError, RequireRole
+   └── main.tsx             router (react-router), providers
+
+   Browser (React SPA :5173)  --HTTP JSON + Bearer-->  Spring Boot OR Django (:8000)  --> database
+  ```
+
+  Both backends must allow the dev origin http://localhost:5173 via CORS.
+schema: |
+  -- The client has no database; it consumes the API contract types:
+  -- Student    { id, firstName, lastName, email, dateOfBirth, grade, createdAt }
+  -- Course     { id, code, title, credits }
+  -- Enrollment { courseId, code, title, enrolledAt }
+  -- Page<T>    { content: T[], page, size, totalElements, totalPages }
+  -- ApiError   { status, error, message, fieldErrors?, path }
+api:
+  - { method: POST, path: /api/auth/login, description: "Body {username, password}; returns {accessToken, tokenType, expiresIn}" }
+  - { method: POST, path: /api/auth/register, description: "Body {username, password}; 201 {id, username}" }
+  - { method: GET, path: "/api/students?page=0&size=20&sort=lastName,asc&search=kha", description: Paged, searchable student list }
+  - { method: GET, path: "/api/students/{id}", description: One student; 404 if missing }
+  - { method: POST, path: /api/students, description: "Create (ADMIN); 201, 400 with fieldErrors, 409 duplicate email" }
+  - { method: PUT, path: "/api/students/{id}", description: Full update (ADMIN) }
+  - { method: DELETE, path: "/api/students/{id}", description: Delete (ADMIN); 204 }
+  - { method: GET, path: /api/courses, description: All courses }
+  - { method: POST, path: /api/courses, description: Create a course (ADMIN) }
+  - { method: POST, path: "/api/students/{id}/enrollments", description: "Body {courseId} (ADMIN); 201, 409 if already enrolled" }
+  - { method: GET, path: "/api/students/{id}/enrollments", description: A student's enrolments }
+tasks:
+  - Read API_CONTRACT.md and write the TypeScript types for every resource and the error body
+  - Start one backend (Spring Boot or Django starter) and log in with admin / admin12345 using curl
+  - Scaffold the app with Vite (react-ts) and add react-router
+  - Build the API client with token handling and an ApiError class
+  - Build login and the auth context; redirect to login on 401
+  - Build the student list with paging, sorting and debounced search (search term in the URL)
+  - Build create/edit forms that display server fieldErrors next to the right inputs
+  - Build courses and enrolments, handling 409 gracefully
+  - Add role-aware UI using the role from the token or a /me call
+  - Write component tests and one Playwright test; switch backends to prove portability
+milestones:
+  - id: m1
+    title: Authenticated shell
+    description: Login, token storage, logout, protected routes.
+    acceptance:
+      - Logging in as admin and as student both work; wrong passwords show a clear message
+      - An expired or invalid token sends the user back to login
+  - id: m2
+    title: Student browsing
+    description: Paged, sorted, searchable list and detail page.
+    acceptance:
+      - Pagination controls reflect totalPages from the API
+      - Search is debounced (no request per keystroke) and kept in the URL
+      - Loading, empty and error states are visible when you slow or stop the backend
+  - id: m3
+    title: Editing with validation
+    description: Create, edit and delete students as admin.
+    acceptance:
+      - Submitting an invalid email shows the API's message under the email field
+      - A duplicate email shows a friendly 409 message
+      - A non-admin never sees write buttons, and a forced request shows a 403 message
+  - id: m4
+    title: Courses and enrolments
+    description: Course list and enrolment flow.
+    acceptance:
+      - Enrolling twice in the same course shows "already enrolled" instead of an error dump
+  - id: m5
+    title: Portable and tested
+    description: Works on both backends with tests.
+    acceptance:
+      - Switching VITE_API_URL between the Spring Boot and Django backends requires no code change
+      - npm test passes and the Playwright login-and-search test passes
+implementations:
+  - stack: React 19 + TypeScript + Vite (client) with the Spring Boot or Django starter API
+    path: starter-projects/full-stack/student-portal-react
+    run: |
+      # terminal 1 - start ONE backend on port 8000 (see its README), e.g. the Django starter
+      # terminal 2 - the React client
+      cd starter-projects/full-stack/student-portal-react
+      npm install
+      npm run dev          # http://localhost:5173 ; set VITE_API_URL in .env if the API is not on :8000
+readme: |
+  # Student Portal (React client)
+
+  A React + TypeScript client for the Student Management API contract. Works with the Spring Boot and Django
+  backends in this repository.
+
+  ## Setup
+  1. Start one backend on http://localhost:8000
+  2. `npm install` and `npm run dev`
+  3. Log in with `admin / admin12345` (full access) or `student / student12345` (read-only)
+
+  ## Configuration
+  | variable | default |
+  |---|---|
+  | VITE_API_URL | http://localhost:8000 |
+
+  ## Architecture
+  API client, auth context, pages and components - with a short explanation of where each piece of state lives.
+
+  ## Tests
+  `npm test` (Vitest) and `npx playwright test`.
+
+  ## Backend portability
+  Screenshots of the app running against each backend.
+reviewChecklist:
+  - All API calls go through one client with consistent error handling
+  - Types match API_CONTRACT.md and responses are validated
+  - 401 and 403 are handled differently and correctly
+  - Server fieldErrors are shown next to the right fields
+  - Search and page number live in the URL
+  - The app runs against both backends without code changes
+  - Forms and dialogs are keyboard accessible

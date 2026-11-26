@@ -1,0 +1,152 @@
+id: java-design-patterns-ch-strategy-refactor
+title: "Refactor: late fees with the Strategy pattern"
+module: java-design-patterns
+type: refactor
+difficulty: medium
+minutes: 25
+objective: Replace a growing if/else chain with a Strategy interface and a registry, then add a new policy without touching the existing ones.
+lessons: [java-design-patterns]
+language: java
+instructions: |
+  The library charges a late fee when a loan is returned after its due date. The fee depends on the member's
+  membership type. Right now all rules live in one `if / else if` chain, and the product owner wants a new
+  membership type every few months.
+
+  1. Refactor: introduce an interface (for example `LateFeePolicy` with `long fee(long daysLate)`), one class or
+     lambda per membership type, and a `Map<String, LateFeePolicy>` registry. The calculation code must not contain
+     an `else if` chain any more.
+  2. Add the new `SENIOR` membership: the first **7** late days are free, every day after that costs **2**.
+
+  Existing rules (keep them exactly):
+
+  | Type | Fee |
+  |---|---|
+  | `STANDARD` | 10 per late day |
+  | `STUDENT` | 5 per late day, capped at 100 |
+  | `PREMIUM` | first 3 late days free, then 8 per day |
+
+  For every type, `daysLate <= 0` costs 0.
+
+  **Input (stdin)**: lines `<TYPE> <daysLate>`. **Output** per line: `<TYPE> <daysLate> -> <fee>`, or
+  `unknown membership: <TYPE>` if the type is not registered.
+starter: |
+  import java.util.Scanner;
+
+  public class Main {
+      static long fee(String type, long daysLate) {
+          if (type.equals("STANDARD")) {
+              if (daysLate <= 0) return 0;
+              return daysLate * 10;
+          } else if (type.equals("STUDENT")) {
+              if (daysLate <= 0) return 0;
+              long f = daysLate * 5;
+              if (f > 100) f = 100;
+              return f;
+          } else if (type.equals("PREMIUM")) {
+              if (daysLate <= 3) return 0;
+              return (daysLate - 3) * 8;
+          } else {
+              return -1;
+          }
+      }
+
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          while (in.hasNext()) {
+              String type = in.next();
+              long days = in.nextLong();
+              long f = fee(type, days);
+              if (f < 0) {
+                  System.out.println("unknown membership: " + type);
+              } else {
+                  System.out.println(type + " " + days + " -> " + f);
+              }
+          }
+      }
+  }
+hints:
+  - "Start with the interface: `interface LateFeePolicy { long fee(long daysLate); }`. Each branch of the old chain becomes one implementation."
+  - Put the implementations in a `Map<String, LateFeePolicy>`; looking up a type is now `policies.get(type)`, and `null` means unknown.
+  - "A policy with a free period can be written as `days -> Math.max(0, days - 7) * 2`. Notice how adding SENIOR is now one new map entry."
+tests:
+  - name: existing policies
+    input: "STANDARD 4\nSTUDENT 30\nPREMIUM 5\n"
+    expected: |
+      STANDARD 4 -> 40
+      STUDENT 30 -> 100
+      PREMIUM 5 -> 16
+  - name: new senior policy
+    input: "SENIOR 10\nSENIOR 7\n"
+    expected: |
+      SENIOR 10 -> 6
+      SENIOR 7 -> 0
+  - name: on time and early returns
+    input: "STANDARD 0\nSTUDENT -2\nPREMIUM -5\nSENIOR 0\n"
+    expected: |
+      STANDARD 0 -> 0
+      STUDENT -2 -> 0
+      PREMIUM -5 -> 0
+      SENIOR 0 -> 0
+    hidden: true
+  - name: unknown type and boundaries
+    input: "GOLD 3\nSTUDENT 20\nSTUDENT 21\nPREMIUM 3\nPREMIUM 4\n"
+    expected: |
+      unknown membership: GOLD
+      STUDENT 20 -> 100
+      STUDENT 21 -> 100
+      PREMIUM 3 -> 0
+      PREMIUM 4 -> 8
+    hidden: true
+checks:
+  mustContain: ['interface\s+\w+', 'Map<\s*String\s*,']
+  mustNotContain: ['else\s+if']
+explanation: |
+  Each fee rule is now a small object with one job, and the registry decides which rule applies. Adding `SENIOR` is
+  one line in the map - no existing rule is edited, which is the Open/Closed principle in practice. In a Spring
+  application the same idea looks like this: every policy is a `@Component` implementing `LateFeePolicy`, and the
+  service receives a `Map<String, LateFeePolicy>` by constructor injection - Spring fills that map with every
+  implementation, keyed by bean name. Adding a new policy then means adding a new class, nothing else.
+solution: |
+  import java.util.Map;
+  import java.util.Scanner;
+
+  interface LateFeePolicy {
+      long fee(long daysLate);
+  }
+
+  class StandardPolicy implements LateFeePolicy {
+      public long fee(long daysLate) { return Math.max(0, daysLate) * 10; }
+  }
+
+  class StudentPolicy implements LateFeePolicy {
+      public long fee(long daysLate) { return Math.min(100, Math.max(0, daysLate) * 5); }
+  }
+
+  class FreeDaysPolicy implements LateFeePolicy {
+      private final long freeDays;
+      private final long perDay;
+      FreeDaysPolicy(long freeDays, long perDay) { this.freeDays = freeDays; this.perDay = perDay; }
+      public long fee(long daysLate) { return Math.max(0, daysLate - freeDays) * perDay; }
+  }
+
+  public class Main {
+      static final Map<String, LateFeePolicy> POLICIES = Map.of(
+              "STANDARD", new StandardPolicy(),
+              "STUDENT", new StudentPolicy(),
+              "PREMIUM", new FreeDaysPolicy(3, 8),
+              "SENIOR", new FreeDaysPolicy(7, 2));
+
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          while (in.hasNext()) {
+              String type = in.next();
+              long days = in.nextLong();
+              LateFeePolicy policy = POLICIES.get(type);
+              if (policy == null) {
+                  System.out.println("unknown membership: " + type);
+              } else {
+                  System.out.println(type + " " + days + " -> " + policy.fee(days));
+              }
+          }
+      }
+  }

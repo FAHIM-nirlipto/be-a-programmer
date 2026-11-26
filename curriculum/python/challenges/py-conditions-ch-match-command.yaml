@@ -1,0 +1,97 @@
+id: py-conditions-ch-match-command
+title: A tiny command interpreter with match
+module: py-conditions
+type: complete-code
+difficulty: medium
+minutes: 20
+objective: Use the match statement with literal patterns, capture patterns, alternatives and the wildcard.
+lessons: [py-conditions]
+language: python
+instructions: |
+  You are building the command handler for a simple counter app. Each line of stdin is one command; the counter
+  starts at `0`. Complete the `match` statement so that:
+
+  | command | effect |
+  |---|---|
+  | `add N` | add the whole number `N` to the counter |
+  | `sub N` | subtract `N` |
+  | `show` or `print` | print `Counter: <value>` |
+  | `reset` | set the counter back to 0 and print `Counter reset` |
+  | an empty line | ignore it |
+  | anything else | print `Unknown command: <the original line>` |
+
+  The reading loop and the `add` case are already written. Fill in the `# TODO` cases.
+starter: |
+  import sys
+
+  counter = 0
+  for line in sys.stdin:
+      line = line.strip()
+      match line.split():
+          case ["add", number]:
+              counter += int(number)
+          # TODO: case for "sub N"
+          # TODO: case for "show" or "print"
+          # TODO: case for "reset"
+          # TODO: case for an empty line
+          case _:
+              print(f"Unknown command: {line}")
+hints:
+  - "line.split() turns \"sub 4\" into [\"sub\", \"4\"] - so the patterns are lists."
+  - "Two alternatives can share a case with |, for example case [\"show\"] | [\"print\"]:"
+  - "An empty line splits into the empty list, which the pattern case []: matches. Use pass as its body."
+tests:
+  - name: add and show
+    input: "add 5\nadd 3\nshow\n"
+    expected: "Counter: 8"
+  - name: sub and print alias
+    input: "add 10\nsub 4\nprint\n"
+    expected: "Counter: 6"
+  - name: reset and unknown
+    input: "add 2\nreset\nshow\njump 3\n"
+    expected: |
+      Counter reset
+      Counter: 0
+      Unknown command: jump 3
+  - name: empty lines are ignored
+    input: "\nadd 1\n\nshow\n"
+    expected: "Counter: 1"
+    hidden: true
+  - name: negative result
+    input: "sub 7\nshow\nadd 2\nshow\n"
+    expected: |
+      Counter: -7
+      Counter: -5
+    hidden: true
+  - name: wrong number of words
+    input: "add\nshow now\nshow\n"
+    expected: |
+      Unknown command: add
+      Unknown command: show now
+      Counter: 0
+    hidden: true
+explanation: |
+  `match` compares the list produced by `split()` against each pattern in order. `["sub", number]` matches exactly
+  two words and **captures** the second; `["show"] | ["print"]` combines two literal patterns; `[]` matches the empty
+  list produced by a blank line. Because patterns check the length too, `add` alone or `show now` do not match the
+  specific cases and fall through to the wildcard `_`.
+solution: |
+  import sys
+
+  counter = 0
+  for line in sys.stdin:
+      line = line.strip()
+      match line.split():
+          case ["add", number]:
+              counter += int(number)
+          case ["sub", number]:
+              counter -= int(number)
+          case ["show"] | ["print"]:
+              print(f"Counter: {counter}")
+          case ["reset"]:
+              counter = 0
+              print("Counter reset")
+          case []:
+              pass
+          case _:
+              print(f"Unknown command: {line}")

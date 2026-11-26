@@ -1,0 +1,395 @@
+id: machine-learning
+title: Machine Learning Engineer Interview
+track: machine-learning
+questions:
+  - id: ml-iq-1
+    type: concept
+    difficulty: easy
+    question: What is the difference between supervised and unsupervised learning? Give an example of each.
+    keyPoints: ["supervised has a target/label", "unsupervised finds structure without labels", "regression/classification vs clustering", "concrete examples"]
+    answer: |
+      In **supervised** learning every training example comes with the answer (the target or label) and the model
+      learns a mapping from features to that answer - predicting a flat's price (regression) or whether an SMS is
+      spam (classification). In **unsupervised** learning there is no target; the algorithm looks for structure on
+      its own - grouping shoppers into segments with k-means, or reducing many columns to a few with PCA. A useful
+      test: "do I have a column I want to predict?" If yes, it is supervised.
+
+  - id: ml-iq-2
+    type: concept
+    difficulty: easy
+    question: Explain overfitting and underfitting. How do you detect each one?
+    keyPoints: ["compare train vs validation/test score", "overfit = low train error, much higher test error", "underfit = both errors high", "bias-variance trade-off"]
+    answer: |
+      **Overfitting**: the model memorises noise in the training data - training error is low but validation/test
+      error is much higher. **Underfitting**: the model is too simple to capture the pattern - training and
+      validation errors are both high and close together. You detect them by comparing training and validation
+      scores (or learning/validation curves across model complexity). Fixes for overfitting: more data, simpler
+      model, regularisation, early stopping, ensembles. Fixes for underfitting: better features, more flexible
+      model, less regularisation.
+
+  - id: ml-iq-3
+    type: concept
+    difficulty: medium
+    question: What is data leakage? Give three concrete examples.
+    keyPoints: ["information unavailable at prediction time", "preprocessing fitted before split", "target leakage feature", "duplicates/test rows in training", "time leakage"]
+    answer: |
+      Data leakage is when the training process uses information that would not be available when the model makes
+      real predictions, so evaluation scores are too optimistic. Examples:
+
+      1. **Preprocessing leakage** - fitting a scaler, imputer or feature selector on the whole dataset before the
+         train/test split.
+      2. **Target leakage** - a feature that is a consequence of the target, e.g. `refund_issued` when predicting
+         complaints, or `final_score` when predicting `passed`.
+      3. **Train-test contamination** - duplicate rows (or the same customer) in both sets, or code that
+         accidentally searches the full dataset at prediction time.
+      4. **Time leakage** - training on future data to predict the past.
+
+      Warning sign: a score that is too good to be true. Prevention: split first, keep every fitted step in a
+      pipeline, use group/time-aware splits and ask "would I know this value at prediction time?".
+    challenge: ml-overfitting-ch-leaky-evaluation
+
+  - id: ml-iq-4
+    type: concept
+    difficulty: easy
+    question: Why can accuracy be a misleading metric? What would you use instead?
+    keyPoints: ["class imbalance", "majority-class baseline", "precision/recall/F1", "PR AUC", "confusion matrix"]
+    answer: |
+      On imbalanced data a model can get high accuracy by always predicting the majority class: with 1% fraud,
+      "never fraud" is 99% accurate and catches nothing. Instead, look at the **confusion matrix** and report
+      **precision, recall and F1** for the rare class, or threshold-free metrics such as **PR AUC** (average
+      precision) or ROC AUC, and always compare with a baseline like `DummyClassifier(strategy="most_frequent")`.
+    challenge: ml-evaluation-ch-imbalanced-accuracy
+
+  - id: ml-iq-5
+    type: concept
+    difficulty: medium
+    question: Define precision and recall. When would you optimise for each?
+    keyPoints: ["precision = TP/(TP+FP)", "recall = TP/(TP+FN)", "cost of false positives vs false negatives", "threshold trade-off", "examples"]
+    answer: |
+      **Precision** = TP / (TP + FP): of everything predicted positive, how much really is positive.
+      **Recall** = TP / (TP + FN): of all real positives, how many we found.
+      Optimise **precision** when false positives are expensive - a spam filter hiding real messages, blocking a
+      legitimate card payment. Optimise **recall** when false negatives are expensive - missing cancer in a screening
+      test or missing a safety defect. Moving the decision threshold trades one for the other; F1 balances them when
+      both matter.
+    challenge: ml-classification-ch-confusion-matrix
+
+  - id: ml-iq-6
+    type: technical
+    difficulty: medium
+    question: What does ROC AUC measure, and when is PR AUC a better choice?
+    keyPoints: ["ranking quality across thresholds", "probability a random positive outranks a random negative", "0.5 random, 1.0 perfect", "PR AUC for heavy imbalance"]
+    answer: |
+      ROC AUC is the area under the curve of true-positive rate vs false-positive rate over all thresholds.
+      Equivalently, it is the probability that a randomly chosen positive gets a higher score than a randomly chosen
+      negative: 0.5 is random ranking, 1.0 is perfect. Because the false-positive rate divides by the (huge) number
+      of negatives, ROC AUC can look excellent when positives are very rare even if most alerts are false. The
+      **precision-recall curve** and its area (average precision) focus on the positive class and reveal that
+      problem, so PR AUC is preferred for heavily imbalanced tasks such as fraud.
+
+  - id: ml-iq-7
+    type: concept
+    difficulty: easy
+    question: Why do we split data into training, validation and test sets?
+    keyPoints: ["train fits parameters", "validation chooses models/hyperparameters", "test gives unbiased final estimate", "test used once"]
+    answer: |
+      The **training** set is used to fit the model's parameters. The **validation** set (or cross-validation on
+      the training data) is used to compare models, tune hyperparameters and choose thresholds. The **test** set is
+      held back until the very end and used **once** to estimate how the chosen model performs on unseen data. If
+      you make decisions using the test set, it stops being unbiased - you have effectively trained on it.
+
+  - id: ml-iq-8
+    type: technical
+    difficulty: medium
+    question: How does k-fold cross-validation work, and which variant would you use for imbalanced classes, grouped data and time series?
+    keyPoints: ["k folds, each tested once", "mean and std of scores", "StratifiedKFold", "GroupKFold", "TimeSeriesSplit", "preprocessing inside pipeline"]
+    answer: |
+      The training data is split into k folds; the model is trained k times, each time on k-1 folds and evaluated on
+      the remaining fold, so every row is tested exactly once. You report the mean and standard deviation of the k
+      scores. Variants: **StratifiedKFold** keeps class proportions equal in every fold (imbalanced classification);
+      **GroupKFold** keeps all rows of one group (patient, customer) in the same fold to avoid leakage;
+      **TimeSeriesSplit** always trains on the past and tests on the future. Preprocessing must be inside a pipeline
+      so it is refitted within each fold.
+    challenge: ml-cross-validation-ch-kfold-indexes
+
+  - id: ml-iq-9
+    type: technical
+    difficulty: medium
+    question: Explain the bias-variance trade-off.
+    keyPoints: ["bias = error from wrong assumptions/too simple", "variance = sensitivity to training sample", "complexity increases variance, reduces bias", "total error U-shape", "regularisation/ensembles"]
+    answer: |
+      Expected prediction error can be thought of as bias² + variance + irreducible noise. **Bias** is error from a
+      model that is too simple to represent the true relationship (a line for a curve). **Variance** is error from a
+      model that is too sensitive to the particular training sample - it changes a lot if you retrain on different
+      data. Increasing complexity lowers bias but raises variance, so validation error forms a U-shape with a sweet
+      spot in the middle. Regularisation reduces variance at a small cost in bias; bagging (random forests)
+      reduces variance by averaging; boosting mainly reduces bias.
+
+  - id: ml-iq-10
+    type: technical
+    difficulty: medium
+    question: What is regularisation? Compare L1 (Lasso) and L2 (Ridge).
+    keyPoints: ["penalty on coefficient size", "reduces overfitting", "L1 drives some weights to exactly 0 - feature selection", "L2 shrinks smoothly, handles correlated features", "scale features first"]
+    answer: |
+      Regularisation adds a penalty for large model weights to the loss, so the model prefers simpler solutions and
+      overfits less. **L2 / Ridge** adds the sum of squared weights: all coefficients shrink smoothly towards zero,
+      which also stabilises models with correlated features. **L1 / Lasso** adds the sum of absolute weights: some
+      coefficients become exactly zero, giving automatic feature selection. Elastic Net mixes both. The strength is a
+      hyperparameter (`alpha` in Ridge/Lasso, `C = 1/strength` in LogisticRegression) tuned with cross-validation,
+      and features should be scaled first so the penalty treats them fairly.
+
+  - id: ml-iq-11
+    type: technical
+    difficulty: medium
+    question: How does a decision tree choose its splits? What are its strengths and weaknesses?
+    keyPoints: ["greedy search over features and thresholds", "impurity - Gini or entropy (MSE for regression)", "weighted child impurity", "interpretable, no scaling", "overfits, unstable"]
+    answer: |
+      At each node the tree tries every feature and candidate threshold, splits the rows into two children and picks
+      the split with the lowest **weighted impurity** of the children (Gini or entropy for classification, squared
+      error for regression). It repeats recursively until a stopping rule (max_depth, min_samples_leaf, purity).
+      Strengths: interpretable rules, handles non-linear patterns and mixed feature types, no scaling needed.
+      Weaknesses: deep trees overfit, small data changes can produce very different trees, predictions are step
+      functions that cannot extrapolate. Limiting depth/leaf size or using ensembles addresses these.
+    challenge: ml-decision-trees-ch-gini
+
+  - id: ml-iq-12
+    type: technical
+    difficulty: medium
+    question: How does a random forest differ from a single decision tree, and why does it usually generalise better?
+    keyPoints: ["bagging - bootstrap samples", "random feature subsets at each split", "averaging/voting", "reduces variance", "OOB score"]
+    answer: |
+      A random forest trains many deep trees, each on a **bootstrap sample** of the rows and considering only a
+      **random subset of features** at each split, then averages their predictions (regression) or votes/averages
+      probabilities (classification). Individual trees overfit in different directions; because their errors are
+      partly independent, averaging cancels much of the variance while keeping low bias. Bonus: rows left out of a
+      tree's bootstrap sample (out-of-bag) give a free validation estimate via `oob_score=True`.
+
+  - id: ml-iq-13
+    type: technical
+    difficulty: hard
+    question: Compare bagging and boosting.
+    keyPoints: ["bagging - parallel independent models, reduces variance", "boosting - sequential, each model fixes previous errors, reduces bias", "random forest vs gradient boosting", "boosting more sensitive to tuning/noise"]
+    answer: |
+      **Bagging** trains models independently and in parallel on bootstrap samples and averages them; it mainly
+      reduces variance (random forest). **Boosting** trains models sequentially, each new weak model focusing on the
+      errors of the current ensemble (gradient boosting fits the residuals/gradients), and adds them with a learning
+      rate; it mainly reduces bias and often reaches higher accuracy on tabular data (XGBoost, LightGBM,
+      HistGradientBoosting). Boosting is more sensitive to hyperparameters (learning rate, number of trees, depth)
+      and can overfit noisy data without early stopping; bagging is more forgiving and easy to parallelise.
+
+  - id: ml-iq-14
+    type: technical
+    difficulty: easy
+    question: Why and when do you scale features? Which models need it?
+    keyPoints: ["features on different units", "distance-based models (kNN, k-means, SVM)", "gradient-based and regularised models", "trees do not need it", "fit scaler on train only"]
+    answer: |
+      Features often live on very different scales (area in thousands, bedrooms 1-5). Models that compute
+      **distances** (k-NN, k-means, SVM with RBF kernel) or use **gradient descent / regularisation** (logistic and
+      linear regression with penalties, neural networks) are dominated by large-scale features or converge slowly,
+      so you standardise (z-score) or min-max scale them. **Tree-based models** split on thresholds one feature at a
+      time and do not need scaling. The scaler must be fitted on training data only, ideally inside a pipeline.
+    challenge: ml-feature-engineering-ch-min-max-scale
+
+  - id: ml-iq-15
+    type: technical
+    difficulty: easy
+    question: How do you encode categorical features? What goes wrong with plain label encoding?
+    keyPoints: ["one-hot for nominal", "ordinal encoding for ordered categories", "label encoding invents order and distance", "unknown categories at prediction time", "high cardinality strategies"]
+    answer: |
+      **Nominal** categories (city, colour) are usually one-hot encoded: one 0/1 column per category. **Ordinal**
+      categories with a real order (small < medium < large) can be mapped to integers. Plain label encoding of a
+      nominal feature (Dhaka=0, Sylhet=1, Khulna=2) makes linear and distance-based models believe Khulna is
+      "twice" Sylhet. Practical issues: handle categories unseen in training (`OneHotEncoder(handle_unknown="ignore")`)
+      and very high cardinality (group rare values into "other", target encoding with cross-fitting, hashing).
+    challenge: ml-feature-engineering-ch-one-hot
+
+  - id: ml-iq-16
+    type: technical
+    difficulty: medium
+    question: How do you handle missing values?
+    keyPoints: ["understand why values are missing", "drop rows/columns when few or useless", "impute median/mode/constant", "missing indicator", "fit imputer on train only", "models with native NaN support"]
+    answer: |
+      First find out **why** values are missing (random, a system bug, "not applicable") because that affects the
+      choice. Options: drop rows when very few are missing; drop a column that is mostly empty and unimportant;
+      **impute** with the median (numeric, robust), the most frequent value or a constant like "unknown"
+      (categorical); add a "was missing" indicator, which can itself be predictive; or use models that handle NaN
+      natively such as `HistGradientBoostingClassifier`. The imputer's statistics must come from the training data
+      only - `SimpleImputer` inside a pipeline.
+    challenge: ml-data-cleaning-ch-fill-missing
+
+  - id: ml-iq-17
+    type: technical
+    difficulty: medium
+    question: What is a scikit-learn Pipeline and why should you use one?
+    keyPoints: ["chains transformers and final estimator", "fit only on training data", "same steps at prediction time", "works with cross-validation and grid search", "save one artifact", "ColumnTransformer"]
+    answer: |
+      A `Pipeline` chains preprocessing steps (imputers, encoders, scalers, selectors) and a final model into one
+      estimator. `fit` fits each step on the training data in order; `predict` only transforms new data with the
+      learned statistics and then predicts. Benefits: no leakage in cross-validation (preprocessing is refitted in
+      each fold), no forgotten or inconsistent step in production, hyperparameters of any step can be tuned with
+      `step__param`, and the whole thing is saved as one artifact. `ColumnTransformer` applies different
+      preprocessing to numeric and categorical columns inside it.
+    challenge: ml-pipelines-ch-scaler-leakage
+
+  - id: ml-iq-18
+    type: technical
+    difficulty: easy
+    question: What is the difference between fit, transform, fit_transform and predict in scikit-learn?
+    keyPoints: ["fit learns parameters from data", "transform applies them", "fit_transform only on training data", "predict for models", "attributes ending with underscore"]
+    answer: |
+      `fit(X, y)` learns from data and stores learned values in attributes ending with `_` (`mean_`, `coef_`).
+      `transform(X)` applies a fitted transformer to any data. `fit_transform(X)` is a shortcut for fitting and
+      transforming the **same** data - use it on the training set only. `predict(X)` is the model equivalent of
+      transform. Calling `fit_transform` on test data silently refits the transformer on the test set, which leaks
+      information and puts test data on a different scale.
+    challenge: ml-sklearn-ch-fit-transform-reading
+
+  - id: ml-iq-19
+    type: concept
+    difficulty: medium
+    question: How does logistic regression produce probabilities, and how do you turn them into decisions?
+    keyPoints: ["linear score z", "sigmoid maps to 0..1", "trained by minimising log loss", "threshold chosen from costs", "coefficients as log-odds"]
+    answer: |
+      Logistic regression computes a linear score `z = b + w·x` and passes it through the sigmoid
+      `1 / (1 + e^-z)` to get a probability between 0 and 1. It is trained by minimising log loss (cross-entropy).
+      Each coefficient is the change in **log-odds** per unit of its feature. To make a decision you choose a
+      threshold - 0.5 by default, but in practice it should come from the business cost of false positives vs false
+      negatives, tuned on validation data (for example the threshold that keeps precision above 0.98).
+
+  - id: ml-iq-20
+    type: technical
+    difficulty: medium
+    question: How does k-means work and how do you choose k?
+    keyPoints: ["initialise centroids", "assign to nearest", "update to mean", "repeat until stable", "minimises inertia", "elbow, silhouette, business sense", "scale features, n_init"]
+    answer: |
+      k-means picks k initial centroids (k-means++ in scikit-learn), assigns each point to its nearest centroid,
+      moves each centroid to the mean of its points, and repeats until assignments stop changing. It minimises
+      inertia (sum of squared distances to centroids) but can stop in a local optimum, so it is run several times
+      (`n_init`). To choose k: plot inertia for several k and look for the elbow, compute the silhouette score, and
+      check that the clusters are meaningful and actionable. Scale features first, because k-means uses Euclidean
+      distance, and remember it prefers roughly round, similar-sized clusters.
+    challenge: ml-clustering-ch-kmeans-step
+
+  - id: ml-iq-21
+    type: coding
+    difficulty: medium
+    question: Implement simple linear regression with least squares without any libraries.
+    keyPoints: ["means of x and y", "slope = cov(x,y)/var(x)", "intercept = mean_y - slope*mean_x", "handle zero variance"]
+    answer: |
+      ```python
+      def fit_line(xs, ys):
+          n = len(xs)
+          mx, my = sum(xs) / n, sum(ys) / n
+          sxx = sum((x - mx) ** 2 for x in xs)
+          if sxx == 0:
+              raise ValueError("all x values are equal")
+          slope = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / sxx
+          return slope, my - slope * mx
+      ```
+      The slope is the covariance of x and y divided by the variance of x; the line passes through the point of
+      means. Mention the zero-variance edge case and that scikit-learn solves the multi-feature version with linear
+      algebra.
+    challenge: ml-regression-ch-least-squares
+
+  - id: ml-iq-22
+    type: coding
+    difficulty: medium
+    question: Write a function that returns precision, recall and F1 from lists of true and predicted labels.
+    keyPoints: ["count TP FP FN", "safe division", "F1 harmonic mean", "edge cases with no positives"]
+    answer: |
+      ```python
+      def prf(y_true, y_pred, positive=1):
+          tp = sum(t == positive and p == positive for t, p in zip(y_true, y_pred))
+          fp = sum(t != positive and p == positive for t, p in zip(y_true, y_pred))
+          fn = sum(t == positive and p != positive for t, p in zip(y_true, y_pred))
+          precision = tp / (tp + fp) if tp + fp else 0.0
+          recall = tp / (tp + fn) if tp + fn else 0.0
+          f1 = 2 * precision * recall / (precision + recall) if precision + recall else 0.0
+          return precision, recall, f1
+      ```
+      Interviewers look for correct denominators, handling of division by zero and knowing that F1 is the harmonic
+      mean, which stays low when either metric is low.
+    challenge: ml-classification-ch-confusion-matrix
+
+  - id: ml-iq-23
+    type: debugging
+    difficulty: medium
+    question: Your model scores 0.99 AUC offline but performs barely better than random after deployment. What do you investigate?
+    keyPoints: ["leakage - target or train/test contamination", "features unavailable or computed differently at serving time", "training-serving skew", "distribution shift", "check the evaluation split"]
+    answer: |
+      A huge offline/online gap usually means the offline evaluation was wrong or the inputs differ. Investigate:
+      (1) **leakage** - features derived from the target or from the future, duplicates or the same entities in train
+      and test, preprocessing fitted before the split; (2) **training-serving skew** - features computed differently
+      in production (different code, units, missing-value handling, stale lookups); fix by serving the same saved
+      pipeline; (3) **distribution shift** - production data differs from the training period; compare input
+      distributions; (4) the split strategy - should it have been time- or group-based? Log production inputs and
+      re-score them offline to locate the difference.
+    challenge: ml-overfitting-ch-leaky-evaluation
+
+  - id: ml-iq-24
+    type: system-design
+    difficulty: hard
+    question: Design a service that serves a trained price-prediction model to a mobile app.
+    keyPoints: ["load saved pipeline once", "validated API (FastAPI/Pydantic)", "versioning of model and API", "logging predictions", "monitoring drift and latency", "containerised deployment", "rollback"]
+    answer: |
+      Train offline and save the **whole pipeline** (preprocessing + model) with a model card (version, metrics,
+      library versions). Serve it with a small stateless HTTP service (FastAPI + uvicorn) that loads the model once
+      at start-up, validates requests with Pydantic (types, ranges, allowed categories -> 422 on bad input), exposes
+      `/health`, `/v1/predict` and possibly a batch endpoint, and returns the prediction with `model_version`.
+      Package it as a Docker image with pinned versions, run several replicas behind a load balancer and scale
+      horizontally. Log every prediction (inputs, output, version, latency) to monitor latency, errors and input
+      drift; collect ground truth later to track real accuracy. Deploy new models via versioned artifacts with
+      canary/shadow releases and the ability to roll back.
+
+  - id: ml-iq-25
+    type: technical
+    difficulty: medium
+    question: What is the difference between a parameter and a hyperparameter? How do you tune hyperparameters properly?
+    keyPoints: ["parameters learned in fit", "hyperparameters set before training", "grid/random search with CV", "tune on training data only", "final test once"]
+    answer: |
+      **Parameters** are learned from data during `fit` - linear regression coefficients, tree split thresholds.
+      **Hyperparameters** are chosen before training and control the learning - `max_depth`, `n_estimators`, the
+      regularisation strength `alpha`/`C`, `k` in k-NN. Tune them with cross-validation on the training data using
+      `GridSearchCV` (small grids) or `RandomizedSearchCV` (large spaces), over the whole pipeline. Then evaluate the
+      single chosen configuration once on the held-out test set; the best CV score itself is slightly optimistic
+      because it was selected among many.
+
+  - id: ml-iq-26
+    type: concept
+    difficulty: medium
+    question: Explain Bayes' rule with an example relevant to machine learning.
+    keyPoints: ["P(A|B) = P(B|A)P(A)/P(B)", "prior/base rate", "likelihood", "posterior", "Naive Bayes spam filter", "base-rate fallacy"]
+    answer: |
+      Bayes' rule: `P(A | B) = P(B | A) · P(A) / P(B)`. It updates a **prior** belief P(A) with evidence B using the
+      **likelihood** P(B | A) to get the **posterior** P(A | B). Example: 2% of SMS are spam (prior); the word
+      "free" appears in 60% of spam and 4% of normal messages. Then P(spam | "free") = 0.6·0.02 / (0.6·0.02 +
+      0.04·0.98) ≈ 0.23 - much lower than 60% because spam is rare (the base-rate effect). A Naive Bayes classifier
+      combines many such word likelihoods, assuming they are independent given the class.
+    challenge: ml-probability-ch-predict-bayes
+
+  - id: ml-iq-27
+    type: behavioral
+    difficulty: medium
+    question: Tell me about a time your model's results looked too good. What did you do?
+    keyPoints: ["situation and stakes", "suspicion triggered by a sanity check", "systematic investigation", "root cause (e.g. leakage)", "communication and prevention"]
+    answer: |
+      Use the STAR structure. A strong answer: *Situation* - e.g. a churn or exam-risk model reported 98% accuracy
+      in a project. *Task* - decide whether to present it. *Action* - compared with a baseline and a pilot, checked
+      for duplicate entities across splits, looked at feature importances (one feature dominated), re-ran with all
+      preprocessing in a pipeline, found the leak (a post-outcome feature or test rows reaching the model).
+      *Result* - honest score around 80%, still useful; explained the correction openly to stakeholders and added a
+      leakage checklist and a pipeline-based template to the team's workflow. Interviewers look for scepticism,
+      method and honest communication rather than a perfect story.
+
+  - id: ml-iq-28
+    type: technical
+    difficulty: easy
+    question: Which regression metrics do you know, and how do you explain them to a non-technical stakeholder?
+    keyPoints: ["MAE in target units", "RMSE punishes large errors", "R² vs mean baseline", "MAPE and its zero problem", "compare with baseline"]
+    answer: |
+      **MAE** - average absolute error in the target's units: "we are usually about 300 thousand taka off".
+      **RMSE** - square root of the mean squared error; also in target units but punishes large misses more, so a
+      big gap between RMSE and MAE means some predictions are very wrong. **R²** - share of variance explained
+      compared with always predicting the mean: 1 perfect, 0 no better than the mean, negative worse. **MAPE** -
+      average percentage error; intuitive but unstable when true values are near zero. For stakeholders, MAE with a
+      baseline comparison ("the old rule of thumb was off by 900k, the model by 300k") is usually the clearest.

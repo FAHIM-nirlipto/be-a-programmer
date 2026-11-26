@@ -1,0 +1,285 @@
+---
+id: spring-docker
+title: "Docker for Spring Boot: Images and Compose"
+module: spring-docker
+order: 1
+difficulty: intermediate
+minutes: 45
+language: java
+prerequisites: [spring-testing]
+objectives:
+  - Explain images, containers, layers and why a container makes deployments reproducible.
+  - Write a multi-stage Dockerfile for a Spring Boot 3.5 / Java 21 application that runs as a non-root user.
+  - Run the API together with PostgreSQL using docker compose, environment variables and health checks.
+  - Know the alternatives - Cloud Native Buildpacks and Spring Boot's Docker Compose support for development.
+quiz:
+  - type: choice
+    question: Why use a multi-stage Dockerfile?
+    options:
+      - "To run two applications in one container"
+      - "So the final image contains only the JRE and the built JAR, not Maven, sources or the JDK"
+      - "Docker requires at least two stages"
+      - "To make the build slower but safer"
+    answer: 1
+    explanation: The build stage has heavy tools; the runtime stage copies just the result, giving a smaller image with less attack surface.
+  - type: choice
+    question: Inside docker compose, the API container connects to PostgreSQL defined as service "db". Which JDBC URL is right?
+    options:
+      - "jdbc:postgresql://localhost:5432/library"
+      - "jdbc:postgresql://db:5432/library"
+      - "jdbc:postgresql://127.0.0.1:5432/library"
+      - "jdbc:postgresql://host.docker.internal/library"
+    answer: 1
+    explanation: Compose puts services on a shared network where each service name is a hostname. Inside a container, localhost is the container itself.
+  - type: choice
+    question: Why should the container run as a non-root user?
+    options:
+      - "Root cannot run Java"
+      - "If the application is compromised, the attacker gets fewer privileges inside the container and on the host"
+      - "Spring Boot refuses to start as root"
+      - "It makes the image smaller"
+    answer: 1
+    explanation: Least privilege limits the damage of a vulnerability.
+  - type: output
+    question: "What does this plain-Java code print?"
+    code: |
+      String line = "DB_PASSWORD=a=b=c";
+      String[] two = line.split("=", 2);
+      String[] all = line.split("=");
+      System.out.println(two[1] + " " + all.length);
+    answer: "a=b=c 4"
+    explanation: A limit of 2 splits only at the first '=', so values may contain '='. Without a limit you get every piece.
+exercise:
+  prompt: >
+    Containers are configured through environment variables, often from an .env file. Parse the .env lines:
+    skip blank lines and # comments, split only at the first '=', apply defaults (DB_HOST=localhost,
+    DB_PORT=5432, DB_NAME=library) and print the derived Spring settings. Never print the password itself -
+    only its length. The starter crashes on the blank line and ignores the defaults.
+  language: java
+  starter: |
+    import java.util.*;
+
+    public class Main {
+        public static void main(String[] args) {
+            List<String> envFile = List.of(
+                    "# database",
+                    "DB_HOST=db",
+                    "DB_NAME=library",
+                    "",
+                    "SPRING_PROFILES_ACTIVE=prod",
+                    "DB_PASSWORD=s3cret=with=equals");
+            Map<String, String> env = new HashMap<>();
+            for (String line : envFile) {
+                String[] p = line.split("=");
+                env.put(p[0], p[1]);
+            }
+            System.out.println("SPRING_DATASOURCE_URL=jdbc:postgresql://" + env.get("DB_HOST") + ":"
+                    + env.get("DB_PORT") + "/" + env.get("DB_NAME"));
+            System.out.println("SPRING_PROFILES_ACTIVE=" + env.get("SPRING_PROFILES_ACTIVE"));
+            System.out.println("DB_PASSWORD length=" + env.get("DB_PASSWORD").length());
+        }
+    }
+  expectedOutput: |
+    SPRING_DATASOURCE_URL=jdbc:postgresql://db:5432/library
+    SPRING_PROFILES_ACTIVE=prod
+    DB_PASSWORD length=18
+  hint: "Start env with the defaults (new HashMap<>(Map.of(...))), skip lines where line.isBlank() || line.startsWith(\"#\"), and use line.split(\"=\", 2)."
+  solution: |
+    import java.util.*;
+
+    public class Main {
+        public static void main(String[] args) {
+            List<String> envFile = List.of(
+                    "# database",
+                    "DB_HOST=db",
+                    "DB_NAME=library",
+                    "",
+                    "SPRING_PROFILES_ACTIVE=prod",
+                    "DB_PASSWORD=s3cret=with=equals");
+            Map<String, String> env = new HashMap<>(Map.of(
+                    "DB_HOST", "localhost",
+                    "DB_PORT", "5432",
+                    "DB_NAME", "library"));
+            for (String line : envFile) {
+                if (line.isBlank() || line.startsWith("#")) continue;
+                String[] p = line.split("=", 2);
+                env.put(p[0].trim(), p.length > 1 ? p[1].trim() : "");
+            }
+            System.out.println("SPRING_DATASOURCE_URL=jdbc:postgresql://" + env.get("DB_HOST") + ":"
+                    + env.get("DB_PORT") + "/" + env.get("DB_NAME"));
+            System.out.println("SPRING_PROFILES_ACTIVE=" + env.get("SPRING_PROFILES_ACTIVE"));
+            System.out.println("DB_PASSWORD length=" + env.get("DB_PASSWORD").length());
+        }
+    }
+---
+
+## Why it matters
+
+"It works on my machine" is the oldest excuse in software. The Library API needs a specific Java version, a
+PostgreSQL database, environment variables and a port. A **container image** packages the application with its
+runtime into one artifact that runs the same way on your laptop, in CI and on a production server. Docker is now
+basic equipment for backend developers: job descriptions ask for it, and portfolio reviewers like nothing more
+than `docker compose up` followed by a working API.
+
+## The simple explanation
+
+* An **image** is a read-only template: an operating-system base, a Java runtime, your JAR and a start command. It is
+  built from a recipe called a **Dockerfile**.
+* A **container** is a running instance of an image, isolated from other processes, with its own filesystem and
+  network.
+* Images are made of **layers**. Each Dockerfile instruction adds one; unchanged layers are cached, so rebuilding after
+  a code change only redoes the last steps.
+* **Docker Compose** describes several containers that belong together - the API and PostgreSQL - in one
+  `compose.yaml` and starts them with one command.
+
+Configuration enters containers through **environment variables**, which Spring Boot maps to properties
+(`SPRING_DATASOURCE_URL` -> `spring.datasource.url`) exactly as you learned in the configuration lesson.
+
+## Real-world analogy
+
+Shipping containers changed world trade because every container has the same shape: a crane in Chittagong and a
+crane in Rotterdam can handle it without knowing whether it holds clothes or rice. A Docker image is the same idea
+for software. The server does not need to know that your app is Java 21 with Spring Boot 3.5 - it only needs to
+run "a container". The Dockerfile is the packing list; Compose is the cargo plan saying which containers travel
+together and how they connect.
+
+## Visual explanation
+
+```text
+ Dockerfile (multi-stage)
+ ┌──────────── stage "build" (eclipse-temurin:21-jdk) ────────────┐
+ │ copy pom.xml + mvnw -> download dependencies (cached layer)    │
+ │ copy src -> ./mvnw package -> target/library.jar               │
+ └────────────────────────────────┬───────────────────────────────┘
+                                  │ COPY --from=build  (only the JAR)
+ ┌──────────── stage "runtime" (eclipse-temurin:21-jre) ──────────┐
+ │ user: app (non-root)    ENTRYPOINT java -jar /app/app.jar      │
+ └────────────────────────────────────────────────────────────────┘
+
+ compose network "library_default"
+   [ api : 8080 ] ──── jdbc:postgresql://db:5432/library ────> [ db : postgres:16 ]
+        ^ published to host port 8080                            volume: pgdata
+```
+
+## Code example
+
+`Dockerfile` in the project root:
+
+```dockerfile
+# ---- build stage ----
+FROM eclipse-temurin:21-jdk AS build
+WORKDIR /workspace
+COPY mvnw pom.xml ./
+COPY .mvn .mvn
+RUN ./mvnw -q dependency:go-offline          # cached until pom.xml changes
+COPY src src
+RUN ./mvnw -q package -DskipTests && cp target/*.jar app.jar
+
+# ---- runtime stage ----
+FROM eclipse-temurin:21-jre
+RUN groupadd --system app && useradd --system --gid app app
+WORKDIR /app
+COPY --from=build /workspace/app.jar app.jar
+USER app
+EXPOSE 8080
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "/app/app.jar"]
+```
+
+`.dockerignore` keeps the build context small and secrets out of the image:
+
+```text
+target/
+.git/
+.idea/
+*.iml
+.env
+```
+
+`compose.yaml`:
+
+```yaml
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: library
+      POSTGRES_USER: library
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U library -d library"]
+      interval: 5s
+      retries: 10
+
+  api:
+    build: .
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/library
+      SPRING_DATASOURCE_USERNAME: library
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+```
+
+```bash
+echo "DB_PASSWORD=change-me-locally"      >  .env     # not committed
+echo "JWT_SECRET=$(openssl rand -base64 32)" >> .env
+docker compose up --build -d
+docker compose logs -f api
+curl -i localhost:8080/actuator/health
+docker compose down            # add -v to also delete the database volume
+```
+
+## Step-by-step walkthrough
+
+1. The **build stage** uses the full JDK. Copying `pom.xml` before `src` means the slow dependency download is
+   cached and only re-runs when dependencies change.
+2. `./mvnw package -DskipTests` builds the executable JAR. Tests run in CI before the image is built, not inside it.
+3. The **runtime stage** starts from the much smaller JRE image and copies only `app.jar`. Maven, the JDK and the
+   source code never reach production.
+4. `useradd --system app` and `USER app` make the JVM run without root privileges.
+5. `-XX:MaxRAMPercentage=75` lets the JVM size its heap from the container's memory limit (modern JVMs are
+   container-aware) while leaving room for metaspace, threads and buffers.
+6. In Compose, `db` is reachable from `api` under the hostname `db`. `depends_on` with `service_healthy` waits for
+   `pg_isready` instead of just "container started", avoiding connection errors at boot.
+7. `${DB_PASSWORD}` is read from the `.env` file next to `compose.yaml`; the file is listed in `.dockerignore` and
+   `.gitignore`. The named volume `pgdata` keeps data across restarts.
+
+Two alternatives worth knowing: `./mvnw spring-boot:build-image` builds an optimised, non-root image with Cloud
+Native Buildpacks - no Dockerfile needed. And for local development, the `spring-boot-docker-compose` dependency
+(Boot 3.1+) starts the services in your `compose.yaml` automatically when you run the app from the IDE and wires
+the connection details for you.
+
+## Common mistakes
+
+* **`localhost` inside a container.** It points at the container itself. Use the Compose service name.
+* **Building with the JDK and shipping it.** Images of 600+ MB with compilers inside. Use multi-stage builds.
+* **Secrets in the image** via `ENV DB_PASSWORD=...` or a copied `.env`. Anyone with the image can read them.
+* **`latest` tags everywhere.** `postgres:latest` changes under you; pin major versions like `postgres:16-alpine`.
+* **Running as root** because it is the default.
+* **Losing data** with `docker compose down -v`, which deletes named volumes.
+
+## Mini assignment
+
+Containerise your Library API with the Dockerfile and Compose file above. Measure the image size with `docker
+images`, then temporarily change the runtime base to `eclipse-temurin:21-jdk` and compare. Prove that data survives
+`docker compose down && docker compose up -d`, then that it does **not** survive `down -v`. Finally, try
+`./mvnw spring-boot:build-image` and compare that image's size and user (`docker run --rm --entrypoint id <image>`).
+
+## Summary
+
+* An image packages the app with its runtime; a container is a running image; layers make rebuilds fast.
+* Use a multi-stage Dockerfile: build with the JDK, run on the JRE as a non-root user.
+* Compose runs the API and PostgreSQL together; services find each other by name; configuration comes from
+  environment variables and a git-ignored `.env`.
+* Use health checks, pinned versions and named volumes; consider Buildpacks and `spring-boot-docker-compose`.
+* Next: deploying the containerised API with migrations, health probes and CI.

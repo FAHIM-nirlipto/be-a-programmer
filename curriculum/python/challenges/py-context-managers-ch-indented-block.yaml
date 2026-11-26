@@ -1,0 +1,127 @@
+id: py-context-managers-ch-indented-block
+title: Nested tags with @contextmanager
+module: py-context-managers
+type: complete-code
+difficulty: medium
+minutes: 20
+objective: Write a generator-based context manager whose cleanup runs even when the block raises.
+lessons: [py-context-managers]
+language: python
+instructions: |
+  A tiny HTML-like renderer uses a context manager `tag(name)` to print an opening tag, indent everything inside,
+  and print the closing tag. Complete `tag` with `@contextmanager`:
+
+  * On enter print `<name>` indented by two spaces per current depth, then increase the global `depth` by 1.
+  * On exit decrease `depth` and print `</name>` at the original indentation.
+  * The closing tag and the depth reset must happen **even if the block raises** - the error must still reach the
+    caller.
+
+  Input (stdin): lines like `html/body/p:Hello` - a path of nested tags, a colon, and the text. A text that starts
+  with `!` makes the renderer raise `ValueError` with the rest of the text. Do not change the code below `tag`.
+
+  Example: `html/p:Hi` prints
+
+  ```text
+  <html>
+    <p>
+      Hi
+    </p>
+  </html>
+  ```
+starter: |
+  import sys
+  from contextlib import contextmanager
+
+  depth = 0
+
+
+  @contextmanager
+  def tag(name):
+      global depth
+      # TODO: print the opening tag, change depth, yield, and always close the tag
+      yield
+
+
+  def render(parts, text):
+      if not parts:
+          if text.startswith("!"):
+              raise ValueError(text[1:])
+          print("  " * depth + text)
+          return
+      with tag(parts[0]):
+          render(parts[1:], text)
+
+
+  for line in sys.stdin:
+      line = line.strip()
+      if not line:
+          continue
+      path, text = line.split(":", 1)
+      try:
+          render(path.split("/"), text)
+      except ValueError as e:
+          print(f"ERROR: {e}")
+hints:
+  - Before yield - print("  " * depth + f"<{name}>") and then depth += 1.
+  - After yield - depth -= 1 and print the closing tag with the same indentation as the opening one.
+  - Put yield inside try and the closing code in finally, otherwise an exception skips it and every later line is indented too deeply.
+tests:
+  - name: simple nesting
+    input: "html/p:Hi\n"
+    expected: "<html>\n  <p>\n    Hi\n  </p>\n</html>"
+  - name: two documents
+    input: "a:one\nb/c:two\n"
+    expected: "<a>\n  one\n</a>\n<b>\n  <c>\n    two\n  </c>\n</b>"
+  - name: error closes tags and resets depth
+    input: "a/b:!broken\nc:ok\n"
+    expected: "<a>\n  <b>\n  </b>\n</a>\nERROR: broken\n<c>\n  ok\n</c>"
+    hidden: true
+  - name: error at top level
+    input: "div:!boom\ndiv:fine\n"
+    expected: "<div>\n</div>\nERROR: boom\n<div>\n  fine\n</div>"
+    hidden: true
+explanation: |
+  With `@contextmanager`, Python runs the generator up to `yield` on enter and resumes it on exit. When the block
+  raises, the exception is thrown into the generator **at the yield line**. A `try/finally` around `yield` is
+  therefore what turns "cleanup on success" into "cleanup always". Because the `finally` block does not catch the
+  exception, it continues to `render`'s caller and the main loop prints `ERROR: ...`. Without the `finally`, `depth`
+  would stay too high and every following document would be indented wrongly - a classic leaked-state bug.
+solution: |
+  import sys
+  from contextlib import contextmanager
+
+  depth = 0
+
+
+  @contextmanager
+  def tag(name):
+      global depth
+      indent = "  " * depth
+      print(f"{indent}<{name}>")
+      depth += 1
+      try:
+          yield
+      finally:
+          depth -= 1
+          print(f"{indent}</{name}>")
+
+
+  def render(parts, text):
+      if not parts:
+          if text.startswith("!"):
+              raise ValueError(text[1:])
+          print("  " * depth + text)
+          return
+      with tag(parts[0]):
+          render(parts[1:], text)
+
+
+  for line in sys.stdin:
+      line = line.strip()
+      if not line:
+          continue
+      path, text = line.split(":", 1)
+      try:
+          render(path.split("/"), text)
+      except ValueError as e:
+          print(f"ERROR: {e}")

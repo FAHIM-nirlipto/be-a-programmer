@@ -1,0 +1,167 @@
+id: db-reporting-system
+title: Sales Reporting System on the Shop Dataset
+track: database
+level: advanced
+hours: 35
+summary: >
+  Turn the academy's `shop` dataset into a reporting layer. You will write documented views, CTEs and window-function
+  queries that answer management's questions, a small star-schema style summary table that is refreshed
+  incrementally, and data-quality checks that run before every report. A Python script exports the reports to CSV.
+scenario: |
+  The online shop from the `shop` dataset is growing. Every Monday the founders ask a developer to "pull some
+  numbers": revenue by month, best customers, products that never sell, how people pay, and how long paid orders wait
+  before shipping. Every developer writes the queries differently, so the numbers never match and nobody trusts them.
+  You are asked to build one trusted reporting layer: agreed definitions, reusable views, checks that stop a report
+  when the data is broken, and a repeatable export.
+functional:
+  - "A metric dictionary: written definitions of revenue, order count, active customer, AOV (average order value), repeat rate."
+  - "Views: v_order_totals, v_monthly_sales, v_customer_lifetime, v_category_sales (all categories, zeros included)."
+  - "Window-function reports: customer rank by revenue, running monthly revenue, month-over-month growth with LAG, top 3 products per category."
+  - "Cohort report: customers grouped by joined_on month and how many ordered in later months."
+  - "Data-quality checks: payments that do not match order totals, paid/shipped orders without payment, order lines priced differently from the list price."
+  - "A summary table daily_sales(day, category_id, units, revenue) refreshed incrementally for new days only."
+  - A Python sqlite3 script that runs the checks, stops on failure and exports each report to CSV.
+nonFunctional:
+  - Every report reconciles with v_order_totals (totals match to the poisha).
+  - Each view and report file has a header comment with its definition and owner.
+  - Cancelled orders are handled consistently and explicitly in every metric.
+  - Reports run in under 1 second on the dataset scaled up 100x (generate synthetic rows) - plans captured.
+  - Queries are written in portable SQL where possible; dialect-specific parts documented.
+architecture: |
+  ```text
+   datasets/sql/shop.sql (source tables)
+          |
+          v
+   +--------------------+     +------------------------+
+   | checks/*.sql       |---->| run_reports.py         |  stops if any check returns rows
+   +--------------------+     |  1. run checks         |
+          |                   |  2. refresh daily_sales|
+          v                   |  3. export CSV         |
+   +--------------------+     +-----------+------------+
+   | views/*.sql        |                 |
+   | v_order_totals     |                 v
+   | v_monthly_sales    |          reports/*.csv
+   | v_customer_lifetime|
+   +--------------------+
+          |
+          v
+   daily_sales (summary table, incremental refresh)
+  ```
+schema: |
+  -- reporting objects built on top of the shop dataset
+
+  CREATE VIEW v_order_totals AS
+  SELECT o.id AS order_id, o.customer_id, o.status,
+         date(o.ordered_at) AS order_date,
+         SUM(oi.quantity * oi.unit_price) AS total,
+         SUM(oi.quantity) AS units
+  FROM orders o
+  JOIN order_items oi ON oi.order_id = o.id
+  GROUP BY o.id, o.customer_id, o.status, date(o.ordered_at);
+
+  CREATE VIEW v_monthly_sales AS
+  SELECT strftime('%Y-%m', order_date) AS month,
+         COUNT(*) AS orders,
+         SUM(total) AS revenue,
+         ROUND(AVG(total), 2) AS avg_order_value
+  FROM v_order_totals
+  WHERE status <> 'CANCELLED'
+  GROUP BY month;
+
+  CREATE TABLE daily_sales (
+      day          TEXT NOT NULL,
+      category_id  INTEGER NOT NULL REFERENCES categories(id),
+      units        INTEGER NOT NULL,
+      revenue      REAL NOT NULL,
+      PRIMARY KEY (day, category_id)
+  );
+
+  CREATE TABLE report_runs (
+      id          INTEGER PRIMARY KEY,
+      started_at  TEXT NOT NULL,
+      finished_at TEXT,
+      status      TEXT NOT NULL CHECK (status IN ('RUNNING', 'OK', 'FAILED_CHECKS', 'ERROR')),
+      detail      TEXT
+  );
+tasks:
+  - Interview the "founders" (write the questions down) and produce the metric dictionary before any SQL.
+  - Build v_order_totals and prove it reconciles with order_items.
+  - Build the remaining views with CTEs; keep each one small and tested.
+  - Write the window-function reports (rank, running total, LAG growth, top-N per group).
+  - Write the cohort report.
+  - Write data-quality checks as queries that return offending rows (empty = pass).
+  - Implement the incremental refresh of daily_sales with INSERT ... ON CONFLICT DO UPDATE for new days.
+  - Write run_reports.py with parameterised SQL, a report_runs log row and CSV export.
+  - Generate a 100x synthetic dataset, capture EXPLAIN QUERY PLAN for the slowest report and add indexes.
+milestones:
+  - id: m1
+    title: Agree the definitions
+    description: Write the metric dictionary and get it "signed off".
+    acceptance:
+      - Each metric has a plain-English definition, the SQL expression and how cancelled orders are treated.
+      - At least 5 business questions are listed with the report that answers them.
+  - id: m2
+    title: Core views
+    description: Build and validate the base views.
+    acceptance:
+      - SUM(total) from v_order_totals equals SUM(quantity*unit_price) from order_items.
+      - v_category_sales shows all 5 categories, including those with zero sales.
+      - Every view file starts with a comment block (purpose, grain, definition).
+  - id: m3
+    title: Analytical reports
+    description: Window functions, cohorts and top-N per group.
+    acceptance:
+      - Customer ranking uses DENSE_RANK and ties are explained.
+      - Month-over-month growth uses LAG and handles the first month (NULL) explicitly.
+      - Top 3 products per category is correct when a category has fewer than 3 products sold.
+  - id: m4
+    title: Data-quality gate
+    description: Checks that block wrong reports.
+    acceptance:
+      - At least 4 checks exist, each returning the offending rows.
+      - run_reports.py refuses to export when a check returns rows and records FAILED_CHECKS.
+      - A deliberately broken row (inserted in a test) makes the gate fail.
+  - id: m5
+    title: Incremental summary and export
+    description: Refresh daily_sales incrementally and export CSVs.
+    acceptance:
+      - Running the refresh twice does not double any number (idempotent).
+      - Only days after the last refreshed day are recalculated, plus a documented late-data window.
+      - CSV files open correctly in a spreadsheet with headers.
+  - id: m6
+    title: Performance at scale
+    description: Prove the reports still run quickly with 100x data.
+    acceptance:
+      - Before/after EXPLAIN QUERY PLAN for the slowest report is committed with timings.
+      - Each added index is justified by a query that uses it.
+readme: |
+  # Shop Reporting Layer
+
+  ## Metric dictionary
+  | Metric | Definition | SQL |
+  |---|---|---|
+  | Revenue | Sum of line value of non-cancelled orders | SUM(quantity * unit_price) WHERE status <> 'CANCELLED' |
+
+  ## Objects
+  | Object | Grain | Purpose |
+  |---|---|---|
+  | v_order_totals | one row per order | base for every money metric |
+
+  ## Running
+  ```bash
+  python run_reports.py --db shop.db --out reports/
+  ```
+
+  ## Data-quality checks
+  ## Incremental refresh design
+  ## Performance evidence
+  ## Known limitations
+reviewChecklist:
+  - Every number in every report reconciles with v_order_totals.
+  - Cancelled orders are handled the same way everywhere.
+  - Outer joins are used where "zero" rows must appear, and WHERE clauses do not undo them.
+  - Window functions have deterministic ORDER BY (tie-breaker column).
+  - The refresh is idempotent.
+  - "The Python script uses ? placeholders and a single connection with explicit transactions."
+  - Checks block the export when data is broken.
+  - Before/after plans and timings are included.

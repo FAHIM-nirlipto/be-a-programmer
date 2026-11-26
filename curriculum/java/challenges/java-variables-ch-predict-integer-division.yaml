@@ -1,0 +1,35 @@
+id: java-variables-ch-predict-integer-division
+title: "Predict the output: sharing biscuits"
+module: java-variables
+type: predict-output
+difficulty: easy
+minutes: 5
+objective: Recognise integer division, the remainder operator and casting.
+lessons: [java-variables]
+language: java
+instructions: |
+  Read the program carefully **without running it** and type exactly what it prints - one value per line.
+code: |
+  public class Main {
+      public static void main(String[] args) {
+          int biscuits = 17;
+          int kids = 5;
+          System.out.println(biscuits / kids);
+          System.out.println(biscuits % kids);
+          System.out.println((double) biscuits / kids);
+          System.out.println(biscuits / kids * 1.0);
+      }
+  }
+answer: |
+  3
+  2
+  3.4
+  3.0
+hints:
+  - Two ints divided give an int. The fraction is thrown away, not rounded.
+  - "% gives the remainder after division."
+  - In the last line the division happens first, then the result is multiplied by 1.0.
+explanation: |
+  `17 / 5` is integer division → `3`. `17 % 5` is the remainder → `2`. `(double) 17 / 5` converts 17 to 17.0 first,
+  so the division is decimal → `3.4`. In `17 / 5 * 1.0` the division happens first (left to right) and gives `3`,
+  which is then converted to `3.0` - the precision was already lost.

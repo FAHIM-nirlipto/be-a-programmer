@@ -1,0 +1,130 @@
+id: py-rest-api-client
+title: Resilient REST API Client
+track: python
+level: intermediate
+hours: 18
+summary: >
+  Build a reusable, typed Python client for a public REST API (for example a public holidays API) with sessions,
+  timeouts, retries with backoff, pagination, caching and a small CLI on top. Practises requests, dataclasses, type
+  hints, logging, error design and testing without the network.
+scenario: |
+  A small travel agency in Sylhet plans tour dates around public holidays in several countries. Staff currently copy
+  dates from websites by hand. The developer team asks you for a Python package they can import anywhere:
+  `client.holidays("BD", 2026)` should return clean Python objects, cope with the API being slow or briefly down, not
+  hammer it with repeated requests, and come with a CLI so non-developers can export a CSV.
+functional:
+  - "A client class with methods for at least three endpoints (e.g. list countries, holidays for a country and year, next holidays)."
+  - Responses are converted into typed dataclasses (not raw dicts) for the rest of the code.
+  - "Automatic pagination for list endpoints that page their results (a generator that yields items page by page)."
+  - Retries with exponential backoff for timeouts, connection errors, 429 and 5xx responses - never for other 4xx.
+  - "An optional on-disk cache with a time-to-live so repeated runs do not repeat identical requests."
+  - "A CLI: `holidays BD 2026 --format table|csv|json` and `holidays --next BD`."
+nonFunctional:
+  - "Every request has a timeout; a requests.Session is reused."
+  - "Clear custom exceptions (NotFoundError, RateLimitedError, ApiUnavailableError) instead of leaking HTTP details."
+  - "API base URL and optional token come from environment variables; nothing secret in the repository."
+  - "Unit tests never hit the network: the session is injected and faked (or use the responses library)."
+  - "Type-checked with mypy --strict and linted with ruff."
+architecture: |
+  ```text
+   cli.py ──> HolidayClient (client.py)
+                 │  methods return dataclasses
+                 ▼
+            transport: requests.Session + timeout + retry/backoff + cache
+                 │
+                 ▼
+            https://<public API>/...
+
+   models.py      @dataclass(frozen=True) Holiday, Country
+   errors.py      ApiError > NotFoundError | RateLimitedError | ApiUnavailableError
+   cache.py       JSON files keyed by URL + params, with TTL
+  ```
+api:
+  - { method: GET, path: /AvailableCountries, description: "List supported countries (code, name)" }
+  - { method: GET, path: "/PublicHolidays/{year}/{countryCode}", description: Holidays for one country and year }
+  - { method: GET, path: "/NextPublicHolidays/{countryCode}", description: Upcoming holidays for a country }
+tasks:
+  - Choose a public API, read its documentation and record example responses as JSON fixtures in tests/fixtures.
+  - Define dataclasses for the resources and from_json functions with validation.
+  - Write the client with an injectable session, a base URL and a timeout.
+  - Implement error translation from status codes to custom exceptions.
+  - Implement retry with exponential backoff (respect Retry-After when present); make the sleep function injectable for tests.
+  - Implement the TTL cache and the pagination generator.
+  - Build the CLI with table/CSV/JSON output and write the README.
+milestones:
+  - id: m1
+    title: Typed models and a first call
+    description: Turn JSON into reliable Python objects.
+    acceptance:
+      - Dataclasses exist for every resource you use; invalid JSON shapes raise a clear error.
+      - client.holidays("BD", 2026) works against the real API in a manual run.
+      - Tests parse the recorded fixtures without network access.
+  - id: m2
+    title: Errors and resilience
+    description: Behave well when the network or API misbehaves.
+    acceptance:
+      - 404 raises NotFoundError, 429 RateLimitedError, 5xx (after retries) ApiUnavailableError.
+      - Retries use exponential backoff; tests with a fake sleep prove 400 is not retried and 503 is retried.
+      - Every request uses a timeout (a test asserts the timeout argument is passed).
+  - id: m3
+    title: Cache and pagination
+    description: Be fast and polite.
+    acceptance:
+      - A second identical call within the TTL makes no HTTP request (verified with a fake session counter).
+      - Pagination yields all items across pages lazily.
+  - id: m4
+    title: CLI and package
+    description: Make it usable by the whole team.
+    acceptance:
+      - "The CLI supports table, CSV and JSON output and shows friendly error messages."
+      - "The project has a pyproject.toml with a console script and installs with pip install -e ."
+      - mypy --strict and ruff check pass; at least 20 tests pass.
+implementations:
+  - stack: Python 3.12+ + requests + pytest (+ optional responses / requests-mock)
+    run: |
+      python -m venv .venv
+      .venv\Scripts\activate            # macOS/Linux: source .venv/bin/activate
+      python -m pip install -e ".[dev]"
+      holidays BD 2026 --format table
+      python -m pytest -q
+      mypy src && ruff check .
+readme: |
+  # Holiday API Client
+
+  A typed, resilient Python client and CLI for a public holidays REST API.
+
+  ## Usage (Python)
+  ```python
+  from holiday_client import HolidayClient
+  client = HolidayClient()
+  for h in client.holidays("BD", 2026):
+      print(h.date, h.name)
+  ```
+
+  ## Usage (CLI)
+  ```bash
+  holidays BD 2026 --format csv > bd-2026.csv
+  holidays --next BD
+  ```
+
+  ## Configuration
+  | Variable | Default | Meaning |
+  |---|---|---|
+  | HOLIDAY_API_URL | https://... | Base URL |
+  | HOLIDAY_CACHE_TTL | 3600 | Cache lifetime in seconds |
+
+  ## Error handling
+  Explain each exception and when it is raised.
+
+  ## Tests
+  No test touches the network - explain how the session is faked.
+
+  ## What I learned
+reviewChecklist:
+  - Every HTTP call has a timeout and goes through one Session.
+  - Only retryable failures are retried, with backoff; tests prove it with a fake sleep.
+  - HTTP details do not leak out of the client - callers see dataclasses and custom exceptions.
+  - No secrets or tokens in the repository; configuration via environment variables.
+  - Tests are deterministic and offline.
+  - mypy --strict and ruff pass.
+  - README documents usage, configuration and errors.

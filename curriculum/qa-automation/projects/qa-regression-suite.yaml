@@ -1,0 +1,100 @@
+id: qa-regression-suite
+title: Risk-Based Regression Suite with Test Management
+track: qa-automation
+level: elementary
+hours: 18
+summary: >
+  A documented, risk-based regression suite for a real web application - test plan, designed test cases with
+  traceability, a manual regression checklist, an automated smoke subset, bug reports and a test summary report. Shows
+  the full STLC from analysis to closure.
+scenario: |
+  A local online bookshop releases a new version every two weeks. They have no written tests: before each release
+  someone "clicks around" for an hour, and last month a broken coupon field cost them a weekend of sales. They ask you to
+  create a regression suite they can execute every release, automate the most critical part, and give them a clear
+  go/no-go report.
+functional:
+  - Risk analysis of features (likelihood x impact) to prioritise testing
+  - Test plan with scope, approach, environments, entry/exit criteria and schedule
+  - 60+ test cases designed with EP, BVA, decision tables and state transitions, each traced to a requirement
+  - A smoke subset (10-15 cases) automated with pytest/Playwright or Selenium
+  - One full regression execution with results recorded, bugs reported and retested
+  - A test summary report with metrics and a release recommendation
+nonFunctional:
+  - Test cases are executable by someone who has never seen the app
+  - Every requirement is covered or explicitly out of scope
+  - Bug reports follow the team template and include evidence
+  - The automated smoke subset runs in under 5 minutes in CI
+architecture: |
+  ```text
+   docs/
+   ├── risk-analysis.md        feature x likelihood x impact -> priority
+   ├── test-plan.md            scope, approach, entry/exit criteria
+   ├── test-cases.csv          id, requirement, priority, technique, steps, data, expected
+   ├── traceability.md         requirement -> test cases -> latest result
+   ├── bugs/BUG-*.md           bug reports with evidence
+   └── test-summary.md         metrics + go/no-go recommendation
+   automation/
+   └── smoke/                  automated P1 cases + CI workflow
+  ```
+schema: |
+  -- Test-management data can live in a spreadsheet or a small SQLite database:
+  CREATE TABLE test_cases (id TEXT PRIMARY KEY, requirement TEXT NOT NULL, priority TEXT NOT NULL,
+                           technique TEXT, title TEXT NOT NULL, automated INTEGER NOT NULL DEFAULT 0);
+  CREATE TABLE executions (case_id TEXT REFERENCES test_cases(id), build TEXT NOT NULL,
+                           result TEXT CHECK (result IN ('PASS', 'FAIL', 'BLOCKED', 'NOT RUN')), bug_id TEXT);
+api:
+  - { method: GET, path: "(application under test)", description: The suite targets the web UI; API calls only for smoke-test setup }
+tasks:
+  - Explore the application and list its features and requirements
+  - Do the risk analysis and agree priorities
+  - Write the test plan with measurable entry and exit criteria
+  - Design the test cases and the traceability matrix
+  - Automate the P1 smoke subset and add it to CI
+  - Execute the full regression, report bugs, retest fixes
+  - Write the test summary report and the recommendation
+milestones:
+  - id: m1
+    title: Analysis and plan
+    description: Risk analysis and test plan.
+    acceptance:
+      - Every feature has a risk score and a priority
+      - Exit criteria are measurable (numbers, not "good enough")
+  - id: m2
+    title: Test design
+    description: Designed, traceable test cases.
+    acceptance:
+      - At least 60 cases; each names its technique and requirement
+      - The traceability matrix shows no uncovered requirement without a reason
+  - id: m3
+    title: Smoke automation
+    description: Automated P1 subset in CI.
+    acceptance:
+      - Smoke suite runs green in CI in under 5 minutes
+  - id: m4
+    title: Execution and closure
+    description: Full run, bugs, summary.
+    acceptance:
+      - Results recorded for every case; every FAIL links to a bug report
+      - The summary report gives a clear go/no-go recommendation justified by the exit criteria
+implementations:
+  - stack: Markdown/CSV test management + Python pytest + Playwright for the smoke subset
+    run: |
+      pip install -r automation/requirements.txt
+      pytest automation/smoke -v
+readme: |
+  # Bookshop Regression Suite
+
+  ## Contents
+  Risk analysis, test plan, test cases, traceability, bug reports, summary report, automated smoke tests.
+
+  ## How to execute a regression cycle
+  Step-by-step for the next tester.
+
+  ## Latest results
+  Build, pass/fail/blocked counts, open bugs by severity, recommendation.
+reviewChecklist:
+  - Priorities follow the risk analysis
+  - Test cases use explicit techniques and expected results from requirements
+  - Traceability has no silent gaps
+  - Bug reports are reproducible with evidence
+  - The summary report applies the exit criteria honestly

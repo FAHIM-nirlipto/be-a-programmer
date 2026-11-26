@@ -1,0 +1,62 @@
+id: fund-conditions-ch-leap-year-bug
+title: The leap year that wasn't
+module: fund-conditions
+type: find-bug
+difficulty: medium
+minutes: 15
+objective: Fix a compound boolean condition so it matches every rule of a specification.
+lessons: [fund-conditions]
+language: python
+instructions: |
+  A calendar app shows 29 February in years that are not leap years. The rules of the Gregorian calendar are:
+
+  1. A year divisible by 4 is a leap year,
+  2. **except** a year divisible by 100 is not,
+  3. **except** a year divisible by 400 is a leap year after all.
+
+  * Input (stdin): one line with a year (a positive whole number).
+  * Output: `leap` or `common`.
+
+  The current code only implements rule 1. Fix the condition.
+starter: |
+  year = int(input())
+  if year % 4 == 0:
+      print("leap")
+  else:
+      print("common")
+hints:
+  - Try 1900 by hand. It is divisible by 4, but 1900 was not a leap year.
+  - You need a combination of three % checks joined with and / or.
+  - "One correct shape is: (divisible by 4 and not by 100) or divisible by 400."
+tests:
+  - name: ordinary leap year
+    input: "2024\n"
+    expected: "leap"
+  - name: ordinary common year
+    input: "2023\n"
+    expected: "common"
+  - name: century that is not a leap year
+    input: "1900\n"
+    expected: "common"
+  - name: century divisible by 400
+    input: "2000\n"
+    expected: "leap"
+    hidden: true
+  - name: another non-leap century
+    input: "2100\n"
+    expected: "common"
+    hidden: true
+  - name: far future multiple of 400
+    input: "2400\n"
+    expected: "leap"
+    hidden: true
+explanation: |
+  The specification has an exception to an exception. The cleanest translation is
+  `(year % 4 == 0 and year % 100 != 0) or year % 400 == 0`. Testing only "normal" years like 2023 and 2024 would
+  never reveal the bug - you need the century years 1900, 2000, 2100 and 2400 that sit exactly on the special rules.
+solution: |
+  year = int(input())
+  if (year % 4 == 0 and year % 100 != 0) or year % 400 == 0:
+      print("leap")
+  else:
+      print("common")

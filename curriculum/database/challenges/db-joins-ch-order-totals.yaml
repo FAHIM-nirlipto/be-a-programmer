@@ -1,0 +1,45 @@
+id: db-joins-ch-order-totals
+title: Order totals with customer names
+module: db-joins
+type: sql
+difficulty: medium
+minutes: 20
+objective: Join three tables and aggregate line items into an order total.
+lessons: [db-joins-inner-outer]
+language: sql
+dataset: shop
+ordered: true
+instructions: |
+  Customer support wants a quick list of every order with who placed it and how much it was worth.
+
+  Return one row per order with:
+
+  * `order_id`
+  * `customer` - the customer's `name`
+  * `status`
+  * `total` - the sum of `quantity * unit_price` of the order's lines
+
+  Sort by `order_id`. Include cancelled orders too (support needs to see them).
+starter: |
+  SELECT o.id AS order_id, o.status
+  FROM orders o
+  ORDER BY o.id;
+hints:
+  - "The customer name lives in customers, the money lives in order_items. You need both joined to orders."
+  - "Join customers ON customers.id = orders.customer_id and order_items ON order_items.order_id = orders.id."
+  - "Because one order has several lines, GROUP BY o.id, c.name, o.status and use SUM(oi.quantity * oi.unit_price)."
+solution: |
+  SELECT o.id AS order_id,
+         c.name AS customer,
+         o.status,
+         SUM(oi.quantity * oi.unit_price) AS total
+  FROM orders o
+  JOIN customers c    ON c.id = o.customer_id
+  JOIN order_items oi ON oi.order_id = o.id
+  GROUP BY o.id, c.name, o.status
+  ORDER BY o.id;
+explanation: |
+  Joining `order_items` multiplies rows: an order with three lines appears three times. `GROUP BY` folds them back
+  into one row per order and `SUM` adds up the line values. We use `unit_price` from `order_items`, not the current
+  `products.price`, because the price at the time of purchase is what the customer actually paid - prices change
+  later. Inner joins are correct here because every order has a customer and at least one line.

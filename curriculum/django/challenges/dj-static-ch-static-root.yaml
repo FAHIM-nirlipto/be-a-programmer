@@ -1,0 +1,47 @@
+id: dj-static-ch-static-root
+title: "collectstatic: STATIC_ROOT is not set"
+module: dj-static
+type: multiple-choice
+difficulty: easy
+minutes: 8
+objective: Distinguish STATIC_URL, STATICFILES_DIRS and STATIC_ROOT and know what collectstatic needs.
+lessons: [dj-static]
+instructions: |
+  Campus Events is being prepared for its first deployment. The deploy script runs
+  `python manage.py collectstatic --noinput` and stops with:
+
+  ```text
+  django.core.exceptions.ImproperlyConfigured: You're using the staticfiles app without having set
+  the STATIC_ROOT setting to a filesystem path.
+  ```
+
+  The relevant part of `campus/settings.py`:
+
+  ```python norun
+  BASE_DIR = Path(__file__).resolve().parent.parent
+  DEBUG = False
+
+  STATIC_URL = "static/"
+  STATICFILES_DIRS = [BASE_DIR / "static"]   # project-wide CSS and logo
+  ```
+
+  Locally, with `DEBUG = True` and `runserver`, every stylesheet loads fine.
+question: What should be added, and why did development work without it?
+options:
+  - "STATIC_ROOT = BASE_DIR / \"static\" - the same folder as STATICFILES_DIRS, so files are collected in place"
+  - "STATIC_ROOT = BASE_DIR / \"staticfiles\" - an empty output folder that collectstatic copies every app's and STATICFILES_DIRS' files into for the web server; runserver with DEBUG=True serves files straight from their source folders, so it never needed STATIC_ROOT"
+  - "Nothing - set DEBUG = True in production so runserver can serve static files"
+  - "STATIC_URL must be an absolute filesystem path such as /var/www/static/"
+answer: 1
+hints:
+  - Three settings, three jobs - a URL prefix, extra source folders, and a destination folder.
+  - collectstatic copies files *from* many places *into* one place. Which setting names that one place?
+  - Django refuses to use one of the source folders as the destination (it raises a different ImproperlyConfigured).
+explanation: |
+  `STATIC_URL` is the URL prefix browsers use (`/static/...`). `STATICFILES_DIRS` lists extra **source** folders
+  besides each app's `static/` folder. `STATIC_ROOT` is the single **destination** that `collectstatic` fills so
+  that Nginx, a CDN or WhiteNoise can serve the files in production. With `DEBUG = True`, `runserver` (via the
+  staticfiles app) finds files in their source folders on the fly, which is why development worked. Pointing
+  `STATIC_ROOT` at a folder that is also in `STATICFILES_DIRS` is rejected with *The STATICFILES_DIRS setting should
+  not contain the STATIC_ROOT setting*. `DEBUG = True` in production leaks stack traces and settings to visitors,
+  and `STATIC_URL` is a URL, not a path on disk.

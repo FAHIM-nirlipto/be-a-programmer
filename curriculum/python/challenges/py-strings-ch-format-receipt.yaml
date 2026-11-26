@@ -1,0 +1,90 @@
+id: py-strings-ch-format-receipt
+title: Refactor the receipt printer to f-strings
+module: py-strings
+type: refactor
+difficulty: medium
+minutes: 20
+objective: Replace string concatenation and manual padding with f-string format specifications.
+lessons: [py-strings]
+language: python
+instructions: |
+  The receipt printer below works, but it is a mess of `+`, `str()` and manual space padding that nobody wants to
+  touch. **Refactor it** so it produces exactly the same output using **f-strings with format specs** (`:<`, `:>`,
+  `.2f`). Do not use `str(` or string concatenation with `+` any more.
+
+  * Input (stdin): lines of `item,quantity,unit_price`.
+  * Output: one line per item - name left-aligned in 12 characters, quantity right-aligned in 3, line total
+    right-aligned in 10 with two decimals - then a `TOTAL` line aligned the same way.
+
+  Run the starter first to see the expected layout; your version must match it character for character.
+
+  One small behaviour change was also requested while you are in there: the old code crashes with a `ValueError`
+  when the input contains a **blank line**. Blank lines must simply be skipped.
+starter: |
+  import sys
+
+  total = 0.0
+  for line in sys.stdin:
+      name, qty, price = line.strip().split(",")
+      line_total = int(qty) * float(price)
+      total = total + line_total
+      name_part = name + " " * (12 - len(name))
+      qty_part = " " * (3 - len(qty)) + qty
+      amount = str(round(line_total, 2))
+      if len(amount.split(".")[1]) == 1:
+          amount = amount + "0"
+      amount_part = " " * (10 - len(amount)) + amount
+      print(name_part + qty_part + amount_part)
+  amount = str(round(total, 2))
+  if len(amount.split(".")[1]) == 1:
+      amount = amount + "0"
+  print("TOTAL" + " " * 10 + " " * (10 - len(amount)) + amount)
+hints:
+  - "f\"{name:<12}\" pads on the right to 12 characters; f\"{qty:>3}\" pads on the left to 3."
+  - "f\"{line_total:>10.2f}\" both right-aligns and formats two decimals - no rounding code needed."
+  - The TOTAL line is 'TOTAL' in a 15-character left-aligned column (12 + 3) followed by the amount in 10.
+tests:
+  - name: two items
+    input: "Tea,2,45.5\nBiscuit,1,30\n"
+    expected: |
+      Tea           2     91.00
+      Biscuit       1     30.00
+      TOTAL              121.00
+  - name: bigger amounts
+    input: "Chocolate,3,120\nRice,10,82.25\n"
+    expected: |
+      Chocolate     3    360.00
+      Rice         10    822.50
+      TOTAL             1182.50
+  - name: single item with cents
+    input: "Pen,7,12.99\n"
+    expected: |
+      Pen           7     90.93
+      TOTAL               90.93
+    hidden: true
+  - name: blank lines skipped
+    input: "\nSoap,4,35\n\n"
+    expected: |
+      Soap          4    140.00
+      TOTAL              140.00
+    hidden: true
+checks:
+  mustContain: ["f\"", ":>10\\.2f"]
+  mustNotContain: ["str\\(", "\"\\s*\\+|\\+\\s*\""]
+explanation: |
+  Format specs describe the layout declaratively: `<12` and `>3` handle the padding, and `>10.2f` handles both the
+  alignment and the two-decimal rounding that the old code did by hand (and got wrong for values like `90.93000001`
+  or integers). The refactored version is shorter, has no off-by-one padding arithmetic, and the column widths are
+  visible at a glance.
+solution: |
+  import sys
+
+  total = 0.0
+  for line in sys.stdin:
+      if not line.strip():
+          continue
+      name, qty, price = line.strip().split(",")
+      line_total = int(qty) * float(price)
+      total += line_total
+      print(f"{name:<12}{qty:>3}{line_total:>10.2f}")
+  print(f"{'TOTAL':<15}{total:>10.2f}")

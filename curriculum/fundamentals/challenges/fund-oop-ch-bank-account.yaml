@@ -1,0 +1,143 @@
+id: fund-oop-ch-bank-account
+title: A bank account that guards its balance
+module: fund-oop
+type: complete-code
+difficulty: medium
+minutes: 25
+objective: Implement methods that encapsulate state and enforce business rules, then drive the object from input.
+lessons: [fund-oop]
+language: python
+instructions: |
+  Complete the `BankAccount` class. The rest of the program (already written) reads commands from stdin, one per
+  line, and calls your methods.
+
+  Rules:
+
+  * `deposit(amount)` - amount must be greater than 0, otherwise raise `ValueError("invalid amount")`.
+  * `withdraw(amount)` - amount must be greater than 0 (`ValueError("invalid amount")`) and not more than the
+    balance (`ValueError("insufficient funds")`). A refused withdrawal must not change the balance.
+  * `balance` - return the current balance.
+  * The account also counts how many transactions **succeeded**; `transactions()` returns that number.
+
+  Commands: `deposit N`, `withdraw N`, `balance`, `count`. N is a whole number (possibly negative or zero).
+  The driver prints `ok`, `refused: <message>`, `balance N` or `count N`.
+starter: |
+  import sys
+
+
+  class BankAccount:
+      def __init__(self):
+          self._balance = 0
+          self._transactions = 0
+
+      def deposit(self, amount):
+          # TODO: validate, then add to the balance and count the transaction
+          pass
+
+      def withdraw(self, amount):
+          # TODO: validate (invalid amount / insufficient funds), then subtract and count
+          pass
+
+      def balance(self):
+          return self._balance
+
+      def transactions(self):
+          return self._transactions
+
+
+  account = BankAccount()
+  for line in sys.stdin:
+      parts = line.split()
+      if not parts:
+          continue
+      command = parts[0]
+      try:
+          if command == "deposit":
+              account.deposit(int(parts[1]))
+              print("ok")
+          elif command == "withdraw":
+              account.withdraw(int(parts[1]))
+              print("ok")
+          elif command == "balance":
+              print("balance", account.balance())
+          elif command == "count":
+              print("count", account.transactions())
+      except ValueError as e:
+          print("refused:", e)
+hints:
+  - Check the invalid cases first and raise ValueError with exactly the message from the instructions.
+  - Only change self._balance and self._transactions AFTER all checks have passed.
+  - "For withdraw, check amount <= 0 first, then amount > self._balance."
+tests:
+  - name: normal day
+    input: "deposit 500\nwithdraw 200\nbalance\ncount\n"
+    expected: "ok\nok\nbalance 300\ncount 2"
+  - name: overdraft is refused
+    input: "deposit 100\nwithdraw 150\nbalance\n"
+    expected: "ok\nrefused: insufficient funds\nbalance 100"
+  - name: invalid amounts are refused and not counted
+    input: "deposit 0\ndeposit -50\nwithdraw -5\nbalance\ncount\n"
+    expected: "refused: invalid amount\nrefused: invalid amount\nrefused: invalid amount\nbalance 0\ncount 0"
+    hidden: true
+  - name: withdraw the exact balance
+    input: "deposit 250\nwithdraw 250\nwithdraw 1\nbalance\ncount\n"
+    expected: "ok\nok\nrefused: insufficient funds\nbalance 0\ncount 2"
+    hidden: true
+  - name: withdraw from an empty account
+    input: "withdraw 10\ncount\n"
+    expected: "refused: insufficient funds\ncount 0"
+    hidden: true
+explanation: |
+  Each method validates first and changes state last, so a refused operation leaves the object exactly as it was -
+  this "check, then act" order is what keeps the balance trustworthy. Raising `ValueError` instead of printing lets
+  the *caller* decide how to report the problem (here: `refused: ...`), so the same class could be reused behind a
+  website or an API. Withdrawing the exact balance is allowed because the rule is "not more than the balance".
+solution: |
+  import sys
+
+
+  class BankAccount:
+      def __init__(self):
+          self._balance = 0
+          self._transactions = 0
+
+      def deposit(self, amount):
+          if amount <= 0:
+              raise ValueError("invalid amount")
+          self._balance += amount
+          self._transactions += 1
+
+      def withdraw(self, amount):
+          if amount <= 0:
+              raise ValueError("invalid amount")
+          if amount > self._balance:
+              raise ValueError("insufficient funds")
+          self._balance -= amount
+          self._transactions += 1
+
+      def balance(self):
+          return self._balance
+
+      def transactions(self):
+          return self._transactions
+
+
+  account = BankAccount()
+  for line in sys.stdin:
+      parts = line.split()
+      if not parts:
+          continue
+      command = parts[0]
+      try:
+          if command == "deposit":
+              account.deposit(int(parts[1]))
+              print("ok")
+          elif command == "withdraw":
+              account.withdraw(int(parts[1]))
+              print("ok")
+          elif command == "balance":
+              print("balance", account.balance())
+          elif command == "count":
+              print("count", account.transactions())
+      except ValueError as e:
+          print("refused:", e)

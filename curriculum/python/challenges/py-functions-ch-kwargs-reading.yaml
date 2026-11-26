@@ -1,0 +1,38 @@
+id: py-functions-ch-kwargs-reading
+title: "Code reading: who gets which argument?"
+module: py-functions
+type: code-reading
+difficulty: medium
+minutes: 8
+objective: Trace how positional, default, *args, keyword-only and **kwargs parameters receive values.
+lessons: [py-functions-args]
+language: python
+instructions: |
+  Read the function and the call carefully, then choose what the call prints. Do not run it - trace each argument to
+  the parameter that receives it.
+code: |
+  def make_order(customer, *items, express=False, **extras):
+      line = f"{customer}: {len(items)} items"
+      if express:
+          line += " [EXPRESS]"
+      for key in sorted(extras):
+          line += f" {key}={extras[key]}"
+      return line
+
+  print(make_order("Rina", "tea", "milk", "sugar", gift=True, express=True, note="ring bell"))
+question: What does the call print?
+options:
+  - "Rina: 3 items [EXPRESS] gift=True note=ring bell"
+  - "Rina: 5 items [EXPRESS]"
+  - "Rina: 3 items gift=True express=True note=ring bell"
+  - "TypeError: express must be passed before gift"
+answer: 0
+hints:
+  - "*items collects every extra positional argument after customer. How many plain strings follow \"Rina\"?"
+  - express is a named parameter, so express=True goes there - not into **extras - no matter where it appears in the call.
+  - Keyword arguments may be passed in any order. extras gets only the keywords that match no other parameter.
+explanation: |
+  `"Rina"` binds to `customer`; the three remaining positional strings go into the tuple `items`. `express=True`
+  matches the keyword-only parameter `express`, so it adds `[EXPRESS]`. The leftover keywords `gift` and `note` land
+  in the dict `extras`, which the loop prints in sorted key order. Keyword arguments can appear in any order in a
+  call, so option 4 is wrong.

@@ -1,0 +1,188 @@
+id: java-design-patterns-ch-builder
+title: A Book builder with validation
+module: java-design-patterns
+type: write-code
+difficulty: medium
+minutes: 25
+objective: Implement the Builder pattern with sensible defaults and validation in build(), so an invalid Book can never be created.
+lessons: [java-design-patterns]
+language: java
+instructions: |
+  `new Book("Clean Code", "978-0132350884", null, 2008, false)` - which argument is which? Constructors with many
+  parameters are hard to read and easy to call in the wrong order. Implement a **Builder**.
+
+  Requirements:
+
+  * `Book` is immutable (private final fields) and has a **private** constructor that takes the builder.
+  * `Book.builder()` returns a `static class Builder` with chainable methods `title`, `isbn`, `author`, `year`,
+    `available`, and `build()`.
+  * Defaults: `author` = `Unknown author`, `year` = not set (printed as `unknown`), `available` = `true`.
+  * `build()` validates, in this order, and throws `IllegalArgumentException` with the message:
+    1. title missing or blank: `title is required`
+    2. isbn missing or blank: `isbn is required`
+    3. year set but outside 1450..2100: `year must be between 1450 and 2100`
+
+  **Input (stdin)**: one book per line, fields as `key=value` pairs separated by `;`. Keys are `title`, `isbn`,
+  `author`, `year`, `available`. Any other key: print `error: unknown field <key>` for that line (this check is
+  already written for you).
+
+  **Output** per line: the book's `toString()` in exactly this form
+
+  ```text
+  Book[title=Clean Code, isbn=978-0132350884, author=Robert C. Martin, year=2008, available=false]
+  ```
+
+  or `error: <message>` when `build()` throws.
+starter: |
+  import java.io.BufferedReader;
+  import java.io.InputStreamReader;
+
+  class Book {
+      // TODO: private final fields, a private constructor taking a Builder,
+      //       a static builder() method, a static class Builder and toString()
+  }
+
+  public class Main {
+      public static void main(String[] args) throws Exception {
+          BufferedReader in = new BufferedReader(new InputStreamReader(System.in));
+          String line;
+          while ((line = in.readLine()) != null) {
+              if (line.isBlank()) continue;
+              String unknown = null;
+              // TODO: create a builder here
+              for (String pair : line.split(";")) {
+                  String[] kv = pair.split("=", 2);
+                  String key = kv[0].trim();
+                  String value = kv.length > 1 ? kv[1].trim() : "";
+                  switch (key) {
+                      // TODO: call the matching builder method for title, isbn, author, year, available
+                      default -> { if (unknown == null) unknown = key; }
+                  }
+              }
+              if (unknown != null) {
+                  System.out.println("error: unknown field " + unknown);
+                  continue;
+              }
+              System.out.println("TODO");
+          }
+      }
+  }
+hints:
+  - The Builder holds the same fields as Book but they are mutable, with defaults already assigned. Each setter stores the value and `return this;` so calls can be chained.
+  - "Use `Integer year` (a wrapper, not `int`) in the builder so you can tell \"not set\" (`null`) apart from a real year."
+  - "`build()` runs the three checks in order and finally `return new Book(this);`. Catch `IllegalArgumentException e` in main and print `\"error: \" + e.getMessage()`."
+tests:
+  - name: full book
+    input: "title=Clean Code;isbn=978-0132350884;author=Robert C. Martin;year=2008;available=false\n"
+    expected: "Book[title=Clean Code, isbn=978-0132350884, author=Robert C. Martin, year=2008, available=false]"
+  - name: defaults are applied
+    input: "isbn=978-0134685991;title=Effective Java\n"
+    expected: "Book[title=Effective Java, isbn=978-0134685991, author=Unknown author, year=unknown, available=true]"
+  - name: validation order
+    input: "isbn=123;year=1200\ntitle=Old Book;isbn=;year=1200\ntitle=Old Book;isbn=1;year=1200\n"
+    expected: |
+      error: title is required
+      error: isbn is required
+      error: year must be between 1450 and 2100
+    hidden: true
+  - name: blank title, unknown key and year boundaries
+    input: "title=   ;isbn=5\ntitle=X;isbn=5;price=20\ntitle=Gutenberg Bible;isbn=0;year=1450\ntitle=Future;isbn=9;year=2100;available=true\n"
+    expected: |
+      error: title is required
+      error: unknown field price
+      Book[title=Gutenberg Bible, isbn=0, author=Unknown author, year=1450, available=true]
+      Book[title=Future, isbn=9, author=Unknown author, year=2100, available=true]
+    hidden: true
+checks:
+  mustContain: ['static\s+(final\s+)?class\s+Builder', 'private\s+Book\s*\(']
+explanation: |
+  The builder separates **collecting** values (in any order, with readable names) from **creating** the object.
+  Because `Book`'s constructor is private, the only way to get a `Book` is through `build()`, so the validation
+  can never be skipped and every `Book` in the program is valid. Using the `Integer` wrapper for `year` lets "not
+  provided" be `null` instead of a magic `0`. You will meet this pattern everywhere in Spring:
+  `ResponseEntity.status(201).body(dto)`, `RestClient.builder()`, `User.withUsername(..).roles(..).build()`,
+  `Jwts.builder()`, and Lombok's `@Builder` generates the same structure for you.
+solution: |
+  import java.io.BufferedReader;
+  import java.io.InputStreamReader;
+
+  class Book {
+      private final String title;
+      private final String isbn;
+      private final String author;
+      private final Integer year;
+      private final boolean available;
+
+      private Book(Builder b) {
+          this.title = b.title;
+          this.isbn = b.isbn;
+          this.author = b.author;
+          this.year = b.year;
+          this.available = b.available;
+      }
+
+      static Builder builder() { return new Builder(); }
+
+      @Override
+      public String toString() {
+          return "Book[title=" + title + ", isbn=" + isbn + ", author=" + author
+                  + ", year=" + (year == null ? "unknown" : year) + ", available=" + available + "]";
+      }
+
+      static class Builder {
+          private String title;
+          private String isbn;
+          private String author = "Unknown author";
+          private Integer year;
+          private boolean available = true;
+
+          Builder title(String title) { this.title = title; return this; }
+          Builder isbn(String isbn) { this.isbn = isbn; return this; }
+          Builder author(String author) { this.author = author; return this; }
+          Builder year(int year) { this.year = year; return this; }
+          Builder available(boolean available) { this.available = available; return this; }
+
+          Book build() {
+              if (title == null || title.isBlank()) throw new IllegalArgumentException("title is required");
+              if (isbn == null || isbn.isBlank()) throw new IllegalArgumentException("isbn is required");
+              if (year != null && (year < 1450 || year > 2100)) {
+                  throw new IllegalArgumentException("year must be between 1450 and 2100");
+              }
+              return new Book(this);
+          }
+      }
+  }
+
+  public class Main {
+      public static void main(String[] args) throws Exception {
+          BufferedReader in = new BufferedReader(new InputStreamReader(System.in));
+          String line;
+          while ((line = in.readLine()) != null) {
+              if (line.isBlank()) continue;
+              String unknown = null;
+              Book.Builder builder = Book.builder();
+              for (String pair : line.split(";")) {
+                  String[] kv = pair.split("=", 2);
+                  String key = kv[0].trim();
+                  String value = kv.length > 1 ? kv[1].trim() : "";
+                  switch (key) {
+                      case "title" -> builder.title(value);
+                      case "isbn" -> builder.isbn(value);
+                      case "author" -> builder.author(value);
+                      case "year" -> builder.year(Integer.parseInt(value));
+                      case "available" -> builder.available(Boolean.parseBoolean(value));
+                      default -> { if (unknown == null) unknown = key; }
+                  }
+              }
+              if (unknown != null) {
+                  System.out.println("error: unknown field " + unknown);
+                  continue;
+              }
+              try {
+                  System.out.println(builder.build());
+              } catch (IllegalArgumentException e) {
+                  System.out.println("error: " + e.getMessage());
+              }
+          }
+      }
+  }

@@ -1,0 +1,57 @@
+id: fund-operators-ch-fix-average
+title: The average that is too high
+module: fund-operators
+type: find-bug
+difficulty: easy
+minutes: 10
+objective: Spot and fix an operator-precedence bug in an arithmetic expression.
+lessons: [fund-operators]
+language: python
+instructions: |
+  A teacher's tool reads three exam marks (whole numbers, one per line) and prints their average with exactly
+  two decimal places. Teachers complain that the averages are far too high.
+
+  * Input (stdin): three lines, each a whole number, e.g. `60`, `70`, `80`
+  * Output: the average with two decimals, e.g. `70.00`
+
+  Find the bug and fix it. Do not change the output format.
+starter: |
+  a = int(input())
+  b = int(input())
+  c = int(input())
+  average = a + b + c / 3
+  print(f"{average:.2f}")
+hints:
+  - Calculate by hand what the program does for 60, 70, 80. Which part is divided by 3?
+  - Division has a higher precedence than addition.
+  - Group the sum with parentheses before dividing.
+tests:
+  - name: simple marks
+    input: "60\n70\n80\n"
+    expected: "70.00"
+  - name: average with a fraction
+    input: "90\n85\n70\n"
+    expected: "81.67"
+  - name: all zero
+    input: "0\n0\n0\n"
+    expected: "0.00"
+    hidden: true
+  - name: repeating decimal is rounded
+    input: "100\n100\n99\n"
+    expected: "99.67"
+    hidden: true
+  - name: negative adjustment marks
+    input: "-10\n20\n5\n"
+    expected: "5.00"
+    hidden: true
+explanation: |
+  `a + b + c / 3` is evaluated as `a + b + (c / 3)` because `/` binds tighter than `+`. For 60, 70, 80 that gives
+  `156.67` instead of `70.00`. Wrapping the sum in parentheses, `(a + b + c) / 3`, makes Python add first and then
+  divide. The format `:.2f` then rounds the float to two decimals. Notice that the starter passed the all-zero test:
+  a test suite with only "easy" values can hide a bug, which is why hidden tests use varied numbers.
+solution: |
+  a = int(input())
+  b = int(input())
+  c = int(input())
+  average = (a + b + c) / 3
+  print(f"{average:.2f}")

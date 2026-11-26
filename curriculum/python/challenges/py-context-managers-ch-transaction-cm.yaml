@@ -1,0 +1,126 @@
+id: py-context-managers-ch-transaction-cm
+title: An all-or-nothing transaction context manager
+module: py-context-managers
+type: write-code
+difficulty: hard
+minutes: 30
+objective: Implement __enter__/__exit__ that roll back state on errors and suppress only expected exceptions.
+lessons: [py-context-managers]
+language: python
+instructions: |
+  A configuration store is a plain dict. Changes must be **atomic**: either every operation in a batch is applied or
+  none is. Implement the class-based context manager `Transaction(store)`:
+
+  * `__enter__` remembers a snapshot of the store and returns the store itself.
+  * On normal exit, print `commit`.
+  * On an exception, restore the store to the snapshot and print `rollback: <ExceptionClassName>`.
+  * Suppress `ValueError` (a business-rule violation that is already handled by the rollback). Every other
+    exception must continue to the caller after the rollback.
+
+  Input (stdin): one batch per line; operations separated by `;`: `set KEY VALUE`, `del KEY`, `fail MESSAGE`
+  (raises `ValueError`). Deleting a missing key raises `KeyError` naturally. After all batches the program prints
+  the store sorted by key. Do not change the code below the class.
+starter: |
+  import sys
+
+
+  class Transaction:
+      def __init__(self, store):
+          self.store = store
+
+      def __enter__(self):
+          return self.store
+
+      def __exit__(self, exc_type, exc, tb):
+          print("commit")
+          return False
+
+
+  store = {}
+  for line in sys.stdin:
+      ops = [op.split() for op in line.strip().split(";") if op.strip()]
+      if not ops:
+          continue
+      try:
+          with Transaction(store) as s:
+              for op in ops:
+                  if op[0] == "set":
+                      s[op[1]] = op[2]
+                  elif op[0] == "del":
+                      del s[op[1]]
+                  elif op[0] == "fail":
+                      raise ValueError(" ".join(op[1:]))
+      except KeyError as e:
+          print(f"aborted: missing key {e}")
+  for key in sorted(store):
+      print(f"{key}={store[key]}")
+hints:
+  - In __enter__ save self.snapshot = dict(self.store) - a copy, not the same object.
+  - exc_type is None when the block succeeded. Otherwise clear the store and update it from the snapshot (keep the same dict object - the caller holds a reference to it).
+  - "__exit__ returns True to suppress. Return exc_type is not None and issubclass(exc_type, ValueError)."
+tests:
+  - name: business rule failure rolls back
+    input: "set a 1;set b 2\nset a 9;fail too big\n"
+    expected: "commit\nrollback: ValueError\na=1\nb=2"
+  - name: unexpected error propagates after rollback
+    input: "set x 1\ndel y;set x 2\n"
+    expected: "commit\nrollback: KeyError\naborted: missing key 'y'\nx=1"
+  - name: snapshot restores deleted keys
+    input: "set k old\nset k new;del k;fail nope\n"
+    expected: "commit\nrollback: ValueError\nk=old"
+    hidden: true
+  - name: delete inside the same batch is fine
+    input: "set a 1;del a;set b 2\n"
+    expected: "commit\nb=2"
+    hidden: true
+  - name: first batch fails leaves store empty
+    input: "set a 1;fail no\n"
+    expected: "rollback: ValueError"
+    hidden: true
+explanation: |
+  The snapshot is a shallow copy taken on enter. On failure the store is restored **in place** (`clear` + `update`),
+  because the caller and the `as` variable both point at the same dict object - rebinding `self.store` to the
+  snapshot would leave the caller's dict modified. Returning `True` only for `ValueError` follows the rule "suppress
+  only what you expect and have handled"; a `KeyError` means the batch referenced something that does not exist, and
+  the caller deserves to know. `sqlite3` connections behave the same way when used in `with`: commit on success,
+  rollback on exception, and the exception still propagates.
+solution: |
+  import sys
+
+
+  class Transaction:
+      def __init__(self, store):
+          self.store = store
+
+      def __enter__(self):
+          self.snapshot = dict(self.store)
+          return self.store
+
+      def __exit__(self, exc_type, exc, tb):
+          if exc_type is None:
+              print("commit")
+              return False
+          self.store.clear()
+          self.store.update(self.snapshot)
+          print(f"rollback: {exc_type.__name__}")
+          return issubclass(exc_type, ValueError)
+
+
+  store = {}
+  for line in sys.stdin:
+      ops = [op.split() for op in line.strip().split(";") if op.strip()]
+      if not ops:
+          continue
+      try:
+          with Transaction(store) as s:
+              for op in ops:
+                  if op[0] == "set":
+                      s[op[1]] = op[2]
+                  elif op[0] == "del":
+                      del s[op[1]]
+                  elif op[0] == "fail":
+                      raise ValueError(" ".join(op[1:]))
+      except KeyError as e:
+          print(f"aborted: missing key {e}")
+  for key in sorted(store):
+      print(f"{key}={store[key]}")

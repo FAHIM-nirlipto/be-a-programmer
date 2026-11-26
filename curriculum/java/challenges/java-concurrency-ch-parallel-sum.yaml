@@ -1,0 +1,120 @@
+id: java-concurrency-ch-parallel-sum
+title: Split the work with an ExecutorService
+module: java-concurrency
+type: write-code
+difficulty: medium
+minutes: 25
+objective: Submit Callable tasks to a thread pool, collect their Futures and combine the results deterministically.
+lessons: [java-concurrency, java-multithreading]
+language: java
+instructions: |
+  A report job must sum the daily sales of a whole year. To use all CPU cores, split the work into chunks and let a
+  thread pool sum each chunk in parallel.
+
+  * Input (stdin): the first line is `k`, the number of chunks (1-8). The second line holds the sales amounts
+    (non-negative integers, space-separated; the line may be missing or empty).
+  * Split the list into `k` contiguous chunks of nearly equal size (the first chunks get one extra element when
+    the size does not divide evenly; chunks may be empty).
+  * Submit one `Callable<Long>` per chunk to an `ExecutorService` with `k` threads, then collect the results **in
+    chunk order**.
+  * Output: one line per chunk `chunk <i>: <sum>` (i starts at 1), then `total: <sum>`.
+
+  Use `long` - the totals can exceed the `int` range.
+starter: |
+  import java.util.*;
+  import java.util.concurrent.*;
+
+  public class Main {
+      public static void main(String[] args) throws Exception {
+          Scanner in = new Scanner(System.in);
+          int k = Integer.parseInt(in.nextLine().trim());
+          String line = in.hasNextLine() ? in.nextLine().trim() : "";
+          List<Long> sales = new ArrayList<>();
+          if (!line.isEmpty()) {
+              for (String s : line.split("\\s+")) sales.add(Long.parseLong(s));
+          }
+          // TODO: split into k chunks, sum each chunk in its own task, print the results in order
+          System.out.println("total: 0");
+      }
+  }
+hints:
+  - "Chunk boundaries: with n elements, chunk i (0-based) has size `n / k + (i < n % k ? 1 : 0)`; keep a running start index."
+  - "Create `Executors.newFixedThreadPool(k)` in a try-with-resources block and add `pool.submit(() -> sum of sublist)` to a `List<Future<Long>>`."
+  - Submit ALL tasks first, then loop over the futures and call `get()` - calling get() right after each submit makes the work sequential.
+tests:
+  - name: even split
+    input: "2\n100 200 300 400\n"
+    expected: |
+      chunk 1: 300
+      chunk 2: 700
+      total: 1000
+  - name: uneven split
+    input: "3\n5 5 5 5 5 5 5\n"
+    expected: |
+      chunk 1: 15
+      chunk 2: 10
+      chunk 3: 10
+      total: 35
+  - name: more chunks than values
+    input: "4\n7 8\n"
+    expected: |
+      chunk 1: 7
+      chunk 2: 8
+      chunk 3: 0
+      chunk 4: 0
+      total: 15
+    hidden: true
+  - name: values beyond the int range
+    input: "2\n2000000000 2000000000 2000000000\n"
+    expected: |
+      chunk 1: 4000000000
+      chunk 2: 2000000000
+      total: 6000000000
+    hidden: true
+  - name: no values at all
+    input: "1\n"
+    expected: |
+      chunk 1: 0
+      total: 0
+    hidden: true
+checks:
+  mustContain: ["ExecutorService|Executors\\.", "Future"]
+explanation: |
+  Each task works on its own `subList`, so tasks share no mutable state and need no locks - the safest kind of
+  concurrency. Because the futures are stored in a list in chunk order and read back in that order, the output is
+  deterministic even though the tasks may finish in any order. `future.get()` waits for that task and rethrows any
+  exception it threw (wrapped in `ExecutionException`). Closing the executor with try-with-resources (Java 19+)
+  waits for all tasks and shuts the pool down so the JVM can exit.
+solution: |
+  import java.util.*;
+  import java.util.concurrent.*;
+
+  public class Main {
+      public static void main(String[] args) throws Exception {
+          Scanner in = new Scanner(System.in);
+          int k = Integer.parseInt(in.nextLine().trim());
+          String line = in.hasNextLine() ? in.nextLine().trim() : "";
+          List<Long> sales = new ArrayList<>();
+          if (!line.isEmpty()) {
+              for (String s : line.split("\\s+")) sales.add(Long.parseLong(s));
+          }
+          int n = sales.size();
+          List<Future<Long>> futures = new ArrayList<>();
+          try (ExecutorService pool = Executors.newFixedThreadPool(k)) {
+              int start = 0;
+              for (int i = 0; i < k; i++) {
+                  int size = n / k + (i < n % k ? 1 : 0);
+                  List<Long> chunk = sales.subList(start, start + size);
+                  futures.add(pool.submit(() -> chunk.stream().mapToLong(Long::longValue).sum()));
+                  start += size;
+              }
+              long total = 0;
+              for (int i = 0; i < futures.size(); i++) {
+                  long sum = futures.get(i).get();
+                  total += sum;
+                  System.out.println("chunk " + (i + 1) + ": " + sum);
+              }
+              System.out.println("total: " + total);
+          }
+      }
+  }

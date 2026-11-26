@@ -1,0 +1,114 @@
+id: spring-pagination-ch-page-math
+title: Page metadata calculator
+module: spring-pagination
+type: write-code
+difficulty: easy
+minutes: 15
+objective: Compute offset, total pages, page size and hasNext exactly as Spring Data's Page does, including the edge cases.
+lessons: [spring-pagination]
+language: java
+instructions: |
+  When the Library API answers `GET /api/books?page=2&size=20`, Spring Data turns `page` and `size` into an SQL
+  `OFFSET`/`LIMIT` and builds the metadata that the client uses to draw "Next" and "Previous" buttons. Re-create
+  that maths.
+
+  **Input (stdin)**: one request per line: `<totalElements> <page> <size>` (all integers; `totalElements` can be
+  larger than `int` allows).
+
+  **Rules**
+
+  * `page` is zero-based. If `page < 0` or `size < 1`, print `400 Bad Request`.
+  * The server has a maximum page size of **100** (like `spring.data.web.pageable.max-page-size`): a larger size
+    is silently reduced to 100.
+  * `offset = page * size`
+  * `totalPages = ceil(totalElements / size)` (0 when there are no elements)
+  * `elements` = how many rows are on this page (0 when the page is beyond the end)
+  * `hasNext` = `page + 1 < totalPages`
+
+  **Output**, one line per request:
+
+  ```text
+  offset=40 size=20 elements=17 totalPages=3 hasNext=false
+  ```
+starter: |
+  import java.util.Scanner;
+
+  public class Main {
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          while (in.hasNextLong()) {
+              long total = in.nextLong();
+              long page = in.nextLong();
+              long size = in.nextLong();
+              long offset = page * size;
+              long totalPages = total / size;
+              long elements = size;
+              boolean hasNext = page < totalPages;
+              System.out.println("offset=" + offset + " size=" + size + " elements=" + elements
+                      + " totalPages=" + totalPages + " hasNext=" + hasNext);
+          }
+      }
+  }
+hints:
+  - Check the 400 cases first, then clamp the size, and only then do any arithmetic.
+  - "Integer division rounds down. Rounding up without doubles: `(total + size - 1) / size`."
+  - "The last page is usually not full: `elements = max(0, min(size, total - offset))`. And hasNext must compare `page + 1` with totalPages."
+tests:
+  - name: last partial page
+    input: "57 2 20\n"
+    expected: "offset=40 size=20 elements=17 totalPages=3 hasNext=false"
+  - name: first page of many
+    input: "57 0 20\n"
+    expected: "offset=0 size=20 elements=20 totalPages=3 hasNext=true"
+  - name: empty table and page past the end
+    input: "0 0 20\n10 5 5\n"
+    expected: |
+      offset=0 size=20 elements=0 totalPages=0 hasNext=false
+      offset=25 size=5 elements=0 totalPages=2 hasNext=false
+    hidden: true
+  - name: invalid values and clamped size
+    input: "500 -1 10\n500 0 0\n500 1 1000\n"
+    expected: |
+      400 Bad Request
+      400 Bad Request
+      offset=100 size=100 elements=100 totalPages=5 hasNext=true
+    hidden: true
+  - name: very large table, exact division
+    input: "6000000000 2 100\n200 1 100\n"
+    expected: |
+      offset=200 size=100 elements=100 totalPages=60000000 hasNext=true
+      offset=100 size=100 elements=100 totalPages=2 hasNext=false
+    hidden: true
+explanation: |
+  The starter has three classic paging bugs: `total / size` rounds down (57 / 20 = 2, but you need 3 pages),
+  every page claims to be full, and `hasNext` is off by one because pages are zero-based. Validation and clamping
+  must come first, otherwise `size = 0` crashes with division by zero. Using `long` matters because offsets on big
+  tables overflow `int`. Spring Data does all of this for you in `PageImpl`, but the same reasoning is what you use
+  when you read a slow `OFFSET 6000000` query in a log - deep offsets are expensive, which is why very large lists
+  move to keyset ("seek") pagination.
+solution: |
+  import java.util.Scanner;
+
+  public class Main {
+      static final long MAX_SIZE = 100;
+
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          while (in.hasNextLong()) {
+              long total = in.nextLong();
+              long page = in.nextLong();
+              long size = in.nextLong();
+              if (page < 0 || size < 1) {
+                  System.out.println("400 Bad Request");
+                  continue;
+              }
+              size = Math.min(size, MAX_SIZE);
+              long offset = page * size;
+              long totalPages = (total + size - 1) / size;
+              long elements = Math.max(0, Math.min(size, total - offset));
+              boolean hasNext = page + 1 < totalPages;
+              System.out.println("offset=" + offset + " size=" + size + " elements=" + elements
+                      + " totalPages=" + totalPages + " hasNext=" + hasNext);
+          }
+      }
+  }

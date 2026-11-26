@@ -1,0 +1,42 @@
+id: db-execution-plans-ch-oracle-xplan
+title: Estimated versus actual rows in DBMS_XPLAN
+module: db-execution-plans
+type: code-reading
+difficulty: hard
+minutes: 15
+objective: Use the E-Rows / A-Rows comparison in an Oracle plan to locate a bad cardinality estimate.
+lessons: [db-execution-plans]
+language: text
+instructions: |
+  On Oracle 19c a developer ran the slow query with the hint `/*+ GATHER_PLAN_STATISTICS */` and then
+  `SELECT * FROM TABLE(DBMS_XPLAN.DISPLAY_CURSOR(FORMAT => 'ALLSTATS LAST'));`. Shortened output:
+code: |
+  --------------------------------------------------------------------------------------
+  | Id  | Operation                    | Name           | Starts | E-Rows | A-Rows | A-Time   |
+  --------------------------------------------------------------------------------------
+  |   0 | SELECT STATEMENT             |                |      1 |        |    120 |00:00:41.2|
+  |   1 |  NESTED LOOPS                |                |      1 |      3 |    120 |00:00:41.2|
+  |*  2 |   TABLE ACCESS FULL          | ORDERS         |      1 |      3 |   480K |00:00:01.9|
+  |   3 |   TABLE ACCESS BY INDEX ROWID| CUSTOMERS      |   480K |      1 |    120 |00:00:39.1|
+  |*  4 |    INDEX UNIQUE SCAN         | CUSTOMERS_PK   |   480K |      1 |   480K |00:00:12.0|
+  --------------------------------------------------------------------------------------
+  Predicate Information:
+     2 - filter("O"."STATUS"='NEW')
+question: What is the most likely root cause of the slow plan?
+options:
+  - "The CUSTOMERS_PK index is corrupt, because it was used 480K times."
+  - "The optimizer estimated 3 rows with STATUS='NEW' but 480K came back, so it picked a nested loop that runs the inner lookup 480K times; stale or missing statistics (or skewed data without a histogram) on ORDERS.STATUS is the likely cause."
+  - "The query returned 120 rows, so the database is simply too slow and needs more CPUs."
+  - "A full table scan is always wrong; adding an index on every column of ORDERS will fix it."
+answer: 1
+hints:
+  - "Compare the E-Rows (estimated) and A-Rows (actual) columns line by line. Where do they differ wildly?"
+  - "The Starts column says how many times an operation ran. Why would the inner side start 480K times?"
+  - "A nested loop is great when the outer side is tiny - the optimizer believed it would be."
+explanation: |
+  Line 2 is the smoking gun: the optimizer expected **3** orders with status NEW (E-Rows) but got **480K** (A-Rows).
+  Believing the outer input was tiny, it chose a `NESTED LOOPS` join, so the customer lookup on lines 3-4 started 480K
+  times and consumed almost all of the 41 seconds. Typical causes: statistics gathered before a data load, or a
+  skewed column without a histogram. Fix the estimate first (`DBMS_STATS.GATHER_TABLE_STATS` with suitable
+  `METHOD_OPT`), and the optimizer will likely switch to a hash join. In PostgreSQL the same comparison is
+  "rows=" (estimated) versus "actual ... rows=" in `EXPLAIN (ANALYZE, BUFFERS)`.

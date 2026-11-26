@@ -1,0 +1,79 @@
+id: python
+title: Python Developer
+tagline: Readable code, powerful tools, endless uses.
+icon: code
+color: "#3b82f6"
+order: 3
+description: >
+  Python is used for automation, web backends, data science, AI and scripting. This track teaches the language
+  properly - not just syntax but idiomatic Python: comprehensions, generators, decorators, context managers,
+  type hints, testing with pytest, packaging, async and performance. Versions used: **Python 3.12+** (tested on
+  3.14), **pytest 8+**.
+prerequisites: [fundamentals]
+languages: [python, sql]
+estimatedHours: 300
+outcomes:
+  - Write idiomatic, typed, tested Python programs and command-line tools.
+  - Work with files, JSON, CSV, SQL databases and HTTP APIs.
+  - Structure a project with packages, virtual environments and dependency management.
+  - Debug, profile and refactor Python code.
+readiness:
+  - You can build a CLI tool with argument parsing, logging, error handling and pytest tests.
+  - You can explain the difference between a list, tuple, set and dict and choose the right one.
+  - You can explain what a generator and a decorator are and write one.
+  - You can read a traceback from bottom to top and find the failing line.
+portfolio:
+  - A CLI project (Task Manager or Expense Tracker) with tests and a README.
+  - A data-processing or automation script that reads real files and produces a report.
+interview: python
+stages:
+  - id: py-basics
+    title: Python Basics
+    modules:
+      - { id: py-intro, title: Python Introduction }
+      - { id: py-setup, title: Installation and Environment }
+      - { id: py-syntax, title: Python Syntax }
+      - { id: py-variables, title: Variables and Data Types }
+      - { id: py-operators, title: Operators }
+      - { id: py-conditions, title: Conditions }
+      - { id: py-loops, title: Loops }
+      - { id: py-functions, title: Functions }
+  - id: py-data
+    title: Working with Data
+    modules:
+      - { id: py-lists, title: Lists }
+      - { id: py-tuples, title: Tuples }
+      - { id: py-sets, title: Sets }
+      - { id: py-dicts, title: Dictionaries }
+      - { id: py-strings, title: Strings }
+      - { id: py-comprehensions, title: List Comprehensions }
+      - { id: py-modules, title: Modules and Packages }
+      - { id: py-exceptions, title: Exception Handling }
+      - { id: py-files, title: File Handling }
+      - { id: py-json-csv, title: JSON and CSV }
+  - id: py-intermediate
+    title: Intermediate Python
+    modules:
+      - { id: py-oop, title: Object-Oriented Programming }
+      - { id: py-iterators-generators, title: Iterators and Generators }
+      - { id: py-decorators, title: Decorators }
+      - { id: py-context-managers, title: Context Managers }
+      - { id: py-venv, title: Virtual Environments }
+      - { id: py-pip, title: pip and Dependency Management }
+      - { id: py-type-hints, title: Type Hints }
+      - { id: py-logging, title: Logging }
+      - { id: py-pytest, title: Unit Testing with pytest }
+      - { id: py-debugging, title: Debugging }
+      - { id: py-git, title: Git for Python projects }
+  - id: py-professional
+    title: Professional Python
+    modules:
+      - { id: py-sql, title: SQL and Databases }
+      - { id: py-sqlite-postgres, title: SQLite and PostgreSQL Fundamentals }
+      - { id: py-http-apis, title: HTTP and APIs }
+      - { id: py-requests, title: Requests }
+      - { id: py-async, title: Async Python }
+      - { id: py-packaging, title: Packaging }
+      - { id: py-code-quality, title: Code Quality and Formatting }
+      - { id: py-design-patterns, title: Python Design Patterns }
+      - { id: py-performance, title: Performance and Profiling }

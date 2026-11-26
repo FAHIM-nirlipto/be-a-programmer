@@ -1,0 +1,98 @@
+id: py-exceptions-ch-wrong-except
+title: The error handler that hides real problems
+module: py-exceptions
+type: find-bug
+difficulty: medium
+minutes: 15
+objective: Replace an over-broad exception handler with specific ones and keep the try block small.
+lessons: [py-exceptions, py-dicts]
+language: python
+instructions: |
+  A price-lookup tool reads a price list and then answers queries.
+
+  * Input (stdin): the first line is the price list as `item=price` pairs separated by spaces. Every following line is
+    a query `<item> <quantity>`.
+  * For each query print one line:
+    * `<item> x <qty> = <total>` with the total to 2 decimals
+    * `unknown item: <item>` if the item is not in the price list
+    * `bad quantity: <qty>` if the quantity is not a whole number
+
+  The current code catches **everything** and always blames the item, so customers are told that `tea` does not
+  exist when they actually typed a quantity of `two`. Fix the error handling so that each problem gets the right
+  message.
+starter: |
+  import sys
+
+  lines = sys.stdin.read().splitlines()
+  prices = {}
+  for pair in lines[0].split():
+      name, price = pair.split("=")
+      prices[name] = float(price)
+
+  for query in lines[1:]:
+      if not query.strip():
+          continue
+      item, qty = query.split()
+      try:
+          total = prices[item] * int(qty)
+          print(f"{item} x {qty} = {total:.2f}")
+      except Exception:
+          print(f"unknown item: {item}")
+hints:
+  - Which exception does prices[item] raise for a missing key? Which one does int("two") raise?
+  - Catch KeyError and ValueError separately, each with its own message.
+  - Move the print out of the try block into an else block, so only the risky lookups are protected.
+tests:
+  - name: valid and unknown
+    input: "tea=45.5 milk=80\ntea 2\ncoffee 1\n"
+    expected: |
+      tea x 2 = 91.00
+      unknown item: coffee
+  - name: bad quantity
+    input: "tea=45.5\ntea two\n"
+    expected: "bad quantity: two"
+  - name: decimal quantity is invalid
+    input: "rice=82.25\nrice 1.5\nrice 4\n"
+    expected: |
+      bad quantity: 1.5
+      rice x 4 = 329.00
+    hidden: true
+  - name: unknown item with bad quantity
+    input: "tea=10\nsoap many\n"
+    expected: "unknown item: soap"
+    hidden: true
+  - name: zero quantity
+    input: "pen=12.99\npen 0\n"
+    expected: "pen x 0 = 0.00"
+    hidden: true
+checks:
+  mustContain: ["except\\s+KeyError", "except\\s+ValueError"]
+  mustNotContain: ["except\\s+Exception", "except\\s*:"]
+explanation: |
+  `except Exception` treated a `ValueError` from `int("two")` as if it were a missing item - the handler was lying.
+  Catching `KeyError` and `ValueError` separately gives each failure its own message. Looking the price up **before**
+  converting the quantity defines what happens when both are wrong (the unknown item is reported). Keeping only the
+  risky operations inside `try` and printing in `else` ensures that a bug in the printing code would not be
+  misreported either.
+solution: |
+  import sys
+
+  lines = sys.stdin.read().splitlines()
+  prices = {}
+  for pair in lines[0].split():
+      name, price = pair.split("=")
+      prices[name] = float(price)
+
+  for query in lines[1:]:
+      if not query.strip():
+          continue
+      item, qty = query.split()
+      try:
+          price = prices[item]
+          quantity = int(qty)
+      except KeyError:
+          print(f"unknown item: {item}")
+      except ValueError:
+          print(f"bad quantity: {qty}")
+      else:
+          print(f"{item} x {qty} = {price * quantity:.2f}")

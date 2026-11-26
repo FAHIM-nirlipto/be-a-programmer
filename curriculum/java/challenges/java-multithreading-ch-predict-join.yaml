@@ -1,0 +1,50 @@
+id: java-multithreading-ch-predict-join
+title: "Predict the output: start, run and join"
+module: java-multithreading
+type: predict-output
+difficulty: medium
+minutes: 10
+objective: Distinguish run() from start(), and use join() and thread states to reason about deterministic output.
+lessons: [java-multithreading]
+language: java
+instructions: |
+  Read the program carefully **without running it** and type exactly what it prints - one value per line.
+  Every line of this program's output is deterministic: think about which thread prints what, and when `main`
+  waits.
+code: |
+  public class Main {
+      public static void main(String[] args) throws InterruptedException {
+          int[] slots = new int[3];
+
+          Thread a = new Thread(() -> slots[0] = 10, "worker-a");
+          Thread b = new Thread(() -> slots[1] = slots[0] + 5, "worker-b");
+
+          System.out.println(a.getState());
+          a.start();
+          a.join();
+          b.start();
+          b.join();
+          System.out.println(slots[0] + slots[1]);
+
+          Thread c = new Thread(() -> System.out.println(Thread.currentThread().getName()), "worker-c");
+          c.run();
+          c.start();
+          c.join();
+          System.out.println(c.getState());
+      }
+  }
+answer: |
+  NEW
+  25
+  main
+  worker-c
+  TERMINATED
+hints:
+  - A Thread object that has not been started yet is in state NEW.
+  - b starts only after a.join(), so slots[0] is already 10 when b reads it.
+  - c.run() is an ordinary method call on the main thread; only c.start() creates the thread named worker-c.
+explanation: |
+  `a` has not been started, so its state is `NEW`. `a.join()` finishes before `b.start()`, so `b` sees `slots[0] =
+  10` and writes `15`; after `b.join()` main prints `10 + 15 = 25`. `c.run()` executes the lambda **on the main
+  thread**, printing `main`. `c.start()` then runs it on a new thread named `worker-c`, and after `c.join()` the
+  thread is `TERMINATED`. Without the joins, the output order and values would not be guaranteed.

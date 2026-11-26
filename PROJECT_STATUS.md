@@ -1,0 +1,59 @@
+# Project Status - Be A Programmer
+
+_Last updated: 2026-11-20._
+
+## Summary
+
+A working first release. A learner can register, onboard, follow a roadmap, read lessons, run real code, pass
+server-graded quizzes and exercises, solve challenges (including debugging missions and SQL), work on projects, use
+the AI mentor offline, plan their study, practise interviews and export a portfolio. Everything below was
+**verified on this machine** (Windows 11, JDK 21, Node 24, Python 3.14), unless marked otherwise.
+
+## Start / stop
+
+| How | Command |
+|---|---|
+| Double-click (this PC) | `BeAProgrammer-On.cmd` / `BeAProgrammer-Off.cmd` (uses `F:\local-dev`, project key `beaprogrammer`) |
+| Any Windows PC | `setup.bat` once, then `start.bat` |
+| Linux / macOS | `./setup.sh` once, then `./start.sh` |
+| Docker | `docker compose up --build` (written, **not run here**: no Docker on this PC) |
+
+Backend http://localhost:8095 (Swagger `/swagger-ui.html`) · Frontend http://localhost:5178 · demo `learner / learner12345`,
+`admin / admin12345` · Local database: H2 file `backend/data/beaprogrammer.mv.db` (no database server needed).
+
+## Verified
+
+| Area | Evidence |
+|---|---|
+| Curriculum | **259 lessons, 340 challenges, 45 projects, 272 interview questions, 30 resources, 11 Bangla lessons**. `python scripts/validate_curriculum.py --run` → **0 errors, 0 warnings**: every exercise solution, challenge solution (against every test, and every starter fails at least one), predict-output answer and runnable example was executed. |
+| Coverage | Foundations 32/32 modules, Java 60/60, Python 38/38, Django 37/37, Database 20/20, ML 23/29, AI 11/19, Full Stack 10/16, QA 10/18. The rest are honestly *Planned* (see `docs/CURRICULUM_COVERAGE.md`). |
+| Backend tests | `mvn test`: **34/34 pass**. Covers the curriculum loader on the real content (0 issues), auth, the full learner journey, sandbox security per language, competency rules, achievement rules, the mentor including an Ollama adapter against a fake server. |
+| Frontend tests | `npm test`: **31/31 pass**. `npx tsc -b` is clean and `vite build` succeeds. |
+| Browser E2E | Playwright `e2e/journey.spec.ts`: register → onboard as Java developer → real Java run → 100% quiz → exercise → achievement → hidden-test challenge → portfolio (**passes**). `e2e/smoke.spec.ts`: 14 pages, no errors, no horizontal scroll on desktop **and** mobile (**passes**). |
+| Starter projects | Spring Boot API 36 tests, Django API 42, Java console 26, ML 20, React portal 35, local RAG 19, coding examples. All pass. Both backends follow `starter-projects/API_CONTRACT.md` (incl. the JWT `roles` claim). |
+| Launchers | `BeAProgrammer-Off.cmd` frees 8095/5178. `BeAProgrammer-On.cmd` starts both, checks health and opens the browser. |
+
+## Not verified / known limitations
+
+- **Docker:** the Docker runner, `docker-compose.yml` and the Dockerfiles are untested (no Docker here).
+- **AI models:** Ollama and OpenAI-compatible providers are tested with a fake HTTP server only. No real model
+  answered during development. The offline mentor is fully tested.
+- **Local sandbox limits:**
+  - Java's file/network policy needs a JDK 21-23 runner (it was removed in JDK 24).
+  - Python audit hooks and Node's permission model are defence in depth, not a boundary.
+  - Use Docker mode for shared hosting (`docs/CODE_EXECUTION_SECURITY.md`).
+- **Bangla:** UI navigation and 11 lessons are translated. New page texts are English-only. Bangla lessons use
+  translated section headings.
+- **Reminders:** only fire while a browser tab is open (there is no push server, by design).
+- **Leftover test accounts:** test accounts created during the page checks remain in the local database. Delete
+  `backend/data/` for a clean start.
+- **Git:** initialised, but nothing is committed yet.
+
+## Next steps (suggested)
+
+1. Write the *Planned* modules (ML gradient boosting → MLOps, AI PyTorch/transformers/serving, Full Stack
+   backend/testing/Docker, QA Selenium/Cypress/TestNG/Postman/performance).
+2. Translate more lessons and the new UI strings into Bangla (`src/lib/i18n.ts` + `*.bn.md`).
+3. Run Docker mode and the compose file on a machine with Docker; run with a real Ollama model.
+4. Add C/C++/Go/PHP runner adapters (`execution-engine/README.md`).
+5. First git commit, then a GitHub repository.

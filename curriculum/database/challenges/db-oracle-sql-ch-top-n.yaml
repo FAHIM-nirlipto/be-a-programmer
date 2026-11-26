@@ -1,0 +1,49 @@
+id: db-oracle-sql-ch-top-n
+title: Top-N per company, Oracle style in SQLite
+module: db-oracle-sql
+type: sql
+difficulty: medium
+minutes: 20
+objective: Translate an Oracle top-N query with FETCH FIRST and NVL into portable SQL.
+lessons: [db-oracle-sql]
+language: sql
+dataset: hr
+ordered: true
+instructions: |
+  A report was written for Oracle 19c:
+
+  ```sql
+  SELECT first_name, last_name, salary,
+         NVL(TO_CHAR(department_id), 'UNASSIGNED') AS dept
+  FROM employees
+  WHERE job_id IN (4, 5)
+  ORDER BY salary DESC
+  FETCH FIRST 4 ROWS ONLY;
+  ```
+
+  The team wants to try it on the SQLite playground. Translate it so it produces the same result in SQLite:
+  `NVL` becomes `COALESCE`, `TO_CHAR(n)` becomes `CAST(n AS TEXT)`, and `FETCH FIRST n ROWS ONLY` becomes `LIMIT n`.
+starter: |
+  SELECT first_name, last_name, salary,
+         NVL(TO_CHAR(department_id), 'UNASSIGNED') AS dept
+  FROM employees
+  WHERE job_id IN (4, 5)
+  ORDER BY salary DESC
+  FETCH FIRST 4 ROWS ONLY;
+hints:
+  - "Run the starter and read the error: SQLite does not know NVL, TO_CHAR or FETCH FIRST."
+  - "COALESCE(a, b) is the standard SQL version of NVL and works in Oracle too."
+  - "COALESCE(CAST(department_id AS TEXT), 'UNASSIGNED') ... ORDER BY salary DESC LIMIT 4"
+solution: |
+  SELECT first_name, last_name, salary,
+         COALESCE(CAST(department_id AS TEXT), 'UNASSIGNED') AS dept
+  FROM employees
+  WHERE job_id IN (4, 5)
+  ORDER BY salary DESC
+  LIMIT 4;
+explanation: |
+  `COALESCE` is ANSI SQL and works in SQLite, PostgreSQL and Oracle, so prefer it over Oracle-only `NVL` when you
+  want portable code. Oracle 12c introduced the standard `FETCH FIRST n ROWS ONLY`; before that people wrapped the
+  query and filtered on `ROWNUM <= n`, which goes wrong if `ROWNUM` is applied before the `ORDER BY`. SQLite and
+  PostgreSQL use `LIMIT` (PostgreSQL also accepts `FETCH FIRST`). Note the `CAST`: `COALESCE` wants compatible types
+  in Oracle, so mixing a number and a string there would raise `ORA-00932`.

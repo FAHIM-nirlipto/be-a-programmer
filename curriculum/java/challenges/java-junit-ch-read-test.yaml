@@ -1,0 +1,71 @@
+id: java-junit-ch-read-test
+title: What does this JUnit test really check?
+module: java-junit
+type: code-reading
+difficulty: easy
+minutes: 8
+objective: Read a JUnit 5 test class and predict which tests pass, using lifecycle and assertion semantics.
+lessons: [java-junit]
+language: java
+instructions: |
+  Read the production class and its JUnit 5 test class. Do not run anything - decide what happens when
+  `mvn test` runs this class.
+code: |
+  class Cart {
+      private final List<Integer> prices = new ArrayList<>();
+      void add(int price) {
+          if (price <= 0) throw new IllegalArgumentException("price must be positive");
+          prices.add(price);
+      }
+      int total() { return prices.stream().mapToInt(Integer::intValue).sum(); }
+      int size() { return prices.size(); }
+  }
+
+  class CartTest {
+      private Cart cart;
+
+      @BeforeEach
+      void setUp() { cart = new Cart(); }
+
+      @Test
+      void addsTwoItems() {
+          cart.add(100);
+          cart.add(250);
+          assertEquals(350, cart.total());
+      }
+
+      @Test
+      void startsEmpty() {
+          assertEquals(0, cart.size());
+      }
+
+      @Test
+      void rejectsZeroPrice() {
+          IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> cart.add(0));
+          assertEquals("price must be positive", ex.getMessage());
+      }
+
+      @ParameterizedTest
+      @ValueSource(ints = {1, 99, 5000})
+      void acceptsPositivePrices(int price) {
+          cart.add(price);
+          assertEquals(1, cart.size());
+      }
+  }
+question: How many test executions are reported, and how many of them pass?
+options:
+  - "4 executions, 3 pass - startsEmpty fails because addsTwoItems already added items"
+  - "6 executions, all 6 pass"
+  - "4 executions, all 4 pass"
+  - "6 executions, 4 pass - the parameterized test fails after its first value because the cart keeps growing"
+answer: 1
+hints:
+  - "@ParameterizedTest runs once per value in @ValueSource. How many executions is that in total?"
+  - "@BeforeEach runs before EVERY execution, including each parameterized invocation."
+explanation: |
+  There are three ordinary tests plus a parameterized test that runs once for each of its three values: **6
+  executions**. `@BeforeEach` creates a brand-new `Cart` before every one of them, so no test sees another test's
+  items: `startsEmpty` passes regardless of order, and each parameterized run starts with an empty cart and ends
+  with size 1. `assertThrows` passes because `add(0)` throws the expected exception with the expected message.
+  Fresh state per test is exactly why `@BeforeEach` exists - with a shared field initialised once, several of
+  these tests would depend on execution order.

@@ -1,0 +1,60 @@
+id: fund-arrays-lists-ch-second-largest
+title: The runner-up
+module: fund-arrays-lists
+type: write-code
+difficulty: medium
+minutes: 20
+objective: Process a list carefully, handling duplicates, negatives and too-short input.
+lessons: [fund-arrays-lists]
+language: python
+instructions: |
+  A quiz app shows the winner's score and the **runner-up score** - the second-highest *distinct* score.
+
+  * Input (stdin): one line of whole-number scores separated by spaces (possibly empty).
+  * Output: the second-largest distinct value. If there is no such value (fewer than two different scores),
+    print `none`.
+
+  Examples: `10 40 30 40` → `30` (40 appears twice but is still the top score), `7 7 7` → `none`.
+starter: |
+  scores = [int(x) for x in input().split()]
+  scores.sort()
+  print(scores[-2])
+hints:
+  - What does the starter print for 10 40 30 40? Duplicates of the top score are the problem.
+  - Remove duplicates first - for example with set() - and then think about how many values are left.
+  - "If fewer than 2 distinct values remain, print none; otherwise sort them and take the item at index -2."
+tests:
+  - name: simple
+    input: "10 40 30\n"
+    expected: "30"
+  - name: duplicate top score
+    input: "10 40 30 40\n"
+    expected: "30"
+  - name: all equal
+    input: "7 7 7\n"
+    expected: "none"
+    hidden: true
+  - name: negative scores
+    input: "-5 -1 -3\n"
+    expected: "-3"
+    hidden: true
+  - name: single score
+    input: "42\n"
+    expected: "none"
+    hidden: true
+  - name: no scores at all
+    input: "\n"
+    expected: "none"
+    hidden: true
+explanation: |
+  Sorting and taking `[-2]` is the natural first idea, but it silently returns the top score again when the top
+  score appears twice, and it crashes with `IndexError` for fewer than two items. Converting to a `set` removes
+  duplicates; then a length check handles the empty, single and all-equal cases before indexing. (A one-pass
+  solution that tracks `first` and `second` in a loop also works and is O(n) instead of O(n log n).)
+solution: |
+  scores = [int(x) for x in input().split()]
+  distinct = sorted(set(scores))
+  if len(distinct) < 2:
+      print("none")
+  else:
+      print(distinct[-2])

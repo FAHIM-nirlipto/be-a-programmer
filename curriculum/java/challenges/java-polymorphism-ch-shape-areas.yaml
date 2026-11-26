@@ -1,0 +1,127 @@
+id: java-polymorphism-ch-shape-areas
+title: Polymorphic shapes - no instanceof allowed
+module: java-polymorphism
+type: write-code
+difficulty: medium
+minutes: 25
+objective: Model a small class hierarchy and process mixed objects through the parent type using dynamic dispatch.
+lessons: [java-polymorphism, java-abstraction]
+language: java
+instructions: |
+  A design tool needs the area of mixed shapes. Build a hierarchy with a parent type `Shape` (class, abstract class or
+  interface - your choice) that has `double area()` and `String name()`, and three subclasses:
+
+  | Input line | Shape | Area |
+  |---|---|---|
+  | `circle r` | Circle | π·r² (use `Math.PI`) |
+  | `rect w h` | Rectangle | w·h |
+  | `tri b h` | Triangle | b·h / 2 |
+
+  * Input (stdin): `n`, then `n` lines as above (`n >= 1`).
+  * Output: one line per shape `<name>: <area with 2 decimals>` where name is `Circle`, `Rectangle` or `Triangle`;
+    then `Total: <sum with 2 decimals>`; then `Largest: <name>` (first one on ties).
+
+  The code that prints, sums and finds the largest must work only with `Shape` - **no `instanceof` and no checks of the
+  shape's name**. Only the place that reads the input may decide which class to create.
+starter: |
+  import java.util.Scanner;
+
+  // TODO: Shape, Circle, Rectangle, Triangle
+
+  public class Main {
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          int n = in.nextInt();
+          // TODO: read n shapes into a Shape[] array, then print, sum and find the largest
+      }
+  }
+hints:
+  - "One option: interface Shape { double area(); String name(); } and class Circle implements Shape { ... }."
+  - Read the kind with in.next() and use a switch on it to create the right object - that is the only place that knows the concrete classes.
+  - After reading, a single for-each loop over Shape[] can print s.name() and s.area(), add to the total and track the largest - dynamic dispatch does the rest.
+tests:
+  - name: one of each
+    input: "3\ncircle 1\nrect 3 4\ntri 6 5\n"
+    expected: "Circle: 3.14\nRectangle: 12.00\nTriangle: 15.00\nTotal: 30.14\nLargest: Triangle"
+  - name: circles only
+    input: "2\ncircle 2\ncircle 0.5\n"
+    expected: "Circle: 12.57\nCircle: 0.79\nTotal: 13.35\nLargest: Circle"
+  - name: tie keeps first
+    input: "2\nrect 2 5\ntri 4 5\n"
+    expected: "Rectangle: 10.00\nTriangle: 10.00\nTotal: 20.00\nLargest: Rectangle"
+    hidden: true
+  - name: zero sized shape
+    input: "2\nrect 0 9\ntri 1 1\n"
+    expected: "Rectangle: 0.00\nTriangle: 0.50\nTotal: 0.50\nLargest: Triangle"
+    hidden: true
+  - name: big circle last
+    input: "3\ntri 10 10\nrect 7 7\ncircle 10\n"
+    expected: "Triangle: 50.00\nRectangle: 49.00\nCircle: 314.16\nTotal: 413.16\nLargest: Circle"
+    hidden: true
+checks:
+  mustNotContain: ["instanceof"]
+explanation: |
+  Every shape knows how to compute its own area, so the processing loop simply calls `s.area()` and `s.name()` on the
+  parent type; the JVM dispatches each call to the right subclass at runtime. The only code that mentions concrete
+  classes is the factory switch that turns input into objects. Adding a `Hexagon` later means one new class and one new
+  `case` - the printing, summing and "largest" logic never changes. That is the open/closed principle in practice.
+solution: |
+  import java.util.Scanner;
+
+  interface Shape {
+      double area();
+      String name();
+  }
+
+  class Circle implements Shape {
+      private final double r;
+      Circle(double r) { this.r = r; }
+      @Override public double area() { return Math.PI * r * r; }
+      @Override public String name() { return "Circle"; }
+  }
+
+  class Rectangle implements Shape {
+      private final double w, h;
+      Rectangle(double w, double h) { this.w = w; this.h = h; }
+      @Override public double area() { return w * h; }
+      @Override public String name() { return "Rectangle"; }
+  }
+
+  class Triangle implements Shape {
+      private final double b, h;
+      Triangle(double b, double h) { this.b = b; this.h = h; }
+      @Override public double area() { return b * h / 2; }
+      @Override public String name() { return "Triangle"; }
+  }
+
+  public class Main {
+      static Shape read(Scanner in) {
+          String kind = in.next();
+          return switch (kind) {
+              case "circle" -> new Circle(in.nextDouble());
+              case "rect" -> new Rectangle(in.nextDouble(), in.nextDouble());
+              case "tri" -> new Triangle(in.nextDouble(), in.nextDouble());
+              default -> throw new IllegalArgumentException("Unknown shape " + kind);
+          };
+      }
+
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          int n = in.nextInt();
+          Shape[] shapes = new Shape[n];
+          for (int i = 0; i < n; i++) {
+              shapes[i] = read(in);
+          }
+          double total = 0;
+          Shape largest = shapes[0];
+          for (Shape s : shapes) {
+              System.out.printf("%s: %.2f%n", s.name(), s.area());
+              total += s.area();
+              if (s.area() > largest.area()) {
+                  largest = s;
+              }
+          }
+          System.out.printf("Total: %.2f%n", total);
+          System.out.println("Largest: " + largest.name());
+      }
+  }

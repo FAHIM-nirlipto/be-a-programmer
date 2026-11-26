@@ -1,0 +1,58 @@
+id: java-gc-ch-reachability
+title: Which objects can be collected?
+module: java-gc
+type: code-reading
+difficulty: medium
+minutes: 8
+objective: Decide reachability from GC roots, including cycles and static fields.
+lessons: [java-gc]
+language: java
+instructions: |
+  Read the code and decide which objects are eligible for garbage collection at the line marked `// HERE`.
+code: |
+  import java.util.*;
+
+  public class Main {
+      static final List<Object> CACHE = new ArrayList<>();
+
+      static class Node {
+          Node next;
+          String label;
+          Node(String label) { this.label = label; }
+      }
+
+      public static void main(String[] args) {
+          Node a = new Node("A");
+          Node b = new Node("B");
+          a.next = b;
+          b.next = a;                 // A and B form a cycle
+
+          Node c = new Node("C");
+          CACHE.add(c);
+          c = null;
+
+          Node d = new Node("D");
+          Node e = d;
+          d = null;
+
+          a = null;
+          b = null;
+          // HERE
+          System.out.println(CACHE.size() + " " + e.label);
+      }
+  }
+question: At the line marked HERE, which Node objects are eligible for garbage collection?
+options:
+  - "None - A and B still reference each other"
+  - "A and B only"
+  - "A, B and C"
+  - "A, B, C and D"
+answer: 1
+hints:
+  - Start from the GC roots - local variables of main that are still non-null, and static fields - and follow references.
+  - C is no longer referenced by a local variable, but what about the static CACHE list? D lost one variable, but is there another?
+explanation: |
+  From the roots, `CACHE` (a static field) reaches C, and the local variable `e` reaches D, so both are live. A and B
+  reference each other, but no root reaches either of them any more - Java's tracing collector ignores such
+  isolated cycles, so **A and B** are eligible. Reference counting would never free that cycle; reachability from
+  roots does.

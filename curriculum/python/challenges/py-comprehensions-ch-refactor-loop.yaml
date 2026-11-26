@@ -1,0 +1,100 @@
+id: py-comprehensions-ch-refactor-loop
+title: Refactor the product filter into comprehensions
+module: py-comprehensions
+type: refactor
+difficulty: medium
+minutes: 20
+objective: Replace append-in-a-loop code with list and dict comprehensions without changing behaviour.
+lessons: [py-comprehensions]
+language: python
+instructions: |
+  A product listing script builds three collections with long, repetitive loops. **Refactor** the marked part so
+  that each collection is built by a single **comprehension** (two list comprehensions and one dict comprehension).
+  No `.append(` calls may remain, and the output must stay exactly the same.
+
+  * Input (stdin): lines `name,price,in_stock` where `in_stock` is `yes` or `no`.
+  * Output (already printed by the bottom of the program):
+    1. `Available: ...` - names of products in stock, in input order, separated by `, ` (or `none`)
+    2. `Discounted: ...` - prices of the products **in stock** after a 10% discount, two decimals, separated by `, `
+    3. `Lookup: ...` - the dict from upper-cased name to price for products costing **100 or more**
+
+  The current code also has a bug that you will notice in one of the tests: products with **leading or trailing
+  spaces** around the name or around `yes` are reported wrongly. Strip each field while you refactor.
+starter: |
+  import sys
+
+  rows = [line.split(",") for line in sys.stdin if line.strip()]
+  products = [(name, float(price), stock.strip()) for name, price, stock in rows]
+
+  # --- refactor this part ---
+  available = []
+  for name, price, stock in products:
+      if stock == "yes":
+          available.append(name)
+
+  discounted = []
+  for name, price, stock in products:
+      if stock == "yes":
+          discounted.append(f"{price * 0.9:.2f}")
+
+  lookup = {}
+  for name, price, stock in products:
+      if price >= 100:
+          lookup[name.upper()] = price
+  # --- end ---
+
+  print("Available:", ", ".join(available) or "none")
+  print("Discounted:", ", ".join(discounted) or "none")
+  print("Lookup:", lookup)
+hints:
+  - "Each loop has the shape: for x in data: if cond: result.append(expr). That becomes [expr for x in data if cond]."
+  - "The dict version is {key_expr: value_expr for name, price, stock in products if price >= 100}."
+  - "To fix the spaces, strip the fields when building products: (name.strip(), float(price), stock.strip())."
+tests:
+  - name: basic
+    input: "Tea,50,yes\nLaptop,85000,no\nRice,120,yes\n"
+    expected: |
+      Available: Tea, Rice
+      Discounted: 45.00, 108.00
+      Lookup: {'LAPTOP': 85000.0, 'RICE': 120.0}
+  - name: nothing in stock
+    input: "Pen,10,no\nBag,99.5,no\n"
+    expected: |
+      Available: none
+      Discounted: none
+      Lookup: {}
+  - name: spaces around fields
+    input: " Milk ,100, yes \n"
+    expected: |
+      Available: Milk
+      Discounted: 90.00
+      Lookup: {'MILK': 100.0}
+    hidden: true
+  - name: boundary price
+    input: "A,100,yes\nB,99.99,yes\n"
+    expected: |
+      Available: A, B
+      Discounted: 90.00, 89.99
+      Lookup: {'A': 100.0}
+    hidden: true
+checks:
+  mustContain: ["\\[[^\\]]*\\bfor\\b[^\\]]*\\bin\\b[^\\]]*\\]", "\\{[^}]*:[^}]*\\bfor\\b[^}]*\\bin\\b[^}]*\\}"]
+  mustNotContain: ["\\.append\\("]
+explanation: |
+  Every "empty collection + loop + if + append" block maps one-to-one onto a comprehension:
+  `[name for name, price, stock in products if stock == "yes"]`. The dict version uses `key: value` before the
+  `for`. Stripping the fields once, when `products` is built, fixes the whitespace bug for all three results at the
+  same time - a good example of normalising data at the edge of your program.
+solution: |
+  import sys
+
+  rows = [line.split(",") for line in sys.stdin if line.strip()]
+  products = [(name.strip(), float(price), stock.strip()) for name, price, stock in rows]
+
+  available = [name for name, price, stock in products if stock == "yes"]
+  discounted = [f"{price * 0.9:.2f}" for name, price, stock in products if stock == "yes"]
+  lookup = {name.upper(): price for name, price, stock in products if price >= 100}
+
+  print("Available:", ", ".join(available) or "none")
+  print("Discounted:", ", ".join(discounted) or "none")
+  print("Lookup:", lookup)

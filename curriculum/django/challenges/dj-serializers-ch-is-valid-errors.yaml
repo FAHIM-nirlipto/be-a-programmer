@@ -1,0 +1,55 @@
+id: dj-serializers-ch-is-valid-errors
+title: "Read the errors: what does is_valid() report?"
+module: dj-serializers
+type: code-reading
+difficulty: medium
+minutes: 10
+objective: Predict serializer.errors by knowing the order of DRF validation steps.
+lessons: [dj-serializers]
+language: python
+instructions: |
+  Read the serializer and the shell session below. `Event.title` is a `CharField(max_length=80)`,
+  `capacity` is a `PositiveIntegerField` and `starts_at`/`ends_at` are required `DateTimeField`s.
+code: |
+  from rest_framework import serializers
+  from events.models import Event
+
+  class EventSerializer(serializers.ModelSerializer):
+      class Meta:
+          model = Event
+          fields = ["id", "title", "capacity", "starts_at", "ends_at"]
+
+      def validate_capacity(self, value):
+          if value > 300:
+              raise serializers.ValidationError("Largest hall holds 300.")
+          return value
+
+      def validate(self, attrs):
+          if attrs["ends_at"] <= attrs["starts_at"]:
+              raise serializers.ValidationError("End must be after start.")
+          return attrs
+
+  # python manage.py shell
+  s = EventSerializer(data={"title": "", "capacity": 450,
+                            "starts_at": "2026-05-01T18:00:00Z",
+                            "ends_at": "2026-05-01T17:00:00Z"})
+  print(s.is_valid())
+  print(s.errors)
+question: What is printed (ErrorDetail objects shown as plain strings)?
+options:
+  - "True, then {}"
+  - "False, then {'title': ['This field may not be blank.'], 'capacity': ['Largest hall holds 300.']}"
+  - "False, then {'title': ['This field may not be blank.'], 'capacity': ['Largest hall holds 300.'], 'non_field_errors': ['End must be after start.']}"
+  - "False, then {'non_field_errors': ['End must be after start.']}"
+  - "It raises ValidationError because is_valid() always raises on failure"
+answer: 1
+hints:
+  - Validation happens in stages. Which stage needs every field to be valid before it runs?
+  - title and capacity both fail at the field level (blank string, and validate_capacity).
+  - Because field validation failed, the object-level validate() is never called.
+explanation: |
+  `is_valid()` returns `False`. `title=""` fails the model-generated `CharField` (blank not allowed) and
+  `validate_capacity` rejects 450. Object-level `validate()` only runs when **every** field is valid, so the
+  "End must be after start" error does not appear yet - the client will see it on the next attempt after fixing the
+  first two problems. `is_valid()` only raises when you pass `raise_exception=True`; then DRF turns the exception into
+  a 400 response with exactly this `errors` dict as the body.

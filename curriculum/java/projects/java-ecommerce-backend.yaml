@@ -1,0 +1,250 @@
+id: java-ecommerce-backend
+title: E-commerce Backend (catalog, cart, orders, inventory)
+track: java
+level: advanced
+hours: 50
+summary: >
+  The backend of a small online shop in Spring Boot 3.5: product catalogue with categories and search, shopping carts,
+  checkout that creates orders and reserves stock without overselling, a payment-provider stub with webhooks,
+  idempotent order creation, order status workflow and admin reports. The focus is on correctness under concurrency -
+  optimistic locking with @Version, transactions, idempotency keys - and on a clean modular structure.
+scenario: |
+  Kantha & Co. sells hand-made textiles from a village cooperative and currently takes orders over social-media
+  messages. During last Eid sale they sold the same last scarf to four customers and spent days apologising. They are
+  launching a web shop and a mobile app built by another team, and they need the backend: an API for browsing and
+  buying, a stock system that never sells what is not there, a safe checkout that does not create duplicate orders
+  when a customer double-taps "Pay", and simple admin tools for the cooperative's office.
+functional:
+  - Product catalogue - products with SKU, name, description, price, category and stock; paged search by text, category and price range
+  - Customer registration and login (JWT); roles CUSTOMER and ADMIN
+  - Shopping cart per customer - add item, change quantity, remove item, view totals
+  - Checkout creates an order from the cart, reserves stock and returns a payment intent from a payment-provider stub
+  - Checkout is idempotent - the same Idempotency-Key header returns the same order instead of creating a second one
+  - Payment webhook endpoint marks orders PAID or PAYMENT_FAILED; failed or expired payments release reserved stock
+  - Order status workflow PENDING_PAYMENT -> PAID -> SHIPPED -> DELIVERED, plus CANCELLED, with invalid transitions rejected
+  - Customers see their own orders; admins see all orders, update status and adjust stock
+  - Admin report - revenue per day and best-selling products for a date range
+nonFunctional:
+  - Money stored as NUMERIC/BigDecimal (or minor units as long), never double
+  - "Stock never goes negative under concurrent checkouts - optimistic locking with @Version and retry, plus a CHECK constraint"
+  - Order prices are copied into order lines at checkout so later price changes do not alter past orders
+  - Webhooks are verified with an HMAC signature header and processed idempotently
+  - Modular package structure (catalog, cart, ordering, inventory, payment) with no cyclic dependencies, checked by ArchUnit
+  - Concurrency test proves that 20 parallel checkouts for 5 items in stock produce exactly 5 orders
+  - OpenAPI docs, structured logs with order ids, Flyway migrations, Testcontainers integration tests, Docker Compose setup
+architecture: |
+  A modular monolith: one deployable, five modules that talk through service interfaces and domain events.
+
+  ```text
+  web/mobile ──> SecurityFilterChain (JWT) ──> controllers per module
+                                                   │
+  ┌──────────┐   ┌────────┐   ┌──────────────────────────┐   ┌────────────┐   ┌──────────┐
+  │ catalog  │<──│  cart  │──>│ ordering (CheckoutService)│──>│ inventory  │   │ payment  │
+  │ products │   │ items  │   │ orders, lines, status    │   │ stock with │   │ provider │
+  │ search   │   └────────┘   │ idempotency keys         │   │ @Version   │   │ stub +   │
+  └──────────┘                └──────────┬───────────────┘   └────────────┘   │ webhooks │
+                                         │ events: OrderPlaced, OrderPaid,    └────┬─────┘
+                                         │         PaymentFailed  <────────────────┘
+                                         v
+                               reporting (read-only queries)
+  PostgreSQL 16 (Flyway) - one schema, tables owned by one module each
+  ```
+schema: |
+  CREATE TABLE category (
+      id   BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      name VARCHAR(80) NOT NULL UNIQUE
+  );
+
+  CREATE TABLE product (
+      id          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      sku         VARCHAR(40)    NOT NULL UNIQUE,
+      name        VARCHAR(150)   NOT NULL,
+      description TEXT,
+      price       NUMERIC(12, 2) NOT NULL CHECK (price >= 0),
+      category_id BIGINT         NOT NULL REFERENCES category (id),
+      active      BOOLEAN        NOT NULL DEFAULT TRUE
+  );
+  CREATE INDEX idx_product_category ON product (category_id);
+
+  CREATE TABLE stock (
+      product_id BIGINT PRIMARY KEY REFERENCES product (id),
+      available  INT    NOT NULL CHECK (available >= 0),
+      reserved   INT    NOT NULL DEFAULT 0 CHECK (reserved >= 0),
+      version    BIGINT NOT NULL DEFAULT 0
+  );
+
+  CREATE TABLE customer (
+      id            BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      email         VARCHAR(254) NOT NULL UNIQUE,
+      password_hash VARCHAR(100) NOT NULL,
+      role          VARCHAR(10)  NOT NULL CHECK (role IN ('CUSTOMER', 'ADMIN'))
+  );
+
+  CREATE TABLE cart_item (
+      customer_id BIGINT NOT NULL REFERENCES customer (id) ON DELETE CASCADE,
+      product_id  BIGINT NOT NULL REFERENCES product (id),
+      quantity    INT    NOT NULL CHECK (quantity BETWEEN 1 AND 99),
+      PRIMARY KEY (customer_id, product_id)
+  );
+
+  CREATE TABLE customer_order (
+      id              BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      customer_id     BIGINT         NOT NULL REFERENCES customer (id),
+      status          VARCHAR(20)    NOT NULL CHECK (status IN ('PENDING_PAYMENT','PAID','PAYMENT_FAILED','SHIPPED','DELIVERED','CANCELLED')),
+      total           NUMERIC(12, 2) NOT NULL,
+      idempotency_key VARCHAR(64)    NOT NULL,
+      payment_ref     VARCHAR(64),
+      created_at      TIMESTAMPTZ    NOT NULL DEFAULT now(),
+      version         BIGINT         NOT NULL DEFAULT 0,
+      CONSTRAINT uq_order_idempotency UNIQUE (customer_id, idempotency_key)
+  );
+  CREATE INDEX idx_order_customer ON customer_order (customer_id, created_at DESC);
+
+  CREATE TABLE order_line (
+      order_id   BIGINT         NOT NULL REFERENCES customer_order (id) ON DELETE CASCADE,
+      product_id BIGINT         NOT NULL REFERENCES product (id),
+      quantity   INT            NOT NULL CHECK (quantity > 0),
+      unit_price NUMERIC(12, 2) NOT NULL,
+      PRIMARY KEY (order_id, product_id)
+  );
+
+  CREATE TABLE processed_webhook (
+      event_id     VARCHAR(64) PRIMARY KEY,
+      processed_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+api:
+  - method: GET
+    path: /api/products?q=scarf&category=2&minPrice=500&maxPrice=3000&page=0&size=20&sort=price,asc
+    description: Public paged product search
+  - method: GET
+    path: /api/products/{id}
+    description: Product details with available stock
+  - method: POST
+    path: /api/admin/products
+    description: "ADMIN - create a product"
+  - method: PUT
+    path: /api/admin/products/{id}/stock
+    description: "ADMIN - set available stock (optimistic locking, 409 on conflict)"
+  - method: GET
+    path: /api/cart
+    description: Current customer's cart with line totals and grand total
+  - method: PUT
+    path: /api/cart/items/{productId}
+    description: "Body { quantity } - add or change an item; 409 if quantity exceeds stock"
+  - method: DELETE
+    path: /api/cart/items/{productId}
+    description: Remove an item
+  - method: POST
+    path: /api/checkout
+    description: "Header Idempotency-Key - 201 { orderId, total, paymentIntent }; same key returns the same order; 409 when out of stock"
+  - method: POST
+    path: /api/payments/webhook
+    description: "Provider callback with HMAC signature header; marks PAID or PAYMENT_FAILED; duplicates ignored"
+  - method: GET
+    path: /api/orders
+    description: Customer's own orders, paged
+  - method: GET
+    path: /api/orders/{id}
+    description: "Order with lines; 404 if it belongs to another customer"
+  - method: PUT
+    path: /api/admin/orders/{id}/status
+    description: "ADMIN - move to SHIPPED, DELIVERED or CANCELLED; 409 for an invalid transition"
+  - method: GET
+    path: /api/admin/reports/sales?from=2026-11-01&to=2026-11-30
+    description: "ADMIN - revenue per day and top products"
+tasks:
+  - Write the module map and the order status state diagram in docs/
+  - Create the Flyway migrations and entities, using BigDecimal for money and @Version on stock and orders
+  - Build the catalogue search with paging and whitelisted sorting
+  - Implement the cart with stock-aware quantity checks
+  - Implement CheckoutService in one transaction - read cart, reserve stock, create order and lines, clear cart
+  - Add idempotency keys with a unique constraint and return the existing order on a repeated key
+  - Retry checkout on OptimisticLockingFailureException a limited number of times, then answer 409
+  - Implement the payment stub and the signed webhook with idempotent processing and stock release on failure
+  - Implement the status workflow as an enum with allowed transitions
+  - Write a concurrency integration test with an ExecutorService and Testcontainers PostgreSQL
+  - Add the sales report as JPQL/SQL aggregate queries
+  - Add ArchUnit rules for module boundaries, OpenAPI docs, Docker Compose and the README
+milestones:
+  - id: m1
+    title: Catalogue and data model
+    description: Products, categories, stock and search.
+    acceptance:
+      - Migrations create all tables with constraints; money columns are NUMERIC
+      - Product search combines text, category and price filters with paging
+      - Prices are BigDecimal in Java; no double anywhere in money code
+  - id: m2
+    title: Cart
+    description: Per-customer shopping cart.
+    acceptance:
+      - Customers can only see and change their own cart
+      - Quantities above available stock are rejected with 409
+      - Totals are computed with BigDecimal and correct rounding
+  - id: m3
+    title: Checkout without overselling
+    description: Transactional order creation with optimistic locking.
+    acceptance:
+      - A concurrency test with 20 parallel checkouts for 5 units creates exactly 5 orders and leaves stock at 0
+      - Order lines keep the unit price from checkout time
+      - The cart is emptied only when the order is created successfully
+  - id: m4
+    title: Idempotency and payments
+    description: Safe retries and signed webhooks.
+    acceptance:
+      - Repeating a checkout with the same Idempotency-Key returns the same order id and creates nothing new
+      - Webhooks with a wrong signature get 401; duplicate webhook events are ignored
+      - A failed payment releases the reserved stock
+  - id: m5
+    title: Order workflow and admin
+    description: Status changes, admin tools and reports.
+    acceptance:
+      - Invalid transitions (e.g. DELIVERED -> PAID) return 409
+      - Admins can list all orders and change status; customers cannot (403)
+      - The sales report totals match a hand-checked data set
+  - id: m6
+    title: Quality and delivery
+    description: Architecture rules, tests, docs and containers.
+    acceptance:
+      - ArchUnit tests enforce module boundaries
+      - mvn verify passes with unit, slice and Testcontainers tests
+      - docker compose up starts the shop backend with seeded demo data; OpenAPI docs are complete
+implementations: []
+readme: |
+  # <Shop name> Backend
+
+  Catalogue, cart, checkout, payments (stub) and orders for <shop>. Spring Boot 3.5, Java 21, PostgreSQL.
+
+  ## Run
+  ```bash
+  docker compose up --build        # API on :8080, demo data seeded
+  ```
+
+  ## Modules
+  catalog, cart, ordering, inventory, payment, reporting - see `docs/modules.md`.
+
+  ## Correctness guarantees
+  - No overselling: <how - @Version, retry, CHECK constraint>
+  - No duplicate orders: <how - Idempotency-Key + unique constraint>
+  - Webhooks: <signature check, idempotent processing>
+
+  ## Order states
+  ```text
+  PENDING_PAYMENT -> PAID -> SHIPPED -> DELIVERED
+         |            |
+         v            v
+  PAYMENT_FAILED   CANCELLED
+  ```
+
+  ## Tests
+  `./mvnw verify` - includes the concurrency test `CheckoutConcurrencyIT`.
+reviewChecklist:
+  - Money is BigDecimal (or long minor units) end to end; rounding is explicit
+  - Stock updates use optimistic locking and the concurrency test passes reliably
+  - Checkout is a single transaction and is idempotent per customer and key
+  - Webhook signatures are verified with a constant-time comparison and events are deduplicated
+  - Order lines store prices at checkout time
+  - Status transitions are enforced in one place
+  - Customers cannot read or change other customers' carts or orders (tested)
+  - Module boundaries are enforced by ArchUnit; no module reaches into another's repositories
+  - Logs carry order ids and never card data or secrets
+  - README explains the correctness guarantees in plain words

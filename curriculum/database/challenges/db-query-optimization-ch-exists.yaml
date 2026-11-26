@@ -1,0 +1,48 @@
+id: db-query-optimization-ch-exists
+title: Loyal customers without duplicates
+module: db-query-optimization
+type: sql
+difficulty: medium
+minutes: 15
+objective: Replace a join-plus-DISTINCT with a semi-join written as EXISTS.
+lessons: [db-query-optimization]
+language: sql
+dataset: shop
+ordered: true
+instructions: |
+  A colleague wrote this query to list customers who have **at least one DELIVERED order**:
+
+  ```sql
+  SELECT c.name, c.city
+  FROM customers c
+  JOIN orders o ON o.customer_id = c.id
+  WHERE o.status = 'DELIVERED'
+  ORDER BY c.name;
+  ```
+
+  It returns Arif Chowdhury three times. Rewrite it with `EXISTS` so that each customer appears once, without using
+  `DISTINCT` or `GROUP BY`. Keep the columns `name`, `city` and the sort by `name`.
+starter: |
+  SELECT c.name, c.city
+  FROM customers c
+  JOIN orders o ON o.customer_id = c.id
+  WHERE o.status = 'DELIVERED'
+  ORDER BY c.name;
+hints:
+  - "The join produces one row per delivered order, so customers with many orders repeat."
+  - "You only need to know WHETHER a delivered order exists, not how many."
+  - "FROM customers c WHERE EXISTS (SELECT 1 FROM orders o WHERE o.customer_id = c.id AND o.status = 'DELIVERED')"
+solution: |
+  SELECT c.name, c.city
+  FROM customers c
+  WHERE EXISTS (SELECT 1
+                FROM orders o
+                WHERE o.customer_id = c.id
+                  AND o.status = 'DELIVERED')
+  ORDER BY c.name;
+explanation: |
+  A join multiplies rows and `DISTINCT` then has to sort or hash them all to remove the copies - work done only to
+  undo the multiplication. `EXISTS` is a **semi-join**: for each customer the engine stops at the first matching
+  order. On large tables this is usually cheaper and it states the intent ("customers for whom such an order
+  exists") precisely. Most modern optimisers (Oracle, PostgreSQL, SQLite) turn `IN (sub-query)` into the same
+  semi-join, so choose whichever reads best - but never use a join plus `DISTINCT` to answer an existence question.

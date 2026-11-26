@@ -1,0 +1,61 @@
+id: fund-loops-ch-multiplication-table
+title: Multiplication table
+module: fund-loops
+type: complete-code
+difficulty: easy
+minutes: 10
+objective: Fill in the missing parts of a for loop with range() and formatted output.
+lessons: [fund-loops]
+language: python
+instructions: |
+  Complete the `# TODO` parts so the program prints the multiplication table for a number.
+
+  * Input (stdin): line 1 is the number `n`, line 2 is how many rows to print, `rows` (0 or more).
+  * Output: `rows` lines in the form `n x i = result`, for `i` from 1 to `rows`.
+
+  Example for `7` and `3`:
+
+  ```text
+  7 x 1 = 7
+  7 x 2 = 14
+  7 x 3 = 21
+  ```
+starter: |
+  n = int(input())
+  rows = int(input())
+  for i in range(1, 2):  # TODO: make the loop run for i = 1 .. rows
+      result = 0  # TODO: calculate the product
+      print(f"{n} x {i} = {result}")
+hints:
+  - range(a, b) stops BEFORE b. Which value of b gives you exactly rows rounds?
+  - The stop value must be rows + 1.
+  - The product of n and i is n * i.
+tests:
+  - name: seven times table
+    input: "7\n3\n"
+    expected: "7 x 1 = 7\n7 x 2 = 14\n7 x 3 = 21"
+  - name: ten rows of 2
+    input: "2\n10\n"
+    expected: "2 x 1 = 2\n2 x 2 = 4\n2 x 3 = 6\n2 x 4 = 8\n2 x 5 = 10\n2 x 6 = 12\n2 x 7 = 14\n2 x 8 = 16\n2 x 9 = 18\n2 x 10 = 20"
+  - name: zero rows prints nothing
+    input: "5\n0\n"
+    expected: ""
+    hidden: true
+  - name: negative number
+    input: "-3\n2\n"
+    expected: "-3 x 1 = -3\n-3 x 2 = -6"
+    hidden: true
+  - name: one row
+    input: "12\n1\n"
+    expected: "12 x 1 = 12"
+    hidden: true
+explanation: |
+  `range(1, rows + 1)` yields exactly `1, 2, ..., rows` because the stop value is excluded. When `rows` is 0 the
+  range `range(1, 1)` is empty and the body never runs, so nothing is printed - no special case needed. The product
+  is simply `n * i`, which also works for negative numbers.
+solution: |
+  n = int(input())
+  rows = int(input())
+  for i in range(1, rows + 1):
+      result = n * i
+      print(f"{n} x {i} = {result}")

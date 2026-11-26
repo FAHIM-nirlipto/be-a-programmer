@@ -1,0 +1,105 @@
+id: fund-functions-ch-debug-early-return
+title: "Debugging mission: everybody passed?"
+module: fund-functions
+type: debugging-mission
+difficulty: medium
+minutes: 20
+objective: Find a logic error where a function returns from inside a loop before it has checked every item.
+lessons: [fund-functions]
+language: python
+scenario: |
+  A school's result portal shows a green "all passed" banner for a class when every student scored at least 40.
+  A head teacher calls support: her class shows the green banner, but she personally failed two students.
+  Nothing crashes - the program simply gives the wrong answer for some classes. A developer adds a quick test
+  file with the head teacher's marks and gets the failure below.
+
+  * Input (stdin): one line of whole-number marks separated by spaces (an empty line means the class has no
+    marks yet - that counts as `all passed`).
+  * Output: `all passed` or `some failed`.
+errorOutput: |
+  $ python test_results.py
+  Traceback (most recent call last):
+    File "test_results.py", line 4, in <module>
+      assert all_passed([72, 35, 90, 12]) is False, "class 7B has two failing students"
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  AssertionError: class 7B has two failing students
+hypotheses:
+  - text: The function returns during the first round of the loop, so it only ever looks at the first mark.
+    correct: true
+  - text: The marks are read as strings, so 35 < 40 compares text instead of numbers.
+    correct: false
+    why: The input is converted with int() before the function is called, and comparing str with int would raise TypeError, not silently pass.
+  - text: The pass mark should be 35, not 40.
+    correct: false
+    why: The specification says 40, and even with 35 the mark 12 should still fail the class. The rule is right; the loop is not.
+  - text: Python's for loop skips the second element of a list.
+    correct: false
+    why: A for loop visits every element unless something stops it early - look for what is stopping it.
+rootCause: |
+  Both branches of the `if` inside the loop contain a `return`, and `return` ends the function immediately. So the
+  loop never gets past the first mark: `[72, 35, 90, 12]` returns `True` because 72 passed, and nobody ever looks at
+  35 or 12. There is a second symptom: for an empty list the loop body never runs and the function falls off the
+  end, returning `None`, which the caller treats as False.
+
+  The fix follows a pattern worth memorising for "do all items satisfy X?" questions: return `False` **as soon as**
+  you find a counter-example, and return `True` only **after** the loop, once every item has been checked. (Python
+  also has a built-in for this: `all(m >= 40 for m in marks)`.) Early returns are great for *rejecting*; accepting
+  usually has to wait until the end.
+instructions: |
+  1. Read the failing assertion and the scenario. The program does not crash - what kind of bug is this?
+  2. Trace `all_passed([72, 35, 90, 12])` by hand, one line at a time.
+  3. Pick the most likely hypothesis and fix the function. Keep the function - do not inline the logic.
+starter: |
+  def all_passed(marks, pass_mark=40):
+      for mark in marks:
+          if mark >= pass_mark:
+              return True
+          else:
+              return False
+
+
+  marks = [int(m) for m in input().split()]
+  if all_passed(marks):
+      print("all passed")
+  else:
+      print("some failed")
+hints:
+  - Trace the loop for [72, 35]. How many rounds actually run before the function ends?
+  - You can decide "False" as soon as one mark is too low, but you can only decide "True" after seeing all of them.
+  - Keep the "return False" inside the loop and move "return True" after the loop, at the function's indentation level.
+tests:
+  - name: failing student in the middle
+    input: "72 35 90 12\n"
+    expected: "some failed"
+  - name: everybody passed
+    input: "40 55 99\n"
+    expected: "all passed"
+  - name: only the last student failed
+    input: "88 91 76 39\n"
+    expected: "some failed"
+    hidden: true
+  - name: empty class
+    input: "\n"
+    expected: "all passed"
+    hidden: true
+  - name: single failing student
+    input: "0\n"
+    expected: "some failed"
+    hidden: true
+explanation: |
+  The corrected function only returns early for the case that settles the answer immediately (a failing mark).
+  If the loop finishes without finding one, every mark was checked and `True` is the right answer - including the
+  empty class, where there is nothing to fail.
+solution: |
+  def all_passed(marks, pass_mark=40):
+      for mark in marks:
+          if mark < pass_mark:
+              return False
+      return True
+
+
+  marks = [int(m) for m in input().split()]
+  if all_passed(marks):
+      print("all passed")
+  else:
+      print("some failed")

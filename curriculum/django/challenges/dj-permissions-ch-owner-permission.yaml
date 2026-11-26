@@ -1,0 +1,86 @@
+id: dj-permissions-ch-owner-permission
+title: Simulate IsAuthenticatedOrReadOnly + IsOwnerOrReadOnly
+module: dj-permissions
+type: write-code
+difficulty: medium
+minutes: 20
+objective: Apply view-level and object-level permission checks in DRF's order and return the right status code.
+lessons: [dj-permissions]
+language: python
+instructions: |
+  Simulate the permission checks of the Campus Events `EventViewSet`, which uses
+  `[IsAuthenticatedOrReadOnly, IsOwnerOrReadOnly]` with JWT authentication.
+
+  **Input (stdin):** one request per line: `METHOD user owner`
+
+  * `user` is a username, or `-` for an anonymous request.
+  * `owner` is the organiser of the event being accessed, or `*` when the request goes to the **list** URL (no single
+    object, so object permissions are not checked).
+  * The user `admin` is staff.
+
+  **Rules, in DRF order:**
+
+  1. Safe methods are `GET`, `HEAD`, `OPTIONS`.
+  2. View level: an unsafe method from an anonymous user -> `401`.
+  3. List URL (`*`): otherwise -> `200`.
+  4. Object level: safe method -> `200`; the owner or `admin` -> `200`; anyone else -> `403`.
+
+  **Output:** one status code per line.
+starter: |
+  import sys
+
+  for line in sys.stdin:
+      if not line.strip():
+          continue
+      method, user, owner = line.split()
+      # TODO: apply the view-level check, then the object-level check
+      print(200)
+hints:
+  - Define SAFE = ("GET", "HEAD", "OPTIONS") and an anonymous flag `user == "-"`.
+  - Return early - the view-level check (401) happens before anything about the object.
+  - Only after the list-URL check do you compare user with owner; remember "admin" is allowed too.
+tests:
+  - name: reads are open
+    input: "GET - rina\n"
+    expected: "200"
+  - name: anonymous write and foreign write
+    input: "DELETE - rina\nPATCH tom rina\n"
+    expected: "401\n403"
+  - name: owner writes and list create
+    input: "PATCH rina rina\nPOST tom *\n"
+    expected: "200\n200"
+  - name: admin and the other safe methods
+    input: "DELETE admin rina\nOPTIONS - rina\nHEAD tom rina\n"
+    expected: "200\n200\n200"
+    hidden: true
+  - name: anonymous create on list and put by a stranger
+    input: "POST - *\nPUT tom rina\nGET tom *\n"
+    expected: "401\n403\n200"
+    hidden: true
+explanation: |
+  DRF evaluates `has_permission` for every class first; that is where `IsAuthenticatedOrReadOnly` stops anonymous
+  writes, and because JWT authentication offers a `WWW-Authenticate` header the response is 401. List URLs never call
+  `get_object()`, so `has_object_permission` is not consulted there - which is why list visibility must be handled
+  in `get_queryset()`. For detail URLs the object check allows safe methods and otherwise compares the user with the
+  owner (or staff), producing 403 for authenticated strangers.
+solution: |
+  import sys
+
+  SAFE = ("GET", "HEAD", "OPTIONS")
+
+  def status(method, user, owner):
+      anonymous = user == "-"
+      safe = method in SAFE
+      if not safe and anonymous:
+          return 401
+      if owner == "*":
+          return 200
+      if safe or user == owner or user == "admin":
+          return 200
+      return 403
+
+  for line in sys.stdin:
+      if not line.strip():
+          continue
+      method, user, owner = line.split()
+      print(status(method, user, owner))

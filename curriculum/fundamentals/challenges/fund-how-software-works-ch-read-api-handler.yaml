@@ -1,0 +1,41 @@
+id: fund-how-software-works-ch-read-api-handler
+title: "Read the code: a tiny library API"
+module: fund-how-software-works
+type: code-reading
+difficulty: easy
+minutes: 8
+objective: Trace how a backend function turns a request into a status code and a response.
+lessons: [fund-how-software-works]
+language: python
+instructions: |
+  A library website uses the function below to answer requests from its frontend. You do **not** need to run it.
+  Read it line by line and decide what the function returns for the request `"/books/3"`.
+code: |
+  books = {1: "Python Basics", 2: "Clean Code"}
+
+  def handle(path):
+      parts = path.split("/")          # "/books/1" -> ["", "books", "1"]
+      if parts[1] != "books":
+          return 400, "bad request"
+      book_id = int(parts[2])
+      if book_id in books:
+          return 200, books[book_id]
+      return 404, "book not found"
+
+  print(handle("/books/3"))
+question: What does `handle("/books/3")` return?
+options:
+  - "(200, 'Python Basics')"
+  - "(400, 'bad request')"
+  - "(404, 'book not found')"
+  - "The program crashes because book 3 does not exist"
+answer: 2
+hints:
+  - Split the path by hand first. What is parts[1] and what is parts[2]?
+  - parts[1] is "books", so the first if does not fire. Which ids exist in the books dictionary?
+  - Only ids 1 and 2 exist. Look at the last line of the function.
+explanation: |
+  `"/books/3".split("/")` gives `["", "books", "3"]`. `parts[1]` is `"books"`, so it is not a bad request.
+  `int("3")` is `3`, and `3 in books` is `False` because only keys 1 and 2 exist. The function therefore reaches
+  the last line and returns `(404, 'book not found')` - exactly what a real API answers when you ask for something
+  that does not exist. Nothing crashes, because the code checks with `in` before reading `books[book_id]`.

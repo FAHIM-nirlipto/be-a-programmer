@@ -1,0 +1,43 @@
+id: db-tuning-ch-bind-variables
+title: Ten thousand unique statements
+module: db-tuning
+type: code-reading
+difficulty: hard
+minutes: 15
+objective: Diagnose excessive hard parsing caused by literals and fix it with bind variables.
+lessons: [db-tuning]
+language: sql
+instructions: |
+  An Oracle 19c system's CPU is pegged. The AWR report shows a very high **hard parse** rate, the top wait events
+  include `latch: shared pool` and `library cache: mutex X`, and this query against `V$SQL` returns thousands of rows
+  that differ only in a number.
+code: |
+  SELECT sql_text, executions, parse_calls
+  FROM   v$sql
+  WHERE  sql_text LIKE 'SELECT name, price FROM products WHERE id =%'
+  FETCH FIRST 5 ROWS ONLY;
+
+  -- SQL_TEXT                                          EXECUTIONS PARSE_CALLS
+  -- SELECT name, price FROM products WHERE id = 81731          1           1
+  -- SELECT name, price FROM products WHERE id = 20664          1           1
+  -- SELECT name, price FROM products WHERE id = 55102          1           1
+  -- SELECT name, price FROM products WHERE id = 9003           1           1
+  -- SELECT name, price FROM products WHERE id = 71245          1           1
+question: What is the root cause and the best fix?
+options:
+  - "The products table needs more indexes; add one on (id, name, price)."
+  - "The application concatenates the id into the SQL text, so every call is a new statement that must be hard-parsed and stored in the shared pool. Use a bind variable (WHERE id = :id / a PreparedStatement) so one cursor is parsed once and executed many times."
+  - "The shared pool is too small; doubling SGA_TARGET permanently fixes it."
+  - "Set CURSOR_SHARING = EXACT so Oracle shares the statements."
+answer: 1
+hints:
+  - "Look at EXECUTIONS: how many times was each statement reused?"
+  - "Oracle identifies a statement by its exact text. Is the text ever the same twice?"
+  - "Which client feature keeps the SQL text constant while the value changes?"
+explanation: |
+  Each statement embeds a literal, so Oracle sees thousands of *different* SQL texts, each executed once. Every one
+  needs a **hard parse** (syntax and permission checks, optimisation, a new cursor in the shared pool), which burns
+  CPU and causes shared-pool latch/mutex waits. With a bind variable the text is identical, so later executions only
+  need a soft parse or none at all. In Java use `PreparedStatement` with `?`, in Python `cursor.execute(sql, params)`.
+  `CURSOR_SHARING = FORCE` is an emergency workaround that replaces literals with system binds (EXACT is the default
+  and does nothing); a bigger shared pool only delays the problem. Bind variables also prevent SQL injection.

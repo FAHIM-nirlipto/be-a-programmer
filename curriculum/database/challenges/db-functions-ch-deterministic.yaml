@@ -1,0 +1,35 @@
+id: db-functions-ch-deterministic
+title: Function in the WHERE clause
+module: db-functions
+type: multiple-choice
+difficulty: hard
+minutes: 10
+objective: Decide when a function-based index and the DETERMINISTIC keyword are appropriate.
+lessons: [db-functions]
+instructions: |
+  On Oracle 19c, customers log in with their email typed in any case. The query
+
+  ```sql
+  SELECT id FROM customers WHERE UPPER(email) = UPPER(:entered_email);
+  ```
+
+  does a full table scan of 2 million rows on every login, although there is a normal index on `customers(email)`.
+  A teammate suggests several fixes.
+question: Which fix is correct?
+options:
+  - "Create a function-based index: CREATE INDEX ix_customers_email_upper ON customers(UPPER(email)); and keep the query as it is."
+  - "Write a PL/SQL function my_upper(s) that is NOT declared DETERMINISTIC and index my_upper(email)."
+  - "Add the hint /*+ INDEX(customers) */ - the existing index on email will then be used for UPPER(email)."
+  - "Remove the index on email; indexes do not work with strings."
+answer: 0
+hints:
+  - "The existing index stores email values exactly as typed, not their upper-case forms."
+  - "Oracle can index the RESULT of an expression, as long as the expression always gives the same output for the same input."
+  - "A user-defined function can only be used in an index if it is declared DETERMINISTIC."
+explanation: |
+  A normal index on `email` cannot answer a question about `UPPER(email)`; a hint cannot change that. A
+  **function-based index** on `UPPER(email)` stores the computed values, so the predicate becomes an index range scan.
+  User-defined functions may appear in such an index only when declared `DETERMINISTIC` (same input -> same output,
+  no dependence on time, session or table data) - and lying about that gives wrong results. Storing a normalised
+  copy (`email_normalized` as a virtual column with a unique index) is an equally good design. SQLite supports
+  indexes on expressions too (`CREATE INDEX ... ON customers(upper(email))`, since 3.9).

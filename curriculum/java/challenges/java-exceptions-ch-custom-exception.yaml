@@ -1,0 +1,171 @@
+id: java-exceptions-ch-custom-exception
+title: Custom exceptions for a library loan system
+module: java-exceptions
+type: complete-code
+difficulty: medium
+minutes: 25
+objective: Write custom exception classes that carry data, throw them from business logic and handle them by type.
+lessons: [java-exceptions-custom]
+language: java
+instructions: |
+  A small library system lends books to members. Complete the `// TODO`s:
+
+  1. `BookNotFoundException` - unchecked; its message must be `No such book: <title>`.
+  2. `LoanLimitException` - unchecked; it stores the member name and the limit, exposes `getLimit()`, and its message
+     must be `<member> already has <limit> books`.
+  3. `Library.borrow(member, title)`:
+     * throw `BookNotFoundException` if the title is not in the catalogue,
+     * throw `LoanLimitException` if the member already has `MAX_LOANS` (2) books,
+     * throw `IllegalStateException("Already on loan: <title>")` if someone else has the book,
+     * otherwise record the loan.
+
+  `main` is complete - it reads commands and prints `OK`, or `<ExceptionClassName>: <message>`.
+
+  * Input (stdin): catalogue titles on the first line separated by `,`; then lines `borrow <member> <title>` until `end`.
+    Titles have no spaces.
+starter: |
+  import java.util.*;
+
+  // TODO 1: class BookNotFoundException
+
+  // TODO 2: class LoanLimitException
+
+  class Library {
+      static final int MAX_LOANS = 2;
+      private final Set<String> catalogue;
+      private final Map<String, String> loans = new HashMap<>();        // title -> member
+      private final Map<String, Integer> loanCount = new HashMap<>();   // member -> number of books
+
+      Library(Collection<String> titles) {
+          this.catalogue = new HashSet<>(titles);
+      }
+
+      void borrow(String member, String title) {
+          // TODO 3: validate in the order given in the task, then record the loan
+      }
+  }
+
+  public class Main {
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          Library library = new Library(Arrays.asList(in.nextLine().strip().split(",")));
+          while (in.hasNext()) {
+              String cmd = in.next();
+              if (cmd.equals("end")) {
+                  break;
+              }
+              String member = in.next();
+              String title = in.next();
+              try {
+                  library.borrow(member, title);
+                  System.out.println("OK");
+              } catch (RuntimeException e) {
+                  System.out.println(e.getClass().getSimpleName() + ": " + e.getMessage());
+              }
+          }
+      }
+  }
+hints:
+  - "A custom unchecked exception is a class that extends RuntimeException and passes its message to super(...)."
+  - "LoanLimitException needs fields (private final String member; private final int limit;), a constructor that calls super(member + \" already has \" + limit + \" books\"), and a getter getLimit()."
+  - "In borrow: catalogue.contains(title), then loanCount.getOrDefault(member, 0) >= MAX_LOANS, then loans.containsKey(title). Record with loans.put(...) and loanCount.merge(member, 1, Integer::sum)."
+tests:
+  - name: normal loans and limit
+    input: "Dune,Emma,Ulysses\nborrow rina Dune\nborrow rina Emma\nborrow rina Ulysses\nend\n"
+    expected: "OK\nOK\nLoanLimitException: rina already has 2 books"
+  - name: unknown book and already on loan
+    input: "Dune,Emma\nborrow arif Hamlet\nborrow arif Dune\nborrow mitu Dune\nend\n"
+    expected: "BookNotFoundException: No such book: Hamlet\nOK\nIllegalStateException: Already on loan: Dune"
+  - name: rule order - unknown book reported before limit
+    input: "A,B,C\nborrow sumi A\nborrow sumi B\nborrow sumi Z\nend\n"
+    expected: "OK\nOK\nBookNotFoundException: No such book: Z"
+    hidden: true
+  - name: limit is checked before availability
+    input: "A,B,C\nborrow kamal A\nborrow kamal B\nborrow nila C\nborrow kamal C\nend\n"
+    expected: "OK\nOK\nOK\nLoanLimitException: kamal already has 2 books"
+    hidden: true
+  - name: members are independent
+    input: "A,B,C,D\nborrow x A\nborrow y B\nborrow x C\nborrow y D\nend\n"
+    expected: "OK\nOK\nOK\nOK"
+    hidden: true
+  - name: failed borrow does not count as a loan
+    input: "A,B\nborrow z Q\nborrow z A\nborrow z B\nend\n"
+    expected: "BookNotFoundException: No such book: Q\nOK\nOK"
+    hidden: true
+checks:
+  mustContain: ["class\\s+BookNotFoundException\\s+extends\\s+RuntimeException", "class\\s+LoanLimitException\\s+extends\\s+RuntimeException", "getLimit\\s*\\("]
+explanation: |
+  Custom exceptions give each broken business rule a **name** (`LoanLimitException` tells the reader more than
+  `IllegalStateException`) and can carry **data** (`getLimit()`) so callers do not have to parse messages. They extend
+  `RuntimeException` because the caller cannot meaningfully "recover" at compile-time-checked call sites - the error is
+  reported to the user. `borrow` validates in a fixed order and changes state only after every check passed, so a failed
+  attempt never counts as a loan. The `main` loop shows the other side: one `catch (RuntimeException e)` can report all
+  of them, while more specific handlers could react to each type differently.
+solution: |
+  import java.util.*;
+
+  class BookNotFoundException extends RuntimeException {
+      BookNotFoundException(String title) {
+          super("No such book: " + title);
+      }
+  }
+
+  class LoanLimitException extends RuntimeException {
+      private final String member;
+      private final int limit;
+
+      LoanLimitException(String member, int limit) {
+          super(member + " already has " + limit + " books");
+          this.member = member;
+          this.limit = limit;
+      }
+
+      String getMember() { return member; }
+      int getLimit() { return limit; }
+  }
+
+  class Library {
+      static final int MAX_LOANS = 2;
+      private final Set<String> catalogue;
+      private final Map<String, String> loans = new HashMap<>();        // title -> member
+      private final Map<String, Integer> loanCount = new HashMap<>();   // member -> number of books
+
+      Library(Collection<String> titles) {
+          this.catalogue = new HashSet<>(titles);
+      }
+
+      void borrow(String member, String title) {
+          if (!catalogue.contains(title)) {
+              throw new BookNotFoundException(title);
+          }
+          if (loanCount.getOrDefault(member, 0) >= MAX_LOANS) {
+              throw new LoanLimitException(member, MAX_LOANS);
+          }
+          if (loans.containsKey(title)) {
+              throw new IllegalStateException("Already on loan: " + title);
+          }
+          loans.put(title, member);
+          loanCount.merge(member, 1, Integer::sum);
+      }
+  }
+
+  public class Main {
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          Library library = new Library(Arrays.asList(in.nextLine().strip().split(",")));
+          while (in.hasNext()) {
+              String cmd = in.next();
+              if (cmd.equals("end")) {
+                  break;
+              }
+              String member = in.next();
+              String title = in.next();
+              try {
+                  library.borrow(member, title);
+                  System.out.println("OK");
+              } catch (RuntimeException e) {
+                  System.out.println(e.getClass().getSimpleName() + ": " + e.getMessage());
+              }
+          }
+      }
+  }

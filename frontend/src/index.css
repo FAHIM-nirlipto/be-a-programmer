@@ -1,0 +1,204 @@
+@import "tailwindcss";
+@import "highlight.js/styles/github-dark.css";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Be A Programmer palette - "late-night terminal meets arcade":
+ * ink backgrounds, an electric violet → cyan signature gradient, lime for success/XP.
+ * Token NAMES are shared with the UI components; only values define the brand.
+ */
+:root {
+  --bg: #f5f6fb;
+  --surface: #ffffff;
+  --surface-2: #eceef7;
+  --border: #dde0ee;
+  --fg: #12142a;
+  --muted: #5f6480;
+  --accent: #6d4aff;
+  --accent-hover: #5b38f0;
+  --accent-strong: #5432e6;
+  --accent-soft: #ece7ff;
+  --accent-fg: #ffffff;
+  --cyan: #0891b2;
+  --lime: #4d7c0f;
+  --lime-soft: #ecfccb;
+  --danger: #dc2626;
+  --danger-soft: #fee2e2;
+  --success: #15803d;
+  --success-soft: #dcfce7;
+  --warning: #b45309;
+  --warning-soft: #fef3c7;
+  --info: #2563eb;
+  --info-soft: #dbeafe;
+  --ring: #6d4aff;
+  --code-bg: #0d1022;
+  color-scheme: light;
+}
+
+.dark {
+  --bg: #090b18;
+  --surface: #11142a;
+  --surface-2: #191d3a;
+  --border: #262b52;
+  --fg: #eef0ff;
+  --muted: #9aa0c8;
+  --accent: #8b6cff;
+  --accent-hover: #9d82ff;
+  --accent-strong: #a993ff;
+  --accent-soft: #221c4d;
+  --accent-fg: #0b0820;
+  --cyan: #22d3ee;
+  --lime: #a3e635;
+  --lime-soft: #1f2a10;
+  --danger: #f87171;
+  --danger-soft: #3a1418;
+  --success: #4ade80;
+  --success-soft: #0f2a1b;
+  --warning: #fbbf24;
+  --warning-soft: #33260a;
+  --info: #60a5fa;
+  --info-soft: #102145;
+  --ring: #8b6cff;
+  --code-bg: #0b0d1d;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-border: var(--border);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-strong: var(--accent-strong);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-fg: var(--accent-fg);
+  --color-cyan: var(--cyan);
+  --color-lime: var(--lime);
+  --color-lime-soft: var(--lime-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-ring: var(--ring);
+  --color-code-bg: var(--code-bg);
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Space Grotesk Variable", "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+
+@theme {
+  /* kept for components copied from sibling projects */
+  --color-sand-300: #c4b5fd;
+  --color-sand-500: #22d3ee;
+  --color-navy-900: #0b0820;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-bg font-sans text-fg antialiased;
+    font-feature-settings: "cv11", "ss01";
+  }
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+    letter-spacing: -0.02em;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--accent) 30%, transparent);
+  }
+}
+
+@layer utilities {
+  .text-gradient {
+    background: linear-gradient(100deg, #8b6cff 0%, #22d3ee 55%, #a3e635 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .bg-gradient-brand {
+    background-image: linear-gradient(120deg, #6d4aff 0%, #3b82f6 50%, #06b6d4 100%);
+  }
+  .bg-grid {
+    background-image:
+      linear-gradient(to right, color-mix(in srgb, var(--border) 60%, transparent) 1px, transparent 1px),
+      linear-gradient(to bottom, color-mix(in srgb, var(--border) 60%, transparent) 1px, transparent 1px);
+    background-size: 32px 32px;
+  }
+  .card {
+    @apply rounded-2xl border border-border bg-surface;
+  }
+  .glow {
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent),
+      0 10px 40px -12px color-mix(in srgb, var(--accent) 55%, transparent);
+  }
+}
+
+/* ---------------------------------------------------------------- lesson prose */
+.prose-lesson {
+  @apply text-[15.5px] leading-7 text-fg;
+}
+.prose-lesson > * + * {
+  margin-top: 1rem;
+}
+.prose-lesson h2 {
+  @apply mt-10 scroll-mt-24 text-2xl font-semibold;
+}
+.prose-lesson h3 {
+  @apply mt-7 text-lg font-semibold;
+}
+.prose-lesson p,
+.prose-lesson li {
+  @apply text-fg/90;
+}
+.prose-lesson ul {
+  @apply list-disc space-y-1.5 pl-6;
+}
+.prose-lesson ol {
+  @apply list-decimal space-y-1.5 pl-6;
+}
+.prose-lesson a {
+  @apply font-medium text-accent-strong underline decoration-accent/40 underline-offset-4 hover:decoration-accent;
+}
+.prose-lesson strong {
+  @apply font-semibold text-fg;
+}
+.prose-lesson blockquote {
+  @apply rounded-r-xl border-l-4 border-accent bg-accent-soft/60 px-4 py-2 text-fg/90;
+}
+.prose-lesson :not(pre) > code {
+  @apply rounded-md bg-surface-2 px-1.5 py-0.5 font-mono text-[0.86em] text-accent-strong;
+}
+.prose-lesson table {
+  @apply block w-full overflow-x-auto text-sm;
+  border-collapse: collapse;
+}
+.prose-lesson th,
+.prose-lesson td {
+  @apply border border-border px-3 py-2 text-left align-top;
+}
+.prose-lesson th {
+  @apply bg-surface-2 font-semibold;
+}
+.prose-lesson hr {
+  @apply my-8 border-border;
+}
+.prose-lesson pre {
+  @apply overflow-x-auto font-mono text-[13.5px] leading-6;
+}
+.hljs {
+  background: transparent !important;
+}

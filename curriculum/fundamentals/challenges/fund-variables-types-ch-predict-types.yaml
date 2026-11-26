@@ -1,0 +1,40 @@
+id: fund-variables-types-ch-predict-types
+title: "Predict the output: types in disguise"
+module: fund-variables-types
+type: predict-output
+difficulty: easy
+minutes: 5
+objective: Predict how Python treats ints, floats, strings and booleans in conversions and arithmetic.
+lessons: [fund-variables-types]
+language: python
+instructions: |
+  Read the program **without running it** and type exactly what it prints, one value per line.
+code: |
+  a = "3"
+  b = 3
+  print(a * 2)
+  print(b * 2)
+  print(int(a) + b)
+  print(7 / 7)
+  print(7 // 2)
+  print(int(9.99))
+  print(type(b / 1).__name__)
+  print(bool(""), bool("0"))
+answer: |
+  33
+  6
+  6
+  1.0
+  3
+  9
+  float
+  False True
+hints:
+  - Multiplying a str by an int repeats the text.
+  - The / operator always produces a float, even when the division is exact. // keeps only the whole part.
+  - Only EMPTY text is False. "0" is a one-character string, so it is not empty.
+explanation: |
+  `"3" * 2` repeats the string → `33`, while `3 * 2` is `6`. `int("3") + 3` is `6`. `7 / 7` is `1.0` because `/`
+  always gives a float, and `7 // 2` is `3`. `int(9.99)` truncates to `9` - it never rounds. `b / 1` is a float, so
+  its type name is `float`. Finally `bool("")` is `False` (empty text) but `bool("0")` is `True` (a non-empty
+  string), a classic surprise when people check user input.

@@ -1,0 +1,49 @@
+id: dj-migrations-ch-no-such-table
+title: "OperationalError: no such table: events_registration"
+module: dj-migrations
+type: multiple-choice
+difficulty: easy
+minutes: 6
+objective: Connect "no such table" errors to the makemigrations / migrate workflow.
+lessons: [dj-migrations]
+instructions: |
+  You added the `Registration` model to `events/models.py`, restarted `python manage.py runserver` and clicked
+  **Register**. The page crashes:
+
+  ```text
+  django.db.utils.OperationalError: no such table: events_registration
+  ```
+
+  When the server started, it also printed:
+
+  ```text
+  You have 1 unapplied migration(s). Your project may not work properly until you apply the
+  migrations for app(s): events.
+  Run 'python manage.py migrate' to apply them.
+  ```
+
+  `python manage.py showmigrations events` prints:
+
+  ```text
+  events
+   [X] 0001_initial
+   [ ] 0002_registration
+  ```
+question: What is the situation and the fix?
+options:
+  - "The migration file was never created; run python manage.py makemigrations events"
+  - "The migration file 0002_registration exists but has not been applied to the database; run python manage.py migrate"
+  - "SQLite does not support new tables after the first migration; delete db.sqlite3 and start over"
+  - "The model needs class Meta: db_table = \"registration\" because Django cannot guess table names"
+answer: 1
+hints:
+  - "showmigrations marks applied migrations with [X]. What does [ ] mean?"
+  - makemigrations writes Python files describing changes; migrate runs them against the database.
+  - The server start-up message already names the command you need.
+explanation: |
+  Two commands, two jobs: `makemigrations` compares your models with the existing migration files and writes a new
+  file (here `0002_registration.py` already exists - `showmigrations` lists it); `migrate` executes unapplied
+  migrations against the database and records them in the `django_migrations` table. `[ ]` means "not applied",
+  so the table `events_registration` (Django's default name: `<app_label>_<model name lowercased>`) was never
+  created. If `showmigrations` had not listed 0002 at all, then `makemigrations` would be the missing step.
+  Deleting the database "works" in development but destroys data and hides the real mistake.

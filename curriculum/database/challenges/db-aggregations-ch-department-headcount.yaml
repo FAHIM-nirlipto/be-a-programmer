@@ -1,0 +1,45 @@
+id: db-aggregations-ch-department-headcount
+title: Department headcount and payroll
+module: db-aggregations
+type: sql
+difficulty: medium
+minutes: 20
+objective: Combine GROUP BY with HAVING to filter groups.
+lessons: [db-aggregations-group-by]
+language: sql
+dataset: hr
+ordered: true
+instructions: |
+  The CFO wants payroll figures for departments that have **at least two employees**.
+
+  Return `department` (name), `headcount`, `total_salary` and `avg_salary` (rounded to a whole number with
+  `ROUND(..., 0)`), sorted by `total_salary` from highest to lowest.
+starter: |
+  SELECT d.name AS department,
+         COUNT(*) AS headcount,
+         SUM(e.salary) AS total_salary,
+         ROUND(AVG(e.salary), 0) AS avg_salary
+  FROM departments d
+  JOIN employees e ON e.department_id = d.id
+  WHERE COUNT(*) >= 2
+  GROUP BY d.id, d.name
+  ORDER BY total_salary DESC;
+hints:
+  - "The starter fails with 'misuse of aggregate'. Why can WHERE not see COUNT(*)?"
+  - "WHERE filters rows before grouping; a condition on a group belongs in HAVING, after GROUP BY."
+  - "Remove the WHERE line and add HAVING COUNT(*) >= 2 after GROUP BY."
+solution: |
+  SELECT d.name AS department,
+         COUNT(*) AS headcount,
+         SUM(e.salary) AS total_salary,
+         ROUND(AVG(e.salary), 0) AS avg_salary
+  FROM departments d
+  JOIN employees e ON e.department_id = d.id
+  GROUP BY d.id, d.name
+  HAVING COUNT(*) >= 2
+  ORDER BY total_salary DESC;
+explanation: |
+  The logical order of a query is `FROM` -> `WHERE` -> `GROUP BY` -> `HAVING` -> `SELECT` -> `ORDER BY`. When
+  `WHERE` runs, the groups do not exist yet, so aggregates are not allowed there. `HAVING` is the filter for groups.
+  The Executive department (only the CEO) is removed by `HAVING`, and Pavel, who has no department, is removed by
+  the inner join.

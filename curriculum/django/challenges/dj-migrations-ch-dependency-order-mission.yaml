@@ -1,0 +1,231 @@
+id: dj-migrations-ch-dependency-order-mission
+title: "Mission: the migration runner applies files in the wrong order"
+module: dj-migrations
+type: debugging-mission
+difficulty: hard
+minutes: 30
+objective: Order migrations by their dependency graph (a topological sort) instead of by name.
+lessons: [dj-migrations]
+language: python
+scenario: |
+  For a workshop, the Campus Events team wrote a toy migration runner that imitates `python manage.py migrate` on
+  a fresh database. It worked while the project had one app. Then the `venues` app was split out of `events`, and
+  now a fresh setup fails on the very first step, even though every migration file is correct and declares its
+  dependencies properly.
+
+  The runner reads one migration per line from stdin:
+
+  ```text
+  <app>.<name> ; <comma-separated dependencies, or -> ; <operation>
+  ```
+
+  Operations are `create <table>` and `add <table>.<column>`, optionally followed by `refs <table>[,<table>...]`
+  for foreign keys - a referenced table must already exist, just like a real foreign-key constraint.
+
+  Real Django never orders migrations by file name: it builds a graph from each migration's `dependencies` and
+  applies a migration only after everything it depends on. Make the toy runner do the same.
+errorOutput: |
+  $ python runner.py < fresh_setup.txt
+  Applying events.0001_initial... FAILED: no such table: venues_venue
+hypotheses:
+  - text: "plan() sorts migrations alphabetically by id, so events.0001_initial runs before venues.0001_initial even though it depends on it."
+    correct: true
+  - text: "The events.0001_initial migration file is wrong; it should not reference venues_venue."
+    correct: false
+    why: An Event really has a foreign key to Venue, and the migration correctly lists venues.0001_initial as a dependency. The data is fine.
+  - text: "apply() should create missing referenced tables automatically."
+    correct: false
+    why: That would hide real ordering bugs and create tables with the wrong columns. Django never does this.
+  - text: "The database must be deleted before migrating."
+    correct: false
+    why: This is already a fresh, empty schema - there is nothing to delete.
+instructions: |
+  1. Choose the most likely root cause.
+  2. Fix `plan(migrations)` so it returns the migrations in a valid dependency order. When several migrations are
+     ready at the same time, take them **in input order** (the first ready one in the list goes first).
+  3. If at some point migrations remain but none is ready, print
+     `CircularDependencyError: <remaining ids in input order, joined by ", ">` and apply nothing.
+
+  Output (already implemented): `Applying <id>... OK` per migration, then each table as `<table>: <columns>`
+  (or `-` when it has no added columns) in creation order.
+starter: |
+  import sys
+
+  def parse(lines):
+      migrations = []
+      for line in lines:
+          if not line.strip():
+              continue
+          mig_id, deps, op = [part.strip() for part in line.split(";")]
+          deps = [] if deps == "-" else [d.strip() for d in deps.split(",")]
+          migrations.append({"id": mig_id, "deps": deps, "op": op})
+      return migrations
+
+  def apply(schema, mig):
+      parts = mig["op"].split()
+      kind, target = parts[0], parts[1]
+      refs = parts[3].split(",") if len(parts) > 3 else []
+      for ref in refs:
+          if ref not in schema:
+              raise RuntimeError(f"no such table: {ref}")
+      if kind == "create":
+          schema[target] = []
+      elif kind == "add":
+          table, column = target.split(".")
+          if table not in schema:
+              raise RuntimeError(f"no such table: {table}")
+          schema[table].append(column)
+
+  def plan(migrations):
+      # Apply migrations in a predictable order.
+      return sorted(migrations, key=lambda m: m["id"])
+
+  def main():
+      migrations = parse(sys.stdin)
+      try:
+          order = plan(migrations)
+      except ValueError as exc:
+          print(exc)
+          return
+      schema = {}
+      for mig in order:
+          try:
+              apply(schema, mig)
+          except RuntimeError as exc:
+              print(f"Applying {mig['id']}... FAILED: {exc}")
+              return
+          print(f"Applying {mig['id']}... OK")
+      for table, columns in schema.items():
+          print(f"{table}: {', '.join(columns) if columns else '-'}")
+
+  main()
+hints:
+  - A migration is "ready" when every id in its deps list has already been placed in the plan.
+  - "Loop: find the first ready migration among the remaining ones, move it to the plan, mark it applied, repeat."
+  - "If a full pass finds nothing ready while migrations remain, `raise ValueError(\"CircularDependencyError: \" + ...)` - main() prints it."
+tests:
+  - name: venues split out of events
+    input: |
+      events.0001_initial ; venues.0001_initial ; create events_event refs venues_venue
+      venues.0001_initial ; - ; create venues_venue
+      events.0002_registration ; events.0001_initial ; create events_registration refs events_event
+    expected: |
+      Applying venues.0001_initial... OK
+      Applying events.0001_initial... OK
+      Applying events.0002_registration... OK
+      venues_venue: -
+      events_event: -
+      events_registration: -
+  - name: cross-app dependency in both directions
+    input: |
+      accounts.0001_initial ; - ; create accounts_user
+      events.0001_initial ; accounts.0001_initial ; create events_event refs accounts_user
+      events.0002_event_is_online ; events.0001_initial ; add events_event.is_online
+      accounts.0002_user_favourite_event ; accounts.0001_initial, events.0001_initial ; add accounts_user.favourite_event_id refs events_event
+    expected: |
+      Applying accounts.0001_initial... OK
+      Applying events.0001_initial... OK
+      Applying events.0002_event_is_online... OK
+      Applying accounts.0002_user_favourite_event... OK
+      accounts_user: favourite_event_id
+      events_event: is_online
+  - name: circular dependency is reported, nothing applied
+    input: |
+      venues.0001_initial ; - ; create venues_venue
+      events.0001_initial ; venues.0002_venue_main_event ; create events_event refs venues_venue
+      venues.0002_venue_main_event ; events.0001_initial ; add venues_venue.main_event_id refs events_event
+    expected: "CircularDependencyError: events.0001_initial, venues.0002_venue_main_event"
+    hidden: true
+  - name: merge migration after two parallel 0003 files, listed backwards
+    input: |
+      events.0004_merge ; events.0003_event_is_online, events.0003_event_ticket_price ; add events_event.merged_marker
+      events.0003_event_ticket_price ; events.0002_registration ; add events_event.ticket_price
+      events.0003_event_is_online ; events.0002_registration ; add events_event.is_online
+      events.0002_registration ; events.0001_initial ; create events_registration refs events_event
+      events.0001_initial ; - ; create events_event
+    expected: |
+      Applying events.0001_initial... OK
+      Applying events.0002_registration... OK
+      Applying events.0003_event_ticket_price... OK
+      Applying events.0003_event_is_online... OK
+      Applying events.0004_merge... OK
+      events_event: ticket_price, is_online, merged_marker
+      events_registration: -
+    hidden: true
+  - name: empty input
+    input: ""
+    expected: ""
+    hidden: true
+explanation: |
+  Ordering by dependencies is a **topological sort** of the migration graph. The simple version used here
+  repeatedly takes the first migration whose dependencies are all satisfied; if none is ready while some remain,
+  the graph has a cycle. Django's migration loader does the same job with `MigrationGraph`, raising
+  `CircularDependencyError` for cycles and `NodeNotFoundError` when a dependency names a migration that does not
+  exist. File numbers like `0001` are only a convention for humans - two apps can both have a `0001_initial`,
+  and the merge test shows that numbers do not even give a valid order within one app when branches meet.
+rootCause: |
+  `plan()` sorted migrations by their id string. Alphabetically `events.0001_initial` comes before
+  `venues.0001_initial`, but `events.0001_initial` creates a table with a foreign key to `venues_venue`, so it must
+  run second. The `dependencies` list in each migration already contained the right information; the runner just
+  ignored it. Replacing the sort with a dependency-driven (topological) ordering fixes the fresh setup and also
+  detects impossible, circular dependency chains instead of applying half of them.
+solution: |
+  import sys
+
+  def parse(lines):
+      migrations = []
+      for line in lines:
+          if not line.strip():
+              continue
+          mig_id, deps, op = [part.strip() for part in line.split(";")]
+          deps = [] if deps == "-" else [d.strip() for d in deps.split(",")]
+          migrations.append({"id": mig_id, "deps": deps, "op": op})
+      return migrations
+
+  def apply(schema, mig):
+      parts = mig["op"].split()
+      kind, target = parts[0], parts[1]
+      refs = parts[3].split(",") if len(parts) > 3 else []
+      for ref in refs:
+          if ref not in schema:
+              raise RuntimeError(f"no such table: {ref}")
+      if kind == "create":
+          schema[target] = []
+      elif kind == "add":
+          table, column = target.split(".")
+          if table not in schema:
+              raise RuntimeError(f"no such table: {table}")
+          schema[table].append(column)
+
+  def plan(migrations):
+      applied = set()
+      order = []
+      remaining = list(migrations)
+      while remaining:
+          ready = next((m for m in remaining if all(d in applied for d in m["deps"])), None)
+          if ready is None:
+              raise ValueError("CircularDependencyError: " + ", ".join(m["id"] for m in remaining))
+          remaining.remove(ready)
+          applied.add(ready["id"])
+          order.append(ready)
+      return order
+
+  def main():
+      migrations = parse(sys.stdin)
+      try:
+          order = plan(migrations)
+      except ValueError as exc:
+          print(exc)
+          return
+      schema = {}
+      for mig in order:
+          try:
+              apply(schema, mig)
+          except RuntimeError as exc:
+              print(f"Applying {mig['id']}... FAILED: {exc}")
+              return
+          print(f"Applying {mig['id']}... OK")
+      for table, columns in schema.items():
+          print(f"{table}: {', '.join(columns) if columns else '-'}")
+
+  main()

@@ -1,0 +1,58 @@
+id: py-async-ch-gather-order
+title: "Predict the output: gather, tasks and the event loop"
+module: py-async
+type: predict-output
+difficulty: hard
+minutes: 10
+objective: Trace when coroutines start, when they resume, and in which order gather returns results.
+lessons: [py-async]
+language: python
+instructions: |
+  Read the program **without running it** and type exactly what it prints. The sleep durations are far enough apart
+  that the order is deterministic.
+code: |
+  import asyncio
+
+
+  async def worker(name, delay):
+      print("start", name)
+      await asyncio.sleep(delay)
+      print("end", name)
+      return name.upper()
+
+
+  async def main():
+      results = await asyncio.gather(worker("a", 0.3), worker("b", 0.1), worker("c", 0.2))
+      print(results)
+      task = asyncio.create_task(worker("x", 0.1))
+      print("task created")
+      await asyncio.sleep(0)
+      print("after yield")
+      print(await task)
+
+
+  asyncio.run(main())
+answer: |
+  start a
+  start b
+  start c
+  end b
+  end c
+  end a
+  ['A', 'B', 'C']
+  task created
+  start x
+  after yield
+  end x
+  X
+hints:
+  - gather wraps each coroutine in a task and they start in argument order; each one runs until its first await.
+  - The end lines follow the sleep durations, but the results list follows the argument order.
+  - create_task only schedules the coroutine. It begins the next time main gives control back to the loop - and await asyncio.sleep(0) does exactly that.
+explanation: |
+  `gather` schedules the three coroutines in order; each prints `start` and then suspends at its `sleep`. They finish
+  by delay - b (0.1 s), c (0.2 s), a (0.3 s) - but `gather` places each result at the **position of its argument**,
+  so the list is `['A', 'B', 'C']`. `create_task` does not run anything immediately: `task created` is printed first.
+  `await asyncio.sleep(0)` yields control for one loop iteration, letting the task print `start x` and suspend at its
+  own sleep, after which `main` resumes with `after yield`. Finally `await task` waits for `end x` and the return
+  value `X`.

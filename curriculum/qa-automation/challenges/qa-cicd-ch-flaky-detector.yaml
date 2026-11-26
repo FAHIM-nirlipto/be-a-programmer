@@ -1,0 +1,90 @@
+id: qa-cicd-ch-flaky-detector
+title: Find the flaky tests in CI history
+module: qa-cicd
+type: write-code
+difficulty: medium
+minutes: 25
+objective: Separate flaky tests from real regressions using results grouped by commit.
+lessons: [qa-cicd]
+language: python
+instructions: |
+  Your CI stores one line per test execution: `commit test result` where result is `PASS` or `FAIL`
+  (a test may run several times per commit because of re-runs).
+
+  Classify every test that appears:
+
+  * **flaky** - on at least one commit it both passed and failed
+  * **failing** - not flaky, and on the **most recent commit it ran on** (latest = last appearance of that commit in the
+    input) it failed every time
+  * **stable** - everything else
+
+  Print three lines, test names sorted alphabetically and joined with `, ` (or `-` if the group is empty):
+
+  ```
+  flaky: ...
+  failing: ...
+  stable: ...
+  ```
+starter: |
+  import sys
+
+  flaky, failing, stable = set(), set(), set()
+  for line in sys.stdin:
+      if not line.strip():
+          continue
+      commit, test, result = line.split()
+      if result == "FAIL":
+          failing.add(test)
+      else:
+          stable.add(test)
+
+  for label, group in (("flaky", flaky), ("failing", failing), ("stable", stable)):
+      print(f"{label}: " + (", ".join(sorted(group)) or "-"))
+hints:
+  - Group results per (commit, test) into a set - a set of size 2 means both PASS and FAIL happened.
+  - Remember, per test, the commit of its most recent execution (simply overwrite as you read lines in order).
+  - A test is failing when its latest commit's result set is exactly {"FAIL"} and it is not flaky.
+tests:
+  - name: one of each
+    input: "c1 test_login PASS\nc1 test_login FAIL\nc1 test_search PASS\nc1 test_pay FAIL\n"
+    expected: "flaky: test_login\nfailing: test_pay\nstable: test_search"
+  - name: a fixed regression is stable again
+    input: "c1 test_pay FAIL\nc1 test_pay FAIL\nc2 test_pay PASS\n"
+    expected: "flaky: -\nfailing: -\nstable: test_pay"
+  - name: new regression on the latest commit
+    input: "c1 test_cart PASS\nc2 test_cart FAIL\nc2 test_cart FAIL\nc2 test_home PASS\n"
+    expected: "flaky: -\nfailing: test_cart\nstable: test_home"
+    hidden: true
+  - name: flaky on an old commit only is still flaky
+    input: "c1 test_a PASS\nc1 test_a FAIL\nc2 test_a PASS\nc2 test_b PASS\n"
+    expected: "flaky: test_a\nfailing: -\nstable: test_b"
+    hidden: true
+  - name: empty history
+    input: "\n"
+    expected: "flaky: -\nfailing: -\nstable: -"
+    hidden: true
+explanation: |
+  Comparing results **for the same commit** is what separates flakiness from regressions: a failure that appears and
+  disappears without any code change is non-determinism, while a test that fails every time on the newest commit
+  signals a real break. A test that once failed but passes on the latest commit was fixed - looking only at "has it ever
+  failed?" (as the starter does) would raise false alarms forever. Flakiness on any commit is remembered, because a test
+  that was flaky once usually will be again until its root cause is fixed.
+solution: |
+  import sys
+
+  outcomes = {}
+  latest = {}
+  for line in sys.stdin:
+      if not line.strip():
+          continue
+      commit, test, result = line.split()
+      outcomes.setdefault((commit, test), set()).add(result)
+      latest[test] = commit
+
+  flaky = {test for (commit, test), results in outcomes.items() if len(results) > 1}
+  failing = {test for test, commit in latest.items()
+             if test not in flaky and outcomes[(commit, test)] == {"FAIL"}}
+  stable = set(latest) - flaky - failing
+
+  for label, group in (("flaky", flaky), ("failing", failing), ("stable", stable)):
+      print(f"{label}: " + (", ".join(sorted(group)) or "-"))

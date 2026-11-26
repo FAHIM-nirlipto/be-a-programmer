@@ -1,0 +1,67 @@
+id: fs-javascript-ch-word-frequency
+title: Top words in product reviews
+module: fs-javascript
+type: write-code
+difficulty: easy
+minutes: 20
+objective: Use split, reduce or a Map, and sort with a two-level comparator.
+lessons: [fs-javascript-basics]
+language: javascript
+instructions: |
+  A shop wants to know which words appear most in its product reviews.
+
+  Input (stdin): the first line is `N`; the rest is review text (any number of lines).
+
+  * Words are runs of letters a-z (case-insensitive); everything else separates words.
+  * Ignore these stop words: `the`, `a`, `an`, `and`, `is`, `it`, `to`, `of`.
+  * Print the `N` most frequent words as `word count`, one per line, most frequent first. Equal counts are sorted
+    alphabetically. If there are fewer distinct words than `N`, print them all. If there are none, print `no words`.
+starter: |
+  const [first, ...rest] = require("fs").readFileSync(0, "utf8").split("\n");
+  const n = Number(first);
+  const words = rest.join(" ").split(" ");
+  console.log(words.slice(0, n).join("\n"));
+hints:
+  - "Get the words with text.toLowerCase().match(/[a-z]+/g) || [] - match returns null when nothing matches."
+  - Count with a Map or a plain object, then turn it into an array of [word, count] pairs with Object.entries or [...map].
+  - "Sort with (a, b) => b[1] - a[1] || a[0].localeCompare(b[0])."
+tests:
+  - name: simple reviews
+    input: "2\nGreat sound, great price.\nThe sound is clear and the price is fair\n"
+    expected: "great 2\nprice 2"
+  - name: case and punctuation
+    input: "3\nFAST delivery!!! fast, FAST.\nDelivery was ok\n"
+    expected: "fast 3\ndelivery 2\nok 1"
+  - name: fewer words than N
+    input: "10\nGood good bad\n"
+    expected: "good 2\nbad 1"
+    hidden: true
+  - name: only stop words and numbers
+    input: "3\nThe and of it 123 is to an a\n"
+    expected: "no words"
+    hidden: true
+  - name: ties sorted alphabetically
+    input: "4\nzebra apple mango apple zebra mango kiwi\n"
+    expected: "apple 2\nmango 2\nzebra 2\nkiwi 1"
+    hidden: true
+explanation: |
+  `match(/[a-z]+/g)` extracts words and treats punctuation and digits as separators in one step; the `|| []`
+  guards against `null`. Counting with a Map or object is a classic `reduce` pattern. The comparator sorts by
+  count descending and uses `||` to fall through to an alphabetical comparison when counts are equal, which makes the
+  output deterministic.
+solution: |
+  const [first, ...rest] = require("fs").readFileSync(0, "utf8").split("\n");
+  const n = Number(first);
+  const STOP = new Set(["the", "a", "an", "and", "is", "it", "to", "of"]);
+
+  const words = (rest.join(" ").toLowerCase().match(/[a-z]+/g) || []).filter(w => !STOP.has(w));
+  const counts = words.reduce((map, w) => map.set(w, (map.get(w) || 0) + 1), new Map());
+  const sorted = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+
+  if (sorted.length === 0) {
+    console.log("no words");
+  } else {
+    for (const [word, count] of sorted.slice(0, n)) {
+      console.log(`${word} ${count}`);
+    }
+  }

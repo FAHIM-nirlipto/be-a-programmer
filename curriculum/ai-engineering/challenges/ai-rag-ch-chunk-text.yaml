@@ -1,0 +1,82 @@
+id: ai-rag-ch-chunk-text
+title: Sliding-window chunker with overlap
+module: ai-rag
+type: write-code
+difficulty: easy
+minutes: 15
+objective: Split text into overlapping word windows without duplicate tail chunks.
+lessons: [ai-rag]
+language: python
+instructions: |
+  Before documents are embedded they are split into chunks. Implement a word-based sliding window.
+
+  Input (stdin):
+
+  * Line 1: `size overlap` (integers)
+  * The rest of stdin: the text (may span several lines; treat all whitespace the same)
+
+  Rules:
+
+  * If `overlap >= size` or `size <= 0`, print `ERROR overlap must be smaller than size` and stop.
+  * Chunk 0 starts at word 0. Each next chunk starts `size - overlap` words later.
+  * Stop as soon as a chunk reaches the last word (do not emit a final chunk that only repeats overlap words).
+  * Print each chunk as `[i] word word word` (i starts at 0). Empty text prints nothing.
+starter: |
+  import sys
+
+  data = sys.stdin.read().split("\n", 1)
+  size, overlap = map(int, data[0].split())
+  words = data[1].split() if len(data) > 1 else []
+  # TODO: print the chunks
+  print("[0] " + " ".join(words))
+hints:
+  - "The step between chunk starts is size - overlap."
+  - Use a while loop with a start index and slice words[start:start + size].
+  - After printing a chunk, break if start + size >= len(words); otherwise advance start by the step.
+tests:
+  - name: basic overlap
+    input: "4 1\none two three four five six seven\n"
+    expected: "[0] one two three four\n[1] four five six seven"
+  - name: no overlap with a short tail
+    input: "3 0\na b c d e f g h\n"
+    expected: "[0] a b c\n[1] d e f\n[2] g h"
+  - name: invalid overlap
+    input: "3 3\na b c d\n"
+    expected: "ERROR overlap must be smaller than size"
+    hidden: true
+  - name: text shorter than one chunk, across lines
+    input: "10 2\nhello\nworld\n"
+    expected: "[0] hello world"
+    hidden: true
+  - name: empty text
+    input: "5 1\n"
+    expected: ""
+    hidden: true
+  - name: big overlap
+    input: "3 2\na b c d e\n"
+    expected: "[0] a b c\n[1] b c d\n[2] c d e"
+    hidden: true
+explanation: |
+  The window advances by `size - overlap`, so consecutive chunks share `overlap` words and a sentence cut at a
+  boundary appears whole in one of them. Breaking as soon as a chunk touches the last word prevents a useless final
+  chunk made only of words already seen. Validating the parameters first avoids an infinite loop when the step
+  would be 0 or negative.
+solution: |
+  import sys
+
+  data = sys.stdin.read().split("\n", 1)
+  size, overlap = map(int, data[0].split())
+  words = data[1].split() if len(data) > 1 else []
+
+  if size <= 0 or overlap >= size:
+      print("ERROR overlap must be smaller than size")
+  else:
+      step = size - overlap
+      start = 0
+      i = 0
+      while start < len(words):
+          print(f"[{i}] " + " ".join(words[start:start + size]))
+          if start + size >= len(words):
+              break
+          start += step
+          i += 1

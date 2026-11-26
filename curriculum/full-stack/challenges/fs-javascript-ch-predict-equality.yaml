@@ -1,0 +1,46 @@
+id: fs-javascript-ch-predict-equality
+title: "Predict the output: coercion, equality and references"
+module: fs-javascript
+type: predict-output
+difficulty: medium
+minutes: 10
+objective: Recognise type coercion, strict equality and reference semantics in JavaScript.
+lessons: [fs-javascript-basics]
+language: javascript
+instructions: |
+  Read the program **without running it** and type exactly what it prints, one line per `console.log`.
+code: |
+  console.log("3" + 4 + 5);
+  console.log(3 + 4 + "5");
+  console.log("10" == 10, "10" === 10);
+  console.log([1, 2] === [1, 2]);
+
+  const a = { score: 1 };
+  const b = a;
+  b.score = 99;
+  console.log(a.score);
+
+  const c = { ...a };
+  c.score = 5;
+  console.log(a.score, c.score);
+
+  console.log(typeof undefined, typeof null, typeof []);
+  console.log(null ?? "default", 0 || "fallback", 0 ?? "fallback");
+answer: |
+  345
+  75
+  true false
+  false
+  99
+  99 5
+  undefined object object
+  default fallback 0
+hints:
+  - "+ is evaluated left to right: once a string is involved, the rest is concatenation."
+  - Two different array or object literals are two different objects, even with the same contents. Assigning an object copies the reference.
+  - "|| falls back on any falsy value (0, '', null...); ?? only on null or undefined."
+explanation: |
+  `"3" + 4` is `"34"`, then `"345"`. `3 + 4` is `7` first, then `"75"`. `==` converts `"10"` to a number, `===`
+  does not. Arrays and objects are compared by reference, so two separate literals are never `===`. `b = a` copies
+  the reference, so changing `b.score` changes `a`; spread makes a real (shallow) copy, so `c` is independent.
+  `typeof null` and `typeof []` are both `"object"`. Finally `??` treats `0` as a real value, while `||` replaces it.

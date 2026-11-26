@@ -1,0 +1,96 @@
+id: fs-cicd-ch-job-order
+title: Schedule pipeline jobs from their needs
+module: fs-cicd
+type: write-code
+difficulty: hard
+minutes: 35
+objective: Turn job dependencies into parallel execution waves and detect impossible pipelines.
+lessons: [fs-cicd]
+language: javascript
+instructions: |
+  CI systems run jobs in parallel unless one `needs` another. Compute the execution plan.
+
+  Input (stdin): one job per line, `name: dep1, dep2` (the part after `:` may be empty).
+
+  Print the waves, one per line: `wave <n>: <jobs>` where wave 1 contains every job with no dependencies, and each
+  later wave contains the jobs whose dependencies have all run in earlier waves. Inside a wave, sort job names
+  alphabetically and join them with `, `.
+
+  Errors (print only the error line):
+
+  * a job needs a job that is not defined: `ERROR unknown job <name>` (first such dependency, in input order)
+  * the remaining jobs can never start (a cycle): `ERROR cycle between <jobs>` with the stuck jobs sorted
+    alphabetically and joined with `, `
+  * no jobs at all: `ERROR no jobs`
+starter: |
+  const lines = require("fs").readFileSync(0, "utf8").split("\n").map(l => l.trim()).filter(Boolean);
+  const jobs = {};
+  for (const line of lines) {
+    const [name, deps] = line.split(":");
+    jobs[name.trim()] = deps.split(",").map(d => d.trim()).filter(Boolean);
+  }
+  console.log("wave 1: " + Object.keys(jobs).join(", "));
+hints:
+  - First validate every dependency name against the set of defined jobs.
+  - "Loop: ready = jobs not yet done whose dependencies are all done. If ready is empty while jobs remain, it is a cycle."
+  - Add the whole wave to the done set only after computing it, so jobs in the same wave do not unlock each other.
+tests:
+  - name: classic pipeline
+    input: "lint:\ntest:\nbuild: lint, test\ndeploy: build\n"
+    expected: "wave 1: lint, test\nwave 2: build\nwave 3: deploy"
+  - name: diamond with sorting
+    input: "zip: package\npackage: compile\ncompile:\ndocs: compile\n"
+    expected: "wave 1: compile\nwave 2: docs, package\nwave 3: zip"
+  - name: unknown dependency
+    input: "build: lint\ndeploy: build, approve\n"
+    expected: "ERROR unknown job lint"
+    hidden: true
+  - name: cycle detection
+    input: "setup:\na: setup, c\nb: a\nc: b\nreport: setup\n"
+    expected: "ERROR cycle between a, b, c"
+    hidden: true
+  - name: no jobs and independent jobs
+    input: "\n"
+    expected: "ERROR no jobs"
+    hidden: true
+  - name: everything parallel
+    input: "c:\nb:\na:\n"
+    expected: "wave 1: a, b, c"
+    hidden: true
+explanation: |
+  This is a topological sort done in layers (Kahn's algorithm). Each wave is the set of jobs whose dependencies are
+  all complete, which is exactly how GitHub Actions starts jobs in parallel. Computing the whole wave before marking
+  it done keeps jobs in the same wave from unlocking each other. If jobs remain but none are ready, they wait on each
+  other forever - a cycle - and CI systems reject such workflows before running anything.
+solution: |
+  const lines = require("fs").readFileSync(0, "utf8").split("\n").map(l => l.trim()).filter(Boolean);
+  const jobs = {};
+  for (const line of lines) {
+    const [name, deps = ""] = line.split(":");
+    jobs[name.trim()] = deps.split(",").map(d => d.trim()).filter(Boolean);
+  }
+
+  function plan() {
+    const names = Object.keys(jobs);
+    if (names.length === 0) return ["ERROR no jobs"];
+    for (const name of names) {
+      for (const dep of jobs[name]) {
+        if (!(dep in jobs)) return [`ERROR unknown job ${dep}`];
+      }
+    }
+    const done = new Set();
+    const output = [];
+    let wave = 1;
+    while (done.size < names.length) {
+      const ready = names.filter(n => !done.has(n) && jobs[n].every(d => done.has(d))).sort();
+      if (ready.length === 0) {
+        const stuck = names.filter(n => !done.has(n)).sort();
+        return [`ERROR cycle between ${stuck.join(", ")}`];
+      }
+      output.push(`wave ${wave++}: ${ready.join(", ")}`);
+      ready.forEach(n => done.add(n));
+    }
+    return output;
+  }
+
+  console.log(plan().join("\n"));

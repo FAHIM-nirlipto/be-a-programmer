@@ -1,0 +1,108 @@
+id: ml-student-performance
+title: Student Performance Analysis
+track: machine-learning
+level: elementary
+hours: 12
+summary: >
+  An exploratory data analysis and first-model project: investigate which study habits relate to final exam
+  scores, present the findings with clear charts, and build a simple, honest model that flags students at risk of
+  failing - using the academy's synthetic student dataset.
+scenario: |
+  The academic coordinator of **Green Valley College** wants to start a mentoring programme before final exams, but
+  the budget only covers mentors for a limited number of students. She has data from last year's 200 students
+  (`datasets/ml/student_performance.csv`): study hours, attendance, previous term score, sleep, tutoring and the
+  final result. She asks two questions: *"What actually goes together with good results?"* and *"Can we spot the
+  students likely to fail early enough to help them?"* She is not technical - she needs charts and plain sentences,
+  and she needs to know how often the at-risk list would be wrong.
+functional:
+  - Load and inspect the data - shape, column meanings, missing values, duplicates.
+  - Describe every numeric column (mean, median, std, min, max) and the class balance of passed.
+  - Plot the distribution of final_score and scatter plots of each habit against final_score.
+  - Compute correlations with final_score and compare mean scores with and without a tutor.
+  - Write at least six findings in plain language, each with the chart or number that supports it.
+  - Train a logistic regression (or decision tree) to predict passed from habits only - never from final_score.
+  - Evaluate with a confusion matrix, precision, recall and F1 for the failing class, compared with an "everyone passes" baseline.
+  - Choose and justify a decision threshold for the at-risk list.
+nonFunctional:
+  - All analysis can be rerun from scratch with one notebook or script.
+  - Charts are readable - titles, labelled axes with units, no truncated bar axes.
+  - Statements about relationships avoid causal claims unless justified.
+  - The report fits on two pages and is understandable without code.
+architecture: |
+  ```text
+  datasets/ml/student_performance.csv
+         |
+         v
+  analysis.ipynb
+    1. load + quality checks
+    2. univariate summaries + histograms
+    3. habits vs final_score (scatter, correlation, group means)
+    4. model: train_test_split(stratify=passed) -> Pipeline(imputer, scaler, LogisticRegression)
+    5. evaluation: confusion matrix, precision/recall/F1 for "fail", threshold choice
+         |
+         v
+  report.md  (findings + charts in figures/)
+  ```
+tasks:
+  - Install "pandas>=2.2" "matplotlib>=3.9" "scikit-learn>=1.5" in a virtual environment.
+  - Load the CSV and check missing values (attendance_pct 2, sleep_hours 1) and duplicates.
+  - Produce summary statistics and the pass/fail balance (about 90% pass).
+  - Draw a histogram of final_score and four scatter plots against final_score.
+  - Compute the correlation table and the tutor vs no-tutor comparison.
+  - Write the findings section.
+  - Build the leakage-free classification pipeline with a stratified split.
+  - Evaluate on the test set, treating "failed" as the positive class.
+  - Try thresholds 0.5, 0.3 and 0.2 and pick one, explaining the trade-off.
+  - Write report.md for the coordinator.
+milestones:
+  - id: m1
+    title: Data quality and summaries
+    description: Know what is in the dataset before drawing conclusions.
+    acceptance:
+      - Missing values and duplicates are counted and a handling decision is written down.
+      - Summary statistics for every numeric column are shown.
+      - The class balance of passed is reported as a percentage.
+  - id: m2
+    title: Findings with charts
+    description: Explore relationships and communicate them.
+    acceptance:
+      - At least five charts with titles and labelled axes.
+      - At least six findings, each backed by a number or chart.
+      - No finding claims that a habit causes a better score without a caveat.
+  - id: m3
+    title: An honest at-risk model
+    description: Predict failing students and evaluate the model properly.
+    acceptance:
+      - final_score is not used as a feature.
+      - Preprocessing is inside a pipeline fitted on the training split only.
+      - The confusion matrix and precision, recall and F1 for the failing class are reported next to the baseline.
+      - The chosen threshold is justified in terms of mentors' time vs missed students.
+implementations: []
+readme: |
+  # Student Performance Analysis
+
+  Which habits go together with good final exam results, and can we flag students at risk of failing?
+
+  ## Key findings
+  1. ...
+  2. ...
+
+  ## At-risk model
+  Logistic regression on study hours, attendance, previous score, sleep and tutoring.
+  At threshold ..., the list catches ...% of students who failed (recall) and ...% of flagged students really failed
+  (precision). An "everyone passes" rule would catch none.
+
+  ## Run it
+  ```bash
+  pip install -r requirements.txt
+  jupyter notebook analysis.ipynb
+  ```
+
+  ## Data
+  `datasets/ml/student_performance.csv` - 200 synthetic students, CC0.
+reviewChecklist:
+  - The class imbalance is acknowledged and accuracy is not the headline metric.
+  - No target leakage (final_score is excluded from the features).
+  - Every chart has a title and labelled axes.
+  - Findings separate correlation from causation.
+  - The notebook runs top to bottom on a fresh kernel.

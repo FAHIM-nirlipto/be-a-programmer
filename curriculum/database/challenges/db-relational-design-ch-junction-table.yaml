@@ -1,0 +1,28 @@
+id: db-relational-design-ch-junction-table
+title: Model a many-to-many relationship
+module: db-relational-design
+type: multiple-choice
+difficulty: easy
+minutes: 10
+objective: Recognise when a relationship needs a junction (associative) table.
+lessons: [db-relational-design]
+instructions: |
+  A software company tracks employees and projects. One employee can work on several projects, and one project has
+  several employees. For each pairing the company also wants to know the person's **role** and **hours** on that
+  project.
+question: Which design is correct?
+options:
+  - "Add a project_id column to employees."
+  - "Add an employee_ids column to projects holding a comma-separated list such as '3,5,9'."
+  - "Create a table assignments(employee_id, project_id, role, hours) with PRIMARY KEY (employee_id, project_id) and foreign keys to both tables."
+  - "Create one big table with every employee column and every project column repeated per pairing."
+answer: 2
+hints:
+  - "How many projects can a single project_id column on employees hold?"
+  - "A comma-separated list cannot be joined, indexed or protected by a foreign key."
+  - "Role and hours describe the PAIR, not the employee or the project alone - so where should they live?"
+explanation: |
+  A many-to-many relationship is stored in a **junction table** whose rows are the pairs. The composite primary key
+  `(employee_id, project_id)` stops the same pairing being stored twice, the two foreign keys keep the pairs valid, and
+  attributes of the relationship itself (role, hours) live naturally there. This is exactly the `assignments` table
+  in the hr dataset. A comma-separated list breaks first normal form; the big repeated table causes update anomalies.

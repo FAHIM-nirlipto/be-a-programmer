@@ -1,0 +1,113 @@
+id: ml-classification-pipeline
+title: Reproducible Classification Pipeline
+track: machine-learning
+level: advanced
+hours: 24
+summary: >
+  Engineer a production-style training workflow for a binary classifier: a configurable, tested Python package that
+  loads data, builds a leakage-free scikit-learn pipeline, compares models with stratified cross-validation, tunes
+  hyperparameters, picks a threshold, evaluates once on a locked test set and writes a versioned model artifact with
+  a metrics report.
+scenario: |
+  The data team at **Green Valley College** liked your at-risk-student notebook, but it cannot be rerun by anyone
+  else: cells were run out of order, numbers changed between runs and nobody knows which model produced the list
+  sent to mentors. The head of IT asks you to turn it into a **reproducible pipeline**: one command trains, evaluates
+  and saves a model; a config file controls the choices; tests protect the important logic; and every model file
+  comes with a report of exactly how it was made. Use `datasets/ml/student_performance.csv` (target `passed`).
+functional:
+  - A command `python -m atrisk.train --config config.yaml` runs the whole workflow end to end.
+  - config.yaml defines the data path, feature lists, test size, random seed, CV folds, models and their parameter grids.
+  - Data validation step checks required columns, value ranges and the target values before training.
+  - Preprocessing via ColumnTransformer - numeric median imputation + scaling, categorical/binary handling.
+  - Stratified K-fold cross-validation comparing at least LogisticRegression, RandomForestClassifier and a DummyClassifier baseline, scored with F1 (or average precision) for the failing class.
+  - GridSearchCV or RandomizedSearchCV for the best model family.
+  - Threshold selection on out-of-fold predictions (cross_val_predict), not on the test set.
+  - Single final evaluation on the locked test set - confusion matrix, precision, recall, F1, ROC AUC, PR AUC.
+  - Outputs per run - artifacts/<run_id>/model.joblib, metrics.json, config copy, environment info (library versions) and a confusion-matrix PNG.
+nonFunctional:
+  - Deterministic - the same config produces the same metrics.
+  - Tested - pytest tests for data validation, the feature pipeline (no NaN after transform, expected columns) and a smoke test that trains on a small sample.
+  - Code quality - typed functions, no notebook-only logic, linted with ruff.
+  - Clear logging of each stage and its duration.
+architecture: |
+  ```text
+  config.yaml
+      |
+      v
+  atrisk/
+    data.py        load_csv(), validate(df) -> raises with clear messages
+    features.py    build_preprocessor(cfg) -> ColumnTransformer
+    models.py      build_candidates(cfg) -> {name: (estimator, param_grid)}
+    evaluate.py    cv_compare(), choose_threshold(), final_report()
+    train.py       main(): orchestrates the run, writes artifacts/<run_id>/
+  tests/
+    test_data.py  test_features.py  test_train_smoke.py
+
+  run flow:
+  load -> validate -> split (stratified, seed) -> CV compare -> tune best -> OOF threshold
+       -> fit on full train -> evaluate ONCE on test -> save model + metrics + config + versions
+  ```
+tasks:
+  - Create the package layout, pyproject.toml or requirements.txt with pinned versions, and a config.yaml.
+  - Implement and test data validation.
+  - Implement the preprocessing builder and test it on a tiny DataFrame.
+  - Implement model candidates and cross-validated comparison with StratifiedKFold.
+  - Add hyperparameter search for the best family.
+  - Select the threshold from out-of-fold probabilities.
+  - Implement the final evaluation and artifact writing (run_id from timestamp + short config hash).
+  - Add logging, a README and a Makefile or task commands (train, test, lint).
+milestones:
+  - id: m1
+    title: Package skeleton and data validation
+    description: A structure that others can run and extend.
+    acceptance:
+      - python -m atrisk.train --config config.yaml runs (even if it only loads and validates data).
+      - Validation fails with a clear message for a missing column or an out-of-range value, covered by tests.
+  - id: m2
+    title: Leak-free features and model comparison
+    description: Cross-validate candidates fairly.
+    acceptance:
+      - All preprocessing lives inside the pipeline passed to cross-validation.
+      - A CV table (mean +/- std) for at least three models including the baseline is logged and saved.
+  - id: m3
+    title: Tuning and threshold
+    description: Improve the best model without touching the test set.
+    acceptance:
+      - Hyperparameter search uses step__param names over the whole pipeline.
+      - The threshold is chosen from out-of-fold predictions on the training data.
+  - id: m4
+    title: Final evaluation and artifacts
+    description: Evaluate once and make the run fully traceable.
+    acceptance:
+      - artifacts/<run_id>/ contains model.joblib, metrics.json, the config copy, library versions and a confusion-matrix image.
+      - Running the same config twice gives identical metrics.
+      - pytest and ruff pass.
+implementations: []
+readme: |
+  # At-risk Student Classifier - Training Pipeline
+
+  ## Quick start
+  ```bash
+  pip install -r requirements.txt
+  python -m atrisk.train --config config.yaml
+  pytest
+  ```
+
+  ## What a run produces
+  `artifacts/<run_id>/model.joblib`, `metrics.json`, `config.yaml`, `versions.json`, `confusion_matrix.png`.
+
+  ## Design decisions
+  * Metric: F1 for the failing class, because ...
+  * Threshold chosen on out-of-fold predictions: ...
+  * Test set used once per run.
+
+  ## Latest results
+  | Model | CV F1 | Test F1 | Test PR AUC |
+  |---|---|---|---|
+  | ... | ... | ... | ... |
+reviewChecklist:
+  - No fitted step sees test data; the test set is evaluated once per run.
+  - The same config reproduces the same metrics.
+  - Tests cover validation, features and an end-to-end smoke run.
+  - Every artifact can be traced to a config and library versions.
+  - The metric and threshold choices are justified in the README.

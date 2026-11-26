@@ -1,0 +1,100 @@
+id: fund-functions-ch-refactor-duplicate
+title: Refactor the copy-pasted shipping cost
+module: fund-functions
+type: refactor
+difficulty: medium
+minutes: 20
+objective: Replace duplicated logic with a single function that takes parameters and returns a value.
+lessons: [fund-functions]
+language: python
+instructions: |
+  An online shop calculates the shipping cost of three parcels. A developer copy-pasted the same rules three times,
+  and now the business wants every parcel to follow the same rules - which are currently **not** identical in the
+  three copies, because someone fixed a bug in only one of them.
+
+  The correct rules are:
+
+  * Base price `60`.
+  * Add `20` for every **whole** kilogram above 1 kg (so 1 kg → 60, 2.5 kg → 80, 3 kg → 100).
+  * If the destination is `outside` (not `dhaka`), add `40`.
+
+  **Input (stdin):** three lines, each `weight destination`, e.g. `2.5 dhaka`.
+  **Output:** three lines with the cost of each parcel, then a line `total N`.
+
+  Refactor: write **one function** `shipping_cost(weight, destination)` that **returns** the cost, and call it for
+  every parcel. The checks require a `def` and at most one occurrence of the base price `60` in your code.
+starter: |
+  w1, d1 = input().split()
+  w1 = float(w1)
+  cost1 = 60
+  if w1 > 1:
+      cost1 += int(w1 - 1) * 20
+  if d1 == "outside":
+      cost1 += 40
+  print(cost1)
+
+  w2, d2 = input().split()
+  w2 = float(w2)
+  cost2 = 60
+  if w2 > 1:
+      cost2 += int(w2) * 20
+  if d2 == "outside":
+      cost2 += 40
+  print(cost2)
+
+  w3, d3 = input().split()
+  w3 = float(w3)
+  cost3 = 60
+  if w3 > 1:
+      cost3 += int(w3 - 1) * 20
+  if d3 != "dhaka":
+      cost3 += 40
+  print(cost3)
+
+  print("total", cost1 + cost2 + cost3)
+hints:
+  - Compare the three copies line by line. Which copy has a different weight formula?
+  - Move the correct rules into def shipping_cost(weight, destination) and end it with return cost.
+  - Use a loop that runs three times, calls the function, prints the result and adds it to a running total.
+tests:
+  - name: three Dhaka parcels
+    input: "1 dhaka\n2.5 dhaka\n3 dhaka\n"
+    expected: "60\n80\n100\ntotal 240"
+  - name: mixed destinations
+    input: "0.5 outside\n1 dhaka\n4 outside\n"
+    expected: "100\n60\n160\ntotal 320"
+  - name: heavy parcel in the second slot
+    input: "1 dhaka\n10 dhaka\n1 dhaka\n"
+    expected: "60\n240\n60\ntotal 360"
+    hidden: true
+  - name: just over one kilogram
+    input: "1.9 outside\n2 outside\n2.01 dhaka\n"
+    expected: "100\n120\n80\ntotal 300"
+    hidden: true
+checks:
+  mustContain: ["def\\s+shipping_cost\\s*\\(", "return"]
+  mustNotContain: ["60[\\s\\S]*\\b60\\b"]
+explanation: |
+  The second copy used `int(w2) * 20` instead of `int(w2 - 1) * 20`, so parcels in the second slot were overcharged
+  by 20 - exactly the kind of bug duplication creates. With one function the rule lives in one place:
+  the weight surcharge, the destination surcharge and the base price are each written once, and the main program
+  becomes a short loop. Returning (rather than printing) the cost lets the caller both print it and add it to the
+  total.
+solution: |
+  BASE_PRICE = 60
+
+  def shipping_cost(weight, destination):
+      cost = BASE_PRICE
+      if weight > 1:
+          cost += int(weight - 1) * 20
+      if destination != "dhaka":
+          cost += 40
+      return cost
+
+  total = 0
+  for _ in range(3):
+      weight, destination = input().split()
+      cost = shipping_cost(float(weight), destination)
+      print(cost)
+      total += cost
+  print("total", total)

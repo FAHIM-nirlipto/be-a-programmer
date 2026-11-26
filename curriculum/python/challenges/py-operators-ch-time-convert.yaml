@@ -1,0 +1,58 @@
+id: py-operators-ch-time-convert
+title: Seconds to a readable duration
+module: py-operators
+type: write-code
+difficulty: easy
+minutes: 15
+objective: Use floor division and the remainder operator (or divmod) to break a number into units.
+lessons: [py-operators]
+language: python
+instructions: |
+  A video platform stores durations in seconds. Show them as days, hours, minutes and seconds.
+
+  * Input (stdin): one line with a whole number of seconds, `0` or more.
+  * Output: one line in the form `D d HH:MM:SS` where hours, minutes and seconds are always two digits.
+
+  Examples:
+
+  | input | output |
+  |---|---|
+  | `3725` | `0 d 01:02:05` |
+  | `90061` | `1 d 01:01:01` |
+starter: |
+  total = int(input())
+  # TODO: split total into days, hours, minutes and seconds
+  print(total)
+hints:
+  - "There are 86400 seconds in a day, 3600 in an hour and 60 in a minute."
+  - "divmod(a, b) returns (a // b, a % b). Apply it repeatedly: first days, then hours from the rest, and so on."
+  - "Zero-pad with a format spec: f\"{hours:02d}\"."
+tests:
+  - name: about an hour
+    input: "3725\n"
+    expected: "0 d 01:02:05"
+  - name: just over a day
+    input: "90061\n"
+    expected: "1 d 01:01:01"
+  - name: zero
+    input: "0\n"
+    expected: "0 d 00:00:00"
+    hidden: true
+  - name: one second before midnight
+    input: "86399\n"
+    expected: "0 d 23:59:59"
+    hidden: true
+  - name: many days
+    input: "1000000\n"
+    expected: "11 d 13:46:40"
+    hidden: true
+explanation: |
+  Repeated `divmod` peels off the largest unit first: `days, rest = divmod(total, 86400)`, then hours from `rest`,
+  then minutes and seconds. Floor division gives the whole units and the remainder carries the leftover down to the
+  next smaller unit. The `:02d` format spec pads single digits with a zero.
+solution: |
+  total = int(input())
+  days, rest = divmod(total, 86400)
+  hours, rest = divmod(rest, 3600)
+  minutes, seconds = divmod(rest, 60)
+  print(f"{days} d {hours:02d}:{minutes:02d}:{seconds:02d}")

@@ -1,0 +1,37 @@
+id: py-variables-ch-predict-types
+title: "Predict the output: types and conversions"
+module: py-variables
+type: predict-output
+difficulty: easy
+minutes: 6
+objective: Predict how Python converts between int, float, str and bool.
+lessons: [py-variables, py-operators]
+language: python
+instructions: |
+  Read the program **without running it** and type exactly what it prints, one value per line.
+code: |
+  a = "5"
+  b = 2
+  print(a * b)
+  print(int(a) * b)
+  print(float(a) / b)
+  print(type(b / 1).__name__)
+  print(bool("0"), bool(0))
+  x = 10
+  x = str(x) + "1"
+  print(x, len(x))
+answer: |
+  55
+  10
+  2.5
+  float
+  True False
+  101 3
+hints:
+  - Multiplying a string by an int repeats the string.
+  - The / operator always produces a float, even 2 / 1.
+  - "\"0\" is a non-empty string. Only the number 0 is falsy."
+explanation: |
+  `"5" * 2` repeats the text: `55`. After `int("5")` the same multiplication is arithmetic: `10`.
+  `5.0 / 2` is `2.5`, and any true division returns a `float`. `bool("0")` is `True` because the string is not
+  empty, while `bool(0)` is `False`. Finally `str(10) + "1"` is the text `"101"`, which has 3 characters.

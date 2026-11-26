@@ -1,0 +1,75 @@
+id: java-loops-ch-digit-sum-bug
+title: The digit sum that loses a digit
+module: java-loops
+type: find-bug
+difficulty: easy
+minutes: 10
+objective: Trace a while loop by hand and fix a wrong loop condition.
+lessons: [java-loops]
+language: java
+instructions: |
+  A checksum feature adds up the digits of a customer number: `4721` → `4 + 7 + 2 + 1 = 14`. Support reports that
+  the result is "sometimes a bit too small". Find and fix the bug.
+
+  * Input (stdin): one non-negative whole number (fits in a `long`).
+  * Output: `Digit sum: <sum>`
+
+  Trace the loop on paper for `4721` before you change anything.
+starter: |
+  import java.util.Scanner;
+
+  public class Main {
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          long number = in.nextLong();
+          int sum = 0;
+          while (number > 9) {
+              sum += number % 10;
+              number = number / 10;
+          }
+          System.out.println("Digit sum: " + sum);
+      }
+  }
+hints:
+  - Write down the values of number and sum after every iteration for 4721. Which digit never gets added?
+  - The loop stops while one digit is still left in number.
+  - The loop should keep going as long as there are digits left, i.e. while number is greater than 0.
+tests:
+  - name: four digits
+    input: "4721\n"
+    expected: "Digit sum: 14"
+  - name: with zeros
+    input: "1005\n"
+    expected: "Digit sum: 6"
+  - name: single digit
+    input: "7\n"
+    expected: "Digit sum: 7"
+    hidden: true
+  - name: zero
+    input: "0\n"
+    expected: "Digit sum: 0"
+    hidden: true
+  - name: big number
+    input: "9999999999999\n"
+    expected: "Digit sum: 117"
+    hidden: true
+explanation: |
+  With `while (number > 9)` the loop exits when exactly one digit remains - the leading digit - and that digit is
+  never added. For 4721 it adds 1, 2 and 7 and stops at 4, printing 10. Using `while (number > 0)` processes every
+  digit, including the last. Zero still works: the loop does not run and the sum stays 0. Tracing variables by hand
+  for one small input is the fastest way to find this kind of off-by-one.
+solution: |
+  import java.util.Scanner;
+
+  public class Main {
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          long number = in.nextLong();
+          int sum = 0;
+          while (number > 0) {
+              sum += number % 10;
+              number = number / 10;
+          }
+          System.out.println("Digit sum: " + sum);
+      }
+  }

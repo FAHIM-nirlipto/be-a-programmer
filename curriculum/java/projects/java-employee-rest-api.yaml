@@ -1,0 +1,212 @@
+id: java-employee-rest-api
+title: Employee Directory REST API
+track: java
+level: intermediate
+hours: 24
+summary: >
+  A Spring Boot 3.5 REST API for a company's employee directory - departments, employees and their managers - with
+  Spring Data JPA, validation, consistent errors, pagination and filtering, OpenAPI docs and tests. It is your first
+  complete layered Spring Boot service and a direct application of the Spring stage lessons.
+scenario: |
+  BrightPath Logistics has grown from 40 to 350 employees in two years. HR keeps the staff list in a shared
+  spreadsheet that five people edit at the same time; phone numbers are outdated, nobody knows who reports to whom,
+  and the new intranet team needs a proper API to build an employee search page. The HR lead asks for a backend
+  service that is the single source of truth for departments and employees, with clean validation so the data stays
+  trustworthy. Authentication will be added by the platform team later, so the API must be easy to secure.
+functional:
+  - Create, read, update and delete departments (unique name, optional cost centre code)
+  - Create, read, update and delete employees with name, work e-mail, phone, job title, hire date, salary and department
+  - Assign an employee's manager; prevent an employee from managing themselves and prevent cycles (A manages B manages A)
+  - List employees paged and sorted, with filters by department, job title (contains) and hired-after date
+  - Search employees by name or e-mail, case-insensitive
+  - Show an employee's direct reports
+  - Department summary - head count and average salary per department
+  - Soft-delete employees (status LEFT) instead of removing rows, and exclude them from lists by default
+nonFunctional:
+  - Layered architecture (controller, service, repository) with request/response DTOs; entities never leave the service layer
+  - Bean Validation on every request DTO; errors returned in one consistent JSON format with field errors
+  - Correct status codes - 200, 201 with Location, 204, 400, 404, 409
+  - Flyway migrations for the schema; ddl-auto set to validate
+  - OpenAPI documentation at /swagger-ui.html with error responses documented
+  - Unit tests for services and @WebMvcTest/@DataJpaTest slices; mvn verify passes
+  - Structured logging of create, update and delete operations without logging salaries
+architecture: |
+  A layered Spring Boot application, packaged by feature.
+
+  ```text
+  HTTP ──> DispatcherServlet
+            │
+            v
+  department/DepartmentController   employee/EmployeeController     common/ApiExceptionHandler
+            │                               │                         (@RestControllerAdvice)
+            v                               v
+  department/DepartmentService      employee/EmployeeService  ── manager-cycle check, soft delete
+            │                               │
+            v                               v
+  DepartmentRepository (JPA)        EmployeeRepository (JPA + Specifications for filters)
+            └──────────────┬────────────────┘
+                           v
+              PostgreSQL 16 (H2 in tests/dev)   schema by Flyway: db/migration/V1__init.sql
+  ```
+schema: |
+  CREATE TABLE department (
+      id          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      name        VARCHAR(80) NOT NULL UNIQUE,
+      cost_centre VARCHAR(20)
+  );
+
+  CREATE TABLE employee (
+      id            BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      first_name    VARCHAR(50)  NOT NULL,
+      last_name     VARCHAR(50)  NOT NULL,
+      email         VARCHAR(254) NOT NULL UNIQUE,
+      phone         VARCHAR(20),
+      job_title     VARCHAR(80)  NOT NULL,
+      hire_date     DATE         NOT NULL,
+      salary        NUMERIC(12, 2) NOT NULL CHECK (salary >= 0),
+      status        VARCHAR(10)  NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'LEFT')),
+      department_id BIGINT       NOT NULL REFERENCES department (id),
+      manager_id    BIGINT       REFERENCES employee (id),
+      CHECK (manager_id IS NULL OR manager_id <> id)
+  );
+  CREATE INDEX idx_employee_department ON employee (department_id);
+  CREATE INDEX idx_employee_manager ON employee (manager_id);
+  CREATE INDEX idx_employee_last_name ON employee (lower(last_name));
+api:
+  - method: GET
+    path: /api/departments
+    description: List departments
+  - method: POST
+    path: /api/departments
+    description: "Create a department (201; 409 if the name exists)"
+  - method: PUT
+    path: /api/departments/{id}
+    description: Replace a department
+  - method: DELETE
+    path: /api/departments/{id}
+    description: "Delete a department (409 while it still has active employees)"
+  - method: GET
+    path: /api/employees?page=0&size=20&sort=lastName,asc&departmentId=2&title=engineer&hiredAfter=2024-01-01&search=rah
+    description: Paged, filtered and sorted employee list
+  - method: GET
+    path: /api/employees/{id}
+    description: "One employee (404 if missing)"
+  - method: POST
+    path: /api/employees
+    description: "Create an employee (201 + Location; 400 validation; 409 duplicate e-mail)"
+  - method: PUT
+    path: /api/employees/{id}
+    description: Replace an employee
+  - method: PUT
+    path: /api/employees/{id}/manager
+    description: "Set the manager; 409 if it would create a cycle"
+  - method: GET
+    path: /api/employees/{id}/reports
+    description: Direct reports of an employee
+  - method: DELETE
+    path: /api/employees/{id}
+    description: "Soft delete (status LEFT), 204"
+  - method: GET
+    path: /api/departments/summary
+    description: Head count and average salary per department
+tasks:
+  - Generate the project at start.spring.io - Spring Web, Spring Data JPA, Validation, Flyway, PostgreSQL, H2, Actuator; Java 21, Boot 3.5.x
+  - Write V1__init.sql and the Department and Employee entities (LAZY ManyToOne associations)
+  - Create request/response records and mappers
+  - Implement DepartmentService and EmployeeService including the manager-cycle check
+  - Implement controllers with correct status codes and Location headers
+  - Add ApiExceptionHandler with the error JSON format and field errors
+  - Implement filtered paging with JPA Specifications (or a @Query with optional parameters) and a stable sort
+  - Write the department summary as a JPQL projection query
+  - Add springdoc-openapi and document error responses
+  - Write unit tests, @WebMvcTest and @DataJpaTest (Testcontainers PostgreSQL) tests
+  - Add a Dockerfile and compose.yaml with PostgreSQL, then write the README
+milestones:
+  - id: m1
+    title: Schema and entities
+    description: Database design with Flyway and JPA mapping.
+    acceptance:
+      - V1__init.sql creates both tables with constraints and indexes
+      - The application starts with ddl-auto=validate against PostgreSQL
+      - Associations are LAZY and the entity diagram is in docs/
+  - id: m2
+    title: CRUD endpoints
+    description: Departments and employees with DTOs.
+    acceptance:
+      - All CRUD endpoints return the documented status codes (checked with curl or HTTP files)
+      - No entity class appears in a controller method signature
+      - Deleting an employee sets status LEFT and hides them from default lists
+  - id: m3
+    title: Validation and errors
+    description: Clean input and consistent error bodies.
+    acceptance:
+      - Invalid e-mail, blank names, negative salary and future hire dates return 400 with fieldErrors
+      - Duplicate e-mail returns 409; unknown ids return 404; all errors share one JSON shape
+      - Unexpected exceptions return a generic 500 message and are logged once
+  - id: m4
+    title: Managers and reports
+    description: Manager relation with cycle protection.
+    acceptance:
+      - Setting an employee as their own manager is rejected
+      - Creating a cycle of any length is rejected with 409 (tested with three employees)
+      - GET /api/employees/{id}/reports lists only direct reports
+  - id: m5
+    title: Paging, filtering and summary
+    description: Efficient list endpoints.
+    acceptance:
+      - Filters can be combined; the response has content, page, size, totalElements, totalPages
+      - Sorting by a non-whitelisted property returns 400
+      - The list endpoint runs at most two SQL statements (checked in the SQL log)
+  - id: m6
+    title: Docs, tests and container
+    description: Make it reviewable and runnable.
+    acceptance:
+      - Swagger UI documents every endpoint including error responses
+      - mvn verify passes with unit, web-slice and repository tests
+      - docker compose up starts the API and PostgreSQL and the README explains it
+implementations: []
+readme: |
+  # Employee Directory API
+
+  REST API for departments and employees at <company>. Spring Boot 3.5, Java 21, PostgreSQL, Flyway.
+
+  ## Run locally
+  ```bash
+  docker compose up -d db
+  ./mvnw spring-boot:run
+  # or everything in containers
+  docker compose up --build
+  ```
+  API docs: http://localhost:8080/swagger-ui.html
+
+  ## Endpoints
+  | Method | Path | Description |
+  |---|---|---|
+  | GET | /api/employees | paged list with filters |
+  | ... | ... | ... |
+
+  ## Error format
+  ```json
+  { "status": 400, "error": "Bad Request", "message": "Validation failed", "fieldErrors": { "email": "..." }, "path": "/api/employees" }
+  ```
+
+  ## Tests
+  ```bash
+  ./mvnw verify   # Docker required for Testcontainers
+  ```
+
+  ## Design decisions
+  - Soft delete because <...>
+  - Manager cycle check implemented by <...>
+  - Filtering implemented with <Specifications / @Query> because <...>
+reviewChecklist:
+  - Controllers are thin; business rules (cycle check, soft delete, uniqueness) live in services
+  - DTOs at the API boundary; entities never serialised
+  - Every endpoint returns the right status code and the error format is identical everywhere
+  - Flyway owns the schema; ddl-auto is validate outside tests
+  - No N+1 queries on list endpoints (verified in the SQL log)
+  - Salaries never appear in logs
+  - Tests cover validation errors, 404/409 cases and the manager-cycle rule
+  - OpenAPI docs are complete and accurate
+  - Dockerfile uses a multi-stage build and a non-root user
+  - README explains how to run, test and the main design decisions

@@ -1,0 +1,146 @@
+id: py-expense-tracker
+title: Personal Expense Tracker
+track: python
+level: elementary
+hours: 15
+summary: >
+  Build a CLI expense tracker backed by SQLite: record income and expenses with categories, set monthly budgets,
+  import bank CSV exports and print monthly reports. Practises sqlite3, transactions, CSV, dataclasses, Decimal for
+  money, argparse and pytest.
+scenario: |
+  Tanvir has just started his first job in Dhaka and his salary vanishes by the 20th of each month. His bank lets
+  him download statements as CSV, but he never looks at them. He wants a small tool: "Let me import the bank CSV, put
+  each expense in a category like Food, Rent, Transport, and tell me at any time how much of my food budget is left
+  this month. Also warn me before I overspend."
+functional:
+  - "Add income or expense entries with date, amount, category and an optional note."
+  - "List entries for a month, optionally filtered by category; edit and delete entries by id."
+  - "Set a monthly budget per category; `report` shows spent vs budget with remaining amount and percentage."
+  - Warn when an expense makes a category exceed 80% and 100% of its budget.
+  - "Import a bank CSV (date, description, amount) with simple keyword rules for categories (e.g. 'Foodpanda' -> Food); duplicates are skipped."
+  - Export a month's entries to CSV.
+nonFunctional:
+  - "Money is stored as integer poisha (or Decimal), never float; reports show 2 decimals."
+  - "All SQL uses ? placeholders; imports run in one transaction - a bad file imports nothing."
+  - "Duplicate import rows are detected with a UNIQUE constraint and counted as skipped, not as errors."
+  - "Repository layer isolates SQL; the CLI never builds SQL."
+  - "At least 15 pytest tests using an in-memory database fixture."
+architecture: |
+  ```text
+   cli.py (argparse) ──> service.py (budgets, warnings, reports)
+                              │
+                              ▼
+                        repository.py (sqlite3, SQL only, ? placeholders)
+                              │
+                              ▼
+                        expenses.db (SQLite file)
+
+   importer.py: csv.DictReader -> rules -> repository.add_many() in ONE transaction
+  ```
+schema: |
+  CREATE TABLE categories (
+      id    INTEGER PRIMARY KEY,
+      name  TEXT NOT NULL UNIQUE
+  );
+
+  CREATE TABLE entries (
+      id           INTEGER PRIMARY KEY,
+      entry_date   TEXT NOT NULL,                       -- ISO date YYYY-MM-DD
+      amount_poisha INTEGER NOT NULL CHECK (amount_poisha <> 0),  -- negative = expense
+      category_id  INTEGER NOT NULL REFERENCES categories(id),
+      note         TEXT,
+      import_hash  TEXT UNIQUE                          -- set for imported rows to skip duplicates
+  );
+
+  CREATE TABLE budgets (
+      category_id  INTEGER NOT NULL REFERENCES categories(id),
+      month        TEXT NOT NULL,                       -- YYYY-MM
+      limit_poisha INTEGER NOT NULL CHECK (limit_poisha > 0),
+      PRIMARY KEY (category_id, month)
+  );
+
+  CREATE INDEX idx_entries_date ON entries(entry_date);
+tasks:
+  - Design the schema and write a create_schema(con) function with PRAGMA foreign_keys = ON.
+  - Write a pytest fixture that yields an in-memory connection with the schema.
+  - Implement repository functions (add_entry, list_entries, set_budget, spent_by_category) with tests.
+  - Implement money parsing/formatting helpers with Decimal and test rounding edge cases.
+  - Implement the CSV importer with category rules and duplicate detection inside one transaction.
+  - Implement the report and budget warnings.
+  - Build the CLI and write the README.
+milestones:
+  - id: m1
+    title: Schema and repository
+    description: Store entries safely in SQLite.
+    acceptance:
+      - The schema has primary keys, foreign keys, CHECK and UNIQUE constraints.
+      - Repository functions use ? placeholders only (a grep for f-string SQL finds nothing).
+      - Tests use an in-memory database fixture and pass.
+  - id: m2
+    title: Money done right
+    description: Avoid floating-point errors.
+    acceptance:
+      - "Amounts are stored as integers (poisha) or Decimal; a test proves 0.1 + 0.2 style errors cannot happen."
+      - "Parsing '1,250.50' and '-99' works; 'abc' gives a clear error."
+  - id: m3
+    title: Budgets and reports
+    description: Answer "how much is left?".
+    acceptance:
+      - "`report --month 2026-11` prints each category with spent, budget, remaining and percentage."
+      - Warnings appear at 80% and 100% of a budget.
+      - Categories without a budget are listed separately.
+  - id: m4
+    title: Bank CSV import
+    description: Bring real data in quickly and safely.
+    acceptance:
+      - Importing the same file twice adds rows only the first time ("skipped 42 duplicates").
+      - A file with one malformed row imports nothing and reports the line number.
+      - Keyword rules assign categories; unmatched rows go to "Uncategorised".
+  - id: m5
+    title: Ship it
+    description: Make it usable by someone else.
+    acceptance:
+      - At least 15 tests pass; ruff check reports no errors.
+      - README includes a sample CSV, example commands and an example report.
+implementations:
+  - stack: Python 3.12+ standard library (sqlite3, csv, decimal, argparse, dataclasses) + pytest
+    run: |
+      python -m venv .venv
+      .venv\Scripts\activate            # macOS/Linux: source .venv/bin/activate
+      python -m pip install pytest
+      python -m expenses add --amount -450 --category Food --note "lunch"
+      python -m expenses budget --category Food --month 2026-11 --limit 8000
+      python -m expenses import bank-2026-11.csv
+      python -m expenses report --month 2026-11
+      python -m pytest -q
+readme: |
+  # Expense Tracker
+
+  Track income and expenses in SQLite, import bank CSVs, and see budgets at a glance.
+
+  ## Quick start
+  ```bash
+  python -m expenses add --amount -450 --category Food --note lunch
+  python -m expenses report --month 2026-11
+  ```
+
+  ## Example report
+  ```text
+  Category    Spent     Budget    Left     Used
+  Food        6,850.00  8,000.00  1,150.00  86%  (!)
+  Transport   1,200.00  2,000.00    800.00  60%
+  ```
+
+  ## Design decisions
+  - Money stored as integer poisha.
+  - Imports are all-or-nothing transactions; duplicates skipped via a UNIQUE hash.
+
+  ## What I learned
+reviewChecklist:
+  - No float is used for stored money.
+  - All SQL is parameterised and lives in the repository module.
+  - Import is a single transaction; a failing row rolls back the whole file.
+  - IntegrityError for duplicates is handled without rolling back earlier good rows by accident.
+  - Reports are correct for months with no entries and categories without budgets.
+  - Tests use an in-memory database and cover edge cases.
+  - README contains real example output.

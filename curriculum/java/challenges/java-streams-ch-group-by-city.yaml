@@ -1,0 +1,124 @@
+id: java-streams-ch-group-by-city
+title: Students per city report
+module: java-streams
+type: write-code
+difficulty: medium
+minutes: 25
+objective: Use groupingBy with a sorted map and a downstream collector to build a grouped report.
+lessons: [java-streams]
+language: java
+instructions: |
+  The admissions office wants to know where students come from.
+
+  * Input (stdin): one student per line as `name,city,grade` (grade is an integer 6-12). Blank lines are ignored.
+  * Output: one line per city, **sorted alphabetically by city**, in the form
+    `city: count [name1, name2, ...]` where the names are sorted alphabetically.
+  * Then a final line `largest: <city>` naming the city with the most students (on a tie, the alphabetically first
+    city). If there are no students, print only `no students`.
+
+  Example: the lines `Mim,Dhaka,10`, `Rahim,Chattogram,10`, `Ayesha,Dhaka,9` produce
+
+  ```text
+  Chattogram: 1 [Rahim]
+  Dhaka: 2 [Ayesha, Mim]
+  largest: Dhaka
+  ```
+starter: |
+  import java.util.*;
+  import java.util.stream.*;
+
+  record Student(String name, String city, int grade) {}
+
+  public class Main {
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          List<Student> students = new ArrayList<>();
+          while (in.hasNextLine()) {
+              String line = in.nextLine().trim();
+              if (line.isEmpty()) continue;
+              String[] p = line.split(",");
+              students.add(new Student(p[0].trim(), p[1].trim(), Integer.parseInt(p[2].trim())));
+          }
+          // TODO: group the students by city (sorted), print each group, then the largest city
+          System.out.println("no students");
+      }
+  }
+hints:
+  - "`Collectors.groupingBy(Student::city, TreeMap::new, ...)` gives you the cities in alphabetical order."
+  - "As the downstream collector use `Collectors.mapping(Student::name, Collectors.toList())`, then sort each list before printing (or use `Collectors.toCollection(TreeSet::new)`)."
+  - For the largest city, stream the map entries and use `max` with a comparator on the list size; because the map is sorted and you want the first city on a tie, compare sizes and only replace on a strictly bigger group - or sort by size descending then key.
+tests:
+  - name: example from the task
+    input: "Mim,Dhaka,10\nRahim,Chattogram,10\nAyesha,Dhaka,9\n"
+    expected: |
+      Chattogram: 1 [Rahim]
+      Dhaka: 2 [Ayesha, Mim]
+      largest: Dhaka
+  - name: three cities
+    input: "Karim,Sylhet,11\nTania,Khulna,12\nLamia,Sylhet,6\nRiya,Khulna,9\nOmar,Dhaka,12\nNayeem,Sylhet,12\n"
+    expected: |
+      Dhaka: 1 [Omar]
+      Khulna: 2 [Riya, Tania]
+      Sylhet: 3 [Karim, Lamia, Nayeem]
+      largest: Sylhet
+  - name: no students
+    input: ""
+    expected: "no students"
+    hidden: true
+  - name: tie goes to the alphabetically first city
+    input: "Zara,Rangpur,8\nAnik,Barishal,7\nBina,Rangpur,9\nCyrus,Barishal,6\n"
+    expected: |
+      Barishal: 2 [Anik, Cyrus]
+      Rangpur: 2 [Bina, Zara]
+      largest: Barishal
+    hidden: true
+  - name: single student with blank lines
+    input: "\nSabbir,Rangpur,10\n\n"
+    expected: |
+      Rangpur: 1 [Sabbir]
+      largest: Rangpur
+    hidden: true
+checks:
+  mustContain: ["groupingBy"]
+explanation: |
+  `groupingBy(key, mapFactory, downstream)` is the stream equivalent of SQL's `GROUP BY`. The `TreeMap::new` factory
+  sorts the cities; `mapping(Student::name, toCollection(TreeSet::new))` keeps only the names and sorts them (a
+  `TreeSet` would also drop identical names - use a sorted `List` if duplicates must stay). For the largest city,
+  sorting the entries by size descending and then by key ascending makes the tie rule explicit instead of relying
+  on which element `max` happens to return.
+solution: |
+  import java.util.*;
+  import java.util.stream.*;
+
+  record Student(String name, String city, int grade) {}
+
+  public class Main {
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          List<Student> students = new ArrayList<>();
+          while (in.hasNextLine()) {
+              String line = in.nextLine().trim();
+              if (line.isEmpty()) continue;
+              String[] p = line.split(",");
+              students.add(new Student(p[0].trim(), p[1].trim(), Integer.parseInt(p[2].trim())));
+          }
+          if (students.isEmpty()) {
+              System.out.println("no students");
+              return;
+          }
+          Map<String, List<String>> byCity = students.stream()
+                  .collect(Collectors.groupingBy(Student::city, TreeMap::new,
+                          Collectors.mapping(Student::name, Collectors.toList())));
+          byCity.forEach((city, names) -> {
+              List<String> sorted = names.stream().sorted().toList();
+              System.out.println(city + ": " + sorted.size() + " " + sorted);
+          });
+          String largest = byCity.entrySet().stream()
+                  .sorted(Comparator.comparing((Map.Entry<String, List<String>> e) -> e.getValue().size()).reversed()
+                          .thenComparing(Map.Entry::getKey))
+                  .map(Map.Entry::getKey)
+                  .findFirst()
+                  .orElseThrow();
+          System.out.println("largest: " + largest);
+      }
+  }

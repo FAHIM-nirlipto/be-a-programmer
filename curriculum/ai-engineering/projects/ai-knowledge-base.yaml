@@ -1,0 +1,114 @@
+id: ai-knowledge-base
+title: Team Knowledge Base with Semantic Search
+track: ai-engineering
+level: intermediate
+hours: 22
+summary: >
+  A small web app where a team writes short knowledge articles and finds them by meaning, not just keywords.
+  Combines a normal CRUD app with embeddings, a vector index, related-article suggestions and an optional
+  "ask the knowledge base" answer box.
+scenario: |
+  The support team of an internet service provider in Chattogram keeps fixes for common problems in a shared
+  spreadsheet: "router blinking red", "slow speed after 8 pm", "bKash payment not reflected". Agents search with
+  different words than the authors used, so they rarely find the right fix and write duplicates. The team lead
+  wants a knowledge base where search understands meaning, similar articles are suggested while writing (to avoid
+  duplicates), and each team only sees its own private notes.
+functional:
+  - Create, edit, tag and delete articles (title, body in Markdown, team, visibility)
+  - Embed every article on save (title + body chunks) and keep vectors in sync on edit and delete
+  - Semantic search with a minimum similarity threshold and keyword fallback
+  - '"Possible duplicates" panel while writing a new article (top 3 similar articles above a threshold)'
+  - Visibility filter - private team articles never appear in other teams' results
+  - Optional - an "Ask" box that answers from the top articles with links (RAG)
+nonFunctional:
+  - Search returns in under 1 second for 5,000 articles on a laptop
+  - Embedding failures do not lose the article; they are retried by a background job
+  - Access rules enforced in the query, covered by tests
+architecture: |
+  ```text
+   Browser --> Web app (Django or FastAPI + templates)
+                 |  save article --> DB row --> embedding job (Ollama /api/embed) --> vectors table
+                 |  search(q, user) --> embed q --> similarity over vectors WHERE team visible to user
+                 |                                  + keyword fallback --> ranked articles
+                 v
+              SQLite / PostgreSQL (+ pgvector optional)
+  ```
+schema: |
+  CREATE TABLE teams (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE);
+  CREATE TABLE articles (
+      id INTEGER PRIMARY KEY,
+      team_id INTEGER NOT NULL REFERENCES teams(id),
+      title TEXT NOT NULL,
+      body TEXT NOT NULL,
+      visibility TEXT NOT NULL CHECK (visibility IN ('team', 'company')),
+      updated_at TEXT NOT NULL,
+      embedded_at TEXT                     -- NULL = embedding pending
+  );
+  CREATE TABLE article_vectors (
+      id INTEGER PRIMARY KEY,
+      article_id INTEGER NOT NULL REFERENCES articles(id) ON DELETE CASCADE,
+      chunk_no INTEGER NOT NULL,
+      embedding BLOB NOT NULL
+  );
+api:
+  - { method: GET, path: /articles, description: List articles visible to the user }
+  - { method: POST, path: /articles, description: Create an article; schedules embedding }
+  - { method: PUT, path: "/articles/{id}", description: Update; re-embeds }
+  - { method: DELETE, path: "/articles/{id}", description: Delete with vectors }
+  - { method: GET, path: "/search?q=...", description: Semantic search with keyword fallback }
+  - { method: POST, path: /articles/similar, description: "Body {title, body}; returns possible duplicates" }
+tasks:
+  - Build the CRUD app with teams and visibility
+  - Add the embedding job and the vectors table; handle retries for pending embeddings
+  - Implement semantic search with a threshold and keyword fallback
+  - Implement the duplicate-suggestion endpoint and show it in the editor
+  - Write tests proving private articles never leak to other teams
+  - Measure search quality with 20 queries written in "agent language" and record hit@3
+milestones:
+  - id: m1
+    title: CRUD with access rules
+    description: Articles, teams and visibility work with tests.
+    acceptance:
+      - Tests show team-private articles are invisible to other teams in list and detail views
+  - id: m2
+    title: Semantic search
+    description: Search by meaning with sensible thresholds.
+    acceptance:
+      - hit@3 for the 20 test queries is recorded and beats plain keyword search
+      - Editing an article updates its vectors
+  - id: m3
+    title: Duplicate detection
+    description: Similar articles are suggested while writing.
+    acceptance:
+      - Writing a near-copy of an existing article shows it in the suggestions panel
+      - Suggestions respect visibility rules
+implementations:
+  - stack: Python 3.12 + Django 5.2 + SQLite + Ollama
+    run: |
+      ollama pull nomic-embed-text
+      python manage.py migrate
+      python manage.py runserver
+readme: |
+  # Support Knowledge Base
+
+  Write fixes once, find them by meaning.
+
+  ## Features
+  Semantic search, duplicate suggestions, team privacy.
+
+  ## Setup
+  Steps to install, pull the embedding model, migrate and run.
+
+  ## How search works
+  Embedding model, similarity threshold, keyword fallback, and why you chose those values.
+
+  ## Search quality
+  | method | hit@3 on 20 queries |
+  |---|---|
+  | keyword only | |
+  | semantic + fallback | |
+reviewChecklist:
+  - Vectors stay in sync with article edits and deletes
+  - Visibility filtering happens inside the search query and is tested
+  - Search thresholds are justified with measurements
+  - Embedding failures are retried, not silently dropped

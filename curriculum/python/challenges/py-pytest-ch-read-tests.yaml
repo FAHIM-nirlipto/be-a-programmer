@@ -1,0 +1,63 @@
+id: py-pytest-ch-read-tests
+title: "Code reading: what does this pytest file really test?"
+module: py-pytest
+type: code-reading
+difficulty: medium
+minutes: 10
+objective: Read fixtures, parametrize and pytest.raises and predict how pytest reports the run.
+lessons: [py-pytest]
+language: python
+instructions: |
+  A teammate opened a pull request with the test file below for a shopping cart. Read it carefully (you cannot run
+  it here - it needs pytest) and answer the question.
+code: |
+  import pytest
+  from shop.cart import Cart
+
+
+  @pytest.fixture
+  def cart():
+      c = Cart()
+      c.add("pen", price=10, qty=2)
+      yield c
+      c.clear()
+
+
+  def test_total(cart):
+      assert cart.total() == 20
+
+
+  @pytest.mark.parametrize("qty, expected", [(1, 30), (3, 50), (0, 20)])
+  def test_add_more(cart, qty, expected):
+      cart.add("pad", price=10, qty=qty)
+      assert cart.total() == expected
+
+
+  def test_negative_qty_rejected(cart):
+      with pytest.raises(ValueError):
+          cart.add("ink", price=5, qty=-1)
+      assert cart.total() == 20
+
+
+  def check_discount(cart):
+      assert cart.total(discount=0.5) == 10
+question: |
+  Assume `Cart` is implemented correctly (adding qty 0 is allowed and changes nothing; negative qty raises
+  ValueError without changing the cart). Which statement about running `python -m pytest -q` on this file is true?
+options:
+  - "4 tests run. The parametrized cases share one cart, so the second case sees 30 + 20 and fails."
+  - "5 tests pass. Each test gets a fresh cart from the fixture; check_discount is not collected because its name does not start with test_."
+  - "6 tests pass, including check_discount, because pytest runs every function that uses a fixture."
+  - "test_negative_qty_rejected fails, because code after a pytest.raises block never runs."
+answer: 1
+hints:
+  - Count the test items - a parametrized function with three tuples produces three items.
+  - The fixture is function-scoped (the default), so it runs again for every test item and its yield/teardown wraps each one.
+  - Look at the name of the last function. What naming rule does pytest use for collection?
+explanation: |
+  pytest collects `test_total` (1), `test_add_more` with three parameter sets (3) and `test_negative_qty_rejected`
+  (1): **5 items**. The `cart` fixture has the default **function scope**, so each item gets a brand-new cart with two
+  pens (total 20); `c.clear()` after the `yield` is teardown that runs after each test. That is why the cases expect
+  30, 50 and 20 independently. `pytest.raises` only wraps the `cart.add(...)` line; the assert after the `with` block
+  runs normally and checks the cart was not modified. `check_discount` is **never collected** - a silent gap in the
+  pull request worth pointing out in code review: rename it `test_discount`.

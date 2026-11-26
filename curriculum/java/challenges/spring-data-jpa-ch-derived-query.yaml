@@ -1,0 +1,64 @@
+id: spring-data-jpa-ch-derived-query
+title: Which repository method breaks startup?
+module: spring-data-jpa
+type: code-reading
+difficulty: medium
+minutes: 10
+objective: Read derived query method names the way Spring Data parses them, and recognise a PropertyReferenceException.
+lessons: [spring-data-jpa, spring-data-jpa-relationships]
+language: java
+instructions: |
+  Spring Data JPA creates queries from method names when the application starts. One of the five methods below
+  makes the application fail with the error shown at the bottom. Which one?
+code: |
+  package com.example.library.book;
+
+  import java.util.List;
+  import java.util.Optional;
+  import org.springframework.data.jpa.repository.JpaRepository;
+
+  // Book has fields: Long id, String title, String isbn, int publishedYear, Author author
+  // Author has fields: Long id, String name, List<Book> books
+
+  public interface BookRepository extends JpaRepository<Book, Long> {
+
+      Optional<Book> findByIsbn(String isbn);                                   // (A)
+
+      List<Book> findByAuthorNameContainingIgnoreCase(String name);             // (B)
+
+      List<Book> findByPublishedYearBetweenOrderByTitleAsc(int from, int to);   // (C)
+
+      boolean existsByTitleAndAuthorId(String tittle, Long authorId);           // (D)
+
+      long countByPublishedDate(java.time.LocalDate date);                      // (E)
+  }
+
+  /*
+  Caused by: org.springframework.data.repository.query.QueryCreationException:
+    Could not create query for public abstract long
+    com.example.library.book.BookRepository.countByPublishedDate(java.time.LocalDate);
+    Reason: Failed to create query for method public abstract long ...countByPublishedDate(java.time.LocalDate);
+    No property 'publishedDate' found for type 'Book'
+  Caused by: org.springframework.data.mapping.PropertyReferenceException:
+    No property 'publishedDate' found for type 'Book'
+  */
+question: Which statement is correct?
+options:
+  - "(B) fails, because Spring Data cannot navigate from Book to Author.name in a method name"
+  - "(D) fails, because the parameter is spelled 'tittle'"
+  - "(E) fails, because Book has no property called publishedDate - method names must use entity field names, parameter names do not matter"
+  - "(C) fails, because OrderBy cannot be combined with Between"
+answer: 2
+hints:
+  - Spring Data reads the METHOD NAME and matches each part against the entity's fields. Does it ever read parameter names?
+  - Check each property used in the method names against the field list in the comment at the top.
+explanation: |
+  Spring Data splits the method name into a subject (`find`, `exists`, `count`...), the keyword `By`, and property
+  expressions joined by `And`/`Or` with operators like `Between`, `ContainingIgnoreCase` and `OrderBy...Asc`. Every
+  property must exist on the entity, and it can traverse associations: `AuthorName` becomes `author.name`, and
+  `AuthorId` becomes `author.id`. Parameter names are irrelevant - they are bound by position - so the `tittle`
+  typo in (D) is ugly but harmless.
+
+  `Book` has `publishedYear`, not `publishedDate`, so (E) fails at **startup** with `PropertyReferenceException`.
+  This is a big advantage of derived queries: typos are found when the context starts, not when a customer first
+  calls the endpoint. When a name grows past three conditions, switch to `@Query` for readability.

@@ -1,0 +1,49 @@
+id: py-iterators-generators-ch-predict-generator
+title: "Predict the output: when does a generator run?"
+module: py-iterators-generators
+type: predict-output
+difficulty: medium
+minutes: 8
+objective: Trace lazy execution, pausing at yield, and single-use iterators.
+lessons: [py-iterators-generators]
+language: python
+instructions: |
+  Read the program **without running it** and type exactly what it prints, one line per print.
+code: |
+  def numbers():
+      print("start")
+      yield 1
+      print("middle")
+      yield 2
+      print("end")
+
+
+  g = numbers()
+  print("created")
+  print(next(g))
+  for n in g:
+      print("got", n)
+  print(list(g))
+  print(sum(x * 2 for x in numbers()))
+answer: |
+  created
+  start
+  1
+  middle
+  got 2
+  end
+  []
+  start
+  middle
+  end
+  6
+hints:
+  - Calling numbers() does not print anything yet. The body starts on the first next().
+  - The for loop continues from where next() paused - after yield 1. "end" prints when the loop asks for a third value.
+  - After the loop the generator is exhausted. The last line creates a brand-new generator, which prints its messages again before sum can finish.
+explanation: |
+  `g = numbers()` only creates the generator, so `created` comes first. `next(g)` runs until `yield 1`, printing
+  `start`. The `for` loop resumes after that yield: it prints `middle`, receives 2 (`got 2`), then asks again, which
+  prints `end` and raises `StopIteration`, ending the loop. `list(g)` is `[]` because the generator is used up. The
+  final line calls `numbers()` again - a new generator - so `start`, `middle` and `end` appear while `sum` consumes
+  `2 + 4 = 6`.

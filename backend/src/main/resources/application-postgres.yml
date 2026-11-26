@@ -1,0 +1,6 @@
+# PostgreSQL deployment. Every connection detail comes from the environment.
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/beaprogrammer}
+    username: ${DB_USERNAME:beaprogrammer}
+    password: ${DB_PASSWORD:}

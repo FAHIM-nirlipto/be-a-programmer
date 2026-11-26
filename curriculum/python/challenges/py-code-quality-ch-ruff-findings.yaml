@@ -1,0 +1,64 @@
+id: py-code-quality-ch-ruff-findings
+title: "Code reading: which findings are real bugs?"
+module: py-code-quality
+type: code-reading
+difficulty: medium
+minutes: 10
+objective: Tell real bugs reported by linters and type checkers apart from pure style findings.
+lessons: [py-code-quality]
+language: python
+instructions: |
+  Ruff (with the `F`, `E`, `B` and `I` rules) and mypy were run on the module below. Read the code and decide which
+  findings point at behaviour that is **actually wrong at runtime**, not just style.
+code: |
+  import json
+  import sys, os
+
+
+  def load_users(path, cache={}):
+      if path in cache:
+          return cache[path]
+      with open(path) as f:
+          users = json.load(f)
+      cache[path] = users
+      return users
+
+
+  def find_email(users: list[dict], name: str) -> str:
+      for user in users:
+          if user["name"] == name:
+              return user["email"]
+
+
+  def is_admin(user):
+      if user.get("role") == None:
+          return False
+      return user["role"] == "admin"
+
+
+  def count(items):
+      try:
+          return len(items)
+      except:
+          return 0
+question: |
+  Which group lists only the findings that describe a real runtime problem (wrong result or hidden error), rather
+  than style?
+options:
+  - "I001 un-sorted imports and E401 multiple imports on one line."
+  - "B006 mutable default (cache dict shared forever, so file changes are never reloaded), mypy missing return in find_email (returns None despite -> str), and E722 bare except (also swallows KeyboardInterrupt and real bugs)."
+  - "F401 unused import os/sys and E711 comparison to None."
+  - "There are no real bugs - every finding is a matter of taste."
+answer: 1
+hints:
+  - Ask of each finding - can it make the program return a wrong value or hide an error? Import order cannot.
+  - "Follow find_email when no user matches. What does a Python function return when it falls off the end?"
+  - A bare except catches BaseException subclasses too - including KeyboardInterrupt and SystemExit.
+explanation: |
+  **B006**: the `cache={}` default is created once, so it persists across calls - a hidden global cache that never
+  invalidates (sometimes intended, but then it should be explicit). **mypy "Missing return statement"**:
+  `find_email` returns `None` when no user matches, while its signature promises `str`; callers will crash later with
+  `AttributeError` far from the cause. **E722 bare except**: catches everything, including `KeyboardInterrupt` and
+  programming errors, and turns them into a silent `0`. By contrast, unused imports (F401), import order (I001),
+  several imports on one line (E401) and `== None` (E711, which only misbehaves with unusual `__eq__`
+  implementations) are mostly hygiene - still worth fixing automatically, but not the findings to prioritise.

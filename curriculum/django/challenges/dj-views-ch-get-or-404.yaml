@@ -1,0 +1,127 @@
+id: dj-views-ch-get-or-404
+title: A detail view that answers 200, 404 or 405
+module: dj-views
+type: write-code
+difficulty: medium
+minutes: 20
+objective: Model a function-based detail view with get_object_or_404 and an allowed-methods check.
+lessons: [dj-views]
+language: python
+instructions: |
+  In Django, the Campus Events detail view looks like this:
+
+  ```python norun
+  @require_http_methods(["GET", "HEAD"])
+  def event_detail(request, slug):
+      event = get_object_or_404(Event, slug=slug, is_published=True)
+      return render(request, "events/event_detail.html", {"event": event})
+  ```
+
+  Rebuild its behaviour in plain Python. The starter has a fake "database" (`EVENTS`), an `Http404` exception and a
+  `get_object_or_404` that does not work yet.
+
+  1. `get_object_or_404(rows, **lookups)` returns the first row whose fields equal **all** the lookups, otherwise
+     raises `Http404`.
+  2. `event_detail(method, slug)` returns `(405, "Method Not Allowed")` for anything except `GET` and `HEAD`;
+     otherwise it looks up a **published** event with that slug and returns `(200, title)`.
+  3. The dispatcher (already written) turns an `Http404` into `(404, "Event not found")`.
+
+  **Input:** lines of `METHOD slug`. **Output:** `status body` per line.
+starter: |
+  import sys
+
+  EVENTS = [
+      {"slug": "ai-meetup", "title": "AI Meetup", "is_published": True},
+      {"slug": "robot-race", "title": "Robot Race", "is_published": True},
+      {"slug": "secret-party", "title": "Secret Party", "is_published": False},
+  ]
+
+  class Http404(Exception):
+      pass
+
+  def get_object_or_404(rows, **lookups):
+      # TODO: return the first row matching every lookup, else raise Http404
+      return rows[0]
+
+  def event_detail(method, slug):
+      # TODO: allow only GET and HEAD, and only published events
+      event = get_object_or_404(EVENTS, slug=slug)
+      return 200, event["title"]
+
+  def dispatch(method, slug):
+      try:
+          return event_detail(method, slug)
+      except Http404:
+          return 404, "Event not found"
+
+  for line in sys.stdin:
+      if line.strip():
+          method, slug = line.split()
+          status, body = dispatch(method, slug)
+          print(status, body)
+hints:
+  - "Loop over the rows and use `all(row.get(k) == v for k, v in lookups.items())` to test one row."
+  - If the loop finishes without returning, `raise Http404(...)`. The dispatcher catches it - your view should not.
+  - Check the method first (before touching the data), and pass `is_published=True` as an extra lookup.
+tests:
+  - name: published event
+    input: "GET ai-meetup\nGET robot-race\n"
+    expected: |
+      200 AI Meetup
+      200 Robot Race
+  - name: missing event
+    input: "GET no-such-event\n"
+    expected: "404 Event not found"
+  - name: unpublished event must be hidden
+    input: "GET secret-party\nHEAD ai-meetup\n"
+    expected: |
+      404 Event not found
+      200 AI Meetup
+    hidden: true
+  - name: wrong methods
+    input: "POST ai-meetup\nDELETE no-such-event\n"
+    expected: |
+      405 Method Not Allowed
+      405 Method Not Allowed
+    hidden: true
+explanation: |
+  `get_object_or_404()` is a shortcut for "query, and if nothing comes back raise `Http404`". Django's exception
+  handling turns that exception into a 404 response (your `404.html` template when `DEBUG = False`). Adding
+  `is_published=True` to the lookup is how you hide drafts - the visitor gets the same 404 as for a slug that
+  never existed, which leaks nothing. Checking the HTTP method first mirrors `@require_http_methods`, which returns
+  `HttpResponseNotAllowed` (405) before your view body runs.
+solution: |
+  import sys
+
+  EVENTS = [
+      {"slug": "ai-meetup", "title": "AI Meetup", "is_published": True},
+      {"slug": "robot-race", "title": "Robot Race", "is_published": True},
+      {"slug": "secret-party", "title": "Secret Party", "is_published": False},
+  ]
+
+  class Http404(Exception):
+      pass
+
+  def get_object_or_404(rows, **lookups):
+      for row in rows:
+          if all(row.get(k) == v for k, v in lookups.items()):
+              return row
+      raise Http404(f"No row matches {lookups}")
+
+  def event_detail(method, slug):
+      if method not in ("GET", "HEAD"):
+          return 405, "Method Not Allowed"
+      event = get_object_or_404(EVENTS, slug=slug, is_published=True)
+      return 200, event["title"]
+
+  def dispatch(method, slug):
+      try:
+          return event_detail(method, slug)
+      except Http404:
+          return 404, "Event not found"
+
+  for line in sys.stdin:
+      if line.strip():
+          method, slug = line.split()
+          status, body = dispatch(method, slug)
+          print(status, body)

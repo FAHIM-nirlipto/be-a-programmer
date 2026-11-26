@@ -1,0 +1,34 @@
+id: fund-algorithms-ch-order-steps
+title: Put the ATM algorithm in order
+module: fund-algorithms
+type: multiple-choice
+difficulty: easy
+minutes: 5
+objective: Arrange the steps of a real-world algorithm, including a decision, in a correct order.
+lessons: [fund-algorithms]
+instructions: |
+  An ATM follows an algorithm every time someone withdraws cash. Here are its steps, shuffled:
+
+  * **A** - Ask for the PIN and check it.
+  * **B** - Give out the cash and update the account balance.
+  * **C** - Ask how much money the customer wants.
+  * **D** - Read the card.
+  * **E** - If the balance is smaller than the amount, show "Insufficient funds" and stop.
+
+  Choose the order that always works correctly and safely.
+question: Which order of steps is correct?
+options:
+  - "D, C, B, A, E"
+  - "D, A, C, E, B"
+  - "A, D, C, B, E"
+  - "D, A, C, B, E"
+answer: 1
+hints:
+  - The machine cannot check a PIN before it knows whose card it is.
+  - A decision has to happen BEFORE the action it is protecting.
+  - The balance check (E) must come before any money leaves the machine (B).
+explanation: |
+  The ATM must first know the account (**D**), then prove the customer owns it (**A**), then learn the amount
+  (**C**), then make the decision (**E**) and only if that check passes perform the action (**B**). Option
+  "D, A, C, B, E" looks close, but it hands out the cash *before* checking the balance - the decision comes too late.
+  Getting the order of a decision wrong is one of the most common bugs in real software.

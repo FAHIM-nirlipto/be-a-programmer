@@ -1,0 +1,38 @@
+id: ml-numpy-ch-broadcast-shape
+title: Predict the broadcast shape
+module: ml-numpy
+type: multiple-choice
+difficulty: medium
+minutes: 8
+objective: Apply NumPy's broadcasting rules to predict result shapes and spot shape bugs.
+lessons: [ml-numpy]
+instructions: |
+  Broadcasting compares shapes from the **right**; two sizes are compatible when they are equal or one of them is 1,
+  and missing dimensions count as 1. Consider these NumPy arrays (NumPy 2):
+
+  ```text
+  a.shape == (3, 1)
+  b.shape == (4,)
+  X.shape == (100, 5)
+  m = X.mean(axis=1)        # one mean per row
+  ```
+
+  You want to centre each row of `X` by subtracting that row's mean.
+question: Which statement is correct?
+options:
+  - "a + b fails, and X - m centres every row correctly"
+  - "a + b has shape (3, 4); X - m raises an error because (100, 5) and (100,) do not align - use X - m[:, None] (shape (100, 1))"
+  - "a + b has shape (4, 3); X - m has shape (100, 5) and is correct"
+  - "a + b has shape (3,); X - m[:, None] has shape (100, 100)"
+answer: 1
+hints:
+  - "Align (3, 1) with (4,) from the right: compare 1 with 4, then 3 with the missing dimension."
+  - "m has shape (100,). Align it with (100, 5) from the right - the last sizes are 5 and 100."
+explanation: |
+  `(3, 1)` and `(4,)`: the last dimensions 1 and 4 are compatible (1 stretches to 4), and the missing leading
+  dimension of `b` becomes 3, so `a + b` is a `(3, 4)` table - a common way to build a grid of all pairs.
+  `X.mean(axis=1)` has shape `(100,)`. Aligned from the right, 5 and 100 differ and neither is 1, so `X - m` raises
+  `ValueError: operands could not be broadcast together`. Adding an axis - `m[:, None]` or
+  `X.mean(axis=1, keepdims=True)` - gives `(100, 1)`, which stretches across the 5 columns. Note the dangerous case:
+  if `X` were square (100, 100), `X - m` would run without error but subtract the wrong means - print shapes when in
+  doubt.

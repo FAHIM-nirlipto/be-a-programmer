@@ -1,0 +1,219 @@
+id: java-clean-architecture-ch-ports-adapters
+title: "Refactor: put the loan rules behind a port"
+module: java-clean-architecture
+type: refactor
+difficulty: hard
+minutes: 35
+objective: Separate a use case from its storage with a repository port and an adapter, and fix a business rule that the tangled version got wrong.
+lessons: [java-clean-architecture]
+language: java
+instructions: |
+  `LoanDesk` mixes three jobs: business rules, storage in static maps, and printing. Nobody can test the rules
+  without the maps, and a bug slipped in: **a book that is already on loan can be "borrowed" again**, silently
+  replacing the first borrower.
+
+  Refactor to a ports-and-adapters shape:
+
+  * `interface LoanRepository` (the **port**) - the operations the use case needs, e.g.
+    `Optional<String> borrowerOf(String isbn)`, `int countActiveLoans(String email)`, `void save(String isbn, String email)`,
+    `void remove(String isbn)`.
+  * `class InMemoryLoanRepository implements LoanRepository` (the **adapter**) - the only class that knows about maps.
+  * A use-case class (for example `LoanService`) that receives a `LoanRepository` through its **constructor** and
+    returns result strings; it never touches a map and never prints.
+  * `Main` wires them together and prints results.
+
+  Business rules (fix the missing one):
+
+  1. `BORROW <isbn> <email>` - if the book is already on loan: `REJECTED <isbn> already on loan`;
+     else if the member already has 3 active loans: `REJECTED <email> has 3 active loans`;
+     else `BORROWED <isbn> by <email>`.
+  2. `RETURN <isbn>` - `RETURNED <isbn>`, or `REJECTED <isbn> is not on loan`.
+  3. `ACTIVE <email>` - `<email> has <n> active loans`.
+
+  **Input (stdin)**: one command per line. **Output**: one result line per command.
+starter: |
+  import java.util.*;
+
+  public class Main {
+      static Map<String, String> borrowerByIsbn = new HashMap<>();
+      static Map<String, Integer> activeByEmail = new HashMap<>();
+
+      static class LoanDesk {
+          void handle(String[] cmd) {
+              switch (cmd[0]) {
+                  case "BORROW" -> {
+                      String isbn = cmd[1], email = cmd[2];
+                      int active = activeByEmail.getOrDefault(email, 0);
+                      if (active >= 3) {
+                          System.out.println("REJECTED " + email + " has 3 active loans");
+                          return;
+                      }
+                      borrowerByIsbn.put(isbn, email);
+                      activeByEmail.put(email, active + 1);
+                      System.out.println("BORROWED " + isbn + " by " + email);
+                  }
+                  case "RETURN" -> {
+                      String email = borrowerByIsbn.remove(cmd[1]);
+                      if (email == null) {
+                          System.out.println("REJECTED " + cmd[1] + " is not on loan");
+                          return;
+                      }
+                      activeByEmail.put(email, activeByEmail.get(email) - 1);
+                      System.out.println("RETURNED " + cmd[1]);
+                  }
+                  case "ACTIVE" -> System.out.println(cmd[1] + " has "
+                          + activeByEmail.getOrDefault(cmd[1], 0) + " active loans");
+                  default -> System.out.println("UNKNOWN " + cmd[0]);
+              }
+          }
+      }
+
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          LoanDesk desk = new LoanDesk();
+          while (in.hasNextLine()) {
+              String line = in.nextLine().trim();
+              if (line.isEmpty()) continue;
+              desk.handle(line.split("\\s+"));
+          }
+      }
+  }
+hints:
+  - "List what the rules need to ASK (who borrowed this isbn? how many loans does this email have?) and what they need to DO (save, remove). Those questions become the methods of `LoanRepository`."
+  - "The service gets the port by constructor: `LoanService(LoanRepository loans)`. Its `borrow(isbn, email)` returns a String; `Main` prints it."
+  - "Check `loans.borrowerOf(isbn).isPresent()` BEFORE the 3-loan limit. Counting can be derived from one map (count values equal to the email), so the adapter needs only a `Map<String, String>`."
+tests:
+  - name: borrow, count, return
+    input: |
+      BORROW 111 karim@lib.org
+      ACTIVE karim@lib.org
+      RETURN 111
+      ACTIVE karim@lib.org
+    expected: |
+      BORROWED 111 by karim@lib.org
+      karim@lib.org has 1 active loans
+      RETURNED 111
+      karim@lib.org has 0 active loans
+  - name: book already on loan
+    input: |
+      BORROW 111 karim@lib.org
+      BORROW 111 mitu@lib.org
+      ACTIVE mitu@lib.org
+      ACTIVE karim@lib.org
+    expected: |
+      BORROWED 111 by karim@lib.org
+      REJECTED 111 already on loan
+      mitu@lib.org has 0 active loans
+      karim@lib.org has 1 active loans
+  - name: three-loan limit and returning frees a slot
+    input: |
+      BORROW 1 a@lib.org
+      BORROW 2 a@lib.org
+      BORROW 3 a@lib.org
+      BORROW 4 a@lib.org
+      RETURN 2
+      BORROW 4 a@lib.org
+      ACTIVE a@lib.org
+    expected: |
+      BORROWED 1 by a@lib.org
+      BORROWED 2 by a@lib.org
+      BORROWED 3 by a@lib.org
+      REJECTED a@lib.org has 3 active loans
+      RETURNED 2
+      BORROWED 4 by a@lib.org
+      a@lib.org has 3 active loans
+    hidden: true
+  - name: same member borrows the same book twice, unknown return
+    input: |
+      BORROW 9 b@lib.org
+      BORROW 9 b@lib.org
+      ACTIVE b@lib.org
+      RETURN 42
+      ACTIVE nobody@lib.org
+    expected: |
+      BORROWED 9 by b@lib.org
+      REJECTED 9 already on loan
+      b@lib.org has 1 active loans
+      REJECTED 42 is not on loan
+      nobody@lib.org has 0 active loans
+    hidden: true
+checks:
+  mustContain: ['interface\s+LoanRepository', 'implements\s+LoanRepository', '\(\s*LoanRepository\s+\w+\s*\)']
+  mustNotContain: ['static\s+Map<']
+explanation: |
+  After the refactor the dependency arrows point inwards: `Main` (the composition root) knows everything,
+  `InMemoryLoanRepository` knows the port, and `LoanService` knows only the port. The rules can now be tested with
+  any fake repository, and switching to a JPA adapter later (`class JpaLoanRepository implements LoanRepository`)
+  does not touch a single rule. Writing the rules as a clean method also made the missing check obvious: "is this
+  book already out?" must come before the per-member limit. Deriving the per-member count from the single
+  `isbn -> email` map removes the second map, so the two can never disagree - one source of truth.
+solution: |
+  import java.util.*;
+
+  interface LoanRepository {
+      Optional<String> borrowerOf(String isbn);
+      int countActiveLoans(String email);
+      void save(String isbn, String email);
+      void remove(String isbn);
+  }
+
+  class InMemoryLoanRepository implements LoanRepository {
+      private final Map<String, String> borrowerByIsbn = new HashMap<>();
+
+      public Optional<String> borrowerOf(String isbn) { return Optional.ofNullable(borrowerByIsbn.get(isbn)); }
+
+      public int countActiveLoans(String email) {
+          int n = 0;
+          for (String borrower : borrowerByIsbn.values()) if (borrower.equals(email)) n++;
+          return n;
+      }
+
+      public void save(String isbn, String email) { borrowerByIsbn.put(isbn, email); }
+
+      public void remove(String isbn) { borrowerByIsbn.remove(isbn); }
+  }
+
+  class LoanService {
+      static final int MAX_ACTIVE_LOANS = 3;
+      private final LoanRepository loans;
+
+      LoanService(LoanRepository loans) { this.loans = loans; }
+
+      String borrow(String isbn, String email) {
+          if (loans.borrowerOf(isbn).isPresent()) return "REJECTED " + isbn + " already on loan";
+          if (loans.countActiveLoans(email) >= MAX_ACTIVE_LOANS) {
+              return "REJECTED " + email + " has " + MAX_ACTIVE_LOANS + " active loans";
+          }
+          loans.save(isbn, email);
+          return "BORROWED " + isbn + " by " + email;
+      }
+
+      String giveBack(String isbn) {
+          if (loans.borrowerOf(isbn).isEmpty()) return "REJECTED " + isbn + " is not on loan";
+          loans.remove(isbn);
+          return "RETURNED " + isbn;
+      }
+
+      String active(String email) {
+          return email + " has " + loans.countActiveLoans(email) + " active loans";
+      }
+  }
+
+  public class Main {
+      public static void main(String[] args) {
+          LoanService service = new LoanService(new InMemoryLoanRepository());
+          Scanner in = new Scanner(System.in);
+          while (in.hasNextLine()) {
+              String line = in.nextLine().trim();
+              if (line.isEmpty()) continue;
+              String[] cmd = line.split("\\s+");
+              String result = switch (cmd[0]) {
+                  case "BORROW" -> service.borrow(cmd[1], cmd[2]);
+                  case "RETURN" -> service.giveBack(cmd[1]);
+                  case "ACTIVE" -> service.active(cmd[1]);
+                  default -> "UNKNOWN " + cmd[0];
+              };
+              System.out.println(result);
+          }
+      }
+  }

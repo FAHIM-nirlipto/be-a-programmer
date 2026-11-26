@@ -1,0 +1,36 @@
+id: db-security-ch-sql-injection
+title: Spot the injection
+module: db-security
+type: code-reading
+difficulty: medium
+minutes: 10
+objective: Recognise SQL injection in string-built queries and fix it with bind parameters.
+lessons: [db-security]
+language: python
+instructions: |
+  This login check is part of a small Python service that uses sqlite3. Read it carefully.
+code: |
+  def find_user(db, email, password_hash):
+      sql = ("SELECT id, role FROM users "
+             "WHERE email = '" + email + "' AND password_hash = '" + password_hash + "'")
+      return db.execute(sql).fetchone()
+
+  # An attacker types this into the email field:
+  #   admin@shop.example' --
+question: What happens, and what is the correct fix?
+options:
+  - "Nothing bad: the quote just makes the email invalid and the query returns no row."
+  - "The input closes the string and -- comments out the password check, so the attacker logs in as admin. Fix: db.execute(\"SELECT id, role FROM users WHERE email = ? AND password_hash = ?\", (email, password_hash))."
+  - "It is safe as long as the service escapes quotes by replacing ' with nothing."
+  - "SQL injection only affects Oracle and PostgreSQL, not SQLite."
+answer: 1
+hints:
+  - "Paste the attacker's text into the string and read the SQL that results."
+  - "In SQL, -- starts a comment that runs to the end of the line."
+  - "The fix keeps the SQL text constant and passes the values separately."
+explanation: |
+  The built SQL becomes `... WHERE email = 'admin@shop.example' --' AND password_hash = '...'`: everything after `--` is
+  a comment, so the password is never checked. **Bind parameters** (`?` in sqlite3, `:name` in Oracle, `%s` in
+  psycopg) send the values separately from the SQL text, so input can never change the query's structure. Home-made
+  escaping misses cases (other quote characters, encodings, numeric contexts) - do not rely on it. Bind variables also
+  help performance in Oracle because the statement text stays the same and can be parsed once and reused.

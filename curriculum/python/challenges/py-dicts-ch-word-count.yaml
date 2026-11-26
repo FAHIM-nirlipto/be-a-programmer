@@ -1,0 +1,91 @@
+id: py-dicts-ch-word-count
+title: Top words in customer feedback
+module: py-dicts
+type: write-code
+difficulty: medium
+minutes: 20
+objective: Count items with a dictionary (or Counter) and sort the result by count with a tie-breaker.
+lessons: [py-dicts-patterns, py-strings]
+language: python
+instructions: |
+  The support team wants to know which words appear most in customer feedback.
+
+  * Input (stdin): the first line is a number `N`. The remaining lines (any number, until the end of input) are
+    feedback text.
+  * Count words **case-insensitively**. A word is a run of letters; treat every character that is not a letter as a
+    separator (so `slow,` and `Slow!` both count as `slow`).
+  * Output: the `N` most frequent words, one per line as `word: count`, highest count first; ties are broken
+    alphabetically. If there are fewer than `N` distinct words, print them all. Print nothing when there are no words.
+
+  Example input:
+
+  ```text
+  2
+  Delivery was slow. Very slow!
+  The app is fast, delivery not.
+  ```
+
+  Output:
+
+  ```text
+  delivery: 2
+  slow: 2
+  ```
+starter: |
+  import sys
+
+  n = int(sys.stdin.readline())
+  text = sys.stdin.read()
+  counts = {}
+  for word in text.split():
+      counts[word] += 1
+  print(counts)
+hints:
+  - "Clean the text first: replace every non-letter character with a space and lower-case it, e.g. \"\".join(ch.lower() if ch.isalpha() else \" \" for ch in text)."
+  - "counts[word] = counts.get(word, 0) + 1 avoids the KeyError - or use collections.Counter."
+  - "Sort the (word, count) pairs with key=lambda pair: (-pair[1], pair[0]) and slice the first n."
+tests:
+  - name: example
+    input: "2\nDelivery was slow. Very slow!\nThe app is fast, delivery not.\n"
+    expected: |
+      delivery: 2
+      slow: 2
+  - name: single winner
+    input: "1\nbad bad good\n"
+    expected: "bad: 2"
+  - name: ties sorted alphabetically
+    input: "3\nzeta alpha beta\n"
+    expected: |
+      alpha: 1
+      beta: 1
+      zeta: 1
+  - name: n larger than distinct words
+    input: "5\nOK ok Ok\n"
+    expected: "ok: 3"
+    hidden: true
+  - name: no words at all
+    input: "3\n123 !!! 456\n"
+    expected: ""
+    hidden: true
+  - name: punctuation glued to words
+    input: "2\nfast,fast;slow...fast?SLOW\n"
+    expected: |
+      fast: 3
+      slow: 2
+    hidden: true
+explanation: |
+  Normalising the text first (non-letters become spaces, everything lower-case) turns the problem into a plain
+  counting task. `Counter` (or `dict.get(word, 0) + 1`) counts in one pass. Sorting with the key
+  `(-count, word)` gives descending counts with alphabetical tie-breaking, which keeps the output deterministic, and
+  slicing `[:n]` handles the "fewer than N words" case automatically.
+solution: |
+  import sys
+  from collections import Counter
+
+  n = int(sys.stdin.readline())
+  text = sys.stdin.read()
+  cleaned = "".join(ch.lower() if ch.isalpha() else " " for ch in text)
+  counts = Counter(cleaned.split())
+  ranked = sorted(counts.items(), key=lambda pair: (-pair[1], pair[0]))
+  for word, count in ranked[:n]:
+      print(f"{word}: {count}")

@@ -1,0 +1,91 @@
+id: dj-signals-ch-dispatcher
+title: Build a signal dispatcher
+module: dj-signals
+type: write-code
+difficulty: medium
+minutes: 25
+objective: Implement connect, disconnect and send with sender filtering and dispatch_uid deduplication.
+lessons: [dj-signals]
+language: python
+instructions: |
+  Implement a miniature version of `django.dispatch.Signal` driven by commands on stdin.
+
+  **Commands (one per line):**
+
+  * `CONNECT <receiver> <sender> [uid]` - connect receiver `receiver` for model `sender` (`*` = any sender).
+    The connection key is the `uid` if given, otherwise the pair `(receiver, sender)`. Connecting a key that is
+    already connected does nothing.
+  * `DISCONNECT <receiver> <sender> [uid]` - remove the connection with the same key (ignore if missing).
+  * `SEND <sender> <id>` - call every connected receiver whose sender is `<sender>` or `*`, **in connection
+    order**. Each call prints `<receiver>(<sender>#<id>)`. If no receiver runs, print `no receivers for <sender>`.
+hints:
+  - Keep an ordered list of (key, receiver, sender) tuples - a list keeps connection order for you.
+  - The key is uid if one was given, else (receiver, sender). Check for an existing key before appending.
+  - For SEND, collect the receivers whose sender matches or is "*" and print the fallback line when that list is empty.
+starter: |
+  import sys
+
+  for line in sys.stdin:
+      parts = line.split()
+      if not parts:
+          continue
+      # TODO: handle CONNECT, DISCONNECT and SEND
+      if parts[0] == "SEND":
+          print(f"no receivers for {parts[1]}")
+tests:
+  - name: one receiver
+    input: "CONNECT notify Registration\nSEND Registration 5\n"
+    expected: "notify(Registration#5)"
+  - name: sender filtering and order
+    input: "CONNECT notify Registration\nCONNECT audit *\nSEND Event 2\nSEND Registration 3\n"
+    expected: "audit(Event#2)\nnotify(Registration#3)\naudit(Registration#3)"
+  - name: duplicate connection ignored
+    input: "CONNECT notify Registration\nCONNECT notify Registration\nSEND Registration 1\n"
+    expected: "notify(Registration#1)"
+  - name: dispatch_uid deduplicates different receivers
+    input: "CONNECT email Registration mail-uid\nCONNECT email_copy Registration mail-uid\nSEND Registration 9\n"
+    expected: "email(Registration#9)"
+    hidden: true
+  - name: disconnect and no receivers
+    input: "CONNECT a *\nCONNECT b *\nDISCONNECT a *\nSEND Event 1\nDISCONNECT b *\nDISCONNECT b *\nSEND Venue 4\n"
+    expected: "b(Event#1)\nno receivers for Venue"
+    hidden: true
+  - name: same receiver for two senders
+    input: "CONNECT log Event\nCONNECT log Venue\nSEND Venue 4\nDISCONNECT log Event\nSEND Event 7\nSEND Venue 8\n"
+    expected: "log(Venue#4)\nno receivers for Event\nlog(Venue#8)"
+    hidden: true
+explanation: |
+  Django's `Signal` stores receivers in a list keyed by `(id(receiver), id(sender))`, or by `(dispatch_uid,
+  id(sender))` when a uid is supplied, and refuses to add a key twice - which is why connecting the same function
+  twice is harmless while importing a module twice (new function objects) is not, unless you use `dispatch_uid`.
+  `send()` walks the list in order and calls receivers whose sender matches or who listen to every sender. The
+  "no receivers" line corresponds to `send()` returning an empty list of responses.
+solution: |
+  import sys
+
+  connections = []          # (key, receiver, sender)
+
+  def key_for(receiver, sender, uid):
+      return ("uid", uid) if uid else ("pair", receiver, sender)
+
+  for line in sys.stdin:
+      parts = line.split()
+      if not parts:
+          continue
+      cmd = parts[0]
+      if cmd in ("CONNECT", "DISCONNECT"):
+          receiver, sender = parts[1], parts[2]
+          uid = parts[3] if len(parts) > 3 else None
+          key = key_for(receiver, sender, uid)
+          existing = [c for c in connections if c[0] == key]
+          if cmd == "CONNECT" and not existing:
+              connections.append((key, receiver, sender))
+          elif cmd == "DISCONNECT" and existing:
+              connections.remove(existing[0])
+      elif cmd == "SEND":
+          sender, obj_id = parts[1], parts[2]
+          ran = [r for _, r, s in connections if s == sender or s == "*"]
+          if not ran:
+              print(f"no receivers for {sender}")
+          for r in ran:
+              print(f"{r}({sender}#{obj_id})")

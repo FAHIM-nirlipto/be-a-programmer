@@ -1,0 +1,58 @@
+id: fund-first-program-ch-greeting-card
+title: Birthday greeting card
+module: fund-first-program
+type: write-code
+difficulty: easy
+minutes: 10
+objective: Read text and a number from input, calculate with the number and print a formatted message.
+lessons: [fund-first-program]
+language: python
+instructions: |
+  Write a program that prints a birthday card.
+
+  * Input (stdin): two lines. Line 1 is a person's name (it may contain spaces). Line 2 is the age they are
+    turning, a whole number.
+  * Output: exactly three lines:
+
+  ```text
+  Dear Mina,
+  Happy birthday! You are 20 today.
+  Next year you will be 21.
+  ```
+
+  (for the input `Mina` and `20`). Remove any spaces the user typed before or after the name or the number.
+starter: |
+  name = input()
+  # TODO: read the age as a whole number
+  print("Dear " + name + ",")
+  # TODO: print the other two lines
+hints:
+  - input() returns text. You need a number for the age because you must add 1 to it.
+  - Use int(input()) for the age, and .strip() on the name to remove extra spaces, e.g. input().strip().
+  - 'Mixing text and numbers: print("Happy birthday! You are", age, "today.") puts a space between the parts - but check where the full stop goes. str(age) lets you glue with + instead.'
+tests:
+  - name: simple name
+    input: "Mina\n20\n"
+    expected: "Dear Mina,\nHappy birthday! You are 20 today.\nNext year you will be 21."
+  - name: another person
+    input: "Rafi\n7\n"
+    expected: "Dear Rafi,\nHappy birthday! You are 7 today.\nNext year you will be 8."
+  - name: full name with extra spaces
+    input: "  Abdul Karim  \n 99 \n"
+    expected: "Dear Abdul Karim,\nHappy birthday! You are 99 today.\nNext year you will be 100."
+    hidden: true
+  - name: newborn
+    input: "Baby Nila\n0\n"
+    expected: "Dear Baby Nila,\nHappy birthday! You are 0 today.\nNext year you will be 1."
+    hidden: true
+explanation: |
+  The name is read as text and cleaned with `.strip()`, which removes spaces at both ends but keeps the space
+  inside `Abdul Karim`. The age is converted with `int()`, which also tolerates surrounding spaces, so that
+  `age + 1` is real arithmetic (99 becomes 100, not "991"). `str(age)` turns the number back into text so it can
+  be joined with `+` without any unwanted spaces before the full stop.
+solution: |
+  name = input().strip()
+  age = int(input())
+  print("Dear " + name + ",")
+  print("Happy birthday! You are " + str(age) + " today.")
+  print("Next year you will be " + str(age + 1) + ".")

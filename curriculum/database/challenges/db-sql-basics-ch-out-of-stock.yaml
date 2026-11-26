@@ -1,0 +1,34 @@
+id: db-sql-basics-ch-out-of-stock
+title: Restock list
+module: db-sql-basics
+type: sql
+difficulty: easy
+minutes: 10
+objective: Use WHERE with several conditions on numeric and flag columns.
+lessons: [db-sql-basics-select]
+language: sql
+dataset: shop
+ordered: true
+instructions: |
+  The warehouse manager needs a restock list: products that are still **active** (`active = 1`) but have
+  **zero stock**. Discontinued products (`active = 0`) must not appear even if their stock is zero.
+
+  Return `sku`, `name` and `price`, sorted by `name`.
+starter: |
+  SELECT sku, name, price
+  FROM products
+  WHERE stock = 0;
+hints:
+  - "The starter finds every product with no stock. Which of those should not be restocked?"
+  - "The active column is 1 for products still on sale and 0 for discontinued ones."
+  - "Add AND active = 1 and finish with ORDER BY name."
+solution: |
+  SELECT sku, name, price
+  FROM products
+  WHERE stock = 0
+    AND active = 1
+  ORDER BY name;
+explanation: |
+  The Desk Organizer has zero stock too, but it is discontinued, so ordering more would waste money. Business rules
+  like "only active products" are easy to forget and are exactly what reviewers look for. The `active` column is an
+  integer used as a boolean because SQLite has no separate boolean type (Oracle only gained one in 23ai).

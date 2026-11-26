@@ -1,0 +1,71 @@
+id: machine-learning
+title: Machine Learning Engineer
+tagline: Turn data into predictions you can trust and ship.
+icon: brain
+color: "#a855f7"
+order: 5
+description: >
+  Machine learning is engineering with data. This track covers the maths you actually need, NumPy and pandas,
+  visualisation, exploratory analysis, feature engineering, scikit-learn models, honest evaluation, pipelines,
+  tuning, serving a model with FastAPI and the basics of MLOps. Versions used: **Python 3.12+**, **NumPy 2**,
+  **pandas 2/3**, **scikit-learn 1.5+**. ML lessons note which packages they need; code that needs packages not
+  installed in your runner is marked as "run locally".
+prerequisites: [python]
+languages: [python]
+estimatedHours: 380
+outcomes:
+  - Clean, explore and visualise a dataset and explain what you found.
+  - Train, evaluate and compare regression, classification and clustering models.
+  - Build a reproducible scikit-learn pipeline and serve it as an API.
+readiness:
+  - You can explain overfitting, data leakage and why accuracy can lie.
+  - You can build an end-to-end pipeline with cross-validation and justify your metric.
+portfolio:
+  - An exploratory data analysis report on a real dataset.
+  - An end-to-end prediction project with a pipeline, evaluation and a FastAPI endpoint.
+interview: machine-learning
+stages:
+  - id: ml-foundations
+    title: Foundations
+    modules:
+      - { id: ml-python-ds, title: Python for Data Science }
+      - { id: ml-math, title: Mathematics for ML }
+      - { id: ml-linear-algebra, title: Linear Algebra }
+      - { id: ml-probability, title: Probability }
+      - { id: ml-statistics, title: Statistics }
+  - id: ml-data
+    title: Working with Data
+    modules:
+      - { id: ml-data-cleaning, title: Data Cleaning }
+      - { id: ml-numpy, title: NumPy }
+      - { id: ml-pandas, title: Pandas }
+      - { id: ml-visualization, title: Data Visualization }
+      - { id: ml-matplotlib, title: Matplotlib }
+      - { id: ml-eda, title: Exploratory Data Analysis }
+      - { id: ml-feature-engineering, title: Feature Engineering }
+  - id: ml-models
+    title: Models
+    modules:
+      - { id: ml-sklearn, title: Scikit-learn }
+      - { id: ml-regression, title: Regression }
+      - { id: ml-classification, title: Classification }
+      - { id: ml-clustering, title: Clustering }
+      - { id: ml-decision-trees, title: Decision Trees }
+      - { id: ml-random-forest, title: Random Forest }
+      - { id: ml-gradient-boosting, title: Gradient Boosting }
+  - id: ml-evaluation
+    title: Evaluation and Tuning
+    modules:
+      - { id: ml-evaluation, title: Model Evaluation }
+      - { id: ml-cross-validation, title: Cross Validation }
+      - { id: ml-overfitting, title: Overfitting and Underfitting }
+      - { id: ml-feature-selection, title: Feature Selection }
+      - { id: ml-pipelines, title: Model Pipelines }
+      - { id: ml-tuning, title: Hyperparameter Tuning }
+  - id: ml-production
+    title: Production ML
+    modules:
+      - { id: ml-deployment, title: Model Deployment }
+      - { id: ml-fastapi, title: FastAPI for ML APIs }
+      - { id: ml-monitoring, title: Model Monitoring }
+      - { id: ml-mlops, title: MLOps Fundamentals }

@@ -1,0 +1,27 @@
+SQL indexes and query performance
+
+An index is a separate data structure, usually a B-tree, that keeps the values of one or
+more columns in sorted order together with pointers to the matching table rows. With an
+index, the database can find rows by binary-search-like navigation instead of reading every
+row in the table. Reading every row is called a full table scan.
+
+When indexes help
+
+Indexes speed up WHERE filters, JOIN conditions and ORDER BY clauses on the indexed columns.
+A primary key is indexed automatically. Foreign key columns are good candidates for an index
+because they are used in joins. A composite index on (last_name, first_name) can serve
+queries that filter on last_name alone, but not queries that filter only on first_name,
+because the index is sorted by its leftmost column first.
+
+The cost of indexes
+
+Indexes are not free. Every INSERT, UPDATE and DELETE must also update each index on the
+table, so too many indexes slow down writes. Indexes also use disk space. A column with very
+few distinct values, such as a yes/no flag, rarely benefits from its own index.
+
+Checking a query plan
+
+Use EXPLAIN (or EXPLAIN QUERY PLAN in SQLite) to see whether the database will use an index
+or scan the whole table. If a slow query shows a full scan on a large table, adding an
+index on the filtered column is usually the first thing to try. Functions applied to a
+column, such as LOWER(email) = 'x', can stop a normal index on email from being used.

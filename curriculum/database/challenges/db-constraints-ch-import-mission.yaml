@@ -1,0 +1,181 @@
+id: db-constraints-ch-import-mission
+title: "Mission: the nightly import keeps crashing"
+module: db-constraints
+type: debugging-mission
+difficulty: medium
+minutes: 30
+objective: Read an IntegrityError, find which constraint failed and fix the import by ordering and deduplicating rows.
+lessons: [db-constraints]
+language: python
+scenario: |
+  The shop's partner marketplace sends a nightly text export of new customers and orders. A small Python job loads
+  it into SQLite with foreign keys switched on. It worked during the demo, but since going live the job crashes
+  almost every night and the operations team wakes up to a stack trace and an empty database.
+
+  You get last night's export. Customers and orders arrive **mixed together in whatever order the marketplace sent
+  them**, and when a customer edits their profile the marketplace sends the customer line again.
+
+  **Input format (stdin)** - one record per line:
+
+  * `customer,<email>,<name>`
+  * `order,<order id>,<customer email>,<amount>`
+
+  **Expected behaviour**
+
+  * Every order is loaded, whatever the line order is.
+  * A customer that appears more than once is stored once, keeping the **first** name seen.
+  * Output: one line per customer, sorted by email: `email name orders total`, then a final line
+    `customers=<n> orders=<m>`.
+
+  Keep the constraints - they are protecting the data. Fix the loading logic.
+errorOutput: |
+  Traceback (most recent call last):
+    File "main.py", line 39, in <module>
+      main()
+    File "main.py", line 27, in main
+      load(db, rows)
+    File "main.py", line 18, in load
+      db.execute("INSERT INTO orders (id, email, amount) VALUES (?, ?, ?)",
+  sqlite3.IntegrityError: FOREIGN KEY constraint failed
+hypotheses:
+  - text: An order is inserted before the customer row it references exists, and repeated customer lines would then hit the primary key.
+    correct: true
+  - text: SQLite does not support foreign keys, so the REFERENCES clause must be removed.
+    correct: false
+    why: SQLite enforces foreign keys when PRAGMA foreign_keys = ON is set - which is exactly why the error appears. Removing the constraint would let orphan orders in.
+  - text: The amount column is TEXT in the export, so the CHECK (amount > 0) constraint fails.
+    correct: false
+    why: A CHECK failure is reported as "CHECK constraint failed", not "FOREIGN KEY constraint failed". The amounts are converted with int() anyway.
+  - text: The in-memory database is too small for the import.
+    correct: false
+    why: Running out of space raises "database or disk is full", and this export has only a handful of rows.
+rootCause: |
+  The loader inserts lines in the order they arrive. When an `order` line comes before its `customer` line, the
+  `REFERENCES customers(email)` foreign key correctly rejects the order: at that moment the parent row does not exist.
+  Fixing only that reveals the second bug: a customer sent twice violates the `PRIMARY KEY` on `email`
+  (`UNIQUE constraint failed: customers.email`).
+
+  The fix is to respect the dependency order of the data - **parents before children** - and to deduplicate the
+  parents: load all customer lines first (skipping emails already seen, so the first name wins), then load all orders.
+  `INSERT OR IGNORE` (SQLite), `ON CONFLICT DO NOTHING` (PostgreSQL) or `MERGE` (Oracle) are the database-side
+  ways to skip duplicates. Disabling the foreign key or catching and ignoring `IntegrityError` would "fix" the crash
+  by silently loading bad data or losing orders - never do that.
+starter: |
+  import sqlite3
+  import sys
+
+
+  def create_schema(db):
+      db.execute("PRAGMA foreign_keys = ON")
+      db.execute("CREATE TABLE customers (email TEXT PRIMARY KEY, name TEXT NOT NULL)")
+      db.execute("""CREATE TABLE orders (
+                        id     INTEGER PRIMARY KEY,
+                        email  TEXT NOT NULL REFERENCES customers(email),
+                        amount INTEGER NOT NULL CHECK (amount > 0))""")
+
+
+  def load(db, rows):
+      for row in rows:
+          if row[0] == "customer":
+              db.execute("INSERT INTO customers (email, name) VALUES (?, ?)", (row[1], row[2]))
+          elif row[0] == "order":
+              db.execute("INSERT INTO orders (id, email, amount) VALUES (?, ?, ?)",
+                         (int(row[1]), row[2], int(row[3])))
+
+
+  def main():
+      db = sqlite3.connect(":memory:")
+      create_schema(db)
+      rows = [line.strip().split(",") for line in sys.stdin if line.strip()]
+      with db:
+          load(db, rows)
+      report = db.execute("""SELECT c.email, c.name, COUNT(o.id), COALESCE(SUM(o.amount), 0)
+                             FROM customers c LEFT JOIN orders o ON o.email = c.email
+                             GROUP BY c.email, c.name ORDER BY c.email""")
+      for email, name, count, total in report:
+          print(email, name, count, total)
+      customers = db.execute("SELECT COUNT(*) FROM customers").fetchone()[0]
+      orders = db.execute("SELECT COUNT(*) FROM orders").fetchone()[0]
+      print(f"customers={customers} orders={orders}")
+
+
+  main()
+hints:
+  - "Read the last line of the traceback: which constraint failed, and on which INSERT? What must exist before an order can be stored?"
+  - "Load in two passes: first every customer line, then every order line. Then try an export where a customer appears twice."
+  - "In the customer pass keep a set of emails already inserted and skip repeats (or use INSERT OR IGNORE) - the first name must win."
+tests:
+  - name: tidy export
+    input: "customer,a@x.org,Arif\ncustomer,b@x.org,Bristy\norder,1,a@x.org,500\norder,2,b@x.org,250\norder,3,a@x.org,100\n"
+    expected: "a@x.org Arif 2 600\nb@x.org Bristy 1 250\ncustomers=2 orders=3"
+  - name: order arrives before its customer
+    input: "order,10,c@x.org,900\ncustomer,c@x.org,Chandni\norder,11,c@x.org,100\n"
+    expected: "c@x.org Chandni 2 1000\ncustomers=1 orders=2"
+  - name: customer sent twice
+    input: "customer,d@x.org,Dipu\norder,20,d@x.org,300\ncustomer,d@x.org,Dipu Barua\n"
+    expected: "d@x.org Dipu 1 300\ncustomers=1 orders=1"
+  - name: mixed order, duplicates and a customer without orders
+    input: "order,5,e@x.org,120\ncustomer,f@x.org,Fuad\ncustomer,e@x.org,Eva\norder,6,e@x.org,80\ncustomer,e@x.org,Eva Rahman\norder,7,f@x.org,1000\ncustomer,g@x.org,Gulshan\n"
+    expected: "e@x.org Eva 2 200\nf@x.org Fuad 1 1000\ng@x.org Gulshan 0 0\ncustomers=3 orders=3"
+    hidden: true
+  - name: every order first
+    input: "order,1,h@x.org,10\norder,2,h@x.org,20\norder,3,i@x.org,30\ncustomer,i@x.org,Ishrat\ncustomer,h@x.org,Habib\n"
+    expected: "h@x.org Habib 2 30\ni@x.org Ishrat 1 30\ncustomers=2 orders=3"
+    hidden: true
+  - name: empty export
+    input: ""
+    expected: "customers=0 orders=0"
+    hidden: true
+checks:
+  mustContain: ["foreign_keys\\s*=\\s*ON", "REFERENCES customers"]
+  mustNotContain: ["foreign_keys\\s*=\\s*OFF", "except\\s+sqlite3\\.IntegrityError"]
+instructions: |
+  Investigate the crash, choose the most likely root cause, then fix `load()` so every test passes **without**
+  removing or disabling any constraint.
+explanation: |
+  The constraints were right; the program's assumption that the file arrives in dependency order was wrong. Loading
+  parents first and deduplicating them makes the import independent of the line order, and the foreign key keeps
+  guaranteeing that no order points at a missing customer.
+solution: |
+  import sqlite3
+  import sys
+
+
+  def create_schema(db):
+      db.execute("PRAGMA foreign_keys = ON")
+      db.execute("CREATE TABLE customers (email TEXT PRIMARY KEY, name TEXT NOT NULL)")
+      db.execute("""CREATE TABLE orders (
+                        id     INTEGER PRIMARY KEY,
+                        email  TEXT NOT NULL REFERENCES customers(email),
+                        amount INTEGER NOT NULL CHECK (amount > 0))""")
+
+
+  def load(db, rows):
+      seen = set()
+      for row in rows:                      # pass 1: parents, deduplicated (first name wins)
+          if row[0] == "customer" and row[1] not in seen:
+              seen.add(row[1])
+              db.execute("INSERT INTO customers (email, name) VALUES (?, ?)", (row[1], row[2]))
+      for row in rows:                      # pass 2: children, now every parent exists
+          if row[0] == "order":
+              db.execute("INSERT INTO orders (id, email, amount) VALUES (?, ?, ?)",
+                         (int(row[1]), row[2], int(row[3])))
+
+
+  def main():
+      db = sqlite3.connect(":memory:")
+      create_schema(db)
+      rows = [line.strip().split(",") for line in sys.stdin if line.strip()]
+      with db:
+          load(db, rows)
+      report = db.execute("""SELECT c.email, c.name, COUNT(o.id), COALESCE(SUM(o.amount), 0)
+                             FROM customers c LEFT JOIN orders o ON o.email = c.email
+                             GROUP BY c.email, c.name ORDER BY c.email""")
+      for email, name, count, total in report:
+          print(email, name, count, total)
+      customers = db.execute("SELECT COUNT(*) FROM customers").fetchone()[0]
+      orders = db.execute("SELECT COUNT(*) FROM orders").fetchone()[0]
+      print(f"customers={customers} orders={orders}")
+
+
+  main()

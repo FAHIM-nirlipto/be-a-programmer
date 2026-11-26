@@ -1,0 +1,37 @@
+id: ml-evaluation-ch-imbalanced-accuracy
+title: The 99% accurate fraud detector
+module: ml-evaluation
+type: multiple-choice
+difficulty: easy
+minutes: 5
+objective: Recognise why accuracy is misleading on imbalanced data and what to report instead.
+lessons: [ml-evaluation, ml-classification]
+instructions: |
+  A bank has 100,000 card transactions; 1,000 of them (1%) are fraud. A new model is evaluated on a held-out test
+  set with the same 1% fraud rate and reaches **99.0% accuracy**. Its confusion matrix on the test set of 20,000
+  transactions:
+
+  ```text
+                     predicted fraud   predicted legit
+  actual fraud              0                200
+  actual legit              0             19,800
+  ```
+
+  Answer the question below.
+question: What is the most accurate description of this model?
+options:
+  - "Excellent - 99% accuracy is far above the usual 90% target"
+  - "It is no better than always answering 'legit': recall for fraud is 0, so it catches no fraud at all"
+  - "Good, but it needs more training epochs to reach 100%"
+  - "It overfits, because its training accuracy is probably 100%"
+answer: 1
+hints:
+  - What accuracy would a one-line program that always returns "legit" get on this test set?
+  - Compute recall for the fraud class - TP / (TP + FN) - from the matrix.
+explanation: |
+  The model never predicts fraud: TP = 0, FN = 200, so **recall = 0** and precision is undefined. Its 99% accuracy is
+  exactly the share of legitimate transactions - the score of the trivial "always legit" baseline. On imbalanced
+  problems, report the confusion matrix, precision, recall and F1 (or PR AUC) for the rare class, compare with a
+  baseline such as `DummyClassifier(strategy="most_frequent")`, and use `stratify=y` when splitting so the test set
+  keeps enough positives. Nothing in the matrix tells us about overfitting - the problem is the metric, not the
+  training.

@@ -1,0 +1,38 @@
+id: py-operators-ch-predict-precedence
+title: "Predict the output: precedence and short-circuits"
+module: py-operators
+type: predict-output
+difficulty: medium
+minutes: 8
+objective: Apply operator precedence, floor division with negatives and the value-returning and/or operators.
+lessons: [py-operators]
+language: python
+instructions: |
+  Read the program **without running it** and type exactly what it prints.
+code: |
+  print(2 + 3 * 4 ** 2)
+  print(-9 // 4, -9 % 4)
+  print(10 - 4 - 3, 2 ** 3 ** 2)
+  print(0 or "" or "default")
+  print(5 and 0 and 7)
+  print(1 < 3 > 2, 1 == 1.0)
+  x = 7
+  print(x == 1 or 2)
+answer: |
+  50
+  -3 3
+  3 512
+  default
+  0
+  True True
+  2
+hints:
+  - "** binds tighter than *, which binds tighter than +. And ** groups from the right: 3 ** 2 is evaluated first."
+  - "// rounds towards negative infinity, and the remainder then makes a == (a // b) * b + a % b true."
+  - "or returns the first truthy value (or the last value); and returns the first falsy value (or the last value)."
+explanation: |
+  `4 ** 2` is 16, times 3 is 48, plus 2 is `50`. `-9 / 4` is -2.25, rounded **down** to `-3`, and
+  `-9 - (4 * -3)` leaves `3`. Subtraction groups left to right (`(10 - 4) - 3`), but power groups right to left
+  (`2 ** 9 = 512`). `or` skips falsy `0` and `""` and returns `"default"`; `and` stops at the first falsy value,
+  `0`. `1 < 3 > 2` means `1 < 3 and 3 > 2`, and `1 == 1.0` compares values. The last line is the classic bug:
+  `x == 1 or 2` means `False or 2`, which is `2`.

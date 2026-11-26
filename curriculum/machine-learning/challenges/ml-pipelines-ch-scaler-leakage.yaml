@@ -1,0 +1,53 @@
+id: ml-pipelines-ch-scaler-leakage
+title: Spot the leak in a scikit-learn script
+module: ml-pipelines
+type: code-reading
+difficulty: medium
+minutes: 10
+objective: Detect preprocessing leakage caused by fitting a scaler before the train/test split and know the fix.
+lessons: [ml-pipelines, ml-overfitting]
+language: python
+instructions: |
+  A colleague's script predicts whether a student passes. It runs without errors and reports a good score. Read it
+  carefully (it needs pandas and scikit-learn, so it is shown for reading only).
+code: |
+  import pandas as pd
+  from sklearn.linear_model import LogisticRegression
+  from sklearn.model_selection import train_test_split
+  from sklearn.preprocessing import StandardScaler
+
+  df = pd.read_csv("datasets/ml/student_performance.csv").dropna()
+  X = df[["study_hours", "attendance_pct", "previous_score", "sleep_hours"]]
+  y = df["passed"]
+
+  X_scaled = StandardScaler().fit_transform(X)
+
+  X_train, X_test, y_train, y_test = train_test_split(
+      X_scaled, y, test_size=0.25, stratify=y, random_state=42)
+
+  model = LogisticRegression().fit(X_train, y_train)
+  print("test accuracy:", model.score(X_test, y_test))
+question: What is wrong with this evaluation, and what is the cleanest fix?
+options:
+  - "Nothing - scaling does not use the target, so it cannot leak"
+  - "The scaler learns its mean and standard deviation from all rows, including the test rows; split first and fit the scaler on the training data only, ideally with make_pipeline(StandardScaler(), LogisticRegression())"
+  - "LogisticRegression cannot use scaled data; remove the scaler"
+  - "stratify=y leaks the labels into the test set; remove it"
+answer: 1
+hints:
+  - Which rows does fit_transform see on the line that creates X_scaled?
+  - The test set should play the role of future data. Would future students be part of the mean the scaler learned today?
+explanation: |
+  `StandardScaler().fit_transform(X)` runs **before** the split, so the mean and standard deviation include the
+  test rows. Information about the test distribution flows into the training features - a subtle form of data
+  leakage. With a simple scaler the effect is often small, but the same pattern with imputers, feature selection or
+  target encoding can inflate scores a lot, and the habit breaks cross-validation completely. The fix:
+
+  ```python
+  X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.25, stratify=y, random_state=42)
+  model = make_pipeline(StandardScaler(), LogisticRegression()).fit(X_train, y_train)
+  ```
+
+  The pipeline fits the scaler on training rows only and merely transforms the test rows. "Scaling does not use the
+  target" is true but irrelevant - leakage is about using *test data* in any fitted step. `stratify=y` is good
+  practice: it only keeps class proportions equal in both splits.

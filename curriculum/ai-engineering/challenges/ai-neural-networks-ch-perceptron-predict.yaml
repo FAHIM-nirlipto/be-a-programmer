@@ -1,0 +1,62 @@
+id: ai-neural-networks-ch-perceptron-predict
+title: Run a trained perceptron
+module: ai-neural-networks
+type: write-code
+difficulty: easy
+minutes: 15
+objective: Implement the forward pass of a perceptron for any number of inputs.
+lessons: [ai-neural-networks]
+language: python
+instructions: |
+  A teammate trained a perceptron and gave you its weights. Use it to classify new samples.
+
+  * Line 1: the weights, separated by spaces (any number of them, e.g. `0.5 0.5`)
+  * Line 2: the bias (e.g. `-0.7`)
+  * Every following line: one sample with exactly as many numbers as there are weights
+  * Output: for each sample print `1` if `w . x + b >= 0`, otherwise `0`, one per line.
+    If there are no samples, print nothing.
+starter: |
+  import sys
+
+  lines = sys.stdin.read().splitlines()
+  weights = [float(v) for v in lines[0].split()]
+  bias = float(lines[1])
+  # TODO: classify every remaining line
+hints:
+  - Loop over `lines[2:]` and skip blank lines.
+  - "The weighted sum is sum(w * x for w, x in zip(weights, sample)) + bias."
+  - Print 1 when that sum is >= 0 (greater OR equal), else 0.
+tests:
+  - name: AND gate
+    input: "0.5 0.5\n-0.7\n0 0\n0 1\n1 0\n1 1\n"
+    expected: "0\n0\n0\n1"
+  - name: three inputs
+    input: "1 -2 0.5\n0\n1 1 1\n4 1 0\n"
+    expected: "0\n1"
+  - name: exactly on the threshold fires
+    input: "1 1\n-2\n1 1\n"
+    expected: "1"
+    hidden: true
+  - name: no samples
+    input: "0.3\n0.1\n"
+    expected: ""
+    hidden: true
+  - name: negative inputs
+    input: "2 3\n1\n-1 -1\n-0.5 0.5\n"
+    expected: "0\n1"
+    hidden: true
+explanation: |
+  The forward pass is a dot product plus the bias, followed by the step activation. Using `zip` makes the code work
+  for any number of inputs. The edge cases are the threshold itself (`>= 0` fires) and an empty sample list.
+solution: |
+  import sys
+
+  lines = sys.stdin.read().splitlines()
+  weights = [float(v) for v in lines[0].split()]
+  bias = float(lines[1])
+  for line in lines[2:]:
+      if not line.strip():
+          continue
+      sample = [float(v) for v in line.split()]
+      z = sum(w * x for w, x in zip(weights, sample)) + bias
+      print(1 if z >= 0 else 0)

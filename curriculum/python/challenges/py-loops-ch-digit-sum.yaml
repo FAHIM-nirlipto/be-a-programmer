@@ -1,0 +1,77 @@
+id: py-loops-ch-digit-sum
+title: Digital root
+module: py-loops
+type: write-code
+difficulty: medium
+minutes: 15
+objective: Use a while loop with integer arithmetic until a condition is met.
+lessons: [py-loops, py-operators]
+language: python
+instructions: |
+  The **digital root** of a number is found by adding its digits, then adding the digits of the result, and so on
+  until a single digit remains. For `9875`: `9+8+7+5 = 29`, `2+9 = 11`, `1+1 = 2`.
+
+  * Input (stdin): one line with a non-negative whole number (it can be very large).
+  * Output: every intermediate step on its own line, starting with the original number and ending with the single
+    digit. For `9875`:
+
+  ```text
+  9875
+  29
+  11
+  2
+  ```
+
+  Use `%` and `//` to get the digits (do not convert the number to a string for the digit sum).
+starter: |
+  n = int(input())
+  print(n)
+  # TODO: repeat until n has a single digit
+hints:
+  - The outer loop runs while n >= 10. Inside it, compute the digit sum and print the new n.
+  - "n % 10 is the last digit and n // 10 removes the last digit. Loop until the number becomes 0."
+  - "Use a temporary variable for the digit sum: total = 0; while n > 0: total += n % 10; n //= 10; then n = total."
+tests:
+  - name: example
+    input: "9875\n"
+    expected: |
+      9875
+      29
+      11
+      2
+  - name: already single digit
+    input: "7\n"
+    expected: "7"
+  - name: zero
+    input: "0\n"
+    expected: "0"
+    hidden: true
+  - name: ten
+    input: "10\n"
+    expected: |
+      10
+      1
+    hidden: true
+  - name: huge number
+    input: "99999999999999999999\n"
+    expected: |
+      99999999999999999999
+      180
+      9
+    hidden: true
+checks:
+  mustContain: ["while", "%", "//"]
+explanation: |
+  Two nested `while` loops do the job. The inner loop strips digits off the end with `% 10` and `// 10` until the
+  number is zero, adding them up. The outer loop repeats while the number still has two or more digits
+  (`n >= 10`). Python integers have no size limit, so even a 20-digit input works.
+solution: |
+  n = int(input())
+  print(n)
+  while n >= 10:
+      total = 0
+      while n > 0:
+          total += n % 10
+          n //= 10
+      n = total
+      print(n)

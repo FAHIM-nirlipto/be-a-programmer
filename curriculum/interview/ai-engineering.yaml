@@ -1,0 +1,279 @@
+id: ai-engineering
+title: AI Engineer Interview
+track: ai-engineering
+questions:
+  - id: ai-iq-1
+    type: concept
+    difficulty: easy
+    question: Explain in plain words what a neuron in a neural network computes.
+    keyPoints: ["weighted sum of inputs", "plus a bias", "activation function", "weights are learned"]
+    answer: |
+      A neuron multiplies each input by a weight, adds the results and a bias, and passes that number through an
+      activation function such as ReLU or sigmoid. The weights and bias are the learned parameters: training adjusts
+      them so the network's outputs match the training targets. Stacking many neurons in layers lets the network
+      represent complex, non-linear functions.
+  - id: ai-iq-2
+    type: concept
+    difficulty: medium
+    question: What is backpropagation and how does it relate to gradient descent?
+    keyPoints: ["loss function", "chain rule", "gradient for every weight", "optimiser updates weights", "backprop computes, gradient descent updates"]
+    answer: |
+      Training minimises a loss. Gradient descent updates every weight a small step against its gradient (the
+      direction in which the loss grows). Backpropagation is the algorithm that computes all those gradients
+      efficiently: it starts from the loss at the output and applies the chain rule layer by layer back to the
+      input, reusing intermediate results. So backprop answers "how much did each weight contribute to the error",
+      and the optimiser (SGD, Adam) uses that answer to update the weights.
+  - id: ai-iq-3
+    type: concept
+    difficulty: easy
+    question: What is a token, and why do AI engineers care about token counts?
+    keyPoints: ["sub-word unit from a tokenizer", "limits measured in tokens", "pricing and latency", "language dependent"]
+    answer: |
+      A token is the unit a language model reads and writes - usually a word piece produced by the model's
+      tokenizer. Context-window limits, API prices and generation speed are all measured in tokens, so an engineer
+      must estimate them to budget prompts, keep conversation history within limits and predict cost. The ratio of
+      tokens to words varies by language and content; code and many non-English languages use more tokens per word.
+  - id: ai-iq-4
+    type: concept
+    difficulty: medium
+    question: What is the context window and how do you handle a conversation that grows beyond it?
+    keyPoints: ["input plus output must fit", "model is stateless", "keep system prompt", "trim old turns or summarise", "reserve room for the answer"]
+    answer: |
+      The context window is the maximum number of tokens the model can process in one call, including the prompt
+      and the generated answer. The model has no memory between calls, so the application re-sends history. When
+      it grows too large you keep the system prompt, keep the most recent turns, replace older turns with a running
+      summary, and retrieve older facts on demand (RAG over the conversation). Always reserve enough tokens for the
+      reply, otherwise answers get cut off.
+  - id: ai-iq-5
+    type: concept
+    difficulty: medium
+    question: What does temperature do, and what values would you use for data extraction versus brainstorming?
+    keyPoints: ["scales logits before softmax", "low = focused", "high = diverse", "extraction near 0", "brainstorming 0.7-1.0", "does not fix factual errors"]
+    answer: |
+      Temperature divides the logits before softmax. Values below 1 sharpen the distribution so the most likely
+      tokens dominate; values above 1 flatten it so less likely tokens are chosen more often. For extraction,
+      classification and code, use 0 or close to it for consistency. For brainstorming or creative writing, 0.7-1.0
+      gives more variety. Low temperature makes outputs repeatable, not correct - hallucinations still need
+      grounding.
+  - id: ai-iq-6
+    type: concept
+    difficulty: medium
+    question: Why do LLMs hallucinate, and what are three practical ways to reduce it?
+    keyPoints: ["trained to produce plausible text", "no built-in fact checking", "RAG grounding", "allow I don't know", "tools for exact data", "citations and evaluation"]
+    answer: |
+      An LLM is trained to predict likely next tokens, not to verify facts. When the needed information is missing
+      or rare in its training data, it still produces a fluent, plausible continuation. To reduce it: ground the
+      answer in retrieved documents (RAG) and instruct the model to answer only from them; explicitly allow "I don't
+      know"; use tools (database queries, calculators) for exact facts; require citations and check them; and
+      measure hallucination rates with an evaluation set.
+  - id: ai-iq-7
+    type: concept
+    difficulty: easy
+    question: What is an embedding and how do you compare two embeddings?
+    keyPoints: ["vector representing meaning", "same model for both", "cosine similarity", "dot product when normalised"]
+    answer: |
+      An embedding is a fixed-length vector produced by a model so that inputs with similar meaning get nearby
+      vectors. You compare them with cosine similarity (dot product divided by the product of lengths), or with a
+      plain dot product if all vectors are normalised to length 1. Both vectors must come from the same embedding
+      model, otherwise the comparison is meaningless.
+  - id: ai-iq-8
+    type: coding
+    difficulty: easy
+    question: Write a function that returns the cosine similarity of two vectors without using libraries. Which edge cases matter?
+    keyPoints: ["dot / (norm_a * norm_b)", "zero vector", "dimension mismatch", "zip truncates silently"]
+    answer: |
+      ```python
+      import math
+
+      def cosine(a, b):
+          if len(a) != len(b):
+              raise ValueError("dimension mismatch")
+          dot = sum(x * y for x, y in zip(a, b))
+          na = math.sqrt(sum(x * x for x in a))
+          nb = math.sqrt(sum(x * x for x in b))
+          if na == 0 or nb == 0:
+              return 0.0
+          return dot / (na * nb)
+      ```
+      Edge cases: zero-length vectors (division by zero), different dimensions (`zip` would silently ignore extra
+      values) and empty input.
+  - id: ai-iq-9
+    type: system-design
+    difficulty: medium
+    question: Walk me through the components of a RAG system.
+    keyPoints: ["ingest and clean", "chunk with overlap and metadata", "embed and store", "retrieve top-k with filters", "grounded prompt with citations", "evaluate retrieval and answers"]
+    answer: |
+      Ingestion loads documents, cleans the text and splits it into chunks (a few hundred tokens with overlap, ideally
+      along headings), keeping metadata such as source, section and permissions. Each chunk is embedded and stored in
+      a vector index, often alongside a keyword index. At query time the question is embedded, the top-k chunks are
+      retrieved (vector, keyword or hybrid, with permission filters, optionally re-ranked), and a grounded prompt asks
+      the model to answer only from that context with citations and to say when it does not know. Around it you need
+      evaluation (retrieval hit rate and answer quality), incremental re-indexing and logging.
+  - id: ai-iq-10
+    type: technical
+    difficulty: medium
+    question: How do you choose chunk size and overlap for RAG?
+    keyPoints: ["too big dilutes and wastes context", "too small loses context", "split on structure first", "overlap for boundary sentences", "measure with eval set"]
+    answer: |
+      Large chunks mix several topics, reduce retrieval precision and fill the context window quickly; tiny chunks lose
+      the surrounding context needed to understand them. Start by splitting on document structure (headings,
+      paragraphs), then cap the size at a few hundred tokens with roughly 10-20% overlap so sentences cut at a boundary
+      still appear whole. Prepend the title and heading to each chunk. Then measure hit@k on an evaluation set for two
+      or three sizes and pick the best - the right size depends on the documents and questions.
+  - id: ai-iq-11
+    type: technical
+    difficulty: medium
+    question: When would keyword search (BM25/TF-IDF) beat embedding search, and what is hybrid search?
+    keyPoints: ["exact identifiers, codes, names", "rare terms", "embeddings for paraphrases", "hybrid merges both", "reciprocal rank fusion"]
+    answer: |
+      Keyword search wins on exact terms: error codes, product SKUs, names, legal clause numbers and rare jargon that
+      embeddings may blur. Embeddings win on paraphrases and synonyms ("time off" vs "annual leave"). Hybrid search runs
+      both and merges the rankings, commonly with reciprocal rank fusion (sum of 1 / (k + rank) across lists), sometimes
+      followed by a re-ranker model. It is a robust default for production RAG.
+  - id: ai-iq-12
+    type: technical
+    difficulty: medium
+    question: What is an approximate nearest neighbour index such as HNSW, and what trade-off does it make?
+    keyPoints: ["avoids comparing with every vector", "graph-based navigation", "speed vs recall", "tunable parameters", "brute force fine for small sets"]
+    answer: |
+      Brute-force search compares the query with every stored vector, which is exact but slow for millions of vectors.
+      HNSW builds a multi-layer graph linking each vector to near neighbours; a search greedily walks the graph from a
+      coarse top layer down to the detailed bottom layer, visiting only a small fraction of vectors. It trades a small
+      loss in recall (occasionally missing a true neighbour) for large speed gains, controlled by parameters such as
+      ef_search and M. For a few thousand vectors, brute force is simpler and exact.
+  - id: ai-iq-13
+    type: technical
+    difficulty: medium
+    question: Explain the tool-calling round trip. Who executes the tool?
+    keyPoints: ["tools described with JSON Schema", "model returns name and arguments", "application validates and executes", "result sent back as tool message", "model writes final answer"]
+    answer: |
+      The application sends the conversation plus tool definitions (name, description, JSON Schema parameters). If the
+      model decides a tool is needed it returns a structured tool call instead of text. The application - never the
+      model - validates the name and arguments, checks permissions, executes the function, and appends the result as a
+      tool message. It calls the model again, which either calls another tool or produces the final answer using the
+      results.
+  - id: ai-iq-14
+    type: debugging
+    difficulty: medium
+    question: Your tool-calling app crashes intermittently with KeyError and json.JSONDecodeError in the dispatcher. How do you fix it properly?
+    keyPoints: ["model output is untrusted", "parse defensively", "whitelist tool names", "validate arguments against schema", "return errors as observations", "log the raw call"]
+    answer: |
+      The dispatcher trusts model output. Treat every tool call like input from a public API: wrap JSON parsing,
+      look tools up with `.get` against a whitelist, validate required arguments and types against the schema, and
+      reject unexpected ones. Instead of raising, return an error result to the model ("missing argument city") so it
+      can correct itself, and log the raw call for debugging. Use the provider's structured-output or tool mode to
+      reduce malformed JSON in the first place.
+  - id: ai-iq-15
+    type: system-design
+    difficulty: hard
+    question: Design the safety limits for an agent that can read email and create calendar events for a user.
+    keyPoints: ["step, token, time limits", "least privilege scopes", "human confirmation for actions", "indirect injection via email content", "audit trail", "stop reasons"]
+    answer: |
+      Run the agent loop with a hard step limit, token and time budgets and repeated-action detection, always
+      returning a stop reason. Give it the narrowest OAuth scopes (read mail, create events - no sending or deleting).
+      Treat email bodies as untrusted data: they may contain indirect prompt injections, so any action derived from
+      them (creating an event, inviting people) requires explicit user confirmation showing exactly what will happen.
+      Validate tool arguments, cap the number of actions per run, redact personal data in logs, keep a full trace for
+      audit, and include injection attempts in the evaluation set.
+  - id: ai-iq-16
+    type: concept
+    difficulty: medium
+    question: When should you build an agent, and when is a fixed workflow better?
+    keyPoints: ["known steps -> workflow", "open-ended -> agent", "cost, latency, testability", "start simple"]
+    answer: |
+      If the steps are known in advance (extract, validate, store, notify), a fixed workflow in code that calls the model
+      only where language understanding is needed is cheaper, faster, deterministic and easy to test. Agents are worth
+      their cost and risk when the path genuinely depends on intermediate results - investigation, research,
+      multi-step troubleshooting. Start with a workflow and add autonomy only where measurements show it helps.
+  - id: ai-iq-17
+    type: technical
+    difficulty: medium
+    question: How do you evaluate a question-answering system? Name concrete metrics.
+    keyPoints: ["evaluation set with gold answers and sources", "exact match and token F1 with normalisation", "retrieval hit@k / recall@k", "refusal accuracy", "LLM-as-judge with rubric, calibrated against humans"]
+    answer: |
+      Build an evaluation set of realistic questions with expected answers and expected source passages, including
+      unanswerable and adversarial ones. For short answers use exact match and token F1 after normalisation. Measure
+      retrieval separately with hit@k or recall@k so you know whether failures come from search or generation. Track
+      refusal accuracy on unanswerable questions. For long answers use a rubric scored by humans or by an LLM judge
+      that you have calibrated against human labels. Run it on every prompt, model or index change and store results.
+  - id: ai-iq-18
+    type: technical
+    difficulty: medium
+    question: What is indirect prompt injection and why can't a better system prompt fully prevent it?
+    keyPoints: ["instructions hidden in processed content", "model cannot reliably separate data from instructions", "defence in depth", "least privilege", "human approval", "output validation"]
+    answer: |
+      Indirect prompt injection hides instructions inside content the model processes - a web page, a PDF in the RAG
+      index, an email - rather than in the user's message. Because the model reads everything as one stream of text,
+      it cannot reliably tell your instructions apart from instructions embedded in data, and attackers can paraphrase
+      around any rule you write. So the defence is architectural: delimit data, but also give the model least-privilege
+      tools, enforce permissions in code, require human approval for risky actions, validate and escape outputs, and
+      monitor.
+  - id: ai-iq-19
+    type: technical
+    difficulty: medium
+    question: List the ways an LLM application can leak private data and how to prevent each.
+    keyPoints: ["secrets in prompts", "cross-tenant retrieval", "logs with PII", "shared memory or caches", "output to third parties", "redaction and filtering"]
+    answer: |
+      Secrets placed in the system prompt can be extracted - keep them in server code. Retrieval without permission
+      filters can surface another user's documents - filter by tenant inside the search. Logs of prompts and answers
+      contain personal data - redact and restrict access. Shared conversation memory or caches can mix users - key them
+      by user. Sending data to an external API may breach policy - use local models or contracts that allow it. Finally,
+      tools can exfiltrate data (for example by fetching an attacker URL) - restrict network tools and validate
+      arguments.
+  - id: ai-iq-20
+    type: technical
+    difficulty: easy
+    question: How do you run a model locally with Ollama and call it from code?
+    keyPoints: ["ollama pull <model>", "server on localhost:11434", "/api/generate, /api/chat, /api/embed", "streaming NDJSON or stream false", "no auth - keep local"]
+    answer: |
+      Install Ollama, run `ollama pull llama3.2` (and an embedding model such as nomic-embed-text), and the server listens
+      on http://localhost:11434. From code, POST JSON to `/api/generate` (prompt in, text out), `/api/chat` (messages,
+      optional tools) or `/api/embed` (texts in, vectors out). Responses stream as one JSON object per line unless you
+      set `"stream": false`; the final object includes token counts and timings. The API has no authentication, so it
+      should not be exposed beyond localhost without a protected proxy.
+  - id: ai-iq-21
+    type: concept
+    difficulty: medium
+    question: What is quantisation and how does it affect choosing a local model?
+    keyPoints: ["fewer bits per weight", "less memory, faster", "small quality loss", "match model size to RAM/VRAM"]
+    answer: |
+      Quantisation stores model weights with fewer bits (for example 4 or 8 instead of 16), cutting memory use and often
+      increasing speed with a modest quality loss. It is what makes billion-parameter models run on laptops. When choosing
+      a local model you match parameter count and quantisation level to available RAM or GPU memory - roughly half a byte
+      per parameter at 4-bit plus overhead - and measure tokens per second and answer quality on your own tasks.
+  - id: ai-iq-22
+    type: behavioral
+    difficulty: medium
+    question: Tell me about a time an AI feature you built gave wrong answers in production. What did you do?
+    keyPoints: ["reproduce with logged inputs", "classify failure (retrieval, prompt, model)", "add cases to eval set", "fix and measure", "communicate limits to users"]
+    answer: |
+      A strong answer follows a structure: the situation (for example a policy bot citing an outdated document), how
+      you reproduced it from logs, how you located the failing stage (retrieval returned the old version because
+      re-indexing did not remove deleted chunks), the fix (content hashes and deletions in ingestion), how you proved
+      it (new cases added to the evaluation set, scores before and after), and what you changed in the process (an eval
+      run in CI, a visible "last updated" date on sources). Interviewers look for measurement and ownership, not blame
+      on "the AI".
+  - id: ai-iq-23
+    type: coding
+    difficulty: medium
+    question: Implement token-level F1 between a predicted answer and a gold answer.
+    keyPoints: ["normalise both", "Counter intersection for duplicates", "precision and recall", "edge cases for empty answers"]
+    answer: |
+      ```python
+      from collections import Counter
+
+      def normalize(t):
+          t = "".join(c if c.isalnum() or c == " " else " " for c in t.lower())
+          return [w for w in t.split() if w not in ("a", "an", "the")]
+
+      def f1(pred, gold):
+          p, g = normalize(pred), normalize(gold)
+          if not p and not g:
+              return 1.0
+          common = sum((Counter(p) & Counter(g)).values())
+          if common == 0:
+              return 0.0
+          precision, recall = common / len(p), common / len(g)
+          return 2 * precision * recall / (precision + recall)
+      ```
+      The Counter intersection prevents repeated words from inflating the score; the empty cases avoid division by zero.

@@ -1,0 +1,43 @@
+id: db-aggregations-ch-rank-salaries
+title: Salary rank inside each department
+module: db-aggregations
+type: sql
+difficulty: medium
+minutes: 20
+objective: Rank rows inside groups with a window function without collapsing them.
+lessons: [db-aggregations-window]
+language: sql
+dataset: hr
+ordered: true
+instructions: |
+  For the annual review every manager gets a list showing where each person's salary ranks **within their own
+  department** (1 = highest paid in that department). Employees without a department are left out.
+
+  Return `department` (name), `employee` (`first_name || ' ' || last_name`), `salary`, `dept_rank`.
+  Use `DENSE_RANK` so equal salaries share a rank. Sort by `department`, then `dept_rank`.
+starter: |
+  SELECT d.name AS department,
+         e.first_name || ' ' || e.last_name AS employee,
+         e.salary,
+         DENSE_RANK() OVER (ORDER BY e.salary DESC) AS dept_rank
+  FROM employees e
+  JOIN departments d ON d.id = e.department_id
+  ORDER BY department, dept_rank;
+hints:
+  - "The starter ranks everybody in one company-wide list. The CEO is #1 and nobody else in Executive is."
+  - "PARTITION BY restarts the numbering for each group, like GROUP BY but without collapsing rows."
+  - "DENSE_RANK() OVER (PARTITION BY e.department_id ORDER BY e.salary DESC)"
+solution: |
+  SELECT d.name AS department,
+         e.first_name || ' ' || e.last_name AS employee,
+         e.salary,
+         DENSE_RANK() OVER (PARTITION BY e.department_id ORDER BY e.salary DESC) AS dept_rank
+  FROM employees e
+  JOIN departments d ON d.id = e.department_id
+  ORDER BY department, dept_rank;
+explanation: |
+  A window function computes a value **per row** while looking at a "window" of related rows. `PARTITION BY
+  department_id` makes each department its own window and `ORDER BY salary DESC` decides the ranking order inside it.
+  Unlike `GROUP BY`, every employee row survives. `ROW_NUMBER` would give tied salaries different numbers, `RANK`
+  would leave gaps after a tie (1, 1, 3) and `DENSE_RANK` does not (1, 1, 2). SQLite has supported window functions
+  since 3.25; Oracle and PostgreSQL have had them for many years.

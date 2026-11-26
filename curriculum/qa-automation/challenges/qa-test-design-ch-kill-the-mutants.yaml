@@ -1,0 +1,156 @@
+id: qa-test-design-ch-kill-the-mutants
+title: Write test cases that kill every mutant
+module: qa-test-design
+type: write-code
+difficulty: medium
+minutes: 30
+objective: Design test cases with equivalence partitioning and boundary values that detect subtle defects.
+lessons: [qa-test-design]
+language: python
+instructions: |
+  You are given a requirement and a correct implementation of `shipping_fee`. Your job is to write the **test cases**
+  - the list `CASES` of `(weight_kg, expected)` pairs. `expected` is the fee, or the string `"error"` when a
+  `ValueError` should be raised.
+
+  **Requirement:**
+
+  > * weight must be greater than 0, otherwise it is an error
+  > * more than 0 and up to **1 kg** (inclusive): **60** taka
+  > * more than 1 and up to **5 kg** (inclusive): **100** taka
+  > * above 5 kg: 100 taka plus **20 taka for every started kg above 5** (5.2 kg -> 1 extra kg -> 120)
+
+  The harness (do not change it) reads one word from stdin. `original` runs your cases against the correct code and
+  must print `PASS` - so your expected values must be right. Any other word selects a **mutant**: a copy of the code
+  with one small, realistic defect. A good test suite makes each mutant fail at least once, and the harness then prints
+  `KILLED`. The hidden tests use mutants you cannot see, each a single off-by-one, wrong-operator or wrong-constant
+  change. Use EP and BVA to design cases that would catch them.
+starter: |
+  import math
+  import sys
+
+  # (weight_kg, expected fee or "error")
+  CASES = [
+      (0.5, 60),
+      (3, 100),
+      (10, 200),
+  ]
+
+  # ---------------- harness: do not change below this line ----------------
+  def make(variant):
+      def fee(w):
+          zero_ok = variant == "m_zero"
+          if (w < 0) if zero_ok else (w <= 0):
+              raise ValueError("weight must be positive")
+          if (w < 1) if variant == "m_one" else (w <= 1):
+              return 60
+          if (w <= 6) if variant == "m_five" else (w <= 5):
+              return 100
+          extra = math.floor(w - 5) if variant == "m_floor" else math.ceil(w - 5)
+          rate = 10 if variant == "m_rate" else 20
+          base = 60 if variant == "m_base" else 100
+          return base + rate * extra
+      return fee
+
+  def run(variant):
+      fee = make(variant)
+      for weight, expected in CASES:
+          try:
+              actual = fee(weight)
+          except ValueError:
+              actual = "error"
+          if actual != expected:
+              return False
+      return True
+
+  variant = sys.stdin.read().strip()
+  ok = run(variant)
+  if variant == "original":
+      print("PASS" if ok else "FAIL - an expected value is wrong")
+  else:
+      print("SURVIVED" if ok else "KILLED")
+hints:
+  - The requirement has boundaries at 0, 1 and 5 kg. Two-value BVA means testing on each boundary and just outside it.
+  - A mutant that changes `<=` into `<` only shows a difference exactly ON the boundary, and a boundary moved by one kg only shows just past it - so test on AND just above 1 and 5.
+  - "For the 'started kg' rule, use a weight just above a whole number such as 5.2 or 7.5: ceil and floor differ there. And do not forget 0 itself (it must be an error)."
+tests:
+  - name: the suite passes on the correct code
+    input: "original\n"
+    expected: "PASS"
+  - name: mutant with a wrong per-kg rate
+    input: "m_rate\n"
+    expected: "KILLED"
+  - name: "mutant: 1 kg boundary uses <"
+    input: "m_one\n"
+    expected: "KILLED"
+    hidden: true
+  - name: "mutant: 5 kg boundary moved to 6 kg"
+    input: "m_five\n"
+    expected: "KILLED"
+    hidden: true
+  - name: "mutant: zero weight accepted"
+    input: "m_zero\n"
+    expected: "KILLED"
+    hidden: true
+  - name: "mutant: floor instead of ceil"
+    input: "m_floor\n"
+    expected: "KILLED"
+    hidden: true
+  - name: "mutant: wrong base fee above 5 kg"
+    input: "m_base\n"
+    expected: "KILLED"
+    hidden: true
+explanation: |
+  This is **mutation testing** in miniature: the quality of a test suite is measured by how many deliberately injected
+  defects it detects. Middle-of-the-range values (0.5, 3, 10) only kill the crudest mutants. Boundary values kill the
+  rest: `1` exposes `<=` changed to `<`, `0` exposes accepting a zero weight, and a fractional weight just above 5 (like
+  5.2, which should cost 120) exposes both the moved 5 kg boundary and `floor` vs `ceil`; any weight above 5 checks the base fee. A strong minimal
+  suite is roughly: 0 (error), 0.5 or 1 (60), 1 and 1.5 (60/100), 5 and 5.2 (100/120), and a larger value such as 10.
+solution: |
+  import math
+  import sys
+
+  # (weight_kg, expected fee or "error")
+  CASES = [
+      (-1, "error"),      # EP: negative
+      (0, "error"),       # BVA: lower boundary itself is invalid
+      (0.1, 60),          # BVA: just above 0
+      (1, 60),            # BVA: on the 1 kg boundary
+      (1.5, 100),         # just above 1 kg
+      (5, 100),           # BVA: on the 5 kg boundary
+      (5.2, 120),         # started kg above 5 -> rounds up
+      (10, 200),          # EP: heavy parcel
+  ]
+
+  # ---------------- harness: do not change below this line ----------------
+  def make(variant):
+      def fee(w):
+          zero_ok = variant == "m_zero"
+          if (w < 0) if zero_ok else (w <= 0):
+              raise ValueError("weight must be positive")
+          if (w < 1) if variant == "m_one" else (w <= 1):
+              return 60
+          if (w <= 6) if variant == "m_five" else (w <= 5):
+              return 100
+          extra = math.floor(w - 5) if variant == "m_floor" else math.ceil(w - 5)
+          rate = 10 if variant == "m_rate" else 20
+          base = 60 if variant == "m_base" else 100
+          return base + rate * extra
+      return fee
+
+  def run(variant):
+      fee = make(variant)
+      for weight, expected in CASES:
+          try:
+              actual = fee(weight)
+          except ValueError:
+              actual = "error"
+          if actual != expected:
+              return False
+      return True
+
+  variant = sys.stdin.read().strip()
+  ok = run(variant)
+  if variant == "original":
+      print("PASS" if ok else "FAIL - an expected value is wrong")
+  else:
+      print("SURVIVED" if ok else "KILLED")

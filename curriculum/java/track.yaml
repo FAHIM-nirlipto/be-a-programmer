@@ -1,0 +1,112 @@
+id: java
+title: Java Developer
+tagline: From your first class to production-style Spring Boot services.
+icon: coffee
+color: "#f97316"
+order: 2
+description: >
+  Java runs banking systems, government platforms, Android apps and huge parts of the enterprise world.
+  This track takes you from `Hello World` through object-oriented design, collections, streams, concurrency,
+  testing, SQL and JDBC, and then into the Spring ecosystem: Spring Boot, Spring MVC, Spring Data JPA,
+  Spring Security with JWT, testing, Docker and deployment. Versions used: **Java 21 (LTS)**, **Spring Boot 3.5.x**,
+  **Maven 3.9**, **JUnit 5**, **Mockito 5**.
+prerequisites: [fundamentals]
+languages: [java, sql]
+estimatedHours: 480
+outcomes:
+  - Write clean, object-oriented Java 21 code with collections, generics, streams and lambdas.
+  - Test Java code with JUnit 5 and Mockito and build it with Maven or Gradle.
+  - Talk to relational databases with SQL, JDBC and Spring Data JPA.
+  - Build, secure, test, document and containerise a Spring Boot REST API.
+readiness:
+  - You can build a CRUD REST API with validation, error handling, pagination and tests without a tutorial.
+  - You can explain dependency injection, the bean lifecycle and what @Transactional does.
+  - You can read a stack trace and find the root cause of a NullPointerException or a failed bean creation.
+  - You can explain the JVM memory areas and when garbage collection happens.
+  - You can secure an API with Spring Security and JWT and explain the 401 vs 403 difference.
+portfolio:
+  - A console project (Student or Library management) using OOP and collections, with JUnit tests.
+  - A Spring Boot REST API with JPA, validation, security, tests, OpenAPI docs and a Dockerfile.
+  - A README for each project that explains how to run it and the design decisions you made.
+interview: java
+stages:
+  - id: java-core
+    title: Java Core
+    summary: The language itself - syntax, control flow and methods.
+    modules:
+      - { id: java-intro, title: Java Introduction }
+      - { id: java-jdk-jvm-jre, title: "JDK, JVM and JRE" }
+      - { id: java-setup, title: Java Installation and Setup }
+      - { id: java-hello-world, title: Hello World }
+      - { id: java-variables, title: Variables and Data Types }
+      - { id: java-operators, title: Operators }
+      - { id: java-conditions, title: Conditional Statements }
+      - { id: java-loops, title: Loops }
+      - { id: java-methods, title: Methods }
+      - { id: java-arrays, title: Arrays }
+      - { id: java-strings, title: Strings }
+  - id: java-oop
+    title: Object-Oriented Java
+    summary: Classes, objects and the four pillars of OOP.
+    modules:
+      - { id: java-classes-objects, title: Classes and Objects }
+      - { id: java-constructors, title: Constructors }
+      - { id: java-encapsulation, title: Encapsulation }
+      - { id: java-inheritance, title: Inheritance }
+      - { id: java-polymorphism, title: Polymorphism }
+      - { id: java-abstraction, title: Abstraction }
+      - { id: java-interfaces, title: Interfaces }
+      - { id: java-exceptions, title: Exception Handling }
+  - id: java-advanced
+    title: Advanced Java
+    summary: Collections, generics, functional style, files, time and concurrency.
+    modules:
+      - { id: java-collections, title: Collections Framework }
+      - { id: java-generics, title: Generics }
+      - { id: java-streams, title: Java Streams }
+      - { id: java-lambdas, title: Lambda Expressions }
+      - { id: java-functional, title: Functional Programming Basics }
+      - { id: java-files, title: File Handling }
+      - { id: java-date-time, title: Date and Time API }
+      - { id: java-multithreading, title: Multithreading }
+      - { id: java-concurrency, title: Concurrency Fundamentals }
+      - { id: java-jvm-memory, title: JVM Memory }
+      - { id: java-gc, title: Garbage Collection }
+  - id: java-tooling
+    title: Tooling, Testing and Data
+    summary: Debugging, testing, build tools, Git, SQL and JDBC.
+    modules:
+      - { id: java-debugging, title: Java Debugging }
+      - { id: java-junit, title: Unit Testing with JUnit }
+      - { id: java-mockito, title: Mockito }
+      - { id: java-maven, title: Maven }
+      - { id: java-gradle, title: Gradle }
+      - { id: java-git, title: Git and GitHub for Java projects }
+      - { id: java-jdbc, title: JDBC }
+      - { id: java-sql, title: SQL for Java developers }
+      - { id: java-transactions, title: Database Transactions }
+      - { id: java-rest-fundamentals, title: REST API Fundamentals }
+  - id: java-spring
+    title: Spring Boot Backend
+    summary: Build production-style REST services with the Spring ecosystem.
+    modules:
+      - { id: spring-framework, title: Spring Framework }
+      - { id: spring-di, title: Dependency Injection }
+      - { id: spring-boot-basics, title: Spring Boot }
+      - { id: spring-mvc, title: Spring MVC }
+      - { id: spring-data-jpa, title: Spring Data JPA }
+      - { id: spring-hibernate, title: Hibernate }
+      - { id: spring-security, title: Spring Security }
+      - { id: spring-jwt, title: JWT Authentication }
+      - { id: spring-validation, title: Validation }
+      - { id: spring-api-errors, title: Exception Handling in APIs }
+      - { id: spring-pagination, title: Pagination and Sorting }
+      - { id: spring-api-docs, title: API Documentation }
+      - { id: spring-logging, title: Logging }
+      - { id: spring-testing, title: Testing Spring Applications }
+      - { id: spring-docker, title: Docker }
+      - { id: spring-deployment, title: Deployment }
+      - { id: spring-performance, title: Performance and Optimization }
+      - { id: java-design-patterns, title: Design Patterns }
+      - { id: java-clean-architecture, title: Clean Architecture }
+      - { id: spring-microservices, title: Microservices Fundamentals }

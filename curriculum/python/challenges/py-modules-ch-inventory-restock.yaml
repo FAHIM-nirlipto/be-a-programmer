@@ -1,0 +1,175 @@
+id: py-modules-ch-inventory-restock
+title: "Build a feature: the restock report"
+module: py-modules
+type: build-feature
+difficulty: medium
+minutes: 30
+objective: Add a feature that spans two modules - a new function in a library module and a new command that uses it.
+lessons: [py-modules, py-dicts-patterns, py-conditions]
+language: python
+instructions: |
+  A corner shop runs a tiny inventory tool made of two files:
+
+  * `inventory.py` - the "library": functions that change a stock dict (`product name -> quantity`).
+  * `main.py` - the command-line front end: it reads commands from stdin and calls the library.
+
+  Existing commands: `add <name> <qty>`, `remove <name> <qty>`, `show`. Unknown commands print
+  `unknown command: <line>`.
+
+  **Your feature:** the shop owner wants a restock report.
+
+  1. In `inventory.py`, add `low_stock(stock, threshold)` that **returns** a list of `(name, quantity)` tuples for
+     every product whose quantity is **strictly below** `threshold`, sorted by quantity (lowest first) and then by
+     name. It must not print anything.
+  2. In `main.py`, add the command `restock <threshold>`:
+     * if `low_stock` returns items, print `Restock needed:` followed by one line per item: `- <name> (<qty>)`
+     * otherwise print `All items at or above <threshold>`
+
+  Keep the logic in `inventory.py` and the printing in `main.py` - that separation is the point of having two modules.
+files:
+  - name: main.py
+    content: |
+      import sys
+
+      from inventory import add_stock, remove_stock
+
+      stock = {}
+      for line in sys.stdin:
+          parts = line.split()
+          if not parts:
+              continue
+          match parts:
+              case ["add", name, qty]:
+                  add_stock(stock, name, int(qty))
+              case ["remove", name, qty]:
+                  try:
+                      remove_stock(stock, name, int(qty))
+                  except ValueError as error:
+                      print(f"error: {error}")
+              case ["show"]:
+                  for name in sorted(stock):
+                      print(f"{name}: {stock[name]}")
+              # TODO: add the "restock <threshold>" command here
+              case _:
+                  print(f"unknown command: {line.strip()}")
+  - name: inventory.py
+    content: |
+      """In-memory inventory helpers. The stock is a dict: product name -> quantity."""
+
+
+      def add_stock(stock, name, qty):
+          """Increase the quantity of name by qty (qty must be positive)."""
+          if qty <= 0:
+              raise ValueError("quantity must be positive")
+          stock[name] = stock.get(name, 0) + qty
+
+
+      def remove_stock(stock, name, qty):
+          """Decrease the quantity of name by qty, refusing to go below zero."""
+          available = stock.get(name, 0)
+          if qty > available:
+              raise ValueError(f"only {available} {name} left")
+          stock[name] = available - qty
+
+
+      # TODO: def low_stock(stock, threshold): ...
+hints:
+  - "Start in inventory.py: a list comprehension over stock.items() with an if clause collects the low items."
+  - "sorted(items, key=lambda item: (item[1], item[0])) sorts by quantity, then by name. Remember to import low_stock in main.py."
+  - "In main.py add a case [\"restock\", threshold]: before the wildcard case, convert threshold with int(), call low_stock and print the result."
+tests:
+  - name: some items low
+    input: "add rice 10\nadd salt 2\nadd tea 5\nrestock 6\n"
+    expected: |
+      Restock needed:
+      - salt (2)
+      - tea (5)
+  - name: nothing low
+    input: "add rice 10\nadd tea 8\nrestock 5\n"
+    expected: "All items at or above 5"
+  - name: existing commands still work
+    input: "add oil 3\nremove oil 1\nremove oil 9\nshow\nfly away\n"
+    expected: |
+      error: only 2 oil left
+      oil: 2
+      unknown command: fly away
+  - name: sold-out item and ties by name
+    input: "add milk 4\nadd eggs 4\nadd bread 1\nremove bread 1\nrestock 5\n"
+    expected: |
+      Restock needed:
+      - bread (0)
+      - eggs (4)
+      - milk (4)
+    hidden: true
+  - name: threshold is strict
+    input: "add soap 3\nrestock 3\n"
+    expected: "All items at or above 3"
+    hidden: true
+  - name: empty inventory
+    input: "restock 10\n"
+    expected: "All items at or above 10"
+    hidden: true
+checks:
+  mustContain: ["def low_stock\\(", "from inventory import[^\\n]*low_stock"]
+explanation: |
+  The feature is split by responsibility. `low_stock` in `inventory.py` is a pure function: it filters with a
+  comprehension and returns a sorted list, so it is easy to test and could be reused by a web page later. `main.py`
+  only parses the command, calls the function and formats the output. The tuple sort key `(quantity, name)` makes
+  ties deterministic, and `<` (not `<=`) implements "strictly below".
+solutionFiles:
+  - name: main.py
+    content: |
+      import sys
+
+      from inventory import add_stock, low_stock, remove_stock
+
+      stock = {}
+      for line in sys.stdin:
+          parts = line.split()
+          if not parts:
+              continue
+          match parts:
+              case ["add", name, qty]:
+                  add_stock(stock, name, int(qty))
+              case ["remove", name, qty]:
+                  try:
+                      remove_stock(stock, name, int(qty))
+                  except ValueError as error:
+                      print(f"error: {error}")
+              case ["show"]:
+                  for name in sorted(stock):
+                      print(f"{name}: {stock[name]}")
+              case ["restock", threshold]:
+                  low = low_stock(stock, int(threshold))
+                  if low:
+                      print("Restock needed:")
+                      for name, qty in low:
+                          print(f"- {name} ({qty})")
+                  else:
+                      print(f"All items at or above {threshold}")
+              case _:
+                  print(f"unknown command: {line.strip()}")
+  - name: inventory.py
+    content: |
+      """In-memory inventory helpers. The stock is a dict: product name -> quantity."""
+
+
+      def add_stock(stock, name, qty):
+          """Increase the quantity of name by qty (qty must be positive)."""
+          if qty <= 0:
+              raise ValueError("quantity must be positive")
+          stock[name] = stock.get(name, 0) + qty
+
+
+      def remove_stock(stock, name, qty):
+          """Decrease the quantity of name by qty, refusing to go below zero."""
+          available = stock.get(name, 0)
+          if qty > available:
+              raise ValueError(f"only {available} {name} left")
+          stock[name] = available - qty
+
+
+      def low_stock(stock, threshold):
+          """Return (name, qty) pairs with qty < threshold, lowest quantity first, then by name."""
+          low = [(name, qty) for name, qty in stock.items() if qty < threshold]
+          return sorted(low, key=lambda item: (item[1], item[0]))

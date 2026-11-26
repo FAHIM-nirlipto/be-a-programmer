@@ -1,0 +1,276 @@
+id: java-production-app
+title: Production-Grade Library Platform
+track: java
+level: professional
+hours: 80
+summary: >
+  The capstone of the Java track: take the Library API you grew through the Spring stage and make it something a
+  company could run - multi-branch library platform with books, copies, members, loans, reservations and fines;
+  Flyway, Testcontainers, JWT security, OpenAPI, structured logs, metrics and tracing, Docker Compose, CI/CD,
+  performance budgets, a deployment to a real host, and the operational documents (runbook, ADRs) that professional
+  teams expect.
+scenario: |
+  The city council of a mid-sized city runs six public library branches with a combined 120,000 items and 25,000
+  members. Their current system is an unsupported desktop product that only works inside the branch network. The
+  council wants a modern platform: members reserve books online and pick them up at any branch, librarians manage
+  loans and transfers between branches, fines are calculated consistently, and the council's IT team - two people -
+  must be able to deploy, monitor and recover it without the original developer. You are the developer; your
+  deliverable is the running system plus everything the IT team needs to own it.
+functional:
+  - Catalogue of titles and physical copies per branch, with full-text search and availability per branch
+  - Member accounts with JWT authentication (refresh tokens), roles MEMBER, LIBRARIAN and ADMIN, and branch assignment for librarians
+  - Loans and returns at any branch; renewals (max 2) unless the title has reservations
+  - Reservations queue per title; when a copy is returned it is held for the next member for 3 days and they are notified
+  - Transfers of copies between branches with an in-transit status
+  - Fines calculated by configurable policies per member type, with payments recorded and a borrowing block above a threshold
+  - Scheduled jobs - overdue reminders, expiring holds, nightly statistics - safe to run on more than one instance (ShedLock or a database lock)
+  - Admin dashboard API - loans per branch per day, most reserved titles, overdue rate, fines outstanding
+  - CSV import of the existing catalogue (120,000 rows) as a resumable batch job
+nonFunctional:
+  - "Performance budget: p95 under 200 ms for search and loan endpoints at 50 requests/second on a 2 vCPU / 4 GB host, verified with a k6 load test in CI or documented runs"
+  - Flyway owns the schema; zero-downtime-friendly migrations (expand, migrate, contract) documented in an ADR
+  - Security - OWASP Top 10 review, dependency scanning (OWASP Dependency-Check or GitHub Dependabot), secrets only in the environment, HTTPS behind a reverse proxy
+  - "Observability: structured JSON logs with request and trace ids, Micrometer metrics with Prometheus endpoint, health/readiness probes, and at least two dashboards and three alerts defined"
+  - Test strategy - unit, slice and Testcontainers integration tests with at least 80% line coverage on domain and application code; contract tests for the public API
+  - Reproducible builds - CI on every push (build, test, scan, image), images tagged by version and commit, one-command local start with Docker Compose
+  - Operability - runbook for common incidents, backup and restore procedure for PostgreSQL tested at least once, rollback procedure
+  - Architecture documented with a C4-style context and container diagram and at least five Architecture Decision Records
+architecture: |
+  A modular monolith with hexagonal modules, deployed as one container behind a reverse proxy, with PostgreSQL and an
+  observability stack. It can be split later because modules communicate through application services and events.
+
+  ```text
+                Internet ── HTTPS ──> Caddy / Nginx (TLS, gzip, rate limit)
+                                             │
+                               ┌─────────────v──────────────────────────────────┐
+                               │ library-platform (Spring Boot 3.5, Java 21)    │
+                               │  modules: catalog | membership | circulation   │
+                               │           reservations | fines | branches      │
+                               │           reporting | importer | notifications │
+                               │  each: domain / application(ports) / adapters  │
+                               │  cross-cutting: security(JWT), errors, logging │
+                               └──────┬───────────────┬──────────────┬─────────┘
+                                      │ JDBC (Hikari) │ SMTP port     │ /actuator/prometheus
+                                      v               v               v
+                            PostgreSQL 16 (+ daily   Mail service   Prometheus ──> Grafana dashboards + alerts
+                            pg_dump backups)                         Loki / log files <── JSON logs
+  CI (GitHub Actions): build -> unit/slice/IT tests (Testcontainers) -> dependency scan -> image -> deploy staging -> smoke test -> manual approve -> prod
+  ```
+schema: |
+  -- Core tables (indexes and constraints abbreviated only where obvious; write them in full in Flyway)
+  CREATE TABLE branch (
+      id   BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      code VARCHAR(10)  NOT NULL UNIQUE,
+      name VARCHAR(100) NOT NULL
+  );
+
+  CREATE TABLE title (
+      id             BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      isbn           VARCHAR(13)  UNIQUE,
+      name           VARCHAR(300) NOT NULL,
+      authors        VARCHAR(500) NOT NULL,
+      published_year INT,
+      search_vector  TSVECTOR GENERATED ALWAYS AS (to_tsvector('simple', name || ' ' || authors)) STORED
+  );
+  CREATE INDEX idx_title_search ON title USING GIN (search_vector);
+
+  CREATE TABLE copy (
+      id        BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      title_id  BIGINT      NOT NULL REFERENCES title (id),
+      branch_id BIGINT      NOT NULL REFERENCES branch (id),
+      barcode   VARCHAR(20) NOT NULL UNIQUE,
+      status    VARCHAR(12) NOT NULL CHECK (status IN ('AVAILABLE','ON_LOAN','ON_HOLD','IN_TRANSIT','LOST','WITHDRAWN')),
+      version   BIGINT      NOT NULL DEFAULT 0
+  );
+  CREATE INDEX idx_copy_title_branch ON copy (title_id, branch_id, status);
+
+  CREATE TABLE member (
+      id            BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      card_number   VARCHAR(20)  NOT NULL UNIQUE,
+      email         VARCHAR(254) NOT NULL UNIQUE,
+      password_hash VARCHAR(200) NOT NULL,
+      member_type   VARCHAR(10)  NOT NULL CHECK (member_type IN ('ADULT','STUDENT','SENIOR','CHILD')),
+      role          VARCHAR(10)  NOT NULL CHECK (role IN ('MEMBER','LIBRARIAN','ADMIN')),
+      home_branch_id BIGINT REFERENCES branch (id),
+      blocked       BOOLEAN      NOT NULL DEFAULT FALSE
+  );
+
+  CREATE TABLE loan (
+      id            BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      copy_id       BIGINT NOT NULL REFERENCES copy (id),
+      member_id     BIGINT NOT NULL REFERENCES member (id),
+      branch_id     BIGINT NOT NULL REFERENCES branch (id),
+      loaned_at     DATE   NOT NULL,
+      due_date      DATE   NOT NULL,
+      renewals      INT    NOT NULL DEFAULT 0 CHECK (renewals BETWEEN 0 AND 2),
+      returned_at   DATE
+  );
+  CREATE UNIQUE INDEX uq_active_loan_per_copy ON loan (copy_id) WHERE returned_at IS NULL;
+  CREATE INDEX idx_loan_member_active ON loan (member_id) WHERE returned_at IS NULL;
+  CREATE INDEX idx_loan_due_active ON loan (due_date) WHERE returned_at IS NULL;
+
+  CREATE TABLE reservation (
+      id             BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      title_id       BIGINT      NOT NULL REFERENCES title (id),
+      member_id      BIGINT      NOT NULL REFERENCES member (id),
+      pickup_branch  BIGINT      NOT NULL REFERENCES branch (id),
+      status         VARCHAR(10) NOT NULL CHECK (status IN ('WAITING','READY','FULFILLED','EXPIRED','CANCELLED')),
+      held_copy_id   BIGINT REFERENCES copy (id),
+      hold_until     DATE,
+      created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  CREATE INDEX idx_reservation_queue ON reservation (title_id, status, created_at);
+
+  CREATE TABLE fine (
+      id         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      member_id  BIGINT         NOT NULL REFERENCES member (id),
+      loan_id    BIGINT         REFERENCES loan (id),
+      amount     NUMERIC(10, 2) NOT NULL CHECK (amount >= 0),
+      paid_at    TIMESTAMPTZ,
+      created_at TIMESTAMPTZ    NOT NULL DEFAULT now()
+  );
+
+  CREATE TABLE shedlock (
+      name       VARCHAR(64)  PRIMARY KEY,
+      lock_until TIMESTAMPTZ  NOT NULL,
+      locked_at  TIMESTAMPTZ  NOT NULL,
+      locked_by  VARCHAR(255) NOT NULL
+  );
+api:
+  - method: GET
+    path: /api/titles?q=harry&branch=CTR&available=true&page=0&size=20
+    description: Full-text catalogue search with availability per branch
+  - method: POST
+    path: /api/auth/login
+    description: "Access + refresh tokens"
+  - method: POST
+    path: /api/loans
+    description: "LIBRARIAN - lend a copy by barcode to a member card; 409 if blocked, at limit or copy unavailable"
+  - method: POST
+    path: /api/loans/{id}/return
+    description: "LIBRARIAN - return at any branch; triggers holds, transfers and fines"
+  - method: POST
+    path: /api/loans/{id}/renew
+    description: "MEMBER (own loans) - 409 when reserved by others or renewal limit reached"
+  - method: POST
+    path: /api/reservations
+    description: "MEMBER - reserve a title for pickup at a branch"
+  - method: DELETE
+    path: /api/reservations/{id}
+    description: "MEMBER - cancel own reservation"
+  - method: GET
+    path: /api/me/loans
+    description: Member's active loans, holds and fines
+  - method: POST
+    path: /api/transfers
+    description: "LIBRARIAN - send a copy to another branch"
+  - method: POST
+    path: /api/fines/{id}/payments
+    description: "LIBRARIAN - record a payment"
+  - method: POST
+    path: /api/admin/imports
+    description: "ADMIN - upload catalogue CSV; returns a job id; GET /api/admin/imports/{id} shows progress"
+  - method: GET
+    path: /api/admin/stats?from=&to=&branch=
+    description: "ADMIN - loans per branch per day, overdue rate, top reserved titles, fines outstanding"
+tasks:
+  - Write the context and container diagrams and the first ADRs (modular monolith, PostgreSQL, JWT, Flyway, hosting)
+  - Set up the repository - Maven wrapper, formatting, CI pipeline skeleton, Docker Compose with PostgreSQL
+  - Define module boundaries and ArchUnit rules before writing features
+  - Implement catalogue and copies with full-text search; then membership and security
+  - Implement circulation (loans, returns, renewals) with optimistic locking on copies and partial unique indexes
+  - Implement reservations and holds, transfers and fines as separate modules communicating through events
+  - Add scheduled jobs with ShedLock; add the resumable CSV importer with progress tracking
+  - Add observability - JSON logs, trace ids, custom business metrics (loans_created_total, holds_expired_total), Prometheus endpoint, Grafana dashboards, alert rules
+  - Write the k6 load test, find and fix the top bottlenecks, and record results against the performance budget
+  - Harden security - dependency scanning, security headers at the proxy, rate limiting on auth, OWASP review checklist
+  - Deploy to a real VM or container platform with HTTPS; automate deployment from CI with a manual approval for production
+  - Write the runbook, backup/restore procedure (and test a restore), rollback procedure and the final README
+milestones:
+  - id: m1
+    title: Foundations and decisions
+    description: Repository, pipeline, architecture and ADRs before features.
+    acceptance:
+      - CI runs on every push and fails on test or formatting errors
+      - docker compose up starts PostgreSQL and an empty app with Flyway applied
+      - Context/container diagrams and at least three ADRs are committed
+  - id: m2
+    title: Catalogue, members and security
+    description: The base modules with authentication and roles.
+    acceptance:
+      - Full-text search returns ranked results with availability per branch
+      - JWT login with refresh tokens; MEMBER, LIBRARIAN and ADMIN rules tested for 401 and 403
+      - The 120,000-row CSV import completes, can resume after interruption and reports progress
+  - id: m3
+    title: Circulation, reservations, transfers and fines
+    description: The core business processes.
+    acceptance:
+      - Concurrent attempts to lend the same copy produce exactly one loan (tested)
+      - A returned copy with a waiting reservation becomes ON_HOLD for the next member and a notification is sent
+      - Fines follow the configured policy per member type and block borrowing above the threshold
+  - id: m4
+    title: Background jobs and observability
+    description: Reliable jobs and the ability to see what the system does.
+    acceptance:
+      - Scheduled jobs run exactly once per schedule even with two app instances (demonstrated)
+      - Logs are JSON with request and trace ids; business metrics appear in Prometheus
+      - Two Grafana dashboards and three alert rules (error rate, p95 latency, failed jobs) are committed as code
+  - id: m5
+    title: Performance and security hardening
+    description: Meet the budget and close common holes.
+    acceptance:
+      - The k6 report shows p95 under 200 ms at 50 req/s for search and loan endpoints, with before/after numbers
+      - No high or critical findings in the dependency scan; OWASP Top 10 checklist completed with notes
+      - Rate limiting and security headers are verified with curl examples in the docs
+  - id: m6
+    title: Deployment and operations
+    description: Running in a real environment and handing it over.
+    acceptance:
+      - The platform runs on a public HTTPS URL deployed by the pipeline with a manual approval step
+      - A backup was restored into a fresh database and the steps are documented in the runbook
+      - The runbook covers at least five incidents (DB down, disk full, slow responses, leaked secret, failed migration) and a rollback
+implementations: []
+readme: |
+  # <City> Library Platform
+
+  Online catalogue, reservations and circulation for <n> branches. Spring Boot 3.5 / Java 21 / PostgreSQL 16.
+
+  **Live:** <https URL>  ·  **API docs:** <URL>/swagger-ui.html  ·  **Status:** <dashboard link>
+
+  ## Quick start (local)
+  ```bash
+  cp .env.example .env
+  docker compose up --build          # app, PostgreSQL, Prometheus, Grafana
+  ```
+
+  ## Architecture
+  - Diagrams: `docs/architecture/`
+  - Decisions: `docs/adr/0001-...md` to `docs/adr/000N-...md`
+  - Modules: <one line each>
+
+  ## Quality
+  | Area | Evidence |
+  |---|---|
+  | Tests | `./mvnw verify` - <n> tests, coverage <x>% (domain + application) |
+  | Performance | `docs/perf/k6-report.md` - p95 <x> ms at 50 req/s |
+  | Security | `docs/security/owasp-checklist.md`, dependency scan in CI |
+
+  ## Operations
+  - Deploy: <pipeline description>
+  - Rollback: <steps>
+  - Backups and restore: `docs/runbook.md#backups`
+  - Incidents: `docs/runbook.md`
+
+  ## What I would do next
+  <honest list>
+reviewChecklist:
+  - The system runs from a fresh clone with one command and from the pipeline to a public HTTPS URL
+  - Module boundaries are enforced by tests; the domain has no framework imports
+  - Concurrency-sensitive operations (lend, hold, stock of copies) are protected and tested
+  - Migrations are reviewed for zero-downtime safety and documented in an ADR
+  - Every alert has a runbook entry; dashboards show the business metrics as well as technical ones
+  - The performance budget is met with evidence, and the main bottleneck fixes are explained
+  - No secrets in the repository or the images; dependency scan is clean or exceptions are justified
+  - Backups have been restored at least once
+  - Logs are structured, correlated and free of personal data beyond what is necessary
+  - ADRs explain trade-offs honestly, including what was deliberately left out

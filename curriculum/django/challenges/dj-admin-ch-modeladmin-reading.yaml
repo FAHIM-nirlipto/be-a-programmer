@@ -1,0 +1,70 @@
+id: dj-admin-ch-modeladmin-reading
+title: Read an EventAdmin configuration
+module: dj-admin
+type: code-reading
+difficulty: medium
+minutes: 12
+objective: Predict how ModelAdmin options shape the admin change list, search and forms.
+lessons: [dj-admin]
+language: python
+instructions: |
+  Here is the admin configuration for Campus Events. Read it and decide which statement about the resulting admin
+  site is **true**.
+code: |
+  # events/admin.py
+  from django.contrib import admin
+  from django.db.models import Count
+
+  from .models import Event, Registration, Venue
+
+
+  class RegistrationInline(admin.TabularInline):
+      model = Registration
+      extra = 0
+      readonly_fields = ["registered_at"]
+
+
+  @admin.register(Event)
+  class EventAdmin(admin.ModelAdmin):
+      list_display = ["title", "venue", "starts_at", "is_published", "registration_count"]
+      list_filter = ["is_published", "venue", "starts_at"]
+      search_fields = ["title", "venue__name"]
+      prepopulated_fields = {"slug": ["title"]}
+      list_select_related = ["venue"]
+      inlines = [RegistrationInline]
+      actions = ["publish"]
+
+      def get_queryset(self, request):
+          return super().get_queryset(request).annotate(num_regs=Count("registrations"))
+
+      @admin.display(description="Registrations", ordering="num_regs")
+      def registration_count(self, obj):
+          return obj.num_regs
+
+      @admin.action(description="Publish selected events")
+      def publish(self, request, queryset):
+          updated = queryset.update(is_published=True)
+          self.message_user(request, f"{updated} event(s) published.")
+
+
+  admin.site.register(Venue)
+question: Which statement is true?
+options:
+  - "registration_count in list_display raises a system check error (admin.E108) because it is not a model field"
+  - "Searching for main hall returns events where every word (main and hall) appears, case-insensitively, in the title or in the venue's name - each word may match a different field"
+  - "The publish action calls save() on every selected event, so signals and the model's save() logic run for each one"
+  - "prepopulated_fields makes Django recompute the slug on the server every time an existing event's title changes"
+answer: 1
+hints:
+  - list_display accepts field names, but also methods on the ModelAdmin decorated with @admin.display.
+  - "The admin splits the search box text into words and builds an icontains filter per word across all search_fields."
+  - QuerySet.update() runs a single SQL UPDATE. Does it call each instance's save()?
+explanation: |
+  The admin's search splits the query on whitespace; each word must match at least one field in `search_fields`
+  (`icontains` by default, and `venue__name` follows the ForeignKey), and the conditions for the different words
+  are ANDed. `list_display` may contain callables and ModelAdmin methods; `@admin.display(ordering="num_regs")`
+  even makes the column sortable because `get_queryset()` annotates the count - one query instead of a COUNT per
+  row, and `list_select_related` avoids a query per venue too. The `publish` action uses `queryset.update()`,
+  which is a single SQL UPDATE: fast, but it does **not** call `save()` or send `pre_save`/`post_save` signals.
+  `prepopulated_fields` is a JavaScript convenience in the admin form that fills the slug while you type a new
+  title; it does not touch existing objects on the server.

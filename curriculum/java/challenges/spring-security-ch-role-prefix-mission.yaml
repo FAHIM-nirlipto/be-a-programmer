@@ -1,0 +1,222 @@
+id: spring-security-ch-role-prefix-mission
+title: "Debugging mission: the admin who was forbidden"
+module: spring-security
+type: debugging-mission
+difficulty: medium
+minutes: 20
+objective: Find and fix a role-prefix mismatch ("ADMIN" vs "ROLE_ADMIN") that turns a correct admin request into 403 Forbidden.
+lessons: [spring-security-authorization, spring-security]
+language: java
+scenario: |
+  After the security release of the Library API, the head librarian Nusrat reports: "I am an admin, I can log in
+  and see books, but every time I try to add a new book the API answers 403 Forbidden." Members can still log in,
+  read the catalogue and borrow books, and anonymous visitors correctly get 401.
+
+  The `users` table stores roles as plain words: `ADMIN`, `USER`. The team has a plain-Java model of their
+  security setup: a `loadAuthorities` method that plays the part of `UserDetailsService`, and rules that behave
+  like Spring Security's `hasRole(...)` - which, as in Spring, adds the `ROLE_` prefix for you. The rules were
+  reviewed twice and are correct. Find where the mismatch really is and fix it.
+errorOutput: |
+  $ curl -i -u nusrat:****** -X POST http://localhost:8080/api/books -H "Content-Type: application/json" -d '{...}'
+  HTTP/1.1 403
+  ...
+  DEBUG o.s.s.w.a.AuthorizationFilter : Checking authorization on SecuredRequest [POST /api/books] using AuthorizeHttpRequestsConfigurer$$Lambda@5e1d
+  DEBUG o.s.s.w.access.ExceptionTranslationFilter : Sending UsernamePasswordAuthenticationToken [Principal=nusrat, Credentials=[PROTECTED], Authenticated=true, Granted Authorities=[ADMIN]] to access denied handler since access is denied
+
+  Model output for the same request:
+  nusrat POST /api/books -> 403
+hypotheses:
+  - text: The loader turns the database role ADMIN into the authority "ADMIN", but hasRole("ADMIN") looks for the authority "ROLE_ADMIN".
+    correct: true
+  - text: Nusrat's password is wrong, so she is treated as anonymous.
+    correct: false
+    why: An unauthenticated request gets 401, not 403. The log prints Authenticated=true and her authorities - authentication worked, authorization failed.
+  - text: The rule should be hasRole("ROLE_ADMIN") instead of hasRole("ADMIN").
+    correct: false
+    why: hasRole adds the prefix itself, so that would search for ROLE_ROLE_ADMIN. Real Spring Security even rejects hasRole("ROLE_ADMIN") in the request-matcher DSL at startup.
+  - text: CSRF protection blocks POST requests.
+    correct: false
+    why: CSRF failures also produce 403, but they would block members borrowing books with POST /api/loans too - and those work.
+rootCause: |
+  Spring Security compares **authorities**, which are plain strings. `hasRole("ADMIN")` is shorthand for "has the
+  authority `ROLE_ADMIN`". The custom `UserDetailsService` built authorities straight from the database column
+  (`new SimpleGrantedAuthority(user.getRole())`), producing `ADMIN` with no prefix. The rule and the data used two
+  different conventions, so every role check failed: authenticated (not 401) but not authorized (403).
+
+  Members were not affected only because borrowing requires mere authentication, not a role - which is why the
+  bug hid until the first admin write.
+
+  Fixes, pick one convention for the whole project: build authorities as `"ROLE_" + role` in the loader (or use
+  `User.withUsername(..).roles("ADMIN")`, which adds the prefix), or keep the bare strings and write rules with
+  `hasAuthority("ADMIN")`. Then add a test per role for each protected endpoint.
+instructions: |
+  Fix the authority loading so admins can write and every other result stays correct.
+
+  * Input (stdin): one request per line, `<username> <METHOD> <path>`. The username `-` means "no credentials".
+  * Output: one line per request: `<username> <METHOD> <path> -> <status>` where status is
+    * `401` if the user is unknown or `-`,
+    * `403` if the user is known but not allowed,
+    * `200` if allowed.
+  * Rules (already correct, do not change them): `GET /api/books...` and `POST /api/loans` - any authenticated
+    user; any other request on `/api/books...` - role ADMIN; `/api/admin/...` - role ADMIN; everything else - 403.
+
+  Do not change the database rows in `ROLES_IN_DB`, and keep `hasRole` behaving like Spring's (it adds `ROLE_`).
+starter: |
+  import java.io.BufferedReader;
+  import java.io.InputStreamReader;
+  import java.util.*;
+  import java.util.function.Predicate;
+
+  public class Main {
+      // username -> roles exactly as stored in the users table
+      static final Map<String, List<String>> ROLES_IN_DB = Map.of(
+              "nusrat", List.of("ADMIN"),
+              "karim", List.of("USER"),
+              "mitu", List.of("USER", "ADMIN"));
+
+      // plays the part of UserDetailsService: builds the granted authorities for a user
+      static Set<String> loadAuthorities(String username) {
+          List<String> roles = ROLES_IN_DB.get(username);
+          if (roles == null) return null;
+          Set<String> authorities = new HashSet<>();
+          for (String role : roles) {
+              authorities.add(role);
+          }
+          return authorities;
+      }
+
+      static Predicate<Set<String>> hasRole(String role) {
+          return authorities -> authorities.contains("ROLE_" + role);
+      }
+
+      static Predicate<Set<String>> authenticated() {
+          return authorities -> true;
+      }
+
+      static Predicate<Set<String>> denyAll() {
+          return authorities -> false;
+      }
+
+      static Predicate<Set<String>> ruleFor(String method, String path) {
+          boolean books = path.equals("/api/books") || path.startsWith("/api/books/");
+          if (books && method.equals("GET")) return authenticated();
+          if (path.equals("/api/loans") && method.equals("POST")) return authenticated();
+          if (books) return hasRole("ADMIN");
+          if (path.startsWith("/api/admin/")) return hasRole("ADMIN");
+          return denyAll();
+      }
+
+      static int decide(String user, String method, String path) {
+          Set<String> authorities = loadAuthorities(user);
+          if (authorities == null) return 401;
+          return ruleFor(method, path).test(authorities) ? 200 : 403;
+      }
+
+      public static void main(String[] args) throws Exception {
+          BufferedReader in = new BufferedReader(new InputStreamReader(System.in));
+          String line;
+          while ((line = in.readLine()) != null) {
+              if (line.isBlank()) continue;
+              String[] p = line.trim().split("\\s+");
+              System.out.println(p[0] + " " + p[1] + " " + p[2] + " -> " + decide(p[0], p[1], p[2]));
+          }
+      }
+  }
+hints:
+  - "Compare the status codes: 401 means 'who are you?', 403 means 'I know you, but no'. Which step failed for Nusrat?"
+  - Print the authorities that `loadAuthorities("nusrat")` returns and the exact string `hasRole("ADMIN")` searches for. Are they equal?
+  - The rules expect authorities in the form `ROLE_<role>`. Make the loader produce that form from the database role.
+tests:
+  - name: admin creates a book
+    input: "nusrat POST /api/books\n"
+    expected: "nusrat POST /api/books -> 200"
+  - name: member and anonymous
+    input: "karim GET /api/books\nkarim DELETE /api/books/7\n- GET /api/books\n"
+    expected: |
+      karim GET /api/books -> 200
+      karim DELETE /api/books/7 -> 403
+      - GET /api/books -> 401
+  - name: member borrows, admins manage
+    input: "karim POST /api/loans\nmitu PUT /api/books/3\nnusrat GET /api/admin/stats\n"
+    expected: |
+      karim POST /api/loans -> 200
+      mitu PUT /api/books/3 -> 200
+      nusrat GET /api/admin/stats -> 200
+    hidden: true
+  - name: unknown user, member on admin area, unmapped path
+    input: "ghost POST /api/books\nkarim GET /api/admin/stats\nnusrat DELETE /api/books/1\nnusrat GET /api/secret\n"
+    expected: |
+      ghost POST /api/books -> 401
+      karim GET /api/admin/stats -> 403
+      nusrat DELETE /api/books/1 -> 200
+      nusrat GET /api/secret -> 403
+    hidden: true
+checks:
+  mustNotContain: ['hasRole\("ROLE_']
+explanation: |
+  The rules were right; the data fed into them was in the wrong shape. Changing one line in the loader -
+  `authorities.add("ROLE_" + role);` - makes the stored role `ADMIN` become the authority `ROLE_ADMIN`, which is
+  exactly what `hasRole("ADMIN")` checks. Members still get 403 on admin operations, anonymous users still get 401,
+  and unmapped paths stay denied. In real Spring code the same fix is `new SimpleGrantedAuthority("ROLE_" +
+  user.getRole())` or `User.withUsername(u.getUsername()).password(u.getPasswordHash()).roles(u.getRole())`.
+solution: |
+  import java.io.BufferedReader;
+  import java.io.InputStreamReader;
+  import java.util.*;
+  import java.util.function.Predicate;
+
+  public class Main {
+      // username -> roles exactly as stored in the users table
+      static final Map<String, List<String>> ROLES_IN_DB = Map.of(
+              "nusrat", List.of("ADMIN"),
+              "karim", List.of("USER"),
+              "mitu", List.of("USER", "ADMIN"));
+
+      // plays the part of UserDetailsService: builds the granted authorities for a user
+      static Set<String> loadAuthorities(String username) {
+          List<String> roles = ROLES_IN_DB.get(username);
+          if (roles == null) return null;
+          Set<String> authorities = new HashSet<>();
+          for (String role : roles) {
+              authorities.add("ROLE_" + role);   // roles become authorities with the ROLE_ prefix
+          }
+          return authorities;
+      }
+
+      static Predicate<Set<String>> hasRole(String role) {
+          return authorities -> authorities.contains("ROLE_" + role);
+      }
+
+      static Predicate<Set<String>> authenticated() {
+          return authorities -> true;
+      }
+
+      static Predicate<Set<String>> denyAll() {
+          return authorities -> false;
+      }
+
+      static Predicate<Set<String>> ruleFor(String method, String path) {
+          boolean books = path.equals("/api/books") || path.startsWith("/api/books/");
+          if (books && method.equals("GET")) return authenticated();
+          if (path.equals("/api/loans") && method.equals("POST")) return authenticated();
+          if (books) return hasRole("ADMIN");
+          if (path.startsWith("/api/admin/")) return hasRole("ADMIN");
+          return denyAll();
+      }
+
+      static int decide(String user, String method, String path) {
+          Set<String> authorities = loadAuthorities(user);
+          if (authorities == null) return 401;
+          return ruleFor(method, path).test(authorities) ? 200 : 403;
+      }
+
+      public static void main(String[] args) throws Exception {
+          BufferedReader in = new BufferedReader(new InputStreamReader(System.in));
+          String line;
+          while ((line = in.readLine()) != null) {
+              if (line.isBlank()) continue;
+              String[] p = line.trim().split("\\s+");
+              System.out.println(p[0] + " " + p[1] + " " + p[2] + " -> " + decide(p[0], p[1], p[2]));
+          }
+      }
+  }

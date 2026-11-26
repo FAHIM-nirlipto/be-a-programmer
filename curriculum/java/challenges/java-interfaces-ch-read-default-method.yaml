@@ -1,0 +1,63 @@
+id: java-interfaces-ch-read-default-method
+title: "Code reading: default methods and overriding"
+module: java-interfaces
+type: code-reading
+difficulty: medium
+minutes: 8
+objective: Predict which implementation runs when interfaces provide default methods and classes override some of them.
+lessons: [java-interfaces, java-polymorphism]
+language: java
+instructions: |
+  A notification library defines its contract with an interface that has a default method. Read the code and choose
+  what the `main` method prints.
+code: |
+  interface Notifier {
+      String channel();
+
+      default String send(String msg) {
+          return "[" + channel() + "] " + format(msg);
+      }
+
+      default String format(String msg) {
+          return msg;
+      }
+  }
+
+  class EmailNotifier implements Notifier {
+      public String channel() { return "email"; }
+  }
+
+  class SmsNotifier implements Notifier {
+      public String channel() { return "sms"; }
+
+      @Override
+      public String format(String msg) {
+          return msg.length() > 5 ? msg.substring(0, 5) + "..." : msg;
+      }
+  }
+
+  public class Main {
+      public static void main(String[] args) {
+          Notifier[] all = { new EmailNotifier(), new SmsNotifier() };
+          for (Notifier n : all) {
+              System.out.println(n.send("Payment received"));
+          }
+      }
+  }
+question: What does the program print? (Each option shows the two printed lines separated by " | ".)
+options:
+  - "[email] Payment received | [sms] Payment received"
+  - "[email] Payment received | [sms] Payme..."
+  - "[email] Payme... | [sms] Payme..."
+  - "It does not compile because EmailNotifier does not implement send() and format()."
+answer: 1
+hints:
+  - Which methods must a class implement? Only the abstract ones - default methods are inherited.
+  - The default send() calls format(). Which version of format() runs for an SmsNotifier object?
+  - Dynamic dispatch works for calls made from inside default methods too. "Payment received" has more than 5 characters.
+explanation: |
+  `EmailNotifier` only has to implement the abstract method `channel()`; it inherits both defaults, so it prints the
+  message unchanged. `SmsNotifier` overrides `format`. When the inherited default `send()` calls `format(msg)`, the call
+  is dispatched on the actual object - an `SmsNotifier` - so the overriding version runs and shortens the text to
+  `Payme...`. This is the template-method idea again, but expressed with an interface: a default method defines the
+  workflow, and implementations override individual steps.

@@ -1,0 +1,6 @@
+# macOS/Linux scripts must keep LF line endings or bash fails with "\r: command not found"
+*.sh       text eol=lf
+*.command  text eol=lf
+# Windows scripts keep CRLF
+*.cmd      text eol=crlf
+*.bat      text eol=crlf

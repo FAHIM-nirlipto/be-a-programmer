@@ -1,0 +1,126 @@
+id: py-file-organizer
+title: Smart File Organizer
+track: python
+level: elementary
+hours: 12
+summary: >
+  Write a command-line tool that tidies a messy folder (such as Downloads) by moving files into sub-folders by type
+  or date, with a dry-run preview, conflict handling, an undo log and logging. Practises pathlib, shutil, argparse,
+  logging and safe file operations.
+scenario: |
+  Arif, a freelance designer, has 4,000 files in his Downloads folder: invoices, client images, installers, ZIPs and
+  random screenshots. Every week he loses time searching. He asks for a tool he can run once a week:
+  "Sort everything into folders like Images, Documents, Archives - and show me first what you will do. If you break
+  something I need a way to put it back."
+functional:
+  - "Organise a target folder by category (Images, Documents, Audio, Video, Archives, Code, Other) based on file extension."
+  - Alternative mode that organises by modification date into YYYY/MM folders.
+  - "--dry-run prints the planned moves without touching any file."
+  - "Name conflicts are resolved by adding a counter (report.pdf -> report (1).pdf); nothing is ever overwritten."
+  - "Hidden files, the tool's own log files and sub-folders are skipped by default (--recursive to include sub-folders)."
+  - "Every real run writes an undo log (JSON) and an --undo command moves files back."
+  - Category rules can be customised in a JSON or TOML config file.
+nonFunctional:
+  - "Never deletes files; never overwrites; never follows symlinks outside the target folder."
+  - "Uses logging (INFO for moves, WARNING for skipped files, ERROR with traceback for failures) and --verbose."
+  - Planning (which file goes where) is a pure function, separate from executing moves, so it is testable without touching disk.
+  - "Handles 10,000 files in a few seconds."
+  - "Works on Windows, macOS and Linux paths (pathlib only, no string path joining)."
+architecture: |
+  Plan first, then execute - the same plan powers dry-run, real run and the undo log.
+
+  ```text
+   argparse ──> scanner.py   list files (pathlib.Path.iterdir / rglob)
+                    │
+                    ▼
+               planner.py    file -> destination (pure, uses rules)   <── rules.toml
+                    │  list[Move(src, dst)]
+          ┌─────────┴─────────┐
+          ▼                   ▼
+   --dry-run: print     executor.py  shutil.move + conflict names ──> undo-log JSON
+                                                   │
+                                          --undo reads the log and moves back
+  ```
+tasks:
+  - Write a categorise(path, rules) function and test it with many extensions (upper case, no extension, .tar.gz).
+  - Write plan_moves(folder, mode) returning Move objects without touching the disk.
+  - Implement a unique_destination(path) helper for name conflicts and test it with tmp_path.
+  - Implement execute(plan) using shutil.move, logging and an undo log.
+  - Implement --undo and test a full round trip in a temporary folder.
+  - Add argparse options (--by type|date, --dry-run, --recursive, --config, --verbose, --undo).
+  - Write the README with a before/after tree.
+milestones:
+  - id: m1
+    title: Categorise and plan
+    description: Decide where every file belongs without moving anything.
+    acceptance:
+      - "categorise() handles upper-case extensions, files without an extension and double extensions like .tar.gz."
+      - plan_moves() returns a list of moves and is covered by tests that use tmp_path.
+      - "--dry-run prints 'photo.JPG -> Images/photo.JPG' style lines and changes nothing on disk."
+  - id: m2
+    title: Safe execution
+    description: Move files for real without ever losing data.
+    acceptance:
+      - Existing destination names get a numbered suffix; a test proves nothing is overwritten.
+      - Hidden files and log files are skipped with a WARNING log line.
+      - A failure on one file is logged with a traceback and the rest continue.
+  - id: m3
+    title: Undo and configuration
+    description: Make mistakes reversible and rules adjustable.
+    acceptance:
+      - Every real run writes an undo log; --undo restores all files to their original paths in a test.
+      - Category rules can be overridden from a config file read with tomllib or json.
+      - "--by date sorts into YYYY/MM folders using the file's modification time."
+  - id: m4
+    title: Polish
+    description: Make it pleasant and documented.
+    acceptance:
+      - The tool prints a summary such as "Moved 132 files into 6 folders, skipped 4".
+      - README shows a before/after folder tree, every option and the undo procedure.
+      - At least 12 pytest tests pass.
+implementations:
+  - stack: Python 3.12+ standard library (pathlib, shutil, argparse, logging, json, tomllib) + pytest
+    run: |
+      python -m venv .venv
+      .venv\Scripts\activate            # macOS/Linux: source .venv/bin/activate
+      python -m pip install pytest
+      python organize.py ~/Downloads --by type --dry-run
+      python organize.py ~/Downloads --by type
+      python organize.py --undo undo-2026-11-19T10-30-00.json
+readme: |
+  # File Organizer
+
+  Tidies a folder into category or date sub-folders - safely, with dry-run and undo.
+
+  ## Usage
+  ```bash
+  python organize.py PATH [--by type|date] [--dry-run] [--recursive] [--config rules.toml] [-v]
+  python organize.py --undo UNDO_LOG.json
+  ```
+
+  ## Before / after
+  ```text
+  Downloads/                 Downloads/
+    cv.pdf                     Documents/cv.pdf
+    logo.PNG          ->       Images/logo.PNG
+    setup.zip                  Archives/setup.zip
+  ```
+
+  ## Safety guarantees
+  - Never deletes or overwrites; conflicts get "(1)", "(2)" suffixes.
+  - Every run writes an undo log.
+
+  ## Tests
+  ```bash
+  python -m pytest -q
+  ```
+
+  ## What I learned
+reviewChecklist:
+  - All paths are pathlib.Path objects; no manual string concatenation of paths.
+  - The planner is pure and fully tested without touching the real file system.
+  - No code path can overwrite or delete a user file (prove it with a test).
+  - Logging is configured once in main; modules use getLogger(__name__).
+  - Dry-run output exactly matches what a real run does.
+  - Undo works after a real run in a temporary folder test.
+  - README documents every option and the safety guarantees.

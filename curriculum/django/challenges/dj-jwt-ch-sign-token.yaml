@@ -1,0 +1,122 @@
+id: dj-jwt-ch-sign-token
+title: Sign and verify JWT-style tokens
+module: dj-jwt
+type: write-code
+difficulty: hard
+minutes: 30
+objective: Build and verify an HS256 token with hmac and base64url, including expiry and tamper detection.
+lessons: [dj-jwt]
+language: python
+instructions: |
+  Implement a tiny HS256 token service - the same idea Simple JWT uses under the hood.
+
+  **Input (stdin):**
+
+  * line 1: the secret key
+  * line 2: the current time `now` (an integer, seconds)
+  * every following line is a command:
+    * `SIGN <sub> <exp>` - print a token for subject `sub` (a string) expiring at `exp` (integer)
+    * `VERIFY <token>` - print the verification result
+
+  **Token format:** `header.payload.signature`, each part base64url-encoded **without `=` padding**:
+
+  * header: the JSON `{"alg":"HS256","typ":"JWT"}`
+  * payload: the JSON `{"sub":"<sub>","exp":<exp>}` (keys in that order, no spaces - use
+    `json.dumps(..., separators=(",", ":"))`)
+  * signature: HMAC-SHA256 of the ASCII text `header.payload` with the secret key
+
+  **VERIFY output, checked in this order:**
+
+  1. `malformed` - the token does not have exactly three non-empty parts
+  2. `bad signature` - the signature does not match (compare with `hmac.compare_digest`)
+  3. `expired` - `now >= exp`
+  4. `valid sub=<sub>`
+starter: |
+  import base64, hashlib, hmac, json, sys
+
+  def b64url(data):
+      return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
+
+  lines = sys.stdin.read().splitlines()
+  secret = lines[0].encode()
+  now = int(lines[1])
+  for command in lines[2:]:
+      if not command.strip():
+          continue
+      parts = command.split()
+      # TODO: handle SIGN and VERIFY
+      print("not implemented")
+hints:
+  - Write sign(sub, exp) first and check its output against the first public test before writing verify.
+  - To decode a part, add the padding back - base64.urlsafe_b64decode(text + "=" * (-len(text) % 4)) - and json.loads it.
+  - In verify, recompute the signature from the first two parts exactly as sign does, compare, and only then decode the payload and compare now with exp.
+tests:
+  - name: sign a token
+    input: "campus-secret\n500\nSIGN 7 1000\n"
+    expected: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI3IiwiZXhwIjoxMDAwfQ.3w2YfvSsQkD5i0OIGsX1p8ok-zSwXcuBEnX8cdlRffY"
+  - name: verify a valid token
+    input: "campus-secret\n500\nVERIFY eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI3IiwiZXhwIjoxMDAwfQ.3w2YfvSsQkD5i0OIGsX1p8ok-zSwXcuBEnX8cdlRffY\n"
+    expected: "valid sub=7"
+  - name: expiry boundary
+    input: "campus-secret\n1000\nVERIFY eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI3IiwiZXhwIjoxMDAwfQ.3w2YfvSsQkD5i0OIGsX1p8ok-zSwXcuBEnX8cdlRffY\nVERIFY eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI0MiIsImV4cCI6MjAwMH0.Yrg2cLLvWAqPPUiFBTRliDFkY3c8kFfAoBsJx9I8qso\n"
+    expected: "expired\nvalid sub=42"
+  - name: tampered payload and foreign key
+    input: "campus-secret\n500\nVERIFY eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxIiwiZXhwIjoxMDAwfQ.3w2YfvSsQkD5i0OIGsX1p8ok-zSwXcuBEnX8cdlRffY\nVERIFY eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI3IiwiZXhwIjoxMDAwfQ.coY6m_VjOcInbdF1W4CXl9LEqexboWGcQYa7jZoZ_O8\n"
+    expected: "bad signature\nbad signature"
+    hidden: true
+  - name: malformed tokens and another signature
+    input: "campus-secret\n0\nVERIFY abc.def\nVERIFY a.b.c.d\nVERIFY a..c\nSIGN 42 2000\n"
+    expected: "malformed\nmalformed\nmalformed\neyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI0MiIsImV4cCI6MjAwMH0.Yrg2cLLvWAqPPUiFBTRliDFkY3c8kFfAoBsJx9I8qso"
+    hidden: true
+  - name: a different secret
+    input: "other-key\n10\nSIGN 7 1000\nVERIFY eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI3IiwiZXhwIjoxMDAwfQ.coY6m_VjOcInbdF1W4CXl9LEqexboWGcQYa7jZoZ_O8\nVERIFY eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI3IiwiZXhwIjoxMDAwfQ.3w2YfvSsQkD5i0OIGsX1p8ok-zSwXcuBEnX8cdlRffY\n"
+    expected: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI3IiwiZXhwIjoxMDAwfQ.coY6m_VjOcInbdF1W4CXl9LEqexboWGcQYa7jZoZ_O8\nvalid sub=7\nbad signature"
+    hidden: true
+explanation: |
+  Signing is deterministic: the same header, payload and key always give the same HMAC, so the verifier simply
+  recomputes the signature over the first two parts and compares it with the third using `hmac.compare_digest`
+  (constant time, so attackers cannot learn the signature byte by byte from response timings). The signature is
+  checked **before** the payload is trusted - a forged payload such as `sub=1` with an old signature is rejected even
+  though it decodes perfectly. Expiry is checked only on authentic tokens. Real projects should use Simple JWT or
+  PyJWT, which add algorithm checks, `nbf`/`iat` claims and clock-skew leeway.
+solution: |
+  import base64, hashlib, hmac, json, sys
+
+  def b64url(data):
+      return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
+
+  def b64url_decode(text):
+      return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
+
+  HEADER = b64url(json.dumps({"alg": "HS256", "typ": "JWT"}, separators=(",", ":")).encode())
+
+  def signature(secret, header, payload):
+      return b64url(hmac.new(secret, f"{header}.{payload}".encode(), hashlib.sha256).digest())
+
+  def sign(secret, sub, exp):
+      payload = b64url(json.dumps({"sub": sub, "exp": exp}, separators=(",", ":")).encode())
+      return f"{HEADER}.{payload}.{signature(secret, HEADER, payload)}"
+
+  def verify(secret, token, now):
+      parts = token.split(".")
+      if len(parts) != 3 or not all(parts):
+          return "malformed"
+      header, payload, sig = parts
+      if not hmac.compare_digest(sig, signature(secret, header, payload)):
+          return "bad signature"
+      claims = json.loads(b64url_decode(payload))
+      if now >= claims["exp"]:
+          return "expired"
+      return f"valid sub={claims['sub']}"
+
+  lines = sys.stdin.read().splitlines()
+  secret = lines[0].encode()
+  now = int(lines[1])
+  for command in lines[2:]:
+      if not command.strip():
+          continue
+      parts = command.split()
+      if parts[0] == "SIGN":
+          print(sign(secret, parts[1], int(parts[2])))
+      elif parts[0] == "VERIFY":
+          print(verify(secret, parts[1], now))

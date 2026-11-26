@@ -1,0 +1,59 @@
+id: spring-logging-ch-log-levels
+title: Which log lines are printed?
+module: spring-logging
+type: code-reading
+difficulty: easy
+minutes: 8
+objective: Apply logger-level inheritance to decide which messages reach the console.
+lessons: [spring-logging]
+language: java
+instructions: |
+  Read the configuration and the code. A member borrows book 12 successfully. Decide which of the four log calls
+  produce output.
+code: |
+  # application.yml
+  logging:
+    level:
+      root: WARN
+      com.example.library: INFO
+      com.example.library.loan: DEBUG
+
+  // com/example/library/loan/LoanService.java
+  private static final Logger log = LoggerFactory.getLogger(LoanService.class);
+
+  public LoanResponse borrow(Long bookId, String email) {
+      log.trace("borrow() called with bookId={}", bookId);                  // (1)
+      log.debug("Checking active loans for book {}", bookId);              // (2)
+      // ... business logic ...
+      log.info("Book {} borrowed, due {}", bookId, loan.getDueDate());     // (3)
+      return LoanResponse.from(loan);
+  }
+
+  // com/example/library/book/BookService.java
+  private static final Logger log = LoggerFactory.getLogger(BookService.class);
+
+  public void markBorrowed(Long bookId) {
+      log.debug("Marking book {} as borrowed", bookId);                    // (4)
+  }
+question: Which calls print a line?
+options:
+  - "Only (3), because root is WARN"
+  - "(2), (3) - the loan package logs DEBUG and above; (4) is DEBUG in the book package, which only logs INFO and above"
+  - "(1), (2), (3), (4) - DEBUG anywhere enables debug logging everywhere"
+  - "(2), (3), (4) - the most detailed level configured wins for the whole application"
+answer: 1
+hints:
+  - A logger takes the level of its closest configured ancestor in the package hierarchy.
+  - The order from least to most important is TRACE < DEBUG < INFO < WARN < ERROR. A logger set to DEBUG prints DEBUG and everything above it.
+explanation: |
+  Logger names follow class names, and levels are inherited from the **nearest** configured parent:
+
+  * `com.example.library.loan.LoanService` -> nearest config is `com.example.library.loan: DEBUG`. TRACE (1) is
+    below DEBUG and is dropped; DEBUG (2) and INFO (3) are printed.
+  * `com.example.library.book.BookService` -> nearest config is `com.example.library: INFO`, so the DEBUG call (4)
+    is dropped.
+  * `root: WARN` only applies to loggers with no closer configuration, such as most framework loggers.
+
+  This is how you debug in production without drowning: switch one package to DEBUG (Spring Boot Actuator's
+  `/actuator/loggers` endpoint can even do it at runtime), investigate, then switch it back. And because the
+  messages use `{}` placeholders, the disabled calls cost almost nothing - no string is built for them.

@@ -1,0 +1,52 @@
+id: db-aggregations-ch-running-revenue
+title: Running revenue total
+module: db-aggregations
+type: sql
+difficulty: hard
+minutes: 25
+objective: Build a cumulative total with SUM() OVER (ORDER BY ...) on top of an aggregated query.
+lessons: [db-aggregations-window]
+language: sql
+dataset: shop
+ordered: true
+instructions: |
+  The founders want a chart of how revenue **accumulated** over the year. Using only orders that are not cancelled:
+
+  * `order_id`, `order_date` (`date(ordered_at)`), `order_total` (sum of its lines)
+  * `running_total` - the sum of `order_total` of this order and all earlier orders
+
+  Sort by `order_date`, then `order_id`.
+starter: |
+  SELECT o.id AS order_id,
+         date(o.ordered_at) AS order_date,
+         SUM(oi.quantity * oi.unit_price) AS order_total
+  FROM orders o
+  JOIN order_items oi ON oi.order_id = o.id
+  WHERE o.status <> 'CANCELLED'
+  GROUP BY o.id
+  ORDER BY order_date, order_id;
+hints:
+  - "First compute one row per order (the starter does that), then add a running sum on top."
+  - "A window function can wrap an aggregate: SUM(SUM(...)) OVER (...), or put the starter in a CTE."
+  - "SUM(order_total) OVER (ORDER BY order_date, order_id) AS running_total"
+solution: |
+  WITH per_order AS (
+      SELECT o.id AS order_id,
+             date(o.ordered_at) AS order_date,
+             SUM(oi.quantity * oi.unit_price) AS order_total
+      FROM orders o
+      JOIN order_items oi ON oi.order_id = o.id
+      WHERE o.status <> 'CANCELLED'
+      GROUP BY o.id
+  )
+  SELECT order_id,
+         order_date,
+         order_total,
+         SUM(order_total) OVER (ORDER BY order_date, order_id) AS running_total
+  FROM per_order
+  ORDER BY order_date, order_id;
+explanation: |
+  `SUM(x) OVER (ORDER BY ...)` sums from the first row of the window up to the current row - the default frame is
+  `RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`. Including `order_id` in the window's `ORDER BY` makes the
+  ordering unique; with only the date, two orders on the same day would be peers and both would show the combined
+  total. Splitting the work into a CTE (aggregate first, window second) keeps each step easy to test.

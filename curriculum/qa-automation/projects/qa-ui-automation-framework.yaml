@@ -1,0 +1,117 @@
+id: qa-ui-automation-framework
+title: Page Object UI Automation Framework
+track: qa-automation
+level: intermediate
+hours: 30
+summary: >
+  A maintainable UI automation framework with Playwright (TypeScript) or Selenium (Java + JUnit 5) - page objects,
+  fixtures, API-based test data, environment configuration, cross-browser runs, screenshots/traces on failure and a CI
+  pipeline - demonstrated on the student portal or a public demo shop.
+scenario: |
+  A software company's manual regression for its web app takes two testers three days per release, and earlier attempts
+  at automation died because tests broke with every UI change and failed randomly. The QA lead wants a framework that new
+  team members can extend quickly: tests that read like user scenarios, locators maintained in one place, stable waits,
+  and clear evidence when something fails.
+functional:
+  - Page objects for login, list/search, detail and form pages, plus reusable components (table, dialog, toast)
+  - Fixtures for an authenticated session (stored state) and for API-created test data with cleanup
+  - At least 15 scenarios covering login, search, create/edit/delete, validation messages and empty states
+  - Environment configuration (local, staging) via a config file and environment variables
+  - Cross-browser execution (Chromium and Firefox at minimum)
+  - Screenshots, traces or videos captured automatically on failure
+  - Tagging (smoke, regression) to run subsets
+nonFunctional:
+  - No fixed sleeps anywhere; only auto-waits and retrying assertions
+  - Locators based on roles, labels or test ids - no absolute XPath
+  - Each test independent and parallel-safe
+  - Suite proven stable - 10 repeated runs without a failure
+  - Coding conventions documented; linting enabled
+architecture: |
+  ```text
+   framework/
+   ├── config/            environments (baseURL, apiURL), timeouts
+   ├── pages/             LoginPage, StudentsPage, StudentFormPage, components/Table, components/Toast
+   ├── fixtures/          auth (storageState), apiClient, data factories (create + cleanup)
+   ├── tests/
+   │   ├── smoke/         5 critical journeys, run on every PR
+   │   └── regression/    full scenarios, run nightly
+   ├── utils/             test data builders, random unique values
+   └── playwright.config.ts (projects: setup, chromium, firefox; reporter: html + junit; trace on-first-retry)
+
+   test --> page object --> Playwright/Selenium driver --> browser --> app
+     \--> api client (setup/teardown) ------------------------------> API
+  ```
+schema: |
+  -- Not applicable: the framework creates and deletes its own data through the application's API.
+api:
+  - { method: POST, path: /api/auth/login, description: Used once in the setup project to create the stored session }
+  - { method: POST, path: /api/students, description: Test data creation in fixtures }
+  - { method: DELETE, path: "/api/students/{id}", description: Test data cleanup }
+tasks:
+  - Choose the tool (Playwright TS or Selenium Java) and justify it in the README
+  - Set up the project, config, linting and reporters
+  - Build page objects and components with user-facing locators
+  - Implement auth and data fixtures
+  - Write smoke and regression scenarios
+  - Configure cross-browser projects, traces/screenshots and parallelism
+  - Prove stability with repeated runs; fix any flakiness at the root
+  - Add the CI workflow and document how to add a new test
+milestones:
+  - id: m1
+    title: Skeleton and first test
+    description: Project setup, config and one passing login test via a page object.
+    acceptance:
+      - The login test runs headless and headed with one command each
+      - Base URL comes from configuration, not from the test
+  - id: m2
+    title: Page objects and fixtures
+    description: Core pages, components, auth and data fixtures.
+    acceptance:
+      - No test file contains a raw selector
+      - Every test creates and removes its own data
+  - id: m3
+    title: Coverage and stability
+    description: 15+ scenarios across browsers.
+    acceptance:
+      - Smoke and regression tags select the right subsets
+      - 10 consecutive runs (--repeat-each or a loop) pass in both browsers
+  - id: m4
+    title: CI and documentation
+    description: Pipeline and onboarding docs.
+    acceptance:
+      - Smoke runs on pull requests, regression nightly, reports uploaded as artifacts
+      - A CONTRIBUTING section explains how to add a page object and a test
+implementations:
+  - stack: Playwright Test + TypeScript (Node 20)
+    run: |
+      npm ci
+      npx playwright install
+      npx playwright test --grep @smoke
+  - stack: Selenium 4 + Java 21 + JUnit 5 + Maven
+    run: |
+      mvn test -Dgroups=smoke -Dbrowser=chrome
+readme: |
+  # UI Automation Framework
+
+  ## Why this tool
+  Short comparison and decision.
+
+  ## Structure
+  Folder tree and the role of pages, fixtures and tests.
+
+  ## Running
+  | command | what it runs |
+  |---|---|
+
+  ## Adding a test
+  Step-by-step for a new page object and scenario.
+
+  ## Stability
+  How waits work here and the evidence of repeated runs.
+reviewChecklist:
+  - No sleeps; assertions retry
+  - Locators are user-facing or test ids and live only in page objects
+  - Tests are independent and run in parallel
+  - Failures produce screenshots/traces
+  - Config separates environments from code
+  - CI runs smoke on PRs and regression on schedule

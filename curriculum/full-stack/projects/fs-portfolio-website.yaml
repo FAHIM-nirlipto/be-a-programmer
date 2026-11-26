@@ -1,0 +1,114 @@
+id: fs-portfolio-website
+title: Personal Portfolio Website
+track: full-stack
+level: beginner
+hours: 12
+summary: >
+  A fast, accessible, responsive personal website with your projects, skills and a contact form, built with plain
+  HTML, CSS and a little JavaScript, deployed publicly. The first item every full stack portfolio needs.
+scenario: |
+  You are applying for junior developer roles. Recruiters spend under a minute on each candidate, often on a phone.
+  You need one link that shows who you are, what you have built (with screenshots and repository links), what you can
+  do, and how to contact you - and that itself proves you can write clean, accessible front-end code.
+functional:
+  - Home section with name, role, a one-paragraph introduction and a call-to-action button
+  - Projects section with at least three project cards (screenshot, description, tech used, live and code links)
+  - Skills section grouped by area (frontend, backend, tools)
+  - Contact form with name, email and message, validated in the browser, sent to a form service or mailto link
+  - Light and dark theme toggle that remembers the choice in localStorage
+  - A downloadable CV (PDF)
+nonFunctional:
+  - Responsive from 320px to 1920px wide with no horizontal scrolling
+  - Lighthouse scores of at least 90 for performance, accessibility, best practices and SEO
+  - Semantic HTML, keyboard accessible, visible focus styles, alt text on every meaningful image
+  - No framework required; total JavaScript under 10 KB
+  - Deployed over HTTPS (GitHub Pages, Netlify or similar)
+architecture: |
+  A static site - no server code needed.
+
+  ```text
+   portfolio/
+   ├── index.html          semantic sections: header/nav, main (#about, #projects, #skills, #contact), footer
+   ├── css/
+   │   ├── tokens.css      custom properties: colours (light + dark), spacing, radius, fonts
+   │   └── main.css        layout (Grid/Flexbox), components, media queries (mobile-first)
+   ├── js/
+   │   └── main.js         theme toggle, form validation messages, current year in footer
+   ├── img/                optimised images (WebP + fallback), several sizes for srcset
+   └── cv.pdf
+            |
+     git push --> GitHub --> GitHub Pages / Netlify (HTTPS)
+  ```
+schema: |
+  -- No database. Project data can live in a small JSON file if you render cards with JavaScript:
+  -- projects.json: [{ "title": "...", "summary": "...", "tags": ["React"], "image": "img/x.webp",
+  --                   "live": "https://...", "code": "https://github.com/..." }]
+api:
+  - { method: POST, path: "(form service endpoint)", description: Contact form submission handled by a form service or replaced by a mailto link }
+tasks:
+  - Write the content first (introduction, three project descriptions, skills) in a text file
+  - Build the semantic HTML skeleton and check the heading outline
+  - Define design tokens as CSS custom properties, including a dark theme
+  - Style mobile-first, then add breakpoints where the layout breaks
+  - Add the theme toggle and accessible form validation messages
+  - Optimise images (WebP, sizes, lazy loading) and run Lighthouse
+  - Deploy and add the live URL to your GitHub profile and CV
+milestones:
+  - id: m1
+    title: Content and structure
+    description: All content in semantic HTML with no styling.
+    acceptance:
+      - The page is understandable and navigable with CSS disabled
+      - There is exactly one h1 and no skipped heading levels
+      - Every form field has a label
+  - id: m2
+    title: Responsive design
+    description: Mobile-first styles with a clear visual identity.
+    acceptance:
+      - No horizontal scrolling at 320px, 768px and 1440px
+      - Project cards reflow from one to three columns
+      - Text contrast passes WCAG AA (4.5:1 for body text)
+  - id: m3
+    title: Interactivity and polish
+    description: Theme toggle, validation and performance.
+    acceptance:
+      - The theme choice survives a page reload
+      - The site is fully usable with the keyboard alone
+      - Lighthouse scores 90+ in all four categories
+  - id: m4
+    title: Deployed
+    description: The site is live over HTTPS.
+    acceptance:
+      - The public URL loads over HTTPS on a phone
+      - The repository README links to the live site and lists the techniques used
+implementations:
+  - stack: HTML + CSS + vanilla JavaScript
+    run: |
+      cd portfolio
+      npx serve .          # or open index.html directly in the browser
+readme: |
+  # Portfolio - <Your Name>
+
+  Live: https://<your-site>
+
+  ## Built with
+  Semantic HTML, modern CSS (custom properties, Grid, Flexbox, clamp), vanilla JavaScript.
+
+  ## Features
+  - Responsive, mobile-first layout
+  - Light/dark theme with saved preference
+  - Accessible contact form
+
+  ## Lighthouse
+  | Performance | Accessibility | Best practices | SEO |
+  |---|---|---|---|
+
+  ## Run locally
+  `npx serve .`
+reviewChecklist:
+  - Semantic elements used instead of div soup
+  - Mobile-first CSS with tokens; no fixed widths that cause overflow
+  - Keyboard navigation and focus styles work everywhere
+  - Images have meaningful alt text and responsive sizes
+  - Lighthouse 90+ in all categories
+  - Deployed over HTTPS and linked from the README

@@ -1,0 +1,90 @@
+id: py-logging-ch-level-filter
+title: Replay events through the logging module
+module: py-logging
+type: write-code
+difficulty: medium
+minutes: 25
+objective: Configure logging with a threshold and format, use named loggers, and check whether a level is enabled.
+lessons: [py-logging]
+language: python
+instructions: |
+  An operations team exports events from an old system and wants them replayed through Python's `logging` module
+  with a configurable threshold.
+
+  * Input line 1: the threshold level name, case-insensitive (`DEBUG`, `info`, `Warning`, ...).
+  * Every following line: `LEVEL LOGGER-NAME MESSAGE...` (the message may contain spaces and `%`).
+  * Configure logging **to stdout** with the format `%(levelname)s [%(name)s] %(message)s` and the given
+    threshold, then log each event with the named logger at its level.
+  * If an event's level is unknown (e.g. `NOTICE`), log `unknown level 'NOTICE'` with the logger `parser` at ERROR
+    instead. It does not count as an event.
+  * Finally `print` (not log) `shown=<events at or above the threshold> hidden=<events below it>`.
+
+  Example input `WARNING` / `INFO app started` / `WARNING db slow query` / `ERROR api timeout` prints
+  `WARNING [db] slow query`, `ERROR [api] timeout`, `shown=2 hidden=1`.
+starter: |
+  import logging
+  import sys
+
+  lines = sys.stdin.read().splitlines()
+  threshold = lines[0].strip().upper()
+  # TODO: configure logging and replay the events
+  for line in lines[1:]:
+      print(line)
+hints:
+  - "logging.basicConfig(stream=sys.stdout, level=threshold, format=...) accepts a level name string such as 'WARNING'."
+  - logging.getLevelNamesMapping() (3.11+) maps names to numbers - use it to recognise valid levels. Split each line with line.split(" ", 2).
+  - "logger.isEnabledFor(level) tells you whether the record will be shown, so you can count shown/hidden. Log with logger.log(level, \"%s\", message) so a % inside the message is safe."
+tests:
+  - name: warning threshold
+    input: "WARNING\nINFO app started\nWARNING db slow query\nERROR api timeout\n"
+    expected: "WARNING [db] slow query\nERROR [api] timeout\nshown=2 hidden=1"
+  - name: lower-case debug shows everything
+    input: "debug\nDEBUG cache miss key=42\nCRITICAL core out of memory\n"
+    expected: "DEBUG [cache] miss key=42\nCRITICAL [core] out of memory\nshown=2 hidden=0"
+  - name: unknown level and percent sign
+    input: "ERROR\nNOTICE app hello\nINFO app hi\nERROR app disk 95% full\n"
+    expected: "ERROR [parser] unknown level 'NOTICE'\nERROR [app] disk 95% full\nshown=1 hidden=1"
+    hidden: true
+  - name: no events
+    input: "CRITICAL\n"
+    expected: "shown=0 hidden=0"
+    hidden: true
+  - name: everything hidden
+    input: "Critical\nDEBUG a one\nINFO b two\nERROR c three\n"
+    expected: "shown=0 hidden=3"
+    hidden: true
+checks:
+  mustContain: ["getLogger", "sys\\.stdout"]
+explanation: |
+  `basicConfig(stream=sys.stdout, ...)` attaches a stream handler to the root logger; every named logger
+  propagates its records there, and `%(name)s` shows which logger produced each line. Using
+  `logger.log(level, "%s", message)` treats the message as data, so `95%` cannot break %-formatting.
+  `isEnabledFor` asks the same question the logging module asks internally, which keeps the counters consistent
+  with what is actually printed. Note that `print` and logging write to the same stream here, so the summary line
+  appears after all log lines.
+solution: |
+  import logging
+  import sys
+
+  lines = sys.stdin.read().splitlines()
+  threshold = lines[0].strip().upper()
+  logging.basicConfig(stream=sys.stdout, level=threshold,
+                      format="%(levelname)s [%(name)s] %(message)s")
+  levels = logging.getLevelNamesMapping()
+
+  shown = hidden = 0
+  for line in lines[1:]:
+      if not line.strip():
+          continue
+      level_name, name, message = line.split(" ", 2)
+      level = levels.get(level_name.upper())
+      if level is None:
+          logging.getLogger("parser").error("unknown level %r", level_name)
+          continue
+      logger = logging.getLogger(name)
+      if logger.isEnabledFor(level):
+          shown += 1
+      else:
+          hidden += 1
+      logger.log(level, "%s", message)
+  print(f"shown={shown} hidden={hidden}")

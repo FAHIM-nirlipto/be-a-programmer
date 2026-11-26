@@ -1,0 +1,122 @@
+id: fs-task-manager
+title: Task Manager with React and a REST API
+track: full-stack
+level: elementary
+hours: 24
+summary: >
+  A to-do and project task manager - React + TypeScript frontend, a small REST API and a SQLite database. Covers CRUD,
+  filtering, optimistic updates, loading and error states, and component tests.
+scenario: |
+  A three-person design studio tracks client work on sticky notes and a WhatsApp group; tasks get lost and nobody
+  knows what is overdue. They want a simple web app where each person sees tasks grouped by project, can add, edit,
+  complete and delete tasks, filter by status and due date, and see at a glance what is overdue.
+functional:
+  - Create, edit, complete and delete tasks (title, description, project, priority 1-3, due date, status)
+  - Projects with a colour; tasks grouped and filtered by project
+  - Filters for status (todo, doing, done) and "overdue", stored in the URL so they survive refresh
+  - Counters for open, done and overdue tasks (derived, not stored)
+  - Optimistic toggle of "done" with rollback and an error toast if the API call fails
+  - Search by title
+nonFunctional:
+  - TypeScript strict mode with no `any`
+  - Every API response validated at runtime before use
+  - Loading, empty and error states for every list
+  - Component tests for the task list and the form with Vitest and Testing Library
+  - Works on a phone screen
+architecture: |
+  ```text
+   React + TypeScript (Vite)
+     pages/TasksPage --> components (TaskList, TaskItem, TaskForm, Filters)
+           |  useTasks() hook: fetch, cache, optimistic updates
+           v
+     api.ts (fetch wrapper: base URL, JSON, error shape)
+           |  HTTP JSON
+           v
+   REST API (Express, Spring Boot or Django - your choice)
+     /api/projects, /api/tasks  -->  SQLite
+  ```
+schema: |
+  CREATE TABLE projects (
+      id INTEGER PRIMARY KEY,
+      name TEXT NOT NULL UNIQUE,
+      color TEXT NOT NULL DEFAULT '#0f766e'
+  );
+  CREATE TABLE tasks (
+      id INTEGER PRIMARY KEY,
+      project_id INTEGER REFERENCES projects(id) ON DELETE SET NULL,
+      title TEXT NOT NULL CHECK (length(title) BETWEEN 1 AND 120),
+      description TEXT,
+      priority INTEGER NOT NULL DEFAULT 2 CHECK (priority BETWEEN 1 AND 3),
+      status TEXT NOT NULL DEFAULT 'todo' CHECK (status IN ('todo', 'doing', 'done')),
+      due_date TEXT,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+api:
+  - { method: GET, path: "/api/tasks?status=todo&projectId=1&q=logo", description: Filtered list of tasks }
+  - { method: POST, path: /api/tasks, description: Create a task (201) }
+  - { method: PATCH, path: "/api/tasks/{id}", description: Update some fields, e.g. status }
+  - { method: DELETE, path: "/api/tasks/{id}", description: Delete a task (204) }
+  - { method: GET, path: /api/projects, description: List projects }
+  - { method: POST, path: /api/projects, description: Create a project }
+tasks:
+  - Design the data model and write the API contract in docs/api.md
+  - Build the API with validation and a consistent error shape
+  - Scaffold the React app with Vite (react-ts template) and an api.ts wrapper
+  - Build TaskList, TaskItem, TaskForm and Filters components
+  - Put filters in the URL search params
+  - Implement optimistic toggling with rollback
+  - Write component tests and an API smoke test
+milestones:
+  - id: m1
+    title: API ready
+    description: CRUD endpoints with validation.
+    acceptance:
+      - Every endpoint returns the documented status codes
+      - Invalid input returns 400 with field errors
+  - id: m2
+    title: Read and create in the UI
+    description: Lists, loading/error/empty states and the create form.
+    acceptance:
+      - Creating a task shows it without a page reload
+      - Stopping the API shows a friendly error, not a blank page
+  - id: m3
+    title: Filters and optimistic updates
+    description: URL-based filters and fast toggling.
+    acceptance:
+      - Refreshing the page keeps the selected filters
+      - A failed toggle rolls back and shows an error toast
+  - id: m4
+    title: Tests and polish
+    description: Component tests and responsive layout.
+    acceptance:
+      - npm test passes with at least 6 meaningful tests
+      - The app is usable at 360px width
+implementations:
+  - stack: React + TypeScript (Vite) + Node/Express + SQLite
+    run: |
+      cd api && npm install && npm run dev
+      cd web && npm install && npm run dev
+readme: |
+  # Task Manager
+
+  ## Features
+  CRUD tasks and projects, URL filters, optimistic updates, overdue highlighting.
+
+  ## Stack
+  React + TypeScript + Vite, REST API, SQLite.
+
+  ## Run
+  Two terminals: start the API, then the web app.
+
+  ## Tests
+  `npm test` in web/ (and api/).
+
+  ## Decisions
+  Why optimistic updates, where state lives, how errors are shown.
+reviewChecklist:
+  - No `any`; API responses validated at runtime
+  - State is not duplicated; counts are derived
+  - Filters live in the URL
+  - Every list has loading, empty and error states
+  - Optimistic updates roll back on failure
+  - Tests cover user behaviour, not implementation details

@@ -1,0 +1,80 @@
+id: fund-conditions-ch-grade-calculator
+title: Grade calculator
+module: fund-conditions
+type: write-code
+difficulty: easy
+minutes: 15
+objective: Turn a number into a category with a correctly ordered if/elif/else chain, including validation.
+lessons: [fund-conditions]
+language: python
+instructions: |
+  A school uses this grading table:
+
+  | Score | Grade |
+  |---|---|
+  | 80 - 100 | `A+` |
+  | 70 - 79 | `A` |
+  | 60 - 69 | `B` |
+  | 50 - 59 | `C` |
+  | 40 - 49 | `D` |
+  | 0 - 39 | `F` |
+
+  * Input (stdin): one line with a whole-number score.
+  * Output: the grade. If the score is below 0 or above 100, print `invalid`.
+starter: |
+  score = int(input())
+  # TODO: print the grade for the score
+hints:
+  - Handle the invalid scores first, then go from the highest grade down.
+  - Because the chain stops at the first True branch, each elif only needs one comparison (score >= 70, ...).
+  - Check your boundaries - 80 must be A+, 79 must be A and 39 must be F.
+tests:
+  - name: top grade
+    input: "92\n"
+    expected: "A+"
+  - name: middle grade
+    input: "65\n"
+    expected: "B"
+  - name: fail
+    input: "12\n"
+    expected: "F"
+  - name: exact boundary 80
+    input: "80\n"
+    expected: "A+"
+    hidden: true
+  - name: exact boundary 40
+    input: "40\n"
+    expected: "D"
+    hidden: true
+  - name: zero is valid
+    input: "0\n"
+    expected: "F"
+    hidden: true
+  - name: above 100
+    input: "101\n"
+    expected: "invalid"
+    hidden: true
+  - name: negative
+    input: "-1\n"
+    expected: "invalid"
+    hidden: true
+explanation: |
+  Validation comes first so that `101` cannot slip into the `A+` branch. After that the thresholds are checked from
+  high to low; reaching `elif score >= 70` already proves the score is below 80, so no upper bound is needed. The
+  hidden tests probe exact boundaries (80, 40, 0, 101, -1), which is where real grading bugs live.
+solution: |
+  score = int(input())
+  if score < 0 or score > 100:
+      print("invalid")
+  elif score >= 80:
+      print("A+")
+  elif score >= 70:
+      print("A")
+  elif score >= 60:
+      print("B")
+  elif score >= 50:
+      print("C")
+  elif score >= 40:
+      print("D")
+  else:
+      print("F")

@@ -1,0 +1,44 @@
+id: dj-orm-ch-n-plus-one
+title: Count the queries on the events page
+module: dj-orm
+type: code-reading
+difficulty: medium
+minutes: 12
+objective: Spot an N+1 query pattern and choose select_related / prefetch_related / annotate correctly.
+lessons: [dj-orm-relations]
+language: python
+instructions: |
+  The events list is slow. Django Debug Toolbar shows dozens of nearly identical SQL queries. There are **20
+  published events**. Read the view and the template, assume no caching, and count the queries.
+code: |
+  # events/views.py
+  from django.shortcuts import render
+  from .models import Event
+
+  def event_list(request):
+      events = Event.objects.filter(is_published=True).order_by("starts_at")
+      return render(request, "events/event_list.html", {"events": events})
+
+  # events/templates/events/event_list.html
+  # {% for event in events %}
+  #   <li>{{ event.title }} - {{ event.venue.name }} ({{ event.registrations.count }} registered)</li>
+  # {% endfor %}
+question: How many queries run, and which queryset brings it down to one?
+options:
+  - "1 query - QuerySets are lazy, so everything is loaded together; no change is needed"
+  - "21 queries; fix with Event.objects.prefetch_related(\"venue\")"
+  - "41 queries (1 for events + 20 for venues + 20 COUNTs); Event.objects.filter(is_published=True).select_related(\"venue\").annotate(num_registrations=Count(\"registrations\")) and use {{ event.num_registrations }} in the template"
+  - "40 queries; fix by adding db_index=True to Event.venue"
+answer: 2
+hints:
+  - Laziness delays the first query, but it does not merge queries for related objects. Count per loop iteration.
+  - Each event.venue triggers a lookup by id, and each .registrations.count runs a SELECT COUNT(*).
+  - select_related joins a ForeignKey in the same SELECT; annotate(Count(...)) computes the count in that SELECT too.
+explanation: |
+  The list itself is 1 query. Inside the loop, `event.venue` is a ForeignKey that has not been loaded, so Django
+  fetches each venue separately (20 queries), and `event.registrations.count` runs `SELECT COUNT(*)` per event (20
+  more): 41 in total - the classic **N+1** problem, here twice. `select_related("venue")` adds a SQL JOIN so the
+  venue arrives with each event. For the count, `annotate(num_registrations=Count("registrations"))` adds a
+  `COUNT ... GROUP BY` to the same query, giving one query overall. `prefetch_related` is meant for reverse and
+  many-to-many relations (it would work for loading the full registration lists, using one extra query), and
+  `db_index` only speeds up each query - it does not reduce how many run.

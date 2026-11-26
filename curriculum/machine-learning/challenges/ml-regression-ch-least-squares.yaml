@@ -1,0 +1,99 @@
+id: ml-regression-ch-least-squares
+title: Fit a line with least squares
+module: ml-regression
+type: write-code
+difficulty: medium
+minutes: 20
+objective: Implement simple linear regression with the closed-form least-squares formulas and make a prediction.
+lessons: [ml-regression]
+language: python
+instructions: |
+  **stdin** contains training points, one `x y` pair per line, followed by a **last line with a single number**:
+  the `x` to predict for.
+
+  Fit `y = intercept + slope * x` by least squares:
+
+  * `slope = Σ (x - x̄)(y - ȳ) / Σ (x - x̄)²`
+  * `intercept = ȳ - slope * x̄`
+
+  Print three lines with three decimals each:
+
+  ```text
+  slope 2.000
+  intercept 0.000
+  prediction 8.000
+  ```
+
+  If all training `x` values are equal, a line cannot be fitted - print only `cannot fit`.
+starter: |
+  import sys
+
+  lines = sys.stdin.read().split("\n")
+  lines = [l for l in lines if l.strip()]
+  points = [tuple(map(float, l.split())) for l in lines[:-1]]
+  x_new = float(lines[-1])
+  (x0, y0), (x1, y1) = points[0], points[-1]
+  slope = (y1 - y0) / (x1 - x0)
+  intercept = y0 - slope * x0
+  print(f"slope {slope:.3f}")
+  print(f"intercept {intercept:.3f}")
+  print(f"prediction {intercept + slope * x_new:.3f}")
+hints:
+  - The starter draws a line through the first and last point only. Least squares must use every point.
+  - Compute the means of x and y first, then the two sums in the slope formula.
+  - If the denominator Σ (x - x̄)² is 0, print "cannot fit" and stop.
+tests:
+  - name: perfect line
+    input: "1 2\n2 4\n3 6\n4\n"
+    expected: |
+      slope 2.000
+      intercept 0.000
+      prediction 8.000
+  - name: house prices
+    input: "5 2200\n7 2900\n8 3300\n10 4000\n12 4700\n9\n"
+    expected: |
+      slope 358.219
+      intercept 410.959
+      prediction 3634.932
+  - name: all x equal
+    input: "2 5\n2 7\n3\n"
+    expected: "cannot fit"
+    hidden: true
+  - name: decreasing line, extrapolation
+    input: "0 10\n1 8\n2 6\n3 4\n10\n"
+    expected: |
+      slope -2.000
+      intercept 10.000
+      prediction -10.000
+    hidden: true
+  - name: noisy points
+    input: "1 1\n2 3\n3 2\n4 5\n2.5\n"
+    expected: |
+      slope 1.100
+      intercept 0.000
+      prediction 2.750
+    hidden: true
+explanation: |
+  Least squares chooses the line that minimises the sum of squared vertical distances to **all** points. The slope
+  is the covariance of x and y divided by the variance of x, and the fitted line always passes through the point of
+  means `(x̄, ȳ)`. When every x is the same, the variance of x is zero and infinitely many vertical lines fit
+  equally badly - the formula would divide by zero, so the program refuses. scikit-learn's `LinearRegression` solves
+  the same problem for many features at once.
+solution: |
+  import sys
+
+  lines = [l for l in sys.stdin.read().split("\n") if l.strip()]
+  points = [tuple(map(float, l.split())) for l in lines[:-1]]
+  x_new = float(lines[-1])
+  n = len(points)
+  mx = sum(x for x, _ in points) / n
+  my = sum(y for _, y in points) / n
+  sxx = sum((x - mx) ** 2 for x, _ in points)
+  if sxx == 0:
+      print("cannot fit")
+  else:
+      slope = sum((x - mx) * (y - my) for x, y in points) / sxx
+      intercept = my - slope * mx
+      print(f"slope {slope:.3f}")
+      print(f"intercept {intercept:.3f}")
+      print(f"prediction {intercept + slope * x_new:.3f}")

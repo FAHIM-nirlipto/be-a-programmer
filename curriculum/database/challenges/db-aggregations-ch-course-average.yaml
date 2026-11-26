@@ -1,0 +1,43 @@
+id: db-aggregations-ch-course-average
+title: Courses with strong results
+module: db-aggregations
+type: sql
+difficulty: medium
+minutes: 20
+objective: Understand how AVG and COUNT treat NULL values and filter groups with HAVING.
+lessons: [db-aggregations-group-by]
+language: sql
+dataset: school
+ordered: true
+instructions: |
+  The academic board wants courses whose **average graded score is 80 or more**.
+
+  * Ungraded enrolments (`score IS NULL`) must not count as zero.
+  * Return `code`, `graded` (number of graded enrolments), `avg_score` (rounded to 1 decimal).
+  * Sort by `avg_score` descending, then `code`.
+starter: |
+  SELECT c.code,
+         COUNT(*) AS graded,
+         ROUND(AVG(COALESCE(e.score, 0)), 1) AS avg_score
+  FROM courses c
+  JOIN enrollments e ON e.course_id = c.id
+  GROUP BY c.id, c.code
+  HAVING AVG(COALESCE(e.score, 0)) >= 80
+  ORDER BY avg_score DESC, c.code;
+hints:
+  - "COALESCE(score, 0) turns 'not graded yet' into a zero - is that fair to the course?"
+  - "AVG(e.score) already ignores NULLs. COUNT(*) counts rows, COUNT(e.score) counts non-NULL scores."
+  - "Use COUNT(e.score), AVG(e.score) in SELECT, and HAVING AVG(e.score) >= 80."
+solution: |
+  SELECT c.code,
+         COUNT(e.score) AS graded,
+         ROUND(AVG(e.score), 1) AS avg_score
+  FROM courses c
+  JOIN enrollments e ON e.course_id = c.id
+  GROUP BY c.id, c.code
+  HAVING AVG(e.score) >= 80
+  ORDER BY avg_score DESC, c.code;
+explanation: |
+  Aggregate functions skip NULLs: `AVG(score)` averages only graded rows and `COUNT(score)` counts only non-NULL
+  values, while `COUNT(*)` counts rows. Turning NULL into 0 with `COALESCE` changes the meaning from "unknown" to
+  "scored zero" and drags CS201, CS202 and CS101 below the bar unfairly. Decide deliberately what NULL means in every report.

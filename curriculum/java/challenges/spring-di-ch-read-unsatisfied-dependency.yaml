@@ -1,0 +1,91 @@
+id: spring-di-ch-read-unsatisfied-dependency
+title: Read the startup failure - UnsatisfiedDependencyException
+module: spring-di
+type: code-reading
+difficulty: medium
+minutes: 10
+objective: Read a real Spring Boot startup error from the bottom up and connect it to a component-scanning mistake.
+lessons: [spring-di]
+language: text
+instructions: |
+  The application refuses to start. Below are the important parts of the log and the files involved. Find the
+  root cause before you look at the options.
+code: |
+  // src/main/java/com/example/library/LibraryApplication.java
+  package com.example.library;
+
+  @SpringBootApplication
+  public class LibraryApplication {
+      public static void main(String[] args) {
+          SpringApplication.run(LibraryApplication.class, args);
+      }
+  }
+
+  // src/main/java/com/example/library/book/BookService.java
+  package com.example.library.book;
+
+  @Service
+  public class BookService {
+      private final IsbnValidator isbnValidator;
+
+      public BookService(IsbnValidator isbnValidator) {
+          this.isbnValidator = isbnValidator;
+      }
+  }
+
+  // src/main/java/com/example/shared/IsbnValidator.java
+  package com.example.shared;
+
+  @Component
+  public class IsbnValidator {
+      public boolean isValid(String isbn) { return isbn != null && isbn.replace("-", "").length() == 13; }
+  }
+
+  ----------------------------------------------------------------- console
+  ERROR 18234 --- [library] [           main] o.s.boot.SpringApplication               : Application run failed
+
+  org.springframework.beans.factory.UnsatisfiedDependencyException: Error creating bean with name 'bookController'
+  defined in file [.../com/example/library/book/BookController.class]: Unsatisfied dependency expressed through
+  constructor parameter 0: Error creating bean with name 'bookService' defined in file
+  [.../com/example/library/book/BookService.class]: Unsatisfied dependency expressed through constructor parameter 0:
+  No qualifying bean of type 'com.example.shared.IsbnValidator' available: expected at least 1 bean which qualifies
+  as autowire candidate. Dependency annotations: {}
+  ...
+  Caused by: org.springframework.beans.factory.NoSuchBeanDefinitionException: No qualifying bean of type
+  'com.example.shared.IsbnValidator' available: expected at least 1 bean which qualifies as autowire candidate.
+
+  ***************************
+  APPLICATION FAILED TO START
+  ***************************
+
+  Description:
+
+  Parameter 0 of constructor in com.example.library.book.BookService required a bean of type
+  'com.example.shared.IsbnValidator' that could not be found.
+
+  Action:
+
+  Consider defining a bean of type 'com.example.shared.IsbnValidator' in your configuration.
+question: IsbnValidator clearly has @Component. Why is there no bean of that type?
+options:
+  - "@Component is not enough; it must be @Service because it contains business logic"
+  - "@SpringBootApplication only scans its own package (com.example.library) and sub-packages, and com.example.shared is outside it"
+  - "BookService must use @Autowired on the constructor, otherwise Spring will not inject anything"
+  - "BookController has a circular dependency with BookService"
+answer: 1
+hints:
+  - The interesting line is the last "Caused by" plus the Description block. Which type is missing, and in which package does it live?
+  - Compare the package of LibraryApplication with the package of IsbnValidator.
+explanation: |
+  `@SpringBootApplication` includes `@ComponentScan` with the package of the annotated class as its base:
+  `com.example.library` and everything below it. `com.example.shared` is a **sibling** package, so the scanner never
+  looks there and the `@Component` annotation is never seen.
+
+  Fixes: move the class to `com.example.library.shared` (best - keep everything under the application package), or
+  widen the scan with `@SpringBootApplication(scanBasePackages = "com.example")`, or declare it explicitly with a
+  `@Bean` method in a `@Configuration` class.
+
+  Reading tip: Spring wraps the error once per bean in the chain (`bookController` -> `bookService` ->
+  `IsbnValidator`). The **deepest** `Caused by` and the "APPLICATION FAILED TO START" description name the real
+  missing piece. `@Service` vs `@Component` makes no difference to scanning, and a single constructor needs no
+  `@Autowired` since Spring 4.3.

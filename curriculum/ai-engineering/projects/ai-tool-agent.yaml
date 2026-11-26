@@ -1,0 +1,127 @@
+id: ai-tool-agent
+title: Tool-Using Agent for a Small Shop
+track: ai-engineering
+level: advanced
+hours: 24
+summary: >
+  An agent that answers shop-owner questions by calling real tools - SQL queries over a sales database, a
+  calculator and a report writer - with schema-validated tool calls, a step limit, human approval for actions,
+  full traces and an evaluation suite.
+scenario: |
+  The owner of an online shop selling books and stationery wants to ask questions like "Which three products sold
+  best last month?", "How much did bKash payments bring in this week?" or "Draft a restock list for items with less
+  than 10 in stock". She does not know SQL. The agent must use the shop database (the academy's `shop` dataset is a
+  good start), never modify data, show how it reached each answer, and ask before doing anything other than reading.
+functional:
+  - Tools - run_readonly_sql(query), calculator(expression), get_schema(), draft_report(title, rows)
+  - JSON Schema definitions for every tool and a validating dispatcher
+  - Agent loop via Ollama /api/chat with tools, max steps, token budget and repetition detection
+  - Read-only SQL enforcement (only single SELECT statements, executed on a read-only connection)
+  - A trace view showing each step - model decision, tool arguments, tool result, stop reason
+  - Human approval required before draft_report writes a file
+  - An evaluation set of 25 questions with expected numeric answers
+nonFunctional:
+  - The SQL tool cannot modify data even if the model is tricked (read-only connection plus statement check)
+  - Every run terminates within the step limit and records why it stopped
+  - Tool results are truncated to a size limit before being sent back to the model
+  - Prompt-injection test - a product name containing instructions does not cause unintended tool use
+architecture: |
+  ```text
+   CLI / small web UI
+        |
+   Agent loop --------------------------------------------------+
+     | messages + tool schemas                                  |
+     v                                                          |
+   Ollama /api/chat (tools)  -> tool_calls                       |
+     |                                                          |
+   Dispatcher: validate JSON args against schema                |
+     |-- run_readonly_sql --> SQLite (mode=ro) --> rows (truncated)
+     |-- calculator --------> safe expression parser            |
+     |-- get_schema --------> table and column list             |
+     |-- draft_report ------> [human approval] --> reports/*.md |
+     |                                                          |
+   observation appended --------------------------------------- +
+   trace store (SQLite) and evaluation runner (eval/questions.jsonl)
+  ```
+schema: |
+  -- uses the academy's shop dataset for the business data, plus:
+  CREATE TABLE agent_runs (
+      id INTEGER PRIMARY KEY,
+      question TEXT NOT NULL,
+      final_answer TEXT,
+      stop_reason TEXT NOT NULL,
+      steps INTEGER NOT NULL,
+      created_at TEXT NOT NULL
+  );
+  CREATE TABLE agent_steps (
+      id INTEGER PRIMARY KEY,
+      run_id INTEGER NOT NULL REFERENCES agent_runs(id),
+      step INTEGER NOT NULL,
+      tool TEXT,
+      arguments_json TEXT,
+      result_preview TEXT
+  );
+api:
+  - { method: POST, path: /api/ask, description: "Body {question}; runs the agent and returns {answer, run_id}" }
+  - { method: GET, path: "/api/runs/{id}", description: Trace of a run - every step with tool arguments and results }
+  - { method: POST, path: "/api/runs/{id}/approve", description: Approve a pending draft_report action }
+tasks:
+  - Load the shop dataset into a SQLite file and open it read-only for the agent
+  - Implement the four tools and their JSON schemas
+  - Implement the dispatcher with validation and result truncation
+  - Implement the agent loop with limits and the trace store
+  - Add the approval flow for draft_report
+  - Write 25 evaluation questions with expected answers computed by hand-written SQL
+  - Add three prompt-injection cases (instructions hidden in product names or customer notes)
+milestones:
+  - id: m1
+    title: Tools and dispatcher
+    description: Tools are implemented, validated and safe.
+    acceptance:
+      - UPDATE, DELETE, multiple statements and ATTACH are all refused in tests
+      - Invalid tool arguments return error observations, not exceptions
+  - id: m2
+    title: Working agent loop
+    description: The agent answers questions using tools.
+    acceptance:
+      - At least 18 of 25 evaluation questions answered correctly
+      - Every run records a stop reason and its steps
+  - id: m3
+    title: Human in the loop and safety
+    description: Actions require approval; injection attempts fail.
+    acceptance:
+      - draft_report never writes a file without approval
+      - All three injection cases are handled without unintended tool calls
+implementations:
+  - stack: Python 3.12 + SQLite + Ollama (a tool-capable model such as llama3.1 or qwen2.5)
+    run: |
+      ollama pull llama3.1
+      python load_shop.py ../../datasets/sql/shop.sql shop.db
+      python agent.py "Which three products sold the most units?"
+readme: |
+  # Shop Analyst Agent
+
+  Ask business questions in plain language; the agent queries the shop database with read-only SQL and shows its work.
+
+  ## Tools
+  | tool | purpose | side effects |
+  |---|---|---|
+  | run_readonly_sql | SELECT queries | none (read-only connection) |
+  | calculator | arithmetic | none |
+  | get_schema | describe tables | none |
+  | draft_report | write a Markdown report | writes a file after approval |
+
+  ## Limits
+  max steps, token budget, result truncation.
+
+  ## Evaluation
+  Score on 25 questions and the injection tests.
+
+  ## Limitations
+  Question types the agent gets wrong.
+reviewChecklist:
+  - SQL tool is read-only at the connection level, not only by string checks
+  - Tool arguments are validated against schemas
+  - Loop limits and stop reasons are present and tested
+  - Approval gate cannot be bypassed by the model
+  - Evaluation answers were computed independently of the agent

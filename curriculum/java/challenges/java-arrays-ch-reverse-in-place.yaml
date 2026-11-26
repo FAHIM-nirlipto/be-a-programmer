@@ -1,0 +1,96 @@
+id: java-arrays-ch-reverse-in-place
+title: Reverse an array in place
+module: java-arrays
+type: complete-code
+difficulty: medium
+minutes: 15
+objective: Use two indexes moving towards each other to swap elements without a second array.
+lessons: [java-arrays]
+language: java
+instructions: |
+  Complete the method `reverse(int[] values)` so that it reverses the array **in place** - it must change the given
+  array and must not create a new one. `main` reads the numbers, calls your method and prints the result.
+
+  * Input (stdin): `n` followed by `n` whole numbers (`n` may be 0).
+  * Output: the reversed array in `Arrays.toString` format, e.g. `[5, 4, 3, 2, 1]`.
+
+  Only fill in the `// TODO` - do not change `main`.
+starter: |
+  import java.util.Arrays;
+  import java.util.Scanner;
+
+  public class Main {
+
+      static void reverse(int[] values) {
+          // TODO: swap values[left] and values[right], moving the two indexes towards the middle
+      }
+
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          int n = in.nextInt();
+          int[] values = new int[n];
+          for (int i = 0; i < n; i++) {
+              values[i] = in.nextInt();
+          }
+          reverse(values);
+          System.out.println(Arrays.toString(values));
+      }
+  }
+hints:
+  - Start with left = 0 and right = values.length - 1.
+  - "Swapping needs a temporary variable: int tmp = values[left]; values[left] = values[right]; values[right] = tmp;"
+  - Repeat while left < right, then move left one step right and right one step left. Stop in the middle, or you will swap everything back.
+tests:
+  - name: odd length
+    input: "5\n1 2 3 4 5\n"
+    expected: "[5, 4, 3, 2, 1]"
+  - name: even length
+    input: "4\n10 20 30 40\n"
+    expected: "[40, 30, 20, 10]"
+  - name: empty
+    input: "0\n"
+    expected: "[]"
+    hidden: true
+  - name: single element
+    input: "1\n7\n"
+    expected: "[7]"
+    hidden: true
+  - name: duplicates and negatives
+    input: "6\n3 -1 3 0 -1 9\n"
+    expected: "[9, -1, 0, 3, -1, 3]"
+    hidden: true
+explanation: |
+  Two indexes start at both ends and swap their elements, then move one step towards each other. The loop condition
+  `left < right` stops exactly in the middle: for odd lengths the middle element stays put, for even lengths the last
+  pair is swapped once. Going all the way to the end would swap every pair twice and restore the original order.
+  Because arrays are objects passed by reference value, changes made inside `reverse` are visible in `main` - no
+  return value needed. The extra memory used is one `int`, which is why this is called *in place*.
+solution: |
+  import java.util.Arrays;
+  import java.util.Scanner;
+
+  public class Main {
+
+      static void reverse(int[] values) {
+          int left = 0;
+          int right = values.length - 1;
+          while (left < right) {
+              int tmp = values[left];
+              values[left] = values[right];
+              values[right] = tmp;
+              left++;
+              right--;
+          }
+      }
+
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          int n = in.nextInt();
+          int[] values = new int[n];
+          for (int i = 0; i < n; i++) {
+              values[i] = in.nextInt();
+          }
+          reverse(values);
+          System.out.println(Arrays.toString(values));
+      }
+  }

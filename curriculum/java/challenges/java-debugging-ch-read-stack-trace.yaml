@@ -1,0 +1,57 @@
+id: java-debugging-ch-read-stack-trace
+title: Read the stack trace, find the root cause
+module: java-debugging
+type: code-reading
+difficulty: medium
+minutes: 10
+objective: Use the exception type, top frame and Caused by chain of a real-looking trace to locate the root cause.
+lessons: [java-debugging]
+language: text
+instructions: |
+  A nightly import job crashed. You have the code of the two relevant classes (line numbers shown) and the stack
+  trace from the log. Read the trace like a debugger and answer the question.
+code: |
+  ImportJob.java
+  12  public void run(Path file) {
+  13      try {
+  14          List<String> lines = Files.readAllLines(file);
+  15          lines.forEach(parser::parse);
+  16      } catch (IOException e) {
+  17          throw new IllegalStateException("Import failed for " + file, e);
+  18      }
+  19  }
+
+  StudentParser.java
+  20  public Student parse(String line) {
+  21      String[] parts = line.split(",");
+  22      int grade = Integer.parseInt(parts[2].trim());
+  23      return new Student(parts[0], parts[1], grade);
+  24  }
+
+  Log:
+  Exception in thread "main" java.lang.NumberFormatException: For input string: "ten"
+      at java.base/java.lang.NumberFormatException.forInputString(NumberFormatException.java:67)
+      at java.base/java.lang.Integer.parseInt(Integer.java:662)
+      at java.base/java.lang.Integer.parseInt(Integer.java:778)
+      at com.school.importer.StudentParser.parse(StudentParser.java:22)
+      at java.base/java.util.ArrayList.forEach(ArrayList.java:1596)
+      at com.school.importer.ImportJob.run(ImportJob.java:15)
+      at com.school.importer.Main.main(Main.java:9)
+question: What is the root cause, and where would you put the first breakpoint?
+options:
+  - "The file could not be read; put a breakpoint on ImportJob line 17"
+  - "A CSV row has the text \"ten\" in the grade column; put a (conditional) breakpoint on StudentParser line 22"
+  - "There is a bug in Integer.parseInt in the JDK; step into Integer.java line 662"
+  - "ArrayList.forEach is not allowed with method references; put a breakpoint on ArrayList line 1596"
+answer: 1
+hints:
+  - Read the exception type and message first - they already describe the bad value.
+  - Skip the java.base frames at the top; the first frame from your own package (com.school) is where your code met the bad data.
+  - There is no "Caused by" here, so the IllegalStateException on line 17 never happened.
+explanation: |
+  The exception is a `NumberFormatException` for the input `"ten"`, thrown inside `Integer.parseInt` (JDK frames,
+  which are not the bug). The first frame in our own code is `StudentParser.parse(StudentParser.java:22)`, the
+  `parseInt` of the grade column, called from `ImportJob.run` line 15. So a data row contains a word instead of a
+  number. A conditional breakpoint on line 22 with `!parts[2].trim().matches("\\d+")` stops exactly on that row so
+  you can see the whole `line`. Since no `IOException` occurred, line 17 never ran - there is no `Caused by`
+  section. The fix is to validate the column and report the bad line instead of crashing the whole import.

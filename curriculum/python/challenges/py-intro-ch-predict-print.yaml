@@ -1,0 +1,36 @@
+id: py-intro-ch-predict-print
+title: "Predict the output: print's hidden settings"
+module: py-intro
+type: predict-output
+difficulty: easy
+minutes: 5
+objective: Understand exactly what print() writes, including sep and end.
+lessons: [py-intro]
+language: python
+instructions: |
+  Read the program **without running it** and type exactly what it prints. Pay attention to spaces and to where
+  each line ends.
+code: |
+  print("Be", "A", "Programmer")
+  print("2026", "11", "19", sep="/")
+  print("Loading", end="")
+  print("...", end=" ")
+  print("ok")
+  print(3 + 4, "3" + "4")
+  print()
+  print("end", sep="!!!")
+answer: |
+  Be A Programmer
+  2026/11/19
+  Loading... ok
+  7 34
+
+  end
+hints:
+  - By default print() puts one space between values and a newline at the end.
+  - end="" means the next print continues on the same line. end=" " adds a space instead of a newline.
+  - print() with no arguments prints an empty line. sep only matters when there are at least two values.
+explanation: |
+  Line 1 uses the default separator (a space). Line 2 replaces it with `/`. The three calls with `end` build one
+  line: `Loading` + `...` + space + `ok`. `3 + 4` is the number `7`, while `"3" + "4"` joins strings into `34`.
+  `print()` alone outputs an empty line, and `sep="!!!"` has no effect with a single value.

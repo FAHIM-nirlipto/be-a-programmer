@@ -1,0 +1,44 @@
+id: db-subqueries-ch-top-scorer-per-course
+title: Top scorer of every course
+module: db-subqueries
+type: sql
+difficulty: hard
+minutes: 25
+objective: Find the row holding a per-group maximum with a correlated sub-query, keeping ties.
+lessons: [db-subqueries]
+language: sql
+dataset: school
+ordered: true
+instructions: |
+  Prize-giving day! For **every course that has at least one graded score**, find the student(s) with the highest
+  score in that course (all terms together). If two students tie, both get a prize.
+
+  Return `code` (course code), `student` (`first_name || ' ' || last_name`) and `score`, sorted by `code`, then
+  `student`.
+starter: |
+  SELECT c.code, MAX(e.score) AS score
+  FROM enrollments e
+  JOIN courses c ON c.id = e.course_id
+  GROUP BY c.code
+  ORDER BY c.code;
+hints:
+  - "GROUP BY can tell you the maximum score but not WHO got it. Think row by row instead."
+  - "Keep an enrolment row only if its score equals the maximum score of the same course."
+  - "WHERE e.score = (SELECT MAX(x.score) FROM enrollments x WHERE x.course_id = e.course_id)"
+solution: |
+  SELECT c.code,
+         s.first_name || ' ' || s.last_name AS student,
+         e.score
+  FROM enrollments e
+  JOIN courses c  ON c.id = e.course_id
+  JOIN students s ON s.id = e.student_id
+  WHERE e.score = (SELECT MAX(x.score)
+                   FROM enrollments x
+                   WHERE x.course_id = e.course_id)
+  ORDER BY c.code, student;
+explanation: |
+  This is the "greatest-N-per-group" problem. A plain `GROUP BY` collapses each course into one row, so the student
+  name is lost (SQLite would even let you select a random student's name next to `MAX` - a famous trap that Oracle
+  and PostgreSQL reject with an error). The correlated sub-query keeps every enrolment whose score equals its
+  course's maximum, which naturally includes ties. Ungraded rows (`score IS NULL`) never equal anything, so they
+  drop out. With window functions you could write `RANK() OVER (PARTITION BY course_id ORDER BY score DESC) = 1`.

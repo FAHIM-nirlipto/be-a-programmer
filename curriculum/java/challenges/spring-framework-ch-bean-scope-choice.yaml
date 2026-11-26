@@ -1,0 +1,89 @@
+id: spring-framework-ch-bean-scope-choice
+title: How many counters are there?
+module: spring-framework
+type: code-reading
+difficulty: easy
+minutes: 8
+objective: Predict the behaviour of a default (singleton) bean that is injected into two other beans.
+lessons: [spring-framework]
+language: java
+instructions: |
+  Read the Spring code below. Both controllers are called once each, in the order shown in the comment at the
+  bottom. Decide what the second call returns.
+code: |
+  package com.example.library.common;
+
+  import org.springframework.stereotype.Component;
+
+  @Component
+  public class RequestCounter {
+      private int count;
+
+      public int next() {
+          return ++count;
+      }
+  }
+
+  // ---------------------------------------------------------------
+  package com.example.library.book;
+
+  import com.example.library.common.RequestCounter;
+  import org.springframework.web.bind.annotation.GetMapping;
+  import org.springframework.web.bind.annotation.RestController;
+
+  @RestController
+  public class BookController {
+      private final RequestCounter counter;
+
+      public BookController(RequestCounter counter) {
+          this.counter = counter;
+      }
+
+      @GetMapping("/api/books/count-call")
+      public int call() {
+          return counter.next();
+      }
+  }
+
+  // ---------------------------------------------------------------
+  package com.example.library.author;
+
+  import com.example.library.common.RequestCounter;
+  import org.springframework.web.bind.annotation.GetMapping;
+  import org.springframework.web.bind.annotation.RestController;
+
+  @RestController
+  public class AuthorController {
+      private final RequestCounter counter;
+
+      public AuthorController(RequestCounter counter) {
+          this.counter = counter;
+      }
+
+      @GetMapping("/api/authors/count-call")
+      public int call() {
+          return counter.next();
+      }
+  }
+
+  // Requests, right after startup:
+  //   1) GET /api/books/count-call
+  //   2) GET /api/authors/count-call     <- what is the response body?
+question: What is the response body of the second request, and why?
+options:
+  - "1 - each controller gets its own RequestCounter object"
+  - "2 - there is one shared RequestCounter, because the default scope is singleton"
+  - "0 - the counter is reset at the start of every HTTP request"
+  - "Startup fails, because two beans cannot depend on the same bean"
+answer: 1
+hints:
+  - "@Component has no @Scope annotation here. What is Spring's default scope?"
+  - A singleton bean means one object per application context, shared by everyone who injects it.
+explanation: |
+  Without `@Scope`, a Spring bean is a **singleton**: the container creates exactly one `RequestCounter` and
+  injects that same object into both controllers. The first request makes it 1, the second makes it 2.
+
+  Two lessons hide in this tiny example. First, sharing is the normal case in Spring, so beans should usually be
+  **stateless**. Second, this counter is not thread-safe: two simultaneous requests can both read the same value
+  of `count`. If you really need a shared counter, use `AtomicInteger`. If you need a fresh object every time it is
+  injected, use `@Scope("prototype")`; if you need one per HTTP request, use `@RequestScope`.

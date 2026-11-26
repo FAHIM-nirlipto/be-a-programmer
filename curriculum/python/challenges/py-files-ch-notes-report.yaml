@@ -1,0 +1,97 @@
+id: py-files-ch-notes-report
+title: Save notes to a file and report on them
+module: py-files
+type: write-code
+difficulty: medium
+minutes: 20
+objective: Write a text file with pathlib, read it back line by line, and append to it without losing data.
+lessons: [py-files]
+language: python
+instructions: |
+  A note-taking tool saves notes to disk and then reports on **what is actually in the file** (not on what it meant
+  to write). Your program runs in an empty working directory.
+
+  * Input (stdin): any number of lines, each one note. Blank lines are not notes and must not be saved.
+  * Steps:
+    1. Create a folder `notes` and write all notes to `notes/today.txt`, one per line, UTF-8 encoded.
+    2. **Append** one more line, `-- end of day --`, to the same file (open it in append mode).
+    3. Read the file back **line by line** and print:
+       * `Lines: <number of lines in the file>`
+       * `Longest: <the longest line>` (the first one if several lines share the maximum length)
+       * `Size: <file size in bytes>` - use `Path.stat().st_size`
+  * Notes may contain non-English text such as `ভাত খাও` - make sure the encoding is explicit.
+  * The file must have Unix line endings (`\n`) on every operating system, otherwise the size differs on Windows.
+    Pass `newline="\n"` to `open()` / `write_text()` whenever you write.
+starter: |
+  import sys
+  from pathlib import Path
+
+  notes = [line.rstrip("\n") for line in sys.stdin]
+  path = Path("notes/today.txt")
+  # TODO: create the folder, write the notes, append the end marker,
+  # then read the file back and print the report
+hints:
+  - "Path(\"notes\").mkdir(exist_ok=True) creates the folder. Filter out blank lines first, then write every note followed by \"\\n\" with path.write_text(..., encoding=\"utf-8\", newline=\"\\n\"). Careful: with no notes, the file must stay empty before the marker."
+  - "with open(path, \"a\", encoding=\"utf-8\", newline=\"\\n\") as f: f.write(\"-- end of day --\\n\") appends without erasing."
+  - "Reading back: with open(path, encoding=\"utf-8\") as f: lines = [line.rstrip(\"\\n\") for line in f]. Then max(lines, key=len) finds the first longest line."
+tests:
+  - name: three notes
+    input: "buy milk\ncall the electrician\npay rent\n"
+    expected: |
+      Lines: 4
+      Longest: call the electrician
+      Size: 56
+  - name: blank lines skipped
+    input: "a\n\nbb\n\n"
+    expected: |
+      Lines: 3
+      Longest: -- end of day --
+      Size: 22
+  - name: no notes at all
+    input: ""
+    expected: |
+      Lines: 1
+      Longest: -- end of day --
+      Size: 17
+    hidden: true
+  - name: unicode note counts bytes
+    input: "ভাত খাও\n"
+    expected: |
+      Lines: 2
+      Longest: -- end of day --
+      Size: 37
+    hidden: true
+  - name: tie keeps first
+    input: "abcdefghijklmnopqrst\nABCDEFGHIJKLMNOPQRST\n"
+    expected: |
+      Lines: 3
+      Longest: abcdefghijklmnopqrst
+      Size: 59
+    hidden: true
+checks:
+  mustContain: ["\"a\"|'a'", "encoding\\s*=\\s*[\"']utf-8[\"']"]
+explanation: |
+  `mkdir(exist_ok=True)` makes the folder safely, `write_text` with an explicit `encoding="utf-8"` writes all notes at
+  once, and mode `"a"` appends the marker without truncating the file. Reading the file back line by line proves what
+  is really on disk. File size is measured in **bytes**, not characters: the Bangla note has 7 characters but takes 19
+  bytes in UTF-8, which is why the size test only passes with the right encoding. On an empty input the notes part is
+  skipped entirely so the file contains only the marker.
+solution: |
+  import sys
+  from pathlib import Path
+
+  notes = [line.rstrip("\n") for line in sys.stdin if line.strip()]
+  folder = Path("notes")
+  folder.mkdir(exist_ok=True)
+  path = folder / "today.txt"
+
+  path.write_text("".join(note + "\n" for note in notes), encoding="utf-8", newline="\n")
+  with open(path, "a", encoding="utf-8", newline="\n") as f:
+      f.write("-- end of day --\n")
+
+  with open(path, encoding="utf-8") as f:
+      lines = [line.rstrip("\n") for line in f]
+
+  print(f"Lines: {len(lines)}")
+  print(f"Longest: {max(lines, key=len)}")
+  print(f"Size: {path.stat().st_size}")

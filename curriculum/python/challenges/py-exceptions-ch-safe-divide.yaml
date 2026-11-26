@@ -1,0 +1,105 @@
+id: py-exceptions-ch-safe-divide
+title: A calculator that never crashes
+module: py-exceptions
+type: write-code
+difficulty: medium
+minutes: 20
+objective: Handle several specific exception types and keep processing after an error.
+lessons: [py-exceptions]
+language: python
+instructions: |
+  A batch job receives division tasks from an unreliable source. One bad line must never stop the whole batch.
+
+  * Input (stdin): any number of lines, each meant to be `a b` (two numbers, decimals allowed). Blank lines are
+    skipped.
+  * For each non-blank line print exactly one line:
+    * `a / b = result` with the result formatted to 2 decimals, e.g. `7 / 2 = 3.50` (print `a` and `b` exactly as
+      they appeared in the input)
+    * `error: division by zero` if `b` is zero
+    * `error: not a number` if either value is not a valid number
+    * `error: expected 2 values` if the line does not contain exactly two values
+  * After all lines, print `done: <ok> ok, <failed> failed`.
+
+  Use `try` / `except` with **specific** exception types - no bare `except:`.
+starter: |
+  import sys
+
+  for line in sys.stdin:
+      a, b = line.split()
+      print(f"{a} / {b} = {float(a) / float(b):.2f}")
+hints:
+  - "Three different things can go wrong: unpacking (ValueError), float() conversion (ValueError) and dividing (ZeroDivisionError). Check the number of values with len() before converting so the two ValueErrors can be told apart."
+  - Keep two counters, ok and failed, and increase one of them for every non-blank line.
+  - "Structure: parts = line.split(); if len(parts) != 2: ... ; try: result = float(a) / float(b) except ValueError: ... except ZeroDivisionError: ... else: ..."
+tests:
+  - name: mixed batch
+    input: "7 2\n5 0\nten 2\n1 2 3\n"
+    expected: |
+      7 / 2 = 3.50
+      error: division by zero
+      error: not a number
+      error: expected 2 values
+      done: 1 ok, 3 failed
+  - name: all good
+    input: "10 4\n-9 3\n"
+    expected: |
+      10 / 4 = 2.50
+      -9 / 3 = -3.00
+      done: 2 ok, 0 failed
+  - name: decimals and blank lines
+    input: "\n2.5 0.5\n\n"
+    expected: |
+      2.5 / 0.5 = 5.00
+      done: 1 ok, 0 failed
+    hidden: true
+  - name: zero written as a decimal
+    input: "1 0.0\n0 5\n"
+    expected: |
+      error: division by zero
+      0 / 5 = 0.00
+      done: 1 ok, 1 failed
+    hidden: true
+  - name: single value
+    input: "42\n"
+    expected: |
+      error: expected 2 values
+      done: 0 ok, 1 failed
+    hidden: true
+  - name: empty input
+    input: ""
+    expected: "done: 0 ok, 0 failed"
+    hidden: true
+checks:
+  mustContain: ["except\\s+ZeroDivisionError", "except\\s+\\(?ValueError"]
+  mustNotContain: ["except\\s*:"]
+explanation: |
+  Checking `len(parts)` first separates the "wrong shape" case from the "not a number" case, which would otherwise
+  both be `ValueError`. Inside the `try`, `float()` raises `ValueError` for text like `ten`, and division raises
+  `ZeroDivisionError` for `0` or `0.0`. Each `except` handles exactly one expected failure; the `else` block runs
+  only for successful lines. Because every failure is handled inside the loop, the batch always finishes and reports
+  its totals.
+solution: |
+  import sys
+
+  ok = failed = 0
+  for line in sys.stdin:
+      parts = line.split()
+      if not parts:
+          continue
+      if len(parts) != 2:
+          print("error: expected 2 values")
+          failed += 1
+          continue
+      a, b = parts
+      try:
+          result = float(a) / float(b)
+      except ValueError:
+          print("error: not a number")
+          failed += 1
+      except ZeroDivisionError:
+          print("error: division by zero")
+          failed += 1
+      else:
+          print(f"{a} / {b} = {result:.2f}")
+          ok += 1
+  print(f"done: {ok} ok, {failed} failed")

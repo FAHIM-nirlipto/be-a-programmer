@@ -1,0 +1,46 @@
+id: db-aggregations-ch-top-customers-revenue
+title: Top 3 customers by revenue
+module: db-aggregations
+type: sql
+difficulty: medium
+minutes: 20
+objective: Aggregate revenue per customer, exclude cancelled orders and keep the top N.
+lessons: [db-aggregations-group-by]
+language: sql
+dataset: shop
+ordered: true
+instructions: |
+  The owner wants to send a thank-you gift to the **three customers who spent the most**.
+
+  * Revenue = `SUM(quantity * unit_price)` over the customer's order lines.
+  * **Cancelled orders do not count** (`status = 'CANCELLED'`). Every other status counts.
+
+  Return `customer` (name) and `revenue`, highest revenue first, only the top 3 rows.
+starter: |
+  SELECT c.name AS customer,
+         SUM(oi.quantity * oi.unit_price) AS revenue
+  FROM customers c
+  JOIN orders o       ON o.customer_id = c.id
+  JOIN order_items oi ON oi.order_id = o.id
+  GROUP BY c.id, c.name
+  ORDER BY revenue DESC;
+hints:
+  - "The starter is close. Which orders should not be counted, and how many rows should come back?"
+  - "Filter individual orders BEFORE grouping, so the condition belongs in WHERE, not HAVING."
+  - "Add WHERE o.status <> 'CANCELLED' and finish with LIMIT 3."
+solution: |
+  SELECT c.name AS customer,
+         SUM(oi.quantity * oi.unit_price) AS revenue
+  FROM customers c
+  JOIN orders o       ON o.customer_id = c.id
+  JOIN order_items oi ON oi.order_id = o.id
+  WHERE o.status <> 'CANCELLED'
+  GROUP BY c.id, c.name
+  ORDER BY revenue DESC
+  LIMIT 3;
+explanation: |
+  `WHERE` removes cancelled orders row by row **before** the groups are built; `HAVING` would filter whole customers
+  afterwards, which is not what we want. Grouping by `c.id` as well as `c.name` protects you from two different
+  customers who happen to share a name. Without the status filter Chandni's cancelled 9800 headphones would push
+  her into the top 3 - a nice example of why "revenue" always needs a business definition. In Oracle 12c+ the last
+  line would be `FETCH FIRST 3 ROWS ONLY`.

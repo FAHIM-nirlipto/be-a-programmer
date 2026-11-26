@@ -1,0 +1,113 @@
+id: ai-document-qa
+title: Document Question Answering with Citations
+track: ai-engineering
+level: intermediate
+hours: 20
+summary: >
+  Upload a handful of documents (Markdown, text or PDF), ask questions in plain language and get answers that cite
+  the exact passages they came from - or an honest "I could not find this". Includes an evaluation set.
+scenario: |
+  The HR team of a 300-person garment exporter in Gazipur answers the same policy questions every day: leave rules,
+  overtime approval, uniform allowances. The policies are spread over six documents. They want an internal tool
+  where staff ask a question and get a short answer with the paragraph it came from, so HR can trust and verify it.
+  Wrong answers about leave or pay are costly, so the tool must say "I don't know" rather than guess.
+functional:
+  - Ingest .md, .txt and (optionally) .pdf files from a folder into chunks with source and heading metadata
+  - Retrieve the most relevant chunks for a question (TF-IDF or BM25 first, embeddings as an upgrade)
+  - Generate an answer with a local model using a grounded prompt that requires citations
+  - Show the answer with clickable or printed citations (document and section)
+  - Answer "I could not find this in the documents" when retrieval finds nothing relevant
+  - An evaluation command that runs a question set and reports exact match, F1 and hit rate
+nonFunctional:
+  - Every answer sentence that states a policy must cite a chunk id
+  - Re-ingesting unchanged files does not duplicate chunks (content hashing)
+  - The whole pipeline runs offline with Ollama
+  - Ingestion of 100 pages completes in under 2 minutes on a laptop
+architecture: |
+  ```text
+   docs/*.md|txt|pdf
+        |  ingest.py: load -> clean -> chunk (by heading, then size with overlap) -> hash
+        v
+   chunks.db (SQLite: id, source, heading, text, hash)  [+ vectors if using embeddings]
+        |
+   ask.py question --> retrieve top-k --> build grounded prompt --> Ollama /api/chat --> answer + [citations]
+        |
+   eval.py  eval_set.jsonl --> run ask() per case --> EM / F1 / hit@k report
+  ```
+schema: |
+  CREATE TABLE chunks (
+      id INTEGER PRIMARY KEY,
+      source TEXT NOT NULL,
+      heading TEXT,
+      position INTEGER NOT NULL,
+      text TEXT NOT NULL,
+      content_hash TEXT NOT NULL UNIQUE
+  );
+api:
+  - { method: POST, path: /api/ask, description: "(optional web version) body {question}; returns {answer, citations[]}" }
+  - { method: POST, path: /api/ingest, description: "(optional) re-index the documents folder" }
+tasks:
+  - Collect or write 4-6 sample policy documents (do not use real confidential data)
+  - Implement chunking by heading and size, with overlap, and store chunks in SQLite
+  - Implement TF-IDF retrieval and print the top chunks for 10 test questions
+  - Write the grounded prompt and the answer formatter with citations
+  - Write eval_set.jsonl with at least 20 questions including 3 unanswerable ones
+  - Implement eval.py and record baseline scores in the README
+  - Upgrade to embeddings (nomic-embed-text) or hybrid search and compare scores
+milestones:
+  - id: m1
+    title: Ingestion
+    description: Documents become chunks with metadata in SQLite.
+    acceptance:
+      - Every chunk records its source file and heading
+      - Running ingestion twice does not duplicate rows
+  - id: m2
+    title: Retrieval you can inspect
+    description: A debug command prints the retrieved chunks and scores for a question.
+    acceptance:
+      - For at least 8 of 10 sample questions the correct chunk is in the top 3
+  - id: m3
+    title: Grounded answers
+    description: The model answers from retrieved context with citations.
+    acceptance:
+      - Answers include chunk citations in a consistent format
+      - Unanswerable questions produce the "could not find" response
+  - id: m4
+    title: Evaluation report
+    description: Scores are measured and documented.
+    acceptance:
+      - eval.py prints EM, F1 and hit@3 for the whole set
+      - README contains a before/after table for one improvement you made
+implementations:
+  - stack: Python 3.12 + SQLite + Ollama
+    run: |
+      python ingest.py docs/
+      python ask.py "How many days of annual leave do I get?"
+      python eval.py eval_set.jsonl
+readme: |
+  # Policy Q&A
+
+  Ask questions about the documents in `docs/` and get cited answers, fully offline.
+
+  ## Setup
+  1. Install Ollama and run `ollama pull llama3.2` (and `ollama pull nomic-embed-text` for embeddings)
+  2. `python ingest.py docs/`
+
+  ## Usage
+  `python ask.py "your question"`
+
+  ## Evaluation
+  | version | EM | F1 | hit@3 |
+  |---|---|---|---|
+  | TF-IDF baseline | | | |
+  | your improvement | | | |
+
+  ## Known limitations
+  Describe question types that fail and why.
+reviewChecklist:
+  - Chunks carry source and heading metadata
+  - Retrieval can be inspected independently of generation
+  - The prompt demands citations and allows "I don't know"
+  - The evaluation set includes unanswerable questions
+  - Scores are reported honestly in the README
+  - No confidential real documents are committed

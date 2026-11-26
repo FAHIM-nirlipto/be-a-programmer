@@ -1,0 +1,97 @@
+id: java-strings-ch-equals-bug
+title: The login that never says yes
+module: java-strings
+type: find-bug
+difficulty: easy
+minutes: 10
+objective: Recognise reference comparison with == on Strings and replace it with equals / equalsIgnoreCase.
+lessons: [java-strings, java-stringbuilder]
+language: java
+instructions: |
+  A tiny admin console reads a username and a command. The developer tested it in their IDE with hard-coded
+  values and it worked, but with real keyboard input it **always** answers `Access denied` and never recognises a
+  command. Find and fix the bugs.
+
+  Rules:
+
+  * Input (stdin): line 1 username, line 2 command.
+  * The only admin is `admin` - compared **exactly** (case-sensitive), after removing surrounding spaces.
+  * Commands are case-insensitive: `status` prints `System OK`, `restart` prints `Restarting...`, anything else prints
+    `Unknown command`.
+  * A non-admin user gets `Access denied` and no command is processed.
+starter: |
+  import java.util.Scanner;
+
+  public class Main {
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          String user = in.nextLine().strip();
+          String command = in.nextLine().strip();
+
+          if (user == "admin") {
+              if (command.toLowerCase() == "status") {
+                  System.out.println("System OK");
+              } else if (command.toLowerCase() == "restart") {
+                  System.out.println("Restarting...");
+              } else {
+                  System.out.println("Unknown command");
+              }
+          } else {
+              System.out.println("Access denied");
+          }
+      }
+  }
+hints:
+  - The values come from the keyboard, so they are new String objects created at runtime. What does == compare for objects?
+  - "== asks \"is this the same object?\". You want \"do these contain the same characters?\""
+  - Use "admin".equals(user) for the exact check, and "status".equalsIgnoreCase(command) for the commands.
+tests:
+  - name: admin status
+    input: "admin\nstatus\n"
+    expected: "System OK"
+  - name: admin restart upper case
+    input: "admin\nRESTART\n"
+    expected: "Restarting..."
+  - name: other user
+    input: "guest\nstatus\n"
+    expected: "Access denied"
+  - name: username case matters
+    input: "Admin\nstatus\n"
+    expected: "Access denied"
+    hidden: true
+  - name: spaces around values
+    input: "  admin  \n  Status \n"
+    expected: "System OK"
+    hidden: true
+  - name: unknown command
+    input: "admin\nshutdown\n"
+    expected: "Unknown command"
+    hidden: true
+explanation: |
+  `==` compares references. `"admin"` in the source code is a pooled literal, while the value read by `nextLine()` and
+  then `strip()` is a different object with the same characters - so `==` is `false` even when the text matches. With
+  hard-coded literals in a test, both sides were the same pooled object, which is why the bug "worked on my machine".
+  `"admin".equals(user)` compares characters (and never throws on a `null` user), and `equalsIgnoreCase` handles the
+  case-insensitive commands without the extra `toLowerCase()` call.
+solution: |
+  import java.util.Scanner;
+
+  public class Main {
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          String user = in.nextLine().strip();
+          String command = in.nextLine().strip();
+
+          if ("admin".equals(user)) {
+              if ("status".equalsIgnoreCase(command)) {
+                  System.out.println("System OK");
+              } else if ("restart".equalsIgnoreCase(command)) {
+                  System.out.println("Restarting...");
+              } else {
+                  System.out.println("Unknown command");
+              }
+          } else {
+              System.out.println("Access denied");
+          }
+      }
+  }

@@ -1,0 +1,125 @@
+id: dj-ecommerce-api
+title: E-commerce Backend API
+track: django
+level: advanced
+hours: 55
+summary: >
+  A production-style shop backend: catalogue with variants and stock, cart, checkout with stock reservation, orders,
+  simulated payment webhooks, coupons, admin reporting and order e-mails. Emphasises transactions, idempotency,
+  query optimisation, caching, background jobs, security and deployment.
+scenario: |
+  A Dhaka-based handicraft cooperative sells bags, scarves and pottery made by 300 artisans. Their current online
+  shop is a set of Facebook posts and a spreadsheet; during the Eid sale they oversold 140 items they did not have.
+  They want a reliable backend API for a new web shop and mobile app, integrated with a payment provider that confirms
+  payments through webhooks.
+functional:
+  - "Catalogue: categories, products with variants (size, colour), prices, images and stock per variant"
+  - "Public product list with filters (category, price range, in stock), search and ordering; product detail by slug"
+  - "Cart for anonymous (session/cart token) and logged-in users; merge on login"
+  - "Checkout creates an order, reserves stock atomically and returns a payment intent reference"
+  - "Payment provider webhook confirms or fails payments; it is verified by an HMAC signature and is idempotent"
+  - "Coupons (percentage or fixed, minimum order, expiry, usage limit)"
+  - "Customers view their orders; staff update fulfilment status (paid -> packed -> shipped -> delivered)"
+  - "Order confirmation and shipping e-mails sent by background jobs"
+  - "Staff reports: daily revenue, best sellers, low stock"
+nonFunctional:
+  - "Stock never goes negative - use select_for_update / F() expressions inside transactions"
+  - "Prices and totals computed server-side with Decimal; order lines store a price snapshot"
+  - "Webhook handler is idempotent (unique event id) and verifies signatures with hmac.compare_digest"
+  - "Product list served with constant queries and cached per query string; invalidated on product/stock change"
+  - "Rate limiting on auth and checkout endpoints; JWT for mobile, session for the staff admin"
+  - "Dockerised; production settings via environment; 40+ tests including concurrency and webhook tests"
+architecture: |
+  ```text
+  web/mobile --> nginx --> Gunicorn --> DRF
+     apps: catalog (Category, Product, Variant, Image)
+           cart (Cart, CartItem)        checkout service: reserve_stock(), apply_coupon(), create_order()
+           orders (Order, OrderLine, StatusChange)
+           payments (PaymentIntent, WebhookEvent)  <-- POST /api/payments/webhook/ (HMAC verified)
+           coupons (Coupon, Redemption)
+     PostgreSQL  |  Redis (cache + broker)  |  Celery worker + beat (release expired reservations, e-mails, reports)
+  ```
+  Checkout runs in one `transaction.atomic()` block: lock variants in id order, check stock, decrement with `F()`,
+  create order + lines with price snapshots, record coupon redemption, then `on_commit` enqueue the e-mail.
+schema: |
+  CREATE TABLE catalog_product (id BIGSERIAL PRIMARY KEY, category_id INT, name VARCHAR(150) NOT NULL, slug VARCHAR(170) UNIQUE NOT NULL, description TEXT, is_active BOOLEAN NOT NULL DEFAULT TRUE);
+  CREATE TABLE catalog_variant (id BIGSERIAL PRIMARY KEY, product_id BIGINT NOT NULL REFERENCES catalog_product (id), sku VARCHAR(40) UNIQUE NOT NULL, size VARCHAR(20), colour VARCHAR(30), price NUMERIC(10,2) NOT NULL, stock INTEGER NOT NULL CHECK (stock >= 0));
+  CREATE TABLE orders_order (id BIGSERIAL PRIMARY KEY, customer_id INT REFERENCES auth_user (id), email VARCHAR(254) NOT NULL, status VARCHAR(12) NOT NULL, subtotal NUMERIC(10,2) NOT NULL, discount NUMERIC(10,2) NOT NULL DEFAULT 0, total NUMERIC(10,2) NOT NULL, created_at TIMESTAMPTZ NOT NULL);
+  CREATE TABLE orders_orderline (id BIGSERIAL PRIMARY KEY, order_id BIGINT NOT NULL REFERENCES orders_order (id), variant_id BIGINT NOT NULL REFERENCES catalog_variant (id), quantity INTEGER NOT NULL CHECK (quantity > 0), unit_price NUMERIC(10,2) NOT NULL);
+  CREATE TABLE payments_webhookevent (id BIGSERIAL PRIMARY KEY, provider_event_id VARCHAR(80) UNIQUE NOT NULL, payload JSONB NOT NULL, received_at TIMESTAMPTZ NOT NULL);
+  CREATE TABLE coupons_coupon (id SERIAL PRIMARY KEY, code VARCHAR(30) UNIQUE NOT NULL, kind VARCHAR(10) NOT NULL, value NUMERIC(10,2) NOT NULL, min_order NUMERIC(10,2) NOT NULL DEFAULT 0, valid_until TIMESTAMPTZ, max_uses INTEGER, used INTEGER NOT NULL DEFAULT 0);
+api:
+  - { method: GET, path: "/api/products/?category=bags&price_min=500&in_stock=true&search=jute&ordering=-created_at", description: Catalogue list }
+  - { method: GET, path: "/api/products/{slug}/", description: Product with variants }
+  - { method: GET, path: /api/cart/, description: Current cart }
+  - { method: POST, path: /api/cart/items/, description: "Add variant {variantId, quantity}" }
+  - { method: POST, path: /api/checkout/, description: "Create order, reserve stock, apply coupon; 409 if out of stock" }
+  - { method: POST, path: /api/payments/webhook/, description: "Provider callback; HMAC verified; idempotent" }
+  - { method: GET, path: /api/orders/, description: Customer's orders }
+  - { method: POST, path: "/api/orders/{id}/status/", description: Staff fulfilment update }
+  - { method: GET, path: "/api/reports/sales/?from=2026-11-01&to=2026-11-30", description: Staff sales report }
+tasks:
+  - "Model the catalogue with variants and stock constraints"
+  - "Build the cart with anonymous cart tokens and merging"
+  - "Write the checkout service with locking, F() updates and price snapshots"
+  - "Implement the webhook with signature verification and idempotency"
+  - "Add coupons with all rules and usage limits"
+  - "Add Celery tasks, caching, throttling and reports"
+  - "Dockerise and document"
+milestones:
+  - id: m1
+    title: Catalogue
+    description: Products and variants with fast browsing.
+    acceptance:
+      - "Product list supports filters, search, ordering and pagination with constant queries"
+      - "Responses are cached and invalidated on product or stock changes"
+  - id: m2
+    title: Cart and checkout
+    description: Correct totals and no overselling.
+    acceptance:
+      - "Checkout is atomic; a concurrency test with two buyers and one item in stock sells it once"
+      - "Order lines store unit prices; changing a product price later does not change old orders"
+      - "Coupons enforce min order, expiry and usage limits"
+  - id: m3
+    title: Payments
+    description: Trustworthy webhook processing.
+    acceptance:
+      - "Invalid signatures get 400; the same event delivered twice is processed once"
+      - "Payment success moves the order to paid; failure releases reserved stock"
+  - id: m4
+    title: Operations
+    description: E-mails, fulfilment and reports.
+    acceptance:
+      - "Order and shipping e-mails are sent by background jobs after commit"
+      - "Staff can move orders through allowed statuses only"
+      - "Sales report and low-stock report are correct for seeded data"
+  - id: m5
+    title: Production readiness
+    description: Secure, deployable, tested.
+    acceptance:
+      - "40+ tests pass; check --deploy is clean"
+      - "docker compose runs web, worker, beat, PostgreSQL and Redis"
+      - "README explains checkout consistency and webhook security"
+readme: |
+  # E-commerce API
+
+  Django 5.2 + DRF 3.16 backend with PostgreSQL, Redis and Celery.
+
+  ## Key design decisions
+  - Stock reservation inside one transaction with row locks
+  - Price snapshots on order lines; Decimal everywhere
+  - Idempotent, signature-verified payment webhooks
+
+  ## Run
+  ```bash
+  cp .env.example .env
+  docker compose up --build
+  docker compose exec web python manage.py migrate
+  docker compose exec web python manage.py loaddata demo_catalog
+  ```
+reviewChecklist:
+  - "No code path can make stock negative or sell the same unit twice"
+  - "Clients cannot set prices, totals or order status"
+  - "Webhook signature compared in constant time; replayed events ignored"
+  - "Background jobs are idempotent and enqueued on commit"
+  - "Catalogue endpoints have constant query counts and caching with invalidation"

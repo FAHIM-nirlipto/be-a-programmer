@@ -1,0 +1,167 @@
+id: db-student-database
+title: Student Records Database
+track: database
+level: beginner
+hours: 12
+summary: >
+  Design and build a small, normalised SQLite database for a tutoring centre: students, guardians, courses,
+  enrolments and attendance. Seed it with realistic data and answer the centre's everyday questions with SQL
+  queries that you save and document.
+scenario: |
+  "Bright Path Tutoring" in Chattogram has 60 students. Today their records live in three spreadsheets that
+  disagree with each other: a student's phone number is different in each one, and nobody knows who paid for which
+  course. The owner, Mrs. Sultana, wants one database she can trust. She also wants answers to simple questions:
+  "who missed more than two classes this month?", "how many students are in each course?" and "which guardians
+  have not given an email?".
+functional:
+  - Store students, guardians (a guardian may have several children), courses, enrolments and attendance records.
+  - Prevent duplicate students (same name and birth date) and duplicate enrolments in the same course and term.
+  - Record attendance per class date with a status of PRESENT, ABSENT or LATE.
+  - "Provide at least 10 saved queries answering the owner's questions (headcount per course, absentees, missing contacts, ...)."
+  - Provide a seed script with at least 30 students, 5 courses and 3 weeks of attendance.
+nonFunctional:
+  - "Schema in at least third normal form; every table has a primary key."
+  - "Foreign keys declared and enforced (PRAGMA foreign_keys = ON)."
+  - "CHECK constraints for allowed values (attendance status, grades)."
+  - Scripts are re-runnable from an empty database (drop/create, then seed).
+  - "Original, fictional data only - no real personal information."
+architecture: |
+  Everything is plain SQL files run with the `sqlite3` command-line tool (or the academy's SQL playground).
+
+  ```text
+   schema.sql  --->  creates tables, constraints, indexes
+        |
+   seed.sql    --->  inserts sample data (parents before children)
+        |
+   queries/    --->  01_headcount_per_course.sql ... 10_*.sql
+        |
+   README.md   --->  ER diagram (text), how to run, what each query answers
+
+   guardians 1---* students 1---* enrollments *---1 courses
+                         |                     |
+                         +---* attendance *----+   (per class date)
+  ```
+schema: |
+  PRAGMA foreign_keys = ON;
+
+  CREATE TABLE guardians (
+      id      INTEGER PRIMARY KEY,
+      name    TEXT NOT NULL,
+      phone   TEXT NOT NULL,
+      email   TEXT UNIQUE
+  );
+
+  CREATE TABLE students (
+      id           INTEGER PRIMARY KEY,
+      first_name   TEXT NOT NULL,
+      last_name    TEXT NOT NULL,
+      birth_date   TEXT NOT NULL,
+      guardian_id  INTEGER NOT NULL REFERENCES guardians(id),
+      UNIQUE (first_name, last_name, birth_date)
+  );
+
+  CREATE TABLE courses (
+      id       INTEGER PRIMARY KEY,
+      code     TEXT NOT NULL UNIQUE,
+      title    TEXT NOT NULL,
+      fee      INTEGER NOT NULL CHECK (fee >= 0)
+  );
+
+  CREATE TABLE enrollments (
+      id          INTEGER PRIMARY KEY,
+      student_id  INTEGER NOT NULL REFERENCES students(id),
+      course_id   INTEGER NOT NULL REFERENCES courses(id),
+      term        TEXT NOT NULL,
+      paid        INTEGER NOT NULL DEFAULT 0 CHECK (paid IN (0, 1)),
+      UNIQUE (student_id, course_id, term)
+  );
+
+  CREATE TABLE attendance (
+      enrollment_id  INTEGER NOT NULL REFERENCES enrollments(id),
+      class_date     TEXT NOT NULL,
+      status         TEXT NOT NULL CHECK (status IN ('PRESENT', 'ABSENT', 'LATE')),
+      PRIMARY KEY (enrollment_id, class_date)
+  );
+
+  CREATE INDEX idx_students_guardian ON students(guardian_id);
+  CREATE INDEX idx_enrollments_course ON enrollments(course_id);
+tasks:
+  - Interview the "client" (write down the questions from the scenario) and list entities, attributes and rules.
+  - Draw a text ER diagram with cardinalities and commit it to the README.
+  - Write schema.sql with primary keys, foreign keys, UNIQUE and CHECK constraints.
+  - Write seed.sql, inserting parents before children; run it twice from scratch to prove it is repeatable.
+  - Try to insert invalid data (unknown guardian, wrong status, duplicate enrolment) and record the error messages.
+  - Write the 10 queries, each in its own file with a comment stating the business question.
+  - Write the README.
+milestones:
+  - id: m1
+    title: Model the data
+    description: Turn the spreadsheet chaos into entities, relationships and rules.
+    acceptance:
+      - A text ER diagram shows every table, its key and the 1-to-many relationships.
+      - Every business rule from the scenario is listed with the constraint that enforces it.
+      - No table stores the same fact as another table (e.g. guardian phone only in guardians).
+  - id: m2
+    title: Create the schema
+    description: Write schema.sql and run it on an empty database.
+    acceptance:
+      - schema.sql runs without errors on a fresh database.
+      - Every table has a primary key and every relationship a FOREIGN KEY.
+      - Inserting an attendance row with status 'HOLIDAY' fails with a CHECK error.
+  - id: m3
+    title: Seed realistic data
+    description: Fill the database with fictional but believable data.
+    acceptance:
+      - At least 30 students, 5 courses, 40 enrolments and 3 weeks of attendance exist.
+      - At least one guardian has two children and at least one guardian has no email.
+      - Running schema.sql then seed.sql twice in a row ends in the same row counts.
+  - id: m4
+    title: Answer the questions
+    description: Write and test the reporting queries.
+    acceptance:
+      - "At least 10 queries, each starting with a comment that states the question in plain words."
+      - At least 3 queries use JOINs, 2 use GROUP BY, 1 uses a LEFT JOIN or NOT EXISTS for "missing" data.
+      - Every query's result was checked by hand against the seed data for at least one row.
+  - id: m5
+    title: Document and hand over
+    description: Write the README so Mrs. Sultana's nephew could run it.
+    acceptance:
+      - README explains how to create the database, seed it and run a query, step by step.
+      - README lists every query with the question it answers.
+readme: |
+  # Bright Path Tutoring - Student Records Database
+
+  ## What this is
+  A normalised SQLite database replacing three spreadsheets: students, guardians, courses, enrolments, attendance.
+
+  ## Data model
+  ```text
+  (paste your ER diagram here)
+  ```
+
+  ## How to run
+  ```bash
+  sqlite3 brightpath.db < schema.sql
+  sqlite3 brightpath.db < seed.sql
+  sqlite3 -header -column brightpath.db < queries/01_headcount_per_course.sql
+  ```
+
+  ## Business rules and how they are enforced
+  | Rule | Constraint |
+  |---|---|
+  | A student is enrolled in a course once per term | UNIQUE (student_id, course_id, term) |
+
+  ## Queries
+  | File | Question |
+  |---|---|
+  | 01_headcount_per_course.sql | How many students are in each course this term? |
+
+  ## What I learned
+reviewChecklist:
+  - Every table has a primary key; every relationship is a declared foreign key.
+  - "PRAGMA foreign_keys = ON is set before inserting data."
+  - No repeated facts (names/phones stored once).
+  - Seed script inserts parents before children and is re-runnable.
+  - Queries handle NULL correctly (IS NULL, COUNT(col) vs COUNT(*)).
+  - Every query has a comment with its business question.
+  - README lets a stranger rebuild the database in under 5 minutes.

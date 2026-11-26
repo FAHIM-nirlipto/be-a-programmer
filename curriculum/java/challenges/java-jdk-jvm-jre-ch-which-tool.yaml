@@ -1,0 +1,38 @@
+id: java-jdk-jvm-jre-ch-which-tool
+title: Which part of Java is failing?
+module: java-jdk-jvm-jre
+type: multiple-choice
+difficulty: easy
+minutes: 5
+objective: Map a real deployment error to the JDK / JRE / JVM concept behind it.
+lessons: [java-jdk-jvm-jre, java-setup]
+instructions: |
+  A teammate built `report-service.jar` on her laptop and copied it to an old test server. On the server she runs
+  `java -jar report-service.jar` and sees:
+
+  ```text
+  Error: LinkageError occurred while loading main class com.acme.ReportApp
+      java.lang.UnsupportedClassVersionError: com/acme/ReportApp has been compiled by a more recent
+      version of the Java Runtime (class file version 65.0), this version of the Java Runtime only
+      recognizes class file versions up to 55.0
+  ```
+
+  Pick the best explanation and fix.
+question: What is the most likely cause, and what is the right fix?
+options:
+  - "The jar is corrupted during copying - copy it again."
+  - "The code was compiled by JDK 21 (class file 65) but the server's JVM is Java 11 (class file 55). Install a Java 21 runtime on the server, or compile with --release 11 if the code does not need newer features."
+  - "The server is missing javac - install the JDK compiler and the error goes away."
+  - "The main method is missing from ReportApp."
+answer: 1
+hints:
+  - Read the numbers in the message. What do "65.0" and "55.0" refer to?
+  - Class file version 65 corresponds to Java 21; 55 corresponds to Java 11. Which program reads class files at runtime?
+  - The JVM on the server is older than the compiler used on the laptop. Running does not need javac.
+explanation: |
+  `UnsupportedClassVersionError` means the **JVM is older than the bytecode**. Each Java release has a class file
+  version (Java 11 = 55, Java 17 = 61, Java 21 = 65). The laptop's JDK 21 compiler wrote version 65 bytecode; the
+  server's Java 11 runtime only understands up to 55. Installing `javac` would not help - running a jar needs only a
+  runtime. Fix it by upgrading the server to Java 21 (the usual choice), or by compiling with `javac --release 11`
+  (Maven: `<maven.compiler.release>11</maven.compiler.release>`) when you must support the old runtime and do not use
+  newer language features.

@@ -1,0 +1,147 @@
+id: dj-urls-ch-route-order-mission
+title: "Mission: the Create Event page shows 'Event not found'"
+module: dj-urls
+type: debugging-mission
+difficulty: medium
+minutes: 20
+objective: Find and fix a URL pattern ordering bug where a generic pattern swallows a specific one.
+lessons: [dj-urls]
+language: python
+scenario: |
+  Campus Events just gained two pages: **Create event** at `/events/new/` and **Past events** at
+  `/events/archive/`. In production, clicking **Create event** shows a 404 page saying *"Event not found"*. The
+  error tracker reports the 404 as raised by `event_detail` with `slug='new'`. Nobody touched the views.
+
+  To reproduce it without Django, a teammate copied the URL list into a small router script (below). It reads one
+  path per line from stdin and prints which view would handle it, plus the captured arguments. Fix the script so
+  every path reaches the right view, **without changing the routing engine** (`resolve`) - the bug is in the data.
+
+  Expected behaviour:
+
+  ```text
+  /events/            -> event_list {}
+  /events/new/        -> event_create {}
+  /events/archive/    -> event_archive {}
+  /events/ai-meetup/  -> event_detail {'slug': 'ai-meetup'}
+  ```
+errorOutput: |
+  $ printf "/events/new/\n/events/ai-meetup/\n" | python router.py
+  event_detail {'slug': 'new'}
+  event_detail {'slug': 'ai-meetup'}
+
+  # Django's own log line for the same request:
+  Not Found: /events/new/
+  [19/Nov/2026 10:42:07] "GET /events/new/ HTTP/1.1" 404 2311
+hypotheses:
+  - text: "Patterns are tried top to bottom and the first match wins; the generic <slug:slug> pattern is listed before new/ and archive/, and 'new' is a valid slug."
+    correct: true
+  - text: "The slug converter is broken and should not match the word 'new'."
+    correct: false
+    why: "'new' is made of letters, so it is a perfectly valid slug. The converter does exactly what it should."
+  - text: "The event_create view raises Http404 because the user is not logged in."
+    correct: false
+    why: The log shows event_detail handling the request; event_create is never called.
+  - text: "The trailing slash is missing, so APPEND_SLASH redirects to the wrong page."
+    correct: false
+    why: The request path already ends with a slash and the response is a 404, not a 301 redirect.
+instructions: |
+  1. Pick the hypothesis that best explains the error output.
+  2. Fix `URLPATTERNS` so each path reaches the correct view. Keep every pattern; only their arrangement may change.
+  3. Input: one path per line. Output: `<view> <kwargs>` or `404` per line.
+starter: |
+  import re
+  import sys
+
+  URLPATTERNS = [
+      ("events/", "event_list"),
+      ("events/<slug:slug>/", "event_detail"),
+      ("events/<slug:slug>/register/", "register"),
+      ("events/new/", "event_create"),
+      ("events/archive/", "event_archive"),
+  ]
+
+  CONVERTERS = {"slug": r"[-a-zA-Z0-9_]+", "int": r"[0-9]+", "str": r"[^/]+"}
+
+  def to_regex(route):
+      return re.compile(re.sub(r"<(\w+):(\w+)>",
+                               lambda m: f"(?P<{m.group(2)}>{CONVERTERS[m.group(1)]})", route))
+
+  def resolve(path):
+      path = path.lstrip("/")
+      for route, view in URLPATTERNS:
+          m = to_regex(route).fullmatch(path)
+          if m:
+              return f"{view} {m.groupdict()}"
+      return "404"
+
+  for line in sys.stdin:
+      if line.strip():
+          print(resolve(line.strip()))
+hints:
+  - Trace /events/new/ by hand through the list, one pattern at a time. Which pattern is the first to match?
+  - Django never looks for the "best" match - only the first one. Specific, fixed paths must come earlier.
+  - Move ("events/new/", ...) and ("events/archive/", ...) above the <slug:slug> patterns.
+tests:
+  - name: create page
+    input: "/events/new/\n"
+    expected: "event_create {}"
+  - name: list and detail still work
+    input: "/events/\n/events/ai-meetup/\n/events/ai-meetup/register/\n"
+    expected: |
+      event_list {}
+      event_detail {'slug': 'ai-meetup'}
+      register {'slug': 'ai-meetup'}
+  - name: archive page and an event literally called new-year
+    input: "/events/archive/\n/events/new-year/\n/events/new/register/\n"
+    expected: |
+      event_archive {}
+      event_detail {'slug': 'new-year'}
+      register {'slug': 'new'}
+    hidden: true
+  - name: unknown paths
+    input: "/events/a b/\n/venues/\n"
+    expected: |
+      404
+      404
+    hidden: true
+explanation: |
+  Django's URL resolver walks `urlpatterns` in order and stops at the first pattern that matches the whole path.
+  `new` and `archive` are valid slugs, so `<slug:slug>/` captured them before the fixed patterns were ever tried.
+  Put fixed paths before parameterised paths that could swallow them. A good habit: when you add a pattern with a
+  converter, ask "which existing fixed URLs could this also match?" - and write a test that resolves
+  `reverse("events:create")` to the `event_create` view.
+rootCause: |
+  `path("<slug:slug>/", views.event_detail, name="detail")` was listed before `path("new/", ...)` and
+  `path("archive/", ...)` in `events/urls.py`. Because the resolver is first-match-wins and `new` is a valid slug,
+  every request for `/events/new/` was handed to `event_detail`, which then called
+  `get_object_or_404(Event, slug="new")` and raised Http404. Reordering the patterns (fixed paths first) fixes it.
+  A test such as `assert resolve("/events/new/").func is views.event_create` would have caught it in CI.
+solution: |
+  import re
+  import sys
+
+  URLPATTERNS = [
+      ("events/", "event_list"),
+      ("events/new/", "event_create"),
+      ("events/archive/", "event_archive"),
+      ("events/<slug:slug>/", "event_detail"),
+      ("events/<slug:slug>/register/", "register"),
+  ]
+
+  CONVERTERS = {"slug": r"[-a-zA-Z0-9_]+", "int": r"[0-9]+", "str": r"[^/]+"}
+
+  def to_regex(route):
+      return re.compile(re.sub(r"<(\w+):(\w+)>",
+                               lambda m: f"(?P<{m.group(2)}>{CONVERTERS[m.group(1)]})", route))
+
+  def resolve(path):
+      path = path.lstrip("/")
+      for route, view in URLPATTERNS:
+          m = to_regex(route).fullmatch(path)
+          if m:
+              return f"{view} {m.groupdict()}"
+      return "404"
+
+  for line in sys.stdin:
+      if line.strip():
+          print(resolve(line.strip()))

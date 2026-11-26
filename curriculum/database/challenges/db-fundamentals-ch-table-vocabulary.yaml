@@ -1,0 +1,36 @@
+id: db-fundamentals-ch-table-vocabulary
+title: Speak the database language
+module: db-fundamentals
+type: multiple-choice
+difficulty: easy
+minutes: 5
+objective: Use the words table, row, column, primary key and foreign key correctly.
+lessons: [db-fundamentals]
+instructions: |
+  Look at this part of the school database:
+
+  ```text
+  students                                  enrollments
+  +----+------------+--------+              +------------+-----------+---------+-------+
+  | id | first_name | city   |              | student_id | course_id | term    | score |
+  +----+------------+--------+              +------------+-----------+---------+-------+
+  |  1 | Ayesha     | Dhaka  |  <---------  |          1 |         9 | 2025-T1 |    95 |
+  |  2 | Rahim      | Chatt. |              |          2 |        10 | 2025-T2 |  NULL |
+  +----+------------+--------+              +------------+-----------+---------+-------+
+  ```
+question: Which statement uses the vocabulary correctly?
+options:
+  - "enrollments.student_id is a foreign key: each value must match an existing students.id."
+  - "Each vertical list of values, such as city, is called a row."
+  - "students.id is a foreign key because other tables point at it."
+  - "A NULL score means the student scored 0."
+answer: 0
+hints:
+  - "Rows go across (one record), columns go down (one attribute)."
+  - "The column that identifies a row in its OWN table is the primary key; the column that points to ANOTHER table's key is the foreign key."
+  - "NULL means 'unknown / not yet known', which is different from the number 0."
+explanation: |
+  `students.id` is the **primary key** of `students`: it uniquely identifies each student. `enrollments.student_id`
+  is a **foreign key**: it refers to `students.id`, and the database rejects a value that does not exist there (when
+  foreign keys are enforced). A **row** is one record (Ayesha), a **column** is one attribute (`city`). A NULL score
+  means "not graded yet" - treating it as 0 would wrongly lower averages.

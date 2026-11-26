@@ -1,0 +1,64 @@
+id: py-strings-ch-palindrome
+title: Real-world palindrome checker
+module: py-strings
+type: write-code
+difficulty: easy
+minutes: 15
+objective: Normalise text and compare it with its reverse using slicing.
+lessons: [py-strings]
+language: python
+instructions: |
+  A palindrome reads the same forwards and backwards. Real sentences contain spaces, punctuation and capital letters,
+  which must be ignored: `Never odd or even` and `A man, a plan, a canal: Panama!` are palindromes.
+
+  * Input (stdin): one or more lines; check each line separately.
+  * Output: for every line print `yes` or `no`. Only letters and digits count; case does not matter. A line with no
+    letters or digits at all counts as `yes` (the empty string reads the same both ways).
+starter: |
+  import sys
+
+  for line in sys.stdin:
+      text = line.strip()
+      print("yes" if text == text[::-1] else "no")
+hints:
+  - The starter compares the raw text, so spaces, punctuation and case break it.
+  - Keep only the characters for which ch.isalnum() is True, and lower-case them.
+  - "cleaned = \"\".join(ch.lower() for ch in line if ch.isalnum()), then compare cleaned with cleaned[::-1]."
+tests:
+  - name: classic sentences
+    input: "Never odd or even\nA man, a plan, a canal: Panama!\n"
+    expected: |
+      yes
+      yes
+  - name: not a palindrome
+    input: "Python\n"
+    expected: "no"
+  - name: simple word
+    input: "Level\n"
+    expected: "yes"
+  - name: digits count
+    input: "12-21\n1 2 3\n"
+    expected: |
+      yes
+      no
+    hidden: true
+  - name: punctuation only
+    input: "?!...\n"
+    expected: "yes"
+    hidden: true
+  - name: almost
+    input: "Was it a car or a cat I saw?\nWas it a car or a cat I sat?\n"
+    expected: |
+      yes
+      no
+    hidden: true
+explanation: |
+  The key step is normalisation: `"".join(ch.lower() for ch in line if ch.isalnum())` keeps only letters and digits
+  in lower case. After that, a palindrome check is simply comparing the string with its reverse, `s[::-1]`. Building
+  the cleaned string with `join` is efficient and readable.
+solution: |
+  import sys
+
+  for line in sys.stdin:
+      cleaned = "".join(ch.lower() for ch in line if ch.isalnum())
+      print("yes" if cleaned == cleaned[::-1] else "no")

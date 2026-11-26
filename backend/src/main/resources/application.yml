@@ -1,0 +1,113 @@
+server:
+  port: ${PORT:8095}
+  shutdown: graceful
+  error:
+    include-message: never
+    include-stacktrace: never
+
+# Profiles:
+#   (default)  embedded H2 file database under ./data - zero setup, perfect for learning locally
+#   postgres   PostgreSQL; connection comes from DB_URL / DB_USERNAME / DB_PASSWORD
+spring:
+  application:
+    name: be-a-programmer
+  autoconfigure:
+    exclude: org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration
+  datasource:
+    url: ${DB_URL:jdbc:h2:file:./data/beaprogrammer;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH}
+    username: ${DB_USERNAME:sa}
+    password: ${DB_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  jackson:
+    default-property-inclusion: non_null
+    serialization:
+      write-dates-as-timestamps: false
+    deserialization:
+      fail-on-unknown-properties: false
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: never
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+logging:
+  level:
+    root: INFO
+    org.hibernate.orm.incubating: ERROR
+
+app:
+  # Folder that contains curriculum/, datasets/ and execution-engine/. Relative paths resolve against the
+  # backend's working directory. scripts/start.* run the backend from backend/, so ".." is the repo root.
+  content-root: ${CONTENT_ROOT:..}
+  jwt:
+    # Local default only. Set JWT_SECRET (>= 32 chars) for any shared or internet-facing deployment.
+    secret: ${JWT_SECRET:local-dev-secret-change-me-please-0123456789abcdef}
+    ttl: ${JWT_TTL:P7D}
+    issuer: be-a-programmer
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5178,http://127.0.0.1:5178}
+  seed:
+    # Creates demo accounts (learner / learner12345, admin / admin12345) when the users table is empty.
+    enabled: ${SEED_DEMO_USERS:true}
+  rate-limit:
+    login-per-minute: 10
+    register-per-minute: 5
+    runs-per-minute: ${RUNS_PER_MINUTE:30}
+    mentor-per-minute: ${MENTOR_PER_MINUTE:20}
+  execution:
+    # local   - run each program in a separate, short-lived OS process inside a temporary workspace
+    #           (timeouts, output caps, memory flags, sandbox hooks; see docs/CODE_EXECUTION_SECURITY.md)
+    # docker  - run each program in a throw-away container: no network, read-only root, memory/CPU/pid limits
+    # disabled- never execute code (lessons, quizzes and offline mentor still work)
+    mode: ${EXECUTION_MODE:local}
+    java-home: ${RUNNER_JAVA_HOME:}          # empty = the JDK running this backend
+    python-command: ${RUNNER_PYTHON:}        # empty = auto-detect python3 / python
+    node-command: ${RUNNER_NODE:node}
+    run-timeout: ${RUN_TIMEOUT:PT10S}
+    compile-timeout: ${COMPILE_TIMEOUT:PT25S}
+    max-output-bytes: 65536
+    max-source-bytes: 200000
+    max-concurrent: ${RUN_MAX_CONCURRENT:4}
+    java-max-heap-mb: 192
+    java-security-manager: ${JAVA_SECURITY_MANAGER:true}   # extra file/network guard on JDK 21-23
+    work-dir: ${RUN_WORK_DIR:}               # empty = <system temp>/bap-runs
+    docker:
+      command: docker
+      java-image: ${DOCKER_JAVA_IMAGE:eclipse-temurin:21-jdk}
+      python-image: ${DOCKER_PYTHON_IMAGE:python:3.12-slim}
+      node-image: ${DOCKER_NODE_IMAGE:node:22-slim}
+      memory-mb: 256
+      cpus: 1.0
+      pids-limit: 64
+  ai:
+    # auto       - use Ollama or the OpenAI-compatible API when configured AND reachable, otherwise rule-based
+    # rule-based - never call a model
+    provider: ${AI_PROVIDER:auto}
+    timeout: ${AI_TIMEOUT:PT90S}
+    ollama:
+      base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
+      model: ${OLLAMA_MODEL:}                # empty = Ollama disabled
+    openai:
+      base-url: ${OPENAI_BASE_URL:https://api.openai.com/v1}
+      api-key: ${OPENAI_API_KEY:}            # empty = disabled. NEVER commit a key.
+      model: ${OPENAI_MODEL:gpt-4o-mini}

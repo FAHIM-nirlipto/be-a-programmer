@@ -1,0 +1,64 @@
+id: py-tuples-ch-stats-tuple
+title: Return several results as a tuple
+module: py-tuples
+type: complete-code
+difficulty: easy
+minutes: 15
+objective: Return a tuple from a function and unpack it at the call site.
+lessons: [py-tuples, py-functions]
+language: python
+instructions: |
+  A weather station sends daily temperatures. Complete `summarise(temps)` so that it **returns a tuple**
+  `(lowest, highest, average)` and complete the call site so it unpacks that tuple.
+
+  * Input (stdin): one line of temperatures (may contain decimals) separated by spaces. There is always at least one.
+  * Output: `min=<low> max=<high> avg=<average>` with every value formatted to one decimal place.
+
+  Example: `21 25.5 19 30` prints `min=19.0 max=30.0 avg=23.9`.
+starter: |
+  def summarise(temps):
+      # TODO: return (lowest, highest, average) as a tuple
+      return None
+
+
+  temps = [float(t) for t in input().split()]
+  # TODO: unpack the result of summarise(temps) into low, high, avg
+  low = high = avg = 0.0
+  print(f"min={low:.1f} max={high:.1f} avg={avg:.1f}")
+hints:
+  - min(), max(), sum() and len() do all the work.
+  - "return a, b, c returns a tuple - no parentheses needed."
+  - "At the call site: low, high, avg = summarise(temps)"
+tests:
+  - name: example
+    input: "21 25.5 19 30\n"
+    expected: "min=19.0 max=30.0 avg=23.9"
+  - name: two readings
+    input: "10 20\n"
+    expected: "min=10.0 max=20.0 avg=15.0"
+  - name: single reading
+    input: "-3.5\n"
+    expected: "min=-3.5 max=-3.5 avg=-3.5"
+    hidden: true
+  - name: below zero
+    input: "-10 -2 -7.5\n"
+    expected: "min=-10.0 max=-2.0 avg=-6.5"
+    hidden: true
+  - name: identical readings
+    input: "18 18 18 18\n"
+    expected: "min=18.0 max=18.0 avg=18.0"
+    hidden: true
+checks:
+  mustContain: ["\\w+\\s*,\\s*\\w+\\s*,\\s*\\w+\\s*=\\s*summarise\\("]
+explanation: |
+  A function can only return one object, but that object can be a tuple, so `return min(temps), max(temps),
+  sum(temps) / len(temps)` hands back three values at once. The caller unpacks them by position with
+  `low, high, avg = summarise(temps)` - clearer than indexing `result[0]`, `result[1]`, `result[2]`.
+solution: |
+  def summarise(temps):
+      return min(temps), max(temps), sum(temps) / len(temps)
+
+
+  temps = [float(t) for t in input().split()]
+  low, high, avg = summarise(temps)
+  print(f"min={low:.1f} max={high:.1f} avg={avg:.1f}")

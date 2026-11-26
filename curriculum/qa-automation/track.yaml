@@ -1,0 +1,48 @@
+id: qa-automation
+title: Software QA and Automation Engineer
+tagline: Find bugs before users do - and make machines find them for you.
+icon: shield-check
+color: "#ef4444"
+order: 9
+description: >
+  QA engineers protect quality: they design test cases, report bugs clearly, test APIs, write SQL to check data
+  and build automated suites with Selenium, Playwright, Cypress, JUnit, TestNG and pytest that run in CI.
+prerequisites: [fundamentals]
+languages: [java, python, javascript, sql]
+estimatedHours: 280
+outcomes:
+  - Design test cases with equivalence partitioning and boundary value analysis.
+  - Write clear bug reports and API test suites.
+  - Build a maintainable UI automation framework and run it in CI.
+readiness:
+  - You can turn a requirement into a prioritised set of test cases.
+  - You can build a Page Object based Playwright or Selenium suite.
+portfolio:
+  - An API test suite and a UI automation framework in a public repository with a CI badge.
+interview: qa-automation
+stages:
+  - id: qa-foundations
+    title: Testing Foundations
+    modules:
+      - { id: qa-fundamentals, title: Software Testing Fundamentals }
+      - { id: qa-test-design, title: Test Case Design }
+      - { id: qa-bug-reporting, title: Bug Reporting }
+      - { id: qa-sdlc-stlc, title: SDLC and STLC }
+  - id: qa-api
+    title: API and Data Testing
+    modules:
+      - { id: qa-api-testing, title: API Testing }
+      - { id: qa-postman, title: Postman }
+      - { id: qa-sql, title: SQL for QA }
+      - { id: qa-programming, title: Java/Python for Automation }
+  - id: qa-automation-tools
+    title: Automation Tools
+    modules:
+      - { id: qa-selenium, title: Selenium }
+      - { id: qa-playwright, title: Playwright }
+      - { id: qa-cypress, title: Cypress }
+      - { id: qa-junit, title: JUnit }
+      - { id: qa-testng, title: TestNG }
+      - { id: qa-pytest, title: Pytest }
+      - { id: qa-performance, title: Performance Testing Fundamentals }
+      - { id: qa-cicd, title: CI/CD Testing }

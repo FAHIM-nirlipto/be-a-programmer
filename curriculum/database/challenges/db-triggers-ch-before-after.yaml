@@ -1,0 +1,47 @@
+id: db-triggers-ch-before-after
+title: The mutating table error
+module: db-triggers
+type: code-reading
+difficulty: hard
+minutes: 15
+objective: Recognise Oracle's mutating-table error and pick a design that avoids it.
+lessons: [db-triggers]
+language: sql
+instructions: |
+  On Oracle 19c a developer wants to enforce "no employee may earn more than their department's average salary times
+  three". They wrote this trigger. The first `UPDATE employees SET salary = ... WHERE id = 5` fails with
+  `ORA-04091: table HR.EMPLOYEES is mutating, trigger/function may not see it`.
+code: |
+  CREATE OR REPLACE TRIGGER trg_salary_cap
+  BEFORE UPDATE OF salary ON employees
+  FOR EACH ROW
+  DECLARE
+      v_avg NUMBER;
+  BEGIN
+      SELECT AVG(salary) INTO v_avg
+      FROM employees
+      WHERE department_id = :NEW.department_id;
+
+      IF :NEW.salary > v_avg * 3 THEN
+          RAISE_APPLICATION_ERROR(-20010, 'Salary above department cap');
+      END IF;
+  END;
+  /
+question: Why does it fail, and what is a reasonable fix?
+options:
+  - "BEFORE triggers cannot raise errors; change it to AFTER."
+  - "A row-level trigger may not query the table that is being modified, because the table is in the middle of changing; use a compound trigger (collect ids per row, check in AFTER STATEMENT) or move the rule into the application/procedure that performs salary changes."
+  - "The trigger needs PRAGMA AUTONOMOUS_TRANSACTION; that is always the correct fix for ORA-04091."
+  - "Oracle does not allow :NEW in a WHERE clause; use :OLD instead."
+answer: 1
+hints:
+  - "The error message names the table that the trigger is defined on. What is the trigger doing with that table?"
+  - "While a multi-row UPDATE runs, the average could include some rows already changed and some not yet."
+  - "Oracle lets you read the table safely once the whole statement has finished - which timing point is that?"
+explanation: |
+  A `FOR EACH ROW` trigger runs while the statement is still changing `employees`; reading the same table would see a
+  half-updated state, so Oracle raises **ORA-04091 (mutating table)**. Standard fixes: a **compound trigger** that
+  remembers affected departments in the row section and validates in `AFTER STATEMENT`, or enforcing the rule in the
+  procedure/service that changes salaries. `PRAGMA AUTONOMOUS_TRANSACTION` silences the error but reads the old,
+  committed data and ignores the current statement's changes - a classic way to get wrong results. SQLite has no
+  mutating-table rule, which is one reason SQLite triggers behave differently when you port them.

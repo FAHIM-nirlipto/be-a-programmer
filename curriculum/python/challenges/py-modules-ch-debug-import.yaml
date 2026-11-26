@@ -1,0 +1,129 @@
+id: py-modules-ch-debug-import
+title: "Debugging mission: the module that cannot be found"
+module: py-modules
+type: debugging-mission
+difficulty: medium
+minutes: 20
+objective: Read ModuleNotFoundError and ImportError messages and fix mismatched module and function names.
+lessons: [py-modules]
+language: python
+scenario: |
+  A blog team split their helper code out of `main.py` into a separate module so other scripts could reuse it. The
+  refactoring was done late on a Friday. On Monday the publishing script crashes before it prints a single line.
+  The developer insists "the file is right there in the folder!". Your job: make the script run again without
+  moving any code back into `main.py`.
+instructions: |
+  `main.py` reads blog post titles from stdin (one per line, blank lines ignored) and prints, for each one,
+  `<slug> (<n> words)`, for example `hello-python-world (3 words)` for `Hello, Python World!`.
+
+  The helper functions live in `text_utils.py`. Run the program, read the error **from the bottom up**, pick the most
+  likely root cause, and fix the imports. Be careful: after fixing the first error, run it again - a second import
+  problem is hiding behind it. Do not rename the file `text_utils.py`.
+errorOutput: |
+  Traceback (most recent call last):
+    File "main.py", line 3, in <module>
+      from textutils import slugify, count_words
+  ModuleNotFoundError: No module named 'textutils'
+hypotheses:
+  - text: "The import statement uses a name that does not match the module file: the file is text_utils.py, so the module is called text_utils."
+    correct: true
+  - text: The text_utils module needs to be installed with pip first.
+    correct: false
+    why: pip installs third-party packages from PyPI. Your own .py file in the same folder as main.py is importable directly - the name just has to match.
+  - text: Python cannot import files that contain functions with type hints.
+    correct: false
+    why: Type hints have no effect on importing. The traceback says the module itself was not found.
+  - text: The slugify function has a bug that crashes on titles with punctuation.
+    correct: false
+    why: No function ran yet - the crash happens on line 3, the import statement, before any title was read.
+files:
+  - name: main.py
+    content: |
+      import sys
+
+      from textutils import slugify, count_words
+
+      for line in sys.stdin:
+          title = line.strip()
+          if not title:
+              continue
+          print(f"{slugify(title)} ({count_words(title)} words)")
+  - name: text_utils.py
+    content: |
+      """Reusable text helpers for the blog tools."""
+
+
+      def slugify(title: str) -> str:
+          """Turn a title into a URL-friendly slug: lower case, letters/digits only, words joined by '-'."""
+          cleaned = "".join(ch.lower() if ch.isalnum() else " " for ch in title)
+          return "-".join(cleaned.split())
+
+
+      def word_count(title: str) -> int:
+          """Count the words in a title (runs of letters or digits)."""
+          cleaned = "".join(ch if ch.isalnum() else " " for ch in title)
+          return len(cleaned.split())
+hints:
+  - "Read the last line of the traceback: Python looked for a module named 'textutils'. Which files exist in the project?"
+  - A module's name is exactly its file name without .py - underscores included.
+  - "After fixing the module name you get ImportError: cannot import name 'count_words'. Open text_utils.py and check the real function name."
+tests:
+  - name: two titles
+    input: "Hello, Python World!\nTop 10 Tips for 2026\n"
+    expected: |
+      hello-python-world (3 words)
+      top-10-tips-for-2026 (5 words)
+  - name: one title
+    input: "Imports Explained\n"
+    expected: "imports-explained (2 words)"
+  - name: blank lines and extra spaces
+    input: "\n   Spaces   everywhere   \n\n"
+    expected: "spaces-everywhere (2 words)"
+    hidden: true
+  - name: punctuation only words
+    input: "C++ & Python: a love story?\n"
+    expected: "c-python-a-love-story (5 words)"
+    hidden: true
+rootCause: |
+  There were two mismatches between what `main.py` asked for and what actually exists:
+
+  1. `from textutils import ...` - the file is `text_utils.py`, so the module name is `text_utils`. Python searched
+     the script's folder (and the rest of `sys.path`) for `textutils.py` or a `textutils/` package, found nothing,
+     and raised **ModuleNotFoundError**.
+  2. Once the module was found, `count_words` still failed with **ImportError: cannot import name 'count_words' from
+     'text_utils'** because the function is called `word_count`.
+
+  The fix is `from text_utils import slugify, word_count` and calling `word_count(title)`. Remember the difference:
+  *ModuleNotFoundError* means the module itself is missing; *ImportError: cannot import name* means the module was
+  found but does not contain that name (or a circular import has not finished defining it yet).
+explanation: |
+  Module names come from file names, so a refactoring that renames or splits files must update every import. The
+  traceback pinpoints the failing line and the exact name Python looked for - comparing that with the files on disk
+  solves most import errors in seconds. Fixing one import error often reveals the next, so always re-run after each fix.
+solutionFiles:
+  - name: main.py
+    content: |
+      import sys
+
+      from text_utils import slugify, word_count
+
+      for line in sys.stdin:
+          title = line.strip()
+          if not title:
+              continue
+          print(f"{slugify(title)} ({word_count(title)} words)")
+  - name: text_utils.py
+    content: |
+      """Reusable text helpers for the blog tools."""
+
+
+      def slugify(title: str) -> str:
+          """Turn a title into a URL-friendly slug: lower case, letters/digits only, words joined by '-'."""
+          cleaned = "".join(ch.lower() if ch.isalnum() else " " for ch in title)
+          return "-".join(cleaned.split())
+
+
+      def word_count(title: str) -> int:
+          """Count the words in a title (runs of letters or digits)."""
+          cleaned = "".join(ch if ch.isalnum() else " " for ch in title)
+          return len(cleaned.split())

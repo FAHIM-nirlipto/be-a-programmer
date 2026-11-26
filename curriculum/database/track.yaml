@@ -1,0 +1,55 @@
+id: database
+title: Database Developer / DBA
+tagline: Design, query, tune and protect the data everything depends on.
+icon: database
+color: "#eab308"
+order: 8
+description: >
+  Every serious application stands on a database. This track teaches relational design, SQL from basic SELECT
+  to window-style reporting, constraints, indexes, transactions, normalisation and query tuning, then Oracle SQL
+  and PL/SQL, backup and recovery, security and performance work. Practice runs on SQLite in your browser;
+  Oracle-specific lessons show Oracle syntax and explain how to run it on Oracle Database Free.
+prerequisites: [fundamentals]
+languages: [sql]
+estimatedHours: 260
+outcomes:
+  - Design a normalised schema with the right keys, constraints and indexes.
+  - Write correct joins, subqueries and aggregations and explain their results.
+  - Read an execution plan and fix a slow query.
+readiness:
+  - You can design a schema for a small business from a written description.
+  - You can explain ACID, isolation levels and what an index costs.
+portfolio:
+  - A documented schema with seed data and a set of reporting queries.
+  - A performance investigation write-up with before/after plans.
+interview: database
+stages:
+  - id: db-sql
+    title: SQL
+    modules:
+      - { id: db-fundamentals, title: Database Fundamentals }
+      - { id: db-relational-design, title: Relational Database Design }
+      - { id: db-sql-basics, title: SQL }
+      - { id: db-joins, title: Joins }
+      - { id: db-subqueries, title: Subqueries }
+      - { id: db-aggregations, title: Aggregations }
+      - { id: db-constraints, title: Constraints }
+      - { id: db-indexes, title: Indexes }
+      - { id: db-transactions, title: Transactions }
+      - { id: db-normalization, title: Normalization }
+  - id: db-performance
+    title: Performance
+    modules:
+      - { id: db-query-optimization, title: Query Optimization }
+      - { id: db-execution-plans, title: Execution Plans }
+  - id: db-oracle
+    title: Oracle and Administration
+    modules:
+      - { id: db-oracle-sql, title: Oracle SQL }
+      - { id: db-plsql, title: PL/SQL }
+      - { id: db-procedures, title: Stored Procedures }
+      - { id: db-functions, title: Functions }
+      - { id: db-triggers, title: Triggers }
+      - { id: db-backup-recovery, title: Backup and Recovery }
+      - { id: db-security, title: Database Security }
+      - { id: db-tuning, title: Performance Tuning }

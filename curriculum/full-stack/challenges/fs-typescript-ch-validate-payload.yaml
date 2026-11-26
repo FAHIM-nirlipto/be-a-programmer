@@ -1,0 +1,118 @@
+id: fs-typescript-ch-validate-payload
+title: Validate API payloads at runtime
+module: fs-typescript
+type: write-code
+difficulty: medium
+minutes: 30
+objective: Implement the runtime check that a TypeScript type cannot do for you, with precise error messages.
+lessons: [fs-typescript]
+language: javascript
+instructions: |
+  The frontend expects students shaped like this TypeScript type:
+
+  ```typescript
+  type Student = { id: number; firstName: string; lastName: string; email: string; grade: number };
+  ```
+
+  Each line of stdin is one JSON payload from the API. For each line print exactly one line:
+
+  * `OK <firstName> <lastName>` when it is valid
+  * `INVALID JSON` when the line cannot be parsed
+  * otherwise `INVALID <reasons>` with the reasons separated by `; ` in this field order:
+    `id`, `firstName`, `lastName`, `email`, `grade`
+
+  Reasons:
+
+  * root value is not a plain object (null and arrays count as not an object) -> the only reason is `not an object`
+  * a field is missing -> `<field> missing`
+  * wrong JavaScript type -> `<field> must be <number|string>`
+  * `id` must be an integer (`Number.isInteger`) -> `id must be an integer` (only when it is a number)
+  * `email` must contain exactly one `@` with text on both sides -> `email invalid` (only when it is a string)
+  * `grade` must be an integer from 1 to 12 -> `grade out of range` (only when it is a number)
+
+  Skip blank lines.
+starter: |
+  const lines = require("fs").readFileSync(0, "utf8").split("\n").filter(l => l.trim());
+
+  for (const line of lines) {
+    const s = JSON.parse(line);
+    console.log(`OK ${s.firstName} ${s.lastName}`);
+  }
+hints:
+  - Wrap JSON.parse in try/catch; then reject anything where typeof !== "object", value === null or Array.isArray(value).
+  - Collect reasons in an array, checking fields in the required order, and use `field in obj` to detect missing fields.
+  - "An email check: const parts = email.split('@'); parts.length === 2 && parts[0] && parts[1]."
+tests:
+  - name: valid and wrong types
+    input: |
+      {"id": 1, "firstName": "Ayesha", "lastName": "Khan", "email": "ayesha@example.org", "grade": 9}
+      {"id": "2", "firstName": "Karim", "lastName": "Uddin", "email": "karim@example.org", "grade": 10}
+    expected: "OK Ayesha Khan\nINVALID id must be number"
+  - name: several problems in field order
+    input: |
+      {"id": 3.5, "lastName": "Das", "email": "mitu.example.org", "grade": 13}
+    expected: "INVALID id must be an integer; firstName missing; email invalid; grade out of range"
+  - name: broken JSON, null, array
+    input: |
+      {"id": 1,
+      null
+      [1, 2]
+    expected: "INVALID JSON\nINVALID not an object\nINVALID not an object"
+    hidden: true
+  - name: edge values
+    input: |
+      {"id": 0, "firstName": "", "lastName": "X", "email": "a@b", "grade": 1}
+      {"id": 7, "firstName": "Z", "lastName": 5, "email": "a@@b", "grade": "12"}
+      {"id": 8, "firstName": "Q", "lastName": "R", "email": "@b.com", "grade": 12}
+    expected: "OK  X\nINVALID lastName must be string; email invalid; grade must be number\nINVALID email invalid"
+    hidden: true
+  - name: everything missing
+    input: |
+      {}
+    expected: "INVALID id missing; firstName missing; lastName missing; email missing; grade missing"
+    hidden: true
+explanation: |
+  TypeScript types disappear at runtime, so data crossing a trust boundary (an API response, a form, localStorage)
+  must be checked by real code. Collecting every reason instead of stopping at the first gives users and developers
+  a complete picture. Note the subtle cases: `null` and arrays have `typeof "object"`, `3.5` is a number but not an
+  integer, and an empty string is still a string - the type check passes even if a business rule might not.
+solution: |
+  const lines = require("fs").readFileSync(0, "utf8").split("\n").filter(l => l.trim());
+
+  function validate(s) {
+    if (typeof s !== "object" || s === null || Array.isArray(s)) return ["not an object"];
+    const reasons = [];
+    const types = { id: "number", firstName: "string", lastName: "string", email: "string", grade: "number" };
+    for (const [field, type] of Object.entries(types)) {
+      if (!(field in s)) {
+        reasons.push(`${field} missing`);
+        continue;
+      }
+      const value = s[field];
+      if (typeof value !== type) {
+        reasons.push(`${field} must be ${type}`);
+        continue;
+      }
+      if (field === "id" && !Number.isInteger(value)) reasons.push("id must be an integer");
+      if (field === "email") {
+        const parts = value.split("@");
+        if (parts.length !== 2 || !parts[0] || !parts[1]) reasons.push("email invalid");
+      }
+      if (field === "grade" && !(Number.isInteger(value) && value >= 1 && value <= 12)) {
+        reasons.push("grade out of range");
+      }
+    }
+    return reasons;
+  }
+
+  for (const line of lines) {
+    let s;
+    try {
+      s = JSON.parse(line);
+    } catch {
+      console.log("INVALID JSON");
+      continue;
+    }
+    const reasons = validate(s);
+    console.log(reasons.length === 0 ? `OK ${s.firstName} ${s.lastName}` : `INVALID ${reasons.join("; ")}`);
+  }

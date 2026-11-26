@@ -1,0 +1,172 @@
+package com.beaprogrammer.mentor;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.regex.Pattern;
+
+/**
+ * Offline knowledge of common errors: what they mean, how to INVESTIGATE them (not just fix them) and a question
+ * that makes the learner think. Used by the rule-based mentor and the Debugging Lab.
+ */
+final class ErrorKnowledge {
+
+    record Entry(String name, Pattern pattern, String meaning, List<String> investigate, String question) {
+    }
+
+    private static Entry e(String name, String regex, String meaning, String question, String... steps) {
+        return new Entry(name, Pattern.compile(regex, Pattern.CASE_INSENSITIVE), meaning, List.of(steps), question);
+    }
+
+    static final List<Entry> ENTRIES = List.of(
+            e("NullPointerException", "NullPointerException|Cannot invoke .* because .* is null",
+                    "Java tried to use an object reference that points to nothing (null) - calling a method or reading a field on it.",
+                    "Which variable on the failing line can be null, and where should it have received a value?",
+                    "Read the *first* `at ...` line that is in YOUR code - that is the failing line.",
+                    "Java 14+ tells you exactly which expression was null (\"because x is null\").",
+                    "Trace backwards: where was that variable assigned? Was the constructor or a setter skipped?",
+                    "Fix the cause (initialise it, or handle the 'missing' case) rather than wrapping everything in `if (x != null)`."),
+            e("IndexOutOfBounds", "(Array)?IndexOutOfBounds|StringIndexOutOfBounds|Index \\d+ out of bounds",
+                    "The code asked for a position that does not exist. Valid indexes are 0 .. length-1.",
+                    "What is the largest index your loop uses, and what is the length at that moment?",
+                    "Note the index and the length in the message (\"Index 5 out of bounds for length 5\").",
+                    "Find the loop or calculation that produced that index.",
+                    "Check loop conditions: `i <= length` is the classic off-by-one; it should usually be `i < length`.",
+                    "Check empty collections - index 0 does not exist when size is 0."),
+            e("ConcurrentModificationException", "ConcurrentModificationException",
+                    "A collection was changed while it was being iterated with a for-each loop.",
+                    "Where is the list being modified inside the loop that walks over it?",
+                    "Find the for-each loop in the stack trace and the `add`/`remove` inside it.",
+                    "Use `iterator.remove()`, `removeIf(...)`, or collect changes and apply them after the loop."),
+            e("ClassCastException", "ClassCastException",
+                    "An object was cast to a type it is not.",
+                    "What is the real runtime type of the object, and why did you expect another one?",
+                    "Read both class names in the message.", "Look for raw types or `Object` collections; use generics."),
+            e("NumberFormatException", "NumberFormatException|invalid literal for int\\(\\)",
+                    "Text that is not a valid number was converted to a number.",
+                    "What exact text reached the conversion - including spaces or an empty line?",
+                    "Print the value just before parsing, wrapped in quotes to see hidden spaces.",
+                    "Trim input (`strip()` / `trim()`) and validate it before converting."),
+            e("Java compile: cannot find symbol", "cannot find symbol",
+                    "The compiler does not know a name you used: a typo, a missing import, or a variable used outside its scope.",
+                    "Is the name spelled exactly the same (Java is case-sensitive) and is it declared in this scope?",
+                    "The error shows the symbol and the line - compare it letter by letter with its declaration.",
+                    "Check imports for classes like `Scanner` or `List`.",
+                    "Variables declared inside `{ }` do not exist outside those braces."),
+            e("Java compile: incompatible types", "incompatible types|possible lossy conversion",
+                    "A value of one type was put where another type is required.",
+                    "What type does the left side expect and what type does the right side produce?",
+                    "Read both types in the message.", "Convert deliberately (parse, cast, or change the variable type)."),
+            e("Java compile: missing return", "missing return statement",
+                    "A method promises to return a value but some path through it returns nothing.",
+                    "Which if/else path ends without a `return`?",
+                    "Follow every branch to its end.", "Add the missing return or restructure so every path returns."),
+            e("Java compile: ';' expected / class expected", "';' expected|class, interface, enum, or record expected|reached end of file while parsing",
+                    "The code's structure is broken - a missing semicolon or an unbalanced brace.",
+                    "Do your `{` and `}` braces pair up?",
+                    "The real mistake is often on the line BEFORE the reported one.", "Let your editor auto-format; mismatched indentation reveals the brace."),
+            e("Python IndentationError", "IndentationError|TabError|unexpected indent|expected an indented block",
+                    "Python uses indentation to define blocks, and this block's indentation is inconsistent.",
+                    "Which block (if/for/def) does this line belong to?",
+                    "Use 4 spaces everywhere, never mix tabs and spaces.", "After a line ending in `:` the next line must be indented."),
+            e("Python SyntaxError", "SyntaxError",
+                    "Python could not parse the code: a missing colon, bracket or quote, or a keyword in the wrong place.",
+                    "What is on the line marked with ^ - and the line before it?",
+                    "Look at the caret ^ position.", "Check `:` after if/for/def/while and that every ( [ { \" is closed."),
+            e("Python NameError", "NameError",
+                    "A name was used before it was defined, or it is misspelled.",
+                    "Where is this name defined - before this line, and in this scope?",
+                    "Check spelling and capitalisation.", "Make sure the variable is assigned before the line that uses it."),
+            e("Python TypeError", "TypeError",
+                    "An operation received a value of the wrong type (e.g. adding a str and an int, or calling with the wrong number of arguments).",
+                    "What are the types of the values on the failing line? Try printing `type(x)`.",
+                    "Read the last line of the traceback: it names the operation and the types.",
+                    "`input()` always returns a str - convert with `int()` or `float()` when you need numbers."),
+            e("Python IndexError", "IndexError",
+                    "A list or string was indexed past its end.",
+                    "How long is the list at that moment and which index was used?",
+                    "Print `len(items)` and the index right before the failing line.",
+                    "Prefer `for item in items:` or `enumerate()` over manual indexes."),
+            e("Python KeyError", "KeyError",
+                    "A dictionary was asked for a key it does not contain.",
+                    "Should a missing key be an error here, or should it get a default value?",
+                    "Print the dictionary's keys and the key you used (watch for case and spaces).",
+                    "Use `d.get(key, default)`, `setdefault`, or `collections.Counter/defaultdict` for counting."),
+            e("Python ImportError / ModuleNotFoundError", "ModuleNotFoundError|ImportError|cannot import name",
+                    "Python could not find a module, or the module does not contain the name you imported.",
+                    "Is the module installed in the SAME environment you are running, and is the file name spelled correctly?",
+                    "Check the file name matches the import exactly (no `.py` in the import).",
+                    "For packages: activate the virtual environment, then `pip install <package>`.",
+                    "`cannot import name` often means a circular import or a renamed function.",
+                    "Never name your own file like a library (e.g. `random.py`, `json.py`)."),
+            e("Python ZeroDivisionError", "ZeroDivisionError|ArithmeticException: / by zero",
+                    "A number was divided by zero.",
+                    "What should the program do when the divisor is 0 - e.g. an empty list's average?",
+                    "Find where the divisor comes from.", "Handle the empty/zero case explicitly before dividing."),
+            e("RecursionError / StackOverflowError", "RecursionError|StackOverflowError|maximum recursion depth",
+                    "A function kept calling itself without reaching its base case.",
+                    "Which argument should get smaller on every call, and does it?",
+                    "Check the base case is reachable.", "Check each recursive call moves toward the base case."),
+            e("SQL: no such table / column", "no such table|no such column|ORA-00942|ORA-00904|relation .* does not exist",
+                    "The query names a table or column that does not exist (typo, wrong schema, or a missing migration).",
+                    "What are the exact table and column names in the schema?",
+                    "List the schema (the dataset file, `.schema`, or your migrations).",
+                    "In applications: did the migration run? (`manage.py migrate`, Flyway logs)."),
+            e("SQL: constraint violation", "UNIQUE constraint failed|FOREIGN KEY constraint failed|NOT NULL constraint failed|ORA-00001|ORA-02291|duplicate key|violates .* constraint|DataIntegrityViolation|IntegrityError",
+                    "The database refused data that breaks a rule (unique value, existing parent row, required column).",
+                    "Which rule does the message name, and which row breaks it?",
+                    "Read the constraint name - it tells you the table and column.",
+                    "For foreign keys: insert the parent row first. For unique: check for an existing row first or handle the conflict.",
+                    "In code, catch the specific exception and return a clear message (e.g. HTTP 409)."),
+            e("SQL syntax error", "syntax error|ORA-00933|ORA-00936",
+                    "The SQL statement is not valid SQL.",
+                    "Are the clauses in the right order: SELECT, FROM, WHERE, GROUP BY, HAVING, ORDER BY?",
+                    "Look just before the reported token.", "Check commas between columns and quotes around text values ('like this')."),
+            e("HTTP 401 Unauthorized", "\\b401\\b|Unauthorized",
+                    "The server does not know who you are: the token or login is missing, expired or invalid.",
+                    "Is the Authorization header actually sent, and is the token still valid?",
+                    "Inspect the request in the browser Network tab or with curl -v.",
+                    "Check the header format: `Authorization: Bearer <token>`.", "401 = not authenticated; 403 = authenticated but not allowed."),
+            e("HTTP 403 Forbidden", "\\b403\\b|Forbidden|AccessDenied|CSRF verification failed",
+                    "The server knows who you are but you are not allowed to do this (role/permission), or a CSRF check failed.",
+                    "Which role or permission does this endpoint require, and does your user have it?",
+                    "Check the security rules for the endpoint.",
+                    "Spring: `hasRole('ADMIN')` expects authority `ROLE_ADMIN`.", "Django forms: include `{% csrf_token %}`."),
+            e("HTTP 404 Not Found", "\\b404\\b|Not Found|NoHandlerFound|NoReverseMatch|Page not found",
+                    "The URL does not match any route, or the requested record does not exist.",
+                    "Does the exact URL (method, path, trailing slash) match a defined route?",
+                    "Compare the URL with your route definitions character by character.",
+                    "Check the HTTP method (GET vs POST).", "If the route exists, is the record id real?"),
+            e("HTTP 500 Internal Server Error", "\\b500\\b|Internal Server Error",
+                    "The server crashed while handling the request. The real error is in the SERVER log, not the browser.",
+                    "What does the server console/log show at the time of the request?",
+                    "Open the backend log and find the stack trace.", "Reproduce with the smallest request, then fix the root exception."),
+            e("Spring bean creation failure", "UnsatisfiedDependencyException|NoSuchBeanDefinitionException|BeanCreationException|No qualifying bean",
+                    "Spring could not build an object your class depends on.",
+                    "Is the missing class annotated (@Service/@Component/@Repository) and inside a scanned package?",
+                    "Scroll to the LAST 'Caused by' - it names the missing bean.",
+                    "Check the class is under the package of your @SpringBootApplication class.",
+                    "Two candidates? Use @Primary or @Qualifier."),
+            e("Hibernate LazyInitializationException", "LazyInitializationException|could not initialize proxy",
+                    "A lazy relationship was loaded after the database session closed.",
+                    "Where do you access the relationship - inside or outside the transaction?",
+                    "Fetch what you need in the query (JOIN FETCH / @EntityGraph) or map to a DTO inside the service."),
+            e("Django migration problem", "no such table|Conflicting migrations|InconsistentMigrationHistory|makemigrations",
+                    "The database schema and your models disagree, or two migration branches conflict.",
+                    "Did you run `makemigrations` and `migrate` after changing models?",
+                    "Run `python manage.py showmigrations`.", "Conflicts: `python manage.py makemigrations --merge`."),
+            e("Timeout / infinite loop", "Time limit|TIMEOUT|timed out",
+                    "The program did not finish in time - usually an infinite loop or waiting for input that never arrives.",
+                    "Which loop's condition never becomes false?",
+                    "Check that the loop variable changes on every iteration.", "Check that you read exactly the input that is provided.")
+    );
+
+    static Optional<Entry> match(String text) {
+        if (text == null || text.isBlank()) {
+            return Optional.empty();
+        }
+        return ENTRIES.stream().filter(e -> e.pattern().matcher(text).find()).findFirst();
+    }
+
+    private ErrorKnowledge() {
+    }
+}

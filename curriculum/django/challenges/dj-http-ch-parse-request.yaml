@@ -1,0 +1,131 @@
+id: dj-http-ch-parse-request
+title: Read a raw HTTP request like Django does
+module: dj-http
+type: write-code
+difficulty: medium
+minutes: 25
+objective: Split a raw HTTP/1.1 request into request line, query parameters, headers and body.
+lessons: [dj-http]
+language: python
+instructions: |
+  Before Django builds an `HttpRequest` object, the web server receives plain text. Write the part that turns that
+  text into data.
+
+  **Input (stdin):** one raw HTTP request. Lines may end with `\r\n` or `\n`. The structure is:
+
+  ```text
+  POST /events/register/?ref=email&page=2 HTTP/1.1
+  Host: campus.test
+  Content-Type: application/x-www-form-urlencoded
+
+  slug=ai-meetup
+  ```
+
+  * line 1 is the request line: `METHOD TARGET VERSION`
+  * header lines follow until the first empty line; each is `Name: value`
+  * everything after the empty line is the body (it may be missing)
+
+  **Output**, in this order:
+
+  1. `method: <METHOD>`
+  2. `path: <path without the query string>`
+  3. one line `query <key>=<value>` per query parameter, in the order they appear (decode `+` and `%xx`)
+  4. one line `header <name>=<value>` per header, **name in lowercase**, value with surrounding spaces removed
+  5. `body: <body>` with the body stripped of surrounding whitespace, or `body: (empty)` when there is none
+
+  For the example above:
+
+  ```text
+  method: POST
+  path: /events/register/
+  query ref=email
+  query page=2
+  header host=campus.test
+  header content-type=application/x-www-form-urlencoded
+  body: slug=ai-meetup
+  ```
+
+  Tip: `urllib.parse.urlsplit` and `urllib.parse.parse_qsl` are in the standard library.
+starter: |
+  import sys
+  from urllib.parse import urlsplit, parse_qsl
+
+  raw = sys.stdin.read()
+  lines = raw.split("\n")
+
+  method, target, version = lines[0].split(" ")
+  print("method:", method)
+  print("path:", target)
+  # TODO: query parameters, headers and body
+hints:
+  - Normalise line endings first (`raw.replace("\r\n", "\n")`), then split the text into the head and the body at the first blank line.
+  - "`str.partition(\"\\n\\n\")` gives you (head, separator, body) in one call. The head's first line is the request line, the rest are headers."
+  - "`urlsplit(target)` gives `.path` and `.query`; `parse_qsl(query)` returns a list of (key, value) pairs already decoded. Split each header with `line.split(\":\", 1)`."
+tests:
+  - name: form POST with query string
+    input: "POST /events/register/?ref=email&page=2 HTTP/1.1\nHost: campus.test\nContent-Type: application/x-www-form-urlencoded\n\nslug=ai-meetup\n"
+    expected: |
+      method: POST
+      path: /events/register/
+      query ref=email
+      query page=2
+      header host=campus.test
+      header content-type=application/x-www-form-urlencoded
+      body: slug=ai-meetup
+  - name: simple GET without body
+    input: "GET /events/ HTTP/1.1\nHost: campus.test\nAccept: text/html\n\n"
+    expected: |
+      method: GET
+      path: /events/
+      header host=campus.test
+      header accept=text/html
+      body: (empty)
+  - name: encoded query and padded header value
+    input: "GET /events/search/?q=robot+club&tag=c%2B%2B HTTP/1.1\nHost: campus.test\nUser-Agent:   CampusBot/1.0  \n\n"
+    expected: |
+      method: GET
+      path: /events/search/
+      query q=robot club
+      query tag=c++
+      header host=campus.test
+      header user-agent=CampusBot/1.0
+      body: (empty)
+    hidden: true
+  - name: header value containing a colon and no blank line at all
+    input: "DELETE /events/old-party/ HTTP/1.1\nHost: campus.test:8000\nX-Csrftoken: abc123"
+    expected: |
+      method: DELETE
+      path: /events/old-party/
+      header host=campus.test:8000
+      header x-csrftoken=abc123
+      body: (empty)
+    hidden: true
+explanation: |
+  An HTTP request is just text with a fixed shape: one request line, header lines, a blank line, then an optional
+  body. Partitioning on the first blank line separates head from body; `split(":", 1)` keeps values like
+  `campus.test:8000` intact; lowercasing header names matters because HTTP header names are case-insensitive.
+  Django does the same job for you and exposes the result as `request.method`, `request.path`, `request.GET`,
+  `request.headers` (case-insensitive) and `request.body` / `request.POST`.
+solution: |
+  import sys
+  from urllib.parse import urlsplit, parse_qsl
+
+  raw = sys.stdin.read().replace("\r\n", "\n")
+  head, _, body = raw.partition("\n\n")
+  head_lines = head.split("\n")
+
+  method, target, version = head_lines[0].split(" ")
+  parts = urlsplit(target)
+  print("method:", method)
+  print("path:", parts.path)
+  for key, value in parse_qsl(parts.query):
+      print(f"query {key}={value}")
+
+  for line in head_lines[1:]:
+      if not line.strip():
+          continue
+      name, value = line.split(":", 1)
+      print(f"header {name.strip().lower()}={value.strip()}")
+
+  body = body.strip()
+  print("body:", body if body else "(empty)")

@@ -1,0 +1,96 @@
+id: py-sqlite-postgres-ch-parameterized-query
+title: "Fix the bug: SQL built with f-strings"
+module: py-sqlite-postgres
+type: find-bug
+difficulty: medium
+minutes: 20
+objective: Replace string-built SQL with parameterised queries to fix quoting bugs and SQL injection.
+lessons: [py-sqlite-postgres, py-sql]
+language: python
+instructions: |
+  A product-search tool works in the demo, but crashes for products like `Kid's Bag`, and a security tester showed
+  that searching for a crafted string returns **every** product. The cause is the same in both cases.
+
+  Fix the program so that **no value is ever pasted into SQL text**. Use `?` placeholders for the INSERT and for the
+  LIKE pattern. The input/output format must stay the same:
+
+  * `add NAME|PRICE` inserts a product and prints `added NAME`.
+  * `find TEXT` prints `found N: name1, name2` (names containing TEXT, case-insensitive as SQLite's LIKE is for ASCII,
+    sorted by name), or `found 0` when nothing matches.
+starter: |
+  import sqlite3
+  import sys
+
+  con = sqlite3.connect(":memory:")
+  con.execute("CREATE TABLE products (name TEXT UNIQUE, price REAL)")
+
+  for line in sys.stdin:
+      line = line.rstrip("\n")
+      if not line:
+          continue
+      command, arg = line.split(" ", 1)
+      if command == "add":
+          name, price = arg.rsplit("|", 1)
+          con.execute(f"INSERT INTO products VALUES ('{name}', {price})")
+          print(f"added {name}")
+      elif command == "find":
+          rows = con.execute(
+              f"SELECT name FROM products WHERE name LIKE '%{arg}%' ORDER BY name"
+          ).fetchall()
+          names = [r[0] for r in rows]
+          print(f"found {len(names)}: {', '.join(names)}" if names else "found 0")
+hints:
+  - Run it with a product called Kid's Bag. Print the SQL string you build - where does the quote in the name end up?
+  - Use con.execute("INSERT INTO products VALUES (?, ?)", (name, float(price))).
+  - "For LIKE, the wildcards go into the parameter value, not the SQL: execute(\"... WHERE name LIKE ? ...\", (f\"%{arg}%\",))."
+tests:
+  - name: normal search
+    input: "add Pen|15\nadd Pencil|8.5\nfind Pen\n"
+    expected: "added Pen\nadded Pencil\nfound 2: Pen, Pencil"
+  - name: apostrophe in a name
+    input: "add Kid's Bag|900\nfind Bag\n"
+    expected: "added Kid's Bag\nfound 1: Kid's Bag"
+  - name: injection attempt finds nothing
+    input: "add Pen|1\nadd Ink|2\nfind ' OR 1=1 OR name LIKE '\n"
+    expected: "added Pen\nadded Ink\nfound 0"
+    hidden: true
+  - name: search containing an apostrophe
+    input: "add Kid's Bag|900\nadd Bag|100\nfind Kid's\n"
+    expected: "added Kid's Bag\nadded Bag\nfound 1: Kid's Bag"
+    hidden: true
+  - name: no match
+    input: "add Mug|50\nfind tea\n"
+    expected: "added Mug\nfound 0"
+    hidden: true
+checks:
+  mustContain: ["\\?"]
+  mustNotContain: ["f\"\\s*(INSERT|SELECT)", "f'\\s*(INSERT|SELECT)", "f\"\"\"\\s*(INSERT|SELECT)"]
+explanation: |
+  With an f-string the value becomes part of the SQL **code**. `Kid's Bag` closes the string literal early, producing
+  a syntax error; the crafted search `' OR 1=1 OR name LIKE '` turns the WHERE clause into something always true -
+  textbook SQL injection. Placeholders send the SQL text and the values to the database separately, so a value can
+  never change the structure of the query. Note that `f"%{arg}%"` in the fixed version is fine: it builds the
+  **parameter value**, not SQL. The same rule applies to PostgreSQL with psycopg's `%s` placeholders.
+solution: |
+  import sqlite3
+  import sys
+
+  con = sqlite3.connect(":memory:")
+  con.execute("CREATE TABLE products (name TEXT UNIQUE, price REAL)")
+
+  for line in sys.stdin:
+      line = line.rstrip("\n")
+      if not line:
+          continue
+      command, arg = line.split(" ", 1)
+      if command == "add":
+          name, price = arg.rsplit("|", 1)
+          con.execute("INSERT INTO products VALUES (?, ?)", (name, float(price)))
+          print(f"added {name}")
+      elif command == "find":
+          rows = con.execute(
+              "SELECT name FROM products WHERE name LIKE ? ORDER BY name",
+              (f"%{arg}%",),
+          ).fetchall()
+          names = [r[0] for r in rows]
+          print(f"found {len(names)}: {', '.join(names)}" if names else "found 0")

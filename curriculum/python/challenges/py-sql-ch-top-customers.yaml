@@ -1,0 +1,103 @@
+id: py-sql-ch-top-customers
+title: Top customers with sqlite3
+module: py-sql
+type: write-code
+difficulty: medium
+minutes: 25
+objective: Load data into an in-memory SQLite database with placeholders and answer a question with GROUP BY.
+lessons: [py-sql]
+language: python
+instructions: |
+  The sales team wants the top N customers by total spending. Load the orders into an **in-memory SQLite database**
+  and let SQL do the aggregation.
+
+  * Input line 1: `N`, how many customers to show.
+  * Following lines: `customer,amount` (amount may have decimals and may be negative for refunds; customer names can
+    contain apostrophes such as `O'Brien`). Skip blank lines.
+  * Output: up to N lines `name total count` where total has 2 decimals and count is the number of orders, sorted by
+    total descending, then by name ascending. If there are no orders, or N is 0, print `no customers`.
+
+  Use `sqlite3`, a `CREATE TABLE`, `executemany` (or `execute`) **with `?` placeholders**, and one `SELECT ... GROUP BY`.
+
+  Example input `2` / `Rina,100` / `Tamim,50` / `Rina,20.5` / `Nadia,80` prints `Rina 120.50 2` and `Nadia 80.00 1`.
+starter: |
+  import sqlite3
+  import sys
+
+  lines = sys.stdin.read().splitlines()
+  n = int(lines[0])
+
+  con = sqlite3.connect(":memory:")
+  con.execute("CREATE TABLE orders (customer TEXT, amount REAL)")
+  for line in lines[1:]:
+      if not line.strip():
+          continue
+      name, amount = line.rsplit(",", 1)
+      con.execute(f"INSERT INTO orders VALUES ('{name}', {amount})")
+  # TODO: query the top customers and print them
+hints:
+  - The f-string INSERT breaks on O'Brien. Build a list of (name, float(amount)) tuples and use executemany with VALUES (?, ?).
+  - "SELECT customer, SUM(amount) AS total, COUNT(*) FROM orders GROUP BY customer ORDER BY total DESC, customer LIMIT ?"
+  - Pass n as a parameter for LIMIT and remember to handle the case where the query returns no rows.
+tests:
+  - name: example
+    input: "2\nRina,100\nTamim,50\nRina,20.5\nNadia,80\n"
+    expected: "Rina 120.50 2\nNadia 80.00 1"
+  - name: names with apostrophes
+    input: "3\nO'Brien,10\nD'Souza,10\nO'Brien,5\n"
+    expected: "O'Brien 15.00 2\nD'Souza 10.00 1"
+  - name: ties by name and refunds
+    input: "5\nZara,30\nAmir,50\nAmir,-20\nLina,30\n\n"
+    expected: "Amir 30.00 2\nLina 30.00 1\nZara 30.00 1"
+    hidden: true
+  - name: no orders
+    input: "3\n"
+    expected: "no customers"
+    hidden: true
+  - name: zero requested
+    input: "0\nRina,10\n"
+    expected: "no customers"
+    hidden: true
+checks:
+  mustContain: ["sqlite3", "GROUP BY", "\\?"]
+explanation: |
+  SQL is good at exactly this shape of question: group rows, aggregate, sort, limit. Loading with
+  `executemany("INSERT ... VALUES (?, ?)", rows)` keeps names like `O'Brien` intact - the value never becomes part of
+  the SQL text, which is also what protects real applications from SQL injection. `ORDER BY total DESC, customer`
+  gives a deterministic order for ties, and `LIMIT ?` accepts the number as a parameter too. `rsplit(",", 1)` splits
+  on the last comma only, so the amount is always the final field.
+solution: |
+  import sqlite3
+  import sys
+
+  lines = sys.stdin.read().splitlines()
+  n = int(lines[0])
+
+  rows = []
+  for line in lines[1:]:
+      if not line.strip():
+          continue
+      name, amount = line.rsplit(",", 1)
+      rows.append((name.strip(), float(amount)))
+
+  con = sqlite3.connect(":memory:")
+  con.execute("CREATE TABLE orders (customer TEXT NOT NULL, amount REAL NOT NULL)")
+  con.executemany("INSERT INTO orders (customer, amount) VALUES (?, ?)", rows)
+  con.commit()
+
+  result = con.execute(
+      """
+      SELECT customer, SUM(amount) AS total, COUNT(*) AS cnt
+      FROM orders
+      GROUP BY customer
+      ORDER BY total DESC, customer
+      LIMIT ?
+      """,
+      (n,),
+  ).fetchall()
+  con.close()
+
+  if not result:
+      print("no customers")
+  for customer, total, cnt in result:
+      print(f"{customer} {total:.2f} {cnt}")

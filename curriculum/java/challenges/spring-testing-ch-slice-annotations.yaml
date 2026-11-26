@@ -1,0 +1,34 @@
+id: spring-testing-ch-slice-annotations
+title: Pick the right test slice
+module: spring-testing
+type: multiple-choice
+difficulty: medium
+minutes: 8
+objective: Choose between @WebMvcTest, @DataJpaTest and @SpringBootTest for a given testing goal.
+lessons: [spring-testing]
+instructions: |
+  You want to prove this behaviour of the Library API **quickly**, without a database:
+
+  > `POST /api/books` with an empty title answers `400` and the JSON body contains `fieldErrors.title`, and the
+  > service is never called.
+
+  `BookController` depends on `BookService`. Your error format comes from `ApiExceptionHandler`
+  (a `@RestControllerAdvice`). Security is enabled.
+question: Which test setup fits best?
+options:
+  - "@SpringBootTest with a Testcontainers PostgreSQL database, calling the endpoint through TestRestTemplate"
+  - "@WebMvcTest(BookController.class) with MockMvc, @MockitoBean BookService, @WithMockUser(roles = \"ADMIN\"), then verify(bookService, never()).create(any())"
+  - "@DataJpaTest, saving a Book with an empty title and expecting an exception"
+  - "A plain JUnit test that calls new BookController(null).create(request) directly"
+answer: 1
+hints:
+  - The behaviour lives in the web layer - request parsing, validation, the exception handler, JSON output. Which slice loads exactly that layer?
+  - The service must be replaced by a mock so you can verify it was never called.
+explanation: |
+  `@WebMvcTest(BookController.class)` starts only the MVC slice: the controller, `@RestControllerAdvice` classes,
+  Jackson, validation and the security filter chain - no repositories, no database, so it runs in a second or two.
+  `@MockitoBean` (Spring Framework 6.2 / Boot 3.4+; it replaces the deprecated `@MockBean`) puts a Mockito mock of
+  `BookService` into the context, and `@WithMockUser(roles = "ADMIN")` from spring-security-test gets you past the
+  authorization rule. A full `@SpringBootTest` with Testcontainers would also work but is the slowest option and
+  is better kept for a few end-to-end tests. `@DataJpaTest` tests repositories, not HTTP validation. Calling the
+  controller method directly skips everything you wanted to test: no `@Valid`, no JSON, no exception handler.

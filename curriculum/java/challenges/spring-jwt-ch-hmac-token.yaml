@@ -1,0 +1,178 @@
+id: spring-jwt-ch-hmac-token
+title: Sign and verify an HS256 token by hand
+module: spring-jwt
+type: write-code
+difficulty: hard
+minutes: 35
+objective: Build the three parts of a JWT with Base64URL and HMAC-SHA256 from javax.crypto, and reject tampered tokens with a constant-time comparison.
+lessons: [spring-jwt]
+language: java
+instructions: |
+  Libraries such as jjwt do this for you, but you should know exactly what they do. A JWT signed with HS256 is:
+
+  ```text
+  base64url(header) + "." + base64url(payload) + "." + base64url( HMAC-SHA256(secret, base64url(header) + "." + base64url(payload)) )
+  ```
+
+  * The header is always exactly `{"alg":"HS256","typ":"JWT"}` (no spaces).
+  * base64url = `Base64.getUrlEncoder().withoutPadding()` applied to the UTF-8 bytes.
+  * The secret is used as UTF-8 bytes for a `SecretKeySpec` with algorithm `HmacSHA256`.
+
+  **Input (stdin)**: line 1 is the secret. Every following non-blank line is a command:
+
+  * `SIGN <payload JSON>` - print the token for that payload (use the JSON text exactly as given).
+  * `VERIFY <token>` - print `VALID` if the token has exactly three parts and its signature matches, otherwise
+    `INVALID`. A signature that is not valid base64url is `INVALID` too (never crash).
+
+  Compare signatures with `MessageDigest.isEqual(...)`, not `Arrays.equals` or `String.equals` - a constant-time
+  comparison does not leak, through timing, how many leading bytes were right.
+starter: |
+  import java.io.BufferedReader;
+  import java.io.InputStreamReader;
+  import java.nio.charset.StandardCharsets;
+  import java.security.MessageDigest;
+  import java.util.Base64;
+  import javax.crypto.Mac;
+  import javax.crypto.spec.SecretKeySpec;
+
+  public class Main {
+      static final String HEADER = "{\"alg\":\"HS256\",\"typ\":\"JWT\"}";
+
+      static String sign(String secret, String payloadJson) throws Exception {
+          // TODO: base64url(header) + "." + base64url(payload) + "." + base64url(hmac)
+          return "";
+      }
+
+      static boolean verify(String secret, String token) throws Exception {
+          // TODO: split into 3 parts, recompute the signature, compare in constant time
+          return false;
+      }
+
+      public static void main(String[] args) throws Exception {
+          BufferedReader in = new BufferedReader(new InputStreamReader(System.in));
+          String secret = in.readLine();
+          String line;
+          while ((line = in.readLine()) != null) {
+              if (line.isBlank()) continue;
+              int space = line.indexOf(' ');
+              String command = space < 0 ? line.trim() : line.substring(0, space);
+              String arg = space < 0 ? "" : line.substring(space + 1).trim();
+              if (command.equals("SIGN")) {
+                  System.out.println(sign(secret, arg));
+              } else if (command.equals("VERIFY")) {
+                  System.out.println(verify(secret, arg) ? "VALID" : "INVALID");
+              } else {
+                  System.out.println("UNKNOWN COMMAND");
+              }
+          }
+      }
+  }
+hints:
+  - Write two helpers first - `b64(byte[])` using the URL encoder without padding, and `hmac(secret, data)` using `Mac.getInstance("HmacSHA256")` initialised with a `SecretKeySpec`.
+  - The signature is computed over the **encoded** header and payload joined by a dot, not over the raw JSON.
+  - "For verify: `token.split(\"\\\\.\", -1)` must give 3 parts; decode part 3 with `Base64.getUrlDecoder()` inside a try/catch for IllegalArgumentException, then `MessageDigest.isEqual(expected, actual)`."
+tests:
+  - name: sign a member token
+    input: |
+      library-secret-key-2026
+      SIGN {"sub":"karim","role":"USER"}
+    expected: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJrYXJpbSIsInJvbGUiOiJVU0VSIn0.XxP7qWGniSJJOuEcLoIxy0tb1s1E_Xh4lVxNqjXkcUk"
+  - name: verify a good token
+    input: |
+      library-secret-key-2026
+      VERIFY eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJudXNyYXQiLCJyb2xlIjoiQURNSU4ifQ._ntPcFIoHSYtRNBlP9AaAVEdmQHgEigG0BNCn86ZZo4
+    expected: "VALID"
+  - name: tampered payload keeps the old signature
+    input: |
+      library-secret-key-2026
+      VERIFY eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJrYXJpbSIsInJvbGUiOiJBRE1JTiJ9.XxP7qWGniSJJOuEcLoIxy0tb1s1E_Xh4lVxNqjXkcUk
+    expected: "INVALID"
+    hidden: true
+  - name: same payload, different secret
+    input: |
+      another-secret
+      SIGN {"sub":"karim","role":"USER"}
+      VERIFY eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJrYXJpbSIsInJvbGUiOiJVU0VSIn0.XxP7qWGniSJJOuEcLoIxy0tb1s1E_Xh4lVxNqjXkcUk
+    expected: |
+      eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJrYXJpbSIsInJvbGUiOiJVU0VSIn0.xc9kH0MM7OOeK-4bxFuB6dTIjUuJCHh4Cn9TCtq6EEk
+      INVALID
+    hidden: true
+  - name: malformed tokens never crash
+    input: |
+      library-secret-key-2026
+      VERIFY not-a-token
+      VERIFY a.b
+      VERIFY eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJrYXJpbSIsInJvbGUiOiJVU0VSIn0.***
+    expected: |
+      INVALID
+      INVALID
+      INVALID
+    hidden: true
+checks:
+  mustContain: ['MessageDigest\.isEqual', 'HmacSHA256']
+explanation: |
+  Signing is two steps: encode header and payload, then MAC the exact string `header.payload` with the secret. Base64URL
+  (with `-` and `_` instead of `+` and `/`, and no `=` padding) keeps the token safe to place in an HTTP header.
+  Verifying never trusts the third part - it recomputes the MAC from parts 1 and 2 and compares. If anyone edits
+  the payload (for example to promote themselves to ADMIN) the MAC no longer matches. Note what this does **not**
+  do: the payload is only encoded, not encrypted, so anyone can read it - never put passwords or secrets in a JWT.
+  A real verifier (jjwt's `Jwts.parser().verifyWith(key)`) also checks `exp`, `nbf` and the `alg` header.
+solution: |
+  import java.io.BufferedReader;
+  import java.io.InputStreamReader;
+  import java.nio.charset.StandardCharsets;
+  import java.security.MessageDigest;
+  import java.util.Base64;
+  import javax.crypto.Mac;
+  import javax.crypto.spec.SecretKeySpec;
+
+  public class Main {
+      static final String HEADER = "{\"alg\":\"HS256\",\"typ\":\"JWT\"}";
+      static final Base64.Encoder ENC = Base64.getUrlEncoder().withoutPadding();
+
+      static String b64(byte[] bytes) { return ENC.encodeToString(bytes); }
+
+      static byte[] hmac(String secret, String data) throws Exception {
+          Mac mac = Mac.getInstance("HmacSHA256");
+          mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+          return mac.doFinal(data.getBytes(StandardCharsets.UTF_8));
+      }
+
+      static String sign(String secret, String payloadJson) throws Exception {
+          String unsigned = b64(HEADER.getBytes(StandardCharsets.UTF_8)) + "."
+                  + b64(payloadJson.getBytes(StandardCharsets.UTF_8));
+          return unsigned + "." + b64(hmac(secret, unsigned));
+      }
+
+      static boolean verify(String secret, String token) throws Exception {
+          String[] parts = token.split("\\.", -1);
+          if (parts.length != 3) return false;
+          byte[] expected = hmac(secret, parts[0] + "." + parts[1]);
+          byte[] actual;
+          try {
+              actual = Base64.getUrlDecoder().decode(parts[2]);
+          } catch (IllegalArgumentException e) {
+              return false;
+          }
+          return MessageDigest.isEqual(expected, actual);
+      }
+
+      public static void main(String[] args) throws Exception {
+          BufferedReader in = new BufferedReader(new InputStreamReader(System.in));
+          String secret = in.readLine();
+          String line;
+          while ((line = in.readLine()) != null) {
+              if (line.isBlank()) continue;
+              int space = line.indexOf(' ');
+              String command = space < 0 ? line.trim() : line.substring(0, space);
+              String arg = space < 0 ? "" : line.substring(space + 1).trim();
+              if (command.equals("SIGN")) {
+                  System.out.println(sign(secret, arg));
+              } else if (command.equals("VERIFY")) {
+                  System.out.println(verify(secret, arg) ? "VALID" : "INVALID");
+              } else {
+                  System.out.println("UNKNOWN COMMAND");
+              }
+          }
+      }
+  }

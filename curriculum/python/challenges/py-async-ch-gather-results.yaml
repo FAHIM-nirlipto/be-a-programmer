@@ -1,0 +1,136 @@
+id: py-async-ch-gather-results
+title: Fetch everything concurrently, report every result
+module: py-async
+type: write-code
+difficulty: medium
+minutes: 25
+objective: Replace sequential awaits with asyncio.gather and handle per-task failures with return_exceptions.
+lessons: [py-async]
+language: python
+instructions: |
+  A dashboard loads several widgets from slow services. The current `fetch_all` awaits them one after another, so the
+  page is too slow, and one failing service crashes the whole dashboard.
+
+  Rewrite `fetch_all(jobs)` so that:
+
+  * all fetches run **concurrently** (the whole batch must finish within the 1-second budget enforced by `main`),
+  * it returns one line per job **in input order**: `name: VALUE` on success or `name: failed (message)` when the
+    fetch raised `ConnectionError`.
+
+  Input (stdin): one job per line, `name delay outcome` - the fake service sleeps `delay` seconds and returns
+  `outcome` in upper case, or raises `ConnectionError` when outcome is `FAIL`. Do not change `fetch` or `main`.
+starter: |
+  import asyncio
+  import sys
+
+
+  async def fetch(name, delay, outcome):
+      await asyncio.sleep(delay)
+      if outcome == "FAIL":
+          raise ConnectionError(f"{name} unreachable")
+      return outcome.upper()
+
+
+  async def fetch_all(jobs):
+      lines = []
+      for name, delay, outcome in jobs:
+          value = await fetch(name, delay, outcome)
+          lines.append(f"{name}: {value}")
+      return lines
+
+
+  async def main():
+      jobs = []
+      for line in sys.stdin:
+          if line.strip():
+              name, delay, outcome = line.split()
+              jobs.append((name, float(delay), outcome))
+      try:
+          async with asyncio.timeout(1.0):
+              lines = await fetch_all(jobs)
+      except TimeoutError:
+          print("TIMEOUT: the fetches did not run concurrently")
+          return
+      for line in lines:
+          print(line)
+      failed = sum("failed (" in line for line in lines)
+      print(f"ok={len(lines) - failed} failed={failed}")
+
+
+  asyncio.run(main())
+hints:
+  - Build the coroutines first without awaiting them, e.g. a generator expression of fetch(name, delay, outcome).
+  - "await asyncio.gather(*coroutines, return_exceptions=True) runs them together and puts exceptions in the result list instead of raising."
+  - zip(jobs, results) pairs each job with its result in input order; check isinstance(result, Exception).
+tests:
+  - name: mixed results
+    input: "users 0.3 rina\norders 0.2 FAIL\nstock 0.3 pen\nprices 0.25 fifteen\n"
+    expected: "users: RINA\norders: failed (orders unreachable)\nstock: PEN\nprices: FIFTEEN\nok=3 failed=1"
+  - name: single job
+    input: "a 0.01 x\n"
+    expected: "a: X\nok=1 failed=0"
+  - name: no jobs
+    input: ""
+    expected: "ok=0 failed=0"
+    hidden: true
+  - name: results keep input order, not finishing order
+    input: "j1 0.5 one\nj2 0.1 FAIL\nj3 0.3 three\nj4 0.2 four\nj5 0.4 FAIL\nj6 0.05 six\n"
+    expected: "j1: ONE\nj2: failed (j2 unreachable)\nj3: THREE\nj4: FOUR\nj5: failed (j5 unreachable)\nj6: SIX\nok=4 failed=2"
+    hidden: true
+  - name: every service fails
+    input: "a 0.2 FAIL\nb 0.2 FAIL\nc 0.2 FAIL\nd 0.2 FAIL\ne 0.2 FAIL\nf 0.2 FAIL\n"
+    expected: "a: failed (a unreachable)\nb: failed (b unreachable)\nc: failed (c unreachable)\nd: failed (d unreachable)\ne: failed (e unreachable)\nf: failed (f unreachable)\nok=0 failed=6"
+    hidden: true
+checks:
+  mustContain: ["gather|TaskGroup|create_task"]
+explanation: |
+  Awaiting inside a `for` loop makes each fetch wait for the previous one, so the total time is the **sum** of the
+  delays. `asyncio.gather(*coros)` starts them all and the total becomes roughly the **longest** delay. Without
+  `return_exceptions=True`, the first `ConnectionError` would propagate out of `gather` and lose every other
+  result; with it, exceptions arrive as values in their positions, and because `gather` preserves argument order,
+  `zip(jobs, results)` reports everything in input order regardless of which service answered first.
+solution: |
+  import asyncio
+  import sys
+
+
+  async def fetch(name, delay, outcome):
+      await asyncio.sleep(delay)
+      if outcome == "FAIL":
+          raise ConnectionError(f"{name} unreachable")
+      return outcome.upper()
+
+
+  async def fetch_all(jobs):
+      results = await asyncio.gather(
+          *(fetch(name, delay, outcome) for name, delay, outcome in jobs),
+          return_exceptions=True,
+      )
+      lines = []
+      for (name, _, _), result in zip(jobs, results):
+          if isinstance(result, Exception):
+              lines.append(f"{name}: failed ({result})")
+          else:
+              lines.append(f"{name}: {result}")
+      return lines
+
+
+  async def main():
+      jobs = []
+      for line in sys.stdin:
+          if line.strip():
+              name, delay, outcome = line.split()
+              jobs.append((name, float(delay), outcome))
+      try:
+          async with asyncio.timeout(1.0):
+              lines = await fetch_all(jobs)
+      except TimeoutError:
+          print("TIMEOUT: the fetches did not run concurrently")
+          return
+      for line in lines:
+          print(line)
+      failed = sum("failed (" in line for line in lines)
+      print(f"ok={len(lines) - failed} failed={failed}")
+
+
+  asyncio.run(main())

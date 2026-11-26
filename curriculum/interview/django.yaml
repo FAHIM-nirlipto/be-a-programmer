@@ -1,0 +1,455 @@
+id: django
+title: Python Django Developer Interview
+track: django
+questions:
+  - id: django-iq-1
+    type: concept
+    difficulty: easy
+    question: Explain Django's request/response cycle from the moment a request reaches the server.
+    keyPoints: ["WSGI/ASGI server", "middleware (request phase)", "URL resolver", "view", "middleware (response phase)"]
+    answer: |
+      The application server (Gunicorn/Uvicorn) calls Django's WSGI or ASGI handler. The request passes through the
+      **middleware** stack top to bottom (security, sessions, CSRF, authentication...). The **URL resolver** matches the
+      path against `urlpatterns` and calls the **view** with the request and captured arguments. The view uses models,
+      forms/serializers and templates and returns an `HttpResponse` (or DRF `Response`, which is rendered). The response
+      passes back through middleware bottom to top and is sent to the client. Exceptions are turned into 404/500 (or
+      DRF error) responses along the way.
+
+  - id: django-iq-2
+    type: concept
+    difficulty: easy
+    question: What is a migration, and what is the difference between makemigrations and migrate?
+    keyPoints: ["version control for the schema", "makemigrations writes files", "migrate applies them", "django_migrations table"]
+    answer: |
+      A migration is a Python file describing a schema (or data) change - version control for the database.
+      `makemigrations` compares your models with the last migration state and **writes** new migration files; nothing
+      touches the database. `migrate` **applies** unapplied migrations to the database in dependency order and records
+      them in the `django_migrations` table. Migration files are committed to git so every environment gets the same
+      schema; `makemigrations --check` in CI catches forgotten ones.
+
+  - id: django-iq-3
+    type: technical
+    difficulty: medium
+    question: What is the N+1 query problem and how do you fix it in Django?
+    keyPoints: ["1 list query + N lazy loads", "select_related for FK/one-to-one (JOIN)", "prefetch_related for reverse FK/M2M", "annotate for counts", "assertNumQueries"]
+    answer: |
+      Querysets load related objects lazily, so looping over N events and touching `event.venue` runs 1 query for the
+      list plus N for the venues. Fixes: `select_related("venue")` for forward foreign keys and one-to-one (one JOIN),
+      `prefetch_related("registrations")` for reverse FKs and many-to-many (one extra `IN (...)` query, joined in
+      Python), `annotate(n=Count("registrations"))` for per-row aggregates, and `Prefetch(..., queryset=...,
+      to_attr=...)` for filtered relations. Detect with django-debug-toolbar or logging, and lock in the fix with
+      `assertNumQueries`.
+    challenge: dj-db-optimization-ch-count-queries
+
+  - id: django-iq-4
+    type: concept
+    difficulty: easy
+    question: What does a DRF serializer do?
+    keyPoints: ["model to primitive data (output)", "validates input", "validated_data", "create/update via save()"]
+    answer: |
+      A serializer converts complex data (model instances, querysets) into Python primitives that renderers turn into
+      JSON, and in the other direction validates untrusted input into `validated_data`. `ModelSerializer` generates
+      fields and validators from the model. The flow for input is `serializer = S(data=request.data)`,
+      `serializer.is_valid(raise_exception=True)`, `serializer.save(extra=...)`, which calls `create()` or `update()`.
+
+  - id: django-iq-5
+    type: technical
+    difficulty: medium
+    question: In what order does DRF run serializer validation, and when does validate() not run?
+    keyPoints: ["field to_internal_value and validators", "validate_<field>", "validate(attrs) only if all fields valid", "serializer validators"]
+    answer: |
+      For each field DRF first converts the value and runs the field's own validators (required, max_length,
+      uniqueness...), then calls `validate_<field_name>`. Only when **every** field passed does it call the object-level
+      `validate(self, attrs)`, followed by serializer-level validators such as `UniqueTogetherValidator`. So a payload
+      with a blank title and an end date before the start date first reports only the title error.
+    challenge: dj-serializers-ch-validate-event
+
+  - id: django-iq-6
+    type: technical
+    difficulty: medium
+    question: When does DRF return 401 and when 403?
+    keyPoints: ["401 not authenticated", "WWW-Authenticate header from first auth class", "403 authenticated but not permitted", "session-only auth gives 403"]
+    answer: |
+      If a permission check fails and the request is **not authenticated**, DRF raises `NotAuthenticated`. It answers
+      **401** when the first authentication class can provide a `WWW-Authenticate` header (Token, JWT, Basic); with only
+      `SessionAuthentication` it cannot, so the answer is **403**. If the user **is** authenticated but a permission
+      class (or `has_object_permission`) denies the action, DRF raises `PermissionDenied` -> **403**.
+    challenge: dj-permissions-ch-owner-permission
+
+  - id: django-iq-7
+    type: technical
+    difficulty: medium
+    question: What is the difference between has_permission and has_object_permission?
+    keyPoints: ["has_permission on every request", "has_object_permission only via get_object()", "lists not filtered", "use get_queryset for visibility"]
+    answer: |
+      `has_permission(request, view)` runs for every request before the handler. `has_object_permission(request, view,
+      obj)` runs only when the view calls `get_object()` (retrieve, update, destroy and detail actions). It does not
+      filter list results, so "users see only their own registrations" belongs in `get_queryset()`. Custom actions that
+      fetch objects manually must call `self.check_object_permissions(request, obj)`.
+
+  - id: django-iq-8
+    type: concept
+    difficulty: medium
+    question: Explain how JWT authentication works with access and refresh tokens.
+    keyPoints: ["header.payload.signature", "signed not encrypted", "short-lived access token", "refresh token endpoint", "rotation and blacklist"]
+    answer: |
+      A JWT is `header.payload.signature`, each base64url-encoded. The server signs header and payload with a secret
+      (HS256) so tampering is detectable, but anyone can read the payload - no secrets in claims. At login the client
+      gets a short-lived **access** token (minutes), sent as `Authorization: Bearer <token>` on every call and verified
+      statelessly, and a longer-lived **refresh** token sent only to the refresh endpoint to get a new access token.
+      With Simple JWT, `ROTATE_REFRESH_TOKENS` and `BLACKLIST_AFTER_ROTATION` limit the damage of a stolen refresh token.
+      Access tokens cannot be revoked easily, which is why they are short-lived.
+    challenge: dj-jwt-ch-sign-token
+
+  - id: django-iq-9
+    type: concept
+    difficulty: easy
+    question: What is the difference between APIView, generic views and ViewSets?
+    keyPoints: ["APIView: handler per HTTP method", "generic views: queryset + serializer_class + mixins", "ViewSet: actions + router", "ModelViewSet full CRUD"]
+    answer: |
+      `APIView` maps HTTP methods to methods you write (`get`, `post`) - best for unusual endpoints. Generic views such as
+      `ListCreateAPIView` combine `GenericAPIView` with mixins so you only set `queryset` and `serializer_class`.
+      ViewSets group actions (`list`, `create`, `retrieve`, `update`, `partial_update`, `destroy`) for one resource and
+      are wired to URLs by a router; `ModelViewSet` gives full CRUD, `ReadOnlyModelViewSet` list + retrieve. Custom
+      endpoints use `@action(detail=True|False)`.
+
+  - id: django-iq-10
+    type: technical
+    difficulty: easy
+    question: Which URL names does DefaultRouter generate for router.register("events", EventViewSet, basename="event")?
+    keyPoints: ["event-list", "event-detail", "event-<action>", "basename required without queryset"]
+    answer: |
+      `event-list` for `/events/`, `event-detail` for `/events/{pk}/`, and `event-<url_name>` for each `@action`
+      (e.g. `event-register`). `DefaultRouter` also adds an API root view. `basename` is required when the ViewSet has
+      no `queryset` attribute (only `get_queryset()`), because the router cannot derive it from the model.
+    challenge: dj-viewsets-ch-router-urls
+
+  - id: django-iq-11
+    type: technical
+    difficulty: medium
+    question: Compare page-number, limit/offset and cursor pagination.
+    keyPoints: ["OFFSET cost grows", "cursor uses WHERE key > last", "stable ordering required", "cursor has no random page access"]
+    answer: |
+      Page-number (`?page=3`) and limit/offset (`?limit=20&offset=40`) both become `LIMIT/OFFSET` plus a `COUNT(*)`.
+      They allow jumping to any page but get slower for deep offsets and can repeat or skip items when rows are
+      inserted between requests. Cursor pagination encodes the last seen ordering value and queries `WHERE key > ...`,
+      which is fast at any depth and stable under inserts, but has no total count and no jumping to page N. All of them
+      need a deterministic `order_by` on unique fields.
+    challenge: dj-pagination-ch-page-math
+
+  - id: django-iq-12
+    type: debugging
+    difficulty: medium
+    question: Users report duplicated and missing items when paging through an API. How do you investigate?
+    keyPoints: ["missing ORDER BY", "off-by-one slice", "data changes between requests", "test boundaries"]
+    answer: |
+      First check that the queryset has a deterministic `order_by` on a unique key - without it the database may order
+      rows differently per query (Django warns with `UnorderedObjectListWarning`). Then check custom slicing for
+      off-by-one errors (`[start:start+size+1]`, mixing 0- and 1-based pages) - duplicates at exact multiples of the page
+      size are the giveaway. If items are inserted while users page, consider cursor pagination. Add tests for exact
+      multiples, a size of 1 and empty lists.
+    challenge: dj-pagination-ch-boundary-bug
+
+  - id: django-iq-13
+    type: technical
+    difficulty: easy
+    question: How does DRF's SearchFilter match multiple words?
+    keyPoints: ["split into terms", "each term must match", "any search field", "prefixes ^ = $ @"]
+    answer: |
+      The `?search=` value is split into terms on whitespace and commas. Each term must match **at least one** of the
+      `search_fields` (OR across fields), and **all** terms must match (AND across terms), case-insensitively. Prefixes
+      change the lookup: `^` istartswith, `=` iexact, `$` iregex, `@` PostgreSQL full-text search. `icontains` cannot use
+      normal indexes, so large datasets need full-text search.
+    challenge: dj-search-ch-search-filter
+
+  - id: django-iq-14
+    type: technical
+    difficulty: medium
+    question: How do you add filtering to a DRF API and keep it secure?
+    keyPoints: ["django-filter DjangoFilterBackend", "filterset_fields / FilterSet", "validated input 400", "security in get_queryset"]
+    answer: |
+      Install django-filter, add `django_filters` to `INSTALLED_APPS` and `DjangoFilterBackend` to the filter backends,
+      then declare `filterset_fields` or a `FilterSet` with `lookup_expr` and `method` filters. Invalid values produce a
+      400 instead of a crash, empty values are ignored. Filters are client input, so they only narrow the queryset -
+      access rules belong in `get_queryset()`, and ordering is limited with `ordering_fields`.
+    challenge: dj-filtering-ch-query-params
+
+  - id: django-iq-15
+    type: concept
+    difficulty: medium
+    question: What are Django signals, and when should you avoid them?
+    keyPoints: ["observer pattern", "post_save/pre_delete", "connect in AppConfig.ready", "not sent by update()/bulk_create", "hidden business logic"]
+    answer: |
+      Signals let senders broadcast events (`post_save`, `post_delete`, `m2m_changed`, `user_logged_in`) to decoupled
+      receivers, connected with `@receiver` and imported in `AppConfig.ready()`; `dispatch_uid` prevents double
+      connection. Avoid them for core business logic: they are invisible when reading the calling code, run
+      synchronously inside the transaction, and are not sent by `QuerySet.update()`, `bulk_create()` or raw SQL. Prefer an
+      explicit service function; use signals for decoupled, small side effects such as cache invalidation, and wrap
+      external side effects in `transaction.on_commit`.
+    challenge: dj-signals-ch-dispatcher
+
+  - id: django-iq-16
+    type: technical
+    difficulty: medium
+    question: Describe Django's cache framework and a good invalidation strategy.
+    keyPoints: ["CACHES backends", "timeouts in seconds", "get_or_set / cache_page", "delete on write + TTL", "per-user keys"]
+    answer: |
+      `CACHES` selects a backend (Redis or Memcached in production, LocMem for tests). The low-level API offers `get`,
+      `set(key, value, timeout_seconds)`, `get_or_set`, `delete`; `cache_page` caches whole responses; template
+      fragments can be cached too. A robust strategy: namespaced, versioned keys containing everything the value depends
+      on, explicit deletion when the data changes (in the write path or a signal), and a TTL as a safety net. Never cache
+      per-user responses under a shared key; guard hot keys against stampedes.
+    challenge: dj-caching-ch-lru-ttl-cache
+
+  - id: django-iq-17
+    type: debugging
+    difficulty: medium
+    question: A cached value that should expire after 60 seconds is still served hours later. What do you check?
+    keyPoints: ["units seconds vs milliseconds", "timeout None means forever", "invalidation missing", "per-process LocMem caches"]
+    answer: |
+      Check the units: Django timeouts are seconds, while JavaScript clocks and Redis `PX`/`PEXPIRE` use milliseconds - a
+      `* 1000` turns a minute into 17 hours. Check whether `timeout=None` (forever) was passed, whether a code path sets
+      the key again on every request (refreshing it), and whether several processes use separate `LocMemCache`s so a
+      delete in one process does not affect another. Reproduce with a fake clock and a test that advances it past the
+      timeout.
+    challenge: dj-caching-ch-ttl-units-bug
+
+  - id: django-iq-18
+    type: concept
+    difficulty: medium
+    question: Why and how do you run background jobs in a Django application?
+    keyPoints: ["keep requests fast", "broker + worker", "pass ids", "on_commit", "idempotent", "retries with backoff"]
+    answer: |
+      Slow or unreliable work (e-mail, PDFs, imports, webhooks) is moved out of the request so responses stay fast and
+      failures can be retried. A producer enqueues a message on a broker (Redis/RabbitMQ), and separate worker processes
+      execute it - with Celery, RQ, django-q2 or Django 6.0's tasks API plus a worker backend. Rules: pass ids not
+      objects, enqueue in `transaction.on_commit`, make jobs idempotent because delivery is at-least-once, retry
+      temporary failures with exponential backoff and a limit, and send permanent failures to a dead-letter path.
+    challenge: dj-background-jobs-ch-retry-queue
+
+  - id: django-iq-19
+    type: technical
+    difficulty: medium
+    question: What is the difference between delay() and apply_async() in Celery, and what does bind=True give you?
+    keyPoints: ["delay is shortcut for args/kwargs", "apply_async options countdown eta queue", "bind gives self", "self.retry / self.request.retries"]
+    answer: |
+      `task.delay(*args, **kwargs)` is shorthand for `task.apply_async(args, kwargs)`. `apply_async` additionally accepts
+      execution options: `countdown`, `eta`, `expires`, `queue`, `priority`. Passing `countdown=` to `delay()` sends it to
+      the task as a keyword argument instead. `bind=True` makes the task instance the first argument (`self`), giving
+      access to `self.request` (id, retries) and `self.retry(exc=..., countdown=...)`; `autoretry_for` with
+      `retry_backoff` automates that.
+
+  - id: django-iq-20
+    type: concept
+    difficulty: medium
+    question: What is Celery beat and what goes wrong if you run two of them?
+    keyPoints: ["scheduler", "sends periodic tasks to broker", "workers execute", "duplicates with two beats"]
+    answer: |
+      Celery beat is a scheduler process that reads `CELERY_BEAT_SCHEDULE` (or the django-celery-beat database schedule)
+      and sends tasks to the broker at the configured times; workers execute them. Beat itself does no work. Running two
+      beat processes sends every periodic task twice - double reminder e-mails - so deploy exactly one beat instance (or
+      use a lock-based scheduler).
+
+  - id: django-iq-21
+    type: concept
+    difficulty: easy
+    question: What is Redis used for in a typical Django stack?
+    keyPoints: ["cache backend", "Celery broker", "sessions", "rate limiting counters", "atomic commands", "not the source of truth"]
+    answer: |
+      Redis is an in-memory data-structure server. In Django projects it is the cache backend
+      (`django.core.cache.backends.redis.RedisCache`), the Celery/RQ broker, a session store, and the place for counters
+      (rate limits, views), leaderboards (sorted sets), short-lived codes with expiry and locks. Commands are atomic
+      because Redis executes them on a single thread. It is memory-first, so PostgreSQL remains the source of truth.
+    challenge: dj-redis-ch-rate-limiter
+
+  - id: django-iq-22
+    type: coding
+    difficulty: medium
+    question: Implement a per-user rate limiter that allows N requests per window.
+    keyPoints: ["INCR", "EXPIRE on first increment", "atomic", "Retry-After", "429"]
+    answer: |
+      With Redis: `count = INCR rl:<user>`; if `count == 1`, `EXPIRE rl:<user> <window>`; allow when `count <= N`,
+      otherwise answer 429 with `Retry-After` = the key's TTL. INCR is atomic across workers; send INCR and EXPIRE in one
+      pipeline (or use `SET key 0 EX window NX` first) so a crash cannot leave a key without expiry. In DRF you would
+      normally configure `UserRateThrottle`/`ScopedRateThrottle`, which store their history in the cache.
+    challenge: dj-redis-ch-rate-limiter
+
+  - id: django-iq-23
+    type: technical
+    difficulty: medium
+    question: How do you test a DRF API, and what makes a test suite trustworthy?
+    keyPoints: ["APITestCase/APIClient", "reverse()", "force_authenticate", "test 4xx paths", "setUpTestData", "mock external services"]
+    answer: |
+      Use `APITestCase` (or pytest-django with `APIClient`), build URLs with `reverse()`, authenticate with
+      `force_authenticate` (and separately test the real JWT flow), and assert status codes **and** effects (rows
+      created or unchanged, e-mails in `mail.outbox`). Cover unhappy paths: 400 validation, 401, 403, 404, duplicates.
+      Use `setUpTestData` for shared fixtures, `assertNumQueries` for performance, `captureOnCommitCallbacks` for
+      on-commit work, and mock external services. Tests must be independent of order and of the real clock.
+    challenge: dj-testing-ch-predict-test-run
+
+  - id: django-iq-24
+    type: concept
+    difficulty: easy
+    question: What is the difference between a test failure and a test error?
+    keyPoints: ["failure = assertion failed", "error = unexpected exception", "tearDown still runs"]
+    answer: |
+      A **failure** means an assertion was false - the code ran but produced the wrong result. An **error** means an
+      unexpected exception occurred (e.g. `ZeroDivisionError`, `DoesNotExist`) - the code or the test itself crashed.
+      Both make the run red. `tearDown` still runs after a failure or error as long as `setUp` succeeded.
+
+  - id: django-iq-25
+    type: technical
+    difficulty: medium
+    question: How does Django protect against XSS, CSRF and SQL injection?
+    keyPoints: ["template auto-escaping", "CSRF middleware + token", "ORM parameterisation", "dangers mark_safe raw f-strings"]
+    answer: |
+      **XSS:** templates auto-escape variables; danger comes from `|safe`, `mark_safe` or building HTML strings from user
+      input. **CSRF:** `CsrfViewMiddleware` requires a secret token for unsafe methods on cookie-authenticated requests;
+      DRF enforces it for `SessionAuthentication`, while header-based JWT is not vulnerable in the same way.
+      **SQL injection:** the ORM sends values as parameters; `raw()`/`cursor.execute()` must use `%s` placeholders with a
+      params list - never f-strings.
+    challenge: dj-security-ch-password-hashing
+
+  - id: django-iq-26
+    type: debugging
+    difficulty: easy
+    question: After deploying with DEBUG=False every request returns 400 Bad Request. What is the likely cause?
+    keyPoints: ["DisallowedHost", "ALLOWED_HOSTS", "Host header from proxy", "never use *"]
+    answer: |
+      `ALLOWED_HOSTS` does not include the domain in the request's `Host` header, so Django raises `DisallowedHost` and
+      answers 400 (the log names the host). Add the real domains (including `www.` or API subdomains), make sure nginx
+      passes `proxy_set_header Host $host`, and do not "fix" it with `["*"]`. A related production error is
+      `CSRF_TRUSTED_ORIGINS` entries missing the `https://` scheme.
+
+  - id: django-iq-27
+    type: technical
+    difficulty: medium
+    question: How does Django store passwords?
+    keyPoints: ["never plain text", "PBKDF2-SHA256 default", "salt", "iterations", "algorithm$iterations$salt$hash", "upgrade on login"]
+    answer: |
+      Django stores `algorithm$iterations$salt$hash`, by default PBKDF2-SHA256 with a random salt and a very high
+      iteration count (1,000,000 in Django 5.2); Argon2 and bcrypt are available. The salt defeats rainbow tables and the
+      iterations make guessing slow. `check_password` re-derives the hash and compares in constant time; when the
+      default algorithm or iteration count changes, Django re-hashes on the next successful login.
+    challenge: dj-security-ch-password-hashing
+
+  - id: django-iq-28
+    type: system-design
+    difficulty: medium
+    question: Describe a production deployment of a Django API.
+    keyPoints: ["nginx TLS reverse proxy", "Gunicorn/Uvicorn workers", "PostgreSQL", "Redis + Celery", "WhiteNoise/collectstatic", "release: migrate, collectstatic, restart"]
+    answer: |
+      nginx (or a cloud load balancer) terminates HTTPS, redirects HTTP, limits body size, serves media and proxies to
+      Gunicorn (WSGI) or Gunicorn/Uvicorn workers (ASGI) bound privately. Django runs with production settings from
+      environment variables, PostgreSQL, Redis for cache/broker, Celery workers and one beat process. Static files are
+      collected into `STATIC_ROOT` and served by WhiteNoise or a CDN. A release runs tests and `check --deploy` in CI,
+      builds an image, runs `migrate` once, `collectstatic`, restarts app servers and workers and smoke-tests a health
+      endpoint, with a rollback plan.
+
+  - id: django-iq-29
+    type: debugging
+    difficulty: easy
+    question: The admin is unstyled in production and collectstatic fails. What do you do?
+    keyPoints: ["DEBUG=False stops serving static", "STATIC_ROOT missing", "collectstatic", "WhiteNoise middleware/storage"]
+    answer: |
+      With `DEBUG=False`, Django no longer serves static files. Set `STATIC_ROOT` (a folder outside
+      `STATICFILES_DIRS`), run `collectstatic --noinput` in every release, and serve the folder with WhiteNoise
+      (middleware right after `SecurityMiddleware`, `CompressedManifestStaticFilesStorage`) or nginx. The error
+      "You're using the staticfiles app without having set the STATIC_ROOT setting" names the missing setting.
+    challenge: dj-deployment-ch-static-root
+
+  - id: django-iq-30
+    type: technical
+    difficulty: medium
+    question: How do you write a good Dockerfile for a Django project?
+    keyPoints: ["slim pinned base", "requirements before code for layer cache", ".dockerignore", "non-root user", "no secrets in image", "gunicorn CMD"]
+    answer: |
+      Start from a pinned slim base (`python:3.12-slim`), set `PYTHONUNBUFFERED=1`, copy `requirements.txt` and install
+      dependencies **before** `COPY . .` so code changes reuse the cached dependency layer, use `.dockerignore` to
+      exclude `.git`, virtualenvs and `.env`, run `collectstatic` at build time, switch to a non-root user and start
+      Gunicorn. Secrets are injected at run time, never with `ENV` or a copied `.env`. Compose wires web, worker,
+      PostgreSQL and Redis by service name, with volumes for data.
+    challenge: dj-docker-ch-layer-order
+
+  - id: django-iq-31
+    type: technical
+    difficulty: medium
+    question: How do you manage settings for development, testing and production?
+    keyPoints: ["split settings modules", "DJANGO_SETTINGS_MODULE", "environment variables", "parse types explicitly", "fail fast on secrets", "check --deploy"]
+    answer: |
+      Use a settings package: `base.py` for shared configuration and `dev.py`, `test.py`, `prod.py` that import it and
+      override. Select with `DJANGO_SETTINGS_MODULE`. Production values come from environment variables (twelve-factor):
+      parse booleans and lists explicitly (`bool("False")` is True), read `SECRET_KEY` with `os.environ[...]` so a missing
+      secret fails fast, read the database from `DATABASE_URL`, log to stdout, document variables in `.env.example`, and
+      run `check --deploy` in CI.
+    challenge: dj-production-config-ch-env-settings
+
+  - id: django-iq-32
+    type: coding
+    difficulty: medium
+    question: Write a custom DRF permission so only an event's organiser may edit or delete it, while everyone can read.
+    keyPoints: ["BasePermission", "SAFE_METHODS", "has_object_permission", "compare organizer_id", "combine with IsAuthenticatedOrReadOnly"]
+    answer: |
+      ```python
+      from rest_framework import permissions
+
+      class IsOrganizerOrReadOnly(permissions.BasePermission):
+          message = "Only the organiser can change this event."
+
+          def has_object_permission(self, request, view, obj):
+              if request.method in permissions.SAFE_METHODS:
+                  return True
+              return obj.organizer_id == request.user.id
+      ```
+      Use it as `permission_classes = [IsAuthenticatedOrReadOnly, IsOrganizerOrReadOnly]`, because
+      `BasePermission.has_permission` returns True by default and would let anonymous users create. Set the organiser
+      in `perform_create`, never from client input.
+    challenge: dj-permissions-ch-owner-permission
+
+  - id: django-iq-33
+    type: technical
+    difficulty: hard
+    question: What is transaction.on_commit and why does it matter with signals and background jobs?
+    keyPoints: ["runs after successful commit", "not on rollback", "worker would not find row", "e-mails for rolled-back data"]
+    answer: |
+      `transaction.on_commit(func)` registers a callback that runs only after the current transaction commits (and
+      immediately if there is no transaction). `post_save` and code inside `atomic()` run **before** the commit, so a
+      Celery task enqueued there may start before the row is visible (`DoesNotExist`), and an e-mail may be sent for data
+      that is later rolled back. Wrapping enqueues and external side effects in `on_commit` fixes both. In tests use
+      `captureOnCommitCallbacks(execute=True)`.
+
+  - id: django-iq-34
+    type: system-design
+    difficulty: hard
+    question: The events list endpoint becomes slow under load during registration week. Walk through your approach.
+    keyPoints: ["measure first", "query count and slow queries", "select_related/prefetch/annotate", "indexes", "pagination", "caching with invalidation", "background work", "scale workers"]
+    answer: |
+      Measure: response times, query counts (debug toolbar, logging, APM) and the slowest SQL with `EXPLAIN`. Fix N+1 with
+      `select_related`/`prefetch_related`/`annotate` and lock it with `assertNumQueries`. Add indexes for the common
+      filter and ordering columns, make sure the list is paginated with a sane `max_page_size` (cursor pagination for
+      feeds). Cache expensive, frequently read, rarely changing data in Redis with explicit invalidation and short TTLs,
+      move side effects to background jobs, and only then scale horizontally (more Gunicorn workers/instances, a read
+      replica). Re-measure after each change.
+
+  - id: django-iq-35
+    type: behavioral
+    difficulty: easy
+    question: Tell me about a time you found and fixed a production bug. How did you approach it?
+    keyPoints: ["reproduce", "logs/metrics", "hypothesis", "minimal fix", "regression test", "post-mortem"]
+    answer: |
+      A strong answer follows a structure: the situation and impact (who was affected), how you **reproduced** it (logs,
+      error tracking, a failing test or a fake clock), the hypotheses you ruled out, the root cause, the minimal fix, the
+      **regression test** you added and what you changed to prevent the class of bug (a check in CI, better naming of
+      units, monitoring). Interviewers look for calm, evidence-driven debugging and ownership, not heroics.
+
+  - id: django-iq-36
+    type: concept
+    difficulty: medium
+    question: What is the difference between WSGI and ASGI, and when do you need ASGI?
+    keyPoints: ["WSGI synchronous one request per worker thread", "ASGI async protocol", "websockets/long-lived connections", "async views", "Uvicorn"]
+    answer: |
+      WSGI is the synchronous Python web-server interface: each request occupies a worker (process or thread) until it
+      finishes. ASGI is its asynchronous successor that also supports long-lived connections such as WebSockets and
+      server-sent events. Django supports both (`config/wsgi.py`, `config/asgi.py`); you need ASGI when you use async
+      views heavily, WebSockets (Channels) or many concurrent slow I/O calls. Serve ASGI with Uvicorn, Daphne or
+      Gunicorn with Uvicorn workers. Most CRUD APIs run perfectly well on WSGI with Gunicorn.

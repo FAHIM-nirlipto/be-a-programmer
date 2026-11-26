@@ -1,0 +1,53 @@
+id: spring-security-ch-401-vs-403
+title: 401 or 403?
+module: spring-security
+type: multiple-choice
+difficulty: easy
+minutes: 6
+objective: Tell authentication failures (401) from authorization failures (403) by reading the request and the security rules.
+lessons: [spring-security, spring-security-authorization]
+instructions: |
+  The Library API is configured like this:
+
+  ```java
+  http
+      .csrf(AbstractHttpConfigurer::disable)
+      .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+      .authorizeHttpRequests(auth -> auth
+          .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
+          .requestMatchers(HttpMethod.GET, "/api/books/**").authenticated()
+          .requestMatchers("/api/books/**").hasRole("ADMIN")
+          .anyRequest().authenticated())
+      .exceptionHandling(e -> e.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
+      .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
+  ```
+
+  Four requests arrive. Pick the option that lists the correct status codes in order.
+question: |
+  1. `GET /api/books` with **no** Authorization header
+  2. `DELETE /api/books/5` with a valid token for **karim** (authorities: `ROLE_USER`)
+  3. `GET /api/books/5` with a token whose signature was tampered with
+  4. `DELETE /api/books/5` with a valid token for **nusrat** (authorities: `ROLE_ADMIN`), book 5 exists
+options:
+  - "401, 403, 401, 2xx"
+  - "403, 403, 403, 2xx"
+  - "401, 401, 403, 2xx"
+  - "401, 403, 403, 403"
+answer: 0
+hints:
+  - "401 Unauthorized really means 'unauthenticated - I do not know who you are'. 403 Forbidden means 'I know who you are, and you may not do this'."
+  - A tampered token cannot prove an identity. Which of the two codes fits?
+explanation: |
+  1. No credentials at all -> nobody is authenticated -> **401** (the authentication entry point answers).
+  2. Karim is authenticated, but `hasRole("ADMIN")` checks for `ROLE_ADMIN`, which he lacks -> **403**.
+  3. A token with a broken signature does not authenticate anybody; a correct JWT filter rejects it and the
+     request is treated as anonymous -> **401**. (Returning 403 here is a common bug in hand-written filters.)
+  4. Nusrat is authenticated and has `ROLE_ADMIN` -> the request reaches the controller -> 204 No Content.
+
+  Remember the order: Spring Security first establishes **who** you are (authentication), then decides **what**
+  you may do (authorization). A failure in step one is 401, in step two 403.
+
+  Why the `exceptionHandling(...)` line matters: in a stateless JWT setup with neither `httpBasic()` nor
+  `formLogin()`, Spring Security 6 has no mechanism-specific entry point and falls back to
+  `Http403ForbiddenEntryPoint` - anonymous requests would get 403. Registering `HttpStatusEntryPoint(UNAUTHORIZED)`
+  restores the correct 401.

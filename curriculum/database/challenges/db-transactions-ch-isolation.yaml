@@ -1,0 +1,44 @@
+id: db-transactions-ch-isolation
+title: Name the anomaly
+module: db-transactions
+type: multiple-choice
+difficulty: medium
+minutes: 10
+objective: Recognise the lost-update anomaly and the isolation tools that prevent it.
+lessons: [db-transactions]
+instructions: |
+  Two cashiers sell the last units of the Mechanical Keyboard at the same moment. Each application session runs, in
+  Oracle's default **READ COMMITTED** isolation:
+
+  ```text
+  time  session A                               session B
+  ----  --------------------------------------  --------------------------------------
+  t1    SELECT stock FROM products WHERE id=5;
+        -- reads 12
+  t2                                            SELECT stock FROM products WHERE id=5;
+                                                -- reads 12
+  t3    UPDATE products SET stock = 11
+        WHERE id = 5;  COMMIT;
+  t4                                            UPDATE products SET stock = 11
+                                                WHERE id = 5;  COMMIT;
+  ```
+
+  Two keyboards were sold, but the stock now says 11.
+question: What happened, and which fix is correct?
+options:
+  - "A dirty read; switching to READ UNCOMMITTED fixes it."
+  - "A lost update; fix it with SELECT ... FOR UPDATE before computing, or with an atomic UPDATE products SET stock = stock - 1 WHERE id = 5 AND stock > 0."
+  - "A phantom read; adding an index on products.id fixes it."
+  - "Nothing is wrong; READ COMMITTED guarantees the final value is 10."
+answer: 1
+hints:
+  - "Did either session read data that was never committed? Then it is not a dirty read."
+  - "Session B overwrote A's change with a value computed from an old read."
+  - "Either lock the row while you think, or let the database do the arithmetic in one statement."
+explanation: |
+  Both sessions read 12, computed 11 in the application and wrote it back: B's write silently replaced A's. This is
+  a **lost update**. `READ COMMITTED` only promises you never see uncommitted data; it does not stop this
+  read-modify-write race. Fixes: lock the row with `SELECT ... FOR UPDATE` (pessimistic), do the change atomically in
+  SQL (`SET stock = stock - 1 ... AND stock > 0`), use optimistic locking with a version column, or run at
+  `SERIALIZABLE` and retry on serialization errors (Oracle raises `ORA-08177`). Oracle does not offer READ UNCOMMITTED
+  at all.

@@ -1,0 +1,63 @@
+id: dj-models-ch-on-delete
+title: What does deleting a venue really do?
+module: dj-models
+type: code-reading
+difficulty: medium
+minutes: 10
+objective: Predict the effect of on_delete choices across a chain of foreign keys.
+lessons: [dj-models]
+language: python
+instructions: |
+  Read the Campus Events models. The venue "Main Hall" hosts 2 events, and those events have 30 registrations in
+  total. In `python manage.py shell` an administrator runs:
+
+  ```python norun
+  >>> Venue.objects.get(name="Main Hall").delete()
+  ```
+code: |
+  # events/models.py
+  from django.conf import settings
+  from django.db import models
+
+
+  class Venue(models.Model):
+      name = models.CharField(max_length=120)
+      building = models.CharField(max_length=120, blank=True)
+      capacity = models.PositiveIntegerField()
+
+
+  class Event(models.Model):
+      title = models.CharField(max_length=200)
+      slug = models.SlugField(unique=True)
+      venue = models.ForeignKey(Venue, on_delete=models.PROTECT, related_name="events")
+      organizer = models.ForeignKey(
+          settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="organized_events"
+      )
+      starts_at = models.DateTimeField()
+
+
+  class Registration(models.Model):
+      event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name="registrations")
+      user = models.ForeignKey(
+          settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="registrations"
+      )
+      registered_at = models.DateTimeField(auto_now_add=True)
+question: What happens?
+options:
+  - "The venue, its 2 events and their 30 registrations are deleted (33 rows)"
+  - "Only the venue is deleted; the 2 events keep a venue_id that points to nothing"
+  - "django.db.models.ProtectedError is raised and nothing is deleted, because Event.venue uses PROTECT"
+  - "The venue is deleted and the events' venue field is set to NULL"
+answer: 2
+hints:
+  - Find the ForeignKey that points *at* Venue. Its on_delete decides what happens to the rows that reference a venue.
+  - CASCADE on Registration.event would only matter if the events themselves were being deleted.
+  - PROTECT refuses the delete while referencing rows exist, and Django checks this before deleting anything.
+explanation: |
+  `on_delete` is set on the ForeignKey and describes what happens to *this* row when the row it points to is
+  deleted. `Event.venue` uses `PROTECT`, so Django collects the related events first, sees them, and raises
+  `ProtectedError` ("Cannot delete some instances of model 'Venue' because they are referenced through protected
+  foreign keys: 'Event.venue'") before running any DELETE. To remove the venue you would first move or delete its
+  events. Had it been `CASCADE`, deleting the venue would also delete both events and, through `Registration.event`
+  (CASCADE), all 30 registrations. `SET_NULL` would require `null=True` on the field. Option 2 never happens with
+  Django's collector - dangling ids are exactly what `on_delete` exists to prevent.

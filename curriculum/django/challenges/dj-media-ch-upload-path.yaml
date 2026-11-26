@@ -1,0 +1,98 @@
+id: dj-media-ch-upload-path
+title: A safe upload_to function for event posters
+module: dj-media
+type: write-code
+difficulty: medium
+minutes: 25
+objective: Generate safe, predictable storage paths for user-uploaded files and reject unwanted file types.
+lessons: [dj-media]
+language: python
+instructions: |
+  In Django, `ImageField(upload_to=poster_upload_to)` calls your function as `poster_upload_to(instance, filename)`
+  and stores the file at the returned path inside `MEDIA_ROOT`. The `filename` comes from the user's browser, so
+  it can contain spaces, odd characters or even `../` tricks.
+
+  Write the path logic. For each upload, build `posters/<event-slug>/<year>/<name>.<ext>` where:
+
+  1. Only the **base name** is used: drop everything up to the last `/` or `\` (Windows browsers may send full paths).
+  2. Split the base name at the **last** dot into name and extension. No dot means no extension.
+  3. The extension is lowercased and must be one of `jpg`, `jpeg`, `png`, `webp`. Otherwise print
+     `REJECTED: unsupported extension .<ext>` or, without an extension, `REJECTED: unsupported extension (none)`.
+  4. The name is lowercased, every run of characters other than `a-z` and `0-9` becomes a single `-`, leading
+     and trailing `-` are removed, it is cut to at most 40 characters and trailing `-` are removed again. If
+     nothing is left, use `poster`.
+
+  **Input:** lines of `slug|year|filename`. **Output:** the path or the rejection, one per line.
+starter: |
+  import sys
+
+  def poster_path(slug, year, filename):
+      # TODO: base name, extension check, safe name
+      return f"posters/{slug}/{year}/{filename}"
+
+  for line in sys.stdin:
+      line = line.rstrip("\n")
+      if line:
+          slug, year, filename = line.split("|", 2)
+          print(poster_path(slug, year, filename))
+hints:
+  - "For the base name, replace `\\` with `/` and take `filename.split(\"/\")[-1]`. Then `rpartition(\".\")` splits at the last dot."
+  - "`re.sub(r\"[^a-z0-9]+\", \"-\", name.lower())` collapses every unsafe run into one hyphen; follow it with `.strip(\"-\")`."
+  - "Truncate with `name[:40].rstrip(\"-\")`, then fall back to `\"poster\"` when the result is empty."
+tests:
+  - name: ordinary upload
+    input: "ai-meetup|2026|AI Meetup Poster.PNG\n"
+    expected: "posters/ai-meetup/2026/ai-meetup-poster.png"
+  - name: path traversal and Windows paths
+    input: "robot-race|2026|../../etc/passwd.jpg\nrobot-race|2025|C:\\Users\\rina\\Desktop\\flyer final (2).jpeg\n"
+    expected: |
+      posters/robot-race/2026/passwd.jpg
+      posters/robot-race/2025/flyer-final-2.jpeg
+  - name: rejected types
+    input: "x|2026|virus.exe\nx|2026|README\nx|2026|backup.tar.gz\n"
+    expected: |
+      REJECTED: unsupported extension .exe
+      REJECTED: unsupported extension (none)
+      REJECTED: unsupported extension .gz
+    hidden: true
+  - name: empty and non-ASCII names, long names
+    input: "x|2026|.png\nx|2026|পোস্টার.webp\nx|2026|The Annual Campus Robotics And AI Showcase Final Version.JPG\n"
+    expected: |
+      posters/x/2026/poster.png
+      posters/x/2026/poster.webp
+      posters/x/2026/the-annual-campus-robotics-and-ai-showca.jpg
+    hidden: true
+  - name: trailing hyphen after truncation
+    input: "x|2026|abcdefghijklmnopqrstuvwxyz0123456789abc d.png\n"
+    expected: "posters/x/2026/abcdefghijklmnopqrstuvwxyz0123456789abc.png"
+    hidden: true
+explanation: |
+  Never trust a client-supplied filename. Taking only the base name defeats `../` path traversal and full Windows
+  paths; normalising the name keeps URLs clean and avoids clashes with shell or URL special characters; an
+  allow-list of extensions is simpler and safer than a block-list. In real Django, the storage backend adds more
+  protection - `Storage.get_available_name()` appends a random suffix instead of overwriting an existing file, and
+  `ImageField` uses Pillow to check that the content really is an image - but checking the extension and size in
+  your form is still your job. Grouping by event and year keeps any one folder from growing to millions of files.
+solution: |
+  import re
+  import sys
+
+  ALLOWED = {"jpg", "jpeg", "png", "webp"}
+
+  def poster_path(slug, year, filename):
+      base = filename.replace("\\", "/").split("/")[-1]
+      name, dot, ext = base.rpartition(".")
+      if not dot:
+          return "REJECTED: unsupported extension (none)"
+      ext = ext.lower()
+      if ext not in ALLOWED:
+          return f"REJECTED: unsupported extension .{ext}"
+      safe = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+      safe = safe[:40].rstrip("-") or "poster"
+      return f"posters/{slug}/{year}/{safe}.{ext}"
+
+  for line in sys.stdin:
+      line = line.rstrip("\n")
+      if line:
+          slug, year, filename = line.split("|", 2)
+          print(poster_path(slug, year, filename))

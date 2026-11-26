@@ -1,0 +1,9 @@
+# Build output
+target/
+# Local databases / app data (H2 files, students.csv test runs, ...)
+java-springboot/**/data/
+# Logs
+*.log
+# IDE files
+.idea/
+*.iml

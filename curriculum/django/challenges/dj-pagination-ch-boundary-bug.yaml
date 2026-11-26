@@ -1,0 +1,119 @@
+id: dj-pagination-ch-boundary-bug
+title: "Debugging mission: the export that duplicates registrations"
+module: dj-pagination
+type: debugging-mission
+difficulty: medium
+minutes: 25
+objective: Find and fix an off-by-one slice that duplicates items at page boundaries.
+lessons: [dj-pagination]
+language: python
+scenario: |
+  The Student Affairs office exports all registrations for the Career Fair every evening. The export script walks
+  the API page by page until it receives an empty page. Yesterday the office reported: "There were 23 registrations,
+  but the spreadsheet has 25 rows and two students appear twice." Nobody changed the database. The script's own
+  summary line already shows the problem.
+errorOutput: |
+  $ printf "23\n10\n" | python export.py
+  page 1: 1-11
+  page 2: 11-21
+  page 3: 21-23
+  total rows=25 unique=23
+hypotheses:
+  - text: The slice end is one too far, so the last item of each page is also the first item of the next page.
+    correct: true
+  - text: The database returns rows in random order because the query has no ORDER BY.
+    correct: false
+    why: The ids are perfectly ordered and the duplicates are always exactly the boundary items (11 and 21). A missing ORDER BY would produce random, varying duplicates.
+  - text: The loop never stops, so the last page is fetched twice.
+    correct: false
+    why: The output stops after page 3 and the duplicates are 11 and 21, not the whole last page.
+  - text: Page numbers should start at 0, so page 1 is really the second page.
+    correct: false
+    why: A 0/1-based mix-up would skip or repeat a whole page of 10 items, not one item per boundary - and item 1 is present.
+instructions: |
+  Fix `paginate` so that every item appears exactly once.
+
+  **Input (stdin):** line 1 = number of registrations `N` (ids are `1..N`), line 2 = page size.
+
+  **Output:** for every non-empty page `page <n>: <first id>-<last id>`, then `total rows=<rows> unique=<unique>`.
+  Do not change the output format or the loop - the bug is in `paginate`.
+starter: |
+  import sys
+
+  def paginate(items, page, size):
+      start = (page - 1) * size
+      end = start + size + 1          # include the last item of the page
+      return items[start:end]
+
+  n = int(sys.stdin.readline())
+  size = int(sys.stdin.readline())
+  items = list(range(1, n + 1))
+
+  exported = []
+  page = 1
+  while True:
+      chunk = paginate(items, page, size)
+      if not chunk:
+          break
+      print(f"page {page}: {chunk[0]}-{chunk[-1]}")
+      exported.extend(chunk)
+      page += 1
+  print(f"total rows={len(exported)} unique={len(set(exported))}")
+hints:
+  - Compare the last id of page 1 with the first id of page 2.
+  - Python slices exclude the end index. items[0:10] already contains 10 items.
+  - The end index for a page is simply start + size - the comment in the code is the misconception.
+tests:
+  - name: the reported export
+    input: "23\n10\n"
+    expected: "page 1: 1-10\npage 2: 11-20\npage 3: 21-23\ntotal rows=23 unique=23"
+  - name: exact multiple of the page size
+    input: "20\n10\n"
+    expected: "page 1: 1-10\npage 2: 11-20\ntotal rows=20 unique=20"
+  - name: page size larger than the list
+    input: "4\n10\n"
+    expected: "page 1: 1-4\ntotal rows=4 unique=4"
+  - name: no registrations yet
+    input: "0\n5\n"
+    expected: "total rows=0 unique=0"
+    hidden: true
+  - name: page size one
+    input: "3\n1\n"
+    expected: "page 1: 1-1\npage 2: 2-2\npage 3: 3-3\ntotal rows=3 unique=3"
+    hidden: true
+  - name: many pages
+    input: "31\n7\n"
+    expected: "page 1: 1-7\npage 2: 8-14\npage 3: 15-21\npage 4: 22-28\npage 5: 29-31\ntotal rows=31 unique=31"
+    hidden: true
+rootCause: |
+  The developer believed slice ends are inclusive and added `+ 1`. In Python (and in SQL `LIMIT size OFFSET start`)
+  a page of `size` items is `items[start:start + size]`; the extra item made each page overlap the next one by exactly
+  one row, so the boundary ids (11 and 21) were exported twice and the row count grew by `pages - 1`. With a page size
+  of 1 the bug is even worse (every item doubled). The fix is `end = start + size`. A good regression test asserts
+  `len(exported) == len(set(exported)) == N` for several sizes, including exact multiples and an empty list.
+explanation: |
+  Off-by-one errors at page boundaries are the most common pagination bug. The tell-tale sign is that duplicates
+  (or gaps) appear exactly at multiples of the page size. Always test the boundaries: a list that is an exact multiple
+  of the page size, a size larger than the list, a size of 1 and an empty list.
+solution: |
+  import sys
+
+  def paginate(items, page, size):
+      start = (page - 1) * size
+      end = start + size              # slice end is exclusive
+      return items[start:end]
+
+  n = int(sys.stdin.readline())
+  size = int(sys.stdin.readline())
+  items = list(range(1, n + 1))
+
+  exported = []
+  page = 1
+  while True:
+      chunk = paginate(items, page, size)
+      if not chunk:
+          break
+      print(f"page {page}: {chunk[0]}-{chunk[-1]}")
+      exported.extend(chunk)
+      page += 1
+  print(f"total rows={len(exported)} unique={len(set(exported))}")

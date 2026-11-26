@@ -1,0 +1,67 @@
+id: java-hello-world-ch-fix-compile-errors
+title: Fix the program that will not compile
+module: java-hello-world
+type: find-bug
+difficulty: easy
+minutes: 10
+objective: Read compiler error messages and fix syntax mistakes - semicolons, capitalisation, quotes and braces.
+lessons: [java-hello-world]
+language: java
+instructions: |
+  A classmate wrote a program that reads a city name and prints two lines, but it does not even compile. Find and
+  fix **every** mistake (there are four). Do not change what the program is supposed to print.
+
+  * Input (stdin): one line with a city name, e.g. `Sylhet`
+  * Output:
+
+  ```text
+  City: Sylhet
+  Length: 6
+  ```
+
+  Tip: press Run first and read the compiler errors from the top - each gives a line number.
+starter: |
+  import java.util.Scanner;
+
+  public class Main {
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          String city = in.nextLine()
+          system.out.println("City: " + city);
+          System.out.println("Length: + city.length());
+      }
+hints:
+  - "The compiler stops at the first problems it finds. Look at the end of the line that reads the input."
+  - Java is case-sensitive. Which class name must start with a capital letter? Also count the double quotes on the Length line.
+  - Count the curly braces - every { needs a matching }. The class is never closed.
+tests:
+  - name: example
+    input: "Sylhet\n"
+    expected: "City: Sylhet\nLength: 6"
+  - name: two words
+    input: "Cox's Bazar\n"
+    expected: "City: Cox's Bazar\nLength: 11"
+  - name: empty line
+    input: "\n"
+    expected: "City: \nLength: 0"
+    hidden: true
+  - name: long name
+    input: "Thiruvananthapuram\n"
+    expected: "City: Thiruvananthapuram\nLength: 18"
+    hidden: true
+explanation: |
+  The four mistakes: a missing `;` after `in.nextLine()`, `system` instead of `System`, an unclosed string
+  (`"Length: + ...` - the closing quote must come right after `Length: `), and a missing `}` to close the class.
+  Compiler errors often cascade - one missing quote can produce several messages - so fix the first one, compile
+  again, and repeat. Indenting consistently makes missing braces easy to see.
+solution: |
+  import java.util.Scanner;
+
+  public class Main {
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          String city = in.nextLine();
+          System.out.println("City: " + city);
+          System.out.println("Length: " + city.length());
+      }
+  }

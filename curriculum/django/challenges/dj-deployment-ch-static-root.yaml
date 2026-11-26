@@ -1,0 +1,37 @@
+id: dj-deployment-ch-static-root
+title: "collectstatic fails in production"
+module: dj-deployment
+type: multiple-choice
+difficulty: easy
+minutes: 8
+objective: Diagnose the missing STATIC_ROOT error and know how static files are served with DEBUG=False.
+lessons: [dj-deployment]
+instructions: |
+  The release script for Campus Events stops at the static-files step:
+
+  ```text
+  $ python manage.py collectstatic --noinput
+  django.core.exceptions.ImproperlyConfigured: You're using the staticfiles app without having set
+  the STATIC_ROOT setting to a filesystem path.
+  ```
+
+  The settings contain `STATIC_URL = "static/"` and `STATICFILES_DIRS = [BASE_DIR / "assets"]`, and
+  `whitenoise.middleware.WhiteNoiseMiddleware` is already in `MIDDLEWARE`. A teammate also notes that the admin was
+  unstyled on the staging server, which runs with `DEBUG=False`.
+question: What is the correct fix?
+options:
+  - "Set DEBUG = True on the server so Django serves static files itself"
+  - "Add STATIC_ROOT = BASE_DIR / 'staticfiles' (a folder separate from STATICFILES_DIRS), run collectstatic during each release, and let WhiteNoise serve that folder"
+  - "Set STATIC_ROOT = BASE_DIR / 'assets', the same folder as STATICFILES_DIRS"
+  - "Change STATIC_URL to an absolute path such as /var/www/static"
+answer: 1
+hints:
+  - The error names exactly one missing setting.
+  - STATIC_URL is a URL prefix; STATIC_ROOT is a folder on disk. Which one does collectstatic write into?
+  - Django refuses to use a STATICFILES_DIRS entry as STATIC_ROOT, and DEBUG must stay False in production.
+explanation: |
+  `collectstatic` needs a destination folder - `STATIC_ROOT` - where it copies every app's static files plus
+  `STATICFILES_DIRS`. With `DEBUG=False`, Django's development static view is off, so something must serve that folder:
+  WhiteNoise (already installed) or nginx. `STATIC_ROOT` must not be one of the `STATICFILES_DIRS` (Django raises an
+  `ImproperlyConfigured` error for that too), `STATIC_URL` is only the URL prefix, and turning `DEBUG` on in production
+  leaks sensitive information through error pages.

@@ -1,0 +1,249 @@
+id: full-stack
+title: Full Stack Developer Interview
+track: full-stack
+questions:
+  - id: fs-iq-1
+    type: concept
+    difficulty: easy
+    question: Why does semantic HTML matter? Give examples.
+    keyPoints: ["meaning, not appearance", "accessibility and screen readers", "SEO", "header nav main article footer button", "keyboard support for free"]
+    answer: |
+      Semantic elements describe what content *is*: `<nav>` is navigation, `<main>` the main content, `<button>` an
+      action. Screen readers use them to let users jump between regions and understand controls; search engines use
+      them to understand pages; and native elements like `<button>` and `<a href>` come with keyboard support and focus
+      behaviour that a clickable `<div>` lacks. It also makes CSS and JavaScript easier to target and maintain.
+  - id: fs-iq-2
+    type: concept
+    difficulty: easy
+    question: Explain CSS specificity and how you would override a style without !important.
+    keyPoints: ["(ids, classes, elements) compared left to right", "source order breaks ties", "lower the specificity of the original", "avoid id selectors for styling", "inline styles and !important as last resort"]
+    answer: |
+      Specificity is a tuple: ids, then classes/attributes/pseudo-classes, then elements/pseudo-elements, compared from
+      left to right; with equal specificity the later rule wins. To override cleanly, write a selector with slightly
+      higher specificity (for example add a modifier class), place it later, or better, reduce the specificity of the
+      original rule so components are easy to override. `!important` starts an escalation war and should be reserved
+      for utilities you really want to win.
+  - id: fs-iq-3
+    type: concept
+    difficulty: easy
+    question: When would you use Flexbox and when Grid?
+    keyPoints: ["Flexbox one dimension", "Grid two dimensions", "content-out vs layout-in", "they combine"]
+    answer: |
+      Flexbox lays out items along one axis - a toolbar, a navbar, a row of buttons, centring something - and sizes items
+      from their content. Grid defines rows and columns at once, suited to page layouts, galleries and anything that must
+      align in two directions; `repeat(auto-fill, minmax(...))` gives responsive columns without media queries. Real
+      layouts combine them: Grid for the page, Flexbox inside components.
+  - id: fs-iq-4
+    type: technical
+    difficulty: easy
+    question: What is the difference between == and === in JavaScript, and between null and undefined?
+    keyPoints: ["=== no type coercion", "== coerces with surprising rules", "undefined = not assigned", "null = intentionally empty", "?? treats both as missing"]
+    answer: |
+      `===` compares value and type without conversion; `==` converts types first (`0 == ""` and `"1" == 1` are true), so
+      teams use `===` everywhere. `undefined` means a variable or property has not been given a value; `null` is an
+      explicit "no value" assigned by a programmer. `x ?? fallback` replaces only null and undefined, while `x || fallback`
+      also replaces 0, "" and false.
+  - id: fs-iq-5
+    type: technical
+    difficulty: medium
+    question: Explain the event loop. Why does a resolved promise's then-callback run before setTimeout(fn, 0)?
+    keyPoints: ["single thread call stack", "microtask queue: promises, await continuations", "macrotask queue: timers, I/O, events", "all microtasks drain before the next macrotask"]
+    answer: |
+      JavaScript runs one call stack. Asynchronous work completes elsewhere (browser or Node APIs) and queues callbacks.
+      When the stack is empty, the event loop first runs *all* microtasks - promise reactions and code after `await` -
+      and only then takes one macrotask such as a timer callback or an I/O event, then drains microtasks again. A resolved
+      promise's `then` is a microtask, so it runs before a `setTimeout(fn, 0)` macrotask even though both were scheduled
+      "immediately".
+  - id: fs-iq-6
+    type: coding
+    difficulty: medium
+    question: Why is this code wrong and how do you fix it? `items.forEach(async i => { total += await price(i); }); return total;`
+    keyPoints: ["forEach ignores returned promises", "returns before awaits finish", "for...of for sequential", "Promise.all(map) for parallel", "handle rejections"]
+    answer: |
+      `forEach` calls the async callback but does not wait for the promises it returns, so `return total` runs before
+      any price arrives and returns 0. Use `for (const i of items) total += await price(i);` for sequential work, or
+      `const prices = await Promise.all(items.map(price)); total = prices.reduce((a, b) => a + b, 0);` to run the requests
+      in parallel. Add error handling (try/catch or `Promise.allSettled`) so one failed lookup does not crash everything.
+  - id: fs-iq-7
+    type: concept
+    difficulty: medium
+    question: What does TypeScript give you, and what does it not protect you from?
+    keyPoints: ["compile-time checking", "autocomplete and safe refactors", "types erased at runtime", "API data must be validated", "any and as bypass checks"]
+    answer: |
+      TypeScript checks types at compile time: wrong arguments, missing properties, typos in union values, possible
+      null access (in strict mode). It powers autocompletion and safe refactoring. It does not exist at runtime - the
+      output is plain JavaScript - so data from APIs, forms or storage can still have the wrong shape; you validate it at
+      the boundary with type guards or a schema library. `any` and `as` assertions switch the checking off, so they should
+      be rare.
+  - id: fs-iq-8
+    type: concept
+    difficulty: medium
+    question: How does React decide to re-render, and why must state be updated immutably?
+    keyPoints: ["state setter or new props trigger render", "React compares by reference", "mutation keeps the same reference", "spread/map/filter create new objects", "functional updates"]
+    answer: |
+      A component re-renders when its state setter is called with a new value, when its parent re-renders, or when a
+      context it uses changes. React decides whether state changed by reference (`Object.is`). If you mutate an array
+      with `push` and pass the same array back, the reference is unchanged and React may skip the update; other code
+      holding the old reference also sees the change unexpectedly. Creating new arrays and objects with spread, `map` and
+      `filter` - and using `setX(prev => ...)` when the new value depends on the old - keeps updates predictable.
+  - id: fs-iq-9
+    type: technical
+    difficulty: medium
+    question: Explain useEffect's dependency array and cleanup function with a data-fetching example.
+    keyPoints: ["runs after render", "no array = every render, [] = once, [id] = when id changes", "cleanup before re-run and on unmount", "abort fetch / ignore stale response", "loading and error states"]
+    answer: |
+      `useEffect` runs after the component renders. Without a dependency array it runs after every render; with `[]`
+      once after mount; with `[studentId]` after mount and whenever `studentId` changes. The function it returns is the
+      cleanup, called before the effect re-runs and when the component unmounts. When fetching a student by id, the cleanup
+      should abort the request (AbortController) or set an "ignore" flag so a slow response for an old id does not overwrite
+      newer data. The effect should also manage loading and error state. In larger apps a library like TanStack Query
+      handles caching and races for you.
+  - id: fs-iq-10
+    type: system-design
+    difficulty: medium
+    question: Where would you keep these pieces of state - a dropdown's open flag, the logged-in user, the product list from the API, the current search term?
+    keyPoints: ["local useState for UI", "context for current user", "server-state cache for API data", "URL for search/filter/page", "derive instead of duplicate"]
+    answer: |
+      The dropdown flag is local UI state - `useState` in that component. The logged-in user is shared app state - a
+      context (or small store) near the root. The product list is server state - fetched and cached by a data layer
+      such as TanStack Query rather than copied into several components. The search term belongs in the URL query string
+      so it survives refresh and can be shared. Anything computable from these (filtered lists, counts) should be derived
+      during render, not stored.
+  - id: fs-iq-11
+    type: technical
+    difficulty: easy
+    question: Which HTTP status codes would your API return for - created, deleted, invalid input, not logged in, logged in but not allowed, not found, duplicate email?
+    keyPoints: ["201", "204", "400 (or 422)", "401", "403", "404", "409"]
+    answer: |
+      Created: 201 with the new resource (and a Location header). Deleted: 204 with no body. Invalid input: 400 (some
+      APIs use 422) with field errors. Not authenticated: 401. Authenticated but not permitted: 403. Missing resource:
+      404. Duplicate email or other conflict with current state: 409. Unexpected server failure: 500 - with details in
+      logs, not in the response.
+  - id: fs-iq-12
+    type: concept
+    difficulty: medium
+    question: What is idempotency and why does it matter for PUT, DELETE and POST?
+    keyPoints: ["same request repeated -> same server state", "GET PUT DELETE idempotent", "POST is not", "retries after timeouts", "idempotency keys for payments"]
+    answer: |
+      An operation is idempotent if performing it many times has the same effect as performing it once. GET, PUT (replace
+      with the same data) and DELETE are idempotent, so clients and proxies can safely retry them after a timeout. POST
+      usually creates a new resource each time, so a retry can create duplicates - a double order or a double payment.
+      For such operations APIs accept an idempotency key: the server remembers the key and returns the original result on
+      a retry.
+  - id: fs-iq-13
+    type: system-design
+    difficulty: medium
+    question: Sessions or JWT for a React app talking to your own backend? Justify.
+    keyPoints: ["sessions: server state, easy revocation, HttpOnly cookie", "JWT: stateless, good for multiple services/mobile", "revocation problem", "short-lived access + refresh token", "storage: avoid localStorage for long-lived tokens"]
+    answer: |
+      For a browser app talking to its own backend on the same site, a server-side session with an HttpOnly, Secure,
+      SameSite cookie is simple and secure: the cookie holds only a random id, logout deletes the session instantly, and
+      scripts cannot read it. JWTs shine when several services or mobile clients must verify identity without a shared
+      session store, but they are hard to revoke before expiry. If I use JWTs I keep access tokens short-lived, use a
+      rotating refresh token in an HttpOnly cookie, and verify signature, algorithm and expiry on every request.
+  - id: fs-iq-14
+    type: debugging
+    difficulty: medium
+    question: Your React app on localhost:5173 gets "blocked by CORS policy" calling the API on localhost:8000. Explain the cause and the fix.
+    keyPoints: ["different port = different origin", "browser enforces, server opts in", "Access-Control-Allow-Origin", "preflight OPTIONS for JSON/Authorization", "credentials need explicit origin", "or a dev proxy"]
+    answer: |
+      Scheme, host and port together form the origin, so 5173 and 8000 are different origins. The browser sends the
+      request (often after an OPTIONS preflight because of the JSON content type or Authorization header) but refuses to
+      expose the response unless the server replies with matching CORS headers. The fix is on the server: allow the
+      origin `http://localhost:5173`, the needed methods and headers, and `credentials` if cookies are used (which forbids
+      the `*` wildcard). In development a Vite proxy can also make calls same-origin. CORS is not API security -
+      authentication still protects the endpoints.
+  - id: fs-iq-15
+    type: technical
+    difficulty: medium
+    question: How do you prevent XSS in a full stack app?
+    keyPoints: ["escape output by default (React does)", "avoid innerHTML / dangerouslySetInnerHTML", "sanitise user HTML/Markdown on the server", "Content-Security-Policy", "HttpOnly cookies limit damage"]
+    answer: |
+      Treat all user data as text: let the framework escape it (React escapes JSX expressions), avoid `innerHTML` and
+      `dangerouslySetInnerHTML`, and when rich content is required (Markdown, comments with formatting) render and
+      sanitise it with a well-maintained sanitiser using an allow-list. Add a Content-Security-Policy header that blocks
+      inline scripts, and keep session tokens in HttpOnly cookies so a successful injection cannot steal them. Validate
+      on input, but rely on encoding on output.
+  - id: fs-iq-16
+    type: system-design
+    difficulty: hard
+    question: Design pagination for a social feed. Why might offset pagination be a problem?
+    keyPoints: ["offset/limit skips or repeats when new rows arrive", "offset slow for large pages", "cursor = last (created_at, id)", "index on sort columns", "stable ordering with tie-breaker"]
+    answer: |
+      With `LIMIT 20 OFFSET 40`, new posts inserted at the top shift everything down, so the next page repeats items (or
+      deletions make it skip items), and large offsets force the database to scan and discard rows. A cursor (keyset)
+      approach returns the sort key of the last item - for example `(created_at, id)` - and the next query asks for rows
+      "older than" that key: `WHERE (created_at, id) < (:c, :i) ORDER BY created_at DESC, id DESC LIMIT 20`, backed by an
+      index on those columns. The id tie-breaker makes the order stable. Offset pagination is still fine for admin tables
+      where users jump to page numbers.
+  - id: fs-iq-17
+    type: technical
+    difficulty: easy
+    question: What does a basic CI pipeline for a full stack project contain?
+    keyPoints: ["runs on push and PR", "install with lock file (npm ci)", "lint, type check, test, build", "parallel frontend/backend jobs", "branch protection", "secrets not in YAML"]
+    answer: |
+      On every push and pull request: check out the code, set up pinned tool versions with dependency caching, install
+      exactly from lock files (`npm ci`, `mvn -B`), then lint, type-check, run unit and API tests, and build. Frontend and
+      backend jobs run in parallel; slower end-to-end tests run after the build, and deployment runs only on main after
+      everything passes, using secrets from the CI's secret store. Branch protection makes the checks mandatory before
+      merging.
+  - id: fs-iq-18
+    type: concept
+    difficulty: easy
+    question: What does mobile-first responsive design mean and what is the viewport meta tag for?
+    keyPoints: ["base styles for small screens", "min-width media queries add layout", "viewport meta width=device-width", "fluid units, clamp, auto-fill grids", "content-based breakpoints"]
+    answer: |
+      Mobile-first means the default CSS targets small screens - usually a single column - and `@media (min-width: ...)`
+      rules add complexity as space grows. It tends to produce less CSS and better phone performance. The viewport meta tag
+      (`width=device-width, initial-scale=1`) tells mobile browsers to lay out the page at the device's width instead of a
+      virtual ~980px desktop width; without it media queries appear not to work. Fluid units, `clamp()` and intrinsic grid
+      layouts reduce the number of breakpoints needed.
+  - id: fs-iq-19
+    type: debugging
+    difficulty: medium
+    question: Users report that after editing a student and going back to the list, the old name still shows until they refresh. How do you investigate?
+    keyPoints: ["check network tab: was list refetched", "stale client cache or duplicated state", "invalidate/refetch after mutation", "HTTP caching headers", "optimistic update not applied to list"]
+    answer: |
+      First reproduce it with DevTools open: did the PUT succeed, and did the list page send a new GET or reuse cached
+      data? If no request was sent, the client cache or a duplicated copy of the list in state is stale - the fix is to
+      invalidate or update the cached list after the mutation (for example `queryClient.invalidateQueries(['students'])`)
+      and to avoid keeping separate copies. If a request was sent but returned old data, check HTTP caching headers or a
+      proxy cache, and whether the backend reads from a replica. Add a test that edits then views the list.
+  - id: fs-iq-20
+    type: coding
+    difficulty: medium
+    question: Write a function that groups an array of orders by customer and returns each customer's total, sorted by total descending.
+    keyPoints: ["reduce into object or Map", "Object.entries/Map to array", "sort with comparator", "no mutation of input", "integer money"]
+    answer: |
+      ```javascript
+      function totalsByCustomer(orders) {
+        const totals = orders.reduce((map, o) => map.set(o.customer, (map.get(o.customer) || 0) + o.amount), new Map());
+        return [...totals]
+          .map(([customer, total]) => ({ customer, total }))
+          .sort((a, b) => b.total - a.total || a.customer.localeCompare(b.customer));
+      }
+      ```
+      A Map accumulates totals in one pass, then the entries are converted to objects and sorted with a tie-breaker so
+      the order is deterministic. Amounts should be integers (poisha/cents) to avoid floating-point errors.
+  - id: fs-iq-21
+    type: behavioral
+    difficulty: medium
+    question: Tell me about a feature you built end to end. What would you do differently?
+    keyPoints: ["clear problem and users", "your concrete role across frontend, API, database", "a trade-off you made", "testing and deployment", "honest reflection"]
+    answer: |
+      A strong answer names a real feature (for example enrolment in the student portal), the user problem, and your own
+      contributions across layers: the API contract, the database constraint that prevents double enrolment, the React
+      form that shows the 409 nicely, the tests, and how it reached users. Mention one deliberate trade-off (such as
+      optimistic updates vs simplicity) and one thing you would change with hindsight, such as writing the contract and
+      tests first. Interviewers look for ownership, clarity and learning.
+  - id: fs-iq-22
+    type: system-design
+    difficulty: hard
+    question: How would you prevent overselling the last item in stock when two customers check out at the same time?
+    keyPoints: ["race condition", "single transaction", "conditional update: UPDATE ... SET stock = stock - n WHERE id = ? AND stock >= n", "check affected rows", "or SELECT ... FOR UPDATE", "test with concurrent requests"]
+    answer: |
+      Reading the stock, checking it in application code and then writing it back is a race: both requests can read
+      "1 left". Do the check and the change atomically in the database inside the order transaction, for example
+      `UPDATE products SET stock = stock - :qty WHERE id = :id AND stock >= :qty` and treat "0 rows updated" as out of
+      stock, rolling back the order. Alternatively lock the row with `SELECT ... FOR UPDATE`. A database CHECK
+      (stock >= 0) is a final safety net. Prove it with a test that fires two checkouts concurrently for the last item.

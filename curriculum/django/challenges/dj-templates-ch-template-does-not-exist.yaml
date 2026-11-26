@@ -1,0 +1,55 @@
+id: dj-templates-ch-template-does-not-exist
+title: "TemplateDoesNotExist: events/event_list.html"
+module: dj-templates
+type: multiple-choice
+difficulty: easy
+minutes: 8
+objective: Understand how the app-directories template loader builds the paths it searches.
+lessons: [dj-templates]
+instructions: |
+  Opening `/events/` gives this error page (`DEBUG = True`):
+
+  ```text
+  TemplateDoesNotExist at /events/
+  events/event_list.html
+
+  Template-loader postmortem
+  Django tried loading these templates, in this order:
+
+  Using engine django:
+      * django.template.loaders.filesystem.Loader: /home/rina/campus/templates/events/event_list.html (Source does not exist)
+      * django.template.loaders.app_directories.Loader: /home/rina/.venv/lib/python3.12/site-packages/django/contrib/admin/templates/events/event_list.html (Source does not exist)
+      * django.template.loaders.app_directories.Loader: /home/rina/.venv/lib/python3.12/site-packages/django/contrib/auth/templates/events/event_list.html (Source does not exist)
+      * django.template.loaders.app_directories.Loader: /home/rina/campus/events/templates/events/event_list.html (Source does not exist)
+  ```
+
+  The view calls `render(request, "events/event_list.html", {"events": events})`. The project tree is:
+
+  ```text
+  campus/
+  ├── manage.py
+  ├── campus/settings.py      # TEMPLATES: DIRS=[BASE_DIR / "templates"], APP_DIRS=True
+  ├── templates/base.html
+  └── events/
+      ├── views.py
+      └── templates/
+          └── event_list.html
+  ```
+question: Why is the template not found?
+options:
+  - "APP_DIRS must be False when DIRS is set"
+  - "The events app is missing from INSTALLED_APPS"
+  - "The file is at events/templates/event_list.html, but the name events/event_list.html is looked up inside each templates folder, so it must be events/templates/events/event_list.html"
+  - "Templates must live in the project-level templates/ folder; app templates are not supported"
+answer: 2
+hints:
+  - The postmortem lists every full path Django tried. Compare the last line with the project tree.
+  - The template name is appended to each templates directory as-is, including its folder part.
+  - Notice that the app's templates directory is already being searched - so the app is installed.
+explanation: |
+  With `APP_DIRS = True`, Django searches `<app>/templates/` of every app in `INSTALLED_APPS` and appends the template
+  name to it. `events/event_list.html` therefore needs to exist at `events/templates/events/event_list.html`. The extra
+  `events/` folder looks redundant but is a namespace: all apps' template folders are merged into one search path,
+  so two apps each having `templates/list.html` would silently shadow each other. The postmortem also proves the
+  app *is* installed - its templates folder appears in the list. If an app were missing from `INSTALLED_APPS`, its
+  folder would simply not be listed.

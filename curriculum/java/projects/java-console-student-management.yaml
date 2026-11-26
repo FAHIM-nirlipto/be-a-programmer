@@ -1,0 +1,185 @@
+id: java-console-student-management
+title: Student Management Console App
+track: java
+level: beginner
+hours: 14
+summary: >
+  A menu-driven Java 21 console program for a small coaching centre that keeps students, courses and enrolments
+  in memory and in a CSV file. You practise classes, records, collections, exceptions, file I/O and JUnit 5 - and you
+  organise the code in layers (model, repository, service, UI) exactly like a real backend, without any framework.
+scenario: |
+  Mr. Rahman runs an evening coaching centre with about 80 students. Today he keeps everything in a paper register:
+  names, e-mail addresses, the grade each student is in and the courses they attend. Twice this month he enrolled the
+  same student twice and once lost a page. He asks you for a simple program he can run on the office laptop - no
+  internet, no installation besides Java - that lets him add, find, update and remove students, enrol them in
+  courses, and keeps the data safe in a file that survives a restart.
+functional:
+  - Show a numbered main menu and loop until the user chooses Exit
+  - Add a student with first name, last name, e-mail and grade (1-12); the program assigns a unique id
+  - List all students sorted by last name, then first name
+  - Search students by part of the name or e-mail, case-insensitive
+  - Update a student's details by id
+  - Delete a student by id after a yes/no confirmation
+  - Enrol a student in a course from a fixed course catalogue; reject duplicate enrolments
+  - Show one student's details with the list of enrolled courses
+  - Save all data to a CSV file after every change and load it at startup
+nonFunctional:
+  - Invalid input (letters where a number is expected, empty names, malformed e-mail, grade out of range) never crashes the program; the user sees a clear message and can try again
+  - E-mail addresses are unique (case-insensitive)
+  - The data file is written safely (write to a temporary file, then move) so a crash cannot corrupt it
+  - Code is split into model, repository, service and ui packages; the UI never touches the file directly
+  - Business rules are covered by JUnit 5 tests that run with mvn test
+architecture: |
+  Plain Java 21, no frameworks. Layers communicate through interfaces so the in-memory and CSV repositories are
+  interchangeable and the service can be tested without files.
+
+  ```text
+  App (main) ── wires everything together
+     │
+     v
+  ui/ConsoleMenu ── reads Scanner input, prints results, catches StudentAppException
+     │ calls
+     v
+  service/StudentService ── validation, uniqueness, enrolment rules, sorting/searching (streams)
+     │ uses
+     v
+  repository/StudentRepository (interface)
+     ├── InMemoryStudentRepository   TreeMap<Integer, Student>
+     └── CsvFileStudentRepository    wraps the in-memory one + reads/writes data/students.csv
+  model/   Student, Course (record), CourseCatalog, StudentForm (record)
+  exception/ StudentAppException -> ValidationException, DuplicateEmailException, StudentNotFoundException, StorageException
+  ```
+schema: |
+  -- The console app stores data in a CSV file, not a database. Its logical model, written as SQL for clarity:
+  CREATE TABLE student (
+      id          INTEGER PRIMARY KEY,           -- assigned by the program, never reused
+      first_name  VARCHAR(50)  NOT NULL,
+      last_name   VARCHAR(50)  NOT NULL,
+      email       VARCHAR(254) NOT NULL UNIQUE,  -- compared case-insensitively
+      grade       INTEGER      NOT NULL CHECK (grade BETWEEN 1 AND 12)
+  );
+  CREATE TABLE enrollment (
+      student_id  INTEGER NOT NULL REFERENCES student (id),
+      course_code VARCHAR(10) NOT NULL,          -- from the fixed CourseCatalog, e.g. CS101
+      PRIMARY KEY (student_id, course_code)
+  );
+  -- File format data/students.csv (one line per student, header first, courses separated by '|'):
+  -- id,firstName,lastName,email,grade,courses
+  -- 1,Ayesha,Khan,ayesha@example.org,9,CS101|MATH9
+api:
+  - { method: MENU, path: "1) Add student", description: "Prompt for each field, validate, save, print the new id" }
+  - { method: MENU, path: "2) List students", description: "Table sorted by last name then first name" }
+  - { method: MENU, path: "3) Search students", description: "Case-insensitive match on name or e-mail" }
+  - { method: MENU, path: "4) Update student", description: "Ask for id, show current values, Enter keeps a value" }
+  - { method: MENU, path: "5) Delete student", description: "Ask for id and confirmation" }
+  - { method: MENU, path: "6) Enrol student in a course", description: "Pick a course code; duplicates rejected" }
+  - { method: MENU, path: "7) Show student details", description: "Student fields plus enrolled courses" }
+  - { method: MENU, path: "8) List courses", description: "Print the course catalogue" }
+  - { method: MENU, path: "0) Exit", description: "Save and quit" }
+tasks:
+  - Create a Maven project with Java 21 and JUnit 5 (or start from the provided implementation and read it first)
+  - Write the Student class with private fields, a constructor, getters, equals/hashCode on id, and toString
+  - Write the Course record and a CourseCatalog with five fixed courses
+  - Define the StudentRepository interface and implement InMemoryStudentRepository with a TreeMap
+  - Write StudentService with add, update, delete, search, list and enrol, throwing custom exceptions
+  - Build ConsoleMenu with a loop, an arrow-style switch and safe number parsing
+  - Implement CsvFileStudentRepository with java.nio.file, including escaping of commas and quotes
+  - Write JUnit tests for the service (duplicates, validation, enrolment) and the CSV round trip with @TempDir
+  - Package with mvn package and run the JAR; write the README
+milestones:
+  - id: m1
+    title: Model the data
+    description: Create the model classes and the exception hierarchy.
+    acceptance:
+      - Student, Course and CourseCatalog compile and have no public setters for the id
+      - A Student cannot be created with a blank name or a grade outside 1-12 (constructor validation)
+      - The exception classes extend one common StudentAppException
+  - id: m2
+    title: In-memory CRUD through a service
+    description: Implement the repository interface, the in-memory repository and the service.
+    acceptance:
+      - Adding two students with the same e-mail (different capitalisation) throws DuplicateEmailException
+      - Listing returns students sorted by last name, then first name
+      - Searching "kha" finds "Ayesha Khan" and "khalid@example.org"
+  - id: m3
+    title: Console menu
+    description: Connect a menu loop to the service.
+    acceptance:
+      - Every menu option works end to end
+      - Typing "abc" where a number is expected prints a message and re-asks instead of crashing
+      - Exit leaves the program cleanly with a goodbye message
+  - id: m4
+    title: Enrolments
+    description: Enrol students in courses and show details.
+    acceptance:
+      - A student can be enrolled in several courses
+      - Enrolling the same student in the same course twice is rejected with a clear message
+      - Student details list the course codes and titles
+  - id: m5
+    title: Persist to CSV
+    description: Save after every change and load at startup.
+    acceptance:
+      - After restarting, all students and enrolments are still there
+      - A name containing a comma or a quote survives a save/load round trip
+      - Deleting the data file and starting the program creates an empty store without errors
+  - id: m6
+    title: Tests and README
+    description: Automated tests and documentation.
+    acceptance:
+      - mvn test passes with at least 10 tests covering service rules and CSV round trips
+      - README explains how to build, run and test, and shows a sample session
+      - The code is pushed to a public Git repository
+implementations:
+  - stack: Java 21 console (no framework)
+    path: starter-projects/java-console/student-management-console
+    run: |
+      cd starter-projects/java-console/student-management-console
+      mvn package
+      java -jar target/student-management-console.jar
+readme: |
+  # Student Management (Java console)
+
+  A menu-driven program for <coaching centre name> to manage students, courses and enrolments.
+
+  ## Features
+  - Add, list, search, update and delete students
+  - Enrol students in courses (no duplicates)
+  - Data saved to `data/students.csv` after every change
+
+  ## Requirements
+  - JDK 21+, Maven 3.9+
+
+  ## Build and run
+  ```bash
+  mvn package
+  java -jar target/student-management-console.jar
+  ```
+
+  ## Run the tests
+  ```bash
+  mvn test
+  ```
+
+  ## Sample session
+  ```text
+  <paste a short session: add a student, list, enrol, show details>
+  ```
+
+  ## Design
+  - `model` - <what lives here>
+  - `repository` - <why there is an interface and two implementations>
+  - `service` - <which rules live here>
+  - `ui` - <how input errors are handled>
+
+  ## What I learned
+  <three to five sentences>
+reviewChecklist:
+  - The program never crashes on bad input; every error message tells the user what to do
+  - No business rule lives in ConsoleMenu; the UI only reads input and prints output
+  - Fields are private; ids cannot be changed from outside
+  - Collections are chosen deliberately (TreeMap for ordered ids, Set for enrolments)
+  - The CSV writer escapes commas and quotes and writes via a temporary file
+  - Custom exceptions carry clear messages; no empty catch blocks
+  - mvn test passes and the tests cover the duplicate-email and duplicate-enrolment rules
+  - README explains how to build, run and test, with a sample session
+  - Code is formatted consistently and committed in small, well-named commits

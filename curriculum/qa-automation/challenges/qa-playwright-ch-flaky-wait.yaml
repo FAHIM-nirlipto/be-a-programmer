@@ -1,0 +1,41 @@
+id: qa-playwright-ch-flaky-wait
+title: Fixing a flaky UI test properly
+module: qa-playwright
+type: multiple-choice
+difficulty: medium
+minutes: 10
+objective: Recognise the root cause of a flaky UI test and choose a reliable fix.
+lessons: [qa-playwright]
+instructions: |
+  This Playwright test passes on developers' laptops but fails in CI about one run in five with
+  `expect(received).toBe(expected) Expected: 20 Received: 0`:
+
+  ```typescript
+  test("search shows 20 results", async ({ page }) => {
+    await page.goto("/students");
+    await page.getByRole("searchbox").fill("khan");
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(1000);
+    const count = await page.getByTestId("student-row").count();
+    expect(count).toBe(20);
+  });
+  ```
+
+  The CI machines are slower, and the search request sometimes takes 1.5 seconds.
+question: What is the best fix?
+options:
+  - "Increase waitForTimeout to 5000 so even slow runs have enough time."
+  - "Replace the sleep and the one-off count with a web-first assertion: await expect(page.getByTestId('student-row')).toHaveCount(20)."
+  - "Add retries: 3 to the Playwright config so failures are retried automatically."
+  - "Mark the test as test.skip in CI."
+answer: 1
+hints:
+  - "locator.count() returns the number of rows at that exact moment - it does not wait for anything."
+  - A fixed sleep is either too long (slow suite) or too short (flaky suite). Is there an assertion that waits until a condition is true?
+  - Playwright's expect(locator) assertions retry until they pass or time out.
+explanation: |
+  The test races the search request: after a fixed 1-second sleep it takes a snapshot count, which is 0 whenever the
+  response is slower. A longer sleep only makes the race rarer and every run slower. Retries hide the symptom and
+  skipping removes the coverage. `await expect(rows).toHaveCount(20)` keeps polling until the 20 rows appear (up to the
+  assertion timeout), so it is both fast when the app is fast and reliable when it is slow. For extra robustness you can
+  also wait for the search response with `page.waitForResponse`.

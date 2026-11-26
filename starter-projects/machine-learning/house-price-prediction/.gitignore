@@ -1,0 +1,19 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Trained models are build outputs - regenerate them with `python train.py`
+models/*
+!models/.gitkeep
+*.joblib
+*.pkl
+
+# Databases / misc
+*.sqlite3
+db.sqlite3
+.ipynb_checkpoints/
+.DS_Store
+Thumbs.db

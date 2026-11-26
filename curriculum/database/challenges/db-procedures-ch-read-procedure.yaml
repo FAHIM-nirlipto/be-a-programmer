@@ -1,0 +1,52 @@
+id: db-procedures-ch-read-procedure
+title: Review a stored procedure
+module: db-procedures
+type: code-reading
+difficulty: hard
+minutes: 15
+objective: Review a PL/SQL procedure for transaction and error-handling problems.
+lessons: [db-procedures]
+language: sql
+instructions: |
+  A colleague asks you to review this Oracle procedure before it goes to production. It moves stock between two
+  warehouses.
+code: |
+  CREATE OR REPLACE PROCEDURE move_stock (
+      p_product_id IN NUMBER,
+      p_from_wh    IN NUMBER,
+      p_to_wh      IN NUMBER,
+      p_qty        IN NUMBER
+  ) AS
+  BEGIN
+      UPDATE warehouse_stock
+         SET qty = qty - p_qty
+       WHERE product_id = p_product_id AND warehouse_id = p_from_wh;
+
+      UPDATE warehouse_stock
+         SET qty = qty + p_qty
+       WHERE product_id = p_product_id AND warehouse_id = p_to_wh;
+
+      COMMIT;
+  EXCEPTION
+      WHEN OTHERS THEN
+          NULL;
+  END move_stock;
+  /
+question: What is the most serious problem in this procedure?
+options:
+  - "Procedures cannot run UPDATE statements; only functions can."
+  - "WHEN OTHERS THEN NULL hides every error, and nothing checks SQL%ROWCOUNT, so a failed or missing warehouse row can leave half a move done with no error reported to the caller."
+  - "The parameter names start with p_, which Oracle does not allow."
+  - "The procedure should use IN OUT parameters, otherwise UPDATE cannot read them."
+answer: 1
+hints:
+  - "What happens to the caller if the second UPDATE raises an error?"
+  - "What happens if p_to_wh does not exist - does an UPDATE that matches zero rows raise an error?"
+  - "Think about which errors the caller will ever learn about."
+explanation: |
+  `WHEN OTHERS THEN NULL` swallows every error: if the second update fails (for example a check constraint), the caller
+  is told nothing, and depending on how the procedure was called the first update may remain in the open transaction
+  and be committed later. An `UPDATE` that matches **zero rows** is not an error at all, so a wrong `p_to_wh` silently
+  destroys stock unless you check `SQL%ROWCOUNT` and `RAISE_APPLICATION_ERROR(-20001, '...')`. A better version
+  validates both row counts, lets errors propagate (or logs and re-raises with `RAISE;`), and usually leaves
+  `COMMIT` to the caller, so the move can be part of a bigger transaction.

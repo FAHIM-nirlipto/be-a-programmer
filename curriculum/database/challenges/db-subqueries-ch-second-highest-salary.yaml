@@ -1,0 +1,32 @@
+id: db-subqueries-ch-second-highest-salary
+title: The second highest salary
+module: db-subqueries
+type: sql
+difficulty: medium
+minutes: 15
+objective: Solve the classic "N-th highest value" question with a sub-query.
+lessons: [db-subqueries]
+language: sql
+dataset: hr
+instructions: |
+  The most-asked SQL interview question of all time: return the **second highest distinct salary** in the
+  company as a single column called `second_highest`.
+
+  If two people shared the top salary, the answer would still be the next *different* value.
+starter: |
+  SELECT MAX(salary) AS second_highest
+  FROM employees;
+hints:
+  - "MAX(salary) gives the highest. What is the highest salary that is lower than that?"
+  - "Put a sub-query in the WHERE clause that finds the overall maximum."
+  - "SELECT MAX(salary) ... WHERE salary < (SELECT MAX(salary) FROM employees)"
+solution: |
+  SELECT MAX(salary) AS second_highest
+  FROM employees
+  WHERE salary < (SELECT MAX(salary) FROM employees);
+explanation: |
+  The inner query finds the top salary (450000). The outer query takes the maximum of everything **below** it,
+  which is 280000. This version handles ties at the top correctly and returns `NULL` (not an empty result) when
+  there is no second value. Alternatives: `SELECT DISTINCT salary FROM employees ORDER BY salary DESC LIMIT 1 OFFSET
+  1` (SQLite/PostgreSQL), `OFFSET 1 ROWS FETCH NEXT 1 ROWS ONLY` (Oracle 12c+), or `DENSE_RANK() OVER (ORDER BY
+  salary DESC) = 2`, which generalises to the N-th highest.

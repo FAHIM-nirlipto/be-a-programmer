@@ -1,0 +1,131 @@
+id: fs-blog-platform
+title: Blog Platform with Authors and Comments
+track: full-stack
+level: intermediate
+hours: 35
+summary: >
+  A multi-author blog - public reading pages, an authenticated editor with Markdown and drafts, comments with
+  moderation, tags, search and pagination. Practises authentication, authorisation, safe HTML rendering and SEO.
+scenario: |
+  A Bangladeshi tech community wants its own blog instead of scattered Facebook posts. Members write tutorials in
+  Markdown, an editor reviews drafts before publishing, readers comment, and posts must be easy to find through
+  search engines. Spam and malicious HTML in comments have been a problem on their old platform.
+functional:
+  - Public list of published posts with pagination, tag filter and full-text search
+  - Post page rendered from Markdown with code highlighting and a table of contents
+  - Register and log in; roles READER, AUTHOR and EDITOR
+  - Authors create and edit drafts with live Markdown preview; editors publish or reject
+  - Comments by logged-in users, held for moderation if they contain links
+  - Slugs in URLs (/posts/learning-react-hooks) and Open Graph meta tags
+nonFunctional:
+  - Markdown rendered to HTML on the server and sanitised (no script injection possible)
+  - Authorisation enforced on the server for every write endpoint
+  - Post pages load in under 2 seconds on a 3G connection profile
+  - Passwords hashed with bcrypt or Argon2; login rate-limited
+architecture: |
+  ```text
+   React SPA (or server-rendered pages for SEO)
+      |  public pages        |  editor (auth required)
+      v                      v
+   REST API  -- auth (session cookie or JWT) -- role checks
+      |-- posts, tags, comments services
+      |-- markdown -> HTML -> sanitizer
+      v
+   PostgreSQL or SQLite (full-text search: FTS5 / tsvector)
+  ```
+schema: |
+  CREATE TABLE users (
+      id INTEGER PRIMARY KEY,
+      username TEXT NOT NULL UNIQUE,
+      password_hash TEXT NOT NULL,
+      role TEXT NOT NULL CHECK (role IN ('READER', 'AUTHOR', 'EDITOR'))
+  );
+  CREATE TABLE posts (
+      id INTEGER PRIMARY KEY,
+      author_id INTEGER NOT NULL REFERENCES users(id),
+      slug TEXT NOT NULL UNIQUE,
+      title TEXT NOT NULL,
+      body_markdown TEXT NOT NULL,
+      status TEXT NOT NULL CHECK (status IN ('DRAFT', 'IN_REVIEW', 'PUBLISHED', 'REJECTED')),
+      published_at TEXT,
+      updated_at TEXT NOT NULL
+  );
+  CREATE TABLE tags (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE);
+  CREATE TABLE post_tags (post_id INTEGER REFERENCES posts(id), tag_id INTEGER REFERENCES tags(id), PRIMARY KEY (post_id, tag_id));
+  CREATE TABLE comments (
+      id INTEGER PRIMARY KEY,
+      post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id),
+      body TEXT NOT NULL,
+      status TEXT NOT NULL CHECK (status IN ('VISIBLE', 'PENDING', 'HIDDEN')),
+      created_at TEXT NOT NULL
+  );
+api:
+  - { method: GET, path: "/api/posts?page=0&tag=react&q=hooks", description: Published posts (public) }
+  - { method: GET, path: "/api/posts/{slug}", description: One published post with rendered HTML }
+  - { method: POST, path: /api/posts, description: Create a draft (AUTHOR) }
+  - { method: PUT, path: "/api/posts/{id}", description: Edit own draft (AUTHOR) }
+  - { method: POST, path: "/api/posts/{id}/publish", description: Publish (EDITOR) }
+  - { method: POST, path: "/api/posts/{slug}/comments", description: Add a comment (logged in) }
+  - { method: PATCH, path: "/api/comments/{id}", description: Moderate a comment (EDITOR) }
+tasks:
+  - Model users, roles, posts, tags and comments
+  - Implement authentication and a role-check helper used by every write endpoint
+  - Render and sanitise Markdown on the server; test with malicious input
+  - Build the public pages with pagination, tags and search
+  - Build the editor with live preview and draft/review workflow
+  - Add comment moderation and rate limiting
+  - Add meta tags, a sitemap and measure performance
+milestones:
+  - id: m1
+    title: Public reading
+    description: Posts, tags, search and pagination for anonymous readers.
+    acceptance:
+      - Only PUBLISHED posts are visible publicly
+      - Search finds posts by words in title or body
+  - id: m2
+    title: Authoring workflow
+    description: Authors write drafts; editors publish.
+    acceptance:
+      - An AUTHOR cannot publish or edit another author's post (403 from the API)
+      - Draft preview matches the published rendering
+  - id: m3
+    title: Safe comments
+    description: Comments with moderation and sanitisation.
+    acceptance:
+      - A comment containing a script tag is displayed as text and never executes
+      - Comments with links go to PENDING
+  - id: m4
+    title: Production quality
+    description: SEO, performance and tests.
+    acceptance:
+      - Each post has a title, description and Open Graph tags
+      - API tests cover every role/endpoint combination for write operations
+implementations:
+  - stack: React + TypeScript + Django REST Framework (or Spring Boot) + PostgreSQL/SQLite
+    run: |
+      cd backend && python manage.py migrate && python manage.py runserver
+      cd frontend && npm install && npm run dev
+readme: |
+  # Community Blog
+
+  ## Roles
+  | role | can |
+  |---|---|
+  | READER | read, comment |
+  | AUTHOR | + write and edit own drafts |
+  | EDITOR | + publish, moderate |
+
+  ## Security
+  How Markdown is sanitised, how authorisation is enforced, rate limits.
+
+  ## Run
+  Backend and frontend commands.
+
+  ## Screenshots
+reviewChecklist:
+  - Every write endpoint checks role and ownership on the server
+  - Markdown/HTML is sanitised; XSS test included
+  - Slugs are unique and stable
+  - Pagination and search use indexes
+  - Passwords hashed; login rate-limited

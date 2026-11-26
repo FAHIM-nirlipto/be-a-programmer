@@ -1,0 +1,136 @@
+id: py-type-hints-ch-refactor-dataclass
+title: Refactor dict soup into a typed dataclass
+module: py-type-hints
+type: refactor
+difficulty: medium
+minutes: 30
+objective: Replace string-keyed dicts with a typed @dataclass and annotated functions without changing behaviour.
+lessons: [py-type-hints, py-oop-classes]
+language: python
+instructions: |
+  The HR report below works for normal input, but every function passes around dicts like
+  `{"n": ..., "d": ..., "s": ...}` - nobody remembers which key means what, and a typo in a key is only discovered
+  at runtime. It also crashes when the input is empty.
+
+  Refactor it:
+
+  * Introduce `@dataclass class Employee` with typed fields `name: str`, `department: str`, `salary: int`.
+  * Give **every function** parameter and return type hints (`->`).
+  * Stop using the cryptic dict keys `"n"`, `"d"`, `"s"`.
+  * Keep the output exactly the same, and print `no employees` when the input has no valid lines.
+
+  Input (stdin): lines `name,department,salary`. Output: one line per department in alphabetical order:
+  `<department>: count=<n> avg=<average with 2 decimals> top=<name of highest salary>` (ties: the employee that
+  appeared first).
+starter: |
+  import sys
+
+
+  def parse(lines):
+      people = []
+      for line in lines:
+          parts = line.strip().split(",")
+          if len(parts) != 3:
+              continue
+          people.append({"n": parts[0], "d": parts[1], "s": int(parts[2])})
+      return people
+
+
+  def group(people):
+      out = {}
+      for p in people:
+          out.setdefault(p["d"], []).append(p)
+      return out
+
+
+  def summary(dept, members):
+      avg = sum(m["s"] for m in members) / len(members)
+      top = max(members, key=lambda m: m["s"])
+      return f"{dept}: count={len(members)} avg={avg:.2f} top={top['n']}"
+
+
+  groups = group(parse(sys.stdin))
+  for dept in sorted(groups):
+      print(summary(dept, groups[dept]))
+  if max(len(g) for g in groups.values()) == 0:
+      print("no employees")
+hints:
+  - Start with the dataclass and make parse return list[Employee]. Then fix each function that used p["d"] and friends.
+  - "group(people: list[Employee]) -> dict[str, list[Employee]] - use employee.department as the key."
+  - The crash on empty input comes from max() over an empty sequence. Check `if not groups` before printing anything else.
+tests:
+  - name: two departments
+    input: "Rina,IT,90000\nTamim,HR,50000\nNadia,IT,70000\n"
+    expected: "HR: count=1 avg=50000.00 top=Tamim\nIT: count=2 avg=80000.00 top=Rina"
+  - name: tie keeps first
+    input: "Asha,Sales,100\nBilal,Sales,100\nChen,Sales,40\n"
+    expected: "Sales: count=3 avg=80.00 top=Asha"
+  - name: empty input
+    input: ""
+    expected: "no employees"
+    hidden: true
+  - name: invalid lines only
+    input: "header without commas\nalso,bad\n"
+    expected: "no employees"
+    hidden: true
+  - name: odd average
+    input: "A,Ops,1\nB,Ops,2\nC,Dev,5\nD,Ops,2\n"
+    expected: "Dev: count=1 avg=5.00 top=C\nOps: count=3 avg=1.67 top=B"
+    hidden: true
+checks:
+  mustContain: ["@dataclass", "class Employee", "->", "department: str"]
+  mustNotContain: ["\\[\"n\"\\]", "\\[\"d\"\\]", "\\[\"s\"\\]", "\\['n'\\]"]
+explanation: |
+  The dataclass turns an implicit contract ("a person is a dict with keys n, d and s") into an explicit, checkable
+  one. Editors autocomplete `employee.department`, and mypy reports `employee.departmnet` before the code ever
+  runs. The hints on `group` and `summary` document the shapes flowing between functions. `max()` keeps the
+  **first** maximum it sees, which gives the required tie behaviour. Finally, checking `if not groups` replaces
+  the crashing `max(...)` of an empty sequence - refactoring is a good moment to fix such edge cases, as long as the
+  normal output stays identical.
+solution: |
+  import sys
+  from collections.abc import Iterable
+  from dataclasses import dataclass
+
+
+  @dataclass
+  class Employee:
+      name: str
+      department: str
+      salary: int
+
+
+  def parse(lines: Iterable[str]) -> list[Employee]:
+      people: list[Employee] = []
+      for line in lines:
+          parts = line.strip().split(",")
+          if len(parts) != 3:
+              continue
+          name, department, salary = parts
+          people.append(Employee(name, department, int(salary)))
+      return people
+
+
+  def group(people: list[Employee]) -> dict[str, list[Employee]]:
+      out: dict[str, list[Employee]] = {}
+      for employee in people:
+          out.setdefault(employee.department, []).append(employee)
+      return out
+
+
+  def summary(department: str, members: list[Employee]) -> str:
+      avg = sum(m.salary for m in members) / len(members)
+      top = max(members, key=lambda m: m.salary)
+      return f"{department}: count={len(members)} avg={avg:.2f} top={top.name}"
+
+
+  def main() -> None:
+      groups = group(parse(sys.stdin))
+      if not groups:
+          print("no employees")
+          return
+      for department in sorted(groups):
+          print(summary(department, groups[department]))
+
+
+  main()

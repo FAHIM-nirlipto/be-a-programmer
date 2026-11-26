@@ -1,0 +1,66 @@
+id: java-constructors-ch-predict-constructor-chain
+title: "Predict the output: constructor chaining and initialisation order"
+module: java-constructors
+type: predict-output
+difficulty: medium
+minutes: 10
+objective: Trace this(...) chaining, field initialisers, static counters and shadowed parameters.
+lessons: [java-constructors]
+language: java
+instructions: |
+  Read the program carefully **without running it** and type exactly what it prints.
+code: |
+  class Ticket {
+      static int issued = 0;
+      String seat = "GA";
+      int price;
+      String owner;
+
+      Ticket(String owner, String seat, int price) {
+          System.out.println("full " + owner);
+          this.owner = owner;
+          this.seat = seat;
+          this.price = price;
+          issued++;
+      }
+
+      Ticket(String owner) {
+          this(owner, "GA", 500);
+          System.out.println("short " + owner);
+      }
+
+      Ticket(int price) {
+          System.out.println("price " + seat);
+          price = price * 2;
+      }
+  }
+
+  public class Main {
+      public static void main(String[] args) {
+          Ticket a = new Ticket("Rina", "A1", 1500);
+          Ticket b = new Ticket("Arif");
+          Ticket c = new Ticket(700);
+          System.out.println(a.seat + " " + b.seat + " " + b.price);
+          System.out.println(c.owner + " " + c.price + " " + Ticket.issued);
+      }
+  }
+answer: |
+  full Rina
+  full Arif
+  short Arif
+  price GA
+  A1 GA 500
+  null 0 2
+hints:
+  - "this(...) runs the other constructor completely BEFORE the rest of the calling constructor. So for b, which line prints first?"
+  - Field initialisers (seat = "GA") run before the constructor body. The Ticket(int) constructor never calls the full one.
+  - Inside Ticket(int price), the name price refers to the PARAMETER, not the field. And which constructors increase issued?
+explanation: |
+  * `a` uses the full constructor: prints `full Rina`, sets seat `A1` and price 1500; `issued` becomes 1.
+  * `b` uses `Ticket(String)`. Its first statement `this(owner, "GA", 500)` runs the full constructor to the end
+    (printing `full Arif`, `issued` becomes 2) and only then does `short Arif` print.
+  * `c` uses `Ticket(int)`. The field initialiser has already set `seat` to `"GA"`, so it prints `price GA`. The line
+    `price = price * 2;` changes only the **parameter** (no `this.`), so the field `price` keeps its default `0`.
+    `owner` is never assigned, so it is `null`, and this constructor does not touch `issued`.
+  * Final lines: `A1 GA 500` and `null 0 2`. Two classic lessons in one program: chained constructors run the target
+    first, and a parameter that shadows a field silently hides it unless you write `this.`.

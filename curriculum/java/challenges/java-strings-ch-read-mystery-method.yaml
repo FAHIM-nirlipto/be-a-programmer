@@ -1,0 +1,50 @@
+id: java-strings-ch-read-mystery-method
+title: "Code reading: what does this method do?"
+module: java-strings
+type: code-reading
+difficulty: medium
+minutes: 8
+objective: Read unfamiliar String-processing code and describe its behaviour precisely.
+lessons: [java-strings, java-stringbuilder]
+language: java
+instructions: |
+  You joined a team and found this undocumented helper in the code base. Read it carefully (try a couple of inputs in
+  your head, such as `"aaaaabbb"`, `"aaabccdd"` and `""`) and choose the most accurate description.
+code: |
+  static String mystery(String s) {
+      if (s.isEmpty()) {
+          return s;
+      }
+      StringBuilder out = new StringBuilder();
+      char current = s.charAt(0);
+      int count = 1;
+      for (int i = 1; i < s.length(); i++) {
+          if (s.charAt(i) == current) {
+              count++;
+          } else {
+              out.append(current).append(count);
+              current = s.charAt(i);
+              count = 1;
+          }
+      }
+      out.append(current).append(count);
+      return out.length() < s.length() ? out.toString() : s;
+  }
+question: Which description is correct?
+options:
+  - "It counts how many times each letter appears anywhere in the String, e.g. \"abab\" becomes \"a2b2\"."
+  - "It compresses runs of repeated consecutive characters, e.g. \"aaaaabbb\" becomes \"a5b3\", but returns the original String when the compressed form would not be shorter."
+  - "It removes duplicate characters, e.g. \"aaaaabbb\" becomes \"ab\"."
+  - "It always returns the compressed form, e.g. \"abc\" becomes \"a1b1c1\"."
+answer: 1
+hints:
+  - Trace "aaaaabbb" step by step. When is something appended to out - for every character, or only when the character changes?
+  - "\"abab\" has no two equal neighbours. What would the run-length form look like, and is it shorter than the input?"
+  - Read the last line very carefully - the method can return either of two Strings.
+explanation: |
+  This is **run-length encoding**. `current` and `count` track the run of identical consecutive characters; whenever
+  the character changes, the finished run is appended as character + count, and the final run is appended after the
+  loop. `"aaabccdd"` → `a3b1c2d2` (8 characters - same length as the input, so actually the original `"aaabccdd"` is
+  returned!), while `"aaaaabbb"` → `a5b3`, which is shorter and therefore returned. Option A is wrong because only
+  *consecutive* repeats are counted (`"abab"` would be `a1b1a1b1`). Option D ignores the final length comparison.
+  Reading the return statement carefully is the whole point: helpers often hide such conditions.

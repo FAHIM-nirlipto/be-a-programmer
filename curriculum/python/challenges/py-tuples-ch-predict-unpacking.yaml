@@ -1,0 +1,46 @@
+id: py-tuples-ch-predict-unpacking
+title: "Predict the output: unpacking tricks"
+module: py-tuples
+type: predict-output
+difficulty: medium
+minutes: 7
+objective: Predict the results of tuple packing, unpacking, star-unpacking and swapping.
+lessons: [py-tuples]
+language: python
+instructions: |
+  Read the program **without running it** and type exactly what it prints.
+code: |
+  point = 3, 4
+  x, y = point
+  print(type(point).__name__, x + y)
+
+  first, *middle, last = "python"
+  print(first, middle, last)
+
+  a, b, c = 1, 2, 3
+  a, b, c = c, a, b
+  print(a, b, c)
+
+  record = ("Rina", (21, "Dhaka"))
+  name, (age, city) = record
+  print(f"{name}/{age}/{city}")
+
+  *rest, final = [10]
+  print(rest, final)
+  print(len(("solo",)), len(("solo")))
+answer: |
+  tuple 7
+  p ['y', 't', 'h', 'o'] n
+  3 1 2
+  Rina/21/Dhaka
+  [] 10
+  1 4
+hints:
+  - Commas create tuples even without parentheses. A string is a sequence too, so it can be unpacked.
+  - The right-hand side is fully evaluated before any name on the left is assigned.
+  - "A starred name may receive an empty list. And (\"solo\") without a comma is just a string."
+explanation: |
+  `3, 4` is a tuple, unpacked into `3` and `4`. Unpacking `"python"` puts `p` and `n` in the plain names and the
+  middle characters in a **list**. In the rotation, the tuple `(3, 1, 2)` is built first and then assigned. Nested
+  unpacking mirrors the structure of `record`. `*rest, final = [10]` leaves nothing for `rest`, so it is `[]`.
+  `("solo",)` is a 1-item tuple, while `("solo")` is the 4-character string `solo`.

@@ -1,0 +1,92 @@
+id: fund-algorithms-search-sort-ch-binary-search-bug
+title: The binary search that loses items
+module: fund-algorithms-search-sort
+type: find-bug
+difficulty: medium
+minutes: 20
+objective: Fix boundary conditions in a binary search so it finds every item, including the first and last.
+lessons: [fund-algorithms-search-sort]
+language: python
+instructions: |
+  A product catalogue keeps its product ids in a sorted list and uses binary search to find them. Customers report
+  that some products "do not exist" even though they are in the catalogue - especially the most expensive one,
+  which has the highest id.
+
+  * Input (stdin): line 1 is the sorted list of ids separated by spaces (possibly empty); line 2 is the id to find.
+  * Output: the index of the id in the list, or `-1` if it is not there. The ids are unique.
+
+  Fix the bug in `binary_search`. Keep it a binary search (the checks reject `.index(` and `in ids`).
+starter: |
+  def binary_search(items, target):
+      low, high = 0, len(items) - 1
+      while low < high:
+          mid = (low + high) // 2
+          if items[mid] == target:
+              return mid
+          elif items[mid] < target:
+              low = mid + 1
+          else:
+              high = mid - 1
+      return -1
+
+
+  ids = [int(x) for x in input().split()]
+  target = int(input())
+  print(binary_search(ids, target))
+hints:
+  - Trace the search for the LAST item of [10, 20, 30]. What are low and high when the loop stops?
+  - When low == high there is still exactly one candidate left that has not been compared.
+  - The loop condition must allow the case low == high.
+tests:
+  - name: item in the middle
+    input: "10 20 30 40 50\n30\n"
+    expected: "2"
+  - name: last item
+    input: "10 20 30\n30\n"
+    expected: "2"
+  - name: first item
+    input: "3 8 13 21\n3\n"
+    expected: "0"
+    hidden: true
+  - name: single element list
+    input: "42\n42\n"
+    expected: "0"
+    hidden: true
+  - name: missing item
+    input: "1 3 5 7 9\n6\n"
+    expected: "-1"
+    hidden: true
+  - name: empty catalogue
+    input: "\n5\n"
+    expected: "-1"
+    hidden: true
+  - name: negative ids and larger list
+    input: "-50 -20 -7 0 4 9 15 22 31 47 58 63 77 81 99\n99\n"
+    expected: "14"
+    hidden: true
+checks:
+  mustContain: ["while", "//\\s*2"]
+  mustNotContain: ["\\.index\\(", "\\bin\\s+ids\\b"]
+explanation: |
+  With `while low < high` the loop stops as soon as the range has one element left - and that element is never
+  compared. For `[10, 20, 30]` and target 30: `mid = 1` (20 < 30) → `low = 2`; now `low == high == 2`, the loop
+  ends and returns -1 although `items[2]` is 30. With the inclusive bounds this code uses (`high = len - 1`,
+  `high = mid - 1`) the matching condition is `while low <= high`. Single-element lists and the first/last items
+  are exactly the boundary cases that expose this; always test them for any search.
+solution: |
+  def binary_search(items, target):
+      low, high = 0, len(items) - 1
+      while low <= high:
+          mid = (low + high) // 2
+          if items[mid] == target:
+              return mid
+          elif items[mid] < target:
+              low = mid + 1
+          else:
+              high = mid - 1
+      return -1
+
+
+  ids = [int(x) for x in input().split()]
+  target = int(input())
+  print(binary_search(ids, target))

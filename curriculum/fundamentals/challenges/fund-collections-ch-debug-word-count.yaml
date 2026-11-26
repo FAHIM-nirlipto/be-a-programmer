@@ -1,0 +1,97 @@
+id: fund-collections-ch-debug-word-count
+title: "Debugging mission: the word counter that hates new words"
+module: fund-collections
+type: debugging-mission
+difficulty: easy
+minutes: 15
+objective: Diagnose a KeyError caused by updating a dictionary key that does not exist yet.
+lessons: [fund-collections]
+language: python
+scenario: |
+  A content team uses a small script to find the most frequent words in customer reviews, so they can see what
+  people talk about. A new intern wrote it. On the very first review it crashes. The intern says "but the
+  dictionary is right there, I created it on line 2!".
+
+  * Input (stdin): one line of review text. Words are separated by spaces; treat words case-insensitively
+    (`Good` and `good` are the same word). The line may be empty.
+  * Output: each distinct word (lowercase) with its count, as `word count`, sorted by count from high to low,
+    and alphabetically for equal counts. Print nothing for an empty line.
+errorOutput: |
+  Traceback (most recent call last):
+    File "main.py", line 4, in <module>
+      counts[word] += 1
+      ~~~~~~^^^^^^
+  KeyError: 'great'
+hypotheses:
+  - text: The code adds 1 to counts[word] before that key has ever been stored, so the lookup of the old value fails.
+    correct: true
+  - text: The dictionary counts was never created.
+    correct: false
+    why: That would be NameError - counts is not defined. KeyError means the dictionary exists but the key is missing.
+  - text: The word great is misspelled in the input.
+    correct: false
+    why: Any word would crash here; great is simply the first word of the review.
+  - text: Dictionaries cannot store string keys.
+    correct: false
+    why: Strings are the most common dictionary keys. They are immutable and therefore hashable.
+rootCause: |
+  `counts[word] += 1` is shorthand for `counts[word] = counts[word] + 1`. Python must first **read**
+  `counts[word]` to add 1 to it - and the first time a word appears, there is no such key, so the read raises
+  `KeyError: 'great'`. The dictionary exists; the key does not.
+
+  Fixes, from most explicit to most idiomatic:
+
+  * check first - `if word in counts: counts[word] += 1 else: counts[word] = 1`
+  * a default on read - `counts[word] = counts.get(word, 0) + 1`
+  * a tool built for the job - `collections.Counter(words)` or `collections.defaultdict(int)`
+
+  The general lesson: a `KeyError` names the key that was missing. Ask "who was supposed to put that key in the
+  dictionary, and when?"
+instructions: |
+  1. Read the last line of the traceback: what is the exception, and which key does it name?
+  2. Pick the most likely hypothesis.
+  3. Fix the counting so all tests pass. Keep the sorting and output format as they are.
+starter: |
+  words = input().lower().split()
+  counts = {}
+  for word in words:
+      counts[word] += 1
+  ranked = sorted(counts.items(), key=lambda pair: (-pair[1], pair[0]))
+  for word, n in ranked:
+      print(word, n)
+hints:
+  - Which value does Python need to read before it can add 1?
+  - The first time a word appears it has no count yet - what should that count start at?
+  - counts.get(word, 0) returns 0 for a word that is not in the dictionary yet.
+tests:
+  - name: short review
+    input: "great food great price\n"
+    expected: "great 2\nfood 1\nprice 1"
+  - name: mixed case
+    input: "Good good GOOD service\n"
+    expected: "good 3\nservice 1"
+  - name: empty review
+    input: "\n"
+    expected: ""
+    hidden: true
+  - name: ties sorted alphabetically
+    input: "b a c b a c d\n"
+    expected: "a 2\nb 2\nc 2\nd 1"
+    hidden: true
+  - name: single word
+    input: "wow\n"
+    expected: "wow 1"
+    hidden: true
+explanation: |
+  `counts.get(word, 0) + 1` reads the old count with a safe default of 0, so the first occurrence stores 1 and later
+  occurrences increase it. The sort key `(-count, word)` orders by count descending and then by word ascending.
+  For an empty line the loop never runs, the dictionary stays empty and nothing is printed - note that the buggy
+  starter *also* passes that test, which is why one passing test proves very little.
+solution: |
+  words = input().lower().split()
+  counts = {}
+  for word in words:
+      counts[word] = counts.get(word, 0) + 1
+  ranked = sorted(counts.items(), key=lambda pair: (-pair[1], pair[0]))
+  for word, n in ranked:
+      print(word, n)

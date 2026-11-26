@@ -1,0 +1,141 @@
+id: fs-social-platform
+title: Social Platform with Feed, Follows and Notifications
+track: full-stack
+level: professional
+hours: 70
+summary: >
+  A small social network - profiles, follows, posts with images, a paginated home feed, likes, comments and real-time
+  notifications. Exercises data modelling for relationships, cursor pagination, caching, file uploads, WebSockets or
+  Server-Sent Events, privacy controls and production deployment.
+scenario: |
+  A university club network wants a private social space for its 2,000 members: share event photos, follow clubs and
+  friends, comment, and get notified when someone replies. Members complain that big platforms are noisy and that
+  they cannot control who sees their posts. The platform must stay fast as the number of posts grows, keep private
+  posts private, and run on one modest server.
+functional:
+  - Registration, login, profile with avatar and bio, privacy setting (public or followers-only)
+  - Follow and unfollow users; follower and following lists
+  - Create posts with text and up to four images; edit and delete own posts
+  - Home feed of followed users' posts with cursor-based infinite scroll
+  - Likes and threaded comments (one level of replies)
+  - Real-time notifications for follows, likes and replies (WebSocket or SSE) with an unread counter
+  - Report a post; moderators can hide content
+nonFunctional:
+  - Feed query returns a page in under 200 ms with 100,000 posts (indexes, measured)
+  - Followers-only posts are never returned to non-followers by any endpoint (tested)
+  - Image uploads validated by type and size, resized, stored outside the web root or in object storage
+  - Rate limits on posting, liking and login
+  - Deployed with Docker, HTTPS, CI/CD, structured logs and a health endpoint
+architecture: |
+  ```text
+   React + TypeScript SPA (TanStack Query for server state, context for auth)
+       | REST (JSON)                 | WebSocket / SSE
+       v                             v
+   API server ------------------- notification hub
+     auth | users | follows | posts | feed | likes | comments | uploads | moderation
+       |                 |                         |
+   PostgreSQL       Redis (optional: cache,     file storage (disk or S3-compatible)
+   (indexes on      rate limits, pub/sub)
+    created_at, author_id)
+
+   CI: lint, tests, build images -> deploy (docker compose on a VPS) -> smoke test
+  ```
+schema: |
+  CREATE TABLE users (
+      id BIGSERIAL PRIMARY KEY, username TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL,
+      bio TEXT, avatar_path TEXT, is_private BOOLEAN NOT NULL DEFAULT FALSE, created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  CREATE TABLE follows (
+      follower_id BIGINT NOT NULL REFERENCES users(id), followee_id BIGINT NOT NULL REFERENCES users(id),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (follower_id, followee_id),
+      CHECK (follower_id <> followee_id)
+  );
+  CREATE TABLE posts (
+      id BIGSERIAL PRIMARY KEY, author_id BIGINT NOT NULL REFERENCES users(id), body TEXT NOT NULL,
+      visibility TEXT NOT NULL CHECK (visibility IN ('PUBLIC', 'FOLLOWERS')),
+      hidden BOOLEAN NOT NULL DEFAULT FALSE, created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  CREATE INDEX posts_author_created ON posts (author_id, created_at DESC, id DESC);
+  CREATE TABLE post_images (id BIGSERIAL PRIMARY KEY, post_id BIGINT NOT NULL REFERENCES posts(id) ON DELETE CASCADE, path TEXT NOT NULL);
+  CREATE TABLE likes (user_id BIGINT REFERENCES users(id), post_id BIGINT REFERENCES posts(id) ON DELETE CASCADE, PRIMARY KEY (user_id, post_id));
+  CREATE TABLE comments (
+      id BIGSERIAL PRIMARY KEY, post_id BIGINT NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+      user_id BIGINT NOT NULL REFERENCES users(id), parent_id BIGINT REFERENCES comments(id),
+      body TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  CREATE TABLE notifications (
+      id BIGSERIAL PRIMARY KEY, user_id BIGINT NOT NULL REFERENCES users(id), type TEXT NOT NULL,
+      payload JSONB NOT NULL, read_at TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+api:
+  - { method: GET, path: "/api/feed?cursor=<createdAt,id>&limit=20", description: Home feed with cursor pagination }
+  - { method: POST, path: /api/posts, description: Create a post (multipart for images) }
+  - { method: DELETE, path: "/api/posts/{id}", description: Delete own post }
+  - { method: PUT, path: "/api/users/{id}/follow", description: Follow (idempotent) }
+  - { method: DELETE, path: "/api/users/{id}/follow", description: Unfollow }
+  - { method: PUT, path: "/api/posts/{id}/like", description: Like (idempotent) }
+  - { method: POST, path: "/api/posts/{id}/comments", description: Comment or reply }
+  - { method: GET, path: /api/notifications/stream, description: SSE or WebSocket stream of notifications }
+tasks:
+  - Model users, follows, posts, likes, comments and notifications; add indexes for the feed query
+  - Implement auth, profiles and privacy rules in one reusable visibility check
+  - Implement posts with validated, resized image uploads
+  - Implement the feed with cursor pagination and measure it with generated data
+  - Implement likes and comments with idempotent endpoints
+  - Implement real-time notifications and the unread counter
+  - Build the React app with TanStack Query and infinite scroll
+  - Add rate limiting, moderation, CI/CD, Docker deployment and monitoring
+milestones:
+  - id: m1
+    title: Accounts and relationships
+    description: Users, profiles, privacy and follows.
+    acceptance:
+      - Following yourself is rejected; following twice is idempotent
+      - Privacy tests prove followers-only posts never leak through any endpoint
+  - id: m2
+    title: Posts and feed
+    description: Posting with images and a fast feed.
+    acceptance:
+      - Cursor pagination never repeats or skips posts when new posts arrive while scrolling
+      - The feed query takes under 200 ms with 100,000 generated posts (EXPLAIN output in docs)
+  - id: m3
+    title: Engagement and real time
+    description: Likes, comments and notifications.
+    acceptance:
+      - A reply produces a notification in the other user's browser within 2 seconds without reloading
+      - Like counts stay correct under repeated clicks
+  - id: m4
+    title: Production
+    description: Security hardening and deployment.
+    acceptance:
+      - Uploads reject non-images and oversized files
+      - Rate limits return 429 with a Retry-After header
+      - CI/CD deploys to a server over HTTPS and a health check passes after deployment
+implementations:
+  - stack: React + TypeScript + Django 5.2 (DRF, Channels) or Spring Boot 3.5 (WebSocket) + PostgreSQL + Redis + Docker
+    run: |
+      docker compose up --build
+readme: |
+  # Club Network
+
+  ## Features
+  Profiles, follows, posts with images, feed, likes, comments, live notifications, moderation.
+
+  ## Architecture
+  Diagram, data model and the feed query explained.
+
+  ## Privacy model
+  Who can see what, and how it is enforced and tested.
+
+  ## Performance
+  Feed timings with generated data, indexes used.
+
+  ## Deployment
+  CI/CD pipeline, environment variables, backups.
+reviewChecklist:
+  - Visibility rules are centralised and covered by tests on every read endpoint
+  - Feed uses cursor pagination backed by an index, with measurements
+  - Uploads are validated, resized and not executable
+  - Real-time notifications reconnect after network loss
+  - Rate limiting and moderation exist
+  - Deployment is automated and documented

@@ -1,0 +1,80 @@
+id: ml-data-cleaning-ch-fill-missing
+title: Median imputation for a messy column
+module: ml-data-cleaning
+type: write-code
+difficulty: easy
+minutes: 15
+objective: Recognise different spellings of "missing" and fill them with the median of the known values.
+lessons: [ml-data-cleaning]
+language: python
+instructions: |
+  A sensor exports one column of readings as a single comma-separated line on **stdin**. Missing readings appear in
+  several ways: an empty cell, `NA` (any letter case, e.g. `na`) or `?`. Cells may have spaces around them.
+
+  1. Print `missing N` - how many cells were missing.
+  2. If at least one value is known, replace every missing cell with the **median of the known values** and print
+     all values in their original order, comma-separated, each formatted with two decimals (`f"{v:.2f}"`).
+  3. If no value is known, print `no data` instead of the list.
+
+  Example: input `12,,15,NA,9` prints
+
+  ```text
+  missing 2
+  12.00,12.00,15.00,12.00,9.00
+  ```
+starter: |
+  import sys
+
+  cells = sys.stdin.read().strip().split(",")
+  values = [float(c) if c.strip() else 0.0 for c in cells]
+  print("missing", cells.count(""))
+  print(",".join(f"{v:.2f}" for v in values))
+hints:
+  - "Normalise each cell first: c.strip(), then compare its lower-case form with '', 'na' and '?'."
+  - Keep a None for missing cells while parsing; compute the median only from the values that are not None.
+  - For an even number of known values the median is the average of the two middle values of the sorted list.
+tests:
+  - name: example
+    input: "12,,15,NA,9\n"
+    expected: |
+      missing 2
+      12.00,12.00,15.00,12.00,9.00
+  - name: spaces and question mark
+    input: "4, 8 ,?,10\n"
+    expected: |
+      missing 1
+      4.00,8.00,8.00,10.00
+  - name: everything missing
+    input: "NA,na,\n"
+    expected: |
+      missing 3
+      no data
+    hidden: true
+  - name: even number of known values
+    input: "1.5,,2.5,3,4\n"
+    expected: |
+      missing 1
+      1.50,2.75,2.50,3.00,4.00
+    hidden: true
+explanation: |
+  Real exports rarely agree on how to write "missing", so the first job is to normalise every spelling to one
+  marker (`None`). Filling with 0 - what the starter does - invents readings and drags every statistic down. The
+  median is a robust default because one extreme reading cannot move it much. In a real project you would compute
+  the median on the **training** split only and reuse it for test data and live predictions; pandas does the same
+  with `df[col].fillna(train[col].median())` and scikit-learn with `SimpleImputer(strategy="median")`.
+solution: |
+  import sys
+
+  MISSING = {"", "na", "?"}
+  cells = [c.strip() for c in sys.stdin.read().strip().split(",")]
+  values = [None if c.lower() in MISSING else float(c) for c in cells]
+  missing = sum(1 for v in values if v is None)
+  print("missing", missing)
+
+  known = sorted(v for v in values if v is not None)
+  if not known:
+      print("no data")
+  else:
+      n = len(known)
+      median = known[n // 2] if n % 2 else (known[n // 2 - 1] + known[n // 2]) / 2
+      print(",".join(f"{(median if v is None else v):.2f}" for v in values))

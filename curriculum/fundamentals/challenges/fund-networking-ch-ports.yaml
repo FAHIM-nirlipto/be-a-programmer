@@ -1,0 +1,27 @@
+id: fund-networking-ch-ports
+title: "Which port is it?"
+module: fund-networking
+type: multiple-choice
+difficulty: easy
+minutes: 5
+objective: Connect IP addresses, ports and localhost to a real development situation.
+lessons: [fund-networking]
+instructions: |
+  You start a Spring Boot backend on your laptop. The log says `Tomcat started on port 8080`. Your React front-end
+  runs at `http://localhost:5173`. The backend also connects to a PostgreSQL database on the same laptop.
+question: Which statement is correct?
+options:
+  - "The backend and the database must use the same port because they are on the same computer."
+  - "The front-end should call the backend at http://localhost:8080, and the database is most likely listening on port 5432."
+  - "localhost:8080 can be opened by anyone on the internet who knows your IP address."
+  - "Port 5173 is reserved for HTTPS, so the front-end is encrypted."
+answer: 1
+hints:
+  - One computer, many programs - what tells them apart?
+  - Each program listens on its own port. PostgreSQL's default port is in the lesson's table.
+  - localhost always means "this machine", and 443 (not 5173) is the HTTPS default.
+explanation: |
+  Programs on the same machine share one IP address but each listens on its **own port**: the backend on 8080, the
+  Vite dev server on 5173 and PostgreSQL on its default 5432. `localhost` means "this computer", so other people on
+  the internet cannot reach it through that name. Port 5173 is simply Vite's default for plain HTTP during
+  development; HTTPS normally uses 443.

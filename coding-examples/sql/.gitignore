@@ -1,0 +1,6 @@
+# Practice databases created with `sqlite3 school.db < ...` - rebuild them from datasets/sql/
+*.db
+*.sqlite
+*.sqlite3
+__pycache__/
+.venv/

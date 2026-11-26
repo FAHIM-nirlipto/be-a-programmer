@@ -1,0 +1,625 @@
+id: python
+title: Python Developer Interview
+track: python
+questions:
+  - id: python-iq-1
+    type: concept
+    difficulty: easy
+    question: What is the difference between a list, a tuple, a set and a dict, and how do you choose?
+    keyPoints: ["list ordered mutable sequence", "tuple immutable, hashable if contents are", "set unique unordered, O(1) membership", "dict key-value mapping, O(1) lookup, insertion ordered since 3.7"]
+    answer: |
+      * **list** - ordered, mutable, allows duplicates. Use for sequences you append to or sort.
+      * **tuple** - ordered and **immutable**; hashable when its items are, so it can be a dict key. Use for fixed
+        records like `(lat, lng)` and for returning several values.
+      * **set** - unordered collection of **unique** hashable items with O(1) average membership tests. Use for
+        de-duplication and "have I seen this?" checks.
+      * **dict** - key -> value mapping with O(1) average lookups; keeps insertion order (guaranteed since 3.7).
+
+      The deciding questions: do I need order? mutation? uniqueness? lookup by key? A strong answer mentions the
+      performance difference of `x in list` (O(n)) vs `x in set` (O(1)).
+
+  - id: python-iq-2
+    type: concept
+    difficulty: easy
+    question: What is the difference between mutable and immutable objects, and why does it matter for default arguments?
+    keyPoints: ["immutable cannot change in place - int, str, tuple, frozenset", "mutable - list, dict, set, most objects", "default values are evaluated once at definition time", "use None as default and create inside"]
+    answer: |
+      Immutable objects (`int`, `float`, `str`, `tuple`, `frozenset`) cannot be changed in place - operations create
+      new objects. Mutable objects (`list`, `dict`, `set`, most class instances) can be changed through any reference
+      to them.
+
+      Default argument values are evaluated **once**, when the `def` runs. With `def add(item, bucket=[])` every call
+      that omits `bucket` shares the same list, so it keeps growing. The idiom is:
+
+      ```python
+      def add(item, bucket=None):
+          if bucket is None:
+              bucket = []
+          bucket.append(item)
+          return bucket
+      ```
+
+      Ruff rule B006 flags this bug.
+
+  - id: python-iq-3
+    type: concept
+    difficulty: medium
+    question: Explain how Python passes arguments to functions. Is it pass-by-value or pass-by-reference?
+    keyPoints: ["pass by object reference / assignment", "names are bound to objects", "mutating a passed mutable object is visible to the caller", "rebinding the parameter is not"]
+    answer: |
+      Neither, exactly - Python uses **pass by object reference** (also called "pass by assignment"). The parameter
+      name is bound to the same object the caller passed. If the function **mutates** that object
+      (`items.append(1)`), the caller sees the change. If it **rebinds** the name (`items = [1]`), only the local
+      name points somewhere new and the caller is unaffected. With immutable objects you can only rebind, so it looks
+      like pass-by-value.
+
+  - id: python-iq-4
+    type: concept
+    difficulty: medium
+    question: What is the difference between `is` and `==`?
+    keyPoints: ["== compares values via __eq__", "is compares identity (same object)", "use is for None, True/False singletons", "small int / string interning is an implementation detail"]
+    answer: |
+      `==` asks "are these values equal?" and calls `__eq__`. `is` asks "are these the **same object**?" (same
+      identity, `id(a) == id(b)`). Use `is` only for singletons such as `None` (`if x is None`). Do not rely on
+      `is` for numbers or strings: CPython caches small integers and interns some strings, so `a is b` may be `True`
+      by accident in one case and `False` in another.
+
+  - id: python-iq-5
+    type: concept
+    difficulty: medium
+    question: What are iterators and generators, and why would you use a generator?
+    keyPoints: ["iterator protocol __iter__ / __next__ / StopIteration", "generator function uses yield and pauses", "lazy evaluation, constant memory", "single use"]
+    answer: |
+      An **iterator** produces items one at a time via `next()` and raises `StopIteration` when finished; a `for`
+      loop calls `iter()` once and then `next()` repeatedly. A **generator** is the easiest way to write an iterator:
+      a function containing `yield`, which pauses at each `yield` and keeps its local state.
+
+      Generators are **lazy**: they compute values on demand, so you can process a 10 GB file or an infinite stream
+      with constant memory and build pipelines (`read -> filter -> transform`). The catch: they are **single-use** -
+      once exhausted, iterating again yields nothing.
+    challenge: py-iterators-generators-ch-fibonacci-gen
+
+  - id: python-iq-6
+    type: coding
+    difficulty: medium
+    question: Write an endless Fibonacci generator and print the numbers up to a limit without changing the generator.
+    keyPoints: ["while True with a, b = b, a + b", "yield a", "itertools.takewhile or break outside", "generator does not know the limit"]
+    answer: |
+      ```python
+      import itertools
+
+      def fib():
+          a, b = 0, 1
+          while True:
+              yield a
+              a, b = b, a + b
+
+      print(list(itertools.takewhile(lambda n: n <= 100, fib())))
+      ```
+
+      The generator is infinite but safe, because values are only produced when requested. The consumer decides
+      when to stop.
+    challenge: py-iterators-generators-ch-fibonacci-gen
+
+  - id: python-iq-7
+    type: concept
+    difficulty: medium
+    question: What is a decorator? Write a simple one and explain functools.wraps.
+    keyPoints: ["function that takes a function and returns a new one", "@deco means f = deco(f)", "wrapper with *args, **kwargs, returns result", "wraps copies __name__ / __doc__"]
+    answer: |
+      A decorator is a callable that receives a function and returns a replacement, usually a wrapper that adds
+      behaviour before/after the original. `@timed` above `def f` means `f = timed(f)`, executed once at definition.
+
+      ```python
+      import functools, time
+
+      def timed(func):
+          @functools.wraps(func)
+          def wrapper(*args, **kwargs):
+              start = time.perf_counter()
+              try:
+                  return func(*args, **kwargs)
+              finally:
+                  print(f"{func.__name__} took {time.perf_counter() - start:.3f}s")
+          return wrapper
+      ```
+
+      `functools.wraps` copies the original's `__name__`, `__doc__` and other metadata onto the wrapper; without
+      it, logs, debuggers and frameworks see every decorated function as `wrapper`.
+    challenge: py-decorators-ch-timing
+
+  - id: python-iq-8
+    type: coding
+    difficulty: medium
+    question: Implement a memoize decorator without using functools.cache.
+    keyPoints: ["cache dict in the enclosing scope (closure)", "args tuple as key", "check before calling", "arguments must be hashable"]
+    answer: |
+      ```python
+      import functools
+
+      def memoize(func):
+          cache = {}
+          @functools.wraps(func)
+          def wrapper(*args):
+              if args not in cache:
+                  cache[args] = func(*args)
+              return cache[args]
+          return wrapper
+      ```
+
+      The dict lives in `memoize`'s scope and survives between calls (a closure). Recursive calls go through the
+      decorated name and therefore hit the cache too, turning naive Fibonacci from exponential to linear. Mention the
+      limitations: arguments must be hashable, and an unbounded cache can grow forever (`lru_cache(maxsize=...)`).
+    challenge: py-decorators-ch-memoize
+
+  - id: python-iq-9
+    type: coding
+    difficulty: hard
+    question: Write a retry decorator that takes the number of attempts and the exception types to retry.
+    keyPoints: ["three levels - factory, decorator, wrapper", "only catch listed exceptions", "re-raise or raise after last attempt", "backoff in real code"]
+    answer: |
+      ```python
+      import functools, time
+
+      def retry(times=3, exceptions=(ConnectionError,), delay=0.0):
+          def decorator(func):
+              @functools.wraps(func)
+              def wrapper(*args, **kwargs):
+                  for attempt in range(1, times + 1):
+                      try:
+                          return func(*args, **kwargs)
+                      except exceptions:
+                          if attempt == times:
+                              raise
+                          time.sleep(delay * 2 ** (attempt - 1))
+              return wrapper
+          return decorator
+      ```
+
+      Key points: the factory captures the configuration; only expected, transient exceptions are retried (retrying a
+      `TypeError` is pointless); the last failure is re-raised; production code adds exponential backoff and is
+      careful with non-idempotent operations.
+    challenge: py-decorators-ch-retry
+
+  - id: python-iq-10
+    type: concept
+    difficulty: medium
+    question: How does the with statement work, and how do you write your own context manager?
+    keyPoints: ["__enter__ / __exit__", "__exit__ always runs, receives exception info", "return True suppresses", "contextlib.contextmanager with try/finally around yield"]
+    answer: |
+      `with obj as x:` calls `obj.__enter__()` (its return value goes to `x`), runs the block, then always calls
+      `obj.__exit__(exc_type, exc, tb)` - even if the block raised or returned. If `__exit__` returns a truthy value
+      the exception is suppressed.
+
+      Two ways to write one: a class with `__enter__`/`__exit__`, or a generator decorated with
+      `@contextlib.contextmanager`, where code before `yield` is setup and code after is teardown - wrapped in
+      `try/finally` so it runs on errors. Typical uses: files, locks, transactions, temporary directories,
+      changing and restoring state.
+    challenge: py-context-managers-ch-transaction-cm
+
+  - id: python-iq-11
+    type: concept
+    difficulty: medium
+    question: What does @dataclass generate, and when would you use frozen=True or field(default_factory=...)?
+    keyPoints: ["__init__, __repr__, __eq__ from annotations", "order=True for comparisons", "frozen makes immutable and hashable", "default_factory for mutable defaults", "no runtime type validation"]
+    answer: |
+      `@dataclass` reads the annotated class attributes and generates `__init__`, `__repr__` and `__eq__` (and
+      ordering methods with `order=True`). `frozen=True` makes instances immutable and hashable - good for value
+      objects and dict keys. Mutable defaults must use `field(default_factory=list)` because a plain `= []` would be
+      shared (dataclasses refuse it). Note that annotations are not validated at runtime; use a type checker, or
+      Pydantic when validating external input.
+    challenge: py-oop-ch-dataclass-inventory
+
+  - id: python-iq-12
+    type: concept
+    difficulty: medium
+    question: Explain inheritance, super() and the MRO in Python. When would you prefer composition?
+    keyPoints: ["subclass reuses and overrides", "super() calls next class in MRO", "MRO via C3 linearisation, Class.__mro__", "composition for has-a relationships"]
+    answer: |
+      A subclass inherits attributes and methods and can override them. `super().method()` calls the next
+      implementation in the **method resolution order** (MRO), which Python computes with C3 linearisation and shows
+      in `Class.__mro__`; with multiple inheritance, `super()` cooperates across all bases. Prefer **composition**
+      ("a Car has an Engine") when the relationship is not truly "is-a", when you want to swap parts at runtime, or
+      when inheritance would create deep, fragile hierarchies.
+
+  - id: python-iq-13
+    type: coding
+    difficulty: medium
+    question: Implement a Vector class that supports +, -, scalar *, == and a readable repr.
+    keyPoints: ["__add__, __sub__, __mul__, __eq__, __repr__", "return new objects", "NotImplemented for unknown types", "__rmul__ for 3 * v"]
+    answer: |
+      ```python
+      class Vector:
+          def __init__(self, x, y):
+              self.x, self.y = x, y
+          def __repr__(self):
+              return f"Vector({self.x}, {self.y})"
+          def __add__(self, o):
+              return Vector(self.x + o.x, self.y + o.y)
+          def __sub__(self, o):
+              return Vector(self.x - o.x, self.y - o.y)
+          def __mul__(self, k):
+              return Vector(self.x * k, self.y * k)
+          __rmul__ = __mul__
+          def __eq__(self, o):
+              if not isinstance(o, Vector):
+                  return NotImplemented
+              return (self.x, self.y) == (o.x, o.y)
+          __hash__ = None   # mutable, so explicitly unhashable
+      ```
+
+      Mention returning new objects, `NotImplemented`, `__rmul__` for `3 * v`, and the `__eq__`/`__hash__` rule.
+    challenge: py-oop-ch-vector-dunder
+
+  - id: python-iq-14
+    type: concept
+    difficulty: easy
+    question: What are type hints for if Python does not enforce them?
+    keyPoints: ["documentation in the signature", "static checkers mypy/pyright", "editor autocomplete", "frameworks like FastAPI/Pydantic/dataclasses use them", "X | None, generics"]
+    answer: |
+      Type hints are not checked at runtime, but they document intent where it is read most - the signature - and
+      enable static checkers (mypy, pyright) and editors to find bugs such as passing `str` where `int` is expected or
+      forgetting to handle `None` in an `X | None` return. Frameworks (dataclasses, FastAPI, Pydantic, Typer) also
+      read them to generate code, validation and docs. In a team they make refactoring large codebases much safer.
+    challenge: py-type-hints-ch-refactor-dataclass
+
+  - id: python-iq-15
+    type: concept
+    difficulty: medium
+    question: What is a virtual environment and why should every project have one?
+    keyPoints: ["isolated site-packages per project", "avoid version conflicts", "python -m venv .venv", "not committed; recreated from requirements/pyproject", "sys.prefix vs sys.base_prefix"]
+    answer: |
+      A venv is a folder with its own `site-packages` linked to a base interpreter. Each project gets the exact
+      package versions it needs without conflicting with other projects or the system Python. Create it with
+      `python -m venv .venv`, activate it, and install with `python -m pip`. The venv itself is never committed -
+      the dependency list (`requirements.txt` / `pyproject.toml` + lock file) is, so anyone can recreate it. Inside a
+      venv, `sys.prefix != sys.base_prefix`.
+
+  - id: python-iq-16
+    type: concept
+    difficulty: medium
+    question: How do you manage dependencies so that every developer and the server get the same versions?
+    keyPoints: ["declare direct deps with ranges", "lock file with exact pins incl. transitive", "pip freeze / pip-tools / uv / poetry", "libraries use ranges, apps pin"]
+    answer: |
+      Keep two levels: **direct dependencies** with sensible ranges (in `pyproject.toml` or `requirements.in`), and a
+      **lock file** with exact versions of everything including transitive dependencies (`pip freeze`,
+      `pip-compile`, `uv lock`, `poetry.lock`). CI and production install from the lock file for reproducible
+      builds; you update the lock deliberately and run the tests. Libraries published for others declare ranges only,
+      so they do not conflict with their users' environments.
+    challenge: py-pip-ch-parse-requirements
+
+  - id: python-iq-17
+    type: concept
+    difficulty: medium
+    question: Why use the logging module instead of print, and how should it be configured?
+    keyPoints: ["levels and filtering", "timestamps, logger names, handlers to files/services", "configure once at entry point", "getLogger(__name__) in modules", "lazy % args, logger.exception"]
+    answer: |
+      `logging` gives severity levels (DEBUG..CRITICAL) so you can filter noise, consistent formatting with
+      timestamps and module names, and handlers that send records to the console, files or log services - all
+      changeable without touching the code that logs. Configure it **once** at the application entry point
+      (`basicConfig` or `dictConfig`); modules only call `logging.getLogger(__name__)`. Use lazy arguments
+      (`log.info("user %s", uid)`), `log.exception()` inside `except` to keep tracebacks, and never log secrets.
+    challenge: py-logging-ch-level-filter
+
+  - id: python-iq-18
+    type: technical
+    difficulty: medium
+    question: How do you structure tests with pytest? Explain fixtures and parametrize.
+    keyPoints: ["test_*.py, test_* functions, plain assert", "fixtures provide setup/teardown via yield, injected by name", "conftest.py for shared fixtures, scopes", "parametrize for many cases", "pytest.raises, approx, tmp_path, monkeypatch"]
+    answer: |
+      Tests live in `tests/test_*.py` as `test_*` functions using plain `assert` (pytest rewrites asserts to show
+      values on failure). **Fixtures** are functions decorated with `@pytest.fixture` that prepare data or resources;
+      a test requests one by naming it as a parameter. A fixture can `yield` to run teardown afterwards, and has a
+      scope (function by default, or module/session). Shared fixtures go in `conftest.py`.
+      `@pytest.mark.parametrize` runs one test over many inputs, each reported separately. Other daily tools:
+      `pytest.raises`, `pytest.approx`, `tmp_path`, `monkeypatch`.
+    challenge: py-pytest-ch-read-tests
+
+  - id: python-iq-19
+    type: coding
+    difficulty: hard
+    question: Without pytest, write a tiny test runner that discovers test_ functions and reports pass, fail and error.
+    keyPoints: ["discover via globals() or module attributes", "call in try", "AssertionError = fail, other exceptions = error", "summary counts"]
+    answer: |
+      ```python
+      def run_tests(namespace):
+          results = {"passed": 0, "failed": 0, "errors": 0}
+          for name, obj in list(namespace.items()):
+              if not (name.startswith("test_") and callable(obj)):
+                  continue
+              try:
+                  obj()
+              except AssertionError as e:
+                  results["failed"] += 1
+                  print(f"FAIL {name}: {e or 'assertion failed'}")
+              except Exception as e:
+                  results["errors"] += 1
+                  print(f"ERROR {name}: {type(e).__name__}: {e}")
+              else:
+                  results["passed"] += 1
+                  print(f"PASS {name}")
+          return results
+
+      run_tests(globals())
+      ```
+
+      The interviewer wants to see the naming-based discovery and the distinction between a failed assertion (wrong
+      answer) and an error (the test crashed).
+    challenge: py-pytest-ch-tiny-test-runner
+
+  - id: python-iq-20
+    type: debugging
+    difficulty: easy
+    question: How do you read a Python traceback?
+    keyPoints: ["bottom line = exception type and message", "frame just above = failing line", "earlier frames = call chain", "find the last frame in your own code", "chained exceptions: 'During handling...' / 'The above exception was the direct cause'"]
+    answer: |
+      Read it **bottom-up**. The last line is the exception type and message - what went wrong. The frame right above
+      is where it happened. Frames above that show how execution got there. Skip library frames and find the last
+      frame in **your** code. Since 3.11, `~~~^^^` markers point at the exact sub-expression. When you see "During
+      handling of the above exception, another exception occurred" or "The above exception was the direct cause",
+      there are chained exceptions - the first one is usually the root cause.
+    challenge: py-debugging-ch-read-traceback
+
+  - id: python-iq-21
+    type: debugging
+    difficulty: medium
+    question: A script computes a total with sum(gen) and then a count from the same generator, and the count is 0. What happened and how do you fix it?
+    keyPoints: ["generators are single-use iterators", "sum consumed it", "single pass computing both, or list() once", "or recreate the generator"]
+    answer: |
+      The first `sum()` iterated the generator to the end; a generator cannot be rewound, so the second pass sees
+      nothing and counts 0 (and an average then divides by zero). Fix by computing everything in a **single pass**
+      (accumulate total and count in one loop), by materialising once with `list(...)` if the data is small, or by
+      calling the generator function again to get a fresh generator.
+    challenge: py-iterators-generators-ch-exhausted-generator
+
+  - id: python-iq-22
+    type: debugging
+    difficulty: hard
+    question: An import script catches sqlite3.IntegrityError for duplicates and calls rollback(). Afterwards earlier good rows are missing. Why?
+    keyPoints: ["implicit transaction since first INSERT", "rollback undoes everything since last commit", "failed statement changes nothing - no rollback needed", "count only after success; SAVEPOINT for per-row undo"]
+    answer: |
+      `sqlite3` opens a transaction implicitly before the first INSERT and keeps it open until `commit()`. The good
+      rows before the duplicate were still uncommitted, so `rollback()` in the handler undid **all of them**, not just
+      the failed statement (which never changed the table anyway). Fix: just count the duplicate and continue, commit
+      at the end (or in deliberate batches), increment "imported" only after a successful insert, and use
+      `SAVEPOINT`/`ROLLBACK TO` if a single logical row needs several statements undone.
+    challenge: py-sql-ch-uncommitted-transaction
+
+  - id: python-iq-23
+    type: sql
+    difficulty: medium
+    question: How do you safely run a SQL query with user input from Python?
+    keyPoints: ["parameterised queries", "? for sqlite3, %s for psycopg", "never f-strings/concatenation", "identifiers from allow-list"]
+    answer: |
+      Always use **placeholders** and pass values separately:
+      `cur.execute("SELECT * FROM users WHERE email = ?", (email,))` with sqlite3, `%s` with psycopg. The driver
+      sends the SQL and the values separately, so quotes in the value cannot change the query - this prevents SQL
+      injection and bugs with names like `O'Brien`. Placeholders work for values only; table or column names must
+      come from a fixed allow-list in your code.
+    challenge: py-sqlite-postgres-ch-parameterized-query
+
+  - id: python-iq-24
+    type: sql
+    difficulty: medium
+    question: Using sqlite3, load rows into an in-memory database and return the top N customers by total spend.
+    keyPoints: ["connect(':memory:')", "executemany with ? placeholders", "GROUP BY, SUM, ORDER BY total DESC, tie-breaker", "LIMIT ? parameter"]
+    answer: |
+      ```python
+      import sqlite3
+      con = sqlite3.connect(":memory:")
+      con.execute("CREATE TABLE orders (customer TEXT, amount REAL)")
+      con.executemany("INSERT INTO orders VALUES (?, ?)", rows)
+      top = con.execute(
+          "SELECT customer, SUM(amount) AS total, COUNT(*) FROM orders "
+          "GROUP BY customer ORDER BY total DESC, customer LIMIT ?", (n,)
+      ).fetchall()
+      ```
+
+      Talking points: let SQL do grouping and sorting, add a deterministic tie-breaker, parameterise everything
+      including `LIMIT`, and handle the empty result.
+    challenge: py-sql-ch-top-customers
+
+  - id: python-iq-25
+    type: concept
+    difficulty: medium
+    question: When would you choose SQLite and when PostgreSQL?
+    keyPoints: ["SQLite embedded file, zero setup, one writer", "PostgreSQL server, concurrency, roles, rich types", "tests/prototypes/desktop vs multi-user web", "test against the production database in CI"]
+    answer: |
+      SQLite is an embedded, file-based database with zero setup - excellent for desktop tools, tests, prototypes,
+      small sites and data analysis, but it allows only one writer at a time and has no users/roles. PostgreSQL is a
+      client-server database with strong concurrency (MVCC), strict types, rich features (JSONB, arrays, full-text
+      search), roles and replication - the default for multi-user web applications. If production uses PostgreSQL,
+      run at least CI tests against PostgreSQL too, because dialect and type differences bite.
+
+  - id: python-iq-26
+    type: technical
+    difficulty: medium
+    question: What should a robust HTTP API call in Python include?
+    keyPoints: ["timeout always", "check status / raise_for_status", "handle network exceptions", "retry only transient errors with backoff", "Session reuse, secrets in env, validate JSON"]
+    answer: |
+      A timeout on every request; checking the status (`raise_for_status()` or explicit branches) before parsing;
+      catching `requests.RequestException` subclasses rather than everything; retrying only transient failures
+      (timeouts, connection errors, 429, 5xx) with exponential backoff; reusing a `Session`; reading credentials from
+      the environment and sending them in headers; and validating the JSON shape instead of assuming keys exist. Wrap
+      it in a small client class with an injectable session so it can be tested offline.
+    challenge: py-http-apis-ch-parse-json-response
+
+  - id: python-iq-27
+    type: coding
+    difficulty: medium
+    question: How do you build a URL with query parameters correctly?
+    keyPoints: ["urllib.parse.urlencode / requests params=", "encoding of spaces, &, =, unicode", "urlsplit/urlunsplit for existing queries", "never string concatenation"]
+    answer: |
+      Use `urllib.parse.urlencode` (or `requests.get(url, params=...)`) so spaces, `&`, `=`, `/` and non-ASCII
+      characters are percent-encoded. To modify an existing URL, split it with `urlsplit`, decode its query with
+      `parse_qsl`, merge, re-encode and rebuild with `urlunsplit`. Concatenating strings breaks as soon as a value
+      contains a special character and can change the meaning of the request.
+    challenge: py-requests-ch-build-query-url
+
+  - id: python-iq-28
+    type: concept
+    difficulty: hard
+    question: Explain asyncio. When does it help and when does it not?
+    keyPoints: ["single-threaded event loop, cooperative", "async def / await", "great for many concurrent I/O waits", "not for CPU-bound work - use processes", "never block the loop (time.sleep, requests)"]
+    answer: |
+      asyncio runs many coroutines in **one thread**. An `await` pauses the current coroutine and lets the event loop
+      run others until the awaited I/O is ready. That makes it ideal for I/O-bound work with lots of waiting - many
+      HTTP calls, websockets, database queries with async drivers. It does **not** speed up CPU-bound work (use
+      `multiprocessing`/`ProcessPoolExecutor`), and any blocking call (`time.sleep`, `requests.get`, heavy loops)
+      inside a coroutine freezes all of them; move such work to `asyncio.to_thread` or a process pool.
+    challenge: py-async-ch-gather-results
+
+  - id: python-iq-29
+    type: technical
+    difficulty: hard
+    question: In which order does asyncio.gather return results, and how do you handle one failing task?
+    keyPoints: ["results in argument order regardless of completion", "first exception propagates by default", "return_exceptions=True collects them", "TaskGroup cancels siblings, ExceptionGroup / except*"]
+    answer: |
+      `gather` returns results in the **order the awaitables were passed**, not the order they finished. By default
+      the first exception propagates to the awaiting code (the other tasks keep running unless cancelled). With
+      `return_exceptions=True`, exceptions are returned as values in their positions so you can report partial
+      success. `asyncio.TaskGroup` (3.11+) is the structured alternative: if one task fails, the others are
+      cancelled and the errors are raised together as an `ExceptionGroup`, handled with `except*`.
+    challenge: py-async-ch-gather-order
+
+  - id: python-iq-30
+    type: concept
+    difficulty: medium
+    question: What goes into pyproject.toml and how do you make a command-line tool installable?
+    keyPoints: ["[build-system] backend", "[project] name, version, requires-python, dependencies, optional-dependencies", "[project.scripts] entry points", "src layout, pip install -e ., python -m build"]
+    answer: |
+      `[build-system]` names the build backend (hatchling, setuptools, ...). `[project]` holds metadata: name,
+      version, description, `requires-python`, `dependencies` and `optional-dependencies` (extras such as `dev`).
+      `[project.scripts]` maps a command to a function, e.g. `tidy = "tidyfiles.cli:main"`, and pip creates the
+      executable on install. Use the `src/` layout, develop with `pip install -e ".[dev]"`, build wheels with
+      `python -m build`, and keep tool settings (`[tool.ruff]`, `[tool.pytest.ini_options]`) in the same file.
+    challenge: py-packaging-ch-pyproject-reading
+
+  - id: python-iq-31
+    type: technical
+    difficulty: medium
+    question: Which code quality tools do you use in a Python project and how do you enforce them?
+    keyPoints: ["ruff check (linter), ruff format/black (formatter)", "mypy/pyright type checker", "config in pyproject.toml", "pre-commit hooks and CI", "fix instead of noqa"]
+    answer: |
+      A formatter (`ruff format` or black) so style is never discussed; a linter (`ruff check` with rule sets like
+      E, F, B, I, UP) to catch unused imports, mutable defaults, bare excepts; and a type checker (mypy or pyright).
+      All are configured in `pyproject.toml`, run automatically with pre-commit hooks on every commit and again in CI
+      so nothing unchecked is merged. Suppressions (`# noqa: CODE`, `# type: ignore[code]`) are rare and justified.
+    challenge: py-code-quality-ch-ruff-findings
+
+  - id: python-iq-32
+    type: system-design
+    difficulty: medium
+    question: How would you implement interchangeable pricing or discount rules in Python?
+    keyPoints: ["Strategy pattern with functions", "dict registry from name to function", "same signature = interface", "open/closed - add rules without touching checkout", "dependency injection for testing"]
+    answer: |
+      Use the Strategy pattern the Pythonic way: each rule is a function with the same signature
+      (`def member(cart) -> Decimal`), registered in a dict (`STRATEGIES = {"member": member, ...}`) or via a
+      registration decorator. The checkout looks the rule up by name and calls it, so adding a rule never touches the
+      checkout code, and each rule is unit-tested in isolation. If rules need configuration, use small classes or
+      `functools.partial`; inject the chosen strategy into the service so tests can pass a fake.
+    challenge: py-design-patterns-ch-strategy
+
+  - id: python-iq-33
+    type: technical
+    difficulty: medium
+    question: A Python job is too slow. How do you approach it?
+    keyPoints: ["measure first - cProfile / timeit", "find hot spot, check Big-O", "data structures (set/dict), caching, avoid repeated work", "verify results unchanged", "then vectorise/processes/async as appropriate"]
+    answer: |
+      Measure before changing anything: reproduce with realistic data, run `python -m cProfile -s cumulative` to find
+      the functions that dominate, and `timeit` for candidate fixes. Look first for algorithmic problems - O(n) lookups
+      in loops (`x in list`), repeated work, re-reading files - and fix them with sets/dicts, caching
+      (`functools.lru_cache`), generators and built-ins. Confirm the output is identical and measure again. Only then
+      consider bigger tools: NumPy/pandas/Polars for vectorised data work, processes for CPU-bound work, asyncio for
+      I/O waits.
+    challenge: py-performance-ch-faster-membership
+
+  - id: python-iq-34
+    type: concept
+    difficulty: hard
+    question: What is the GIL and how does it affect threads, processes and asyncio?
+    keyPoints: ["one thread executes Python bytecode at a time in CPython", "threads fine for I/O, not CPU-bound pure Python", "multiprocessing for CPU-bound", "free-threaded build 3.13+ experimental", "asyncio single thread anyway"]
+    answer: |
+      In CPython the Global Interpreter Lock lets only one thread execute Python bytecode at a time. Threads still help
+      for **I/O-bound** work because the GIL is released while waiting on I/O, but CPU-bound pure-Python code does not
+      run faster with threads. For CPU-bound work use `multiprocessing` / `ProcessPoolExecutor`, or libraries that
+      release the GIL in C code (NumPy). asyncio is single-threaded by design, so the GIL is irrelevant to it.
+      Python 3.13+ offers an experimental free-threaded ("no-GIL") build; mention that libraries and performance are
+      still catching up.
+
+  - id: python-iq-35
+    type: concept
+    difficulty: medium
+    question: How should a Python project use Git, and what belongs in .gitignore?
+    keyPoints: ["ignore .venv, __pycache__, *.pyc, caches, dist, .env", "commit pyproject/requirements, tests, .env.example", "small focused commits, branches, PRs", "rotate leaked secrets"]
+    answer: |
+      Commit what is needed to recreate the project: source, tests, `pyproject.toml`/requirements, docs and a
+      `.env.example`. Ignore generated and machine-specific files: `.venv/`, `__pycache__/`, `*.pyc`,
+      `.pytest_cache/`, `.mypy_cache/`, `.ruff_cache/`, `dist/`, `build/`, `*.egg-info/` and secrets like `.env`.
+      Work in feature branches with small, focused commits and clear messages, merge through pull requests with CI.
+      If a secret was ever pushed, rotate it immediately - deleting it in a new commit does not remove it from
+      history.
+    challenge: py-git-ch-gitignore
+
+  - id: python-iq-36
+    type: behavioral
+    difficulty: easy
+    question: Tell me about a bug that took you a long time to find. How did you find it, and what did you change afterwards?
+    keyPoints: ["STAR structure", "systematic process - reproduce, hypothesise, verify", "tools used (traceback, logging, debugger)", "prevention - test, logging, review"]
+    answer: |
+      Use the STAR structure (Situation, Task, Action, Result). Interviewers listen for **method**, not luck: how you
+      reproduced the bug with minimal input, which hypotheses you formed and how you verified them (reading the
+      traceback, adding logging, `breakpoint()`, bisecting with git), what the root cause was, and what you changed
+      so it cannot recur - a regression test, better validation or logging, a linter rule. A good example from this
+      track: a generator consumed twice, or a rollback that silently discarded good rows. Be honest about what you
+      would do faster next time.
+
+  - id: python-iq-37
+    type: behavioral
+    difficulty: easy
+    question: Walk me through one of your Python portfolio projects. What design decisions did you make and why?
+    keyPoints: ["problem and user", "architecture and layers", "trade-offs and alternatives", "testing and quality tooling", "what you would improve"]
+    answer: |
+      Pick one project (for example the expense tracker or the REST API client) and explain: the problem and who it is
+      for; the structure (CLI -> service -> repository, or reader -> validator -> loader); two or three concrete
+      decisions with their trade-offs (integer cents instead of float, SQLite instead of JSON files, retries only on
+      5xx/timeouts); how you tested it (pytest, fixtures, fakes instead of network); tooling (ruff, mypy, CI); and
+      what you would improve with more time. Have the repository open and be ready to read your own code aloud.
+
+  - id: python-iq-38
+    type: behavioral
+    difficulty: medium
+    question: A reviewer asks you to change code you think is fine. How do you handle it?
+    keyPoints: ["assume good intent, ask for the reason", "discuss with evidence (tests, benchmarks, docs)", "separate preference from correctness", "agree on team conventions, escalate rarely", "follow up"]
+    answer: |
+      Start by understanding the reviewer's concern - ask what problem they see. If it is about correctness,
+      security or maintainability, look for evidence together: a failing test case, a benchmark, documentation. If it
+      is a style preference, check the team's conventions (and whether a linter/formatter rule should decide it
+      automatically). Be willing to be wrong, explain your reasoning briefly when you disagree, and if you still
+      disagree after a short discussion, follow the team's decision or ask a third person - without making it
+      personal. Afterwards, update the conventions so the same discussion does not repeat.
+
+  - id: python-iq-39
+    type: coding
+    difficulty: medium
+    question: Write a context manager that applies changes to a dict atomically - all or nothing.
+    keyPoints: ["snapshot copy in __enter__", "restore in place on exception (clear + update)", "decide which exceptions to suppress", "return False to propagate"]
+    answer: |
+      ```python
+      class Transaction:
+          def __init__(self, store):
+              self.store = store
+          def __enter__(self):
+              self.snapshot = dict(self.store)
+              return self.store
+          def __exit__(self, exc_type, exc, tb):
+              if exc_type is not None:
+                  self.store.clear()
+                  self.store.update(self.snapshot)
+              return False
+      ```
+
+      Restore **in place** because other code holds a reference to the same dict. Return `False` so the caller still
+      sees the error (suppress only exceptions you expect and have handled). This mirrors how database transactions
+      behave with `with conn:`.
+    challenge: py-context-managers-ch-transaction-cm

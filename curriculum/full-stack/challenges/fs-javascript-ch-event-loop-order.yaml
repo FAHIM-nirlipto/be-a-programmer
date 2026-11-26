@@ -1,0 +1,47 @@
+id: fs-javascript-ch-event-loop-order
+title: "Predict the output: the event loop"
+module: fs-javascript
+type: predict-output
+difficulty: hard
+minutes: 15
+objective: Predict the ordering of synchronous code, microtasks and macrotasks.
+lessons: [fs-javascript-async]
+language: javascript
+instructions: |
+  Read the program **without running it** and type exactly what it prints, one value per line.
+code: |
+  console.log("1 start");
+
+  setTimeout(() => console.log("2 timeout"), 0);
+
+  Promise.resolve()
+    .then(() => console.log("3 then A"))
+    .then(() => console.log("4 then B"));
+
+  (async () => {
+    console.log("5 async body");
+    await null;
+    console.log("6 after await");
+  })();
+
+  queueMicrotask(() => console.log("7 microtask"));
+
+  console.log("8 end");
+answer: |
+  1 start
+  5 async body
+  8 end
+  3 then A
+  6 after await
+  7 microtask
+  4 then B
+  2 timeout
+hints:
+  - The body of an async function runs synchronously until its first await.
+  - When the synchronous code finishes, all queued microtasks run in the order they were queued - and a .then chained on another .then is only queued when the first one finishes.
+  - setTimeout callbacks are macrotasks; they wait until the microtask queue is completely empty.
+explanation: |
+  Synchronous code runs first: `1 start`, the async function's body up to `await` (`5 async body`) and `8 end`.
+  Three microtasks are now queued in order: `then A`, the continuation after `await`, and the `queueMicrotask`
+  callback. Running `then A` queues `then B` at the back of the queue, so it runs after `6` and `7`. Only when the
+  microtask queue is empty does the event loop take the timer macrotask, printing `2 timeout` last.

@@ -1,0 +1,103 @@
+id: fs-state-ch-mutation-bug
+title: Why does Undo not undo?
+module: fs-state
+type: find-bug
+difficulty: medium
+minutes: 25
+objective: Find mutation bugs that break history/undo, and an array-method trap.
+lessons: [fs-state]
+language: javascript
+instructions: |
+  A to-do app keeps a history of previous states so users can press **Undo**. Testers report two problems:
+  Undo never seems to change anything, and removing a to-do that does not exist deletes the last one.
+
+  Input (stdin), one command per line:
+
+  * `add <text>` - append a to-do
+  * `remove <text>` - remove the to-do with that text (do nothing if it is not there)
+  * `undo` - go back to the state before the previous add/remove (do nothing if there is no history)
+
+  After every command the program prints the to-dos joined with `,` or `(none)`.
+
+  Fix the reducer so it never mutates its input. Do not change how history is stored.
+starter: |
+  function reducer(state, action) {
+    switch (action.type) {
+      case "add":
+        state.todos.push(action.text);
+        return state;
+      case "remove":
+        state.todos.splice(state.todos.indexOf(action.text), 1);
+        return state;
+      default:
+        return state;
+    }
+  }
+
+  const lines = require("fs").readFileSync(0, "utf8").split("\n").map(l => l.trim()).filter(Boolean);
+  let state = { todos: [] };
+  const history = [];
+  for (const line of lines) {
+    const [cmd, ...rest] = line.split(" ");
+    if (cmd === "undo") {
+      if (history.length > 0) state = history.pop();
+    } else {
+      history.push(state);
+      state = reducer(state, { type: cmd, text: rest.join(" ") });
+    }
+    console.log(state.todos.join(",") || "(none)");
+  }
+hints:
+  - "history.push(state) stores a reference. If the reducer then changes that same object, the 'old' state in history changes too."
+  - "Return new objects: { ...state, todos: [...state.todos, action.text] }."
+  - "What does indexOf return for a missing item, and what does splice(-1, 1) remove? filter avoids both problems."
+tests:
+  - name: undo an add
+    input: "add buy milk\nadd call mum\nundo\n"
+    expected: "buy milk\nbuy milk,call mum\nbuy milk"
+  - name: undo a remove
+    input: "add a\nremove a\nundo\n"
+    expected: "a\n(none)\na"
+  - name: removing a missing item
+    input: "add a\nadd b\nremove zzz\nundo\n"
+    expected: "a\na,b\na,b\na,b"
+    hidden: true
+  - name: undo with empty history
+    input: "undo\nadd x\nundo\nundo\n"
+    expected: "(none)\nx\n(none)\n(none)"
+    hidden: true
+  - name: several undos in a row
+    input: "add 1\nadd 2\nadd 3\nundo\nundo\nadd 4\n"
+    expected: "1\n1,2\n1,2,3\n1,2\n1\n1,4"
+    hidden: true
+explanation: |
+  `history.push(state)` saves a reference, not a copy. The mutating reducer then changed that very object, so every
+  history entry pointed at the latest data and Undo restored the "past" that had been rewritten. Returning new objects
+  from the reducer makes each saved state a true snapshot - the same reason React and Redux insist on immutable
+  updates. The second bug: `indexOf` returns `-1` for a missing item and `splice(-1, 1)` removes the **last** element.
+  `filter` expresses "everything except this one" without either trap.
+solution: |
+  function reducer(state, action) {
+    switch (action.type) {
+      case "add":
+        return { ...state, todos: [...state.todos, action.text] };
+      case "remove":
+        return { ...state, todos: state.todos.filter(t => t !== action.text) };
+      default:
+        return state;
+    }
+  }
+
+  const lines = require("fs").readFileSync(0, "utf8").split("\n").map(l => l.trim()).filter(Boolean);
+  let state = { todos: [] };
+  const history = [];
+  for (const line of lines) {
+    const [cmd, ...rest] = line.split(" ");
+    if (cmd === "undo") {
+      if (history.length > 0) state = history.pop();
+    } else {
+      history.push(state);
+      state = reducer(state, { type: cmd, text: rest.join(" ") });
+    }
+    console.log(state.todos.join(",") || "(none)");
+  }

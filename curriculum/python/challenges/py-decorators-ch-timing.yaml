@@ -1,0 +1,126 @@
+id: py-decorators-ch-timing
+title: A testable timing decorator
+module: py-decorators
+type: write-code
+difficulty: hard
+minutes: 30
+objective: Write a decorator factory with an injectable clock that times calls even when they raise.
+lessons: [py-decorators]
+language: python
+instructions: |
+  Real timing decorators call `time.perf_counter()`, which makes them impossible to test exactly. The trick
+  professionals use is **dependency injection**: pass the clock in. Implement `timed(clock)`:
+
+  * `clock` is a function that returns the current time in seconds (a float).
+  * The wrapper reads `clock()` before and after calling the function and prints
+    `<function name> took <seconds with 2 decimals>s` - **also when the function raises** (then re-raise the
+    exception unchanged).
+  * The wrapper keeps the sum of all durations in an attribute `wrapper.total` (start at `0.0`).
+  * Use `functools.wraps` so the printed name is the real function name.
+
+  Input (stdin): line 1 is a space-separated list of timestamps the fake clock returns, one per `clock()` call.
+  Every following line is a job: `crash` makes `process` raise `RuntimeError("crashed")`; anything else is
+  returned in upper case. Do not change the code below `timed`.
+
+  Example input `0 1.5 2 2.25` / `report` / `crash` prints `process took 1.50s`, `REPORT`, `process took 0.25s`,
+  `ERROR: crashed`, `total=1.75s`.
+starter: |
+  import functools
+  import sys
+
+
+  def timed(clock):
+      def decorator(func):
+          return func  # TODO
+      return decorator
+
+
+  lines = sys.stdin.read().splitlines()
+  ticks = iter(float(t) for t in lines[0].split())
+
+
+  def fake_clock():
+      return next(ticks)
+
+
+  @timed(fake_clock)
+  def process(job):
+      if job == "crash":
+          raise RuntimeError("crashed")
+      return job.upper()
+
+
+  for job in lines[1:]:
+      try:
+          print(process(job))
+      except RuntimeError as e:
+          print(f"ERROR: {e}")
+  print(f"total={getattr(process, 'total', 0.0):.2f}s")
+hints:
+  - You need three levels - timed(clock) returns decorator(func), which returns wrapper(*args, **kwargs).
+  - Read start = clock() first, then put the call in try and the second clock() plus the print in finally.
+  - Set wrapper.total = 0.0 after defining wrapper, and add the elapsed time to wrapper.total inside finally.
+tests:
+  - name: example with a crash
+    input: "0 1.5 2 2.25\nreport\ncrash\n"
+    expected: "process took 1.50s\nREPORT\nprocess took 0.25s\nERROR: crashed\ntotal=1.75s"
+  - name: single job
+    input: "10 13\nhello\n"
+    expected: "process took 3.00s\nHELLO\ntotal=3.00s"
+  - name: no jobs
+    input: "0\n"
+    expected: "total=0.00s"
+    hidden: true
+  - name: only crashes still counted
+    input: "1 1.1 5 7.5 7.5 7.5\ncrash\ncrash\ncrash\n"
+    expected: "process took 0.10s\nERROR: crashed\nprocess took 2.50s\nERROR: crashed\nprocess took 0.00s\nERROR: crashed\ntotal=2.60s"
+    hidden: true
+explanation: |
+  The decorator factory receives the clock, so tests can pass a fake one and production code can pass
+  `time.perf_counter`. The `finally` block guarantees the second clock reading and the print happen whether the
+  function returns or raises, and because there is no `except`, the exception continues to the caller untouched.
+  Storing `total` as an attribute on the wrapper works because functions are objects and can carry attributes;
+  `functools.wraps` copies the name but the attribute is set on the wrapper itself, which is what the name
+  `process` now refers to.
+solution: |
+  import functools
+  import sys
+
+
+  def timed(clock):
+      def decorator(func):
+          @functools.wraps(func)
+          def wrapper(*args, **kwargs):
+              start = clock()
+              try:
+                  return func(*args, **kwargs)
+              finally:
+                  elapsed = clock() - start
+                  wrapper.total += elapsed
+                  print(f"{func.__name__} took {elapsed:.2f}s")
+          wrapper.total = 0.0
+          return wrapper
+      return decorator
+
+
+  lines = sys.stdin.read().splitlines()
+  ticks = iter(float(t) for t in lines[0].split())
+
+
+  def fake_clock():
+      return next(ticks)
+
+
+  @timed(fake_clock)
+  def process(job):
+      if job == "crash":
+          raise RuntimeError("crashed")
+      return job.upper()
+
+
+  for job in lines[1:]:
+      try:
+          print(process(job))
+      except RuntimeError as e:
+          print(f"ERROR: {e}")
+  print(f"total={getattr(process, 'total', 0.0):.2f}s")

@@ -1,0 +1,38 @@
+id: qa-sdlc-stlc-ch-exit-criteria
+title: Go or no-go?
+module: qa-sdlc-stlc
+type: multiple-choice
+difficulty: medium
+minutes: 10
+objective: Apply exit criteria to a release decision using test evidence.
+lessons: [qa-sdlc-stlc]
+instructions: |
+  The test plan for a university results portal defines these **exit criteria** for system testing:
+
+  1. 100% of planned high-priority test cases executed
+  2. Overall pass rate of executed tests at least 95%
+  3. No open critical or major defects (minor ones may be deferred with product-owner approval)
+
+  The test summary on release day says:
+
+  * 320 planned tests (60 high priority); 312 executed, including all 60 high-priority ones
+  * 301 passed, 11 failed
+  * Open defects: 0 critical, 1 major ("result PDF shows the previous semester's GPA for students with a retake"),
+    6 minor (layout issues), all 6 minor ones approved for deferral
+question: What is the correct recommendation?
+options:
+  - "Release - the pass rate is above 95% and all high-priority tests ran."
+  - "Do not release yet - the open major defect breaks criterion 3; fix and retest it (plus regression around results), or get the criteria formally changed by the stakeholders with the risk documented."
+  - "Do not release - 8 planned tests were not executed, so criterion 1 fails."
+  - "Release, because minor defects were approved for deferral."
+answer: 1
+hints:
+  - Calculate the pass rate of executed tests - 301 out of 312.
+  - Criterion 1 only talks about high-priority tests. Were all 60 executed?
+  - Look at the defect list against criterion 3 carefully - which severity is still open?
+explanation: |
+  The pass rate is 301 / 312 = 96.5%, so criterion 2 holds, and all 60 high-priority tests ran, so criterion 1 holds
+  (the 8 unexecuted tests are not high priority). But an open **major** defect violates criterion 3 - and it is a nasty
+  one: students see a wrong GPA. The tester's job is to report this clearly and recommend not releasing until it is fixed
+  and retested, or until stakeholders explicitly accept the risk and change the criteria. Exit criteria only have value if
+  they are applied honestly.

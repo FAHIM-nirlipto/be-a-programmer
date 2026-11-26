@@ -1,0 +1,80 @@
+id: qa-test-design-ch-boundary-generator
+title: Generate three-value boundary tests
+module: qa-test-design
+type: write-code
+difficulty: medium
+minutes: 25
+objective: Automate three-value boundary value analysis for integer and decimal ranges.
+lessons: [qa-test-design]
+language: python
+instructions: |
+  Test designers on your team keep forgetting boundary values. Write a tool that generates them.
+
+  Each input line describes a field: `name min max step` where `step` is the smallest meaningful change
+  (`1` for whole numbers, `0.01` for money, `0.5` for half-points...).
+
+  For each field print `name: ` followed by the **three-value BVA** values in ascending order, each with its
+  classification, separated by `, `:
+
+  `min-step invalid, min valid, min+step valid, max-step valid, max valid, max+step invalid`
+
+  * Remove duplicates (for a narrow range some values coincide) and keep ascending order.
+  * A value is `valid` when `min <= value <= max`.
+  * Print every number with exactly as many decimal places as `step` has (`1` -> `17`, `0.01` -> `1.99`).
+  * If `min > max` print `name: ERROR min greater than max`.
+
+  Use `decimal.Decimal` - binary floats turn `2.00 - 0.01` into `1.9900000000000002`.
+starter: |
+  import sys
+
+  for line in sys.stdin:
+      if not line.strip():
+          continue
+      name, lo, hi, step = line.split()
+      print(f"{name}: {lo} valid, {hi} valid")
+hints:
+  - "Parse with Decimal(text). The candidate values are lo - step, lo, lo + step, hi - step, hi, hi + step."
+  - "sorted(set(values)) removes duplicates and orders them."
+  - "value.quantize(step) formats with the step's number of decimal places, e.g. Decimal('2').quantize(Decimal('0.01')) is 2.00."
+tests:
+  - name: integer age range
+    input: "age 18 60 1\n"
+    expected: "age: 17 invalid, 18 valid, 19 valid, 59 valid, 60 valid, 61 invalid"
+  - name: CGPA with two decimals
+    input: "cgpa 2.00 4.00 0.01\n"
+    expected: "cgpa: 1.99 invalid, 2.00 valid, 2.01 valid, 3.99 valid, 4.00 valid, 4.01 invalid"
+  - name: narrow range with duplicates
+    input: "rooms 1 2 1\nsingle 5 5 1\n"
+    expected: "rooms: 0 invalid, 1 valid, 2 valid, 3 invalid\nsingle: 4 invalid, 5 valid, 6 invalid"
+    hidden: true
+  - name: negative range and half steps
+    input: "temp -10 -5 0.5\n"
+    expected: "temp: -10.5 invalid, -10.0 valid, -9.5 valid, -5.5 valid, -5.0 valid, -4.5 invalid"
+    hidden: true
+  - name: min greater than max
+    input: "broken 10 1 1\nqty 1 100 1\n"
+    expected: "broken: ERROR min greater than max\nqty: 0 invalid, 1 valid, 2 valid, 99 valid, 100 valid, 101 invalid"
+    hidden: true
+explanation: |
+  Three-value BVA tests just outside, on, and just inside each edge. The step defines what "just" means: one year for
+  ages, one poisha for money, half a point for grades. `Decimal` keeps decimal arithmetic exact, and quantizing to
+  the step prints values in the field's own precision. Narrow ranges produce overlapping candidates, so a set removes
+  duplicates before sorting - a generated test list should never contain the same case twice.
+solution: |
+  import sys
+  from decimal import Decimal
+
+  for line in sys.stdin:
+      if not line.strip():
+          continue
+      name, lo_text, hi_text, step_text = line.split()
+      lo, hi, step = Decimal(lo_text), Decimal(hi_text), Decimal(step_text)
+      if lo > hi:
+          print(f"{name}: ERROR min greater than max")
+          continue
+      values = sorted(set([lo - step, lo, lo + step, hi - step, hi, hi + step]))
+      parts = []
+      for v in values:
+          label = "valid" if lo <= v <= hi else "invalid"
+          parts.append(f"{v.quantize(step)} {label}")
+      print(f"{name}: " + ", ".join(parts))

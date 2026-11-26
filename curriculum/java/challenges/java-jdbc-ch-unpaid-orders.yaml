@@ -1,0 +1,50 @@
+id: java-jdbc-ch-unpaid-orders
+title: "The DAO query: open orders without a payment"
+module: java-jdbc
+type: sql
+difficulty: medium
+minutes: 15
+objective: Write the LEFT JOIN + IS NULL query a JDBC DAO would run for a "payment reminder" job.
+lessons: [java-jdbc, java-sql]
+language: sql
+dataset: shop
+ordered: true
+instructions: |
+  The finance team's nightly job (`PaymentReminderDao.findUnpaidOrders()`) must find every order that has **no
+  payment row** and is **not cancelled**, so customers can be reminded to pay.
+
+  Return the columns `order_id`, `customer_name`, `status` and `order_total`, where `order_total` is the sum of
+  `quantity * unit_price` of the order's items. Sort by `order_id`.
+
+  Tables (dataset `shop`): `orders(id, customer_id, ordered_at, status)`, `customers(id, name, ...)`,
+  `order_items(order_id, product_id, quantity, unit_price)`, `payments(id, order_id, method, amount, paid_at)`.
+
+  In Java this query would live in a `PreparedStatement`; any value that came from a user (for example a status
+  filter) would be a `?` parameter.
+starter: |
+  SELECT o.id AS order_id, o.status
+  FROM orders o
+  ORDER BY o.id;
+hints:
+  - Find orders without a payment with `LEFT JOIN payments p ON p.order_id = o.id ... WHERE p.id IS NULL`.
+  - Add `o.status <> 'CANCELLED'` and join `customers` for the name.
+  - The total needs `JOIN order_items` and `SUM(oi.quantity * oi.unit_price)` with a `GROUP BY` on the order columns.
+explanation: |
+  `LEFT JOIN payments` keeps every order and puts `NULL` in the payment columns when no payment exists, so
+  `WHERE p.id IS NULL` keeps exactly the unpaid ones (an *anti-join*; `NOT EXISTS (SELECT 1 FROM payments ...)`
+  is an equivalent, often clearer, alternative). Cancelled orders 4 and 15 also have no payment, which is why the
+  status filter matters. Orders 9 and 16 remain. In a DAO you would map each row to a record such as
+  `UnpaidOrder(long orderId, String customerName, String status, double total)`.
+solution: |
+  SELECT o.id AS order_id,
+         c.name AS customer_name,
+         o.status,
+         SUM(oi.quantity * oi.unit_price) AS order_total
+  FROM orders o
+  JOIN customers c ON c.id = o.customer_id
+  JOIN order_items oi ON oi.order_id = o.id
+  LEFT JOIN payments p ON p.order_id = o.id
+  WHERE p.id IS NULL
+    AND o.status <> 'CANCELLED'
+  GROUP BY o.id, c.name, o.status
+  ORDER BY o.id;

@@ -1,0 +1,70 @@
+id: py-syntax-ch-fix-indentation
+title: The discount that applied to everyone
+module: py-syntax
+type: find-bug
+difficulty: easy
+minutes: 10
+objective: Use indentation to control which statements belong to a block.
+lessons: [py-syntax]
+language: python
+instructions: |
+  A shop gives a **10% discount only to members**. The program reads two lines from stdin:
+
+  1. the order amount (a whole number), e.g. `500`
+  2. `yes` or `no` - is the customer a member?
+
+  It must print the final amount with two decimals, e.g. `450.00` for a member and `500.00` for a non-member, and
+  print the line `Member discount applied` **before** the amount, only for members.
+
+  The current code runs without any error, but non-members get the discount too. Find and fix the bug.
+starter: |
+  amount = int(input())
+  is_member = input().strip() == "yes"
+
+  if is_member:
+      print("Member discount applied")
+  amount = amount * 0.9
+
+  print(f"{amount:.2f}")
+hints:
+  - The program has no syntax error - this is a logic bug. Which lines belong to the if block?
+  - Python decides block membership purely by indentation.
+  - The line that multiplies by 0.9 must be indented to the same level as the print inside the if.
+tests:
+  - name: member
+    input: "500\nyes\n"
+    expected: |
+      Member discount applied
+      450.00
+  - name: non-member
+    input: "500\nno\n"
+    expected: "500.00"
+  - name: zero amount member
+    input: "0\nyes\n"
+    expected: |
+      Member discount applied
+      0.00
+    hidden: true
+  - name: odd amount non-member
+    input: "999\nno\n"
+    expected: "999.00"
+    hidden: true
+  - name: odd amount member
+    input: "999\nyes\n"
+    expected: |
+      Member discount applied
+      899.10
+    hidden: true
+explanation: |
+  `amount = amount * 0.9` was written at column 0, so it was **outside** the `if` and ran for every customer.
+  Indenting it by four spaces puts it inside the block. This kind of bug never produces an error message - only wrong
+  results - which is why you should always test both branches of a condition.
+solution: |
+  amount = int(input())
+  is_member = input().strip() == "yes"
+
+  if is_member:
+      print("Member discount applied")
+      amount = amount * 0.9
+
+  print(f"{amount:.2f}")

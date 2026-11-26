@@ -1,0 +1,112 @@
+id: java-methods-ch-is-prime
+title: Complete the isPrime method
+module: java-methods
+type: complete-code
+difficulty: medium
+minutes: 15
+objective: Implement a boolean method with early returns and reuse it from main.
+lessons: [java-methods]
+language: java
+instructions: |
+  `main` is already written: it reads two numbers `from` and `to` and prints every prime number in that range
+  (inclusive) on one line, separated by spaces, or `none` if there are no primes. Only the method
+  `isPrime(int n)` is missing - fill in the `// TODO`.
+
+  A prime is a whole number **greater than 1** whose only divisors are 1 and itself (2, 3, 5, 7, 11...).
+
+  * Input (stdin): two whole numbers, e.g. `1 20` (they may be 0 or negative; `from <= to`).
+  * Output: e.g. `2 3 5 7 11 13 17 19`
+
+  Make it fast enough for numbers up to about two billion: only try divisors up to the square root of `n`.
+starter: |
+  import java.util.Scanner;
+
+  public class Main {
+
+      static boolean isPrime(int n) {
+          // TODO: return true when n is prime, false otherwise
+          return false;
+      }
+
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          int from = in.nextInt();
+          int to = in.nextInt();
+          StringBuilder out = new StringBuilder();
+          for (int n = from; n <= to; n++) {
+              if (isPrime(n)) {
+                  if (out.length() > 0) {
+                      out.append(" ");
+                  }
+                  out.append(n);
+              }
+          }
+          System.out.println(out.length() == 0 ? "none" : out.toString());
+      }
+  }
+hints:
+  - Return false straight away for n < 2. That covers 0, 1 and negative numbers.
+  - Try divisors d starting at 2. As soon as n % d == 0, you know n is not prime - return false.
+  - You only need to test while d * d <= n (use a long for d * d to avoid overflow). If no divisor was found, return true.
+tests:
+  - name: one to twenty
+    input: "1 20\n"
+    expected: "2 3 5 7 11 13 17 19"
+  - name: no primes
+    input: "24 28\n"
+    expected: "none"
+  - name: negatives and zero
+    input: "-10 2\n"
+    expected: "2"
+    hidden: true
+  - name: perfect squares are not prime
+    input: "120 130\n"
+    expected: "127"
+    hidden: true
+  - name: large prime near int limit
+    input: "2147483640 2147483646\n"
+    expected: "none"
+    hidden: true
+  - name: large range end
+    input: "2147483600 2147483630\n"
+    expected: "2147483629"
+    hidden: true
+explanation: |
+  The method uses **early returns**: anything below 2 is not prime, and the first divisor found ends the search.
+  If `n` had a divisor larger than its square root, it would also have a matching one smaller than the square root,
+  so checking `d * d <= n` is enough - for two billion that is about 46,000 checks instead of two billion. Using a
+  `long` for `d * d` prevents integer overflow near `Integer.MAX_VALUE`. Keeping the test in its own method makes
+  `main` read like a sentence: "if isPrime(n), append it".
+solution: |
+  import java.util.Scanner;
+
+  public class Main {
+
+      static boolean isPrime(int n) {
+          if (n < 2) {
+              return false;
+          }
+          for (long d = 2; d * d <= n; d++) {
+              if (n % d == 0) {
+                  return false;
+              }
+          }
+          return true;
+      }
+
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          int from = in.nextInt();
+          int to = in.nextInt();
+          StringBuilder out = new StringBuilder();
+          for (int n = from; n <= to; n++) {
+              if (isPrime(n)) {
+                  if (out.length() > 0) {
+                      out.append(" ");
+                  }
+                  out.append(n);
+              }
+          }
+          System.out.println(out.length() == 0 ? "none" : out.toString());
+      }
+  }

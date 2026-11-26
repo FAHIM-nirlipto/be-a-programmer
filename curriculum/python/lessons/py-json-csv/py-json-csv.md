@@ -1,0 +1,214 @@
+---
+id: py-json-csv
+title: JSON and CSV - Reading and Writing Structured Data
+module: py-json-csv
+order: 1
+difficulty: beginner
+minutes: 40
+language: python
+prerequisites: [py-files]
+objectives:
+  - Convert between Python objects and JSON text with json.dumps/loads and json.dump/load.
+  - Read CSV files with csv.reader and csv.DictReader, and write them with csv.writer and DictWriter.
+  - Convert CSV text values to the right Python types and handle bad rows.
+  - Turn a CSV export into a JSON summary - a typical data-processing task.
+challenges: [py-json-csv-ch-csv-summary, py-json-csv-ch-predict-json]
+quiz:
+  - type: output
+    question: What does this print?
+    code: |
+      import json
+      print(json.dumps({"ok": True, "items": None, "n": 1.5}))
+    answer: '{"ok": true, "items": null, "n": 1.5}'
+    explanation: JSON writes booleans in lower case, None as null, and always uses double quotes.
+  - type: output
+    question: What does this print?
+    code: |
+      import json
+      data = json.loads('{"tags": ["a", "b"], "count": 2}')
+      print(type(data).__name__, data["tags"][1], data["count"] + 1)
+    answer: "dict b 3"
+    explanation: A JSON object becomes a dict, an array a list, and numbers become int or float.
+  - type: choice
+    question: What type are the values that csv.DictReader gives you for a row like `Tea,45.5,3`?
+    options:
+      - "str, float, int - converted automatically"
+      - "All str - you must convert numbers yourself"
+      - "bytes"
+      - "It depends on the header"
+    answer: 1
+    explanation: CSV is plain text and has no types. Every field comes back as a string.
+  - type: choice
+    question: Why should you pass newline="" when opening a file for the csv module?
+    options:
+      - "It makes the file smaller"
+      - "The csv module handles line endings itself; without it you can get blank lines between rows on Windows"
+      - "It is required for JSON"
+      - "It removes the header row"
+    answer: 1
+    explanation: The csv docs recommend newline="" for both reading and writing so that quoted newlines and \r\n are handled correctly.
+exercise:
+  prompt: >
+    Parse the JSON text, add a new skill "sql" to the list, and print the updated object as compact JSON with
+    sorted keys: `{"name": "Rina", "skills": ["python", "git", "sql"]}`.
+  language: python
+  starter: |
+    import json
+
+    text = '{"skills": ["python", "git"], "name": "Rina"}'
+    profile = text
+    print(profile)
+  expectedOutput: '{"name": "Rina", "skills": ["python", "git", "sql"]}'
+  hint: "json.loads turns the text into a dict. Append to profile[\"skills\"], then json.dumps(profile, sort_keys=True)."
+  solution: |
+    import json
+
+    text = '{"skills": ["python", "git"], "name": "Rina"}'
+    profile = json.loads(text)
+    profile["skills"].append("sql")
+    print(json.dumps(profile, sort_keys=True))
+---
+
+## Why it matters
+
+Programs constantly exchange data with other programs. Two text formats dominate everyday work: **JSON**, the
+language of web APIs and configuration files, and **CSV**, the format every spreadsheet, bank and government portal
+can export. A Python developer who can turn a messy CSV export into a clean JSON report in twenty lines is
+immediately useful in almost any company - it is one of the most common "small automation" tasks you will be asked
+to do.
+
+## The simple explanation
+
+### JSON
+
+JSON (JavaScript Object Notation) looks almost exactly like Python dicts and lists. The `json` module converts in
+both directions:
+
+| Python | JSON |
+|---|---|
+| `dict` | object `{...}` |
+| `list`, `tuple` | array `[...]` |
+| `str` | string (always double quotes) |
+| `int`, `float` | number |
+| `True` / `False` | `true` / `false` |
+| `None` | `null` |
+
+* `json.dumps(obj)` -> JSON **string**; `json.loads(text)` -> Python object. (The "s" means string.)
+* `json.dump(obj, f)` writes to an open file; `json.load(f)` reads from one.
+* `indent=2` pretty-prints; `sort_keys=True` sorts keys; `ensure_ascii=False` keeps non-English characters readable.
+* Invalid JSON raises `json.JSONDecodeError` (a subclass of `ValueError`). Objects like `datetime` or sets are not
+  serialisable by default - convert them first (`d.isoformat()`, `list(s)`).
+
+### CSV
+
+CSV (comma-separated values) is a table as text: one row per line, fields separated by commas, an optional header
+row. Fields that contain commas are wrapped in quotes: `"Dhaka, Bangladesh"`. Never parse CSV with
+`line.split(",")` - quoted fields break it. Use the `csv` module:
+
+* `csv.reader(f)` yields each row as a **list of strings**.
+* `csv.DictReader(f)` uses the header row and yields each row as a **dict** - much more readable.
+* `csv.writer(f).writerow([...])` and `csv.DictWriter(f, fieldnames=[...])` with `writeheader()` and `writerow({...})`
+  write rows, quoting where needed.
+* Open CSV files with `newline=""` and `encoding="utf-8"` (or `"utf-8-sig"` for Excel exports that start with a BOM).
+* Everything comes back as `str`: convert with `int()`, `float()`, and guard against bad values.
+
+Both modules also work with in-memory text: `csv.reader` accepts any iterable of lines, such as
+`text.splitlines()` or `sys.stdin`.
+
+## Real-world analogy
+
+CSV is a printed spreadsheet: rows and columns, no colours, no formulas, and every cell is just ink - you have to
+know that the "3" in the quantity column is a number. JSON is a filled-in form with nested sections: "Customer ->
+Address -> City". Python's `json` module is a translator who turns that form into Python dicts and lists, and the
+`csv` module is a careful typist who knows that a comma inside quotes is part of the text, not a column break.
+
+## Visual explanation
+
+```text
+  sales.csv (text)                      Python                        summary.json (text)
+  ----------------                      ------                        -------------------
+  product,city,qty      DictReader      {"product": "Tea",            {
+  Tea,Dhaka,3          ----------->      "city": "Dhaka",   ---->       "Tea": 5,
+  Tea,Sylhet,2                           "qty": "3"}   (str!)          "Coffee": 1
+  Coffee,Dhaka,1                        convert: int(row["qty"])      }
+                                        aggregate in a dict           json.dump(..., indent=2)
+```
+
+## Code example
+
+The program writes its own CSV file, reads it back, aggregates it, and writes a JSON report:
+
+```python
+import csv
+import json
+from collections import defaultdict
+from pathlib import Path
+
+rows = [
+    {"product": "Tea", "city": "Dhaka", "qty": 3, "price": 45.5},
+    {"product": "Coffee", "city": "Dhaka, Gulshan", "qty": 1, "price": 120},
+    {"product": "Tea", "city": "Sylhet", "qty": 2, "price": 45.5},
+]
+
+csv_path = Path("sales.csv")
+with open(csv_path, "w", newline="", encoding="utf-8") as f:
+    writer = csv.DictWriter(f, fieldnames=["product", "city", "qty", "price"])
+    writer.writeheader()
+    writer.writerows(rows)
+
+print(csv_path.read_text(encoding="utf-8"))
+
+totals = defaultdict(float)
+with open(csv_path, newline="", encoding="utf-8") as f:
+    for row in csv.DictReader(f):
+        totals[row["product"]] += int(row["qty"]) * float(row["price"])
+
+report = {"currency": "BDT", "totals": dict(totals), "products": len(totals)}
+Path("report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+
+loaded = json.loads(Path("report.json").read_text(encoding="utf-8"))
+print(loaded["totals"]["Tea"], loaded["products"])
+print(json.dumps(loaded, sort_keys=True))
+```
+
+## Step-by-step walkthrough
+
+1. `DictWriter` needs the column names. `writeheader()` writes `product,city,qty,price`; `writerows` writes each
+   dict as a line.
+2. The city `Dhaka, Gulshan` contains a comma, so the writer automatically wraps it in quotes:
+   `Coffee,"Dhaka, Gulshan",1,120`. A naive `split(",")` would see five columns here.
+3. `newline=""` stops Python from translating line endings itself; the csv module writes `\r\n` row endings as the
+   CSV standard expects, and on read handles them correctly.
+4. `csv.DictReader(f)` reads the header and yields one dict per row. `row["qty"]` is the **string** `"3"`, so we
+   convert with `int` and `float` before multiplying.
+5. `defaultdict(float)` accumulates totals per product: Tea `3 * 45.5 + 2 * 45.5 = 227.5`, Coffee `120.0`.
+6. `json.dumps(report, indent=2)` produces a pretty, human-readable JSON document which we save to `report.json`.
+7. Reading it back with `json.loads` gives an ordinary dict, so `loaded["totals"]["Tea"]` is `227.5`.
+8. The last line prints compact JSON with sorted keys - deterministic output is useful for tests and diffs.
+
+## Common mistakes
+
+* **Mixing up `dump`/`dumps` and `load`/`loads`.** The `s` versions work with strings; the others with files.
+* **Writing Python repr instead of JSON.** `str(my_dict)` gives single quotes and `True` - not valid JSON. Use
+  `json.dumps`.
+* **Splitting CSV lines by hand.** Quoted commas and newlines break it. Use `csv`.
+* **Forgetting to convert CSV strings.** `"3" * 2` is `"33"`, and `"10" > "9"` is `False` (text comparison).
+* **Blank lines between rows on Windows** - you forgot `newline=""`.
+* **One bad row crashing the whole import.** Wrap per-row conversion in `try/except ValueError`, count or log the
+  bad rows, and continue.
+* **Serialising unsupported types.** `json.dumps({"when": date.today()})` raises `TypeError`. Convert to strings.
+
+## Mini assignment
+
+Create `students.csv` from a list of dicts with `name`, `class`, `math`, `english` (include one row with a missing
+mark). Read it with `DictReader`, skip and report invalid rows, compute each student's average and each class's
+average, and write `results.json` with `indent=2`. Then load `results.json` again and print the top student. As a
+bonus, write a second CSV `ranking.csv` sorted by average, highest first.
+
+## Summary
+
+* `json.dumps`/`loads` convert between Python objects and JSON strings; `dump`/`load` work with files.
+* JSON maps to dict, list, str, int/float, True/False, None; use `indent` and `sort_keys` for readable, stable output.
+* Use `csv.DictReader`/`DictWriter` with `newline=""` and `encoding="utf-8"`.
+* CSV values are always strings - convert and validate them row by row.
+* Aggregating a CSV into a dict and writing it as JSON is a core real-world automation pattern.

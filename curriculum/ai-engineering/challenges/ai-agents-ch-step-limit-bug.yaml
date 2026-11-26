@@ -1,0 +1,113 @@
+id: ai-agents-ch-step-limit-bug
+title: Fix the runaway agent loop
+module: ai-agents
+type: find-bug
+difficulty: medium
+minutes: 25
+objective: Enforce a correct step limit and turn tool failures into observations instead of crashes.
+lessons: [ai-agents]
+language: python
+instructions: |
+  The agent below replays a scripted model. Users reported two problems: it sometimes performs **one more action
+  than the limit allows**, and it **crashes** when the model asks for a tool that does not exist.
+
+  Input (stdin):
+
+  * Line 1: `max_steps`
+  * Following lines: the model's decisions in order, either `CALL <tool> <argument>` or `FINAL <answer text>`
+
+  Required behaviour:
+
+  * Each action uses one step. Never perform more than `max_steps` actions.
+  * For `CALL`, print `step <n>: <tool>(<argument>) -> <result>`. An unknown tool must NOT crash: its result is
+    `error: unknown tool <tool>` (and it still uses a step).
+  * For `FINAL`, print `final: <answer text>` and stop.
+  * If the limit is reached before a FINAL, print `stopped: step limit <max_steps> reached`.
+  * If the decisions run out before a FINAL (and before the limit), print `stopped: model gave no answer`.
+
+  Tools: `double` (integer argument, result is twice it) and `lookup` (looks the argument up in a small
+  dictionary, result `not found` if missing).
+starter: |
+  import sys
+
+  TOOLS = {
+      "double": lambda arg: str(int(arg) * 2),
+      "lookup": lambda arg: {"dhaka": "capital", "sylhet": "tea"}.get(arg, "not found"),
+  }
+
+  lines = [l.strip() for l in sys.stdin.read().splitlines() if l.strip()]
+  max_steps = int(lines[0])
+  decisions = lines[1:]
+
+  step = 0
+  while step <= max_steps:
+      if step >= len(decisions):
+          print("stopped: model gave no answer")
+          break
+      decision = decisions[step]
+      if decision.startswith("FINAL "):
+          print("final: " + decision[6:])
+          break
+      _, tool, arg = decision.split(" ", 2)
+      result = TOOLS[tool](arg)
+      step += 1
+      print(f"step {step}: {tool}({arg}) -> {result}")
+  else:
+      print(f"stopped: step limit {max_steps} reached")
+hints:
+  - "Trace the loop with max_steps = 2 and three CALL lines: how many actions run?"
+  - "The condition should allow exactly max_steps actions: step < max_steps."
+  - "Use TOOLS.get(tool) and produce the error text when it is None instead of indexing the dictionary."
+tests:
+  - name: finishes normally
+    input: "5\nCALL double 21\nCALL lookup dhaka\nFINAL Dhaka is the capital, and 21 doubled is 42.\n"
+    expected: "step 1: double(21) -> 42\nstep 2: lookup(dhaka) -> capital\nfinal: Dhaka is the capital, and 21 doubled is 42."
+  - name: step limit is respected
+    input: "2\nCALL lookup x\nCALL lookup y\nCALL lookup z\nFINAL done\n"
+    expected: "step 1: lookup(x) -> not found\nstep 2: lookup(y) -> not found\nstopped: step limit 2 reached"
+  - name: unknown tool is an observation
+    input: "3\nCALL send_email boss\nCALL double 5\nFINAL ten\n"
+    expected: "step 1: send_email(boss) -> error: unknown tool send_email\nstep 2: double(5) -> 10\nfinal: ten"
+    hidden: true
+  - name: model runs out of decisions
+    input: "4\nCALL double 1\n"
+    expected: "step 1: double(1) -> 2\nstopped: model gave no answer"
+    hidden: true
+  - name: final exactly when limit would be reached
+    input: "1\nCALL double 3\nFINAL six\n"
+    expected: "step 1: double(3) -> 6\nstopped: step limit 1 reached"
+    hidden: true
+explanation: |
+  `while step <= max_steps` with `step` starting at 0 allows `max_steps + 1` iterations - the classic off-by-one that
+  lets an agent perform one action more than its budget. `step < max_steps` fixes it. Indexing `TOOLS[tool]` raises
+  `KeyError` for a tool the model invented; returning an error string instead lets the conversation continue and
+  gives the model a chance to correct itself. The last test shows the limit applies to actions: once the budget is
+  spent the agent stops, even if a final answer might have come next.
+solution: |
+  import sys
+
+  TOOLS = {
+      "double": lambda arg: str(int(arg) * 2),
+      "lookup": lambda arg: {"dhaka": "capital", "sylhet": "tea"}.get(arg, "not found"),
+  }
+
+  lines = [l.strip() for l in sys.stdin.read().splitlines() if l.strip()]
+  max_steps = int(lines[0])
+  decisions = lines[1:]
+
+  step = 0
+  while step < max_steps:
+      if step >= len(decisions):
+          print("stopped: model gave no answer")
+          break
+      decision = decisions[step]
+      if decision.startswith("FINAL "):
+          print("final: " + decision[6:])
+          break
+      _, tool, arg = decision.split(" ", 2)
+      fn = TOOLS.get(tool)
+      result = fn(arg) if fn else f"error: unknown tool {tool}"
+      step += 1
+      print(f"step {step}: {tool}({arg}) -> {result}")
+  else:
+      print(f"stopped: step limit {max_steps} reached")

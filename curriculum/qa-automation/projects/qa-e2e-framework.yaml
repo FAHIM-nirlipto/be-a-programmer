@@ -1,0 +1,106 @@
+id: qa-e2e-framework
+title: End-to-End Test Framework for a Full Stack App
+track: qa-automation
+level: advanced
+hours: 40
+summary: >
+  End-to-end tests that cover complete business journeys across UI, API and database - from registration to order or
+  enrolment - running against a disposable environment started with docker compose, with test data management,
+  database verification, flaky-test tracking and a release quality gate.
+scenario: |
+  An e-learning company's releases keep breaking cross-component journeys: a student registers in the web app, pays,
+  is enrolled by a backend job, and should see the course - but each team only tests its own part. The head of QA wants
+  a small, trusted set of end-to-end journeys that run against a fresh copy of the whole system before every release and
+  block it when a journey breaks.
+functional:
+  - A docker compose environment (frontend, API, database) started and seeded by the pipeline
+  - 8-12 business journeys, e.g. register -> log in -> enrol -> see course; admin edits -> student sees change
+  - Hybrid steps - UI for user-visible behaviour, API for setup, SQL queries to verify stored data
+  - Test data management - builders, unique data, reset between runs
+  - Flaky-test tracking - results history per commit and a quarantine list that runs in a non-blocking job
+  - A release gate job that summarises results against exit criteria
+nonFunctional:
+  - Full run under 15 minutes on CI with sharding
+  - Environment starts from zero with one command and is destroyed afterwards
+  - Every failure has a trace, screenshot, API log and the relevant DB rows attached
+  - Journeys are written in business language (Given/When/Then style test names)
+architecture: |
+  ```text
+   CI pipeline
+     build images -> docker compose up (web, api, db) -> seed -> run e2e shards -> collect artifacts -> gate -> down
+
+   e2e/
+   ├── journeys/          enrolment.spec.ts, admin-edit.spec.ts ...   (business scenarios)
+   ├── pages/             page objects
+   ├── api/               typed API client for setup/verification
+   ├── db/                read-only SQL checks (e.g. via pg or sqlite client)
+   ├── data/              builders and seed scripts
+   └── reporting/         flaky history (JSON per run) + gate summary script
+  ```
+schema: |
+  -- Example verification queries used by journeys (read-only):
+  SELECT COUNT(*) FROM enrollments WHERE student_id = :id AND course_id = :course;   -- exactly 1 after enrolment
+  SELECT status FROM payments WHERE order_id = :order;                                 -- 'PAID' after checkout
+api:
+  - { method: POST, path: /api/auth/register, description: Create users for journeys }
+  - { method: POST, path: /api/auth/login, description: Tokens for API-level setup and verification }
+  - { method: POST, path: "/api/students/{id}/enrollments", description: Setup or verification of enrolment state }
+tasks:
+  - Containerise or reuse the starter apps and write the docker compose file with health checks
+  - Write the seed and reset scripts
+  - Identify the 8-12 highest-risk journeys with the product owner (or from the requirements)
+  - Implement journeys with page objects, API setup and DB verification
+  - Add sharding, artifacts and the flaky-history recorder
+  - Implement the release gate summary against exit criteria
+milestones:
+  - id: m1
+    title: Disposable environment
+    description: One command starts, seeds and stops the system.
+    acceptance:
+      - docker compose up --wait returns only when all services are healthy
+      - Re-running the suite on a fresh environment gives the same results
+  - id: m2
+    title: First journeys
+    description: Three journeys across UI, API and DB.
+    acceptance:
+      - Each journey verifies at least one fact in the database
+      - Journey names describe business behaviour
+  - id: m3
+    title: Full journey set and evidence
+    description: 8-12 journeys with complete failure evidence.
+    acceptance:
+      - Every failure artifact contains trace, screenshot and API log
+      - Suite runtime under 15 minutes with sharding
+  - id: m4
+    title: Flakiness and the gate
+    description: History, quarantine and release decision.
+    acceptance:
+      - Flaky tests are detected from history and listed in the run summary
+      - The gate job fails the pipeline when exit criteria are not met
+implementations:
+  - stack: Playwright Test (TypeScript) + docker compose + PostgreSQL/SQLite client
+    run: |
+      docker compose -f e2e/docker-compose.yml up -d --wait
+      npx playwright test --shard=1/2
+readme: |
+  # End-to-end journeys
+
+  ## Journeys
+  | id | journey | layers verified |
+  |---|---|---|
+
+  ## Environment
+  How the system is started, seeded and destroyed.
+
+  ## Evidence
+  What is attached to each failure.
+
+  ## Flaky tests and the gate
+  How flakiness is detected and how the release decision is computed.
+reviewChecklist:
+  - Environment is reproducible and disposable
+  - Journeys cover cross-component risks, not single screens
+  - Setup through API, verification through UI and DB
+  - Failure evidence is complete
+  - Flaky tests are tracked visibly, not retried silently
+  - The gate implements written exit criteria

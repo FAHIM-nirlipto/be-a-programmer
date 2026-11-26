@@ -1,0 +1,121 @@
+id: java-classes-objects-ch-rectangle
+title: Your first class - Rectangle
+module: java-classes-objects
+type: write-code
+difficulty: easy
+minutes: 20
+objective: Design a small class with fields and instance methods, create several objects and compare them.
+lessons: [java-classes-objects, java-constructors]
+language: java
+instructions: |
+  A flooring company measures rooms as rectangles. Write a class `Rectangle` (in the same file, above `Main`) with:
+
+  * fields `width` and `height` (`double`),
+  * a constructor `Rectangle(double width, double height)`,
+  * methods `double area()`, `double perimeter()` and `boolean isSquare()`,
+  * a `toString()` that returns e.g. `3.0x4.0`.
+
+  Then, in `main`:
+
+  * Input (stdin): `n`, followed by `n` pairs `width height` (`n >= 1`).
+  * For every rectangle print: `<toString>: area <area>, perimeter <perimeter>` with two decimals, followed by
+    ` (square)` if it is a square.
+  * Finally print `Largest: <toString>` for the rectangle with the biggest area (the first one if there is a tie).
+
+  Example - input `2` / `3 4` / `5 5`:
+
+  ```text
+  3.0x4.0: area 12.00, perimeter 14.00
+  5.0x5.0: area 25.00, perimeter 20.00 (square)
+  Largest: 5.0x5.0
+  ```
+starter: |
+  import java.util.Scanner;
+
+  // TODO: write class Rectangle here
+
+  public class Main {
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          int n = in.nextInt();
+          // TODO: create n Rectangle objects, print each one, then print the largest
+      }
+  }
+hints:
+  - Store the rectangles in an array, Rectangle[] rooms = new Rectangle[n];, and create each with new Rectangle(w, h).
+  - "String.format(\"%s: area %.2f, perimeter %.2f\", r, r.area(), r.perimeter()) uses toString() for %s automatically."
+  - To find the largest, keep a reference to the best rectangle so far and replace it only when another area is strictly greater.
+tests:
+  - name: example
+    input: "2\n3 4\n5 5\n"
+    expected: "3.0x4.0: area 12.00, perimeter 14.00\n5.0x5.0: area 25.00, perimeter 20.00 (square)\nLargest: 5.0x5.0"
+  - name: decimals
+    input: "1\n2.5 1.2\n"
+    expected: "2.5x1.2: area 3.00, perimeter 7.40\nLargest: 2.5x1.2"
+  - name: tie keeps the first
+    input: "3\n2 8\n4 4\n1 1\n"
+    expected: "2.0x8.0: area 16.00, perimeter 20.00\n4.0x4.0: area 16.00, perimeter 16.00 (square)\n1.0x1.0: area 1.00, perimeter 4.00 (square)\nLargest: 2.0x8.0"
+    hidden: true
+  - name: largest is last
+    input: "3\n1 2\n2 3\n10 0.5\n"
+    expected: "1.0x2.0: area 2.00, perimeter 6.00\n2.0x3.0: area 6.00, perimeter 10.00\n10.0x0.5: area 5.00, perimeter 21.00\nLargest: 2.0x3.0"
+    hidden: true
+checks:
+  mustContain: ["class\\s+Rectangle", "double\\s+area\\s*\\(\\s*\\)", "boolean\\s+isSquare\\s*\\(\\s*\\)"]
+explanation: |
+  Each `Rectangle` object carries its own width and height, and its methods compute answers from *its own* fields -
+  that is the core idea of objects. `toString()` gives every object a readable form that `%s` and string
+  concatenation use automatically. Keeping a reference to the best object (rather than its index or area) is a common
+  pattern; using `>` (not `>=`) keeps the first rectangle on ties.
+solution: |
+  import java.util.Scanner;
+
+  class Rectangle {
+      double width;
+      double height;
+
+      Rectangle(double width, double height) {
+          this.width = width;
+          this.height = height;
+      }
+
+      double area() {
+          return width * height;
+      }
+
+      double perimeter() {
+          return 2 * (width + height);
+      }
+
+      boolean isSquare() {
+          return width == height;
+      }
+
+      @Override
+      public String toString() {
+          return width + "x" + height;
+      }
+  }
+
+  public class Main {
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          int n = in.nextInt();
+          Rectangle[] rooms = new Rectangle[n];
+          for (int i = 0; i < n; i++) {
+              rooms[i] = new Rectangle(in.nextDouble(), in.nextDouble());
+          }
+          Rectangle largest = rooms[0];
+          for (Rectangle r : rooms) {
+              String line = String.format("%s: area %.2f, perimeter %.2f", r, r.area(), r.perimeter());
+              if (r.isSquare()) {
+                  line += " (square)";
+              }
+              System.out.println(line);
+              if (r.area() > largest.area()) {
+                  largest = r;
+              }
+          }
+          System.out.println("Largest: " + largest);
+      }
+  }

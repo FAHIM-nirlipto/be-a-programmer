@@ -1,0 +1,103 @@
+id: dj-background-jobs-ch-retry-queue
+title: A job queue with retries and exponential backoff
+module: dj-background-jobs
+type: write-code
+difficulty: hard
+minutes: 35
+objective: Simulate a worker that retries failing jobs with exponential backoff and a dead-letter limit.
+lessons: [dj-background-jobs]
+language: python
+instructions: |
+  Simulate one worker processing the Campus Events job queue.
+
+  **Input (stdin):**
+
+  * line 1: `max_retries base_delay` (integers). A job may be attempted at most `max_retries + 1` times.
+  * every following line: `name fails` - the job fails its first `fails` attempts and succeeds after that.
+
+  **Rules:**
+
+  * All jobs are enqueued at time `0` in input order. Running a job takes no time.
+  * The worker always runs the job with the **earliest scheduled time**; ties go to the job that was
+    (re)enqueued **first**.
+  * After failed attempt `n`, if attempts remain, the job is re-enqueued at `now + base_delay * 2^(n-1)`.
+
+  **Output:** one line per attempt, then a summary:
+
+  ```text
+  t=<time> <name> attempt <n> ok
+  t=<time> <name> attempt <n> failed, retry in <delay>s
+  t=<time> <name> attempt <n> failed, giving up
+  done=<succeeded jobs> dead=<given-up jobs>
+  ```
+starter: |
+  import sys
+
+  lines = sys.stdin.read().splitlines()
+  max_retries, base_delay = map(int, lines[0].split())
+  jobs = [line.split() for line in lines[1:] if line.strip()]
+  done = 0
+  for name, fails in jobs:
+      # TODO: retries, backoff and scheduling order
+      print(f"t=0 {name} attempt 1 ok")
+      done += 1
+  print(f"done={done} dead=0")
+hints:
+  - Use heapq with tuples (time, sequence, name, attempt, fails). An increasing sequence counter breaks ties in enqueue order.
+  - A job succeeds when attempt > fails. Otherwise, if attempt <= max_retries it is retried, else it is given up.
+  - The delay after failed attempt n is base_delay * 2 ** (n - 1); push (now + delay, next_seq, name, n + 1, fails).
+tests:
+  - name: one retry-heavy job and one healthy job
+    input: "3 2\nemail 2\nreport 0\n"
+    expected: "t=0 email attempt 1 failed, retry in 2s\nt=0 report attempt 1 ok\nt=2 email attempt 2 failed, retry in 4s\nt=6 email attempt 3 ok\ndone=2 dead=0"
+  - name: giving up after max retries
+    input: "2 1\nsms 5\n"
+    expected: "t=0 sms attempt 1 failed, retry in 1s\nt=1 sms attempt 2 failed, retry in 2s\nt=3 sms attempt 3 failed, giving up\ndone=0 dead=1"
+  - name: interleaved retries with ties
+    input: "3 5\na 1\nb 2\n"
+    expected: "t=0 a attempt 1 failed, retry in 5s\nt=0 b attempt 1 failed, retry in 5s\nt=5 a attempt 2 ok\nt=5 b attempt 2 failed, retry in 10s\nt=15 b attempt 3 ok\ndone=2 dead=0"
+  - name: no retries allowed
+    input: "0 3\nx 1\ny 0\n"
+    expected: "t=0 x attempt 1 failed, giving up\nt=0 y attempt 1 ok\ndone=1 dead=1"
+    hidden: true
+  - name: empty queue
+    input: "2 1\n"
+    expected: "done=0 dead=0"
+    hidden: true
+  - name: success on the very last allowed attempt
+    input: "2 3\npdf 2\nping 0\n"
+    expected: "t=0 pdf attempt 1 failed, retry in 3s\nt=0 ping attempt 1 ok\nt=3 pdf attempt 2 failed, retry in 6s\nt=9 pdf attempt 3 ok\ndone=2 dead=0"
+    hidden: true
+explanation: |
+  A priority queue ordered by `(scheduled_time, sequence)` is how real brokers handle delayed retries (Celery's
+  `countdown`/`eta`, Redis sorted sets keyed by timestamp). The sequence number keeps the order deterministic and fair
+  when several jobs are due at the same moment. Exponential backoff spaces retries out - 1x, 2x, 4x the base delay -
+  and `max_retries` bounds the work: a job that still fails goes to the dead-letter path instead of retrying forever.
+solution: |
+  import heapq
+  import sys
+
+  lines = sys.stdin.read().splitlines()
+  max_retries, base_delay = map(int, lines[0].split())
+  jobs = [line.split() for line in lines[1:] if line.strip()]
+
+  heap, seq = [], 0
+  for name, fails in jobs:
+      heapq.heappush(heap, (0, seq, name, 1, int(fails)))
+      seq += 1
+
+  done = dead = 0
+  while heap:
+      now, _, name, attempt, fails = heapq.heappop(heap)
+      if attempt > fails:
+          print(f"t={now} {name} attempt {attempt} ok")
+          done += 1
+      elif attempt <= max_retries:
+          delay = base_delay * 2 ** (attempt - 1)
+          print(f"t={now} {name} attempt {attempt} failed, retry in {delay}s")
+          heapq.heappush(heap, (now + delay, seq, name, attempt + 1, fails))
+          seq += 1
+      else:
+          print(f"t={now} {name} attempt {attempt} failed, giving up")
+          dead += 1
+  print(f"done={done} dead={dead}")

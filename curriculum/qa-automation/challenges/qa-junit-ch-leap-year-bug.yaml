@@ -1,0 +1,78 @@
+id: qa-junit-ch-leap-year-bug
+title: The parameterised test that caught 1900
+module: qa-junit
+type: find-bug
+difficulty: easy
+minutes: 15
+objective: Use the failing rows of a parameterised test to locate and fix a logic defect.
+lessons: [qa-junit]
+language: java
+instructions: |
+  An exam-scheduling service validates dates such as 29 February. Its JUnit suite has this parameterised test:
+
+  ```java
+  @ParameterizedTest
+  @CsvSource({ "2024, true", "2023, false", "2000, true", "1900, false", "2100, false" })
+  void leapYears(int year, boolean expected) { assertEquals(expected, Dates.isLeapYear(year)); }
+  ```
+
+  Rows `1900` and `2100` fail. The rule (Gregorian calendar): a year is a leap year if it is divisible by 4,
+  **except** years divisible by 100, which are leap years only if they are also divisible by 400.
+
+  The program reads one year per line and prints `<year> leap` or `<year> common`. Fix `isLeapYear`.
+starter: |
+  import java.util.Scanner;
+
+  public class Main {
+      static boolean isLeapYear(int year) {
+          return year % 4 == 0 || year % 400 == 0;
+      }
+
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          while (in.hasNextInt()) {
+              int year = in.nextInt();
+              System.out.println(year + (isLeapYear(year) ? " leap" : " common"));
+          }
+      }
+  }
+hints:
+  - Which failing rows have something in common? Both are divisible by 100.
+  - The rule has three parts - divisible by 4, NOT divisible by 100, OR divisible by 400.
+  - "(year % 4 == 0 && year % 100 != 0) || year % 400 == 0"
+tests:
+  - name: ordinary years
+    input: "2024\n2023\n"
+    expected: "2024 leap\n2023 common"
+  - name: century years
+    input: "1900\n2000\n"
+    expected: "1900 common\n2000 leap"
+  - name: more centuries
+    input: "2100\n2400\n1600\n1700\n"
+    expected: "2100 common\n2400 leap\n1600 leap\n1700 common"
+    hidden: true
+  - name: small and odd years
+    input: "4\n1\n100\n"
+    expected: "4 leap\n1 common\n100 common"
+    hidden: true
+explanation: |
+  The code ignored the "except centuries" part of the rule, so every year divisible by 4 - including 1900 and 2100 - was
+  treated as a leap year. Parameterised tests make this kind of defect easy to spot: the failing rows (1900, 2100) share
+  a property (divisible by 100) that points straight at the missing condition. Good test data includes each special case
+  of a rule, not just "typical" values like 2023 and 2024.
+solution: |
+  import java.util.Scanner;
+
+  public class Main {
+      static boolean isLeapYear(int year) {
+          return (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+      }
+
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          while (in.hasNextInt()) {
+              int year = in.nextInt();
+              System.out.println(year + (isLeapYear(year) ? " leap" : " common"));
+          }
+      }
+  }

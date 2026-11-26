@@ -1,0 +1,32 @@
+id: qa-bug-reporting-ch-severity-priority
+title: Severity versus priority in a release meeting
+module: qa-bug-reporting
+type: multiple-choice
+difficulty: easy
+minutes: 10
+objective: Assign severity (impact) and priority (urgency) independently for realistic defects.
+lessons: [qa-bug-reporting]
+instructions: |
+  It is the day before an online shop's Eid campaign goes live. Four open defects are discussed:
+
+  * **A** - The admin "Export sales to CSV" button crashes the admin page. Finance uses it once a month; next use in three weeks.
+  * **B** - On the campaign banner on the home page, "Eid Mubarak" is spelled "Eid Mubarek".
+  * **C** - Paying with bKash charges the customer, but the order stays "NEW" and is never shipped (about 1 in 20 payments).
+  * **D** - In the footer, the copyright year shows last year.
+question: Which assessment is the most reasonable?
+options:
+  - "A: critical / high, B: trivial / low, C: major / medium, D: minor / high"
+  - "A: major / low, B: minor / high, C: critical / high, D: trivial / low"
+  - "All four are critical / high because the campaign is tomorrow"
+  - "A: trivial / low, B: critical / high, C: minor / low, D: major / medium"
+answer: 1
+hints:
+  - Severity asks "how bad is the impact when it happens?" Priority asks "how soon must it be fixed for the business?"
+  - A crash in a rarely used admin feature is serious technically, but there is time before anyone needs it.
+  - Taking money without delivering the order affects customers and revenue directly, during the most important week.
+explanation: |
+  **C** is critical (money taken, order lost) and high priority (the campaign multiplies the damage). **A** is a major
+  defect - a crash - but low priority because nobody needs the export for three weeks. **B** has minor technical impact
+  but high priority: it is the first thing every visitor sees during the campaign. **D** is trivial and low priority.
+  Marking everything critical (option 3) destroys the value of the labels: the team can no longer see that C must be
+  fixed first.

@@ -1,0 +1,33 @@
+id: db-subqueries-ch-products-never-ordered
+title: Dead stock
+module: db-subqueries
+type: sql
+difficulty: easy
+minutes: 15
+objective: Use NOT EXISTS to find rows with no related rows.
+lessons: [db-subqueries]
+language: sql
+dataset: shop
+ordered: true
+instructions: |
+  The buyer suspects some products have **never been ordered** at all. Find them.
+
+  Return `sku`, `name`, `stock`, sorted by `sku`. Use a sub-query (not a join).
+starter: |
+  SELECT sku, name, stock
+  FROM products p
+  WHERE EXISTS (SELECT 1 FROM order_items oi WHERE oi.product_id = p.id)
+  ORDER BY sku;
+hints:
+  - "The starter returns the products that HAVE been ordered."
+  - "You only need to flip one word."
+  - "WHERE NOT EXISTS (SELECT 1 FROM order_items oi WHERE oi.product_id = p.id)"
+solution: |
+  SELECT sku, name, stock
+  FROM products p
+  WHERE NOT EXISTS (SELECT 1 FROM order_items oi WHERE oi.product_id = p.id)
+  ORDER BY sku;
+explanation: |
+  `EXISTS` only asks "is there at least one row?" - the `SELECT 1` list is never used, so the engine can stop at the
+  first match. `NOT EXISTS` turns that into "there is no row", the cleanest way to write an anti-join. Here the
+  answer is the discontinued Desk Organizer and the Plant Pot, which is out of stock and has never sold.

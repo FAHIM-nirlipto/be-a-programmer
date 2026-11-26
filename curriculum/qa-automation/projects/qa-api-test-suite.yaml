@@ -1,0 +1,118 @@
+id: qa-api-test-suite
+title: API Test Suite for the Student Management API
+track: qa-automation
+level: intermediate
+hours: 25
+summary: >
+  An automated API test suite (pytest + requests) for the academy's Student Management API contract - authentication,
+  authorisation, validation, boundaries, paging contract and data consistency - running in CI against both backend
+  implementations with HTML and JUnit reports.
+scenario: |
+  A school's IT team maintains two implementations of the same Student Management API (Spring Boot and Django, see
+  `starter-projects/API_CONTRACT.md`). Every release, someone checks a few endpoints by hand in Postman and things still
+  break: a normal user could once delete students, and paging returned wrong totals. You are hired to build an automated
+  suite that proves both backends honour the contract and that runs on every pull request.
+functional:
+  - Test plan in docs/test-plan.md - scope, approach, risks, entry/exit criteria, traceability to the contract
+  - Authentication tests - register, login, wrong password, missing/garbage/expired token (401)
+  - Authorisation tests - USER role gets 403 on every write endpoint; ADMIN succeeds
+  - Validation and boundary tests for students (names 1/50/51 chars, grade 0/1/12/13, email format, future birth date)
+  - Conflict tests - duplicate email (409), double enrolment (409)
+  - Paging contract tests - shape, types, content size, totalPages consistency, sort and search behaviour
+  - CRUD consistency - create, read, update, delete, then 404
+  - Error-shape contract - every error has status, error, message, path (and fieldErrors for validation)
+nonFunctional:
+  - Every test creates its own data with unique values and cleans up after itself
+  - Suite runs in under 2 minutes; tests can run in random order and in parallel (pytest-xdist)
+  - Base URL and credentials come from environment variables; no secrets in the repository
+  - Same suite passes against both backends (or documents each contract deviation as a bug)
+  - Reports - JUnit XML and pytest-html uploaded as CI artifacts
+architecture: |
+  ```text
+   tests/
+   ├── conftest.py          base URL from env, session-scoped admin/user tokens, api client fixture,
+   │                         factory fixtures (new_student, new_course) with cleanup
+   ├── clients/api.py       thin wrapper around requests: auth headers, timeouts, JSON helpers
+   ├── schemas/             expected shapes (dicts or JSON Schema) for Student, Page, Error
+   ├── test_auth.py
+   ├── test_students_crud.py
+   ├── test_students_validation.py   (parametrised EP/BVA tables)
+   ├── test_paging_contract.py
+   └── test_enrollments.py
+   docs/test-plan.md, docs/bugs/*.md
+
+   GitHub Actions: matrix [springboot, django] -> start backend (docker compose) -> pytest -n auto -> upload reports
+  ```
+schema: |
+  -- No own database. Optional: use the backend's DB read-only to verify stored data, e.g.
+  -- SELECT email, COUNT(*) FROM students GROUP BY email HAVING COUNT(*) > 1;   -- must return no rows
+api:
+  - { method: POST, path: /api/auth/login, description: Obtain tokens for admin and user fixtures }
+  - { method: GET, path: "/api/students?page=&size=&sort=&search=", description: Paging and search contract }
+  - { method: POST, path: /api/students, description: Validation, boundaries, 409 duplicates, 403 for USER }
+  - { method: PUT, path: "/api/students/{id}", description: Full update and validation }
+  - { method: DELETE, path: "/api/students/{id}", description: 204 then 404 }
+  - { method: POST, path: "/api/students/{id}/enrollments", description: Enrolment and 409 on repeat }
+tasks:
+  - Read the API contract and write the test plan with a traceability table
+  - Design test cases with EP/BVA for every input field
+  - Build conftest.py with token fixtures and data factories with cleanup
+  - Implement auth, authorisation, validation, conflict, paging and CRUD tests
+  - Add error-shape and type checks shared by all tests
+  - Run against both backends; write bug reports for deviations
+  - Add the CI workflow with a backend matrix and report artifacts
+milestones:
+  - id: m1
+    title: Test plan and design
+    description: Plan, risks and designed test cases.
+    acceptance:
+      - Every endpoint in the contract maps to at least one test case
+      - Each input field has documented partitions and boundaries
+  - id: m2
+    title: Core automation
+    description: Auth, CRUD and validation tests run locally.
+    acceptance:
+      - Tests pass in random order (pytest-randomly) and with -n auto
+      - No test depends on data it did not create
+  - id: m3
+    title: Contract and negative coverage
+    description: Paging, error shapes, 401/403/404/409.
+    acceptance:
+      - Every write endpoint is tested with no token, a USER token and an ADMIN token
+      - Paging invariants are asserted on several page sizes, including an empty result
+  - id: m4
+    title: CI and reporting
+    description: Suite runs in GitHub Actions against both backends.
+    acceptance:
+      - The workflow runs on every pull request with a matrix over both backends
+      - HTML and JUnit reports are downloadable from each run
+      - README shows a CI badge and a results summary
+implementations:
+  - stack: Python 3.12 + pytest + requests (+ pytest-xdist, pytest-html)
+    run: |
+      pip install -r requirements.txt
+      set BASE_URL=http://localhost:8000        # PowerShell: $env:BASE_URL="http://localhost:8000"
+      pytest -v -n auto --html=reports/report.html
+readme: |
+  # Student API - automated test suite
+
+  ![tests](badge-url)
+
+  ## What is covered
+  Table: endpoint x (positive, negative, boundary, auth, authorisation, contract).
+
+  ## Run
+  Start a backend, set BASE_URL, run pytest.
+
+  ## Design
+  Fixtures, data factories, cleanup strategy, why tests are independent.
+
+  ## Findings
+  Links to bug reports for contract deviations found in each backend.
+reviewChecklist:
+  - Tests are independent, parallel-safe and clean up their data
+  - 401 vs 403 vs 404 vs 409 are asserted precisely
+  - Boundary tables use parametrisation with readable ids
+  - Assertions check body shape and types, not only status codes
+  - No secrets committed; configuration via environment variables
+  - CI runs against both backends and publishes reports

@@ -1,0 +1,78 @@
+id: py-loops-ch-off-by-one
+title: The missing last day
+module: py-loops
+type: find-bug
+difficulty: easy
+minutes: 10
+objective: Find and fix an off-by-one error in a range-based loop.
+lessons: [py-loops]
+language: python
+instructions: |
+  A fitness app prints a step goal for each day of a challenge. Day 1 starts with the given goal and every day adds
+  500 steps.
+
+  * Input (stdin): two lines - the number of days `D` (1 or more) and the starting goal.
+  * Output: one line per day, `Day 1: 3000`, `Day 2: 3500`, ... up to `Day D`, then a final line `Total: N` with the
+    sum of all daily goals.
+
+  Users report that the last day of the challenge is always missing and the total is too small. Fix the loop.
+starter: |
+  days = int(input())
+  start = int(input())
+
+  total = 0
+  for day in range(1, days):
+      goal = start + (day - 1) * 500
+      print(f"Day {day}: {goal}")
+      total += goal
+  print(f"Total: {total}")
+hints:
+  - How many numbers does range(1, days) produce when days is 3?
+  - The stop value of range is never included.
+  - To loop from 1 up to and including days, the stop value must be days + 1.
+tests:
+  - name: three days
+    input: "3\n3000\n"
+    expected: |
+      Day 1: 3000
+      Day 2: 3500
+      Day 3: 4000
+      Total: 10500
+  - name: two days
+    input: "2\n1000\n"
+    expected: |
+      Day 1: 1000
+      Day 2: 1500
+      Total: 2500
+  - name: single day
+    input: "1\n5000\n"
+    expected: |
+      Day 1: 5000
+      Total: 5000
+    hidden: true
+  - name: a week
+    input: "7\n0\n"
+    expected: |
+      Day 1: 0
+      Day 2: 500
+      Day 3: 1000
+      Day 4: 1500
+      Day 5: 2000
+      Day 6: 2500
+      Day 7: 3000
+      Total: 10500
+    hidden: true
+explanation: |
+  `range(1, days)` stops **before** `days`, so a 3-day challenge printed only days 1 and 2 - and a 1-day challenge
+  printed nothing at all. `range(1, days + 1)` includes the last day. Off-by-one errors at the end of a range are the
+  most common loop bug; testing the smallest possible input (1 day) exposes them immediately.
+solution: |
+  days = int(input())
+  start = int(input())
+
+  total = 0
+  for day in range(1, days + 1):
+      goal = start + (day - 1) * 500
+      print(f"Day {day}: {goal}")
+      total += goal
+  print(f"Total: {total}")

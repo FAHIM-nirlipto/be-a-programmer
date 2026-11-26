@@ -1,0 +1,91 @@
+id: java-date-time-ch-days-between
+title: Library fine calculator
+module: java-date-time
+type: write-code
+difficulty: medium
+minutes: 20
+objective: Parse dates with DateTimeFormatter and count days with ChronoUnit, including leap years and month ends.
+lessons: [java-date-time]
+language: java
+instructions: |
+  The school library lends books for **14 days**. Each day late costs **5 taka**.
+
+  * Input (stdin): one loan per line as `borrowed returned` with dates in the format `dd/MM/yyyy`,
+    for example `25/01/2024 15/02/2024`. Blank lines are ignored.
+  * For each loan print `due <due date in ISO format> late <days> fine <taka>`.
+    If the book was returned on or before the due date, `late` is `0` and `fine` is `0`.
+  * If `returned` is before `borrowed`, print `invalid` for that line.
+starter: |
+  import java.util.*;
+
+  public class Main {
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          while (in.hasNextLine()) {
+              String line = in.nextLine().trim();
+              if (line.isEmpty()) continue;
+              String[] p = line.split("\\s+");
+              // TODO: parse both dates, compute the due date and the fine
+              System.out.println("due ? late 0 fine 0");
+          }
+      }
+  }
+hints:
+  - "`DateTimeFormatter.ofPattern(\"dd/MM/yyyy\")` with `LocalDate.parse(text, formatter)` reads the dates."
+  - The due date is `borrowed.plusDays(14)`. Check `returned.isBefore(borrowed)` first for the invalid case.
+  - "`ChronoUnit.DAYS.between(due, returned)` is negative when returned early - use `Math.max(0, ...)`."
+tests:
+  - name: late across a month end in a leap year
+    input: "25/01/2024 15/02/2024\n"
+    expected: "due 2024-02-08 late 7 fine 35"
+  - name: on time and invalid
+    input: "01/03/2025 10/03/2025\n10/03/2025 01/03/2025\n"
+    expected: |
+      due 2025-03-15 late 0 fine 0
+      invalid
+  - name: returned exactly on the due date
+    input: "20/12/2025 03/01/2026\n"
+    expected: "due 2026-01-03 late 0 fine 0"
+    hidden: true
+  - name: leap day and a very late return
+    input: "20/02/2024 31/12/2024\n"
+    expected: "due 2024-03-05 late 301 fine 1505"
+    hidden: true
+  - name: same-day return with blank lines
+    input: "\n15/08/2025 15/08/2025\n\n"
+    expected: "due 2025-08-29 late 0 fine 0"
+    hidden: true
+explanation: |
+  `LocalDate` handles month lengths and leap years for you: 25 January 2024 + 14 days is 8 February, and the 29
+  February 2024 is counted automatically in the late days. `ChronoUnit.DAYS.between(a, b)` counts from `a`
+  (inclusive) to `b` (exclusive), which is exactly "days after the due date". Doing this with hand-written
+  day/month arithmetic is the classic source of off-by-one and leap-year bugs.
+solution: |
+  import java.time.LocalDate;
+  import java.time.format.DateTimeFormatter;
+  import java.time.temporal.ChronoUnit;
+  import java.util.*;
+
+  public class Main {
+      static final DateTimeFormatter FORMAT = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+      static final int LOAN_DAYS = 14;
+      static final int FINE_PER_DAY = 5;
+
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          while (in.hasNextLine()) {
+              String line = in.nextLine().trim();
+              if (line.isEmpty()) continue;
+              String[] p = line.split("\\s+");
+              LocalDate borrowed = LocalDate.parse(p[0], FORMAT);
+              LocalDate returned = LocalDate.parse(p[1], FORMAT);
+              if (returned.isBefore(borrowed)) {
+                  System.out.println("invalid");
+                  continue;
+              }
+              LocalDate due = borrowed.plusDays(LOAN_DAYS);
+              long late = Math.max(0, ChronoUnit.DAYS.between(due, returned));
+              System.out.println("due " + due + " late " + late + " fine " + late * FINE_PER_DAY);
+          }
+      }
+  }

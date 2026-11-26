@@ -1,0 +1,65 @@
+id: ml-feature-engineering-ch-min-max-scale
+title: Min-max scaling fitted on training data
+module: ml-feature-engineering
+type: write-code
+difficulty: easy
+minutes: 15
+objective: Fit a min-max scaler on training values and apply it unchanged to new values, including edge cases.
+lessons: [ml-feature-engineering]
+language: python
+instructions: |
+  **stdin** has two lines of space-separated numbers:
+
+  1. the **training** values - fit the scaler on these: remember their `min` and `max`;
+  2. the values to **transform** with `(x - min) / (max - min)`.
+
+  Print the transformed values on one line, separated by spaces, each with three decimals (`f"{v:.3f}"`).
+
+  Rules:
+
+  * Do **not** refit on the second line - new values may fall outside 0..1, and that is correct (no clipping).
+  * If all training values are equal (`max == min`), every transformed value is `0.000`.
+
+  Example: training `10 20 30`, transform `10 25 30` prints `0.000 0.750 1.000`.
+starter: |
+  import sys
+
+  lines = sys.stdin.read().splitlines()
+  values = [float(v) for v in lines[1].split()]
+  lo, hi = min(values), max(values)
+  print(" ".join(f"{(v - lo) / (hi - lo):.3f}" for v in values))
+hints:
+  - The starter learns min and max from the wrong line - which line describes the training data?
+  - Values outside the training range simply give results below 0 or above 1. Do not clamp them.
+  - Guard against division by zero with an if for the constant-column case.
+tests:
+  - name: inside the training range
+    input: "10 20 30\n10 25 30\n"
+    expected: "0.000 0.750 1.000"
+  - name: value above the training max
+    input: "100 500\n650 100\n"
+    expected: "1.375 0.000"
+  - name: constant training column
+    input: "5 5 5\n5 7\n"
+    expected: "0.000 0.000"
+    hidden: true
+  - name: negative values, below the minimum
+    input: "-10 0 10\n-20 5\n"
+    expected: "-0.500 0.750"
+    hidden: true
+explanation: |
+  A scaler is a tiny model: `fit` learns parameters (here `min` and `max`) from training data, and `transform`
+  applies them to anything. Refitting on new data - what the starter does - changes the meaning of every scaled
+  value and, during evaluation, leaks information from the test set. New values outside the training range map
+  outside 0..1; scikit-learn's `MinMaxScaler` behaves the same unless you pass `clip=True`. The constant-column
+  guard mirrors scikit-learn, which treats a zero range as 1 so the output is 0.
+solution: |
+  import sys
+
+  lines = sys.stdin.read().splitlines()
+  train = [float(v) for v in lines[0].split()]
+  values = [float(v) for v in lines[1].split()]
+  lo, hi = min(train), max(train)
+  span = hi - lo
+  scaled = [(v - lo) / span if span else 0.0 for v in values]
+  print(" ".join(f"{v:.3f}" for v in scaled))

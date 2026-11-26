@@ -1,0 +1,37 @@
+id: db-query-optimization-ch-sargable
+title: Why is the index ignored?
+module: db-query-optimization
+type: code-reading
+difficulty: medium
+minutes: 10
+objective: Recognise non-sargable predicates and rewrite them as index-friendly ranges.
+lessons: [db-query-optimization]
+language: sql
+instructions: |
+  The HR system has an index on `employees(hire_date)`, yet this yearly report scans the whole table every time.
+code: |
+  CREATE INDEX idx_employees_hire_date ON employees(hire_date);
+
+  -- slow: full scan
+  SELECT id, first_name, last_name
+  FROM employees
+  WHERE strftime('%Y', hire_date) = '2022';
+question: Which rewrite returns the same rows AND lets the database use the index?
+options:
+  - "WHERE CAST(strftime('%Y', hire_date) AS INTEGER) = 2022"
+  - "WHERE hire_date LIKE '%2022%'"
+  - "WHERE hire_date >= '2022-01-01' AND hire_date < '2023-01-01'"
+  - "WHERE upper(hire_date) BETWEEN '2022' AND '2023'"
+answer: 2
+hints:
+  - "An index stores hire_date values in order. Can it find values of strftime(...) that it never stored?"
+  - "The trick is to leave the indexed column alone and move the calculation to the constant side."
+  - "Express 'the year 2022' as a range of dates."
+explanation: |
+  A predicate is **sargable** (Search ARGument ABLE) when the indexed column appears bare, so the engine can seek in
+  the B-tree. Wrapping the column in a function (`strftime`, `CAST`, `upper`) hides it: the database must compute the
+  function for every row - a full scan. A leading wildcard `LIKE '%2022%'` also forces a scan. The half-open range
+  `>= '2022-01-01' AND < '2023-01-01'` is sargable and also correct for timestamps that include a time. In SQLite
+  `EXPLAIN QUERY PLAN` changes from `SCAN employees` to `SEARCH employees USING INDEX idx_employees_hire_date`; in
+  Oracle the same rewrite turns `TABLE ACCESS FULL` into an `INDEX RANGE SCAN` (or you would need a function-based
+  index on `EXTRACT(YEAR FROM hire_date)`).

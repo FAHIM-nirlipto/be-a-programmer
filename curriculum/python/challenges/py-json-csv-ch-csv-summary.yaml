@@ -1,0 +1,111 @@
+id: py-json-csv-ch-csv-summary
+title: Turn a CSV export into a JSON report
+module: py-json-csv
+type: write-code
+difficulty: hard
+minutes: 30
+objective: Parse CSV with the csv module, convert and validate fields, aggregate, and emit JSON.
+lessons: [py-json-csv, py-dicts-patterns]
+language: python
+instructions: |
+  The accounts team exports orders from a spreadsheet as CSV and needs a JSON summary for a dashboard.
+
+  * Input (stdin): CSV text with a header row `order_id,customer,city,amount`. Fields may be quoted and may contain
+    commas (e.g. `"Dhaka, Gulshan"`). Some rows are broken: `amount` is not a number, or is empty.
+  * Output: one line of JSON, produced with `json.dumps(report, sort_keys=True)`, where `report` is:
+
+  ```json
+  {
+    "orders": <number of valid rows>,
+    "invalid": [<order_id of every row whose amount is not a valid number, in input order>],
+    "total": <sum of valid amounts, rounded to 2 decimals>,
+    "by_city": {<city>: <sum of amounts for that city, rounded to 2 decimals>, ...},
+    "top_customer": <customer with the highest total; ties go to the alphabetically first; null if no valid rows>
+  }
+  ```
+
+  Example input:
+
+  ```text
+  order_id,customer,city,amount
+  A1,Rina,Dhaka,450.50
+  A2,Karim,"Dhaka, Gulshan",1200
+  A3,Rina,Dhaka,abc
+  A4,Mitu,Sylhet,300
+  ```
+
+  Example output:
+
+  ```text
+  {"by_city": {"Dhaka": 450.5, "Dhaka, Gulshan": 1200.0, "Sylhet": 300.0}, "invalid": ["A3"], "orders": 3, "top_customer": "Karim", "total": 1950.5}
+  ```
+starter: |
+  import json
+  import sys
+
+  report = {}
+  for line in sys.stdin.read().splitlines()[1:]:
+      order_id, customer, city, amount = line.split(",")
+      # TODO: build the report
+  print(json.dumps(report, sort_keys=True))
+hints:
+  - "Splitting by comma breaks on \"Dhaka, Gulshan\". csv.DictReader(sys.stdin) handles quotes and gives each row as a dict keyed by the header."
+  - "Wrap float(row[\"amount\"]) in try/except ValueError - an empty string raises ValueError too. Use defaultdict(float) for the per-city and per-customer totals."
+  - "Top customer with tie-breaking: min(by_customer, key=lambda c: (-by_customer[c], c)) if by_customer else None."
+tests:
+  - name: example
+    input: "order_id,customer,city,amount\nA1,Rina,Dhaka,450.50\nA2,Karim,\"Dhaka, Gulshan\",1200\nA3,Rina,Dhaka,abc\nA4,Mitu,Sylhet,300\n"
+    expected: '{"by_city": {"Dhaka": 450.5, "Dhaka, Gulshan": 1200.0, "Sylhet": 300.0}, "invalid": ["A3"], "orders": 3, "top_customer": "Karim", "total": 1950.5}'
+  - name: customer totals add up
+    input: "order_id,customer,city,amount\n1,Ana,Khulna,100\n2,Bo,Khulna,150\n3,Ana,Khulna,60\n"
+    expected: '{"by_city": {"Khulna": 310.0}, "invalid": [], "orders": 3, "top_customer": "Ana", "total": 310.0}'
+  - name: only header
+    input: "order_id,customer,city,amount\n"
+    expected: '{"by_city": {}, "invalid": [], "orders": 0, "top_customer": null, "total": 0}'
+    hidden: true
+  - name: empty amount and tie
+    input: "order_id,customer,city,amount\nX1,Zed,Rajshahi,50\nX2,Amy,Rajshahi,50\nX3,Bob,Rajshahi,\n"
+    expected: '{"by_city": {"Rajshahi": 100.0}, "invalid": ["X3"], "orders": 2, "top_customer": "Amy", "total": 100.0}'
+    hidden: true
+  - name: float rounding
+    input: "order_id,customer,city,amount\n1,A,C,0.1\n2,A,C,0.2\n"
+    expected: '{"by_city": {"C": 0.3}, "invalid": [], "orders": 2, "top_customer": "A", "total": 0.3}'
+    hidden: true
+checks:
+  mustContain: ["import csv", "json\\.dumps"]
+explanation: |
+  `csv.DictReader` understands quoting, so `"Dhaka, Gulshan"` stays one field, and it gives readable dict rows.
+  Each amount is converted inside `try/except ValueError`, collecting the IDs of broken rows instead of crashing.
+  Two `defaultdict(float)` accumulators group the totals by city and by customer. Rounding at the end hides float
+  noise such as `0.30000000000000004`. The top customer uses the key `(-total, name)`, so the highest total wins and
+  ties are broken alphabetically; with no valid rows Python's `None` becomes JSON `null`. Note that `total` is the
+  integer `0` when there are no orders because `round(sum([]), 2)` is `0`.
+solution: |
+  import csv
+  import json
+  import sys
+  from collections import defaultdict
+
+  orders = 0
+  invalid = []
+  by_city = defaultdict(float)
+  by_customer = defaultdict(float)
+
+  for row in csv.DictReader(sys.stdin):
+      try:
+          amount = float(row["amount"])
+      except ValueError:
+          invalid.append(row["order_id"])
+          continue
+      orders += 1
+      by_city[row["city"]] += amount
+      by_customer[row["customer"]] += amount
+
+  report = {
+      "orders": orders,
+      "invalid": invalid,
+      "total": round(sum(by_city.values()), 2),
+      "by_city": {city: round(value, 2) for city, value in by_city.items()},
+      "top_customer": min(by_customer, key=lambda c: (-by_customer[c], c)) if by_customer else None,
+  }
+  print(json.dumps(report, sort_keys=True))

@@ -1,0 +1,117 @@
+id: dj-caching-ch-lru-ttl-cache
+title: An LRU cache with per-key TTL
+module: dj-caching
+type: write-code
+difficulty: hard
+minutes: 35
+objective: Implement least-recently-used eviction combined with expiry times, driven by a simulated clock.
+lessons: [dj-caching]
+language: python
+instructions: |
+  Build the in-memory cache that the Campus Events API uses in tests - capacity-limited (LRU) and with a TTL per
+  key, like Django's `LocMemCache`.
+
+  **Input (stdin):** line 1 is the capacity (>= 1). Every following line is a command. The clock starts at `0`.
+
+  * `SET <key> <value> <ttl>` - store the value. `ttl` is a number of seconds, or `none` for "never expires". A `ttl`
+    of `0` means "do not store" (and remove any existing value for that key). Setting a key makes it the **most
+    recently used**.
+  * `GET <key>` - if the key exists and has not expired (`now < expires_at`), print the value and mark the key as
+    most recently used; otherwise print `miss` (and drop the expired entry).
+  * `TICK <seconds>` - advance the clock.
+
+  **Eviction:** after a `SET`, if the cache holds more than `capacity` keys, first remove all expired entries; if it
+  is still too full, remove the least recently used key and print `evicted <key>`.
+starter: |
+  import sys
+
+  lines = sys.stdin.read().splitlines()
+  capacity = int(lines[0])
+  store = {}
+  now = 0
+  for line in lines[1:]:
+      parts = line.split()
+      if not parts:
+          continue
+      if parts[0] == "SET":
+          store[parts[1]] = parts[2]
+      elif parts[0] == "GET":
+          print(store.get(parts[1], "miss"))
+      # TODO: TTL, TICK and LRU eviction
+hints:
+  - collections.OrderedDict keeps insertion order; move_to_end(key) marks a key as most recently used and popitem(last=False) removes the least recently used one.
+  - Store (value, expires_at) with expires_at = None for "none". A key is expired when expires_at is not None and now >= expires_at.
+  - Purge expired keys only when the cache is over capacity after a SET, then evict from the front of the OrderedDict while it is still too big.
+tests:
+  - name: least recently used is evicted
+    input: "2\nSET a 1 10\nSET b 2 10\nGET a\nSET c 3 10\nGET b\nGET c\n"
+    expected: "1\nevicted b\nmiss\n3"
+  - name: expiry boundary
+    input: "3\nSET a 1 5\nTICK 4\nGET a\nTICK 1\nGET a\n"
+    expected: "1\nmiss"
+  - name: never expires and overwrite
+    input: "2\nSET a 1 none\nTICK 100000\nGET a\nSET a 9 none\nGET a\n"
+    expected: "1\n9"
+  - name: ttl zero is not stored
+    input: "2\nSET a 1 10\nSET a 2 0\nGET a\nGET zzz\n"
+    expected: "miss\nmiss"
+    hidden: true
+  - name: expired entries are purged before evicting
+    input: "2\nSET a 1 5\nSET b 2 100\nTICK 5\nSET c 3 100\nGET b\nGET c\nGET a\n"
+    expected: "2\n3\nmiss"
+    hidden: true
+  - name: overwriting refreshes recency
+    input: "2\nSET a 1 10\nSET b 2 10\nSET a 5 10\nSET c 3 10\nGET a\nGET b\n"
+    expected: "evicted b\n5\nmiss"
+    hidden: true
+  - name: capacity one
+    input: "1\nSET a 1 10\nSET b 2 10\nGET a\nGET b\n"
+    expected: "evicted a\nmiss\n2"
+    hidden: true
+explanation: |
+  An `OrderedDict` gives both behaviours cheaply: the order of keys is the recency order, `move_to_end` is O(1) on a
+  hit or overwrite, and `popitem(last=False)` evicts the least recently used key. Expiry is a separate concern
+  checked lazily: on `GET` (return a miss and drop the entry) and before eviction (so a live key is never evicted while
+  dead ones still occupy space). Treating `ttl=0` as "do not store" and `none` as "forever" mirrors Django's
+  `timeout=0` and `timeout=None`.
+solution: |
+  import sys
+  from collections import OrderedDict
+
+  lines = sys.stdin.read().splitlines()
+  capacity = int(lines[0])
+  store = OrderedDict()          # key -> (value, expires_at or None)
+  now = 0
+
+  def expired(key):
+      expires_at = store[key][1]
+      return expires_at is not None and now >= expires_at
+
+  for line in lines[1:]:
+      parts = line.split()
+      if not parts:
+          continue
+      cmd = parts[0]
+      if cmd == "TICK":
+          now += int(parts[1])
+      elif cmd == "GET":
+          key = parts[1]
+          if key in store and not expired(key):
+              store.move_to_end(key)
+              print(store[key][0])
+          else:
+              store.pop(key, None)
+              print("miss")
+      elif cmd == "SET":
+          key, value, ttl = parts[1], parts[2], parts[3]
+          if ttl == "0":
+              store.pop(key, None)
+              continue
+          store[key] = (value, None if ttl == "none" else now + int(ttl))
+          store.move_to_end(key)
+          if len(store) > capacity:
+              for k in [k for k in store if expired(k)]:
+                  del store[k]
+          while len(store) > capacity:
+              old, _ = store.popitem(last=False)
+              print(f"evicted {old}")

@@ -1,0 +1,110 @@
+id: ml-customer-segmentation
+title: Customer Segmentation with k-means
+track: machine-learning
+level: intermediate
+hours: 14
+summary: >
+  Use unsupervised learning to split a shopping mall's loyalty-programme members into meaningful segments, choose
+  the number of clusters with evidence, profile and name each segment, and recommend one marketing action per
+  segment.
+scenario: |
+  **City Square Mall** runs a loyalty card used by thousands of shoppers. The marketing team sends the same discount
+  SMS to everyone and gets poor results. They export a sample of 180 members (`datasets/ml/customers.csv`: age,
+  annual income, spending score, monthly visits and region) and ask you to find natural groups of customers so they
+  can design a different campaign for each group. There is no "correct answer" column - you must justify your
+  segments with data and make them understandable for people who have never heard of k-means.
+functional:
+  - Load and explore the data - distributions of age, income, spending score and visits; customers per region.
+  - Select and scale the clustering features (at least age, annual_income_k and spending_score).
+  - Implement k-means once from scratch with the standard library on 2 features, and compare with scikit-learn's KMeans.
+  - Choose k using the elbow curve (inertia for k = 2..8) and the silhouette score.
+  - Fit the final model with several initialisations (n_init) and a fixed random_state.
+  - Profile each segment - size, mean of every feature, region mix - and give each a short descriptive name.
+  - Visualise the segments (scatter of income vs spending score coloured by segment, plus a profile table).
+  - Write one recommended marketing action per segment.
+nonFunctional:
+  - Results reproducible with fixed seeds.
+  - Features are scaled before clustering, and the scaling choice is explained.
+  - Segment names and actions are understandable by a non-technical marketing team.
+  - Notebook or scripts run top to bottom without manual steps.
+architecture: |
+  ```text
+  datasets/ml/customers.csv
+        |
+        v
+  explore.ipynb ---------> charts in figures/
+        |
+        v
+  segment.py
+    features = [age, annual_income_k, spending_score]
+    StandardScaler -> KMeans(k = 2..8, n_init=10, random_state=42)
+       -> inertia + silhouette table -> choose k
+    final KMeans(k) -> labels -> profiles (groupby segment)
+        |
+        v
+  segments.csv (customer_id, segment, segment_name)   +   report.md
+  ```
+tasks:
+  - Install "pandas>=2.2" "scikit-learn>=1.5" "matplotlib>=3.9".
+  - Explore the columns; note that customer_id and region are not used as clustering features (region is used for profiling).
+  - Write a from-scratch k-means on scaled income and spending score and check it against sklearn.cluster.KMeans.
+  - Compute inertia and silhouette for k = 2..8 and plot both.
+  - Choose k and justify it in a short paragraph.
+  - Profile segments with groupby means and counts; name them.
+  - Plot the segments and their centroids.
+  - Export segments.csv and write recommendations.
+milestones:
+  - id: m1
+    title: Explore and prepare
+    description: Understand the customers and prepare features for distance-based clustering.
+    acceptance:
+      - Histograms for age, income and spending score with labelled axes.
+      - A short explanation of why scaling is needed, with the scaler that was used.
+  - id: m2
+    title: Clustering from scratch and with scikit-learn
+    description: Implement k-means yourself, then use the library.
+    acceptance:
+      - The from-scratch implementation stops when assignments no longer change.
+      - Its centroids on the same data and starting points match KMeans(init=..., n_init=1) to two decimals.
+  - id: m3
+    title: Choose k with evidence
+    description: Use the elbow and silhouette methods.
+    acceptance:
+      - Inertia and silhouette for k = 2..8 are shown in a table and a chart.
+      - The chosen k is justified using both the numbers and business usefulness.
+  - id: m4
+    title: Profiles and actions
+    description: Turn clusters into segments a marketing team can use.
+    acceptance:
+      - Each segment has a size, feature means (in original units) and a name.
+      - A coloured scatter plot shows the segments.
+      - One concrete marketing action per segment is written in report.md.
+      - segments.csv maps every customer_id to a segment name.
+implementations: []
+readme: |
+  # Customer Segmentation
+
+  k-means segments for the City Square Mall loyalty programme.
+
+  ## Segments
+  | Segment | Size | Avg age | Avg income (k) | Avg spending score | Suggested action |
+  |---|---|---|---|---|---|
+  | ... | ... | ... | ... | ... | ... |
+
+  ## How k was chosen
+  Elbow at k = ..., silhouette ... - see figures/k_selection.png.
+
+  ## Run
+  ```bash
+  pip install -r requirements.txt
+  python segment.py
+  ```
+
+  ## Data
+  `datasets/ml/customers.csv` - 180 synthetic customers, CC0.
+reviewChecklist:
+  - Features are scaled and the clustering features are listed explicitly.
+  - k is chosen with both elbow and silhouette evidence, not guessed.
+  - Profiles are reported in original units, not scaled values.
+  - Segment names describe behaviour, not cluster numbers.
+  - Seeds are fixed and results reproduce.

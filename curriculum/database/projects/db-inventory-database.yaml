@@ -1,0 +1,176 @@
+id: db-inventory-database
+title: Inventory and Stock Movement Database
+track: database
+level: intermediate
+hours: 25
+summary: >
+  Build an inventory database for a small electronics distributor with several warehouses. Stock levels must never
+  go negative and must always be explainable: every change is a recorded movement made inside a transaction, and
+  triggers, constraints, views and indexes keep the data honest and fast.
+scenario: |
+  "TechHaat Distribution" supplies shops from warehouses in Dhaka and Chattogram. Stock counts in the old system
+  are wrong every month. Items are "sold" that were never there, and nobody can say when a count changed or why.
+  The operations manager wants a database where the current stock is always the sum of recorded movements
+  (purchases, sales, transfers between warehouses, adjustments after a stock count). Sales must be refused when
+  there is not enough stock. She also wants a low-stock report every morning.
+functional:
+  - Manage products, suppliers, warehouses and stock per product per warehouse.
+  - "Record every stock change as a movement row: PURCHASE, SALE, TRANSFER_OUT, TRANSFER_IN, ADJUSTMENT."
+  - Apply a movement and its stock update atomically; a sale with insufficient stock is rejected and leaves no trace.
+  - A transfer between warehouses is one transaction producing two movements.
+  - "Low-stock view: products where stock is below the reorder level, per warehouse."
+  - "Stock valuation report: quantity x cost per warehouse and in total."
+  - Audit trail of manual adjustments (who, when, old and new quantity, reason).
+nonFunctional:
+  - Stock can never be negative (CHECK constraint) and the movement history reconciles with current stock.
+  - Transfers and sales are atomic - tested by a script that forces a failure halfway.
+  - "Reports use indexes: EXPLAIN QUERY PLAN shows SEARCH, not SCAN, on the main lookups."
+  - "Can be ported to Oracle or PostgreSQL: dialect differences documented."
+architecture: |
+  The database is the system of record. A small Python (sqlite3) script or the SQL playground drives it.
+
+  ```text
+             +-----------+       +-------------+
+             | suppliers |1-----*|  products   |
+             +-----------+       +------+------+
+                                        |1
+                                        *
+   +------------+ 1     * +-------------+-------------+
+   | warehouses |---------|  stock (product, warehouse) |  qty >= 0
+   +------------+         +-------------+-------------+
+                                        |
+                                        | every change via
+                                        v
+                          +---------------------------+
+                          | movements (append-only)   |---> trigger keeps stock in sync
+                          +---------------------------+
+                                        |
+                          views: v_low_stock, v_stock_value
+  ```
+schema: |
+  PRAGMA foreign_keys = ON;
+
+  CREATE TABLE suppliers  (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, phone TEXT);
+  CREATE TABLE warehouses (id INTEGER PRIMARY KEY, code TEXT NOT NULL UNIQUE, city TEXT NOT NULL);
+
+  CREATE TABLE products (
+      id             INTEGER PRIMARY KEY,
+      sku            TEXT NOT NULL UNIQUE,
+      name           TEXT NOT NULL,
+      supplier_id    INTEGER NOT NULL REFERENCES suppliers(id),
+      unit_cost      INTEGER NOT NULL CHECK (unit_cost >= 0),      -- in poisha (integer money)
+      reorder_level  INTEGER NOT NULL DEFAULT 10 CHECK (reorder_level >= 0)
+  );
+
+  CREATE TABLE stock (
+      product_id    INTEGER NOT NULL REFERENCES products(id),
+      warehouse_id  INTEGER NOT NULL REFERENCES warehouses(id),
+      qty           INTEGER NOT NULL DEFAULT 0 CHECK (qty >= 0),
+      PRIMARY KEY (product_id, warehouse_id)
+  );
+
+  CREATE TABLE movements (
+      id            INTEGER PRIMARY KEY,
+      product_id    INTEGER NOT NULL,
+      warehouse_id  INTEGER NOT NULL,
+      kind          TEXT NOT NULL CHECK (kind IN ('PURCHASE','SALE','TRANSFER_OUT','TRANSFER_IN','ADJUSTMENT')),
+      qty_change    INTEGER NOT NULL CHECK (qty_change <> 0),
+      moved_at      TEXT NOT NULL DEFAULT (datetime('now')),
+      reference     TEXT,
+      FOREIGN KEY (product_id, warehouse_id) REFERENCES stock(product_id, warehouse_id)
+  );
+
+  CREATE INDEX idx_movements_product_time ON movements(product_id, moved_at);
+  CREATE INDEX idx_products_supplier ON products(supplier_id);
+
+  -- keep stock in sync; the CHECK (qty >= 0) aborts a sale that would go negative
+  CREATE TRIGGER trg_apply_movement AFTER INSERT ON movements
+  BEGIN
+      UPDATE stock SET qty = qty + NEW.qty_change
+      WHERE product_id = NEW.product_id AND warehouse_id = NEW.warehouse_id;
+  END;
+
+  CREATE VIEW v_low_stock AS
+  SELECT w.code AS warehouse, p.sku, p.name, s.qty, p.reorder_level
+  FROM stock s
+  JOIN products p   ON p.id = s.product_id
+  JOIN warehouses w ON w.id = s.warehouse_id
+  WHERE s.qty < p.reorder_level;
+tasks:
+  - Write the requirements as rules (e.g. "stock never negative", "every change is a movement") and map each to a constraint, trigger or transaction.
+  - Create the schema, the movement trigger and the views.
+  - Seed 3 suppliers, 2 warehouses, 25 products and 2 months of movements.
+  - Write a Python sqlite3 script with functions sell(), purchase(), transfer() that use explicit transactions.
+  - Prove atomicity with a test that makes the second half of a transfer fail and checks nothing changed.
+  - "Write a reconciliation query: stock.qty must equal SUM(qty_change) per product and warehouse."
+  - Capture EXPLAIN QUERY PLAN for the three main queries before and after adding indexes.
+  - Document how the schema would look in Oracle (identity columns, NUMBER, compound triggers or packages).
+milestones:
+  - id: m1
+    title: Rules and schema
+    description: Translate the business rules into tables and constraints.
+    acceptance:
+      - Every rule in the README is enforced by a named constraint, trigger, or transaction in code.
+      - Inserting a stock row with negative qty fails.
+      - The schema script runs cleanly on an empty database.
+  - id: m2
+    title: Movements drive stock
+    description: Implement the movement trigger and seed history.
+    acceptance:
+      - Inserting a PURCHASE movement increases stock by exactly that amount.
+      - A SALE larger than current stock is rejected and leaves no movement row.
+      - The reconciliation query returns zero mismatching rows after seeding.
+  - id: m3
+    title: Atomic operations
+    description: Implement sell, purchase and transfer with explicit transactions.
+    acceptance:
+      - transfer() writes TRANSFER_OUT and TRANSFER_IN inside one transaction.
+      - A forced failure between the two writes leaves both warehouses unchanged (automated test).
+      - All functions use parameterised SQL (no string formatting of values).
+  - id: m4
+    title: Reports and performance
+    description: Build the low-stock and valuation reports and index them.
+    acceptance:
+      - v_low_stock and a stock valuation query return correct results checked by hand for two products.
+      - Before/after EXPLAIN QUERY PLAN output for the movement history query is saved in docs/.
+      - The README explains why each index exists and which query uses it.
+  - id: m5
+    title: Portability notes
+    description: Describe the Oracle or PostgreSQL version of the design.
+    acceptance:
+      - A table lists at least 6 dialect differences that affect this schema (types, identity, triggers, upsert...).
+      - The movement trigger is rewritten in Oracle or PostgreSQL syntax in docs/ (not necessarily executed).
+readme: |
+  # TechHaat Inventory Database
+
+  ## Rules and how they are enforced
+  | Rule | Mechanism |
+  |---|---|
+  | Stock never negative | CHECK (qty >= 0) on stock |
+  | Every change is recorded | trg_apply_movement + app only inserts movements |
+
+  ## Setup
+  ```bash
+  sqlite3 inventory.db < schema.sql
+  sqlite3 inventory.db < seed.sql
+  python operations.py --demo
+  ```
+
+  ## Operations
+  sell / purchase / transfer - transaction boundaries and failure behaviour.
+
+  ## Reports
+  v_low_stock, stock valuation, reconciliation.
+
+  ## Performance evidence
+  Before/after plans in docs/plans.md.
+
+  ## Porting to Oracle / PostgreSQL
+reviewChecklist:
+  - Stock is only changed through movements; no code updates stock directly.
+  - Every multi-statement operation is wrapped in BEGIN/COMMIT with ROLLBACK on error.
+  - Reconciliation query returns zero rows.
+  - "Money stored as integers (poisha) or NUMBER(12,2), never floating point."
+  - Foreign-key columns used in joins are indexed and the plans prove it.
+  - All SQL from Python uses ? placeholders.
+  - Dialect differences are documented honestly.

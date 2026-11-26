@@ -1,0 +1,87 @@
+id: py-pip-ch-parse-requirements
+title: Parse a requirements.txt
+module: py-pip
+type: write-code
+difficulty: medium
+minutes: 25
+objective: Parse real-world requirements lines - comments, options, extras, markers and specifiers.
+lessons: [py-pip]
+language: python
+instructions: |
+  A security scanner needs a clean list of the packages a project declares. Read a `requirements.txt` from stdin
+  and print one line per requirement: `name | specifier`.
+
+  Rules:
+
+  * Ignore blank lines, full-line comments (`# ...`) and option lines that start with `-` (`-r base.txt`,
+    `-e .`, `--index-url ...`).
+  * Remove inline comments (everything from `#`) and environment markers (everything from `;`).
+  * Drop extras in square brackets: `requests[socks]>=2.31` -> name `requests`.
+  * **Normalise** the name the way PyPI does: lower-case, and any run of `-`, `_` or `.` becomes a single `-`
+    (`Python_Dotenv` -> `python-dotenv`, `zope.interface` -> `zope-interface`).
+  * The specifier is the rest of the line with all spaces removed, or `any` if there is none.
+  * Finish with `<count> requirements`.
+
+  Example input `requests>=2.31,<3` / `# tools` / `rich~=14.0` prints `requests | >=2.31,<3`, `rich | ~=14.0`,
+  `2 requirements`.
+starter: |
+  import sys
+
+  count = 0
+  for line in sys.stdin:
+      line = line.strip()
+      if not line:
+          continue
+      # TODO: handle comments, options, extras, markers and normalisation
+      print(f"{line} | any")
+      count += 1
+  print(f"{count} requirements")
+hints:
+  - Clean each line first with line.split("#")[0].split(";")[0].strip(), then skip it if it is empty or starts with "-".
+  - "A regular expression can split name, optional extras and the rest: r\"^([A-Za-z0-9][A-Za-z0-9._-]*)\\s*(\\[[^\\]]*\\])?\\s*(.*)$\"."
+  - "Normalise with re.sub(r\"[-_.]+\", \"-\", name).lower() and remove spaces from the specifier with .replace(\" \", \"\")."
+tests:
+  - name: example
+    input: "requests>=2.31,<3\n# tools\n\nrich~=14.0\n"
+    expected: "requests | >=2.31,<3\nrich | ~=14.0\n2 requirements"
+  - name: spaces and no specifier
+    input: "Django == 5.2.1\npytest\n"
+    expected: "django | ==5.2.1\npytest | any\n2 requirements"
+  - name: options, inline comments, extras and markers
+    input: "-r base.txt\nPython_Dotenv==1.1.1  # env files\nrequests[socks] >= 2.31 ; python_version >= '3.12'\n--index-url https://pypi.org/simple\n"
+    expected: "python-dotenv | ==1.1.1\nrequests | >=2.31\n2 requirements"
+    hidden: true
+  - name: empty file
+    input: ""
+    expected: "0 requirements"
+    hidden: true
+  - name: dotted and repeated separators
+    input: "zope.interface>=6\nmy__weird--Name.pkg!=1.0\n"
+    expected: "zope-interface | >=6\nmy-weird-name-pkg | !=1.0\n2 requirements"
+    hidden: true
+explanation: |
+  Cleaning first (comments, then markers) means the regular expression only ever sees `name[extras] specifier`. The
+  first group captures a valid distribution name, the optional second group swallows extras, and the third is the
+  specifier. PyPI treats `Python_Dotenv`, `python-dotenv` and `python.dotenv` as the same project, which is why tools
+  normalise names before comparing - otherwise a scanner could miss a vulnerable package just because of its
+  spelling. Real tools use the `packaging` library (`packaging.requirements.Requirement`), which implements the full
+  standard.
+solution: |
+  import re
+  import sys
+
+  PATTERN = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)\s*(\[[^\]]*\])?\s*(.*)$")
+
+  count = 0
+  for raw in sys.stdin:
+      line = raw.split("#")[0].split(";")[0].strip()
+      if not line or line.startswith("-"):
+          continue
+      match = PATTERN.match(line)
+      if not match:
+          continue
+      name = re.sub(r"[-_.]+", "-", match.group(1)).lower()
+      spec = match.group(3).replace(" ", "") or "any"
+      print(f"{name} | {spec}")
+      count += 1
+  print(f"{count} requirements")

@@ -1,0 +1,78 @@
+id: fund-debugging-mindset-ch-fix-average
+title: "Find the bug: the class average is wrong"
+module: fund-debugging-mindset
+type: find-bug
+difficulty: easy
+minutes: 15
+objective: Use the debugging loop to find a logic error and a crash on an edge case, then fix both.
+lessons: [fund-debugging-mindset, fund-sdlc]
+language: python
+instructions: |
+  A teacher reports: *"The average for my class says 30.00, but the marks are 70, 80 and 90. And when I run it
+  for a class with no marks yet, the program crashes."*
+
+  The program reads all marks from stdin (whole numbers separated by spaces and/or new lines) and must print:
+
+  * the average with **exactly two decimal places**, e.g. `80.00`
+  * `no data` if there are no numbers at all
+
+  Find and fix the bugs. Change as little as possible.
+starter: |
+  import sys
+
+  numbers = [int(x) for x in sys.stdin.read().split()]
+
+  total = 0
+  for n in numbers:
+      total = n
+
+  print(f"{total / len(numbers):.2f}")
+hints:
+  - Reproduce it first - run with the input 70 80 90 and add a print inside the loop to watch total.
+  - total should grow with every mark, but it is being replaced. Which operator adds to a variable? Then think about what len(numbers) is when the input is empty.
+  - Use total += n, and before dividing check `if not numbers:` and print no data instead.
+tests:
+  - name: three marks
+    input: "70 80 90\n"
+    expected: "80.00"
+  - name: marks on separate lines
+    input: "1\n2\n"
+    expected: "1.50"
+  - name: no marks at all
+    input: ""
+    expected: "no data"
+    hidden: true
+  - name: negative adjustment and rounding
+    input: "-4 10 3\n"
+    expected: "3.00"
+    hidden: true
+  - name: repeating decimal
+    input: "1 1 2\n"
+    expected: "1.33"
+    hidden: true
+  - name: large values
+    input: "1000000 2000000\n"
+    expected: "1500000.00"
+    hidden: true
+explanation: |
+  There were two separate bugs:
+
+  1. **Logic error** - `total = n` overwrites the running total, so only the last mark survives. `total += n`
+     accumulates. (`sum(numbers)` would also work.)
+  2. **Edge-case crash** - with no input, `len(numbers)` is 0 and the division raises `ZeroDivisionError`. The fix
+     checks for the empty list *before* dividing.
+
+  Notice how the first bug was found with evidence (printing `total` inside the loop) and the second by testing an
+  edge case. The hidden tests also check negative numbers, rounding and large values.
+solution: |
+  import sys
+
+  numbers = [int(x) for x in sys.stdin.read().split()]
+
+  if not numbers:
+      print("no data")
+  else:
+      total = 0
+      for n in numbers:
+          total += n
+      print(f"{total / len(numbers):.2f}")

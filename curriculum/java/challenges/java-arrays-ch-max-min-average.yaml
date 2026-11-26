@@ -1,0 +1,106 @@
+id: java-arrays-ch-max-min-average
+title: Exam statistics
+module: java-arrays
+type: write-code
+difficulty: easy
+minutes: 15
+objective: Read values into an array and compute the maximum, minimum, average and a count in one pass.
+lessons: [java-arrays]
+language: java
+instructions: |
+  A teacher wants quick statistics for a class test.
+
+  * Input (stdin): the first number `n` is how many marks follow (`0 <= n <= 1000`), then `n` whole numbers (they
+    can be negative because of penalty points).
+  * Output - four lines:
+
+  ```text
+  Highest: <max>
+  Lowest: <min>
+  Average: <average with 2 decimals>
+  Above average: <how many marks are strictly greater than the average>
+  ```
+
+  If `n` is 0, print only `No marks`.
+
+  Example - input `5 70 85 62 90 78` prints `Highest: 90`, `Lowest: 62`, `Average: 77.00`, `Above average: 3`.
+starter: |
+  import java.util.Scanner;
+
+  public class Main {
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          int n = in.nextInt();
+          int[] marks = new int[n];
+          for (int i = 0; i < n; i++) {
+              marks[i] = in.nextInt();
+          }
+          // TODO: compute and print the statistics
+      }
+  }
+hints:
+  - Handle n == 0 first, then start max and min from marks[0] - not from 0, because marks can be negative.
+  - Keep a running sum (use long or double) and divide by n as a double to get the average.
+  - "\"Above average\" needs the average first, so count in a second loop after it is known."
+tests:
+  - name: example
+    input: "5\n70 85 62 90 78\n"
+    expected: "Highest: 90\nLowest: 62\nAverage: 77.00\nAbove average: 3"
+  - name: decimal average
+    input: "3\n1 2 2\n"
+    expected: "Highest: 2\nLowest: 1\nAverage: 1.67\nAbove average: 2"
+  - name: no marks
+    input: "0\n"
+    expected: "No marks"
+    hidden: true
+  - name: all negative
+    input: "4\n-5 -2 -9 -4\n"
+    expected: "Highest: -2\nLowest: -9\nAverage: -5.00\nAbove average: 2"
+    hidden: true
+  - name: one mark
+    input: "1\n42\n"
+    expected: "Highest: 42\nLowest: 42\nAverage: 42.00\nAbove average: 0"
+    hidden: true
+  - name: all equal
+    input: "4\n50 50 50 50\n"
+    expected: "Highest: 50\nLowest: 50\nAverage: 50.00\nAbove average: 0"
+    hidden: true
+explanation: |
+  Starting `max` and `min` from the first element (not 0) makes the code correct for negative values. The sum is
+  divided as a `double` to avoid integer division, and `%.2f` formats it. Because "above average" depends on the
+  final average, a second pass over the array is needed - storing the values in an array is what makes that second
+  pass possible. The empty case is handled first so we never read `marks[0]` of an empty array.
+solution: |
+  import java.util.Scanner;
+
+  public class Main {
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          int n = in.nextInt();
+          int[] marks = new int[n];
+          for (int i = 0; i < n; i++) {
+              marks[i] = in.nextInt();
+          }
+          if (n == 0) {
+              System.out.println("No marks");
+              return;
+          }
+          int max = marks[0];
+          int min = marks[0];
+          long sum = 0;
+          for (int m : marks) {
+              if (m > max) max = m;
+              if (m < min) min = m;
+              sum += m;
+          }
+          double average = (double) sum / n;
+          int above = 0;
+          for (int m : marks) {
+              if (m > average) above++;
+          }
+          System.out.println("Highest: " + max);
+          System.out.println("Lowest: " + min);
+          System.out.printf("Average: %.2f%n", average);
+          System.out.println("Above average: " + above);
+      }
+  }

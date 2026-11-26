@@ -1,0 +1,60 @@
+id: db-aggregations-ch-category-sales
+title: Sales by category, zeros included
+module: db-aggregations
+type: sql
+difficulty: hard
+minutes: 25
+objective: Aggregate across an outer join so that empty groups show zero instead of disappearing.
+lessons: [db-aggregations-group-by]
+language: sql
+dataset: shop
+ordered: true
+instructions: |
+  The category managers meet every month. Each of them wants to see their category on the report, **even if it sold
+  nothing** in delivered orders.
+
+  For orders with `status = 'DELIVERED'` only, return:
+
+  * `category` - category name (all 5 categories must appear)
+  * `units` - total quantity sold (0 when nothing was sold)
+  * `revenue` - total `quantity * unit_price` (0 when nothing was sold)
+
+  Sort by `revenue` descending, then `category`.
+starter: |
+  SELECT cat.name AS category,
+         SUM(oi.quantity) AS units,
+         SUM(oi.quantity * oi.unit_price) AS revenue
+  FROM categories cat
+  JOIN products p     ON p.category_id = cat.id
+  JOIN order_items oi ON oi.product_id = p.id
+  JOIN orders o       ON o.id = oi.order_id
+  WHERE o.status = 'DELIVERED'
+  GROUP BY cat.id, cat.name
+  ORDER BY revenue DESC, category;
+hints:
+  - "Inner joins drop categories with no delivered sales. But a WHERE on the orders table also undoes a LEFT JOIN."
+  - "Aggregate the delivered sales per category in a sub-query (or CTE) first, then LEFT JOIN categories to it."
+  - "Use COALESCE(x.units, 0) and COALESCE(x.revenue, 0) for categories that have no row in the sub-query."
+solution: |
+  WITH delivered AS (
+      SELECT p.category_id,
+             SUM(oi.quantity) AS units,
+             SUM(oi.quantity * oi.unit_price) AS revenue
+      FROM order_items oi
+      JOIN orders o   ON o.id = oi.order_id
+      JOIN products p ON p.id = oi.product_id
+      WHERE o.status = 'DELIVERED'
+      GROUP BY p.category_id
+  )
+  SELECT cat.name AS category,
+         COALESCE(d.units, 0) AS units,
+         COALESCE(d.revenue, 0) AS revenue
+  FROM categories cat
+  LEFT JOIN delivered d ON d.category_id = cat.id
+  ORDER BY revenue DESC, category;
+explanation: |
+  Two traps meet here. Inner joins remove categories without sales, and even with `LEFT JOIN`s a condition such as
+  `WHERE o.status = 'DELIVERED'` throws away the NULL rows the outer join created, quietly turning it back into an
+  inner join. Aggregating first in a CTE (`WITH delivered AS (...)`) and outer-joining the dimension table to the
+  result keeps every category, and `COALESCE` turns "no row" into a readable 0. (Putting the status test inside the
+  `ON` clause of a chain of LEFT JOINs also works, but is harder to read.)

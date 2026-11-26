@@ -1,0 +1,53 @@
+id: java-operators-ch-predict-increments
+title: "Predict the output: increments and precedence"
+module: java-operators
+type: predict-output
+difficulty: medium
+minutes: 8
+objective: Trace prefix/postfix increments, compound assignment, precedence and short-circuit evaluation.
+lessons: [java-operators]
+language: java
+instructions: |
+  Read the program carefully **without running it** and type exactly what it prints - one value per line.
+code: |
+  public class Main {
+      public static void main(String[] args) {
+          int a = 5;
+          int b = a++ * 2;
+          System.out.println(a + " " + b);
+
+          int c = ++a + a;
+          System.out.println(c);
+
+          int d = 10;
+          d -= 3 + 2;
+          d *= 2;
+          System.out.println(d);
+
+          System.out.println(1 + 2 + "3" + 4 + 5);
+
+          int x = 0;
+          boolean result = (x != 0) && (10 / x > 1);
+          System.out.println(result + " " + x);
+
+          System.out.println(-7 % 3 + " " + 7 % -3);
+      }
+  }
+answer: |
+  6 10
+  14
+  10
+  3345
+  false 0
+  -1 1
+hints:
+  - "a++ hands over the OLD value first, then increases a. ++a increases first."
+  - "d -= 3 + 2 means d = d - (3 + 2): the whole right side is computed before the subtraction. String + is left to right: numbers are added until a String appears."
+  - "&& skips its right side when the left side is false, so no division by zero happens. The sign of % follows the left operand."
+explanation: |
+  * `b = a++ * 2` uses the old `a` (5) → `b = 10`, then `a` becomes 6 → `6 10`.
+  * `c = ++a + a`: `++a` makes `a` 7 and yields 7, then `a` is read again (7) → `14`.
+  * `d -= 3 + 2` is `d = 10 - 5 = 5`; `d *= 2` gives `10`.
+  * `1 + 2 + "3" + 4 + 5` is evaluated left to right: `1 + 2 = 3`, then `3 + "3" = "33"`, then `"334"`, `"3345"`.
+  * `(x != 0)` is false, so `&&` short-circuits and `10 / x` never runs - no `ArithmeticException` → `false 0`.
+  * In Java the remainder takes the sign of the left operand: `-7 % 3 = -1`, `7 % -3 = 1`.

@@ -1,0 +1,60 @@
+id: fund-collections-ch-unique-visitors
+title: Unique visitors
+module: fund-collections
+type: write-code
+difficulty: easy
+minutes: 15
+objective: Use a set to detect duplicates while preserving first-seen order in a list.
+lessons: [fund-collections]
+language: python
+instructions: |
+  A website logs the user id of every page view. The marketing team wants to know how many **different** users
+  visited and in which order they first arrived.
+
+  * Input (stdin): one line of user ids separated by spaces (possibly empty). Ids are case-sensitive.
+  * Output: line 1 is the number of unique users. Line 2 is the unique ids in the order they **first** appeared,
+    separated by single spaces (an empty line if there were no visits).
+
+  Example: `u7 u3 u7 u9 u3` → `3` and `u7 u3 u9`.
+starter: |
+  ids = input().split()
+  print(len(ids))
+  print(" ".join(ids))
+hints:
+  - A set can tell you instantly whether you have already seen an id.
+  - Walk through the ids once. Keep a set of seen ids and a list for the output order.
+  - Only append an id to the list (and add it to the set) when it is not already in the set.
+tests:
+  - name: example log
+    input: "u7 u3 u7 u9 u3\n"
+    expected: "3\nu7 u3 u9"
+  - name: all different
+    input: "a b c\n"
+    expected: "3\na b c"
+  - name: one user many times
+    input: "x x x x x x\n"
+    expected: "1\nx"
+    hidden: true
+  - name: no visits
+    input: "\n"
+    expected: "0\n"
+    hidden: true
+  - name: case-sensitive ids
+    input: "Ana ana ANA ana\n"
+    expected: "3\nAna ana ANA"
+    hidden: true
+explanation: |
+  `set(ids)` alone would give the right count but loses the order, because sets are unordered. Combining a set
+  (fast "seen before?" check) with a list (keeps the order) gives both. Each id is processed once and set
+  membership is O(1) on average, so this stays fast even for millions of page views.
+  (`list(dict.fromkeys(ids))` is a compact alternative, since dictionaries keep insertion order.)
+solution: |
+  ids = input().split()
+  seen = set()
+  order = []
+  for user in ids:
+      if user not in seen:
+          seen.add(user)
+          order.append(user)
+  print(len(order))
+  print(" ".join(order))

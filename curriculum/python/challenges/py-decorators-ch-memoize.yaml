@@ -1,0 +1,100 @@
+id: py-decorators-ch-memoize
+title: Write your own memoize decorator
+module: py-decorators
+type: write-code
+difficulty: medium
+minutes: 20
+objective: Build a caching decorator with a closure dictionary keyed by the call arguments.
+lessons: [py-decorators]
+language: python
+instructions: |
+  `functools.cache` exists, but interviewers love asking you to write it yourself. Implement `memoize` **without**
+  `functools.cache` or `lru_cache`.
+
+  The program counts how many times the body of `fib` really executes in the global `calls`. With a correct
+  memoize, each distinct `n` is computed only once - even across several queries.
+
+  * Input (stdin): one line with one or more integers between 0 and 30, separated by spaces.
+  * Output: `fib(n) = value` for each query in order, then `calls=<number of real executions>`.
+
+  Example: input `10 5 12` prints `fib(10) = 55`, `fib(5) = 5`, `fib(12) = 144`, `calls=13`
+  (0..10 are computed for the first query, nothing new for the second, and only 11 and 12 for the third).
+
+  Do not change `fib` or the code below it.
+starter: |
+  import functools
+
+  calls = 0
+
+
+  def memoize(func):
+      # TODO: remember results in a dict and return the cached value when the same arguments come again
+      return func
+
+
+  @memoize
+  def fib(n):
+      global calls
+      calls += 1
+      return n if n < 2 else fib(n - 1) + fib(n - 2)
+
+
+  for n in map(int, input().split()):
+      print(f"fib({n}) = {fib(n)}")
+  print(f"calls={calls}")
+hints:
+  - The cache dictionary must live outside the wrapper (in memoize's scope) so it survives between calls.
+  - Use the args tuple as the dictionary key. Only call func when the key is missing.
+  - "Shape: cache = {} / @functools.wraps(func) def wrapper(*args): if args not in cache: cache[args] = func(*args); return cache[args]"
+tests:
+  - name: example
+    input: "10 5 12\n"
+    expected: "fib(10) = 55\nfib(5) = 5\nfib(12) = 144\ncalls=13"
+  - name: single small value
+    input: "1\n"
+    expected: "fib(1) = 1\ncalls=1"
+  - name: repeated queries are free
+    input: "20 20 20\n"
+    expected: "fib(20) = 6765\nfib(20) = 6765\nfib(20) = 6765\ncalls=21"
+    hidden: true
+  - name: zero and an upper value
+    input: "0 25\n"
+    expected: "fib(0) = 0\nfib(25) = 75025\ncalls=26"
+    hidden: true
+checks:
+  mustContain: ["def memoize"]
+  mustNotContain: ["functools\\.cache", "lru_cache"]
+explanation: |
+  The dictionary `cache` is created once per decorated function, when `memoize(fib)` runs. The wrapper closes over
+  it, so every call - including the recursive calls, which also go through the name `fib` and therefore the wrapper -
+  checks the cache first. Each distinct argument is computed exactly once, turning an exponential algorithm into a
+  linear one. The arguments tuple works as a key because ints are hashable; a memoized function that receives lists
+  would need a different key strategy.
+solution: |
+  import functools
+
+  calls = 0
+
+
+  def memoize(func):
+      cache = {}
+
+      @functools.wraps(func)
+      def wrapper(*args):
+          if args not in cache:
+              cache[args] = func(*args)
+          return cache[args]
+
+      return wrapper
+
+
+  @memoize
+  def fib(n):
+      global calls
+      calls += 1
+      return n if n < 2 else fib(n - 1) + fib(n - 2)
+
+
+  for n in map(int, input().split()):
+      print(f"fib({n}) = {fib(n)}")
+  print(f"calls={calls}")

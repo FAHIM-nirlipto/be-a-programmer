@@ -1,0 +1,359 @@
+id: fundamentals
+title: Programming Foundations Interview
+track: fundamentals
+questions:
+  - id: fund-iq-1
+    type: concept
+    difficulty: easy
+    question: What is the difference between a compiled and an interpreted language?
+    keyPoints:
+      - "A compiler translates the whole program before it runs"
+      - "An interpreter executes the source more or less directly"
+      - "Compiled code usually starts faster and catches some errors earlier"
+      - "Many real languages mix both, e.g. Java bytecode + JIT, Python bytecode in CPython"
+    answer: |
+      A **compiler** translates the whole program into another form (machine code or bytecode) *before* it runs,
+      and reports errors such as type mistakes during that step. An **interpreter** reads the source and executes it
+      as it goes, so you can run a file immediately but some errors only appear when that line is reached.
+
+      In practice the line is blurry. Java is compiled by `javac` to bytecode, and the JVM then interprets and
+      JIT-compiles hot code to machine code at runtime. CPython quietly compiles `.py` files to bytecode and
+      interprets that. So a good answer names the trade-off - earlier error detection and speed versus a faster
+      edit-run cycle and flexibility - rather than claiming one is always better.
+
+  - id: fund-iq-2
+    type: concept
+    difficulty: easy
+    question: What is an algorithm? Give an everyday example and say what makes it a good algorithm.
+    keyPoints:
+      - "Finite, ordered, unambiguous steps"
+      - "Has input and output"
+      - "Must terminate"
+      - "Good = correct, handles edge cases, efficient enough"
+    answer: |
+      An algorithm is a finite list of precise steps that turns an input into the desired output. Finding a name in
+      a printed phone book by opening the middle, deciding which half the name is in and repeating is an algorithm
+      (binary search).
+
+      A good algorithm is **correct** for every valid input including edge cases (empty list, one item, duplicates),
+      it **always finishes**, each step is **unambiguous**, and it is **efficient enough** for the expected input
+      size. Readability matters too, because someone else will maintain it.
+
+  - id: fund-iq-3
+    type: concept
+    difficulty: easy
+    question: Walk me through what happens when you type a URL into a browser and press Enter.
+    keyPoints:
+      - "DNS resolves the domain to an IP address"
+      - "TCP connection, TLS handshake for HTTPS"
+      - "HTTP request (method, path, headers)"
+      - "Server/backend processes it, may query a database"
+      - "HTTP response with status code; browser renders HTML, loads CSS/JS/images"
+    answer: |
+      1. The browser parses the URL into scheme (`https`), host (`shop.example.com`) and path (`/cart`).
+      2. **DNS**: it asks for the IP address of the host, checking caches first (browser, OS, router, resolver).
+      3. It opens a **TCP** connection to that IP on port 443 and performs a **TLS handshake**, checking the
+         server's certificate so the connection is encrypted and the server is genuine.
+      4. It sends an **HTTP request**: `GET /cart` plus headers such as `Host`, `Cookie` and `Accept`.
+      5. The **server** (often a load balancer, then a web server, then application code) handles it - checks the
+         session, queries a **database**, builds HTML or JSON.
+      6. It sends an **HTTP response** with a status code (200, 302, 404...), headers and a body.
+      7. The browser parses the HTML, requests the CSS, JavaScript and images it references (more requests), runs
+         the JavaScript and paints the page.
+
+      Mentioning caching and that each later resource is another request/response shows depth.
+
+  - id: fund-iq-4
+    type: concept
+    difficulty: easy
+    question: What is an API, and how does a REST API typically work?
+    keyPoints:
+      - "Contract for how software talks to software"
+      - "Hides the implementation"
+      - "REST: resources as URLs, HTTP methods as actions"
+      - "JSON bodies and status codes"
+    answer: |
+      An **API** is an agreed contract that lets one program use another without knowing its internals - like a
+      restaurant menu: you order by name and do not walk into the kitchen.
+
+      A **REST API** exposes *resources* at URLs, such as `/students` and `/students/7`, and uses HTTP methods as
+      verbs: `GET` to read, `POST` to create, `PUT`/`PATCH` to update, `DELETE` to remove. Data usually travels as
+      **JSON**, and the **status code** says how it went: 200 OK, 201 Created, 400 for bad input, 404 when the
+      resource does not exist, 500 when the server failed. Each request carries everything the server needs
+      (for example an auth token), which keeps the server stateless and easy to scale.
+
+  - id: fund-iq-5
+    type: technical
+    difficulty: easy
+    question: What is the difference between git merge and git rebase? When would you avoid rebase?
+    keyPoints:
+      - "Both integrate changes from one branch into another"
+      - "Merge keeps history as it happened and adds a merge commit"
+      - "Rebase replays commits on a new base, creating new commit ids, linear history"
+      - "Never rebase commits others already pulled"
+    answer: |
+      Both bring changes from one branch into another. **Merge** joins the two histories with a merge commit; nothing
+      existing is rewritten, so it is always safe on shared branches, but the history can get busy. **Rebase** takes
+      your commits and replays them on top of the target branch, producing a straight, linear history - but it
+      creates *new* commits with new ids.
+
+      Because of that, avoid rebasing commits that other people have already pulled (for example a shared `main` or
+      a branch a teammate works on); it forces everyone to repair their copies. A common team habit: rebase your own
+      local feature branch on the latest `main` to tidy it up, then merge it through a pull request.
+
+  - id: fund-iq-6
+    type: technical
+    difficulty: easy
+    question: You get a merge conflict. What exactly do you do?
+    keyPoints:
+      - "git status shows conflicted files"
+      - "Understand both sides before editing"
+      - "Remove the <<<<<<< ======= >>>>>>> markers"
+      - "Run tests, git add, then commit / rebase --continue"
+      - "Ask the other author if unsure; --abort is available"
+    answer: |
+      First I stay calm - a conflict just means two branches changed the same lines. I run `git status` to see
+      which files conflict, open each one and read both sides between `<<<<<<<`, `=======` and `>>>>>>>`. I make sure
+      I understand *why* each change was made; if not, I ask the teammate who wrote the other side.
+
+      Then I edit the code into the correct combined version, delete the markers, run the build and tests, `git add`
+      the files and finish with `git commit` (or `git rebase --continue`). If things get confusing I can always start
+      over with `git merge --abort`. To make conflicts rarer: small pull requests and pulling `main` often.
+
+  - id: fund-iq-7
+    type: technical
+    difficulty: easy
+    question: Explain the difference between HTTP status codes 401, 403 and 404, and between 4xx and 5xx in general.
+    keyPoints:
+      - "4xx = client sent a bad request, 5xx = server failed"
+      - "401 = not authenticated"
+      - "403 = authenticated but not allowed"
+      - "404 = resource not found"
+    answer: |
+      **4xx** codes mean the request was the problem, so retrying the same request will not help; **5xx** codes mean
+      the server failed while handling a possibly valid request, and the server logs are where to look.
+
+      **401 Unauthorized** really means *unauthenticated*: no valid credentials were sent, so log in first.
+      **403 Forbidden** means the server knows who you are but you lack permission. **404 Not Found** means nothing
+      exists at that URL - some APIs also return 404 instead of 403 to avoid revealing that a private resource exists.
+
+  - id: fund-iq-8
+    type: concept
+    difficulty: medium
+    question: What is the difference between HTTP and HTTPS, and why does it matter even for a simple site?
+    keyPoints:
+      - "HTTPS = HTTP over TLS"
+      - "Confidentiality, integrity, authenticity"
+      - "Certificates prove server identity"
+      - "Protects logins, cookies, prevents injection on public Wi-Fi; browsers warn otherwise"
+    answer: |
+      HTTPS is ordinary HTTP sent through an encrypted **TLS** connection. It gives three guarantees:
+      **confidentiality** (nobody on the network can read the traffic), **integrity** (nobody can change it in
+      transit) and **authenticity** (the server's certificate, signed by a trusted authority, proves you are
+      talking to the real domain).
+
+      Even a "simple" site has login forms, session cookies or at least pages that an attacker on public Wi-Fi could
+      modify to inject malicious scripts. Browsers mark plain HTTP pages as "Not secure", many modern features
+      require HTTPS, and certificates are free (e.g. Let's Encrypt), so there is no good reason to skip it.
+
+  - id: fund-iq-9
+    type: concept
+    difficulty: medium
+    question: How should an application store user passwords?
+    keyPoints:
+      - "Never plain text, never reversible encryption"
+      - "Slow, salted password hash: bcrypt, scrypt, Argon2, PBKDF2"
+      - "Salt makes identical passwords hash differently and defeats rainbow tables"
+      - "Verify by hashing the login attempt and comparing"
+    answer: |
+      Never store the password itself and never use reversible encryption. Store a **hash** produced by an
+      algorithm designed for passwords - **Argon2id**, **bcrypt**, **scrypt** or **PBKDF2** - with a unique random
+      **salt** per user. The salt makes two users with the same password get different hashes and makes precomputed
+      "rainbow tables" useless; the deliberate slowness makes guessing billions of passwords expensive.
+
+      At login you hash the submitted password with the stored salt and parameters and compare the results.
+      General-purpose fast hashes such as MD5 or plain SHA-256 are the wrong tool. In practice you use the framework's
+      built-in password hasher (Spring Security's `PasswordEncoder`, Django's default hashers) instead of writing your
+      own.
+
+  - id: fund-iq-10
+    type: concept
+    difficulty: easy
+    question: What are DNS, an IP address, a port and localhost? How do they relate?
+    keyPoints:
+      - "IP address identifies a machine on a network"
+      - "Port identifies a program on that machine"
+      - "DNS maps names to IP addresses"
+      - "localhost = 127.0.0.1 = this computer"
+    answer: |
+      An **IP address** identifies a device on a network, like a building's street address. A **port** (0-65535)
+      identifies which program on that device should receive the traffic, like an apartment number - a web server
+      typically listens on 443 for HTTPS, a Spring Boot app on 8080 during development. **DNS** turns
+      human-friendly names such as `example.com` into IP addresses. **localhost** is the name for your own machine
+      (`127.0.0.1`, or `::1` in IPv6), so `http://localhost:8080` means "the program on port 8080 on this computer".
+
+  - id: fund-iq-11
+    type: technical
+    difficulty: medium
+    question: A program you wrote crashes with an error you have never seen. Describe your debugging process.
+    keyPoints:
+      - "Read the full error and stack trace; find your own file/line"
+      - "Reproduce reliably with the smallest input"
+      - "Form a hypothesis, test it with prints/debugger"
+      - "Change one thing at a time"
+      - "Fix the root cause, add a test"
+    answer: |
+      1. **Read the whole error message**, not just the last word. The exception type says *what* went wrong; the
+         stack trace says *where* - I find the first line that points into my own code.
+      2. **Reproduce** it reliably and shrink the input to the smallest case that still fails.
+      3. **Form a hypothesis** ("`total` is `None` because the list is empty") and **test it** with a print statement,
+         a log line or a breakpoint in the debugger, checking actual values against what I expected.
+      4. **Change one thing at a time**, so I know which change fixed it.
+      5. Fix the **root cause** rather than hiding the symptom with a blanket `try/except`, then add a test so the bug
+         cannot silently return. Only after that would I search the error text online or ask a colleague - and
+         when I ask, I share what I already tried.
+
+  - id: fund-iq-12
+    type: concept
+    difficulty: easy
+    question: What does an operating system do? Name a few differences between Windows and Linux that matter to a developer.
+    keyPoints:
+      - "Manages CPU, memory, storage, devices"
+      - "Runs processes and isolates them"
+      - "Users and permissions, file system"
+      - "Differences: path separators, case sensitivity, line endings, shells, servers mostly Linux"
+    answer: |
+      The OS sits between programs and hardware. It schedules **processes** on the CPU, gives each one its own
+      memory, manages files on storage, talks to devices through drivers and enforces **users and permissions**.
+
+      Differences a developer notices: Windows paths use `\` and drive letters (`C:\`), Linux uses `/` and one tree;
+      Linux file names are case-sensitive (`Main.java` and `main.java` are different files); line endings differ
+      (CRLF vs LF); the default shells differ (PowerShell vs bash); and Linux permissions use `rwx` with `chmod`.
+      Most servers and containers run Linux, so being comfortable in a Linux terminal is a job skill even for
+      Windows users.
+
+  - id: fund-iq-13
+    type: concept
+    difficulty: medium
+    question: Describe the software development lifecycle and how an agile team, such as one using Scrum, works.
+    keyPoints:
+      - "Requirements, design, implementation, testing, deployment, maintenance"
+      - "Agile: short iterations, working software, feedback"
+      - "Scrum: sprints, backlog, planning, daily stand-up, review, retrospective"
+      - "CI/CD and code review fit into the cycle"
+    answer: |
+      Every product goes through the same activities: understanding **requirements**, **designing** a solution,
+      **implementing** it, **testing**, **deploying** to users and then **maintaining** it with fixes and changes.
+      The old *waterfall* approach does them once, in sequence. **Agile** teams run through all of them in short
+      cycles so users see working software early and the plan adapts to feedback.
+
+      In **Scrum** the work is a prioritised **product backlog**. Each **sprint** (usually 1-4 weeks) starts with
+      **planning**, has a short **daily stand-up**, and ends with a **review** (demo the result) and a
+      **retrospective** (improve how the team works). Day to day, a developer picks a ticket, creates a branch,
+      opens a pull request, gets a code review, and CI runs the tests before the change is merged and deployed.
+
+  - id: fund-iq-14
+    type: technical
+    difficulty: easy
+    question: What is JSON? Write a small JSON document describing a student with a name, age, an "active" flag and a list of courses.
+    keyPoints:
+      - "Text format for structured data, language-independent"
+      - "Objects {}, arrays [], strings in double quotes, numbers, true/false, null"
+      - "Keys must be double-quoted strings; no comments, no trailing commas"
+    answer: |
+      JSON (JavaScript Object Notation) is a plain-text format for structured data that almost every language can
+      read and write, which is why most web APIs use it.
+
+      ```json
+      {
+        "name": "Rina Akter",
+        "age": 21,
+        "active": true,
+        "courses": ["Python Basics", "Git and GitHub"]
+      }
+      ```
+
+      Rules people get wrong: keys and strings must use **double** quotes, booleans are lowercase `true`/`false`,
+      "no value" is `null`, and JSON allows **no comments and no trailing commas**. In Python, `json.loads` turns
+      this text into a `dict`; `json.dumps` turns a `dict` back into text.
+
+  - id: fund-iq-15
+    type: coding
+    difficulty: easy
+    question: Write a program that reads two integers (one per line) from standard input and prints their sum. What edge cases would you test?
+    keyPoints:
+      - "Read input, convert text to int"
+      - "Print only the result"
+      - "Edge cases: negatives, zero, large numbers, extra spaces"
+    answer: |
+      ```python
+      a = int(input())
+      b = int(input())
+      print(a + b)
+      ```
+
+      `input()` always returns text, so it must be converted with `int()` before adding - otherwise `"2" + "3"`
+      gives `"23"`. Tests I would write: two positives, negatives (`-5` and `3`), zeros, very large numbers (Python
+      integers do not overflow, but in Java an `int` would, so I would mention `long`), and input with surrounding
+      spaces (`int(" 7 ")` works because `int` ignores surrounding whitespace). Invalid input such as `abc` raises a
+      `ValueError`; whether to handle it depends on the requirements.
+    challenge: fund-first-program-ch-sum-two-numbers
+
+  - id: fund-iq-16
+    type: behavioral
+    difficulty: easy
+    question: Tell me about a time you were stuck on a problem for a long time. What did you do?
+    keyPoints:
+      - "Use the STAR structure: situation, task, action, result"
+      - "Show a process, not luck"
+      - "Time-box before asking for help; ask well"
+      - "What you learned"
+    answer: |
+      Structure the answer with **STAR**: *Situation*, *Task*, *Action*, *Result*. Example of a strong answer:
+
+      "In my portfolio project the login worked locally but failed after deployment (situation). I had to find out
+      why before a demo two days later (task). I re-read the server logs instead of guessing, reproduced the
+      problem with the production settings, and wrote down three hypotheses. After an hour on my own I asked in a
+      developer forum, including the exact error, what I had tried and a minimal example (action). It turned out to
+      be a missing environment variable for the secret key. I fixed it, added a startup check that fails loudly
+      when the variable is missing, and documented it in the README (result). Now I time-box being stuck to about
+      an hour before asking, and I always ask with evidence."
+
+      Interviewers listen for a **method**, honesty about not knowing, and a lesson learned.
+
+  - id: fund-iq-17
+    type: behavioral
+    difficulty: easy
+    question: How do you handle receiving critical feedback in a code review?
+    keyPoints:
+      - "Feedback is about the code, not you"
+      - "Ask questions to understand"
+      - "Agree, fix, or discuss with reasons"
+      - "Say thanks; learn the pattern"
+    answer: |
+      I treat review comments as free mentoring about the **code**, not a judgement of me. I read every comment
+      fully, and if I do not understand the reason I ask ("Could you explain why a set is better here?").
+      When the reviewer is right I fix it and say thanks; when I disagree I explain my reasoning with facts - a
+      benchmark, a requirement, a link to the team's style guide - and accept the team's decision.
+
+      A concrete example helps: "A senior pointed out that my function both read the file and calculated the
+      totals. I split it into two functions, which also made it testable, and I now check for that before opening
+      a pull request."
+
+  - id: fund-iq-18
+    type: behavioral
+    difficulty: easy
+    question: How do you keep learning as a developer, and how do you learn a new tool quickly?
+    keyPoints:
+      - "Build something small with it"
+      - "Official docs and tutorials, then real code"
+      - "Notes, spaced practice, teaching others"
+      - "Concrete recent example"
+    answer: |
+      A good answer is specific, not "I watch videos". For example: "When I learned Git I first read the official
+      getting-started guide, then forced myself to use it on every exercise - small commits, branches for each
+      feature, a pull request even when working alone. I keep short notes of commands I had to look up twice and
+      review them weekly. When I get something working I explain it to a friend or write a short README, because
+      explaining reveals what I have not understood yet."
+
+      Interviewers want to hear that you learn by **building**, use primary sources, and can show a recent example.

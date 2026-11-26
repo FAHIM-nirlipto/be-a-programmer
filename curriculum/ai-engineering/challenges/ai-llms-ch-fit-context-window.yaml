@@ -1,0 +1,96 @@
+id: ai-llms-ch-fit-context-window
+title: Fit a conversation into the context window
+module: ai-llms
+type: write-code
+difficulty: medium
+minutes: 25
+objective: Trim chat history to a token budget while keeping the system prompt and the newest turns.
+lessons: [ai-llms]
+language: python
+instructions: |
+  Your chat assistant must send the history to the model, but the model only accepts a fixed number of tokens.
+  To keep things simple, **one token = one whitespace-separated word of the message text** (the part after
+  the first `": "`).
+
+  Input (stdin):
+
+  * Line 1: the token budget (an integer)
+  * Every following non-empty line: a message `role: text`, oldest first. The first message may be a
+    `system: ...` message.
+
+  Rules:
+
+  1. The system message (if present) is always kept and its tokens count towards the budget.
+     If the system message alone exceeds the budget, print `ERROR system prompt too long` and nothing else.
+  2. Walk from the **newest** message backwards and keep messages while they fit. Stop at the first one that does
+     not fit - never skip over it to keep older messages (that would make the conversation incoherent).
+  3. Print the kept messages in their **original order** (system first), then a last line `tokens used: N`.
+starter: |
+  import sys
+
+  lines = [l for l in sys.stdin.read().splitlines() if l.strip()]
+  budget = int(lines[0])
+  messages = lines[1:]
+  # TODO: keep the system prompt plus the newest messages that fit
+  for m in messages:
+      print(m)
+hints:
+  - "Write tokens(msg) = len(msg.split(': ', 1)[1].split()). Handle the system message separately."
+  - Loop over the remaining messages in reverse; break as soon as one does not fit in what is left.
+  - Collect kept messages in a list, reverse it back, then print the system message first.
+tests:
+  - name: oldest message dropped
+    input: "10\nsystem: be brief\nuser: hi there\nassistant: hello how can I help\nuser: what is RAG\n"
+    expected: "system: be brief\nassistant: hello how can I help\nuser: what is RAG\ntokens used: 10"
+  - name: everything fits
+    input: "100\nsystem: you are a tutor\nuser: explain tokens\nassistant: tokens are word pieces\n"
+    expected: "system: you are a tutor\nuser: explain tokens\nassistant: tokens are word pieces\ntokens used: 10"
+  - name: system prompt too long
+    input: "3\nsystem: always answer in formal English please\nuser: hi\n"
+    expected: "ERROR system prompt too long"
+    hidden: true
+  - name: newest message alone is too big
+    input: "5\nsystem: be brief\nuser: please summarise this very long paragraph for me\n"
+    expected: "system: be brief\ntokens used: 2"
+    hidden: true
+  - name: no system message and no skipping
+    input: "4\nuser: a b c\nassistant: x y z w q\nuser: ok\n"
+    expected: "user: ok\ntokens used: 1"
+    hidden: true
+explanation: |
+  Real chat applications do exactly this before every request: reserve the system prompt, then fill the remaining
+  budget with the most recent turns. Stopping at the first message that does not fit keeps the history contiguous;
+  skipping would make the model see an answer without its question. Production code uses the model's real
+  tokenizer and also reserves room for the reply.
+solution: |
+  import sys
+
+  def tokens(msg):
+      return len(msg.split(": ", 1)[1].split())
+
+  lines = [l for l in sys.stdin.read().splitlines() if l.strip()]
+  budget = int(lines[0])
+  messages = lines[1:]
+
+  system = None
+  if messages and messages[0].startswith("system: "):
+      system = messages[0]
+      messages = messages[1:]
+
+  used = tokens(system) if system else 0
+  if used > budget:
+      print("ERROR system prompt too long")
+  else:
+      kept = []
+      for msg in reversed(messages):
+          cost = tokens(msg)
+          if used + cost > budget:
+              break
+          kept.append(msg)
+          used += cost
+      kept.reverse()
+      if system:
+          print(system)
+      for msg in kept:
+          print(msg)
+      print(f"tokens used: {used}")

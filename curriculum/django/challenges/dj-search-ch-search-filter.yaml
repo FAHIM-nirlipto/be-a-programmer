@@ -1,0 +1,109 @@
+id: dj-search-ch-search-filter
+title: Re-implement DRF's SearchFilter
+module: dj-search
+type: write-code
+difficulty: medium
+minutes: 25
+objective: Implement SearchFilter's term splitting, field prefixes and AND-of-ORs matching.
+lessons: [dj-search]
+language: python
+instructions: |
+  Build the matching logic of DRF's `SearchFilter` for the Campus Events list.
+
+  **Input (stdin):**
+
+  * line 1: the `search_fields`, comma-separated, each with an optional prefix: none = contains,
+    `^` = starts with, `=` = exact. Field names are `title`, `venue` and `category`.
+  * line 2: the search text (may be empty).
+  * every following line: an event `title|venue|category`.
+
+  **Rules:**
+
+  * Split the search text into terms on whitespace and commas, ignoring empty pieces.
+  * All comparisons are case-insensitive.
+  * An event matches when **every** term matches **at least one** search field using that field's lookup.
+  * No terms -> every event matches.
+
+  **Output:** the titles of matching events, one per line, in input order - or `no results`.
+starter: |
+  import sys
+
+  lines = sys.stdin.read().splitlines()
+  fields = lines[0].split(",")
+  text = lines[1] if len(lines) > 1 else ""
+  events = [line.split("|") for line in lines[2:] if line.strip()]
+  # TODO: split text into terms and keep only events where every term matches some field
+  for title, venue, category in events:
+      print(title)
+hints:
+  - re.split(r"[\s,]+", text) splits on commas and whitespace; drop empty strings.
+  - Turn each search field into a (lookup, name) pair, e.g. "^venue" -> ("startswith", "venue").
+  - matches = all(any(lookup_ok(event[name], term, lookup) for lookup, name in specs) for term in terms)
+tests:
+  - name: one term, two fields
+    input: "title,venue\nhall\nRobotics Fair|Main Hall|tech\nCareer Day|Sports Arena|career\nPoetry Night|Library Hall|arts\nHackathon|Main Hall|tech\nTech Talk: AI|Lecture Room 2|tech\n"
+    expected: "Robotics Fair\nPoetry Night\nHackathon"
+  - name: two terms must both match
+    input: "title,venue\nmain fair\nRobotics Fair|Main Hall|tech\nCareer Day|Sports Arena|career\nPoetry Night|Library Hall|arts\nHackathon|Main Hall|tech\nTech Talk: AI|Lecture Room 2|tech\n"
+    expected: "Robotics Fair"
+  - name: prefixes
+    input: "title,^venue,=category\ntech\nRobotics Fair|Main Hall|tech\nCareer Day|Sports Arena|career\nPoetry Night|Library Hall|arts\nHackathon|Main Hall|tech\nTech Talk: AI|Lecture Room 2|tech\n"
+    expected: "Robotics Fair\nHackathon\nTech Talk: AI"
+  - name: empty search returns everything
+    input: "title,venue\n\nRobotics Fair|Main Hall|tech\nCareer Day|Sports Arena|career\nPoetry Night|Library Hall|arts\n"
+    expected: "Robotics Fair\nCareer Day\nPoetry Night"
+    hidden: true
+  - name: commas, extra spaces and case
+    input: "title,venue\nHALL,  night\nRobotics Fair|Main Hall|tech\nCareer Day|Sports Arena|career\nPoetry Night|Library Hall|arts\nHackathon|Main Hall|tech\n"
+    expected: "Poetry Night"
+    hidden: true
+  - name: starts-with does not mean contains
+    input: "title,^venue\nhall\nRobotics Fair|Main Hall|tech\nPoetry Night|Library Hall|arts\n"
+    expected: "no results"
+    hidden: true
+  - name: exact is case-insensitive but not partial
+    input: "=category,^venue\nTECH lib\nRobotics Fair|Main Hall|tech\nPoetry Night|Library Hall|arts\nHackathon|Main Hall|technology\n"
+    expected: "no results"
+    hidden: true
+  - name: starts-with on venue
+    input: "=category,^venue\nlib\nRobotics Fair|Main Hall|tech\nPoetry Night|Library Hall|arts\nHackathon|Main Hall|technology\n"
+    expected: "Poetry Night"
+    hidden: true
+explanation: |
+  `SearchFilter` builds, for each term, a `Q` object that ORs the lookup on every search field, and then ANDs those
+  `Q` objects together. That is why adding words **narrows** results. Prefixes only change the lookup type per field:
+  `^venue` matches "Library Hall" for "lib" but not for "hall", and `=category` matches "tech" but not
+  "technology". Everything is case-insensitive because DRF uses `icontains`, `istartswith` and `iexact`.
+solution: |
+  import re
+  import sys
+
+  lines = sys.stdin.read().splitlines()
+  fields = lines[0].split(",")
+  text = lines[1] if len(lines) > 1 else ""
+  events = [line.split("|") for line in lines[2:] if line.strip()]
+  INDEX = {"title": 0, "venue": 1, "category": 2}
+
+  specs = []
+  for f in fields:
+      f = f.strip()
+      if f.startswith("^"):
+          specs.append(("startswith", INDEX[f[1:]]))
+      elif f.startswith("="):
+          specs.append(("exact", INDEX[f[1:]]))
+      else:
+          specs.append(("contains", INDEX[f]))
+
+  terms = [t.lower() for t in re.split(r"[\s,]+", text) if t]
+
+  def lookup_ok(value, term, lookup):
+      value = value.lower()
+      if lookup == "startswith":
+          return value.startswith(term)
+      if lookup == "exact":
+          return value == term
+      return term in value
+
+  found = [e[0] for e in events
+           if all(any(lookup_ok(e[i], t, lk) for lk, i in specs) for t in terms)]
+  print("\n".join(found) if found else "no results")

@@ -1,0 +1,40 @@
+id: dj-docker-ch-layer-order
+title: Why does every build take eight minutes?
+module: dj-docker
+type: code-reading
+difficulty: medium
+minutes: 10
+objective: Read a Dockerfile, explain its cache behaviour and choose the instruction order that keeps rebuilds fast.
+lessons: [dj-docker]
+language: text
+instructions: |
+  The Campus Events team complains that changing a single line in a view makes `docker compose build` take eight
+  minutes, most of it spent compiling `psycopg` and other dependencies. Read the Dockerfile.
+code: |
+  FROM python:3.12-slim
+  ENV PYTHONUNBUFFERED=1
+  WORKDIR /app
+  COPY . .
+  RUN apt-get update && apt-get install -y --no-install-recommends build-essential libpq-dev \
+      && rm -rf /var/lib/apt/lists/*
+  RUN pip install -r requirements.txt
+  RUN python manage.py collectstatic --noinput
+  CMD ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000"]
+question: Which reordering keeps the slow steps cached when only application code changes?
+options:
+  - "Move CMD to the top of the file so Docker starts faster"
+  - "Keep the order, but add --no-cache-dir to pip install"
+  - "FROM, ENV, WORKDIR, RUN apt-get ..., COPY requirements.txt ., RUN pip install ..., COPY . ., RUN collectstatic, CMD"
+  - "FROM, ENV, WORKDIR, COPY . ., RUN pip install ..., RUN apt-get ..., RUN collectstatic, CMD"
+answer: 2
+hints:
+  - A layer is rebuilt when its own inputs change or when any earlier layer was rebuilt.
+  - Which instruction's input changes on every code edit? Everything after it is rebuilt too.
+  - System packages and Python dependencies change rarely; they should be built before the code is copied.
+explanation: |
+  `COPY . .` copies the whole project, so any code edit invalidates that layer **and every layer after it** - including
+  `apt-get` and `pip install`, which are the slow ones. Moving the system packages first, then copying only
+  `requirements.txt` and installing dependencies, and copying the rest of the code afterwards means a code change only
+  rebuilds `COPY . .` and `collectstatic`. `--no-cache-dir` makes the image smaller but not the build faster, `CMD`
+  position does not affect caching, and option D still copies the code first. A multi-stage build can additionally
+  keep `build-essential` out of the final image.

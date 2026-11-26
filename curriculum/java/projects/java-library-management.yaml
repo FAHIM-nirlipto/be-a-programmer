@@ -1,0 +1,177 @@
+id: java-library-management
+title: Library Management System (console, OOP and collections)
+track: java
+level: elementary
+hours: 22
+summary: >
+  A console application for a community library: a catalogue of books and copies, members, loans with due dates,
+  returns with late fees, and reports. It goes beyond the student manager with inheritance and interfaces,
+  java.time, streams for reporting, a strategy for fees, JSON-free text persistence and a solid JUnit 5 + Mockito
+  test suite. It is the console ancestor of the Library API you build in the Spring stage.
+scenario: |
+  The Shapla Community Library lends about 2,000 books to 300 members from a single room. Volunteers write loans in a
+  notebook, so nobody knows which books are overdue, members argue about late fees, and popular books "disappear".
+  The library committee wants a small program on the front-desk PC: look up books, lend and receive copies, see who
+  is overdue, and print a monthly report for the committee meeting. Different member types pay different late fees,
+  and the committee changes those rules every year.
+functional:
+  - Manage books (ISBN, title, authors, year) and physical copies with a copy number and status (AVAILABLE, ON_LOAN, LOST)
+  - Manage members with membership type STANDARD, STUDENT or SENIOR and a maximum number of active loans per type
+  - Lend an available copy to a member with a due date 14 days from today
+  - Reject a loan when the member has reached their limit or has unpaid fees above 100
+  - Return a copy, compute days late and the late fee using the member's fee policy
+  - Search the catalogue by title, author or ISBN (case-insensitive)
+  - List overdue loans sorted by days overdue, longest first
+  - Monthly report - loans per day, top 5 most borrowed titles, total fees collected
+  - Save and load all data to text files in a data folder
+nonFunctional:
+  - Dates are handled with java.time (LocalDate) and a Clock that can be fixed in tests
+  - Fee policies are interchangeable objects (Strategy pattern); adding a member type does not change LoanService
+  - All business rules are covered by JUnit 5 tests; collaborators are mocked with Mockito where useful
+  - The program validates every input and never shows a stack trace to a volunteer
+  - Reports are computed with streams and collectors, not nested loops
+architecture: |
+  Layered console application with interfaces at the storage boundary and strategies for fees.
+
+  ```text
+  App ──> ui/MainMenu ──> ui/BookMenu, MemberMenu, LoanMenu, ReportMenu
+                │
+                v
+  service/CatalogService   service/MemberService   service/LoanService ── uses Clock, FeePolicyRegistry
+                │                    │                      │
+                v                    v                      v
+  repository/BookRepository   MemberRepository       LoanRepository     (interfaces)
+        └── FileBookRepository   FileMemberRepository   FileLoanRepository (text files in data/)
+  domain/  Book, Copy, CopyStatus, Member (abstract) -> StandardMember, StudentMember, SeniorMember, Loan
+  fee/     FeePolicy (interface) -> StandardFeePolicy, StudentFeePolicy, SeniorFeePolicy
+  report/  MonthlyReport (streams: groupingBy, counting, sorted, limit)
+  ```
+schema: |
+  -- Logical model (stored as pipe-separated text files: books.txt, copies.txt, members.txt, loans.txt)
+  CREATE TABLE book (
+      isbn           VARCHAR(13) PRIMARY KEY,
+      title          VARCHAR(200) NOT NULL,
+      authors        VARCHAR(300) NOT NULL,
+      published_year INTEGER
+  );
+  CREATE TABLE copy (
+      id      INTEGER PRIMARY KEY,
+      isbn    VARCHAR(13) NOT NULL REFERENCES book (isbn),
+      status  VARCHAR(10) NOT NULL CHECK (status IN ('AVAILABLE', 'ON_LOAN', 'LOST'))
+  );
+  CREATE TABLE member (
+      id              INTEGER PRIMARY KEY,
+      name            VARCHAR(100) NOT NULL,
+      phone           VARCHAR(20)  NOT NULL UNIQUE,
+      membership_type VARCHAR(10)  NOT NULL CHECK (membership_type IN ('STANDARD', 'STUDENT', 'SENIOR')),
+      unpaid_fees     INTEGER      NOT NULL DEFAULT 0
+  );
+  CREATE TABLE loan (
+      id          INTEGER PRIMARY KEY,
+      copy_id     INTEGER NOT NULL REFERENCES copy (id),
+      member_id   INTEGER NOT NULL REFERENCES member (id),
+      loaned_at   DATE    NOT NULL,
+      due_date    DATE    NOT NULL,
+      returned_at DATE,
+      fee         INTEGER NOT NULL DEFAULT 0
+  );
+api:
+  - { method: MENU, path: "Books > Add / Search / Add copy / Mark copy lost", description: "Catalogue management" }
+  - { method: MENU, path: "Members > Register / Search / Pay fees", description: "Member management" }
+  - { method: MENU, path: "Loans > Lend / Return / Overdue list", description: "Daily front-desk work" }
+  - { method: MENU, path: "Reports > Monthly report", description: "Loans per day, top titles, fees collected" }
+tasks:
+  - Model Book, Copy and the Member hierarchy; decide what is abstract and what is shared
+  - Write the FeePolicy interface and three implementations, registered in a Map by membership type
+  - Implement repositories as interfaces with in-memory versions first
+  - Implement LoanService (lend, return, overdue) with an injected java.time.Clock
+  - Write JUnit 5 tests for every loan rule using a fixed Clock; use Mockito to verify repository calls
+  - Add the menus and input helpers (readInt, readNonBlank, readIsbn)
+  - Implement file repositories and a loader that runs at startup
+  - Build the monthly report with streams and Collectors.groupingBy
+  - Write the README and record a short demo
+milestones:
+  - id: m1
+    title: Domain model
+    description: Classes, inheritance and interfaces for books, copies, members and loans.
+    acceptance:
+      - Member is abstract; each subtype defines its own maximum active loans
+      - Copy status changes only through methods such as lendOut() and receiveBack(), never a public setter
+      - A class diagram (text or image) is committed in docs/
+  - id: m2
+    title: Lending rules
+    description: Lend and return with limits, due dates and fees.
+    acceptance:
+      - Lending an ON_LOAN or LOST copy is rejected
+      - A member at their loan limit or with unpaid fees above 100 cannot borrow
+      - Returning 5 days late charges the correct fee for each member type (tested with a fixed Clock)
+  - id: m3
+    title: Strategy for fees
+    description: Make fee rules pluggable.
+    acceptance:
+      - LoanService contains no if/else on membership type
+      - Adding a new policy requires a new class and one registration line only
+      - Each policy has its own unit tests including the zero-days-late case
+  - id: m4
+    title: Console UI
+    description: Menus for every function.
+    acceptance:
+      - Every functional requirement is reachable from the menu
+      - Invalid input is re-asked with a helpful message
+      - The overdue list shows member, title, due date and days overdue
+  - id: m5
+    title: Persistence and reports
+    description: Text-file storage and the monthly report.
+    acceptance:
+      - Data survives a restart; a missing data folder is created automatically
+      - The report's top-5 titles match a hand-checked example data set
+      - Report code uses streams and collectors
+  - id: m6
+    title: Quality and documentation
+    description: Tests, README, demo.
+    acceptance:
+      - mvn test passes with at least 25 tests; line coverage of the service package above 80%
+      - README covers setup, usage, design decisions and known limitations
+      - A two-minute screen recording or GIF of a lend-and-return session is linked
+implementations: []
+readme: |
+  # <Library name> Library Management System
+
+  Console application for lending books, tracking overdue loans and computing late fees.
+
+  ## Features
+  - Catalogue of books and copies, member registry
+  - Lending with limits per membership type, returns with late fees
+  - Overdue list and monthly report
+
+  ## Run
+  ```bash
+  mvn package
+  java -jar target/library-management.jar
+  ```
+
+  ## Test
+  ```bash
+  mvn test
+  ```
+
+  ## Design decisions
+  - Why `Member` is abstract: <...>
+  - Why fees are strategies: <...>
+  - Why the service receives a `Clock`: <...>
+
+  ## Data files
+  `data/books.txt`, `data/copies.txt`, `data/members.txt`, `data/loans.txt` - format: <describe>
+
+  ## Known limitations
+  <e.g. single user at a time, no backups>
+reviewChecklist:
+  - Inheritance is used for real "is-a" relations only; behaviour that varies independently uses strategies
+  - All date logic uses java.time and an injectable Clock; no new Date()
+  - LoanService has no knowledge of the console or file formats
+  - Tests use a fixed Clock and cover limits, fees, overdue sorting and error cases
+  - Streams are used for reports and are readable (named helper methods, no 10-line lambdas)
+  - Input validation is consistent across all menus
+  - Files are read and written with try-with-resources and UTF-8
+  - README explains the design decisions, not only the commands
+  - Commit history shows the milestones in order

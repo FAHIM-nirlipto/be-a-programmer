@@ -1,0 +1,110 @@
+id: py-http-apis-ch-parse-json-response
+title: Handle an API response safely
+module: py-http-apis
+type: write-code
+difficulty: medium
+minutes: 30
+objective: Branch on HTTP status codes, parse JSON defensively and summarise the data.
+lessons: [py-http-apis]
+language: python
+instructions: |
+  Your script calls a warehouse API. The HTTP part is already done; you receive the **status code** and the raw
+  **body text**. Turn them into a report.
+
+  * Input: line 1 is the status code; the remaining lines are the body (possibly empty, possibly not JSON).
+  * **204**: print `no content`.
+  * **Other 2xx**: the body should be JSON like `{"data": [{"name": "Pen", "price": 15, "stock": 10}, ...]}`.
+    * Invalid JSON -> `error: invalid JSON`. Valid JSON without a `data` list -> `error: unexpected response shape`.
+    * Otherwise print `in stock: N` (products with stock > 0), then each in-stock product as `name: price` with 2
+      decimals sorted by price ascending, then `total value: X` = sum of price x stock, 2 decimals.
+  * **4xx / 5xx**: print `error <status>: <message>` where message is the JSON body's `error` key, else its
+    `message` key, else `no details` (also when the body is not JSON). For 5xx append ` (retry later)`.
+starter: |
+  import json
+  import sys
+
+  status = int(sys.stdin.readline())
+  body = sys.stdin.read()
+
+  data = json.loads(body)
+  print(data)
+hints:
+  - Check the status first - 204, then 200-299, then everything else. Only parse JSON after that decision.
+  - Wrap json.loads in try/except json.JSONDecodeError. For error bodies, also make sure the parsed value is a dict before calling .get.
+  - "For the success report, filter with p.get(\"stock\", 0) > 0 and sort with key=lambda p: p[\"price\"]."
+tests:
+  - name: success
+    input: "200\n{\"data\": [{\"name\": \"Pen\", \"price\": 15, \"stock\": 10}, {\"name\": \"Bag\", \"price\": 900, \"stock\": 0}, {\"name\": \"Ink\", \"price\": 7.5, \"stock\": 4}]}\n"
+    expected: "in stock: 2\nInk: 7.50\nPen: 15.00\ntotal value: 180.00"
+  - name: not found with JSON error
+    input: "404\n{\"error\": \"product list not found\"}\n"
+    expected: "error 404: product list not found"
+  - name: server error with HTML body
+    input: "503\n<html>busy</html>\n"
+    expected: "error 503: no details (retry later)"
+    hidden: true
+  - name: broken JSON on success
+    input: "200\n{not json\n"
+    expected: "error: invalid JSON"
+    hidden: true
+  - name: empty list
+    input: "200\n{\"data\": []}\n"
+    expected: "in stock: 0\ntotal value: 0.00"
+    hidden: true
+  - name: no content
+    input: "204\n"
+    expected: "no content"
+    hidden: true
+  - name: validation error uses message key
+    input: "422\n{\"message\": \"qty must be positive\"}\n"
+    expected: "error 422: qty must be positive"
+    hidden: true
+  - name: wrong shape
+    input: "200\n[1, 2, 3]\n"
+    expected: "error: unexpected response shape"
+    hidden: true
+explanation: |
+  Robust API clients decide by **status code first** and only then interpret the body, because error responses often
+  have a different shape - or are not JSON at all when a proxy or load balancer answers instead of the application.
+  `json.JSONDecodeError` is caught explicitly (not a bare `except`), and `isinstance` checks protect against valid
+  JSON of the wrong shape, such as a list where a dict was expected. Separating 4xx from 5xx tells the operator
+  whether to fix the request or simply try again later.
+solution: |
+  import json
+  import sys
+
+  status = int(sys.stdin.readline())
+  body = sys.stdin.read()
+
+
+  def parse(text):
+      try:
+          return json.loads(text)
+      except json.JSONDecodeError:
+          return None
+
+
+  if status == 204:
+      print("no content")
+  elif 200 <= status < 300:
+      try:
+          payload = json.loads(body)
+      except json.JSONDecodeError:
+          print("error: invalid JSON")
+      else:
+          if not isinstance(payload, dict) or not isinstance(payload.get("data"), list):
+              print("error: unexpected response shape")
+          else:
+              in_stock = [p for p in payload["data"] if p.get("stock", 0) > 0]
+              print(f"in stock: {len(in_stock)}")
+              for p in sorted(in_stock, key=lambda p: p["price"]):
+                  print(f"{p['name']}: {p['price']:.2f}")
+              total = sum(p["price"] * p["stock"] for p in in_stock)
+              print(f"total value: {total:.2f}")
+  else:
+      payload = parse(body)
+      message = "no details"
+      if isinstance(payload, dict):
+          message = payload.get("error") or payload.get("message") or "no details"
+      suffix = " (retry later)" if status >= 500 else ""
+      print(f"error {status}: {message}{suffix}")

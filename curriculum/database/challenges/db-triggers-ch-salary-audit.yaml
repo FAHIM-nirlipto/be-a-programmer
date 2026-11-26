@@ -1,0 +1,70 @@
+id: db-triggers-ch-salary-audit
+title: Audit every salary change
+module: db-triggers
+type: sql
+difficulty: hard
+minutes: 25
+objective: Write an AFTER UPDATE trigger that records OLD and NEW values in an audit table.
+lessons: [db-triggers]
+language: sql
+dataset: hr
+ordered: true
+instructions: |
+  Auditors require a record of **every salary change**. The audit table already exists in the starter.
+
+  1. Write a trigger `trg_salary_audit` that fires **after** an `UPDATE OF salary` on `employees` and inserts
+     `employee_id`, `old_salary`, `new_salary` into `salary_audit` - but only when the salary really changed.
+  2. Keep the three test `UPDATE`s and the final `SELECT` from the starter unchanged.
+
+  The second update sets a salary to the value it already has; it must **not** create an audit row.
+starter: |
+  CREATE TABLE salary_audit (
+      id           INTEGER PRIMARY KEY,
+      employee_id  INTEGER NOT NULL,
+      old_salary   INTEGER NOT NULL,
+      new_salary   INTEGER NOT NULL
+  );
+
+  -- TODO: CREATE TRIGGER trg_salary_audit ...
+
+  UPDATE employees SET salary = salary + 5000 WHERE id IN (7, 8);
+  UPDATE employees SET salary = 78000 WHERE id = 10;
+  UPDATE employees SET salary = 130000 WHERE id = 5;
+
+  SELECT employee_id, old_salary, new_salary
+  FROM salary_audit
+  ORDER BY id;
+hints:
+  - "Trigger skeleton: CREATE TRIGGER name AFTER UPDATE OF salary ON employees FOR EACH ROW ... BEGIN ... END;"
+  - "Inside the trigger OLD.salary is the value before the update and NEW.salary the value after it."
+  - "Add WHEN NEW.salary <> OLD.salary before BEGIN, and INSERT INTO salary_audit(employee_id, old_salary, new_salary) VALUES (NEW.id, OLD.salary, NEW.salary);"
+solution: |
+  CREATE TABLE salary_audit (
+      id           INTEGER PRIMARY KEY,
+      employee_id  INTEGER NOT NULL,
+      old_salary   INTEGER NOT NULL,
+      new_salary   INTEGER NOT NULL
+  );
+
+  CREATE TRIGGER trg_salary_audit
+  AFTER UPDATE OF salary ON employees
+  FOR EACH ROW
+  WHEN NEW.salary <> OLD.salary
+  BEGIN
+      INSERT INTO salary_audit (employee_id, old_salary, new_salary)
+      VALUES (NEW.id, OLD.salary, NEW.salary);
+  END;
+
+  UPDATE employees SET salary = salary + 5000 WHERE id IN (7, 8);
+  UPDATE employees SET salary = 78000 WHERE id = 10;
+  UPDATE employees SET salary = 130000 WHERE id = 5;
+
+  SELECT employee_id, old_salary, new_salary
+  FROM salary_audit
+  ORDER BY id;
+explanation: |
+  `FOR EACH ROW` makes the trigger fire once per updated row, so the first `UPDATE` (two rows) writes two audit rows.
+  `UPDATE OF salary` limits it to statements that set the salary column, and `WHEN NEW.salary <> OLD.salary` skips
+  no-op updates such as Kaniz's (78000 -> 78000). The Oracle version looks almost the same: `AFTER UPDATE OF salary
+  ON employees FOR EACH ROW WHEN (NEW.salary <> OLD.salary)` and `:NEW` / `:OLD` with colons inside the body. In real
+  systems you would also store who made the change and when (`SYSTIMESTAMP`, `SYS_CONTEXT('USERENV','SESSION_USER')`).

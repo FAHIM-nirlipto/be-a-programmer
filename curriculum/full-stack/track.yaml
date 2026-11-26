@@ -1,0 +1,50 @@
+id: full-stack
+title: Full Stack Developer
+tagline: Build the whole product - interface, API and database.
+icon: layers
+color: "#06b6d4"
+order: 7
+description: >
+  Full stack developers build what users see (HTML, CSS, JavaScript, TypeScript, React) and what runs behind it
+  (a REST backend in Spring Boot or Django, a relational database, authentication), then test, containerise and
+  ship it with CI/CD. For the backend half this track points you to the Java or Django tracks.
+prerequisites: [fundamentals]
+languages: [javascript, java, python, sql]
+estimatedHours: 520
+outcomes:
+  - Build responsive, accessible interfaces with HTML, CSS, TypeScript and React.
+  - Connect a React frontend to a secured REST backend and a relational database.
+  - Test, containerise and deploy a full stack application with CI/CD.
+readiness:
+  - You can build a full CRUD app with login from an empty folder.
+  - You can explain CORS, cookies vs tokens and how a React component re-renders.
+portfolio:
+  - A deployed portfolio website.
+  - A full stack application with authentication, tests and a CI pipeline.
+interview: full-stack
+stages:
+  - id: fs-frontend
+    title: Frontend
+    modules:
+      - { id: fs-html, title: HTML }
+      - { id: fs-css, title: CSS }
+      - { id: fs-javascript, title: JavaScript }
+      - { id: fs-typescript, title: TypeScript }
+      - { id: fs-react, title: React }
+      - { id: fs-state, title: State Management }
+      - { id: fs-responsive, title: Responsive Design }
+  - id: fs-backend
+    title: Backend
+    modules:
+      - { id: fs-backend-fundamentals, title: Backend Fundamentals }
+      - { id: fs-rest, title: REST APIs }
+      - { id: fs-backend-framework, title: "Java Spring Boot or Python Django" }
+      - { id: fs-database-design, title: Database Design }
+      - { id: fs-auth, title: Authentication }
+  - id: fs-shipping
+    title: Shipping
+    modules:
+      - { id: fs-testing, title: Testing }
+      - { id: fs-deployment, title: Deployment }
+      - { id: fs-docker, title: Docker }
+      - { id: fs-cicd, title: CI/CD }

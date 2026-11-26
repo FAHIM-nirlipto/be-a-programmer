@@ -1,0 +1,127 @@
+id: py-sql-ch-uncommitted-transaction
+title: "Debugging mission: the import that lost good rows"
+module: py-sql
+type: debugging-mission
+difficulty: hard
+minutes: 30
+objective: Understand how rollback interacts with uncommitted work and handle an IntegrityError correctly.
+lessons: [py-sql]
+language: python
+scenario: |
+  The support team imports new users from a CSV export every morning. Duplicate e-mails (the same address with
+  different capitalisation) must be skipped, everything else imported. Today's file had 4 lines with one
+  duplicate. The script reported `imported=4 skipped=1` - which does not even add up - and the database contains
+  only **one** user. Nobody saw an exception. The developer says "but I catch the IntegrityError, so the other rows
+  must be fine".
+errorOutput: |
+  $ python import_users.py < users.csv
+  imported=4 skipped=1
+  c@x.com
+
+  (expected: imported=3 skipped=1, then a@x.com, b@x.com and c@x.com)
+hypotheses:
+  - text: The except block calls con.rollback(), which throws away every insert since the last commit - including the good rows before the duplicate. The counter is also increased before the insert succeeds.
+    correct: true
+  - text: SQLite cannot store e-mail addresses in a PRIMARY KEY column.
+    correct: false
+    why: c@x.com was stored fine. Any TEXT value can be a primary key.
+  - text: executemany should have been used; execute only keeps the last row.
+    correct: false
+    why: execute inserts one row per call. Each insert works until something discards it.
+  - text: The final commit() is missing, so nothing is saved.
+    correct: false
+    why: There is a commit at the end and c@x.com survived it. The question is what removed the rows before it.
+instructions: |
+  Fix `import_users.py` so duplicates are skipped without losing other rows and the counters are right.
+
+  * Input (stdin): lines `email,name`. E-mails are compared case-insensitively (store them lower-case). Skip blank lines.
+  * Output: `imported=<rows actually stored> skipped=<duplicates>`, then every stored e-mail in alphabetical order.
+
+  Keep using the `PRIMARY KEY` constraint to detect duplicates - do not replace it with a Python set.
+starter: |
+  import sqlite3
+  import sys
+
+  con = sqlite3.connect(":memory:")
+  con.execute("CREATE TABLE users (email TEXT PRIMARY KEY, name TEXT NOT NULL)")
+
+  imported = skipped = 0
+  for line in sys.stdin:
+      line = line.strip()
+      if not line:
+          continue
+      email, name = line.split(",", 1)
+      try:
+          imported += 1
+          con.execute("INSERT INTO users (email, name) VALUES (?, ?)",
+                      (email.strip().lower(), name.strip()))
+      except sqlite3.IntegrityError:
+          con.rollback()
+          skipped += 1
+  con.commit()
+
+  print(f"imported={imported} skipped={skipped}")
+  for (email,) in con.execute("SELECT email FROM users ORDER BY email"):
+      print(email)
+hints:
+  - Add a print of SELECT COUNT(*) right before and right after the rollback() call. What happens to the rows inserted earlier?
+  - A rollback undoes the whole open transaction, not just the failed statement. The failed INSERT itself already changed nothing.
+  - Remove the rollback (or use a SAVEPOINT per row), and only increase imported after execute() succeeds - an else branch on the try is a clean place.
+tests:
+  - name: one duplicate in the middle
+    input: "a@x.com,A\nb@x.com,B\nA@x.com,Dup\nc@x.com,C\n"
+    expected: "imported=3 skipped=1\na@x.com\nb@x.com\nc@x.com"
+  - name: duplicate right after the first row
+    input: "x@x.com,X\nX@X.COM,X2\n"
+    expected: "imported=1 skipped=1\nx@x.com"
+  - name: no duplicates
+    input: "z@x.com,Z\ny@x.com,Y\n"
+    expected: "imported=2 skipped=0\ny@x.com\nz@x.com"
+    hidden: true
+  - name: empty file
+    input: ""
+    expected: "imported=0 skipped=0"
+    hidden: true
+  - name: several duplicates and blank lines
+    input: "m@x.com,M\n\nm@x.com,M\nn@x.com,N\nM@x.com,M\nn@X.com,N\n"
+    expected: "imported=2 skipped=3\nm@x.com\nn@x.com"
+    hidden: true
+rootCause: |
+  Python's `sqlite3` opens a transaction implicitly before the first INSERT and keeps it open until `commit()`.
+  All good rows before the duplicate were therefore still **uncommitted**. When the duplicate raised
+  `IntegrityError`, the handler called `con.rollback()`, which undoes the **entire transaction** - silently deleting
+  every earlier good row. Only rows inserted after the last rollback survived the final `commit()`. On top of that,
+  `imported += 1` ran before the INSERT, so failed rows were counted as imported. A failed statement does not change
+  the table, so there is nothing to roll back for it: just count it as skipped. If you need per-row undo of several
+  statements, use `SAVEPOINT` / `ROLLBACK TO`, or commit in deliberate batches.
+explanation: |
+  The fixed loop counts a row as imported only in the `else` branch, which runs when the INSERT succeeded, and
+  handles the duplicate by counting it - no rollback. All rows end up in one transaction committed at the end, which
+  is also much faster than committing per row. The tell-tale symptom of this bug class is "the numbers do not add
+  up and earlier data vanished without an exception" - always ask what a rollback in an error handler actually
+  undoes.
+solution: |
+  import sqlite3
+  import sys
+
+  con = sqlite3.connect(":memory:")
+  con.execute("CREATE TABLE users (email TEXT PRIMARY KEY, name TEXT NOT NULL)")
+
+  imported = skipped = 0
+  for line in sys.stdin:
+      line = line.strip()
+      if not line:
+          continue
+      email, name = line.split(",", 1)
+      try:
+          con.execute("INSERT INTO users (email, name) VALUES (?, ?)",
+                      (email.strip().lower(), name.strip()))
+      except sqlite3.IntegrityError:
+          skipped += 1
+      else:
+          imported += 1
+  con.commit()
+
+  print(f"imported={imported} skipped={skipped}")
+  for (email,) in con.execute("SELECT email FROM users ORDER BY email"):
+      print(email)

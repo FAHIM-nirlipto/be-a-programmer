@@ -1,0 +1,96 @@
+id: java-streams-ch-top-scorers
+title: Honour roll with streams
+module: java-streams
+type: write-code
+difficulty: easy
+minutes: 20
+objective: Combine filter, sorted with a two-level Comparator, limit and joining in one stream pipeline.
+lessons: [java-streams]
+language: java
+instructions: |
+  The head teacher wants an honour roll: the **three** best students who scored **at least 80**.
+
+  * Input (stdin): one student per line as `name score` (the name is one word, the score an integer 0-100).
+    Blank lines are ignored.
+  * Output: one line with up to three entries `name(score)` joined by `, `, best first. When two students have
+    the same score, order them alphabetically by name.
+  * If nobody scored 80 or more, print `nobody`.
+
+  Use a stream pipeline - `filter`, `sorted`, `limit`, `map` and `Collectors.joining`.
+starter: |
+  import java.util.*;
+  import java.util.stream.*;
+
+  record Student(String name, int score) {}
+
+  public class Main {
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          List<Student> students = new ArrayList<>();
+          while (in.hasNextLine()) {
+              String line = in.nextLine().trim();
+              if (line.isEmpty()) continue;
+              String[] p = line.split("\\s+");
+              students.add(new Student(p[0], Integer.parseInt(p[1])));
+          }
+          // TODO: build the honour roll with one stream pipeline
+          String roll = "";
+          System.out.println(roll);
+      }
+  }
+hints:
+  - "Start with `students.stream().filter(s -> s.score() >= 80)`."
+  - "Sort with `Comparator.comparingInt(Student::score).reversed().thenComparing(Student::name)`, then `limit(3)`."
+  - "Finish with `.map(s -> s.name() + \"(\" + s.score() + \")\").collect(Collectors.joining(\", \"))` and print `nobody` when the result is empty."
+tests:
+  - name: normal class
+    input: "Ayesha 88\nRahim 67\nKarim 91\nTania 72\nNusrat 90\nMim 83\n"
+    expected: "Karim(91), Nusrat(90), Ayesha(88)"
+  - name: fewer than three qualify
+    input: "Omar 58\nRiya 84\nSabbir 39\n"
+    expected: "Riya(84)"
+  - name: nobody qualifies
+    input: "Shakib 45\nJubayer 55\n"
+    expected: "nobody"
+    hidden: true
+  - name: ties sorted by name and boundary score 80
+    input: "Zara 80\nAnika 95\nLamia 95\nFahim 79\nPriya 80\n"
+    expected: "Anika(95), Lamia(95), Priya(80)"
+    hidden: true
+  - name: empty input
+    input: ""
+    expected: "nobody"
+    hidden: true
+checks:
+  mustContain: ["\\.stream\\(\\)", "limit\\s*\\("]
+explanation: |
+  The pipeline reads like the requirement: keep scores of at least 80 (`filter`), best first with ties by name
+  (`sorted` with `reversed().thenComparing(...)`), take three (`limit`), format (`map`) and glue (`joining`).
+  Note that `.reversed()` applies to everything built *before* it, which is why it comes right after
+  `comparingInt(Student::score)` and before `thenComparing`. `joining` returns an empty string for an empty stream,
+  so a single `isEmpty()` check produces `nobody`.
+solution: |
+  import java.util.*;
+  import java.util.stream.*;
+
+  record Student(String name, int score) {}
+
+  public class Main {
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          List<Student> students = new ArrayList<>();
+          while (in.hasNextLine()) {
+              String line = in.nextLine().trim();
+              if (line.isEmpty()) continue;
+              String[] p = line.split("\\s+");
+              students.add(new Student(p[0], Integer.parseInt(p[1])));
+          }
+          String roll = students.stream()
+                  .filter(s -> s.score() >= 80)
+                  .sorted(Comparator.comparingInt(Student::score).reversed().thenComparing(Student::name))
+                  .limit(3)
+                  .map(s -> s.name() + "(" + s.score() + ")")
+                  .collect(Collectors.joining(", "));
+          System.out.println(roll.isEmpty() ? "nobody" : roll);
+      }
+  }

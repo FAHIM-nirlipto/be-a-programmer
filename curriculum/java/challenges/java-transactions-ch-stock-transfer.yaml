@@ -1,0 +1,66 @@
+id: java-transactions-ch-stock-transfer
+title: Place an order inside one transaction
+module: java-transactions
+type: sql
+difficulty: medium
+minutes: 20
+objective: Group an INSERT and dependent UPDATEs into one transaction and verify the committed result.
+lessons: [java-transactions]
+language: sql
+dataset: shop
+ordered: true
+instructions: |
+  Customer **Eva Rahman** (customer id 5) orders **2 Hoodies** (product id 12) and **1 Coffee Mug** (product id 13)
+  at the current catalogue prices. Write one transaction that:
+
+  1. creates order **17** for her with `ordered_at = '2025-09-10 12:00:00'` and status `PAID`;
+  2. inserts both order lines with the product's current `price` as `unit_price` (read it with a subquery - do
+     not type the number);
+  3. reduces the stock of both products by the ordered quantities;
+  4. records a `BKASH` payment with id **13** for the order total, `paid_at = '2025-09-10 12:01:00'`;
+  5. commits.
+
+  Finish with a query returning `sku`, `stock` for products 12 and 13 **and** the payment amount, exactly as:
+  `SELECT p.sku, p.stock, (SELECT amount FROM payments WHERE order_id = 17) AS paid FROM products p WHERE p.id IN
+  (12, 13) ORDER BY p.id;`
+starter: |
+  BEGIN;
+  -- 1. the order
+  -- 2. the order lines (unit_price from products.price)
+  -- 3. the stock updates
+  -- 4. the payment (sum of the order lines)
+  COMMIT;
+
+  SELECT p.sku, p.stock, (SELECT amount FROM payments WHERE order_id = 17) AS paid
+  FROM products p WHERE p.id IN (12, 13) ORDER BY p.id;
+hints:
+  - "`INSERT INTO order_items (order_id, product_id, quantity, unit_price) SELECT 17, 12, 2, price FROM products WHERE id = 12;` copies the current price."
+  - "Update stock with arithmetic in SQL: `UPDATE products SET stock = stock - 2 WHERE id = 12;` - never read-modify-write in application code."
+  - "The payment amount can be computed: `SELECT 13, 17, 'BKASH', SUM(quantity * unit_price), '2025-09-10 12:01:00' FROM order_items WHERE order_id = 17`."
+explanation: |
+  All four steps succeed or fail together: if, for example, the stock update violated `CHECK (stock >= 0)`, a real
+  application would `ROLLBACK` and no order, line or payment would remain. Copying `price` into `unit_price` with
+  `INSERT ... SELECT` freezes the price at order time, and computing the payment from the order lines avoids typing
+  a number that could drift from the data. After the commit the Hoodie stock is 28, the mug stock 119, and the
+  payment 3350 (2 x 1500 + 350). In JDBC this is `setAutoCommit(false)` ... `commit()`; in Spring, one
+  `@Transactional` service method.
+solution: |
+  BEGIN;
+  INSERT INTO orders (id, customer_id, ordered_at, status)
+  VALUES (17, 5, '2025-09-10 12:00:00', 'PAID');
+
+  INSERT INTO order_items (order_id, product_id, quantity, unit_price)
+  SELECT 17, 12, 2, price FROM products WHERE id = 12;
+  INSERT INTO order_items (order_id, product_id, quantity, unit_price)
+  SELECT 17, 13, 1, price FROM products WHERE id = 13;
+
+  UPDATE products SET stock = stock - 2 WHERE id = 12;
+  UPDATE products SET stock = stock - 1 WHERE id = 13;
+
+  INSERT INTO payments (id, order_id, method, amount, paid_at)
+  SELECT 13, 17, 'BKASH', SUM(quantity * unit_price), '2025-09-10 12:01:00'
+  FROM order_items WHERE order_id = 17;
+  COMMIT;
+
+  SELECT p.sku, p.stock, (SELECT amount FROM payments WHERE order_id = 17) AS paid
+  FROM products p WHERE p.id IN (12, 13) ORDER BY p.id;

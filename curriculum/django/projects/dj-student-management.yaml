@@ -1,0 +1,220 @@
+id: dj-student-management
+title: Student Management REST API (Django + DRF)
+track: django
+level: intermediate
+hours: 30
+summary: >
+  Build the Student Management API defined in starter-projects/API_CONTRACT.md with Django 5.2 and DRF 3.16 - JWT
+  login, role-based permissions, validated CRUD for students and courses, enrolments, paging and search, a uniform
+  error format, tests, logging and documentation. The same React client can talk to your backend or the Spring Boot one.
+scenario: |
+  Green Valley School keeps student records in spreadsheets that three administrators edit at the same time. Emails
+  are duplicated, nobody knows which file is current, and the new student portal team (React) is waiting for an API.
+  The school's IT lead has written an API contract that a Java team already implemented; she wants a Django
+  implementation of **exactly the same contract** so the school can choose the stack it can maintain. Admins manage
+  students, courses and enrolments; normal users (teachers) may only read.
+functional:
+  - "Register users (POST /api/auth/register) and log in (POST /api/auth/login) returning accessToken, tokenType Bearer and expiresIn"
+  - "Seed an admin account admin / admin12345 and a user student / student12345 in development"
+  - "List students with paging (page is 0-based, size), sorting (sort=lastName,asc) and case-insensitive search on first name, last name or email"
+  - "Get, create, fully update (PUT) and delete students; 404 for unknown ids"
+  - "Create and list courses (list is not paged)"
+  - "Enrol a student in a course (201) and list a student's enrolments; 409 if already enrolled"
+  - "Write operations require role ADMIN (403 for normal users); every students/courses call requires a valid Bearer token (401 otherwise)"
+nonFunctional:
+  - "Responses and request bodies use the contract's camelCase JSON field names exactly"
+  - "Validation - firstName/lastName 1-50 chars, valid unique email (409 on duplicate), dateOfBirth in the past, grade 1..12 - with the contract's error JSON including fieldErrors"
+  - "Every error, including 401/403/404/405, uses the shape {status, error, message, fieldErrors?, path}"
+  - "No N+1 queries on list endpoints (verified by assertNumQueries)"
+  - "Configuration through environment variables; no secrets in git"
+  - "Structured request logging and an automated test suite that runs with one command"
+architecture: |
+  A single Django project with two apps: `accounts` (registration, login, roles) and `school` (students, courses,
+  enrolments). DRF provides views and serializers, Simple JWT issues tokens, and a custom exception handler and
+  pagination class make the responses match the shared contract.
+
+  ```text
+  React portal / curl
+        |  JSON + Authorization: Bearer <accessToken>
+        v
+  config/urls.py --> accounts/views.py  (RegisterView, LoginView -> Simple JWT)
+                 --> school/views.py    (StudentViewSet, CourseViewSet, enrollments action)
+                         |   permissions.py  IsAdminOrReadOnly (role from is_staff or ADMIN group)
+                         |   pagination.py   ContractPagination  -> {content, page, size, totalElements, totalPages}
+                         |   serializers.py  camelCase fields + validation
+                         v
+                     models.py (Student, Course, Enrollment) --> SQLite (dev) / PostgreSQL (prod)
+  core/exceptions.py  contract_exception_handler -> {status, error, message, fieldErrors, path}
+  ```
+schema: |
+  CREATE TABLE school_student (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    first_name VARCHAR(50) NOT NULL,
+    last_name VARCHAR(50) NOT NULL,
+    email VARCHAR(254) NOT NULL UNIQUE,
+    date_of_birth DATE NOT NULL,
+    grade SMALLINT NOT NULL CHECK (grade BETWEEN 1 AND 12),
+    created_at DATETIME NOT NULL
+  );
+  CREATE INDEX school_student_last_name_idx ON school_student (last_name);
+
+  CREATE TABLE school_course (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    code VARCHAR(20) NOT NULL UNIQUE,
+    title VARCHAR(120) NOT NULL,
+    credits SMALLINT NOT NULL CHECK (credits > 0)
+  );
+
+  CREATE TABLE school_enrollment (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    student_id INTEGER NOT NULL REFERENCES school_student (id) ON DELETE CASCADE,
+    course_id INTEGER NOT NULL REFERENCES school_course (id) ON DELETE CASCADE,
+    enrolled_at DATETIME NOT NULL,
+    UNIQUE (student_id, course_id)
+  );
+api:
+  - { method: POST, path: /api/auth/register, description: "Create a user; password >= 8 chars; 201 {id, username}" }
+  - { method: POST, path: /api/auth/login, description: "200 {accessToken, tokenType: Bearer, expiresIn}" }
+  - { method: GET, path: "/api/students?page=0&size=20&sort=lastName,asc&search=kha", description: Paged, sorted, searchable list }
+  - { method: GET, path: "/api/students/{id}", description: One student or 404 }
+  - { method: POST, path: /api/students, description: "ADMIN; 201 + body, 400 validation, 409 duplicate email" }
+  - { method: PUT, path: "/api/students/{id}", description: ADMIN; full update }
+  - { method: DELETE, path: "/api/students/{id}", description: ADMIN; 204 }
+  - { method: GET, path: /api/courses, description: All courses (not paged) }
+  - { method: POST, path: /api/courses, description: ADMIN; create a course }
+  - { method: POST, path: "/api/students/{id}/enrollments", description: "ADMIN; body {courseId}; 201, 409 if already enrolled" }
+  - { method: GET, path: "/api/students/{id}/enrollments", description: "[{courseId, code, title, enrolledAt}]" }
+tasks:
+  - "Read starter-projects/API_CONTRACT.md twice and list every status code it requires"
+  - "Create a virtualenv, install django 5.2, djangorestframework 3.16, djangorestframework-simplejwt and django-filter"
+  - "django-admin startproject config . and create the accounts and school apps"
+  - "Model Student, Course and Enrollment with constraints matching the schema"
+  - "Write serializers with camelCase field names (source= mapping) and the contract's validation rules"
+  - "Implement StudentViewSet and CourseViewSet, the enrollments @action and the auth views"
+  - "Write ContractPagination (0-based page, size, sort) and contract_exception_handler"
+  - "Add a seed command (python manage.py seed) for admin/admin12345 and student/student12345 plus sample data"
+  - "Write APITestCase tests for every endpoint and every error code"
+  - "Add logging, README, .env.example and an HTTP collection (curl or .http file) for the demo"
+milestones:
+  - id: m1
+    title: Design the data model
+    description: Turn the contract into models, relationships and constraints before writing any view.
+    acceptance:
+      - "An entity diagram (text or image) for Student, Course and Enrollment is committed to docs/"
+      - "Every contract field is mapped to a model field with type, max length and constraint"
+      - "The unique (student, course) rule and the unique email rule are modelled as database constraints"
+  - id: m2
+    title: Create the database
+    description: Write the models and migrations and seed development data.
+    acceptance:
+      - "python manage.py makemigrations and migrate run cleanly on an empty database"
+      - "python manage.py seed creates admin/admin12345, student/student12345, 30 students and 5 courses"
+      - "The Django admin lists students and courses with search and filters"
+  - id: m3
+    title: CRUD
+    description: Implement list, retrieve, create, update and delete for students and courses.
+    acceptance:
+      - "GET/POST/PUT/DELETE /api/students work and return 200/201/204 as in the contract"
+      - "Unknown ids return 404 in the contract's error format"
+      - "GET /api/courses returns a plain list; POST /api/courses creates a course"
+  - id: m4
+    title: Validation
+    description: Enforce every rule from the contract with clear field errors.
+    acceptance:
+      - "Missing or too long names, invalid email, future dateOfBirth and grade outside 1..12 return 400 with fieldErrors"
+      - "A duplicate email returns 409 Conflict, not 400 or 500"
+      - "Enrolling twice in the same course returns 409"
+  - id: m5
+    title: Authentication
+    description: Register, log in and protect the API with JWT and roles.
+    acceptance:
+      - "POST /api/auth/register validates password length and returns 201 {id, username}"
+      - "POST /api/auth/login returns {accessToken, tokenType, expiresIn}"
+      - "Requests without or with an invalid token get 401; a normal user writing gets 403; admin writes succeed"
+  - id: m6
+    title: REST APIs
+    description: Match the contract precisely - paging shape, sorting, search and enrolment endpoints.
+    acceptance:
+      - "GET /api/students?page=0&size=20&sort=lastName,asc&search=kha returns {content, page, size, totalElements, totalPages}"
+      - "Search matches first name, last name or email case-insensitively"
+      - "POST and GET /api/students/{id}/enrollments behave as specified"
+      - "The React portal in starter-projects/full-stack works against this backend without code changes"
+  - id: m7
+    title: Tests
+    description: Prove the contract with automated tests.
+    acceptance:
+      - "python manage.py test passes with at least 25 tests"
+      - "Every status code in the contract (200, 201, 204, 400, 401, 403, 404, 409) is asserted at least once"
+      - "The student list test uses assertNumQueries to prove there is no N+1 query"
+  - id: m8
+    title: Logging
+    description: Make the service observable.
+    acceptance:
+      - "LOGGING writes to the console with timestamp, level and logger name"
+      - "Each request logs method, path, status and duration (middleware); passwords and tokens are never logged"
+      - "Unhandled exceptions are logged with a stack trace and still return the contract's 500 error body"
+  - id: m9
+    title: Documentation
+    description: Make the project easy to run, review and use.
+    acceptance:
+      - "README.md explains setup, environment variables, seed accounts, how to run tests and the endpoints"
+      - "An OpenAPI schema or an .http/curl collection covers every endpoint"
+      - ".env.example lists every variable; no secrets are committed"
+  - id: m10
+    title: Run & demo locally
+    description: Show the complete flow end to end.
+    acceptance:
+      - "A fresh clone runs with: create venv, pip install -r requirements.txt, migrate, seed, runserver on port 8000"
+      - "A recorded or live demo shows login, listing with search and paging, a validation error, a 403 for the normal user and an enrolment"
+      - "python manage.py check passes and the README's commands work exactly as written"
+implementations:
+  - stack: Python + Django + DRF
+    path: starter-projects/python-django/student-management
+    run: |
+      cd starter-projects/python-django/student-management
+      python -m venv .venv
+      .venv\Scripts\activate          # macOS/Linux: source .venv/bin/activate
+      pip install -r requirements.txt
+      python manage.py migrate
+      python manage.py seed
+      python manage.py runserver 8000
+readme: |
+  # Student Management API (Django + DRF)
+
+  Implements the shared contract in `starter-projects/API_CONTRACT.md`.
+
+  ## Stack
+  Python 3.12, Django 5.2 LTS, Django REST Framework 3.16, Simple JWT, SQLite (dev) / PostgreSQL (prod).
+
+  ## Run locally
+  ```bash
+  python -m venv .venv && source .venv/bin/activate
+  pip install -r requirements.txt
+  cp .env.example .env
+  python manage.py migrate
+  python manage.py seed          # admin/admin12345, student/student12345
+  python manage.py runserver 8000
+  ```
+
+  ## Try it
+  ```bash
+  curl -X POST localhost:8000/api/auth/login -H "Content-Type: application/json" \
+       -d '{"username":"admin","password":"admin12345"}'
+  curl "localhost:8000/api/students?page=0&size=5&search=kha" -H "Authorization: Bearer <accessToken>"
+  ```
+
+  ## Tests
+  `python manage.py test`
+
+  ## Design notes
+  - camelCase JSON via serializer `source=` mapping
+  - 0-based paging and the contract's error format via a custom pagination class and exception handler
+  - Roles: ADMIN = staff users / ADMIN group
+reviewChecklist:
+  - "Every endpoint, field name and status code matches API_CONTRACT.md exactly"
+  - "All tests pass with python manage.py test; error paths are tested, not only happy paths"
+  - "No N+1 queries on the student list; queries use select_related/prefetch_related where needed"
+  - "Duplicate email and duplicate enrolment return 409 even under a race (database unique constraints)"
+  - "Passwords are hashed by Django; tokens and passwords never appear in logs"
+  - "SECRET_KEY, DEBUG and database settings come from environment variables"
+  - "README commands work on a fresh clone"

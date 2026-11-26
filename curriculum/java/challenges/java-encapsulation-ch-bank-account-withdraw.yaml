@@ -1,0 +1,254 @@
+id: java-encapsulation-ch-bank-account-withdraw
+title: "Build a feature: safe withdrawals for BankAccount"
+module: java-encapsulation
+type: build-feature
+difficulty: medium
+minutes: 30
+objective: Add a validated operation to an encapsulated class spread over several files without breaking its invariants.
+lessons: [java-encapsulation, java-exceptions-custom]
+language: java
+instructions: |
+  You joined the team that maintains a small banking console. The code base has three files:
+
+  * `BankAccount.java` - an encapsulated account (private fields, `deposit`, `getBalance`, a transaction history).
+  * `InsufficientFundsException.java` - already written, not used yet.
+  * `Main.java` - reads commands from stdin and prints results. **Do not change `Main.java`.**
+
+  **Your task:** implement `withdraw(long amount)` in `BankAccount`:
+
+  1. If `amount <= 0`, throw `IllegalArgumentException` with the message `Amount must be positive`.
+  2. If the amount is larger than the current balance, throw `InsufficientFundsException` (use its existing
+     constructor). The balance and history must **not** change.
+  3. A single withdrawal may not exceed the **daily limit of 20000** - throw `IllegalArgumentException` with the
+     message `Daily limit exceeded`. (Each withdrawal is checked on its own; you do not need to add them up.)
+  4. Otherwise subtract the amount and add `W <amount>` to the history.
+
+  Check the rules in exactly that order. Amounts are whole taka (`long`).
+
+  Input format (handled by `Main`): first line is the opening balance, then commands `D <amount>` (deposit),
+  `W <amount>` (withdraw) and finally `END`. `Main` prints `OK`, or `ERROR: <message>` for each command, then the final
+  balance and history.
+files:
+  - name: Main.java
+    content: |
+      import java.util.Scanner;
+
+      public class Main {
+          public static void main(String[] args) {
+              Scanner in = new Scanner(System.in);
+              BankAccount account = new BankAccount("AC-1001", in.nextLong());
+              while (in.hasNext()) {
+                  String cmd = in.next();
+                  if (cmd.equals("END")) {
+                      break;
+                  }
+                  long amount = in.nextLong();
+                  try {
+                      if (cmd.equals("D")) {
+                          account.deposit(amount);
+                      } else if (cmd.equals("W")) {
+                          account.withdraw(amount);
+                      } else {
+                          throw new IllegalArgumentException("Unknown command " + cmd);
+                      }
+                      System.out.println("OK");
+                  } catch (InsufficientFundsException | IllegalArgumentException e) {
+                      System.out.println("ERROR: " + e.getMessage());
+                  }
+              }
+              System.out.println("Balance: " + account.getBalance());
+              System.out.println("History: " + account.getHistory());
+          }
+      }
+  - name: BankAccount.java
+    content: |
+      import java.util.ArrayList;
+      import java.util.List;
+
+      public class BankAccount {
+          private final String number;
+          private long balance;
+          private final List<String> history = new ArrayList<>();
+
+          public BankAccount(String number, long openingBalance) {
+              if (openingBalance < 0) {
+                  throw new IllegalArgumentException("Opening balance cannot be negative");
+              }
+              this.number = number;
+              this.balance = openingBalance;
+          }
+
+          public void deposit(long amount) {
+              if (amount <= 0) {
+                  throw new IllegalArgumentException("Amount must be positive");
+              }
+              balance += amount;
+              history.add("D " + amount);
+          }
+
+          public void withdraw(long amount) {
+              // TODO: implement the four rules from the task description
+          }
+
+          public long getBalance() {
+              return balance;
+          }
+
+          public String getNumber() {
+              return number;
+          }
+
+          public List<String> getHistory() {
+              return List.copyOf(history);
+          }
+      }
+  - name: InsufficientFundsException.java
+    content: |
+      public class InsufficientFundsException extends RuntimeException {
+          private final long balance;
+          private final long requested;
+
+          public InsufficientFundsException(long balance, long requested) {
+              super("Insufficient funds: balance " + balance + ", requested " + requested);
+              this.balance = balance;
+              this.requested = requested;
+          }
+
+          public long getBalance() { return balance; }
+          public long getRequested() { return requested; }
+      }
+solutionFiles:
+  - name: Main.java
+    content: |
+      import java.util.Scanner;
+
+      public class Main {
+          public static void main(String[] args) {
+              Scanner in = new Scanner(System.in);
+              BankAccount account = new BankAccount("AC-1001", in.nextLong());
+              while (in.hasNext()) {
+                  String cmd = in.next();
+                  if (cmd.equals("END")) {
+                      break;
+                  }
+                  long amount = in.nextLong();
+                  try {
+                      if (cmd.equals("D")) {
+                          account.deposit(amount);
+                      } else if (cmd.equals("W")) {
+                          account.withdraw(amount);
+                      } else {
+                          throw new IllegalArgumentException("Unknown command " + cmd);
+                      }
+                      System.out.println("OK");
+                  } catch (InsufficientFundsException | IllegalArgumentException e) {
+                      System.out.println("ERROR: " + e.getMessage());
+                  }
+              }
+              System.out.println("Balance: " + account.getBalance());
+              System.out.println("History: " + account.getHistory());
+          }
+      }
+  - name: BankAccount.java
+    content: |
+      import java.util.ArrayList;
+      import java.util.List;
+
+      public class BankAccount {
+          private static final long DAILY_LIMIT = 20_000;
+
+          private final String number;
+          private long balance;
+          private final List<String> history = new ArrayList<>();
+
+          public BankAccount(String number, long openingBalance) {
+              if (openingBalance < 0) {
+                  throw new IllegalArgumentException("Opening balance cannot be negative");
+              }
+              this.number = number;
+              this.balance = openingBalance;
+          }
+
+          public void deposit(long amount) {
+              if (amount <= 0) {
+                  throw new IllegalArgumentException("Amount must be positive");
+              }
+              balance += amount;
+              history.add("D " + amount);
+          }
+
+          public void withdraw(long amount) {
+              if (amount <= 0) {
+                  throw new IllegalArgumentException("Amount must be positive");
+              }
+              if (amount > balance) {
+                  throw new InsufficientFundsException(balance, amount);
+              }
+              if (amount > DAILY_LIMIT) {
+                  throw new IllegalArgumentException("Daily limit exceeded");
+              }
+              balance -= amount;
+              history.add("W " + amount);
+          }
+
+          public long getBalance() {
+              return balance;
+          }
+
+          public String getNumber() {
+              return number;
+          }
+
+          public List<String> getHistory() {
+              return List.copyOf(history);
+          }
+      }
+  - name: InsufficientFundsException.java
+    content: |
+      public class InsufficientFundsException extends RuntimeException {
+          private final long balance;
+          private final long requested;
+
+          public InsufficientFundsException(long balance, long requested) {
+              super("Insufficient funds: balance " + balance + ", requested " + requested);
+              this.balance = balance;
+              this.requested = requested;
+          }
+
+          public long getBalance() { return balance; }
+          public long getRequested() { return requested; }
+      }
+hints:
+  - Follow the pattern of deposit() - validate first, change state last. Nothing may change until every rule has passed.
+  - "Order matters: positive check, then balance check (throw new InsufficientFundsException(balance, amount)), then the 20000 limit."
+  - Only after all three checks pass do balance -= amount; and history.add("W " + amount);. Consider a private static final long DAILY_LIMIT = 20_000; constant.
+tests:
+  - name: simple withdrawal
+    input: "5000\nW 1200\nEND\n"
+    expected: "OK\nBalance: 3800\nHistory: [W 1200]"
+  - name: insufficient funds leaves state unchanged
+    input: "1000\nD 500\nW 2000\nW 1500\nEND\n"
+    expected: "OK\nERROR: Insufficient funds: balance 1500, requested 2000\nOK\nBalance: 0\nHistory: [D 500, W 1500]"
+  - name: zero and negative amounts
+    input: "800\nW 0\nW -50\nEND\n"
+    expected: "ERROR: Amount must be positive\nERROR: Amount must be positive\nBalance: 800\nHistory: []"
+    hidden: true
+  - name: daily limit
+    input: "100000\nW 20001\nW 20000\nEND\n"
+    expected: "ERROR: Daily limit exceeded\nOK\nBalance: 80000\nHistory: [W 20000]"
+    hidden: true
+  - name: rule order - insufficient funds is reported before the limit
+    input: "5000\nW 25000\nEND\n"
+    expected: "ERROR: Insufficient funds: balance 5000, requested 25000\nBalance: 5000\nHistory: []"
+    hidden: true
+  - name: exact balance
+    input: "300\nW 300\nW 1\nEND\n"
+    expected: "OK\nERROR: Insufficient funds: balance 0, requested 1\nBalance: 0\nHistory: [W 300]"
+    hidden: true
+explanation: |
+  The feature follows the *validate first, mutate last* rule that keeps an encapsulated object's invariants
+  (`balance >= 0`, history matches balance) intact: every check can throw, and only when all of them pass do the
+  balance and history change. Because `balance` is private and there is no setter, `withdraw` is the only way money
+  can leave the account, so these rules hold everywhere in the program. Using the existing domain exception
+  `InsufficientFundsException` lets the caller show a precise message, while broken input uses the standard
+  `IllegalArgumentException`. A named constant `DAILY_LIMIT` documents the business rule better than a bare 20000.

@@ -1,0 +1,67 @@
+id: spring-mvc-ch-no-handler-404
+title: Why is this endpoint 404?
+module: spring-mvc
+type: code-reading
+difficulty: easy
+minutes: 8
+objective: Connect a 404 "No static resource" response to a request-mapping mismatch in a controller.
+lessons: [spring-mvc]
+language: java
+instructions: |
+  The frontend calls `GET http://localhost:8080/api/books/3` and receives a 404. The book with id 3 exists in the
+  database. Read the controller and the log and choose the cause.
+code: |
+  package com.example.library.book;
+
+  import org.springframework.http.ResponseEntity;
+  import org.springframework.web.bind.annotation.GetMapping;
+  import org.springframework.web.bind.annotation.PathVariable;
+  import org.springframework.web.bind.annotation.RequestMapping;
+  import org.springframework.web.bind.annotation.RestController;
+
+  @RestController
+  @RequestMapping("/api/book")
+  public class BookController {
+
+      private final BookService bookService;
+
+      public BookController(BookService bookService) {
+          this.bookService = bookService;
+      }
+
+      @GetMapping("/{id}")
+      public ResponseEntity<BookResponse> findById(@PathVariable Long id) {
+          return ResponseEntity.of(bookService.findById(id));
+      }
+  }
+
+  /* --- response body ---
+  {"type":"about:blank","title":"Not Found","status":404,
+   "detail":"No static resource api/books/3.","instance":"/api/books/3"}
+
+  --- log (logging.level.org.springframework.web=DEBUG) ---
+  DEBUG o.s.web.servlet.DispatcherServlet  : GET "/api/books/3", parameters={}
+  DEBUG o.s.w.s.handler.SimpleUrlHandlerMapping : Mapped to ResourceHttpRequestHandler [classpath [META-INF/resources/], classpath [resources/], classpath [static/], classpath [public/], ServletContext [/]]
+  DEBUG o.s.w.s.m.m.a.ExceptionHandlerExceptionResolver : Resolved [org.springframework.web.servlet.resource.NoResourceFoundException: No static resource api/books/3.]
+  DEBUG o.s.web.servlet.DispatcherServlet  : Completed 404 NOT_FOUND
+  */
+question: Why does the request end in 404?
+options:
+  - "The book with id 3 is missing, so ResponseEntity.of returned 404"
+  - "No controller method matches /api/books/3 (the class is mapped to /api/book), so the request fell through to the static-resource handler, which found no file"
+  - "@PathVariable needs the name explicitly, as @PathVariable(\"id\"), or Spring cannot bind it"
+  - "Spring Security blocks the endpoint and hides it with a 404"
+answer: 1
+hints:
+  - Read the DEBUG line that says "Mapped to ...". Which handler did the DispatcherServlet choose - a controller method or something else?
+  - Compare the request path letter by letter with @RequestMapping on the class.
+explanation: |
+  `@RequestMapping("/api/book")` plus `@GetMapping("/{id}")` gives the route `/api/book/{id}` - singular. The request
+  uses `/api/books/3`, so no controller method matches. Since Spring Framework 6.1 (Boot 3.2+) an unmatched request
+  falls through to the static-resource handler, which throws `NoResourceFoundException` and produces this 404 with
+  the tell-tale detail "No static resource ...". If the controller **had** matched and the book were missing,
+  `ResponseEntity.of(Optional.empty())` would also give 404, but the log would say "Mapped to
+  com.example.library.book.BookController#findById(Long)".
+
+  Fix the mapping to `/api/books` (REST collections are plural by convention). The `@PathVariable` name is
+  fine as long as the code is compiled with `-parameters`, which Spring Boot's Maven and Gradle plugins do for you.

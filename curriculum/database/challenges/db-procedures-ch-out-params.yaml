@@ -1,0 +1,50 @@
+id: db-procedures-ch-out-params
+title: IN, OUT and IN OUT parameters
+module: db-procedures
+type: code-reading
+difficulty: medium
+minutes: 10
+objective: Trace how IN, OUT and IN OUT parameters pass values in and out of a PL/SQL procedure.
+lessons: [db-procedures]
+language: sql
+instructions: |
+  Trace the procedure and the anonymous block that calls it (Oracle 19c, `SET SERVEROUTPUT ON`).
+code: |
+  CREATE OR REPLACE PROCEDURE apply_bonus (
+      p_salary   IN     NUMBER,
+      p_percent  IN     NUMBER,
+      p_bonus    OUT    NUMBER,
+      p_total    IN OUT NUMBER
+  ) AS
+  BEGIN
+      p_bonus := p_salary * p_percent / 100;
+      p_total := p_total + p_bonus;
+  END;
+  /
+
+  DECLARE
+      v_bonus  NUMBER := 999;
+      v_total  NUMBER := 1000;
+  BEGIN
+      apply_bonus(50000, 10, v_bonus, v_total);
+      apply_bonus(20000, 5,  v_bonus, v_total);
+      DBMS_OUTPUT.PUT_LINE(v_bonus || ' ' || v_total);
+  END;
+  /
+question: What does the block print?
+options:
+  - "999 1000"
+  - "1000 7000"
+  - "6000 7000"
+  - "1000 6000"
+answer: 1
+hints:
+  - "An OUT parameter receives a new value from the procedure; the caller's old value (999) is not used."
+  - "IN OUT carries the current value in and the updated value back out - it accumulates across calls."
+  - "First call: bonus 5000, total 6000. Second call: bonus 1000, total ...?"
+explanation: |
+  First call: `p_bonus` = 50000 * 10 / 100 = 5000 and `p_total` = 1000 + 5000 = 6000, both copied back to the caller.
+  Second call: `p_bonus` = 20000 * 5 / 100 = 1000 (the OUT value replaces 5000) and `p_total` = 6000 + 1000 = 7000.
+  The output is `1000 7000`. `IN` parameters are read-only inside the procedure (assigning to one is a compile error),
+  `OUT` starts as NULL inside the procedure, and `IN OUT` both reads and writes the caller's variable. From JDBC you
+  read OUT values with `CallableStatement.registerOutParameter`.

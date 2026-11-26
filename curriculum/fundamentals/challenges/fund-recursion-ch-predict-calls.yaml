@@ -1,0 +1,40 @@
+id: fund-recursion-ch-predict-calls
+title: "Predict the output: going down, coming back up"
+module: fund-recursion
+type: predict-output
+difficulty: medium
+minutes: 10
+objective: Trace the order of work done before and after a recursive call.
+lessons: [fund-recursion]
+language: python
+instructions: |
+  Read the program **without running it** and type exactly what it prints, one line per output line.
+  Draw the call stack on paper if it helps.
+code: |
+  def visit(n, depth):
+      print("  " * depth + "in " + str(n))
+      if n > 1:
+          visit(n // 2, depth + 1)
+      print("  " * depth + "out " + str(n))
+      return n
+
+  result = visit(5, 0)
+  print(result)
+answer: |
+  in 5
+    in 2
+      in 1
+      out 1
+    out 2
+  out 5
+  5
+hints:
+  - The calls are visit(5) -> visit(2) -> visit(1). 5 // 2 is 2 and 2 // 2 is 1.
+  - '"in" lines are printed on the way down, "out" lines on the way back up, in reverse order.'
+  - Each level is indented by two spaces per depth. The final print shows what the OUTERMOST call returned.
+explanation: |
+  `visit(5, 0)` prints `in 5`, then calls `visit(2, 1)`, which prints `  in 2` and calls `visit(1, 2)`. For `n = 1`
+  the condition `n > 1` is False (base case), so it prints `    out 1` immediately and returns. Control goes back to
+  the paused `visit(2)`, which prints `  out 2`, and then to `visit(5)`, which prints `out 5`. The outermost call
+  returns its own `n`, so `result` is `5`. Work before the recursive call happens in call order; work after it
+  happens in reverse order - the essence of how the call stack unwinds.

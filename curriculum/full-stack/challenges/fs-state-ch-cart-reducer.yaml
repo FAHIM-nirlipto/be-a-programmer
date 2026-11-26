@@ -1,0 +1,118 @@
+id: fs-state-ch-cart-reducer
+title: Write the cart reducer
+module: fs-state
+type: write-code
+difficulty: medium
+minutes: 30
+objective: Implement a pure reducer that handles several action types immutably.
+lessons: [fs-state]
+language: javascript
+instructions: |
+  Implement `cartReducer(state, action)` for a shopping cart. State: `{ items: [{ id, price, qty }] }`.
+
+  Actions (one per stdin line):
+
+  | line | action | effect |
+  |---|---|---|
+  | `add <id> <price>` | `{ type: "add", id, price }` | qty + 1 if the id exists (keep its original price), otherwise append with qty 1 |
+  | `remove <id>` | `{ type: "remove", id }` | remove the item (no-op if missing) |
+  | `qty <id> <n>` | `{ type: "qty", id, qty: n }` | set the quantity; `n <= 0` removes the item; no-op if missing |
+  | `clear` | `{ type: "clear" }` | empty the cart |
+  | anything else | unknown | return the **same** state object |
+
+  After **each** line the program (already written) prints the cart as `id:qty` pairs separated by commas (or
+  `empty`), the total, and whether the reducer returned a new object. You only write the reducer, and it must never
+  mutate the state it receives - the program checks that too.
+starter: |
+  function cartReducer(state, action) {
+    // TODO
+    return state;
+  }
+
+  // ---- test harness (do not change) ----
+  const lines = require("fs").readFileSync(0, "utf8").split("\n").map(l => l.trim()).filter(Boolean);
+  let state = Object.freeze({ items: Object.freeze([]) });
+  for (const line of lines) {
+    const [cmd, id, num] = line.split(" ");
+    const action =
+      cmd === "add" ? { type: "add", id, price: Number(num) } :
+      cmd === "remove" ? { type: "remove", id } :
+      cmd === "qty" ? { type: "qty", id, qty: Number(num) } :
+      cmd === "clear" ? { type: "clear" } : { type: cmd };
+    const snapshot = JSON.stringify(state);
+    const next = cartReducer(state, action);
+    if (JSON.stringify(state) !== snapshot) console.log("MUTATED!");
+    const items = next.items.map(i => `${i.id}:${i.qty}`).join(",") || "empty";
+    const total = next.items.reduce((s, i) => s + i.price * i.qty, 0);
+    console.log(`${items} total=${total} changed=${next !== state}`);
+    state = Object.freeze({ items: Object.freeze(next.items.map(i => Object.freeze({ ...i }))) });
+  }
+hints:
+  - Start with a switch on action.type; the default branch returns state itself.
+  - "add: if state.items.some(i => i.id === action.id) map that one to { ...i, qty: i.qty + 1 }; otherwise [...state.items, { id, price, qty: 1 }]."
+  - "qty: if action.qty <= 0 behave like remove; when the id is missing for remove/qty you may still return a new object with the same items."
+tests:
+  - name: add and increase
+    input: "add p1 120\nadd p2 60\nadd p1 999\n"
+    expected: "p1:1 total=120 changed=true\np1:1,p2:1 total=180 changed=true\np1:2,p2:1 total=300 changed=true"
+  - name: quantity and remove
+    input: "add p1 100\nqty p1 3\nremove p1\n"
+    expected: "p1:1 total=100 changed=true\np1:3 total=300 changed=true\nempty total=0 changed=true"
+  - name: unknown action returns same object
+    input: "add a 10\nexplode\n"
+    expected: "a:1 total=10 changed=true\na:1 total=10 changed=false"
+    hidden: true
+  - name: qty zero removes, clear empties
+    input: "add a 10\nadd b 5\nqty a 0\nadd c 1\nclear\n"
+    expected: "a:1 total=10 changed=true\na:1,b:1 total=15 changed=true\nb:1 total=5 changed=true\nb:1,c:1 total=6 changed=true\nempty total=0 changed=true"
+    hidden: true
+  - name: frozen state would throw on mutation
+    input: "add x 7\nadd x 7\nqty x 5\n"
+    expected: "x:1 total=7 changed=true\nx:2 total=14 changed=true\nx:5 total=35 changed=true"
+    hidden: true
+explanation: |
+  Every branch builds new arrays and objects with spread, `map` and `filter`, so the previous state stays intact -
+  the harness freezes state, so any mutation would throw or be detected. Returning the very same object for unknown
+  actions lets React skip re-rendering. Keeping the original price on repeated adds avoids a subtle bug where a later
+  "add" silently reprices the cart.
+solution: |
+  function cartReducer(state, action) {
+    switch (action.type) {
+      case "add": {
+        if (state.items.some(i => i.id === action.id)) {
+          return { ...state, items: state.items.map(i => (i.id === action.id ? { ...i, qty: i.qty + 1 } : i)) };
+        }
+        return { ...state, items: [...state.items, { id: action.id, price: action.price, qty: 1 }] };
+      }
+      case "remove":
+        return { ...state, items: state.items.filter(i => i.id !== action.id) };
+      case "qty":
+        if (action.qty <= 0) {
+          return { ...state, items: state.items.filter(i => i.id !== action.id) };
+        }
+        return { ...state, items: state.items.map(i => (i.id === action.id ? { ...i, qty: action.qty } : i)) };
+      case "clear":
+        return { ...state, items: [] };
+      default:
+        return state;
+    }
+  }
+
+  // ---- test harness (do not change) ----
+  const lines = require("fs").readFileSync(0, "utf8").split("\n").map(l => l.trim()).filter(Boolean);
+  let state = Object.freeze({ items: Object.freeze([]) });
+  for (const line of lines) {
+    const [cmd, id, num] = line.split(" ");
+    const action =
+      cmd === "add" ? { type: "add", id, price: Number(num) } :
+      cmd === "remove" ? { type: "remove", id } :
+      cmd === "qty" ? { type: "qty", id, qty: Number(num) } :
+      cmd === "clear" ? { type: "clear" } : { type: cmd };
+    const snapshot = JSON.stringify(state);
+    const next = cartReducer(state, action);
+    if (JSON.stringify(state) !== snapshot) console.log("MUTATED!");
+    const items = next.items.map(i => `${i.id}:${i.qty}`).join(",") || "empty";
+    const total = next.items.reduce((s, i) => s + i.price * i.qty, 0);
+    console.log(`${items} total=${total} changed=${next !== state}`);
+    state = Object.freeze({ items: Object.freeze(next.items.map(i => Object.freeze({ ...i }))) });
+  }

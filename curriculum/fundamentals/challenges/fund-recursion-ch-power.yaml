@@ -1,0 +1,82 @@
+id: fund-recursion-ch-power
+title: Power, the recursive way
+module: fund-recursion
+type: write-code
+difficulty: medium
+minutes: 20
+objective: Write a recursive function with a correct base case, without using the built-in power operator.
+lessons: [fund-recursion]
+language: python
+instructions: |
+  Implement `power(base, exp)` **recursively**: it returns `base` raised to `exp` for a whole number `base`
+  (possibly negative or zero) and a whole number `exp >= 0`.
+
+  You may **not** use `**`, `pow()` or `math.pow` - the checks reject them. Use the idea
+  `base^exp = base × base^(exp-1)` and remember that anything to the power 0 is 1.
+
+  * Input (stdin): one line `base exp`, e.g. `2 10`
+  * Output: the result, e.g. `1024`
+
+  Bonus (needed for the hidden "huge exponent" test): a plain "multiply exp times" recursion goes `exp` calls deep,
+  which is too deep for Python's recursion limit when `exp` is 5000. Use **fast exponentiation**: if `exp` is even,
+  `base^exp = (base^(exp/2))²` - compute the half once and multiply it by itself.
+starter: |
+  def power(base, exp):
+      # TODO: base case and recursive case - no ** and no pow()
+      return base * exp
+
+
+  b, e = map(int, input().split())
+  print(power(b, e))
+hints:
+  - "Base case - when exp is 0, return 1."
+  - The simple recursive case is base * power(base, exp - 1). That works, but is exp calls deep.
+  - "For even exp compute half = power(base, exp // 2) ONCE and return half * half; for odd exp return base * power(base, exp - 1)."
+tests:
+  - name: two to the ten
+    input: "2 10\n"
+    expected: "1024"
+  - name: exponent zero
+    input: "7 0\n"
+    expected: "1"
+  - name: negative base, odd exponent
+    input: "-3 3\n"
+    expected: "-27"
+    hidden: true
+  - name: zero to the zero is one by convention
+    input: "0 0\n"
+    expected: "1"
+    hidden: true
+  - name: zero base
+    input: "0 5\n"
+    expected: "0"
+    hidden: true
+  - name: huge exponent (needs the halving trick)
+    input: "1 5000\n"
+    expected: "1"
+    hidden: true
+  - name: big result
+    input: "2 100\n"
+    expected: "1267650600228229401496703205376"
+    hidden: true
+checks:
+  mustContain: ["def\\s+power\\s*\\(", "power\\s*\\(\\s*base"]
+  mustNotContain: ["\\*\\*", "\\bpow\\s*\\("]
+explanation: |
+  The base case `exp == 0 → 1` stops the recursion (and also defines `0^0 = 1`, the usual convention in
+  programming). Halving the exponent when it is even means the recursion depth is about `2 × log2(exp)` instead of
+  `exp`: for `exp = 5000` that is roughly 25 levels instead of 5000, which stays far below Python's default limit
+  of about 1000 frames. Computing `half` once is essential - writing `power(base, exp // 2) * power(base, exp // 2)`
+  would make two calls per level and lose the speed-up. Python ints are unlimited, so `2^100` is exact.
+solution: |
+  def power(base, exp):
+      if exp == 0:
+          return 1
+      if exp % 2 == 0:
+          half = power(base, exp // 2)
+          return half * half
+      return base * power(base, exp - 1)
+
+
+  b, e = map(int, input().split())
+  print(power(b, e))

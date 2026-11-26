@@ -1,0 +1,29 @@
+id: db-security-ch-least-privilege
+title: Grant the reporting app just enough
+module: db-security
+type: multiple-choice
+difficulty: medium
+minutes: 10
+objective: Apply least privilege with a dedicated user, a role and object-level grants.
+lessons: [db-security]
+instructions: |
+  A new dashboard application needs to **read** the `SHOP.ORDERS` and `SHOP.ORDER_ITEMS` tables in an Oracle 23ai
+  database. It must not change any data. The developer asks for "a login that works".
+question: Which set of statements follows the principle of least privilege?
+options:
+  - "GRANT DBA TO dashboard_app;"
+  - "Let the dashboard connect as the SHOP schema owner, because it already has access to the tables."
+  - "CREATE USER dashboard_app IDENTIFIED BY \"<strong password>\"; GRANT CREATE SESSION TO dashboard_app; CREATE ROLE shop_reader; GRANT SELECT ON shop.orders TO shop_reader; GRANT SELECT ON shop.order_items TO shop_reader; GRANT shop_reader TO dashboard_app;"
+  - "GRANT SELECT ANY TABLE TO dashboard_app;"
+answer: 2
+hints:
+  - "List exactly what the app must do: log in, and read two tables. Nothing more."
+  - "System privileges such as SELECT ANY TABLE apply to every schema, including sensitive ones."
+  - "Grouping object privileges in a role makes them easy to review and to give to the next reporting tool."
+explanation: |
+  The dedicated user gets only `CREATE SESSION` plus a role holding `SELECT` on the two tables it needs. `DBA` and
+  `SELECT ANY TABLE` are **system privileges** that open the whole database (HR salaries, password hashes in other
+  apps...). Connecting as the schema owner lets a bug or SQL injection `DROP` or `DELETE` anything the owner owns.
+  With least privilege, a stolen dashboard password can read order data and nothing else - and auditing
+  (`CREATE AUDIT POLICY ...` with unified auditing) can record who read what. Oracle 23ai also offers schema-level
+  grants (`GRANT SELECT ANY TABLE ON SCHEMA shop TO ...`) when an app genuinely needs a whole schema.

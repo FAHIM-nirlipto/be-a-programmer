@@ -1,0 +1,188 @@
+id: dj-forms-ch-clean-registration
+title: Clean and validate a registration form
+module: dj-forms
+type: write-code
+difficulty: medium
+minutes: 30
+objective: Reproduce Django form cleaning - per-field clean, normalisation, error messages and a cross-field clean().
+lessons: [dj-forms]
+language: python
+instructions: |
+  The Campus Events registration form has these rules (they mirror a Django `forms.Form` with a custom
+  `clean_student_id()` and `clean()`):
+
+  | Field | Rules (in order) | Cleaned value |
+  |---|---|---|
+  | `full_name` | required; at most 60 characters after stripping spaces | stripped text |
+  | `email` | required; exactly one `@`, non-empty part before it, the part after it contains a `.` that is neither its first nor its last character, no spaces anywhere | lowercased |
+  | `student_id` | required; after uppercasing must be 2 letters followed by 6 digits | uppercased |
+  | `seats` | optional, blank means `1`; must be a whole number; between 1 and 4 | `int` |
+
+  Then the form-wide `clean()` runs **only if `seats` is valid**: if `seats` is more than `remaining`, add the
+  non-field error `Only <remaining> seats left.` (`remaining` is a hidden value supplied by the server, always a
+  valid number).
+
+  Use Django's real messages:
+
+  * `This field is required.`
+  * `Ensure this value has at most 60 characters (it has <n>).`
+  * `Enter a valid email address.`
+  * `Student ID must look like CS123456.` (custom)
+  * `Enter a whole number.`
+  * `Ensure this value is greater than or equal to 1.` / `Ensure this value is less than or equal to 4.`
+
+  A blank value (only spaces) counts as missing for required fields.
+
+  **Input:** one submission per line, URL-encoded like a POST body, e.g.
+  `full_name=Rina+Akter&email=Rina@Uni.edu&student_id=cs123456&seats=2&remaining=10`.
+
+  **Output:** per submission, either `OK <full_name> <<email>> <student_id> x<seats>`, e.g.
+  `OK Rina Akter <rina@uni.edu> CS123456 x2`, or `ERRORS ` followed by `field: message` items joined by ` | `
+  in field order `full_name, email, student_id, seats, __all__` (at most one message per field - the first rule
+  that fails).
+starter: |
+  import sys
+  from urllib.parse import parse_qs
+
+  FIELDS = ["full_name", "email", "student_id", "seats"]
+
+  def clean(data):
+      cleaned, errors = {}, {}
+      for name in FIELDS:
+          value = data.get(name, "")
+          if not value:
+              errors[name] = "This field is required."
+          else:
+              cleaned[name] = value
+      # TODO: real per-field rules, normalisation, seats default, and the cross-field check
+      return cleaned, errors
+
+  for line in sys.stdin:
+      line = line.strip()
+      if not line:
+          continue
+      data = {k: v[0] for k, v in parse_qs(line, keep_blank_values=True).items()}
+      cleaned, errors = clean(data)
+      if errors:
+          order = FIELDS + ["__all__"]
+          print("ERRORS " + " | ".join(f"{f}: {errors[f]}" for f in order if f in errors))
+      else:
+          c = cleaned
+          print(f"OK {c['full_name']} <{c['email']}> {c['student_id']} x{c['seats']}")
+hints:
+  - Write one small function per field that either returns the cleaned value or raises `ValueError(message)`. The loop catches the error and stores it under the field name.
+  - "For the student id, `len(s) == 8 and s[:2].isalpha() and s[2:].isdigit()` after `s = value.strip().upper()`. Note that `isdigit()` returns False for `-1`, so test the sign of seats separately with `int()` in a try/except."
+  - "Run the cross-field check last: `if \"seats\" in cleaned and cleaned[\"seats\"] > int(data[\"remaining\"]): errors[\"__all__\"] = ...`."
+tests:
+  - name: valid submission is normalised
+    input: "full_name=++Rina+Akter++&email=Rina@Uni.edu&student_id=cs123456&seats=2&remaining=10\n"
+    expected: "OK Rina Akter <rina@uni.edu> CS123456 x2"
+  - name: missing and malformed fields
+    input: "full_name=&email=rina.uni.edu&student_id=CS12&seats=two&remaining=10\n"
+    expected: "ERRORS full_name: This field is required. | email: Enter a valid email address. | student_id: Student ID must look like CS123456. | seats: Enter a whole number."
+  - name: blank seats default to one and capacity check
+    input: "full_name=Karim&email=k@campus.edu&student_id=EE654321&seats=&remaining=1\nfull_name=Karim&email=k@campus.edu&student_id=EE654321&seats=3&remaining=2\n"
+    expected: |
+      OK Karim <k@campus.edu> EE654321 x1
+      ERRORS __all__: Only 2 seats left.
+    hidden: true
+  - name: range, length and tricky emails
+    input: "full_name=Ann&email=a@b.&student_id=ab000001&seats=0&remaining=5\nfull_name=Bob&email=a@@b.com&student_id=AB0000012&seats=5&remaining=5\nfull_name=Abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghij&email=x+y@b.com&student_id=AB000001&seats=-1&remaining=5\n"
+    expected: |
+      ERRORS email: Enter a valid email address. | seats: Ensure this value is greater than or equal to 1.
+      ERRORS email: Enter a valid email address. | student_id: Student ID must look like CS123456. | seats: Ensure this value is less than or equal to 4.
+      ERRORS full_name: Ensure this value has at most 60 characters (it has 62). | email: Enter a valid email address. | seats: Ensure this value is greater than or equal to 1.
+    hidden: true
+  - name: spaces only count as missing, cross check skipped when seats invalid
+    input: "full_name=+++&email=+&student_id=+&seats=9&remaining=1\n"
+    expected: "ERRORS full_name: This field is required. | email: This field is required. | student_id: This field is required. | seats: Ensure this value is less than or equal to 4."
+    hidden: true
+explanation: |
+  Django cleans a form in layers: each field converts the raw string to a Python value and validates it
+  (`to_python()` then validators, then your `clean_<field>()`), errors are collected per field, and only then does
+  the form-level `clean()` run for rules that involve several fields. Normalising (stripping, lowercasing,
+  uppercasing) in the cleaning step means the rest of your code only ever sees tidy data in `form.cleaned_data`.
+  Guarding the cross-field rule with `"seats" in cleaned` mirrors real Django code: inside `clean()` a field that
+  failed is simply absent from `cleaned_data`, so you must use `.get()`. Note how `x+y@b.com` in a URL-encoded body
+  arrives as `x y@b.com` - the `+` means a space, which is exactly why browsers percent-encode a real plus as `%2B`.
+solution: |
+  import sys
+  from urllib.parse import parse_qs
+
+  FIELDS = ["full_name", "email", "student_id", "seats"]
+
+
+  def clean_full_name(value):
+      value = value.strip()
+      if not value:
+          raise ValueError("This field is required.")
+      if len(value) > 60:
+          raise ValueError(f"Ensure this value has at most 60 characters (it has {len(value)}).")
+      return value
+
+
+  def clean_email(value):
+      value = value.strip()
+      if not value:
+          raise ValueError("This field is required.")
+      local, at, domain = value.partition("@")
+      ok = (value.count("@") == 1 and local and " " not in value
+            and "." in domain[1:-1] and not domain.startswith(".") and not domain.endswith("."))
+      if not ok:
+          raise ValueError("Enter a valid email address.")
+      return value.lower()
+
+
+  def clean_student_id(value):
+      value = value.strip().upper()
+      if not value:
+          raise ValueError("This field is required.")
+      if not (len(value) == 8 and value[:2].isalpha() and value[2:].isdigit()):
+          raise ValueError("Student ID must look like CS123456.")
+      return value
+
+
+  def clean_seats(value):
+      value = value.strip()
+      if not value:
+          return 1
+      try:
+          seats = int(value)
+      except ValueError:
+          raise ValueError("Enter a whole number.")
+      if seats < 1:
+          raise ValueError("Ensure this value is greater than or equal to 1.")
+      if seats > 4:
+          raise ValueError("Ensure this value is less than or equal to 4.")
+      return seats
+
+
+  CLEANERS = {"full_name": clean_full_name, "email": clean_email,
+              "student_id": clean_student_id, "seats": clean_seats}
+
+
+  def clean(data):
+      cleaned, errors = {}, {}
+      for name in FIELDS:
+          try:
+              cleaned[name] = CLEANERS[name](data.get(name, ""))
+          except ValueError as exc:
+              errors[name] = str(exc)
+      remaining = int(data.get("remaining", "0"))
+      if "seats" in cleaned and cleaned["seats"] > remaining:
+          errors["__all__"] = f"Only {remaining} seats left."
+      return cleaned, errors
+
+
+  for line in sys.stdin:
+      line = line.strip()
+      if not line:
+          continue
+      data = {k: v[0] for k, v in parse_qs(line, keep_blank_values=True).items()}
+      cleaned, errors = clean(data)
+      if errors:
+          order = FIELDS + ["__all__"]
+          print("ERRORS " + " | ".join(f"{f}: {errors[f]}" for f in order if f in errors))
+      else:
+          c = cleaned
+          print(f"OK {c['full_name']} <{c['email']}> {c['student_id']} x{c['seats']}")

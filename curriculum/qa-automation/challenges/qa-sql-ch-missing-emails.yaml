@@ -1,0 +1,34 @@
+id: qa-sql-ch-missing-emails
+title: Which students cannot receive their results by email?
+module: qa-sql
+type: sql
+difficulty: easy
+minutes: 10
+objective: Find missing values with IS NULL instead of the always-false = NULL comparison.
+lessons: [qa-sql]
+language: sql
+dataset: school
+ordered: true
+instructions: |
+  The school is about to email result cards. A tester's check query says every student has an email, but the office
+  says some parents never received anything last term. Fix the check.
+
+  Return `id`, `first_name`, `last_name` and `grade` of every student who has **no email on file**, ordered by `id`.
+starter: |
+  SELECT id, first_name, last_name, grade
+  FROM students
+  WHERE email = NULL
+  ORDER BY id;
+hints:
+  - The query runs without errors but returns no rows. Is that believable?
+  - In SQL, NULL is not a value you can compare with =; any comparison with NULL is "unknown", never true.
+  - Use the dedicated operator IS NULL.
+solution: |
+  SELECT id, first_name, last_name, grade
+  FROM students
+  WHERE email IS NULL
+  ORDER BY id;
+explanation: |
+  `email = NULL` evaluates to NULL (unknown) for every row, and WHERE keeps only rows where the condition is true, so the
+  check silently returns nothing - a false "pass". `IS NULL` is the correct test and finds the students with no email.
+  This is a good reminder that a test which can never fail is worse than no test, because it creates false confidence.

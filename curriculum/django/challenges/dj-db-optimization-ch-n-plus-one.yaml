@@ -1,0 +1,53 @@
+id: dj-db-optimization-ch-n-plus-one
+title: Spot and fix the N+1 in a serializer
+module: dj-db-optimization
+type: code-reading
+difficulty: medium
+minutes: 10
+objective: Identify N+1 queries caused by a serializer and choose the queryset that removes them.
+lessons: [dj-db-optimization]
+language: python
+instructions: |
+  The registrations endpoint of Campus Events takes 2 seconds for a page of 50. Read the code and pick the change
+  that brings the list down to a constant number of queries **without changing the JSON output**.
+
+  Models: `Registration.event -> Event`, `Registration.student -> User`, `Event.venue -> Venue`,
+  `Registration.answers` is a reverse FK from `Answer(registration=...)`.
+code: |
+  class RegistrationSerializer(serializers.ModelSerializer):
+      event_title = serializers.CharField(source="event.title")
+      venue_name = serializers.CharField(source="event.venue.name")
+      student = serializers.CharField(source="student.username")
+      answer_count = serializers.SerializerMethodField()
+
+      class Meta:
+          model = Registration
+          fields = ["id", "event_title", "venue_name", "student", "answer_count"]
+
+      def get_answer_count(self, obj):
+          return obj.answers.count()
+
+
+  class RegistrationViewSet(viewsets.ReadOnlyModelViewSet):
+      serializer_class = RegistrationSerializer
+      queryset = Registration.objects.order_by("-created_at")
+question: Which queryset (with the serializer reading `answer_count` as a plain IntegerField where needed) fixes the N+1?
+options:
+  - "Registration.objects.prefetch_related('event', 'student').order_by('-created_at') - and keep get_answer_count as it is"
+  - "Registration.objects.select_related('event__venue', 'student').annotate(answer_count=Count('answers')).order_by('-created_at') - and change answer_count to IntegerField(read_only=True)"
+  - "Registration.objects.select_related('answers').order_by('-created_at')"
+  - "Registration.objects.all().only('id').order_by('-created_at')"
+answer: 1
+hints:
+  - "Count how many relations the serializer touches per row: event, event.venue, student and answers."
+  - Three of them are single-valued (forward foreign keys); one is a reverse relation with a count.
+  - JOIN the forward relations through `event__venue`, and let the database count the answers in the same query.
+explanation: |
+  Per registration the original serializer runs up to four extra queries: `event`, `event.venue`, `student` and
+  `answers.count()` - 1 + 4N queries in total. `select_related("event__venue", "student")` JOINs all three
+  single-valued relations into the main query, and `annotate(answer_count=Count("answers"))` computes the count with
+  `GROUP BY`, so the list needs one query (plus pagination's `COUNT`).
+
+  Option A still runs a count query per row (and uses prefetch where a JOIN is cheaper). Option C raises
+  `FieldError` - `select_related` cannot follow a reverse relation. Option D defers every other column, so each field
+  access triggers *more* queries.

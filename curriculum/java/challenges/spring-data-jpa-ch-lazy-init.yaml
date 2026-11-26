@@ -1,0 +1,66 @@
+id: spring-data-jpa-ch-lazy-init
+title: "LazyInitializationException: could not initialize proxy"
+module: spring-data-jpa
+type: code-reading
+difficulty: medium
+minutes: 12
+objective: Explain why a lazy association fails outside a transaction and choose a fix that does not hide the problem.
+lessons: [spring-data-jpa-relationships]
+language: java
+instructions: |
+  The Library API has `spring.jpa.open-in-view=false` (a good production setting). After that change,
+  `GET /api/books/1` returns 500. Read the code and the log.
+code: |
+  // Book.java (excerpt)
+  @Entity
+  public class Book {
+      @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
+      private Long id;
+      private String title;
+
+      @ManyToOne(fetch = FetchType.LAZY, optional = false)
+      @JoinColumn(name = "author_id")
+      private Author author;
+      // getters ...
+  }
+
+  // BookController.java (excerpt)
+  @GetMapping("/{id}")
+  public BookResponse findById(@PathVariable Long id) {
+      Book book = bookRepository.findById(id)
+              .orElseThrow(() -> new BookNotFoundException(id));
+      return new BookResponse(book.getId(), book.getTitle(), book.getAuthor().getName());
+  }
+
+  /*
+  ERROR 4412 --- [library] [nio-8080-exec-3] o.a.c.c.C.[.[.[/].[dispatcherServlet] : Servlet.service() for servlet
+  [dispatcherServlet] in context with path [] threw exception [Request processing failed:
+  org.hibernate.LazyInitializationException: Could not initialize proxy
+  [com.example.library.author.Author#7] - no session] with root cause
+
+  org.hibernate.LazyInitializationException: Could not initialize proxy [com.example.library.author.Author#7] - no session
+      at org.hibernate.proxy.AbstractLazyInitializer.initialize(AbstractLazyInitializer.java:165)
+      at com.example.library.author.Author$HibernateProxy$Zx8f2kQa.getName(Unknown Source)
+      at com.example.library.book.BookController.findById(BookController.java:41)
+  */
+question: What is the best explanation and fix?
+options:
+  - "The author with id 7 does not exist; add a NOT NULL constraint on author_id"
+  - "findById ran in its own short transaction that is already closed; author is a lazy proxy, so getName() cannot load it. Move the mapping into a @Transactional(readOnly = true) service method, or load the author eagerly for this query with JOIN FETCH / @EntityGraph"
+  - "Set spring.jpa.open-in-view=true again, because that is the recommended production setting"
+  - "Change every association to FetchType.EAGER so the error can never happen"
+answer: 1
+hints:
+  - The message says "no session". When does the Hibernate session (persistence context) of repository.findById end if there is no surrounding transaction?
+  - "Author#7 - the proxy knows the id, so the row exists. What is missing is a session to run the SELECT."
+explanation: |
+  With `FetchType.LAZY`, Hibernate fills `book.author` with a **proxy** that only knows the id (7). The real
+  `SELECT` runs on the first call such as `getName()` - but only while the persistence context is open. Without
+  open-in-view and without `@Transactional` around the controller code, the context closed when `findById`
+  returned, so the proxy cannot load itself.
+
+  Good fixes keep loading explicit: do the work in a service method annotated with `@Transactional(readOnly = true)`
+  and return a DTO, or fetch what you need in one query (`@EntityGraph(attributePaths = "author")` or
+  `select b from Book b join fetch b.author where b.id = :id`). Turning open-in-view back on hides the issue by
+  holding a database connection for the whole web request, and making everything `EAGER` loads far more data than
+  most endpoints need and is a common cause of N+1 query storms.

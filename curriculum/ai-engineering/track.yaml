@@ -1,0 +1,53 @@
+id: ai-engineering
+title: AI Engineer
+tagline: Build useful, safe applications on top of modern AI models.
+icon: sparkles
+color: "#ec4899"
+order: 6
+description: >
+  AI engineers build products with neural networks and large language models: chat assistants, document
+  question answering, retrieval-augmented generation (RAG), tool-using agents and evaluation pipelines.
+  You will learn how the models work, how to use them responsibly, and how to run them locally with Ollama so
+  no paid API is required.
+prerequisites: [python, machine-learning]
+languages: [python]
+estimatedHours: 300
+outcomes:
+  - Explain neural networks, transformers and embeddings at an engineering level.
+  - Build a RAG application over your own documents with a local model.
+  - Build a tool-calling agent and evaluate its answers.
+readiness:
+  - You can explain why an LLM hallucinates and three ways to reduce it.
+  - You can build and evaluate a RAG pipeline end to end.
+portfolio:
+  - A local RAG application with an evaluation set and a README describing its limits.
+interview: ai-engineering
+stages:
+  - id: ai-foundations
+    title: Neural Networks
+    modules:
+      - { id: ai-python, title: Python for AI }
+      - { id: ai-neural-networks, title: Neural Network Fundamentals }
+      - { id: ai-deep-learning, title: Deep Learning }
+      - { id: ai-pytorch, title: PyTorch }
+      - { id: ai-tensorflow, title: TensorFlow Fundamentals }
+  - id: ai-llm
+    title: Language Models
+    modules:
+      - { id: ai-transformers, title: Transformers }
+      - { id: ai-embeddings, title: Embeddings }
+      - { id: ai-vector-db, title: Vector Databases }
+      - { id: ai-llms, title: Large Language Models }
+      - { id: ai-prompting, title: Prompt Engineering }
+      - { id: ai-rag, title: Retrieval-Augmented Generation }
+  - id: ai-apps
+    title: AI Applications
+    modules:
+      - { id: ai-tool-calling, title: Tool Calling }
+      - { id: ai-agents, title: AI Agents }
+      - { id: ai-evaluation, title: Model Evaluation }
+      - { id: ai-safety, title: AI Safety }
+      - { id: ai-local-llms, title: Local LLMs }
+      - { id: ai-ollama, title: Ollama }
+      - { id: ai-serving, title: Model Serving }
+      - { id: ai-deployment, title: AI Application Deployment }

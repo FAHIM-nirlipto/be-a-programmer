@@ -1,0 +1,90 @@
+id: dj-pagination-ch-page-math
+title: Page-number pagination metadata
+module: dj-pagination
+type: write-code
+difficulty: medium
+minutes: 20
+objective: Compute total pages, next/previous links and item ranges exactly like DRF's PageNumberPagination.
+lessons: [dj-pagination]
+language: python
+instructions: |
+  Implement the metadata that `PageNumberPagination` computes for a list endpoint.
+
+  **Input (stdin):** one request per line: `count page_size page`, where `count` and `page_size` are integers
+  (`page_size >= 1`) and `page` is a 1-based page number **or** the word `last`.
+
+  **Rules:**
+
+  * `pages = max(1, ceil(count / page_size))` - an empty list still has one (empty) page.
+  * `last` means the last page.
+  * A page that is not a whole number, is less than 1, or is greater than `pages` -> print `404 Invalid page.`
+  * Otherwise print `count=<count> pages=<pages> next=<n> previous=<p> items=<first>-<last>` where `next` /
+    `previous` are page numbers or `null`, and `items` are the 1-based positions of the first and last item on the
+    page, or `none` when the page is empty.
+
+  Example: `23 10 2` -> `count=23 pages=3 next=3 previous=1 items=11-20`
+starter: |
+  import sys
+
+  for line in sys.stdin:
+      if not line.strip():
+          continue
+      count, size, page = line.split()
+      count, size = int(count), int(size)
+      pages = count // size
+      # TODO: handle "last", invalid pages, next/previous and the item range
+      print(f"count={count} pages={pages}")
+hints:
+  - Ceiling division without math - (count + size - 1) // size - then max(1, ...).
+  - Use page.isdigit() to detect a whole number before converting; anything else (except "last") is a 404.
+  - The first item on page p is (p - 1) * size + 1 and the last is min(p * size, count); if first > count the page is empty.
+tests:
+  - name: a middle page
+    input: "23 10 2\n"
+    expected: "count=23 pages=3 next=3 previous=1 items=11-20"
+  - name: the last partial page
+    input: "23 10 3\n"
+    expected: "count=23 pages=3 next=null previous=2 items=21-23"
+  - name: past the end
+    input: "23 10 4\n"
+    expected: "404 Invalid page."
+  - name: empty list
+    input: "0 10 1\n0 10 2\n"
+    expected: "count=0 pages=1 next=null previous=null items=none\n404 Invalid page."
+    hidden: true
+  - name: last keyword and exact multiple
+    input: "20 10 last\n20 10 1\n"
+    expected: "count=20 pages=2 next=null previous=1 items=11-20\ncount=20 pages=2 next=2 previous=null items=1-10"
+    hidden: true
+  - name: invalid page values and tiny pages
+    input: "5 10 0\n5 10 abc\n5 10 -1\n1 1 1\n"
+    expected: "404 Invalid page.\n404 Invalid page.\n404 Invalid page.\ncount=1 pages=1 next=null previous=null items=1-1"
+    hidden: true
+explanation: |
+  `pages` uses ceiling division so a partial last page is counted, and `max(1, ...)` matches Django's
+  `allow_empty_first_page=True`, which makes page 1 of an empty list valid (200 with no results) instead of a 404.
+  Validation happens before any arithmetic: non-numeric, zero, negative and too-large pages are all "Invalid page."
+  The item range uses the exclusive-end slice `[(p-1)*size : p*size]` translated to 1-based positions, with
+  `min(..., count)` trimming the last page.
+solution: |
+  import sys
+
+  for line in sys.stdin:
+      if not line.strip():
+          continue
+      count, size, raw = line.split()
+      count, size = int(count), int(size)
+      pages = max(1, (count + size - 1) // size)
+      if raw == "last":
+          page = pages
+      elif raw.isdigit() and 1 <= int(raw) <= pages:
+          page = int(raw)
+      else:
+          print("404 Invalid page.")
+          continue
+      nxt = page + 1 if page < pages else "null"
+      prev = page - 1 if page > 1 else "null"
+      first = (page - 1) * size + 1
+      last = min(page * size, count)
+      items = f"{first}-{last}" if first <= last else "none"
+      print(f"count={count} pages={pages} next={nxt} previous={prev} items={items}")

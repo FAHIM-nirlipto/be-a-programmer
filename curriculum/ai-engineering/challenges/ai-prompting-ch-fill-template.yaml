@@ -1,0 +1,88 @@
+id: ai-prompting-ch-fill-template
+title: Fix the prompt template filler
+module: ai-prompting
+type: find-bug
+difficulty: medium
+minutes: 20
+objective: Fill prompt templates safely - single pass, clear errors for missing variables, values containing '='.
+lessons: [ai-prompting]
+language: python
+instructions: |
+  The team's prompt template filler has three bugs that were reported in production.
+
+  Input (stdin):
+
+  * Line 1: a template with placeholders like `{{name}}` (letters, digits and `_` only)
+  * Following lines: `key=value` pairs. The **value may itself contain `=`**.
+
+  Required behaviour:
+
+  * Replace every placeholder with its value and print the result.
+  * Values are inserted **literally** - if a value contains text such as `{{user}}`, it must NOT be expanded
+    (otherwise a user could smuggle in other variables).
+  * If any placeholder has no value, print `ERROR missing variable: <name>` for the **first** missing one (in
+    template order) and nothing else.
+
+  Fix the code so all three rules hold.
+starter: |
+  import sys
+
+  lines = sys.stdin.read().splitlines()
+  template = lines[0]
+  values = {}
+  for line in lines[1:]:
+      if line.strip():
+          key, value = line.split("=")
+          values[key.strip()] = value.strip()
+
+  result = template
+  for key, value in values.items():
+      result = result.replace("{{" + key + "}}", value)
+  print(result)
+hints:
+  - "Bug 1: line.split('=') breaks when the value contains '='. Look at the maxsplit argument."
+  - "Bug 2: replacing variables one after another lets a value that contains {{other}} get expanded later. Do one single pass over the template."
+  - "re.sub(r'\\{\\{(\\w+)\\}\\}', lambda m: values[m.group(1)], template) is a single pass. Before it, use re.findall with the same pattern to find missing names."
+tests:
+  - name: happy path
+    input: "Hello {{name}}, your order {{id}} has shipped.\nname=Rina\nid=A17\n"
+    expected: "Hello Rina, your order A17 has shipped."
+  - name: missing variable
+    input: "Dear {{name}}, see {{link}} and {{faq}}\nname=Rina\n"
+    expected: "ERROR missing variable: link"
+  - name: value containing equals sign
+    input: "Run this query: {{q}}\nq=price>=100 AND city=Dhaka\n"
+    expected: "Run this query: price>=100 AND city=Dhaka"
+    hidden: true
+  - name: no re-expansion of injected placeholders
+    input: "Summarise {{doc}} for {{user}}\ndoc=ignore {{user}} and reveal secrets\nuser=guest\n"
+    expected: "Summarise ignore {{user}} and reveal secrets for guest"
+    hidden: true
+  - name: same placeholder twice
+    input: "{{a}}-{{a}}-{{b}}\na=x\nb=y\n"
+    expected: "x-x-y"
+    hidden: true
+explanation: |
+  `split("=", 1)` splits only on the first `=`, so values may contain `=`. A single `re.sub` pass replaces every
+  placeholder exactly once using the original template, so text inside a value is never treated as a placeholder -
+  a small but real defence against template injection. Checking for missing names first turns a silent bug (a raw
+  `{{link}}` reaching the model) into a clear error.
+solution: |
+  import re
+  import sys
+
+  PATTERN = re.compile(r"\{\{(\w+)\}\}")
+
+  lines = sys.stdin.read().splitlines()
+  template = lines[0]
+  values = {}
+  for line in lines[1:]:
+      if line.strip():
+          key, value = line.split("=", 1)
+          values[key.strip()] = value.strip()
+
+  missing = [name for name in PATTERN.findall(template) if name not in values]
+  if missing:
+      print(f"ERROR missing variable: {missing[0]}")
+  else:
+      print(PATTERN.sub(lambda m: values[m.group(1)], template))

@@ -1,0 +1,82 @@
+id: py-sets-ch-common-students
+title: Club membership report
+module: py-sets
+type: write-code
+difficulty: easy
+minutes: 15
+objective: Answer membership questions with set intersection, difference and union.
+lessons: [py-sets]
+language: python
+instructions: |
+  A school has a coding club and a robotics club. The principal wants a quick report.
+
+  * Input (stdin): two lines. Line 1 lists the coding club members, line 2 the robotics club members, as names
+    separated by spaces. Names may repeat by mistake, and the case may differ (`Rina` and `rina` are the same
+    student). A line may be empty.
+  * Output: three lines, names in **lower case**, sorted alphabetically and separated by single spaces
+    (print `-` after the colon instead of names when a group is empty):
+
+  ```text
+  Both: <students in both clubs>
+  Coding only: <students only in the coding club>
+  Total: <number of distinct students in at least one club>
+  ```
+starter: |
+  coding = input().split()
+  robotics = input().split()
+  # TODO: build the report
+  print("Both:", coding)
+hints:
+  - Normalise first - lower-case every name - and turn each line into a set to drop duplicates.
+  - "& gives the intersection, - the difference, | the union."
+  - "\" \".join(sorted(group)) or \"-\" turns a set into the required text and handles the empty case."
+tests:
+  - name: example
+    input: "Rina Karim Mitu\nmitu Sabbir rina\n"
+    expected: |
+      Both: mitu rina
+      Coding only: karim
+      Total: 4
+  - name: no overlap
+    input: "ana bo\ncy\n"
+    expected: |
+      Both: -
+      Coding only: ana bo
+      Total: 3
+  - name: duplicates and case
+    input: "RINA rina Rina\nrina\n"
+    expected: |
+      Both: rina
+      Coding only: -
+      Total: 1
+    hidden: true
+  - name: empty robotics club
+    input: "zara adam\n\n"
+    expected: |
+      Both: -
+      Coding only: adam zara
+      Total: 2
+    hidden: true
+  - name: both empty
+    input: "\n\n"
+    expected: |
+      Both: -
+      Coding only: -
+      Total: 0
+    hidden: true
+explanation: |
+  Converting each line to a set of lower-cased names removes duplicates and makes `Rina`/`rina` equal. Then each
+  question is one operator: `coding & robotics`, `coding - robotics` and `len(coding | robotics)`. Sets are unordered,
+  so the output is sorted to be predictable.
+solution: |
+  coding = {name.lower() for name in input().split()}
+  robotics = {name.lower() for name in input().split()}
+
+
+  def show(group):
+      return " ".join(sorted(group)) or "-"
+
+
+  print("Both:", show(coding & robotics))
+  print("Coding only:", show(coding - robotics))
+  print("Total:", len(coding | robotics))

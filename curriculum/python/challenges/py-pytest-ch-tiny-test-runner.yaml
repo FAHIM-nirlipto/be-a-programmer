@@ -1,0 +1,172 @@
+id: py-pytest-ch-tiny-test-runner
+title: Build a tiny pytest-style test runner
+module: py-pytest
+type: write-code
+difficulty: hard
+minutes: 35
+objective: Discover test functions by name, run them, and classify outcomes as pass, fail, error or skip.
+lessons: [py-pytest]
+language: python
+instructions: |
+  To understand what pytest does for you, write a miniature version of it using only the standard library.
+
+  The test functions at the top of the starter are fixed - do not change them. Write the runner at the bottom:
+
+  1. **Discover** every callable in `globals()` whose name starts with `test_`, in definition order.
+  2. Read a keyword from the first stdin line (it may be empty). Like `pytest -k`, run only tests whose name
+     **contains** the keyword. An empty keyword selects all tests.
+  3. For each selected test print one line:
+     * `SKIP name: reason` if the function has a `skip_reason` attribute (set by the `@skip` decorator) - do not call it
+     * `PASS name` if it returns normally
+     * `FAIL name: message` if it raises `AssertionError` (use `assertion failed` when the message is empty)
+     * `ERROR name: ExceptionType: message` for any other exception
+  4. Print the summary `P passed, F failed, E errors, S skipped`, or `no tests ran` if nothing was selected.
+starter: |
+  import sys
+
+
+  def skip(reason):
+      def mark(func):
+          func.skip_reason = reason
+          return func
+      return mark
+
+
+  def average(nums):
+      return sum(nums) / len(nums)
+
+
+  def test_average_simple():
+      assert average([2, 4]) == 3
+
+
+  def test_average_single():
+      assert average([5]) == 5
+
+
+  def test_average_empty():
+      assert average([]) == 0
+
+
+  def test_average_float():
+      assert average([1, 2]) == 2, "expected rounding up"
+
+
+  def test_average_negative():
+      assert average([-1, -3]) == -1
+
+
+  @skip("median not implemented yet")
+  def test_median():
+      raise NotImplementedError
+
+
+  def helper_not_a_test():
+      raise RuntimeError("must never run")
+
+
+  # ---- runner: write your code below ----
+  keyword = sys.stdin.readline().strip()
+  print("no tests ran")
+hints:
+  - "Collect with: tests = [(name, obj) for name, obj in list(globals().items()) if name.startswith(\"test_\") and callable(obj)]. Copy the items with list() before looping."
+  - Check hasattr(func, "skip_reason") before calling. Then use try / except AssertionError / except Exception / else.
+  - "For errors, type(e).__name__ gives the class name. For failures, str(e) or \"assertion failed\"."
+tests:
+  - name: run everything
+    input: "\n"
+    expected: "PASS test_average_simple\nPASS test_average_single\nERROR test_average_empty: ZeroDivisionError: division by zero\nFAIL test_average_float: expected rounding up\nFAIL test_average_negative: assertion failed\nSKIP test_median: median not implemented yet\n2 passed, 2 failed, 1 errors, 1 skipped"
+  - name: keyword selects one
+    input: "single\n"
+    expected: "PASS test_average_single\n1 passed, 0 failed, 0 errors, 0 skipped"
+  - name: keyword matches nothing
+    input: "database\n"
+    expected: "no tests ran"
+    hidden: true
+  - name: keyword matches a skipped test only
+    input: "median\n"
+    expected: "SKIP test_median: median not implemented yet\n0 passed, 0 failed, 0 errors, 1 skipped"
+    hidden: true
+  - name: partial keyword across several tests
+    input: "average_\n"
+    expected: "PASS test_average_simple\nPASS test_average_single\nERROR test_average_empty: ZeroDivisionError: division by zero\nFAIL test_average_float: expected rounding up\nFAIL test_average_negative: assertion failed\n2 passed, 2 failed, 1 errors, 0 skipped"
+    hidden: true
+explanation: |
+  This is, in miniature, what pytest does: **collection** (find `test_*` callables), **selection** (`-k`), and
+  **execution** with outcome classification. The distinction between FAIL and ERROR matters in real reports: an
+  `AssertionError` means the code produced a wrong answer, while any other exception means the test could not even
+  complete - here, `average([])` divides by zero, revealing a missing edge case in the code under test. Note that
+  `helper_not_a_test` is never called because discovery relies on the naming convention, exactly like pytest, and
+  that the skip marker is just an attribute stored on the function object, similar to how `pytest.mark` works.
+solution: |
+  import sys
+
+
+  def skip(reason):
+      def mark(func):
+          func.skip_reason = reason
+          return func
+      return mark
+
+
+  def average(nums):
+      return sum(nums) / len(nums)
+
+
+  def test_average_simple():
+      assert average([2, 4]) == 3
+
+
+  def test_average_single():
+      assert average([5]) == 5
+
+
+  def test_average_empty():
+      assert average([]) == 0
+
+
+  def test_average_float():
+      assert average([1, 2]) == 2, "expected rounding up"
+
+
+  def test_average_negative():
+      assert average([-1, -3]) == -1
+
+
+  @skip("median not implemented yet")
+  def test_median():
+      raise NotImplementedError
+
+
+  def helper_not_a_test():
+      raise RuntimeError("must never run")
+
+
+  # ---- runner: write your code below ----
+  keyword = sys.stdin.readline().strip()
+  tests = [(name, obj) for name, obj in list(globals().items())
+           if name.startswith("test_") and callable(obj) and keyword in name]
+
+  counts = {"passed": 0, "failed": 0, "errors": 0, "skipped": 0}
+  for name, func in tests:
+      if hasattr(func, "skip_reason"):
+          counts["skipped"] += 1
+          print(f"SKIP {name}: {func.skip_reason}")
+          continue
+      try:
+          func()
+      except AssertionError as e:
+          counts["failed"] += 1
+          print(f"FAIL {name}: {str(e) or 'assertion failed'}")
+      except Exception as e:
+          counts["errors"] += 1
+          print(f"ERROR {name}: {type(e).__name__}: {e}")
+      else:
+          counts["passed"] += 1
+          print(f"PASS {name}")
+
+  if not tests:
+      print("no tests ran")
+  else:
+      print(f"{counts['passed']} passed, {counts['failed']} failed, "
+            f"{counts['errors']} errors, {counts['skipped']} skipped")

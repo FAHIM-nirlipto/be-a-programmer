@@ -1,0 +1,137 @@
+id: db-transactions-ch-transfer
+title: Money must not vanish
+module: db-transactions
+type: find-bug
+difficulty: medium
+minutes: 25
+objective: Make a two-statement money transfer atomic with BEGIN, COMMIT and ROLLBACK.
+lessons: [db-transactions]
+language: python
+instructions: |
+  A tiny wallet service stores balances in SQLite. A transfer is two `UPDATE`s: take money from one account, add it to
+  another. Finance reports that after some failed transfers **the total amount of money in the system went down**.
+
+  **Input (stdin)**
+
+  * line 1: number of accounts `N`
+  * next `N` lines: `name balance`
+  * every remaining line: a transfer `from to amount`
+
+  **Output (stdout)**
+
+  * one line per transfer: `OK from->to amount` or `FAILED from->to amount`
+  * then every account as `name balance`, sorted by name
+
+  A transfer fails when the source does not have enough money (the `CHECK (balance >= 0)` constraint) or when either
+  account does not exist. **A failed transfer must leave every balance exactly as it was.** Fix `transfer()` so each
+  transfer is one atomic transaction. The connection is opened with `isolation_level=None`, so Python does not start
+  transactions for you - you control them with `BEGIN`, `COMMIT` and `ROLLBACK`.
+starter: |
+  import sqlite3
+  import sys
+
+
+  def transfer(db, src, dst, amount):
+      try:
+          cur = db.execute("UPDATE accounts SET balance = balance - ? WHERE name = ?", (amount, src))
+          if cur.rowcount != 1:
+              raise ValueError("unknown account " + src)
+          cur = db.execute("UPDATE accounts SET balance = balance + ? WHERE name = ?", (amount, dst))
+          if cur.rowcount != 1:
+              raise ValueError("unknown account " + dst)
+          return True
+      except (sqlite3.IntegrityError, ValueError):
+          return False
+
+
+  def main():
+      lines = [line for line in sys.stdin.read().splitlines() if line.strip()]
+      db = sqlite3.connect(":memory:", isolation_level=None)   # autocommit: we manage transactions ourselves
+      db.execute("CREATE TABLE accounts (name TEXT PRIMARY KEY, balance INTEGER NOT NULL CHECK (balance >= 0))")
+      n = int(lines[0])
+      for line in lines[1:1 + n]:
+          name, balance = line.split()
+          db.execute("INSERT INTO accounts (name, balance) VALUES (?, ?)", (name, int(balance)))
+      for line in lines[1 + n:]:
+          src, dst, amount = line.split()
+          ok = transfer(db, src, dst, int(amount))
+          print(f"{'OK' if ok else 'FAILED'} {src}->{dst} {amount}")
+      for name, balance in db.execute("SELECT name, balance FROM accounts ORDER BY name"):
+          print(name, balance)
+
+
+  main()
+hints:
+  - "Trace the transfer to an account that does not exist. Which UPDATE has already run when the error is raised?"
+  - "Both UPDATEs must succeed together or not at all. Start a transaction before the first one."
+  - "db.execute('BEGIN') before the updates, db.execute('COMMIT') before return True, db.execute('ROLLBACK') in the except block."
+tests:
+  - name: one successful transfer
+    input: "2\nrina 500\nsami 100\nrina sami 200\n"
+    expected: "OK rina->sami 200\nrina 300\nsami 300"
+  - name: not enough money
+    input: "2\nrina 500\nsami 100\nsami rina 150\n"
+    expected: "FAILED sami->rina 150\nrina 500\nsami 100"
+  - name: unknown receiver keeps the money
+    input: "2\nrina 500\nsami 100\nrina tuli 300\n"
+    expected: "FAILED rina->tuli 300\nrina 500\nsami 100"
+  - name: failure in the middle of a batch
+    input: "3\na 100\nb 0\nc 50\na b 60\na x 40\nb c 60\na c 40\n"
+    expected: "OK a->b 60\nFAILED a->x 40\nOK b->c 60\nOK a->c 40\na 0\nb 0\nc 150"
+    hidden: true
+  - name: unknown sender and exact balance
+    input: "2\nmeem 70\nnila 30\nzed meem 10\nmeem nila 70\nnila meem 101\n"
+    expected: "FAILED zed->meem 10\nOK meem->nila 70\nFAILED nila->meem 101\nmeem 0\nnila 100"
+    hidden: true
+  - name: no transfers at all
+    input: "1\nsolo 42\n"
+    expected: "solo 42"
+    hidden: true
+checks:
+  mustContain: ["ROLLBACK", "BEGIN"]
+explanation: |
+  Without a transaction each `UPDATE` is committed on its own (autocommit). When the receiver does not exist, the
+  first `UPDATE` has already removed the money and nothing puts it back - the classic **atomicity** bug. Wrapping
+  both statements in `BEGIN ... COMMIT` and calling `ROLLBACK` on any failure makes the transfer all-or-nothing.
+  The insufficient-funds case already "worked" only by luck: the `CHECK` constraint rejected the very first statement.
+  In Python you can also write `with db:` on a connection in the default mode, which commits on success and rolls back
+  on an exception; in Oracle PL/SQL you would put the two updates in a procedure and `ROLLBACK` in the exception
+  handler (or let the error propagate, which rolls back the failed statement only - not the earlier one!).
+solution: |
+  import sqlite3
+  import sys
+
+
+  def transfer(db, src, dst, amount):
+      db.execute("BEGIN")
+      try:
+          cur = db.execute("UPDATE accounts SET balance = balance - ? WHERE name = ?", (amount, src))
+          if cur.rowcount != 1:
+              raise ValueError("unknown account " + src)
+          cur = db.execute("UPDATE accounts SET balance = balance + ? WHERE name = ?", (amount, dst))
+          if cur.rowcount != 1:
+              raise ValueError("unknown account " + dst)
+          db.execute("COMMIT")
+          return True
+      except (sqlite3.IntegrityError, ValueError):
+          db.execute("ROLLBACK")
+          return False
+
+
+  def main():
+      lines = [line for line in sys.stdin.read().splitlines() if line.strip()]
+      db = sqlite3.connect(":memory:", isolation_level=None)   # autocommit: we manage transactions ourselves
+      db.execute("CREATE TABLE accounts (name TEXT PRIMARY KEY, balance INTEGER NOT NULL CHECK (balance >= 0))")
+      n = int(lines[0])
+      for line in lines[1:1 + n]:
+          name, balance = line.split()
+          db.execute("INSERT INTO accounts (name, balance) VALUES (?, ?)", (name, int(balance)))
+      for line in lines[1 + n:]:
+          src, dst, amount = line.split()
+          ok = transfer(db, src, dst, int(amount))
+          print(f"{'OK' if ok else 'FAILED'} {src}->{dst} {amount}")
+      for name, balance in db.execute("SELECT name, balance FROM accounts ORDER BY name"):
+          print(name, balance)
+
+
+  main()

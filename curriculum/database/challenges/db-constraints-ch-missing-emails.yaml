@@ -1,0 +1,38 @@
+id: db-constraints-ch-missing-emails
+title: Can email become NOT NULL?
+module: db-constraints
+type: sql
+difficulty: easy
+minutes: 15
+objective: Measure how much data blocks a NOT NULL constraint, grouped for follow-up.
+lessons: [db-constraints]
+language: sql
+dataset: school
+ordered: true
+instructions: |
+  The school's new parent portal sends results by email, so the IT team wants to make `students.email` **NOT
+  NULL**. That will fail while some students have no email. The office will phone the families city by city.
+
+  Return `city` and `missing` (number of students in that city without an email), only cities with at least one
+  missing email, sorted by `missing` descending, then `city`.
+starter: |
+  SELECT city, COUNT(*) AS missing
+  FROM students
+  WHERE email = NULL
+  GROUP BY city
+  ORDER BY missing DESC, city;
+hints:
+  - "The starter returns nothing. What does comparing anything with NULL using = give you?"
+  - "NULL means unknown, so email = NULL is never true. SQL has a special operator for this."
+  - "WHERE email IS NULL"
+solution: |
+  SELECT city, COUNT(*) AS missing
+  FROM students
+  WHERE email IS NULL
+  GROUP BY city
+  ORDER BY missing DESC, city;
+explanation: |
+  `email = NULL` evaluates to NULL (unknown) for every row, and `WHERE` keeps only rows where the condition is
+  **true**, so the starter finds nothing - the most common NULL bug. `IS NULL` / `IS NOT NULL` are the correct tests.
+  Only after this list is empty can `ALTER TABLE ... MODIFY email NOT NULL` (Oracle) or `ALTER COLUMN ... SET NOT
+  NULL` (PostgreSQL) succeed. SQLite cannot add NOT NULL to an existing column at all; you rebuild the table.

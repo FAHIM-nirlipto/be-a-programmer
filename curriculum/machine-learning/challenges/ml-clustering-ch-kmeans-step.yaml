@@ -1,0 +1,108 @@
+id: ml-clustering-ch-kmeans-step
+title: Run k-means to convergence
+module: ml-clustering
+type: write-code
+difficulty: hard
+minutes: 30
+objective: Implement the assign and update steps of k-means on 2-D points and stop when assignments no longer change.
+lessons: [ml-clustering]
+language: python
+instructions: |
+  **stdin** format:
+
+  * line 1: `n k` - number of points and number of clusters
+  * next `n` lines: a point `x y`
+  * next `k` lines: the initial centroids `x y`
+
+  Run k-means:
+
+  1. **Assign** every point to the nearest centroid (squared Euclidean distance; on a tie choose the centroid
+     with the lower index).
+  2. If no assignment changed since the previous round, stop. (At most 100 rounds.)
+  3. **Update** every centroid to the mean of its points. A centroid with **no** points keeps its position.
+
+  Print each final centroid on its own line with two decimals (`f"{x:.2f} {y:.2f}"`), then one line
+  `labels l1 l2 ...` with the cluster index of every point in input order.
+starter: |
+  import sys
+
+  data = sys.stdin.read().split()
+  n, k = int(data[0]), int(data[1])
+  nums = list(map(float, data[2:]))
+  points = [(nums[2 * i], nums[2 * i + 1]) for i in range(n)]
+  centroids = [(nums[2 * (n + j)], nums[2 * (n + j) + 1]) for j in range(k)]
+
+  def dist2(a, b):
+      return (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2
+
+  labels = [min(range(k), key=lambda j: dist2(p, centroids[j])) for p in points]
+  # TODO: update centroids and repeat until the labels stop changing
+  for c in centroids:
+      print(f"{c[0]:.2f} {c[1]:.2f}")
+  print("labels", *labels)
+hints:
+  - Wrap the assign step in a loop and keep the previous labels to compare with.
+  - "Update: for cluster j collect [p for p, lab in zip(points, labels) if lab == j]; only move the centroid if that list is not empty."
+  - min(range(k), key=...) already prefers the lower index on ties, because min keeps the first smallest value.
+tests:
+  - name: two clear groups, bad start
+    input: "6 2\n1 1\n2 1\n1 2\n8 8\n9 8\n8 9\n1 1\n2 1\n"
+    expected: |
+      1.33 1.33
+      8.33 8.33
+      labels 0 0 0 1 1 1
+  - name: lesson data
+    input: "7 2\n1 1\n1.5 2\n3 4\n5 7\n3.5 5\n4.5 5\n3.5 4.5\n1 1\n5 7\n"
+    expected: |
+      1.25 1.50
+      3.90 5.10
+      labels 0 0 1 1 1 1 1
+  - name: empty cluster keeps its centroid
+    input: "3 2\n0 0\n0 2\n2 0\n0 0\n100 100\n"
+    expected: |
+      0.67 0.67
+      100.00 100.00
+      labels 0 0 0
+    hidden: true
+  - name: three clusters
+    input: "9 3\n0 0\n1 0\n0 1\n10 0\n11 0\n10 1\n5 9\n6 9\n5 10\n0 0\n1 0\n10 0\n"
+    expected: |
+      0.33 0.33
+      5.33 9.33
+      10.33 0.33
+      labels 0 0 0 2 2 2 1 1 1
+    hidden: true
+explanation: |
+  k-means alternates two simple steps. Assigning each point to its nearest centroid can only lower the total squared
+  distance (inertia), and moving each centroid to the mean of its points lowers it again, so the algorithm must
+  stop. The first test starts with both centroids inside the same group; after one update the second centroid is
+  pulled towards the far group and the clusters sort themselves out. The empty-cluster rule avoids a division by
+  zero - scikit-learn instead relocates empty clusters, which is one reason its results can differ slightly from a
+  hand-made version.
+solution: |
+  import sys
+
+  data = sys.stdin.read().split()
+  n, k = int(data[0]), int(data[1])
+  nums = list(map(float, data[2:]))
+  points = [(nums[2 * i], nums[2 * i + 1]) for i in range(n)]
+  centroids = [(nums[2 * (n + j)], nums[2 * (n + j) + 1]) for j in range(k)]
+
+  def dist2(a, b):
+      return (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2
+
+  labels = None
+  for _ in range(100):
+      new_labels = [min(range(k), key=lambda j: dist2(p, centroids[j])) for p in points]
+      if new_labels == labels:
+          break
+      labels = new_labels
+      for j in range(k):
+          members = [p for p, lab in zip(points, labels) if lab == j]
+          if members:
+              centroids[j] = (sum(p[0] for p in members) / len(members),
+                              sum(p[1] for p in members) / len(members))
+
+  for c in centroids:
+      print(f"{c[0]:.2f} {c[1]:.2f}")
+  print("labels", *labels)

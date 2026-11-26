@@ -1,0 +1,23 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:bap-test;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1
+    username: sa
+    password:
+
+app:
+  content-root: ..
+  seed:
+    enabled: false
+  rate-limit:
+    login-per-minute: 1000
+    register-per-minute: 1000
+    runs-per-minute: 1000
+    mentor-per-minute: 1000
+  ai:
+    provider: rule-based
+  execution:
+    run-timeout: PT10S
+
+logging:
+  level:
+    root: WARN

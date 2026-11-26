@@ -1,0 +1,119 @@
+id: fundamentals
+title: Programming Foundations
+tagline: Start from absolute zero. No experience needed.
+icon: sprout
+color: "#22c55e"
+order: 1
+description: >
+  The shared starting point for every career path. Stage 0 explains what programming actually is,
+  Stage 1 makes you comfortable with the computer a developer uses every day (terminal, files, Git, HTTP),
+  and Stage 2 teaches the programming ideas that every language shares, using Python because it reads almost
+  like English. Finish this track and any career path becomes approachable.
+prerequisites: []
+languages: [python, javascript, bash]
+estimatedHours: 90
+outcomes:
+  - Explain what a program, an algorithm, a compiler and an API are in your own words.
+  - Use the terminal, the file system and Git without fear.
+  - Write small programs with variables, conditions, loops, functions and collections.
+  - Read an error message and find the line that caused it.
+readiness:
+  - You can solve a small problem (e.g. "count the vowels in a sentence") without copying an answer.
+  - You can create a Git repository, commit work and push it to GitHub.
+  - You can explain what happens when you open a website, from typing the URL to seeing the page.
+portfolio:
+  - A GitHub repository with at least five small programs you wrote yourself, each with a short README.
+interview: fundamentals
+stages:
+  - id: stage-0
+    title: "Stage 0 · Programming Explorer"
+    summary: For people who have never written a line of code.
+    modules:
+      - id: fund-what-is-programming
+        title: What is programming?
+        summary: Programs, instructions and why computers need them spelled out.
+      - id: fund-how-computers-work
+        title: How computers work
+        summary: CPU, memory, storage and the operating system in plain words.
+      - id: fund-algorithms
+        title: Algorithms
+        summary: Step-by-step recipes for solving problems.
+      - id: fund-source-code-languages
+        title: Source code and programming languages
+        summary: Compiled vs interpreted languages and why so many exist.
+      - id: fund-how-software-works
+        title: How software applications work
+        summary: Frontend, backend, databases and APIs working together.
+      - id: fund-developer-life
+        title: A developer's daily work
+        summary: Tickets, code review, meetings, debugging and learning.
+      - id: fund-first-program
+        title: Your first tiny program
+        summary: Write, run and change a real program.
+  - id: stage-1
+    title: "Stage 1 · Computer and Developer Fundamentals"
+    summary: The tools and concepts a working developer relies on every day.
+    modules:
+      - id: fund-operating-systems
+        title: Operating systems, Windows and Linux
+        summary: Processes, users, permissions and the differences that matter.
+      - id: fund-command-line
+        title: Command line and file systems
+        summary: Navigate, create, move and search files from the terminal.
+      - id: fund-editors-ides
+        title: IDEs and code editors
+        summary: VS Code, IntelliJ IDEA and what an IDE does for you.
+      - id: fund-git
+        title: Git and GitHub
+        summary: Version control, commits, branches, merges and pull requests.
+      - id: fund-http-json
+        title: HTTP, HTTPS and JSON
+        summary: How browsers and servers talk, and the data format they share.
+      - id: fund-networking
+        title: Basic networking
+        summary: IP addresses, DNS, ports and localhost.
+      - id: fund-security-basics
+        title: Basic security concepts
+        summary: Passwords, hashing, HTTPS, least privilege and common attacks.
+      - id: fund-sdlc
+        title: Software development lifecycle
+        summary: From an idea to software in production, and agile ways of working.
+      - id: fund-debugging-mindset
+        title: Debugging mindset
+        summary: Read the error, form a hypothesis, test it.
+  - id: stage-2
+    title: "Stage 2 · Programming Fundamentals"
+    summary: The building blocks every language shares, taught with Python.
+    modules:
+      - id: fund-variables-types
+        title: Variables and data types
+      - id: fund-operators
+        title: Operators and expressions
+      - id: fund-input-output
+        title: Input and output
+      - id: fund-conditions
+        title: Conditions
+      - id: fund-loops
+        title: Loops
+      - id: fund-functions
+        title: Functions
+      - id: fund-arrays-lists
+        title: Arrays and lists
+      - id: fund-strings
+        title: Strings
+      - id: fund-collections
+        title: Collections (dictionaries and sets)
+      - id: fund-error-handling
+        title: Error handling
+      - id: fund-files
+        title: File operations
+      - id: fund-oop
+        title: Object-oriented programming
+      - id: fund-recursion
+        title: Recursion
+      - id: fund-data-structures
+        title: Data structures (stack, queue, linked list, hash map)
+      - id: fund-algorithms-search-sort
+        title: Searching and sorting algorithms
+      - id: fund-complexity
+        title: Complexity analysis (Big-O)

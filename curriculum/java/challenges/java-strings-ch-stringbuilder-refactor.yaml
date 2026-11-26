@@ -1,0 +1,107 @@
+id: java-strings-ch-stringbuilder-refactor
+title: Refactor string concatenation to StringBuilder
+module: java-strings
+type: refactor
+difficulty: medium
+minutes: 15
+objective: Replace repeated String += in a loop with StringBuilder (or String.join) and handle the empty case.
+lessons: [java-stringbuilder]
+language: java
+instructions: |
+  An export job builds a CSV line of product codes. It uses `+=` on a `String` inside a loop, which copies the whole
+  text on every iteration - with 200,000 products the nightly export takes minutes. It also prints a broken line
+  when there are no products at all.
+
+  Refactor `buildCsv` so that it:
+
+  * uses a `StringBuilder` (no `+=` on Strings anywhere),
+  * produces exactly the same output for one or more codes: codes in upper case, separated by `;`,
+  * returns `(empty)` when there are no codes.
+
+  * Input (stdin): `n`, then `n` product codes separated by spaces.
+  * Output: `CSV: <line>`
+
+  Checks: the solution must contain `StringBuilder` and must not contain `+=` followed by a String.
+starter: |
+  import java.util.Scanner;
+
+  public class Main {
+
+      static String buildCsv(String[] codes) {
+          String line = "";
+          for (int i = 0; i < codes.length; i++) {
+              line += codes[i].toUpperCase();
+              if (i < codes.length - 1) {
+                  line += ";";
+              }
+          }
+          return line;
+      }
+
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          int n = in.nextInt();
+          String[] codes = new String[n];
+          for (int i = 0; i < n; i++) {
+              codes[i] = in.next();
+          }
+          System.out.println("CSV: " + buildCsv(codes));
+      }
+  }
+hints:
+  - Create one StringBuilder before the loop and call append(...) instead of +=.
+  - Append the separator only when the builder already has content (sb.length() > 0), or use the existing i < codes.length - 1 check.
+  - Handle codes.length == 0 at the very start and return "(empty)". Return sb.toString() at the end.
+tests:
+  - name: three codes
+    input: "3\nab-1 cd-22 ef-333\n"
+    expected: "CSV: AB-1;CD-22;EF-333"
+  - name: one code
+    input: "1\nx9\n"
+    expected: "CSV: X9"
+  - name: no codes
+    input: "0\n"
+    expected: "CSV: (empty)"
+    hidden: true
+  - name: already upper case and duplicates
+    input: "4\nAA aa Bb AA\n"
+    expected: "CSV: AA;AA;BB;AA"
+    hidden: true
+checks:
+  mustContain: ["StringBuilder"]
+  mustNotContain: ["\\+=\\s*\"", "line\\s*\\+="]
+explanation: |
+  Because `String` is immutable, `line += x` creates a new String and copies every character so far - n appends cost
+  roughly n² character copies. A `StringBuilder` appends into one growing buffer, so the total work is linear. The
+  refactor also makes the special case explicit: an empty input returns `(empty)` instead of a blank line.
+  `String.join(";", ...)` over the upper-cased codes is an equally good, even shorter, solution - the important point
+  is not building long Strings with `+=` in a loop.
+solution: |
+  import java.util.Scanner;
+
+  public class Main {
+
+      static String buildCsv(String[] codes) {
+          if (codes.length == 0) {
+              return "(empty)";
+          }
+          StringBuilder sb = new StringBuilder();
+          for (String code : codes) {
+              if (sb.length() > 0) {
+                  sb.append(';');
+              }
+              sb.append(code.toUpperCase());
+          }
+          return sb.toString();
+      }
+
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          int n = in.nextInt();
+          String[] codes = new String[n];
+          for (int i = 0; i < n; i++) {
+              codes[i] = in.next();
+          }
+          System.out.println("CSV: " + buildCsv(codes));
+      }
+  }

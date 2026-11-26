@@ -1,0 +1,12 @@
+[
+  {"question": "How do I resolve a merge conflict?", "expected_source": "git-basics.md"},
+  {"question": "What is the safe way to undo a commit on a shared branch?", "expected_source": "git-basics.md"},
+  {"question": "Why should I not commit the .venv folder?", "expected_source": "python-virtual-environments.md"},
+  {"question": "How can a teammate recreate my exact package versions?", "expected_source": "python-virtual-environments.md"},
+  {"question": "What is the difference between 401 and 403 status codes?", "expected_source": "http-and-rest.md"},
+  {"question": "Which HTTP methods are idempotent?", "expected_source": "http-and-rest.md"},
+  {"question": "Why do too many indexes slow down inserts?", "expected_source": "sql-indexes.txt"},
+  {"question": "How can I see whether a query does a full table scan?", "expected_source": "sql-indexes.txt"},
+  {"question": "What is the difference between a stub and a mock?", "expected_source": "unit-testing.md"},
+  {"question": "What does red, green, refactor mean?", "expected_source": "unit-testing.md"}
+]

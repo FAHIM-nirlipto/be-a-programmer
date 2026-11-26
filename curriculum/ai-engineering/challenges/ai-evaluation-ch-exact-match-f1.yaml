@@ -1,0 +1,91 @@
+id: ai-evaluation-ch-exact-match-f1
+title: Score an eval set with exact match and F1
+module: ai-evaluation
+type: write-code
+difficulty: medium
+minutes: 30
+objective: Implement normalised exact match and token F1, including the edge cases.
+lessons: [ai-evaluation]
+language: python
+instructions: |
+  Each input line is one evaluated case: `prediction|gold`. Score it the way question-answering benchmarks do.
+
+  **Normalisation** (apply to both sides): lowercase; replace every character that is not a letter, digit or space
+  with a space; split into words; remove the words `a`, `an`, `the`.
+
+  * `EM` = 1 if the normalised word lists are identical, else 0.
+  * `F1`: let `common` = number of shared words counting duplicates (a `Counter` intersection).
+    If both lists are empty F1 = 1. Else if `common` is 0 F1 = 0. Otherwise precision = common / len(pred),
+    recall = common / len(gold), F1 = 2PR / (P + R).
+
+  Print one line per case: `EM=<0|1> F1=<f1 with 2 decimals>`. After all cases print
+  `MEAN EM=<mean em, 2 decimals> F1=<mean f1, 2 decimals>`. Skip blank lines. If there are no cases print only
+  `NO CASES`.
+starter: |
+  import sys
+
+  cases = [l.rstrip("\n") for l in sys.stdin if l.strip()]
+  for case in cases:
+      pred, gold = case.split("|", 1)
+      em = int(pred == gold)
+      print(f"EM={em} F1={float(em):.2f}")
+hints:
+  - Write `normalize(text)` returning a list of words; use it for both EM and F1.
+  - "collections.Counter(p) & collections.Counter(g) keeps the minimum count of each word; sum its values for common."
+  - Handle 'both empty' before 'common == 0', and handle the NO CASES output before dividing by the number of cases.
+tests:
+  - name: exact and partial matches
+    input: "The answer is Dhaka.|dhaka\n20 working days|20 working days\n"
+    expected: "EM=0 F1=0.50\nEM=1 F1=1.00\nMEAN EM=0.50 F1=0.75"
+  - name: articles and punctuation are ignored
+    input: "A line-manager!|the line manager\nSylhet|Dhaka\n"
+    expected: "EM=1 F1=1.00\nEM=0 F1=0.00\nMEAN EM=0.50 F1=0.50"
+  - name: duplicates counted once per gold occurrence
+    input: "days days days|20 days\n"
+    expected: "EM=0 F1=0.40\nMEAN EM=0.00 F1=0.40"
+    hidden: true
+  - name: both empty after normalisation and one side empty
+    input: "the|a\n...|dhaka\n"
+    expected: "EM=1 F1=1.00\nEM=0 F1=0.00\nMEAN EM=0.50 F1=0.50"
+    hidden: true
+  - name: no cases
+    input: "\n\n"
+    expected: "NO CASES"
+    hidden: true
+explanation: |
+  Normalisation stops trivial differences (case, punctuation, articles) from counting as errors. The `Counter`
+  intersection makes repeated words count only as many times as they occur in the gold answer, so "days days days"
+  cannot game recall. The explicit edge cases avoid division by zero: two empty answers agree perfectly, while an
+  empty prediction for a non-empty gold scores zero.
+solution: |
+  import sys
+  from collections import Counter
+
+  def normalize(text):
+      cleaned = "".join(ch if ch.isalnum() or ch == " " else " " for ch in text.lower())
+      return [w for w in cleaned.split() if w not in ("a", "an", "the")]
+
+  def f1(p, g):
+      if not p and not g:
+          return 1.0
+      common = sum((Counter(p) & Counter(g)).values())
+      if common == 0:
+          return 0.0
+      precision, recall = common / len(p), common / len(g)
+      return 2 * precision * recall / (precision + recall)
+
+  cases = [l.rstrip("\n") for l in sys.stdin if l.strip()]
+  if not cases:
+      print("NO CASES")
+  else:
+      total_em = total_f1 = 0.0
+      for case in cases:
+          pred, gold = case.split("|", 1)
+          p, g = normalize(pred), normalize(gold)
+          em = int(p == g)
+          score = f1(p, g)
+          total_em += em
+          total_f1 += score
+          print(f"EM={em} F1={score:.2f}")
+      n = len(cases)
+      print(f"MEAN EM={total_em / n:.2f} F1={total_f1 / n:.2f}")

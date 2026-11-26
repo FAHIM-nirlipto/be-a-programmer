@@ -1,0 +1,43 @@
+id: db-constraints-ch-price-drift
+title: Would this CHECK constraint break history?
+module: db-constraints
+type: sql
+difficulty: medium
+minutes: 20
+objective: Query existing data for rows that would violate a proposed constraint before adding it.
+lessons: [db-constraints]
+language: sql
+dataset: shop
+ordered: true
+instructions: |
+  A developer proposes a rule: *"an order line's `unit_price` must always equal the product's `price`"*, enforced
+  with a trigger or constraint. Before anyone changes the schema, you check the existing data.
+
+  List every order line where `unit_price` differs from the product's current `price`:
+  `order_id`, `sku`, `unit_price`, `price` (current list price) and `difference` (`price - unit_price`).
+  Sort by `order_id`.
+starter: |
+  SELECT oi.order_id, p.sku, oi.unit_price, p.price
+  FROM order_items oi
+  JOIN products p ON p.id = oi.product_id
+  ORDER BY oi.order_id;
+hints:
+  - "The starter shows all lines. Keep only those where the two prices disagree."
+  - "WHERE oi.unit_price <> p.price"
+  - "Add p.price - oi.unit_price AS difference to the select list."
+solution: |
+  SELECT oi.order_id,
+         p.sku,
+         oi.unit_price,
+         p.price,
+         p.price - oi.unit_price AS difference
+  FROM order_items oi
+  JOIN products p ON p.id = oi.product_id
+  WHERE oi.unit_price <> p.price
+  ORDER BY oi.order_id;
+explanation: |
+  Three historical lines were sold at a discount or at an older price. The proposed rule is therefore **wrong**, not
+  just inconvenient: `unit_price` deliberately stores the price *at the time of the order*, which is why it is a
+  separate column. Adding a constraint to a table that already holds violating rows fails (Oracle reports
+  `ORA-02293: cannot validate ... check constraint violated`, PostgreSQL refuses the `ALTER TABLE`). Always query for
+  violators first - and ask whether the rule is real.

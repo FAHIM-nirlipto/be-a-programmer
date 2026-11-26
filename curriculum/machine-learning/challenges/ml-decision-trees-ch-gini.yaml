@@ -1,0 +1,97 @@
+id: ml-decision-trees-ch-gini
+title: Score a split with weighted Gini impurity
+module: ml-decision-trees
+type: write-code
+difficulty: medium
+minutes: 20
+objective: Compute Gini impurity for any number of classes and the weighted impurity of a split.
+lessons: [ml-decision-trees]
+language: python
+instructions: |
+  A decision tree is considering one split. **stdin** has exactly two lines:
+
+  1. the class labels of the rows going **left**, separated by spaces;
+  2. the class labels of the rows going **right**.
+
+  Labels can be any words or numbers (`0`, `1`, `spam`, `cat`...), and there can be more than two classes. A line may
+  be **empty** when one side receives no rows.
+
+  Gini impurity of a group = `1 - Σ p²` over the classes in it (an empty group has impurity 0).
+  Weighted Gini = `(n_left / n) * gini_left + (n_right / n) * gini_right`.
+
+  Print, with three decimals:
+
+  ```text
+  left 0.000
+  right 0.320
+  weighted 0.200
+  ```
+starter: |
+  import sys
+
+  lines = sys.stdin.read().split("\n")
+  left = lines[0].split()
+  right = lines[1].split()
+
+  def gini(labels):
+      p = labels.count("1") / len(labels)
+      return 1 - p ** 2 - (1 - p) ** 2
+
+  print(f"left {gini(left):.3f}")
+  print(f"right {gini(right):.3f}")
+  print(f"weighted {(gini(left) + gini(right)) / 2:.3f}")
+hints:
+  - The starter assumes exactly two classes called "1" and something else, crashes on an empty side, and does not weight the average.
+  - "For any number of classes: sum((labels.count(c) / n) ** 2 for c in set(labels))."
+  - Weight each side by its share of all rows, len(left) / (len(left) + len(right)).
+tests:
+  - name: binary split
+    input: "0 0 0\n1 1 0 1 1\n"
+    expected: |
+      left 0.000
+      right 0.320
+      weighted 0.200
+  - name: two mixed halves
+    input: "a b\na b\n"
+    expected: |
+      left 0.500
+      right 0.500
+      weighted 0.500
+  - name: empty left side
+    input: "\nx y z\n"
+    expected: |
+      left 0.000
+      right 0.667
+      weighted 0.667
+    hidden: true
+  - name: three classes, unequal sizes
+    input: "cat cat dog\nbird bird bird bird cat\n"
+    expected: |
+      left 0.444
+      right 0.320
+      weighted 0.367
+    hidden: true
+explanation: |
+  Gini impurity is the chance that two rows picked at random from the group (with replacement) have different
+  labels: 0 for a pure group, higher for mixed ones. Trees compare candidate splits with the **weighted** average so
+  that a tiny pure group cannot hide a large messy one. An empty side contributes nothing, so a "split" that sends
+  everything one way scores the same as the parent - no gain - and the tree will never choose it. scikit-learn's
+  `DecisionTreeClassifier(criterion="gini")` uses exactly this score.
+solution: |
+  import sys
+
+  lines = sys.stdin.read().split("\n") + ["", ""]
+  left = lines[0].split()
+  right = lines[1].split()
+
+  def gini(labels):
+      n = len(labels)
+      if n == 0:
+          return 0.0
+      return 1 - sum((labels.count(c) / n) ** 2 for c in set(labels))
+
+  total = len(left) + len(right)
+  weighted = (len(left) * gini(left) + len(right) * gini(right)) / total
+  print(f"left {gini(left):.3f}")
+  print(f"right {gini(right):.3f}")
+  print(f"weighted {weighted:.3f}")

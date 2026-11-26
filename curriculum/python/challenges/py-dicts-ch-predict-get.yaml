@@ -1,0 +1,39 @@
+id: py-dicts-ch-predict-get
+title: "Predict the output: dictionary behaviour"
+module: py-dicts
+type: predict-output
+difficulty: medium
+minutes: 7
+objective: Predict how dict lookups, updates, merging and key order behave.
+lessons: [py-dicts]
+language: python
+instructions: |
+  Read the program **without running it** and type exactly what it prints.
+code: |
+  stock = {"tea": 5, "milk": 0}
+  stock["sugar"] = 3
+  stock["tea"] = stock.get("tea", 0) + 1
+  print(stock)
+  print(stock.get("salt"), stock.get("milk", 99))
+  print("milk" in stock, 0 in stock)
+  removed = stock.pop("milk")
+  print(removed, len(stock))
+  merged = {"tea": 1, "rice": 2} | stock
+  print(list(merged))
+  print(merged["tea"])
+answer: |
+  {'tea': 6, 'milk': 0, 'sugar': 3}
+  None 0
+  True False
+  0 2
+  ['tea', 'rice', 'sugar']
+  6
+hints:
+  - Updating an existing key keeps its original position; new keys go to the end.
+  - get returns the default only when the key is MISSING - not when the value is falsy. And `in` checks keys, not values.
+  - In a | b, keys keep the order of their first appearance, but values from the right-hand dict win.
+explanation: |
+  `tea` is updated in place, so it stays first; `sugar` is appended. `get("salt")` is `None`, but `get("milk", 99)`
+  returns the stored `0` because the key exists. `0 in stock` is `False` because membership checks keys. `pop`
+  returns the removed value `0`, leaving 2 entries. In the merge, `tea` keeps its position from the left dict but takes
+  the value `6` from the right one, and `sugar` is added at the end.

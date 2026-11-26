@@ -1,0 +1,50 @@
+id: dj-http-ch-csrf-failed
+title: "403 Forbidden: CSRF verification failed"
+module: dj-http
+type: multiple-choice
+difficulty: easy
+minutes: 5
+objective: Diagnose the most common reason a Django POST form is rejected with a CSRF error.
+lessons: [dj-http, dj-forms]
+instructions: |
+  A teammate added a "Register" button to the Campus Events detail page. Clicking it shows this page in development
+  (`DEBUG = True`):
+
+  ```text
+  Forbidden (403)
+  CSRF verification failed. Request aborted.
+
+  Reason given for failure:
+      CSRF token missing.
+  ```
+
+  The template is:
+
+  ```html
+  <!-- events/templates/events/event_detail.html -->
+  <form method="post" action="{% url 'events:register' event.slug %}">
+    <button type="submit">Register</button>
+  </form>
+  ```
+
+  `django.middleware.csrf.CsrfViewMiddleware` is in `MIDDLEWARE` (as in every new project) and the view is rendered
+  with `render(request, ...)`.
+question: What is the correct fix?
+options:
+  - "Add {% csrf_token %} inside the <form> element"
+  - "Remove CsrfViewMiddleware from MIDDLEWARE so POST requests are allowed"
+  - "Change method=\"post\" to method=\"get\" so no token is needed"
+  - "Decorate the register view with @csrf_exempt"
+answer: 0
+hints:
+  - Read the "Reason given for failure" line - it says exactly what is missing from the request.
+  - The token must travel inside the submitted form data. Which template tag writes a hidden input with it?
+  - The other three options all make the error disappear by switching the protection off or misusing GET.
+explanation: |
+  `CsrfViewMiddleware` rejects any unsafe request (POST, PUT, PATCH, DELETE) that does not carry a token matching
+  the CSRF cookie. `{% csrf_token %}` renders `<input type="hidden" name="csrfmiddlewaretoken" value="...">`, so
+  the token is submitted with the form. Removing the middleware or using `@csrf_exempt` turns off protection
+  against cross-site request forgery for real users. Switching to GET is wrong too: registering changes data, and
+  GET requests must be safe (no side effects) - they can be triggered by links, prefetchers and image tags.
+  Other "Reason given" messages you will meet: *CSRF cookie not set* (the page was not rendered with the cookie,
+  e.g. cached HTML) and *Origin checking failed* (behind HTTPS/a proxy, fix `CSRF_TRUSTED_ORIGINS`).

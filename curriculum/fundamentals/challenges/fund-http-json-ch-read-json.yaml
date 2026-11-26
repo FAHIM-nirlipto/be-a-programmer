@@ -1,0 +1,46 @@
+id: fund-http-json-ch-read-json
+title: "Code reading: what did the API send back?"
+module: fund-http-json
+type: code-reading
+difficulty: easy
+minutes: 8
+objective: Follow how JSON text becomes Python data and navigate nested objects and arrays.
+lessons: [fund-http-json]
+language: python
+instructions: |
+  A colleague pasted this snippet from a script that processes an API response. Read it **without running it** and
+  choose what it prints.
+code: |
+  import json
+
+  body = '''
+  {
+    "status": "ok",
+    "count": 3,
+    "orders": [
+      {"id": 11, "total": 250, "paid": true},
+      {"id": 12, "total": 120, "paid": false},
+      {"id": 13, "total": 80,  "paid": true}
+    ]
+  }
+  '''
+
+  data = json.loads(body)
+  paid = [o["total"] for o in data["orders"] if o["paid"]]
+  print(len(paid), sum(paid))
+question: What does this program print?
+options:
+  - "3 450"
+  - "2 330"
+  - "2 120"
+  - "It crashes because true is not valid Python"
+answer: 1
+hints:
+  - json.loads converts JSON true into Python True, so the text is parsed without problems.
+  - The list comprehension keeps only orders whose paid value is True. How many are there?
+  - Orders 11 and 13 are paid. Add their totals.
+explanation: |
+  `json.loads` turns the JSON text into a dict; `true`/`false` become Python `True`/`False`, so nothing crashes.
+  `data["orders"]` is a list of three dicts. The comprehension keeps the `total` of each order where `paid` is
+  `True`: orders 11 (250) and 13 (80). So `len(paid)` is `2` and `sum(paid)` is `330`, printed as `2 330`.
+  Note that the `count` field (3) is never used - it describes all orders, not the paid ones.

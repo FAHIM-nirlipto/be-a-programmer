@@ -1,0 +1,73 @@
+id: ai-embeddings-ch-cosine-similarity
+title: Cosine similarity without libraries
+module: ai-embeddings
+type: write-code
+difficulty: easy
+minutes: 15
+objective: Compute cosine similarity by hand and handle zero vectors and mismatched sizes safely.
+lessons: [ai-embeddings]
+language: python
+instructions: |
+  Each input line holds two vectors separated by `|`, for example `1 2 3 | 4 5 6`.
+
+  For every line print the cosine similarity rounded to **4 decimals** (use `f"{value:.4f}"`).
+
+  * If either vector has zero length (all zeros), print `0.0000`.
+  * If the two vectors have different numbers of values, print `ERROR dimension mismatch`.
+  * Skip blank lines.
+starter: |
+  import sys
+
+  for line in sys.stdin:
+      if not line.strip():
+          continue
+      left, right = line.split("|")
+      a = [float(v) for v in left.split()]
+      b = [float(v) for v in right.split()]
+      # TODO: print the cosine similarity
+      print(a, b)
+hints:
+  - Check `len(a) != len(b)` first - zip would silently cut the longer vector.
+  - "Cosine = dot / (norm_a * norm_b) where norm = math.sqrt(sum(x * x for x in v))."
+  - Guard the division when either norm is 0, and format with f"{value:.4f}".
+tests:
+  - name: simple pairs
+    input: "1 0 | 0 1\n1 2 3 | 2 4 6\n"
+    expected: "0.0000\n1.0000"
+  - name: general vectors
+    input: "1 2 3 | 4 5 6\n"
+    expected: "0.9746"
+  - name: opposite direction
+    input: "1 1 | -1 -1\n"
+    expected: "-1.0000"
+    hidden: true
+  - name: zero vector and mismatch
+    input: "0 0 0 | 1 2 3\n\n1 2 | 1 2 3\n"
+    expected: "0.0000\nERROR dimension mismatch"
+    hidden: true
+  - name: large values
+    input: "1000000 2000000 | 3 4\n"
+    expected: "0.9839"
+    hidden: true
+explanation: |
+  The dimension check must come first because `zip` stops at the shorter vector and would produce a plausible but
+  wrong number. The zero-length guard avoids division by zero. Because cosine divides by both lengths, scaling a
+  vector (the "large values" test) does not change the result - only direction matters.
+solution: |
+  import math
+  import sys
+
+  for line in sys.stdin:
+      if not line.strip():
+          continue
+      left, right = line.split("|")
+      a = [float(v) for v in left.split()]
+      b = [float(v) for v in right.split()]
+      if len(a) != len(b):
+          print("ERROR dimension mismatch")
+          continue
+      dot = sum(x * y for x, y in zip(a, b))
+      na = math.sqrt(sum(x * x for x in a))
+      nb = math.sqrt(sum(x * x for x in b))
+      value = 0.0 if na == 0 or nb == 0 else dot / (na * nb)
+      print(f"{value:.4f}")

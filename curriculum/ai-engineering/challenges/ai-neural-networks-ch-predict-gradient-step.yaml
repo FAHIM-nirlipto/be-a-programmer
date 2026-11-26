@@ -1,0 +1,31 @@
+id: ai-neural-networks-ch-predict-gradient-step
+title: "Predict the output: gradient descent steps"
+module: ai-neural-networks
+type: predict-output
+difficulty: medium
+minutes: 10
+objective: Trace gradient descent on a simple loss by hand.
+lessons: [ai-neural-networks]
+language: python
+instructions: |
+  The program minimises the loss `(w - 3) ** 2` with gradient descent. Its gradient is `2 * (w - 3)`.
+  Trace it **without running it** and type exactly what it prints.
+code: |
+  w = 0.0
+  lr = 0.25
+  for step in range(3):
+      grad = 2 * (w - 3)
+      w = w - lr * grad
+      print(step, w)
+answer: |
+  0 1.5
+  1 2.25
+  2 2.625
+hints:
+  - "First step: grad = 2 * (0 - 3) = -6, so w = 0 - 0.25 * -6."
+  - Each step halves the remaining distance to 3 because lr * 2 = 0.5.
+  - The distance goes 3 -> 1.5 -> 0.75 -> 0.375.
+explanation: |
+  With learning rate 0.25 each update is `w = w - 0.5 * (w - 3)`, which moves `w` half-way to the minimum at 3.
+  So `w` goes 0 -> 1.5 -> 2.25 -> 2.625. This is gradient descent in one dimension: step against the slope, and the
+  steps shrink as the slope flattens near the minimum.

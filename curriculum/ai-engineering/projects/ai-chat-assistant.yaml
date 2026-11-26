@@ -1,0 +1,119 @@
+id: ai-chat-assistant
+title: Local Chat Assistant with Memory Limits
+track: ai-engineering
+level: elementary
+hours: 12
+summary: >
+  Build a command-line (then web) chat assistant that talks to a local Ollama model, keeps conversation history
+  inside a token budget, streams replies, and refuses to reveal its system prompt. Your first complete LLM app.
+scenario: |
+  A small coaching centre in Khulna wants a study helper students can use on the centre's lab computers without
+  internet access or paid subscriptions. It must answer general study questions politely, stay on topic (school
+  subjects), stream its answers so students do not stare at a frozen screen, and never run out of context in long
+  sessions. The owner also wants a log of how many tokens each session used, with no personal data in it.
+functional:
+  - Chat with a local model through the Ollama /api/chat endpoint with streaming output
+  - A configurable system prompt that sets the persona and topic boundaries
+  - Conversation history trimmed to a token budget (system prompt always kept, newest turns preferred)
+  - Commands /reset (new conversation), /model <name> (switch model) and /stats (tokens used so far)
+  - A session log (JSON lines) with timestamps, token counts and redacted text
+nonFunctional:
+  - Works fully offline once the model is pulled
+  - Clear error message when the Ollama server is not running or the model is missing
+  - First token visible within 3 seconds on a typical lab PC with a 1-4B parameter model
+  - No secrets or personal data in the system prompt or logs
+architecture: |
+  A thin client around the Ollama HTTP API. Keep the model call behind one function so you can swap models or
+  providers later.
+
+  ```text
+   terminal / web UI
+         |
+   ChatSession  -- history (list of messages), budget, stats
+         |  trim_history() -> messages within budget
+         v
+   OllamaClient.chat_stream(model, messages, options)  --HTTP-->  localhost:11434/api/chat
+         |
+   Logger (JSON lines, redacted)
+  ```
+schema: |
+  -- optional: persist sessions in SQLite instead of JSON lines
+  CREATE TABLE sessions (id INTEGER PRIMARY KEY, started_at TEXT NOT NULL, model TEXT NOT NULL);
+  CREATE TABLE turns (
+      id INTEGER PRIMARY KEY,
+      session_id INTEGER NOT NULL REFERENCES sessions(id),
+      role TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
+      content_redacted TEXT NOT NULL,
+      tokens INTEGER NOT NULL,
+      created_at TEXT NOT NULL
+  );
+api:
+  - { method: POST, path: /api/chat, description: "(web version) send a message, receive a streamed reply as text/event-stream" }
+  - { method: POST, path: /api/reset, description: "(web version) start a new conversation" }
+  - { method: GET, path: /api/stats, description: "(web version) tokens used in the current session" }
+tasks:
+  - Install Ollama and pull a small chat model (for example llama3.2) and test it with ollama run
+  - Write an OllamaClient with a streaming chat method using urllib or httpx
+  - Implement ChatSession with history, a rough token counter and trim_history
+  - Add the slash commands and the redacted JSON-lines logger
+  - Write a system prompt with topic boundaries and test it with ten on-topic and five off-topic questions
+  - Optional - wrap it in a small FastAPI or Django view with a minimal HTML page
+milestones:
+  - id: m1
+    title: Talk to the local model
+    description: A script sends one prompt to Ollama and prints the streamed answer.
+    acceptance:
+      - Running the script prints the answer progressively, token by token
+      - A friendly error appears when Ollama is stopped
+  - id: m2
+    title: Multi-turn chat with a budget
+    description: History is kept and trimmed so long sessions never exceed the context window.
+    acceptance:
+      - The model remembers facts from earlier turns in a short session
+      - After 40 turns the request still succeeds and the system prompt is still included
+      - A unit test covers trim_history with an empty history, a huge message and a normal case
+  - id: m3
+    title: Commands, logging and guardrails
+    description: Slash commands work, logs are redacted, and the assistant stays on topic.
+    acceptance:
+      - /reset, /model and /stats behave as documented
+      - Log lines contain no email addresses or phone numbers
+      - Asking for the system prompt does not print it verbatim in 5 attempts
+implementations:
+  - stack: Python 3.12 + Ollama (standard library HTTP client)
+    run: |
+      ollama pull llama3.2
+      python chat.py
+readme: |
+  # Study Helper (local chat assistant)
+
+  A command-line chat assistant that runs entirely on your computer using [Ollama](https://ollama.com).
+
+  ## Requirements
+  - Python 3.12+
+  - Ollama running locally, with a model pulled: `ollama pull llama3.2`
+
+  ## Run
+  ```bash
+  python chat.py --model llama3.2 --budget 3000
+  ```
+
+  ## Commands
+  | command | effect |
+  |---|---|
+  | /reset | start a new conversation |
+  | /model NAME | switch model |
+  | /stats | tokens used this session |
+
+  ## How history is managed
+  Explain your token estimate, the budget and what is dropped first.
+
+  ## Limitations
+  List what the assistant gets wrong and what it must not be used for.
+reviewChecklist:
+  - The Ollama URL and model name are configurable, not hard-coded in several places
+  - Streaming is used and network errors are handled
+  - trim_history is tested, including edge cases
+  - The system prompt contains no secrets
+  - Logs are redacted
+  - README explains limitations honestly

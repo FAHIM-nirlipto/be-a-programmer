@@ -1,0 +1,65 @@
+id: spring-hibernate-ch-n-plus-one
+title: Read the SQL log - spot the N+1
+module: spring-hibernate
+type: code-reading
+difficulty: medium
+minutes: 12
+objective: Recognise the N+1 select problem in Hibernate's SQL log and pick the fix that loads the data in one query.
+lessons: [spring-hibernate]
+language: java
+instructions: |
+  `GET /api/books` became slow after the catalogue grew to 2,000 books. Somebody turned on SQL logging
+  (`logging.level.org.hibernate.SQL=DEBUG`). Read the service and the log.
+code: |
+  @Service
+  public class BookService {
+      private final BookRepository bookRepository;
+
+      public BookService(BookRepository bookRepository) {
+          this.bookRepository = bookRepository;
+      }
+
+      @Transactional(readOnly = true)
+      public List<BookResponse> findAll() {
+          return bookRepository.findAll().stream()
+                  .map(b -> new BookResponse(b.getId(), b.getTitle(), b.getAuthor().getName()))
+                  .toList();
+      }
+  }
+
+  /*
+  DEBUG org.hibernate.SQL : select b1_0.id,b1_0.author_id,b1_0.isbn,b1_0.published_year,b1_0.title from book b1_0
+  DEBUG org.hibernate.SQL : select a1_0.id,a1_0.name from author a1_0 where a1_0.id=?
+  DEBUG org.hibernate.SQL : select a1_0.id,a1_0.name from author a1_0 where a1_0.id=?
+  DEBUG org.hibernate.SQL : select a1_0.id,a1_0.name from author a1_0 where a1_0.id=?
+  DEBUG org.hibernate.SQL : select a1_0.id,a1_0.name from author a1_0 where a1_0.id=?
+  ... (612 more identical lines) ...
+  */
+question: What is happening, and what is the most appropriate fix?
+options:
+  - "The database is missing an index on book.title; add one"
+  - "One query loads the books, then one extra query runs per distinct author when getAuthor().getName() touches each lazy proxy (N+1). Load the authors in the same query, e.g. @EntityGraph(attributePaths = \"author\") on a repository method or a JOIN FETCH query"
+  - "@Transactional(readOnly = true) forces Hibernate to re-read every row; remove it"
+  - "The first-level cache is disabled; enable the second-level cache to fix it"
+answer: 1
+hints:
+  - Count the queries - 1 for books, then one per... what? Which line of Java code triggers them?
+  - The fix should make the database return books and authors together.
+explanation: |
+  This is the classic **N+1 select problem**: 1 query for the list, then N queries - one per author proxy that has
+  not been loaded yet in this persistence context (the first-level cache does prevent repeats for the *same*
+  author, which is why there are ~616 and not 2,000). Each query is fast; together they cost hundreds of network
+  round trips.
+
+  Fix it by fetching the association together with the books:
+
+  ```java
+  @EntityGraph(attributePaths = "author")
+  @Query("select b from Book b")
+  List<Book> findAllWithAuthor();
+  ```
+
+  or `@Query("select b from Book b join fetch b.author")`. For large lists combine this with pagination, or use a
+  DTO projection that selects only the three columns you need. `hibernate.default_batch_fetch_size` is a useful
+  global safety net (it loads proxies in batches with `where id in (...)`), but an explicit fetch plan per use
+  case is clearer. An index on `title` would not reduce the number of queries.

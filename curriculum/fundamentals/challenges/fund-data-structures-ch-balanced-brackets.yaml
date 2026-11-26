@@ -1,0 +1,80 @@
+id: fund-data-structures-ch-balanced-brackets
+title: Balanced brackets
+module: fund-data-structures
+type: write-code
+difficulty: medium
+minutes: 25
+objective: Use a stack to check that every opening bracket is closed in the right order.
+lessons: [fund-data-structures]
+language: python
+instructions: |
+  Code editors highlight unbalanced brackets before you even run your program. Write the checker.
+
+  * Input (stdin): one line of text (possibly empty) that may contain `()`, `[]`, `{}` and any other characters.
+  * Output: `balanced` if every opening bracket is closed by the **matching** bracket in the right order and no
+    closing bracket appears without an opener; otherwise `unbalanced`.
+
+  Other characters are ignored. Examples: `print(items[0])` → `balanced`, `{[}]` → `unbalanced`,
+  `)(` → `unbalanced`.
+starter: |
+  text = input()
+  if text.count("(") == text.count(")") and text.count("[") == text.count("]") and text.count("{") == text.count("}"):
+      print("balanced")
+  else:
+      print("unbalanced")
+hints:
+  - Counting is not enough - think about {[}] and )( . The ORDER matters.
+  - Push every opening bracket on a stack. A closing bracket must match the bracket on top of the stack.
+  - "If a closer arrives when the stack is empty or the top does not match, it is unbalanced. At the end the stack must be empty."
+tests:
+  - name: code line
+    input: "print(items[0])\n"
+    expected: "balanced"
+  - name: crossed brackets
+    input: "{[}]\n"
+    expected: "unbalanced"
+  - name: nested and sequential
+    input: "def f(x): return {'a': [1, (2, 3)]}\n"
+    expected: "balanced"
+  - name: closer before opener
+    input: ")(\n"
+    expected: "unbalanced"
+    hidden: true
+  - name: unclosed opener
+    input: "if (a and (b or c)\n"
+    expected: "unbalanced"
+    hidden: true
+  - name: empty line
+    input: "\n"
+    expected: "balanced"
+    hidden: true
+  - name: no brackets at all
+    input: "hello world\n"
+    expected: "balanced"
+    hidden: true
+  - name: extra closer at the end
+    input: "[()]]\n"
+    expected: "unbalanced"
+    hidden: true
+explanation: |
+  A stack remembers the openers that are still waiting to be closed, with the most recent one on top - and the most
+  recent opener is exactly the one the next closer must match. Three failure cases exist: a closer with an empty
+  stack (`)(`), a closer that does not match the top (`{[}]`), and openers left on the stack at the end
+  (`if (a and (b or c)`). The dictionary `pairs` maps each closer to its opener so one comparison handles all three
+  bracket kinds. The algorithm reads each character once: O(n) time.
+solution: |
+  text = input()
+  pairs = {")": "(", "]": "[", "}": "{"}
+  stack = []
+  ok = True
+  for ch in text:
+      if ch in "([{":
+          stack.append(ch)
+      elif ch in pairs:
+          if not stack or stack.pop() != pairs[ch]:
+              ok = False
+              break
+  if ok and not stack:
+      print("balanced")
+  else:
+      print("unbalanced")

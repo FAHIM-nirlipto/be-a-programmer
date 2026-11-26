@@ -1,0 +1,42 @@
+id: fund-command-line-ch-pipe-reading
+title: "Read the pipeline: what does it report?"
+module: fund-command-line
+type: code-reading
+difficulty: easy
+minutes: 8
+objective: Read a shell pipeline stage by stage and predict what it produces.
+lessons: [fund-command-line-power-tools, fund-command-line-navigation]
+language: bash
+instructions: |
+  A teammate left this one-liner in the team chat to investigate a busy web server. The file `access.log` has one
+  request per line; the **first column is the visitor's IP address** and the **ninth column is the HTTP status code**,
+  for example:
+
+  ```text
+  203.0.113.7 - - [19/Nov/2026:10:01:02] "GET /cart HTTP/1.1" 500 512
+  ```
+
+  Read the pipeline stage by stage, then choose what it prints.
+code: |
+  grep '" 500 ' access.log | cut -d' ' -f1 | sort | uniq -c | sort -rn | head -n 5
+question: What does this pipeline print?
+options:
+  - "The first 5 lines of access.log that contain the number 500"
+  - "The 5 IP addresses that received the most HTTP 500 errors, each with its count, most frequent first"
+  - "The total number of HTTP 500 errors in the file"
+  - "Every IP address in the file, sorted alphabetically, without duplicates"
+answer: 1
+hints:
+  - Follow the data one stage at a time. After grep, which lines are left?
+  - "cut -d' ' -f1 keeps only the first column; uniq -c counts neighbouring duplicates, which is why sort comes first."
+  - "sort -rn sorts numerically by that count, largest first, and head -n 5 keeps the top five."
+explanation: |
+  1. `grep '" 500 '` keeps only requests whose status code is 500 (the quote and spaces avoid matching a 500 that
+     appears elsewhere, such as a response size).
+  2. `cut -d' ' -f1` keeps only the IP address of those lines.
+  3. `sort` puts identical IPs next to each other so that `uniq -c` can collapse them into `count IP` lines.
+  4. `sort -rn` orders those lines by the count, numerically and in reverse (biggest first).
+  5. `head -n 5` keeps the top five.
+
+  The result is a "top 5 IPs hitting server errors" report. In PowerShell the same idea is
+  `Select-String '" 500 ' access.log | ForEach-Object { ($_.Line -split ' ')[0] } | Group-Object | Sort-Object Count -Descending | Select-Object -First 5 Count, Name`.

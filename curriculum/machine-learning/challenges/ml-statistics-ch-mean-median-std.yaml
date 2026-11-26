@@ -1,0 +1,89 @@
+id: ml-statistics-ch-mean-median-std
+title: Mean, median and standard deviation by hand
+module: ml-statistics
+type: write-code
+difficulty: easy
+minutes: 15
+objective: Implement the three most used descriptive statistics without the statistics module.
+lessons: [ml-statistics]
+language: python
+instructions: |
+  Read whitespace-separated numbers from **stdin** (at least one number; they may span several lines and may be
+  negative or decimal). Print three lines, each value with **two decimals** (`f"{value:.2f}"`):
+
+  ```text
+  mean 5.00
+  median 4.50
+  std 2.00
+  ```
+
+  * **median**: sort the numbers; with an odd count take the middle one, with an even count the average of the
+    two middle ones.
+  * **std**: the **population** standard deviation - the square root of the average squared distance from the
+    mean (divide by `n`, not `n - 1`).
+
+  Do not import `statistics` - the point is to build it yourself.
+starter: |
+  import sys
+
+  values = [float(v) for v in sys.stdin.read().split()]
+  n = len(values)
+  mean = sum(values) / n
+  median = values[n // 2]
+  variance = sum((v - mean) ** 2 for v in values) / n
+  print(f"mean {mean:.2f}")
+  print(f"median {median:.2f}")
+  print(f"std {variance:.2f}")
+hints:
+  - Two bugs hide in the starter - one in the median, one in the last line.
+  - The median needs a sorted copy of the data, and an even count needs the average of positions n // 2 - 1 and n // 2.
+  - The standard deviation is the square root of the variance - variance ** 0.5.
+tests:
+  - name: classic example
+    input: "2 4 4 4 5 5 7 9\n"
+    expected: |
+      mean 5.00
+      median 4.50
+      std 2.00
+  - name: single value
+    input: "7\n"
+    expected: |
+      mean 7.00
+      median 7.00
+      std 0.00
+  - name: unsorted odd count
+    input: "3 1 2\n"
+    expected: |
+      mean 2.00
+      median 2.00
+      std 0.82
+    hidden: true
+  - name: negatives across lines
+    input: "-1 -1\n10 2\n"
+    expected: |
+      mean 2.50
+      median 0.50
+      std 4.50
+    hidden: true
+checks:
+  mustNotContain: ["import\\s+statistics", "from\\s+statistics"]
+explanation: |
+  The starter takes the middle element of the **unsorted** list and prints the variance instead of its square root.
+  Sorting first and averaging the two middle values for even counts gives the true median. Taking `** 0.5` turns
+  the variance (in squared units) back into the original units, which is why the standard deviation is the number
+  people quote. Dividing by `n` gives the population version - NumPy's default; pandas divides by `n - 1`.
+solution: |
+  import sys
+
+  values = [float(v) for v in sys.stdin.read().split()]
+  n = len(values)
+  mean = sum(values) / n
+  s = sorted(values)
+  if n % 2 == 1:
+      median = s[n // 2]
+  else:
+      median = (s[n // 2 - 1] + s[n // 2]) / 2
+  std = (sum((v - mean) ** 2 for v in values) / n) ** 0.5
+  print(f"mean {mean:.2f}")
+  print(f"median {median:.2f}")
+  print(f"std {std:.2f}")

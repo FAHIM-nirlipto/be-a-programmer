@@ -1,0 +1,136 @@
+id: dj-job-portal
+title: Job Portal API
+track: django
+level: intermediate
+hours: 35
+summary: >
+  A two-sided job board API: companies post jobs, candidates apply with a CV upload, recruiters move applications
+  through a hiring pipeline. Practises DRF serializers and ViewSets, role-based and object permissions, JWT,
+  django-filter, search, pagination, file uploads, e-mail notifications in background jobs and testing.
+scenario: |
+  A regional IT association runs a job fair twice a year and wants a permanent job portal for its 60 member
+  companies. Recruiters complain that applications arrive by e-mail with CVs as attachments and get lost. Candidates
+  want to search jobs by skill, city and salary and see the status of their applications. The association's volunteer
+  frontend developer will build the website; you build the API.
+functional:
+  - "Register as candidate or recruiter; recruiters belong to a company"
+  - "Recruiters create, update, close and delete jobs for their own company"
+  - "Anyone can list open jobs with filters (city, remote, job type, min salary, skills) and search (title, description, company)"
+  - "Candidates apply once per job with a cover letter and a PDF CV (max 2 MB)"
+  - "Recruiters see applications for their company's jobs and change status: applied -> screening -> interview -> offer / rejected"
+  - "Candidates see their own applications and status history"
+  - "Status changes send an e-mail to the candidate through a background job"
+nonFunctional:
+  - "JWT authentication; role permissions (candidate vs recruiter) and object permissions (own company only)"
+  - "Candidates can never see other candidates' applications; recruiters only their company's"
+  - "CV uploads validated by extension, content type and size, stored outside the web root"
+  - "Job list is paginated, ordered and free of N+1 queries"
+  - "At least 30 API tests including permission and validation cases"
+architecture: |
+  Django project with apps `accounts` (users, roles, companies), `jobs` (jobs, skills) and `applications`.
+
+  ```text
+  SPA --JWT--> DRF routers
+                 /api/jobs/          JobViewSet        (filters, search, ordering, IsRecruiterOfCompanyOrReadOnly)
+                 /api/applications/  ApplicationViewSet (scoped get_queryset by role)
+                 /api/applications/{id}/status/  @action  -> StatusChange row -> on_commit -> task: notify_candidate
+                 /api/auth/...       Simple JWT
+               models: Company 1--* Job *--* Skill ; Job 1--* Application *--1 User(candidate) ; Application 1--* StatusChange
+               storage: MEDIA_ROOT/cvs/<uuid>.pdf     worker: Celery or django-q2 + Redis
+  ```
+schema: |
+  CREATE TABLE accounts_company (id INTEGER PRIMARY KEY, name VARCHAR(120) NOT NULL UNIQUE, city VARCHAR(80));
+  CREATE TABLE jobs_job (
+    id INTEGER PRIMARY KEY, company_id INTEGER NOT NULL REFERENCES accounts_company (id),
+    title VARCHAR(150) NOT NULL, description TEXT NOT NULL, city VARCHAR(80), remote BOOLEAN NOT NULL DEFAULT 0,
+    job_type VARCHAR(20) NOT NULL, salary_min INTEGER, salary_max INTEGER, is_open BOOLEAN NOT NULL DEFAULT 1,
+    created_at DATETIME NOT NULL
+  );
+  CREATE TABLE jobs_skill (id INTEGER PRIMARY KEY, name VARCHAR(50) NOT NULL UNIQUE);
+  CREATE TABLE jobs_job_skills (job_id INTEGER REFERENCES jobs_job (id), skill_id INTEGER REFERENCES jobs_skill (id));
+  CREATE TABLE applications_application (
+    id INTEGER PRIMARY KEY, job_id INTEGER NOT NULL REFERENCES jobs_job (id),
+    candidate_id INTEGER NOT NULL REFERENCES auth_user (id), cover_letter TEXT, cv VARCHAR(255) NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'applied', created_at DATETIME NOT NULL, UNIQUE (job_id, candidate_id)
+  );
+  CREATE TABLE applications_statuschange (
+    id INTEGER PRIMARY KEY, application_id INTEGER NOT NULL REFERENCES applications_application (id),
+    from_status VARCHAR(20), to_status VARCHAR(20) NOT NULL, changed_by_id INTEGER REFERENCES auth_user (id),
+    changed_at DATETIME NOT NULL
+  );
+api:
+  - { method: POST, path: /api/auth/register/, description: "Register candidate or recruiter" }
+  - { method: POST, path: /api/auth/token/, description: Obtain JWT pair }
+  - { method: GET, path: "/api/jobs/?city=Dhaka&remote=true&salary_min=50000&skills=python&search=django", description: Filtered, searchable, paginated open jobs }
+  - { method: POST, path: /api/jobs/, description: Recruiter creates a job for their company }
+  - { method: PATCH, path: "/api/jobs/{id}/", description: Recruiter of that company only }
+  - { method: POST, path: "/api/jobs/{id}/apply/", description: "Candidate applies (multipart: cover_letter, cv); 409 if already applied" }
+  - { method: GET, path: /api/applications/, description: Scoped to the caller's role }
+  - { method: POST, path: "/api/applications/{id}/status/", description: "Recruiter moves status; invalid transitions -> 400" }
+tasks:
+  - "Model users with a role field (or groups) and Company membership"
+  - "Implement JobViewSet with a FilterSet, SearchFilter and OrderingFilter"
+  - "Write IsRecruiter, IsCompanyMember and IsApplicationParticipant permissions"
+  - "Implement the apply action with multipart parsing and CV validation"
+  - "Implement the status state machine with allowed transitions and history"
+  - "Send notification e-mails in a background job with transaction.on_commit"
+  - "Write tests, seed data and API documentation"
+milestones:
+  - id: m1
+    title: Accounts, companies and JWT
+    description: Users with roles, companies and token login.
+    acceptance:
+      - "Candidates and recruiters can register and obtain tokens"
+      - "A recruiter is linked to exactly one company"
+  - id: m2
+    title: Jobs with filtering and search
+    description: Public job search and recruiter job management.
+    acceptance:
+      - "Job list supports city, remote, job_type, salary_min and skills filters plus search and ordering"
+      - "Only recruiters of the owning company can edit or close a job (403 otherwise)"
+      - "Job list runs a constant number of queries (assertNumQueries)"
+  - id: m3
+    title: Applications and uploads
+    description: Candidates apply with a CV.
+    acceptance:
+      - "Applying twice returns 409; closed jobs reject applications with 400"
+      - "Non-PDF or files over 2 MB are rejected with a field error"
+      - "Candidates list only their applications; recruiters only their company's"
+  - id: m4
+    title: Hiring pipeline and notifications
+    description: Status changes with history and e-mails.
+    acceptance:
+      - "Invalid transitions (e.g. applied -> offer) return 400"
+      - "Each change stores a StatusChange row"
+      - "A background job e-mails the candidate after the transaction commits"
+  - id: m5
+    title: Tests and documentation
+    description: Make it reviewable.
+    acceptance:
+      - "30+ tests pass, including permissions and validation"
+      - "README and an OpenAPI schema (drf-spectacular) or HTTP collection document every endpoint"
+readme: |
+  # Job Portal API
+
+  Django 5.2 + DRF 3.16 API for a two-sided job board.
+
+  ## Roles
+  - Candidate: search jobs, apply with a CV, track applications
+  - Recruiter: manage company jobs, review applications, move them through the pipeline
+
+  ## Run
+  ```bash
+  pip install -r requirements.txt
+  python manage.py migrate && python manage.py seed
+  python manage.py runserver
+  celery -A config worker -l info     # notifications
+  ```
+
+  ## Tests
+  `python manage.py test`
+reviewChecklist:
+  - "Every queryset is scoped by role in get_queryset; object permissions are checked via get_object()"
+  - "Uploads validated for type and size; files are not executable or served from the code directory"
+  - "Unique constraint on (job, candidate) backs the 409 response"
+  - "Notifications use transaction.on_commit and pass ids to the job"
+  - "No N+1 queries on job and application lists"

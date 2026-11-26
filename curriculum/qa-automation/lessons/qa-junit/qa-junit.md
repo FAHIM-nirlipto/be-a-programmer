@@ -1,0 +1,275 @@
+---
+id: qa-junit
+title: "JUnit 5: Unit and Integration Tests in Java"
+module: qa-junit
+order: 1
+difficulty: intermediate
+minutes: 50
+language: java
+prerequisites: [qa-test-design]
+objectives:
+  - Write JUnit 5 tests with @Test, assertions and the Arrange-Act-Assert structure.
+  - Use lifecycle annotations (@BeforeEach, @AfterEach, @BeforeAll) and @DisplayName.
+  - Turn boundary-value tables into @ParameterizedTest with @CsvSource.
+  - Test exceptions with assertThrows and group checks with assertAll.
+challenges: [qa-junit-ch-leap-year-bug]
+projects: [qa-regression-suite, qa-ui-automation-framework]
+quiz:
+  - type: choice
+    question: Which annotation runs a method before EACH test in the class?
+    options: ["@BeforeAll", "@BeforeEach", "@Test", "@Setup"]
+    answer: 1
+    explanation: "@BeforeEach runs before every test (fresh state); @BeforeAll runs once per class and must be static by default."
+  - type: choice
+    question: What is the argument order of assertEquals in JUnit 5?
+    options: ["assertEquals(actual, expected)", "assertEquals(expected, actual)", "Any order", "assertEquals(message, actual)"]
+    answer: 1
+    explanation: Expected first, actual second - swapping them produces confusing failure messages ("expected 0 but was 700").
+  - type: output
+    question: This plain Java program imitates a test. What does it print?
+    code: |
+      public class Main {
+          static int discount(int score) { return score >= 80 ? 25 : score >= 60 ? 10 : 0; }
+          public static void main(String[] args) {
+              int[][] cases = {{59, 0}, {60, 10}, {80, 25}};
+              int passed = 0;
+              for (int[] c : cases) if (discount(c[0]) == c[1]) passed++;
+              System.out.println(passed + "/" + cases.length);
+          }
+      }
+    answer: "3/3"
+    explanation: All three boundary cases match the expected discount.
+  - type: choice
+    question: What does assertAll(...) give you compared with several separate assertEquals calls?
+    options:
+      - "Faster tests"
+      - "All grouped assertions are evaluated and every failure is reported together, instead of stopping at the first"
+      - "It ignores failures"
+      - "It retries flaky assertions"
+    answer: 1
+    explanation: assertAll is useful for checking several fields of one object and seeing every mismatch in one run.
+exercise:
+  prompt: >
+    The JUnit-style check for "rounding" fails: VAT (15%) must be rounded half-up to the nearest poisha, but
+    `vatPoisha` uses integer division, which truncates. 15% of 19 poisha is 2.85, so the expected VAT is 3. Fix
+    `vatPoisha` (keep using whole numbers - no doubles for money) so all three checks pass.
+  language: java
+  starter: |
+    public class Main {
+        static void assertEquals(String name, long expected, long actual) {
+            if (expected == actual) {
+                System.out.println("PASS " + name);
+            } else {
+                System.out.println("FAIL " + name + ": expected " + expected + " but was " + actual);
+            }
+        }
+
+        static long vatPoisha(long amountPoisha) {
+            return amountPoisha * 15 / 100;
+        }
+
+        public static void main(String[] args) {
+            assertEquals("zero", 0, vatPoisha(0));
+            assertEquals("100 taka", 1500, vatPoisha(10000));
+            assertEquals("rounding", 3, vatPoisha(19));
+        }
+    }
+  expectedOutput: |
+    PASS zero
+    PASS 100 taka
+    PASS rounding
+  hint: "Adding half of the divisor before dividing rounds half-up: (amountPoisha * 15 + 50) / 100."
+  solution: |
+    public class Main {
+        static void assertEquals(String name, long expected, long actual) {
+            if (expected == actual) {
+                System.out.println("PASS " + name);
+            } else {
+                System.out.println("FAIL " + name + ": expected " + expected + " but was " + actual);
+            }
+        }
+
+        static long vatPoisha(long amountPoisha) {
+            return (amountPoisha * 15 + 50) / 100;
+        }
+
+        public static void main(String[] args) {
+            assertEquals("zero", 0, vatPoisha(0));
+            assertEquals("100 taka", 1500, vatPoisha(10000));
+            assertEquals("rounding", 3, vatPoisha(19));
+        }
+    }
+---
+
+## Why it matters
+
+Java remains one of the most common languages for enterprise backends, and **JUnit** is its standard testing framework.
+Developers write JUnit tests for their code; QA automation engineers use JUnit (or TestNG) as the runner for Selenium,
+REST Assured and API suites. Knowing JUnit 5 well - assertions, lifecycle, parameterised tests - lets you read the
+team's existing tests, add the boundary cases they forgot, and build automation frameworks on a solid base.
+
+## The simple explanation
+
+A JUnit 5 test is a method annotated with `@Test` inside a test class (usually in `src/test/java`, run by Maven with
+`mvn test` or by Gradle with `gradle test`). Inside, follow **Arrange - Act - Assert**:
+
+```java norun
+import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.*;
+
+class AccountTest {
+    private Account account;
+
+    @BeforeEach
+    void setUp() {                       // Arrange: fresh object for every test
+        account = new Account("Rina", 1000);
+    }
+
+    @Test
+    @DisplayName("withdrawing reduces the balance")
+    void withdrawReducesBalance() {
+        long remaining = account.withdraw(300);   // Act
+        assertEquals(700, remaining);             // Assert (expected first!)
+    }
+}
+```
+
+Key tools:
+
+* **Assertions**: `assertEquals(expected, actual)`, `assertTrue`, `assertFalse`, `assertNull`, `assertNotNull`,
+  `assertThrows(Exception.class, () -> ...)`, `assertAll(...)` to report several failures at once,
+  `assertTimeout(...)`.
+* **Lifecycle**: `@BeforeAll`/`@AfterAll` once per class (static), `@BeforeEach`/`@AfterEach` around every test.
+* **Organisation**: `@DisplayName`, `@Nested` classes for grouping, `@Tag("smoke")` for selecting subsets,
+  `@Disabled("reason")` (use sparingly and always with a reason).
+* **Parameterised tests** (`junit-jupiter-params`): one test method, many data rows - perfect for EP and BVA tables.
+
+```java norun
+@ParameterizedTest(name = "score {0} -> {1}% discount")
+@CsvSource({ "59, 0", "60, 10", "79, 10", "80, 25", "100, 25" })
+void discountByScore(int score, int expected) {
+    assertEquals(expected, Pricing.discountPercent(score));
+}
+```
+
+## Real-world analogy
+
+A JUnit test class is like a laboratory protocol. `@BeforeEach` is cleaning and calibrating the equipment before every
+sample; each `@Test` is one experiment with a recorded expected result; `@AfterEach` is cleaning up afterwards so the
+next experiment is not contaminated. A parameterised test is running the same experiment on a rack of labelled samples
+instead of writing a new protocol for each one.
+
+## Code example
+
+A full test class (needs JUnit 5 on the classpath, so `norun`), followed by a runnable plain-Java program that shows
+what the framework does underneath.
+
+```java norun
+import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.*;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
+class AccountTest {
+    private Account account;
+
+    @BeforeEach
+    void setUp() { account = new Account("Rina", 1000); }
+
+    @ParameterizedTest(name = "withdraw {0} leaves {1}")
+    @CsvSource({ "1, 999", "999, 1", "1000, 0" })
+    void withdrawBoundaries(long amount, long remaining) {
+        assertEquals(remaining, account.withdraw(amount));
+    }
+
+    @Test
+    void cannotOverdraw() {
+        IllegalStateException e = assertThrows(IllegalStateException.class, () -> account.withdraw(1001));
+        assertAll(
+            () -> assertTrue(e.getMessage().contains("insufficient")),
+            () -> assertEquals(1000, account.getBalance(), "balance must be unchanged")
+        );
+    }
+
+    @Test
+    void rejectsNonPositiveAmounts() {
+        assertThrows(IllegalArgumentException.class, () -> account.withdraw(0));
+    }
+}
+```
+
+```java
+public class Main {
+    static class Account {
+        private long balance;
+        Account(long balance) { this.balance = balance; }
+        long withdraw(long amount) {
+            if (amount <= 0) throw new IllegalArgumentException("amount must be positive");
+            if (amount > balance) throw new IllegalStateException("insufficient funds");
+            balance -= amount;
+            return balance;
+        }
+    }
+
+    static int passed = 0, failed = 0;
+
+    static void check(String name, Object expected, Object actual) {
+        if (expected.equals(actual)) { passed++; System.out.println("PASS " + name); }
+        else { failed++; System.out.println("FAIL " + name + ": expected " + expected + " but was " + actual); }
+    }
+
+    static String outcome(long amount) {
+        Account account = new Account(1000);          // like @BeforeEach: fresh state per case
+        try {
+            return String.valueOf(account.withdraw(amount));
+        } catch (RuntimeException e) {
+            return e.getClass().getSimpleName();
+        }
+    }
+
+    public static void main(String[] args) {
+        check("withdraw 1", "999", outcome(1));
+        check("withdraw whole balance", "0", outcome(1000));
+        check("overdraw", "IllegalStateException", outcome(1001));
+        check("zero amount", "IllegalArgumentException", outcome(0));
+        System.out.println(passed + " passed, " + failed + " failed");
+    }
+}
+```
+
+## Step-by-step walkthrough
+
+1. `@BeforeEach` creates a new `Account` before every test, so a withdrawal in one test cannot change another test's
+   starting balance.
+2. `@ParameterizedTest` with `@CsvSource` runs three boundary cases; the `name` pattern makes each row readable in the
+   report.
+3. `assertThrows` returns the exception, so you can check its message too.
+4. `assertAll` checks the message and the unchanged balance together and reports both failures if both are wrong.
+5. In the runnable program, `outcome` builds a fresh account per case (the fixture), runs the action, and converts an
+   exception into its name - that is essentially what `assertThrows` does.
+6. `check` mimics `assertEquals` with JUnit's "expected X but was Y" message; the final line is the summary a build tool
+   prints. Run it and then break `withdraw` (for example `amount >= balance`) to watch a boundary test fail.
+
+## Common mistakes
+
+* **Swapping expected and actual** in `assertEquals` - the failure message becomes misleading.
+* **Shared mutable state** in static fields between tests - test order then changes results.
+* **Testing several behaviours in one test** - when it fails you do not know which behaviour broke.
+* **try/catch instead of assertThrows** - the test silently passes when no exception is thrown.
+* **Comparing doubles exactly** - use `assertEquals(expected, actual, 0.001)` or, for money, integer minor units.
+* **`@Disabled` without a reason or a ticket** - disabled tests are forgotten forever.
+
+## Mini assignment
+
+Create a Maven project with JUnit 5 (`junit-jupiter` dependency), write a `Pricing.discountPercent(int score)` method
+for the course-fee rules, and test it with a `@ParameterizedTest` covering every boundary, an `assertThrows` test for
+invalid scores and a `@Nested` class for the 25% band. Run `mvn test`, read the Surefire report, then introduce an
+off-by-one bug and confirm exactly one parameter row fails.
+
+## Summary
+
+* JUnit 5 tests are `@Test` methods structured as Arrange - Act - Assert.
+* Lifecycle annotations give every test fresh, isolated state.
+* `@ParameterizedTest` + `@CsvSource` turn boundary tables into compact tests.
+* `assertThrows` and `assertAll` make exception and multi-field checks precise.
+* Expected first, actual second - and one behaviour per test.

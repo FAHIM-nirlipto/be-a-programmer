@@ -1,0 +1,41 @@
+id: py-git-ch-gitignore
+title: Review a Python .gitignore
+module: py-git
+type: multiple-choice
+difficulty: easy
+minutes: 5
+objective: Decide which files of a Python project belong in version control.
+lessons: [py-git]
+instructions: |
+  A new teammate runs `git status` on their first Python project and sees the untracked files below. Which set should
+  be **committed**, with everything else covered by `.gitignore`?
+
+  ```text
+  .env
+  .venv/
+  __pycache__/
+  .pytest_cache/
+  pyproject.toml
+  requirements.txt
+  src/tracker/__init__.py
+  src/tracker/cli.py
+  tests/test_cli.py
+  dist/tracker-0.1.0-py3-none-any.whl
+  .env.example
+  ```
+question: Which files should be committed?
+options:
+  - "Everything - Git should hold the complete working folder so others can run it immediately."
+  - "pyproject.toml, requirements.txt, src/, tests/ and .env.example. Ignore .env, .venv/, __pycache__/, .pytest_cache/ and dist/."
+  - "Only src/ - configuration and tests are personal."
+  - "src/, tests/, .env and .venv/ so the secrets and installed packages travel with the code."
+answer: 1
+hints:
+  - Ask of each file - is it written by a human and needed to rebuild the project, or generated/machine-specific?
+  - Secrets never go into Git. A file with fake example values is fine and helpful.
+explanation: |
+  Commit what a teammate needs to **recreate** the project: source code, tests, dependency declarations and a
+  `.env.example` documenting the required settings. Ignore what is **generated** (`__pycache__/`,
+  `.pytest_cache/`, `dist/` - rebuildable at any time), **machine-specific** (`.venv/` contains absolute paths and
+  platform binaries) or **secret** (`.env`). Committing the venv would add thousands of files that break on other
+  machines; committing `.env` leaks credentials into history forever.

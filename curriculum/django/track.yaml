@@ -1,0 +1,76 @@
+id: django
+title: Python Django Developer
+tagline: Batteries-included web development, from first view to production API.
+icon: globe
+color: "#10b981"
+order: 4
+description: >
+  Django powers content sites, internal tools, marketplaces and APIs. You will learn the request/response cycle,
+  the ORM, migrations, forms, authentication, the admin, class-based views, Django REST Framework with JWT,
+  performance, caching, background jobs, testing, security and deployment. Versions used: **Django 5.2 LTS / 6.x**,
+  **Django REST Framework 3.16**, **Python 3.12+**.
+prerequisites: [python]
+languages: [python, sql]
+estimatedHours: 320
+outcomes:
+  - Build server-rendered Django sites with models, forms, templates and authentication.
+  - Build REST APIs with DRF serializers, viewsets, permissions, filtering and pagination.
+  - Optimise queries, cache, run background jobs and deploy securely.
+readiness:
+  - You can build a CRUD web app with login, permissions and tests from an empty folder.
+  - You can explain what a migration is and fix a migration conflict.
+  - You can find and fix an N+1 query with select_related / prefetch_related.
+portfolio:
+  - A Django site (Blog or Student Management) with authentication and tests.
+  - A DRF API with JWT, permissions, filtering, pagination and API docs.
+interview: django
+stages:
+  - id: dj-web
+    title: Web Fundamentals
+    modules:
+      - { id: dj-web-fundamentals, title: Web Development Fundamentals }
+      - { id: dj-http, title: HTTP Request/Response }
+  - id: dj-core
+    title: Django Core
+    modules:
+      - { id: dj-intro, title: Django Introduction }
+      - { id: dj-project-structure, title: Django Project Structure }
+      - { id: dj-urls, title: URL Routing }
+      - { id: dj-views, title: Views }
+      - { id: dj-templates, title: Templates }
+      - { id: dj-models, title: Models }
+      - { id: dj-orm, title: ORM }
+      - { id: dj-migrations, title: Migrations }
+      - { id: dj-forms, title: Forms }
+      - { id: dj-authentication, title: Authentication }
+      - { id: dj-authorization, title: Authorization }
+      - { id: dj-middleware, title: Middleware }
+      - { id: dj-static, title: Static Files }
+      - { id: dj-media, title: Media Uploads }
+      - { id: dj-admin, title: Django Admin }
+      - { id: dj-cbv, title: Class-Based Views }
+  - id: dj-rest
+    title: Django REST Framework
+    modules:
+      - { id: dj-drf, title: Django REST Framework }
+      - { id: dj-serializers, title: Serializers }
+      - { id: dj-viewsets, title: ViewSets }
+      - { id: dj-permissions, title: API Permissions }
+      - { id: dj-jwt, title: JWT Authentication }
+      - { id: dj-filtering, title: Filtering }
+      - { id: dj-pagination, title: Pagination }
+      - { id: dj-search, title: Search }
+  - id: dj-production
+    title: Production Django
+    modules:
+      - { id: dj-db-optimization, title: Database Optimization }
+      - { id: dj-signals, title: Signals }
+      - { id: dj-caching, title: Caching }
+      - { id: dj-background-jobs, title: Background Jobs }
+      - { id: dj-celery, title: Celery Fundamentals }
+      - { id: dj-redis, title: Redis }
+      - { id: dj-testing, title: Testing Django }
+      - { id: dj-security, title: Security }
+      - { id: dj-deployment, title: Deployment }
+      - { id: dj-docker, title: Docker }
+      - { id: dj-production-config, title: Production Configuration }

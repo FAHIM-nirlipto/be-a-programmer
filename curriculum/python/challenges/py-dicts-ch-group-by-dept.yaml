@@ -1,0 +1,84 @@
+id: py-dicts-ch-group-by-dept
+title: Payroll grouped by department
+module: py-dicts
+type: complete-code
+difficulty: medium
+minutes: 20
+objective: Group records into a dict of lists and aggregate each group.
+lessons: [py-dicts-patterns]
+language: python
+instructions: |
+  HR exports employees as lines of `name,department,salary`. Produce a payroll summary per department.
+
+  * Input (stdin): any number of lines `name,department,salary` (salary is a whole number). Blank lines may appear
+    and must be ignored.
+  * Output: one line per department, **sorted by department name**:
+    `<department>: <count> staff, total <total>, top <name of the best-paid employee>`.
+    If two people in a department share the top salary, report the one that appeared **first** in the input.
+
+  The reading code is written. Complete the two `# TODO` parts.
+starter: |
+  import sys
+  from collections import defaultdict
+
+  by_dept = defaultdict(list)
+  for line in sys.stdin:
+      line = line.strip()
+      if not line:
+          continue
+      name, dept, salary = line.split(",")
+      # TODO: add (name, salary as int) to the list for this department
+
+  for dept in sorted(by_dept):
+      staff = by_dept[dept]
+      # TODO: compute total and the best-paid name, then print the summary line
+hints:
+  - "by_dept[dept].append((name, int(salary))) - defaultdict creates the empty list for a new department."
+  - "total = sum(salary for _, salary in staff)"
+  - "max(staff, key=lambda person: person[1]) returns the first person with the highest salary; take [0] for the name."
+tests:
+  - name: two departments
+    input: "Rina,IT,52000\nKarim,HR,41000\nMitu,IT,61000\n"
+    expected: |
+      HR: 1 staff, total 41000, top Karim
+      IT: 2 staff, total 113000, top Mitu
+  - name: three departments sorted
+    input: "a,Sales,10\nb,Admin,20\nc,Ops,30\nd,Sales,40\n"
+    expected: |
+      Admin: 1 staff, total 20, top b
+      Ops: 1 staff, total 30, top c
+      Sales: 2 staff, total 50, top d
+  - name: tie keeps first
+    input: "Zed,IT,500\nAmy,IT,500\n"
+    expected: "IT: 2 staff, total 1000, top Zed"
+    hidden: true
+  - name: blank lines
+    input: "\nRina,IT,1\n\n\nMitu,IT,2\n\n"
+    expected: "IT: 2 staff, total 3, top Mitu"
+    hidden: true
+  - name: no employees
+    input: ""
+    expected: ""
+    hidden: true
+explanation: |
+  `defaultdict(list)` lets every department collect its `(name, salary)` tuples without checking whether the key
+  exists. Aggregation then happens per group: `len` for the head count, a generator in `sum` for the total, and
+  `max(..., key=...)`, which returns the **first** maximal element, for the top earner. Sorting the keys makes the
+  report stable regardless of input order.
+solution: |
+  import sys
+  from collections import defaultdict
+
+  by_dept = defaultdict(list)
+  for line in sys.stdin:
+      line = line.strip()
+      if not line:
+          continue
+      name, dept, salary = line.split(",")
+      by_dept[dept].append((name, int(salary)))
+
+  for dept in sorted(by_dept):
+      staff = by_dept[dept]
+      total = sum(salary for _, salary in staff)
+      top_name = max(staff, key=lambda person: person[1])[0]
+      print(f"{dept}: {len(staff)} staff, total {total}, top {top_name}")

@@ -1,0 +1,88 @@
+id: dj-middleware-ch-chain-order
+title: "Predict the output: peeling the middleware onion"
+module: dj-middleware
+type: predict-output
+difficulty: medium
+minutes: 10
+objective: Trace how Django builds the middleware chain and the order in which code runs before and after the view.
+lessons: [dj-middleware]
+language: python
+instructions: |
+  This program builds a handler chain **exactly the way Django does** from the `MIDDLEWARE` list: it starts with
+  the view and wraps it with each middleware factory, iterating the list in reverse. Each factory runs once at
+  start-up (like a middleware's `__init__`), and the inner function runs once per request (like `__call__`).
+
+  Read it carefully **without running it** and type the complete output.
+code: |
+  def logging_middleware(get_response):
+      print("setup logging")
+
+      def middleware(request):
+          print("logging in:", request)
+          response = get_response(request)
+          print("logging out:", response)
+          return response
+
+      return middleware
+
+
+  def blocklist_middleware(get_response):
+      print("setup blocklist")
+
+      def middleware(request):
+          if request.startswith("/wp-admin"):
+              return "403"
+          response = get_response(request)
+          return response + "+checked"
+
+      return middleware
+
+
+  def timing_middleware(get_response):
+      print("setup timing")
+
+      def middleware(request):
+          print("timing start")
+          response = get_response(request)
+          print("timing stop")
+          return response
+
+      return middleware
+
+
+  def view(request):
+      print("view runs")
+      return "200"
+
+
+  MIDDLEWARE = [logging_middleware, blocklist_middleware, timing_middleware]
+
+  handler = view
+  for factory in reversed(MIDDLEWARE):
+      handler = factory(handler)
+
+  handler("/events/")
+  handler("/wp-admin/login.php")
+answer: |
+  setup timing
+  setup blocklist
+  setup logging
+  logging in: /events/
+  timing start
+  view runs
+  timing stop
+  logging out: 200+checked
+  logging in: /wp-admin/login.php
+  logging out: 403
+hints:
+  - The setup lines print while the chain is being built - and it is built from the last middleware to the first.
+  - "On a request, the outermost wrapper is the one created last: logging. Requests travel down the list, responses travel back up."
+  - "For /wp-admin/... the blocklist returns early. Which inner layers never see that request?"
+explanation: |
+  Django builds the chain by wrapping the view with the **last** middleware first, so start-up messages appear in
+  reverse list order (`timing`, `blocklist`, `logging`). When a request arrives, the outermost layer - the
+  **first** entry in `MIDDLEWARE` - runs first, then each next one, then the view; responses come back out in the
+  opposite order, which is why `+checked` is added before `logging out` prints. A middleware that returns a
+  response without calling `get_response` short-circuits the chain: for `/wp-admin/login.php` neither `timing` nor
+  the view ran, but the outer `logging` layer still saw the `403`. This is why order in `MIDDLEWARE` matters, e.g.
+  `SessionMiddleware` must come before `AuthenticationMiddleware`, which reads the session.

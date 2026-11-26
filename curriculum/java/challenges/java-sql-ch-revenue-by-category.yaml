@@ -1,0 +1,48 @@
+id: java-sql-ch-revenue-by-category
+title: Revenue per category (cancelled orders excluded)
+module: java-sql
+type: sql
+difficulty: medium
+minutes: 15
+objective: Aggregate across four joined tables and include categories that have no sales.
+lessons: [java-sql]
+language: sql
+dataset: shop
+ordered: true
+instructions: |
+  The dashboard endpoint `GET /api/reports/revenue-by-category` needs this data.
+
+  Return one row per category with `category`, `items_sold` (sum of quantities) and `revenue` (sum of
+  `quantity * unit_price`). Orders with status `CANCELLED` must not count.
+
+  * **Every** category must appear, also those with no sales - show `0` for both numbers there.
+  * Order by `revenue` descending, then `category` ascending.
+
+  Tables (dataset `shop`): `categories(id, name)`, `products(id, category_id, ...)`,
+  `order_items(order_id, product_id, quantity, unit_price)`, `orders(id, status, ...)`.
+starter: |
+  SELECT c.name AS category, SUM(oi.quantity) AS items_sold
+  FROM categories c
+  JOIN products p ON p.category_id = c.id
+  JOIN order_items oi ON oi.product_id = p.id
+  GROUP BY c.name;
+hints:
+  - Start from `categories` and use LEFT JOINs all the way, so categories without sales survive.
+  - "Put the cancelled-order condition in the JOIN: `LEFT JOIN orders o ON o.id = oi.order_id AND o.status <> 'CANCELLED'` - a WHERE on o.status would remove the NULL rows again. Then only count items whose order matched."
+  - "`COALESCE(SUM(CASE WHEN o.id IS NOT NULL THEN oi.quantity END), 0)` counts only items of non-cancelled orders."
+explanation: |
+  Starting from `categories` with LEFT JOINs keeps every category. The tricky part is the cancelled-order filter:
+  in `WHERE o.status <> 'CANCELLED'`, rows with no order at all (NULL status) would also be removed, turning the
+  LEFT JOIN back into an INNER JOIN. Moving the condition into the `ON` clause and summing with
+  `CASE WHEN o.id IS NOT NULL ...` counts only items from valid orders while keeping empty categories.
+  `COALESCE(..., 0)` turns "no rows" into a number your Java DTO can hold in an `int`/`double` field.
+solution: |
+  SELECT c.name AS category,
+         COALESCE(SUM(CASE WHEN o.id IS NOT NULL THEN oi.quantity END), 0) AS items_sold,
+         COALESCE(SUM(CASE WHEN o.id IS NOT NULL THEN oi.quantity * oi.unit_price END), 0) AS revenue
+  FROM categories c
+  LEFT JOIN products p ON p.category_id = c.id
+  LEFT JOIN order_items oi ON oi.product_id = p.id
+  LEFT JOIN orders o ON o.id = oi.order_id AND o.status <> 'CANCELLED'
+  GROUP BY c.id, c.name
+  ORDER BY revenue DESC, category;

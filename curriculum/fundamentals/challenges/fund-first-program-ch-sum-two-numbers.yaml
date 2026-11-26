@@ -1,0 +1,53 @@
+id: fund-first-program-ch-sum-two-numbers
+title: "Add two numbers (not two strings!)"
+module: fund-first-program
+type: write-code
+difficulty: easy
+minutes: 8
+objective: Convert input text into numbers before calculating with them.
+lessons: [fund-first-program]
+language: python
+instructions: |
+  A shop assistant types two whole numbers, one per line, and wants to see their **sum**.
+
+  * Input (stdin): two lines, each containing one whole number (it may be negative and may have spaces around it).
+  * Output: one line with the sum.
+
+  Example: input `3` and `5` prints `8`.
+
+  The starter program already runs - but try it: it prints `35` instead of `8`. Find out why and fix it.
+starter: |
+  a = input()
+  b = input()
+  print(a + b)
+hints:
+  - What type of value does input() give back - text or a number?
+  - When + is used on two pieces of text, Python glues them together. You need to turn each piece into a number first.
+  - Wrap each input() call in int( ... ) before adding.
+tests:
+  - name: small numbers
+    input: "3\n5\n"
+    expected: "8"
+  - name: bigger numbers
+    input: "120\n45\n"
+    expected: "165"
+  - name: negative number
+    input: "-10\n4\n"
+    expected: "-6"
+    hidden: true
+  - name: zeros
+    input: "0\n0\n"
+    expected: "0"
+    hidden: true
+  - name: very large values and spaces
+    input: " 9000000000000 \n 1 \n"
+    expected: "9000000000001"
+    hidden: true
+explanation: |
+  `input()` always returns a string, and `+` on two strings concatenates them, so `"3" + "5"` is `"35"`.
+  `int()` converts the text to a whole number (ignoring spaces around it and understanding a leading minus sign),
+  and then `+` really adds. Python integers have no fixed maximum, so even 9000000000000 works.
+solution: |
+  a = int(input())
+  b = int(input())
+  print(a + b)

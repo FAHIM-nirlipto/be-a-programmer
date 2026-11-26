@@ -1,0 +1,64 @@
+id: spring-boot-basics-ch-read-startup-log
+title: Read the startup log - no DataSource
+module: spring-boot-basics
+type: code-reading
+difficulty: easy
+minutes: 8
+objective: Understand how auto-configuration reacts to the dependencies on the classpath and read the failure analyzer's message.
+lessons: [spring-boot-basics, spring-boot-basics-configuration]
+language: text
+instructions: |
+  A teammate added `spring-boot-starter-data-jpa` to the Library API's `pom.xml` to start working on entities.
+  The next `mvn spring-boot:run` produced the output below. Their `application.yml` only contains
+  `spring.application.name: library`.
+code: |2
+    .   ____          _            __ _ _
+   /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+  ( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+   \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+    '  |____| .__|_| |_|_| |_\__, | / / / /
+   =========|_|==============|___/=/_/_/_/
+   :: Spring Boot ::                (v3.5.0)
+
+  INFO 20511 --- [library] [main] c.e.library.LibraryApplication : Starting LibraryApplication using Java 21.0.5
+  INFO 20511 --- [library] [main] c.e.library.LibraryApplication : No active profile set, falling back to 1 default profile: "default"
+  INFO 20511 --- [library] [main] .s.d.r.c.RepositoryConfigurationDelegate : Bootstrapping Spring Data JPA repositories in DEFAULT mode.
+  INFO 20511 --- [library] [main] o.s.b.w.embedded.tomcat.TomcatWebServer : Tomcat initialized with port 8080 (http)
+  WARN 20511 --- [library] [main] ConfigServletWebServerApplicationContext : Exception encountered during context initialization - cancelling refresh attempt: org.springframework.beans.factory.BeanCreationException: Error creating bean with name 'dataSource' defined in class path resource [org/springframework/boot/autoconfigure/jdbc/DataSourceConfiguration$Hikari.class]: Failed to instantiate [com.zaxxer.hikari.HikariDataSource]: Factory method 'dataSource' threw exception with message: Failed to determine a suitable driver class
+
+  ***************************
+  APPLICATION FAILED TO START
+  ***************************
+
+  Description:
+
+  Failed to configure a DataSource: 'url' attribute is not specified and no embedded datasource could be configured.
+
+  Reason: Failed to determine a suitable driver class
+
+  Action:
+
+  Consider the following:
+  	If you want an embedded database (H2, HSQL or Derby), please put it on the classpath.
+  	If you have database settings to be loaded from a particular profile you may need to activate it (no profiles are currently active).
+question: What is the most accurate explanation and fix?
+options:
+  - "Port 8080 is already in use; change server.port"
+  - "The JPA starter made Boot auto-configure a DataSource, but there is no URL and no embedded database driver; add spring.datasource.url (plus a driver such as PostgreSQL) or add H2 for development"
+  - "Spring Data JPA requires at least one @Entity class before the application can start"
+  - "Spring Boot 3.5 no longer supports HikariCP; switch to another connection pool"
+answer: 1
+hints:
+  - Skip the banner and the INFO lines. Look at the Description and Reason blocks - which bean failed?
+  - Auto-configuration reacts to what is on the classpath. Which new dependency brought in JDBC and a connection pool?
+explanation: |
+  Auto-configuration is "if this is on the classpath and you did not configure it yourself, I will set it up".
+  `spring-boot-starter-data-jpa` brings Hibernate, Spring Data and HikariCP, so Boot tries to create a `DataSource`.
+  To do that it needs either `spring.datasource.url` (and a JDBC driver on the classpath) or an embedded database
+  such as H2, which it can configure with zero settings. There is neither, so the failure analyzer prints this
+  readable message instead of only a stack trace.
+
+  Typical fixes: add `com.h2database:h2` (runtime scope) for local development, or add the PostgreSQL driver and set
+  `spring.datasource.url`, `username` and `password` - ideally in a profile such as `application-dev.yml`, which is
+  exactly what the "activate a profile" hint at the end of the log is about. Tomcat initialised fine, so the port is
+  not the problem, and the app does not need any entity just to start.

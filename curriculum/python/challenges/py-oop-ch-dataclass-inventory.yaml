@@ -1,0 +1,113 @@
+id: py-oop-ch-dataclass-inventory
+title: Shop inventory with a dataclass
+module: py-oop
+type: write-code
+difficulty: easy
+minutes: 20
+objective: Model records with @dataclass, add a method, and sort objects by a computed value.
+lessons: [py-oop-classes]
+language: python
+instructions: |
+  A small stationery shop sends you its stock as text. Model each line as an `Item` **dataclass** and print a
+  stock-value report.
+
+  * Input (stdin): zero or more lines `name,price,qty`, e.g. `Pen,15.5,10`. Price is a decimal, qty a whole number.
+  * If the same name appears more than once, **add the quantities** (the price is the same on every line).
+  * Output: one line per item, `name: value` where value = price x qty with **2 decimals**, sorted by value from
+    highest to lowest (ties: alphabetical by name). Then a last line `TOTAL: <sum>` with 2 decimals.
+
+  Example input:
+
+  ```text
+  Pen,15.5,10
+  Notebook,60,3
+  Eraser,5,4
+  ```
+
+  Output:
+
+  ```text
+  Notebook: 180.00
+  Pen: 155.00
+  Eraser: 20.00
+  TOTAL: 355.00
+  ```
+starter: |
+  import sys
+  from dataclasses import dataclass
+
+
+  @dataclass
+  class Item:
+      name: str
+      price: float
+      qty: int
+
+      def value(self) -> float:
+          return 0  # TODO
+
+
+  items: dict[str, Item] = {}
+  for line in sys.stdin:
+      line = line.strip()
+      if not line:
+          continue
+      # TODO: split the line, build or update an Item
+
+  # TODO: sort and print the report
+  print("TOTAL: 0.00")
+hints:
+  - "line.split(',') gives three strings - convert price with float() and qty with int()."
+  - Keep a dict from name to Item. If the name is already there, increase its qty instead of creating a new Item.
+  - "sorted(items.values(), key=lambda it: (-it.value(), it.name)) sorts by value descending, then by name."
+tests:
+  - name: example from the task
+    input: "Pen,15.5,10\nNotebook,60,3\nEraser,5,4\n"
+    expected: "Notebook: 180.00\nPen: 155.00\nEraser: 20.00\nTOTAL: 355.00"
+  - name: duplicates are merged
+    input: "Pen,10,1\nPen,10,4\nRuler,25,1\n"
+    expected: "Pen: 50.00\nRuler: 25.00\nTOTAL: 75.00"
+  - name: empty input
+    input: ""
+    expected: "TOTAL: 0.00"
+    hidden: true
+  - name: ties sorted by name and zero quantity
+    input: "Glue,20,2\nClip,40,1\nTape,12.25,0\n"
+    expected: "Clip: 40.00\nGlue: 40.00\nTape: 0.00\nTOTAL: 80.00"
+    hidden: true
+explanation: |
+  The dataclass gives `Item` an `__init__` and a readable `__repr__` for free, so the class body only needs the
+  behaviour: `value()`. Keeping a dict keyed by name makes merging duplicates an O(1) lookup. The sort key
+  `(-value, name)` is a tuple, so Python compares value first (negated for descending order) and falls back to the
+  name for ties. Formatting with `:.2f` keeps the output stable even for values like `0` or `155.0`.
+solution: |
+  import sys
+  from dataclasses import dataclass
+
+
+  @dataclass
+  class Item:
+      name: str
+      price: float
+      qty: int
+
+      def value(self) -> float:
+          return self.price * self.qty
+
+
+  items: dict[str, Item] = {}
+  for line in sys.stdin:
+      line = line.strip()
+      if not line:
+          continue
+      name, price, qty = line.split(",")
+      if name in items:
+          items[name].qty += int(qty)
+      else:
+          items[name] = Item(name, float(price), int(qty))
+
+  total = 0.0
+  for item in sorted(items.values(), key=lambda it: (-it.value(), it.name)):
+      print(f"{item.name}: {item.value():.2f}")
+      total += item.value()
+  print(f"TOTAL: {total:.2f}")

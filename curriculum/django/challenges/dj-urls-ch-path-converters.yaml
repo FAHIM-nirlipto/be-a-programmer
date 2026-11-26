@@ -1,0 +1,153 @@
+id: dj-urls-ch-path-converters
+title: Teach a tiny router the int and slug converters
+module: dj-urls
+type: write-code
+difficulty: medium
+minutes: 25
+objective: Implement Django-style path converters that both match and convert URL parts.
+lessons: [dj-urls]
+language: python
+instructions: |
+  The starter contains a mini version of Django's `path()` routing for Campus Events. It only understands the
+  `str` converter, so `/venues/abc/` wrongly matches `venues/<int:pk>/` and `pk` arrives as the text `'7'`
+  instead of the number `7`.
+
+  Add the `int` and `slug` converters so they behave like Django's built-in ones:
+
+  | Converter | Matches | Python value |
+  |---|---|---|
+  | `str` (also the default for `<name>`) | any non-empty text without `/` | `str` |
+  | `int` | one or more digits `0-9` (no sign) | `int` |
+  | `slug` | ASCII letters, digits, `-` and `_` | `str` |
+
+  **Input (stdin):** one path per line, starting with `/`.
+  **Output:** for each path, the matched view name and the keyword arguments dict, e.g.
+  `venue_detail {'pk': 7}`, or `404` when no pattern matches. Patterns are tried top to bottom and the whole
+  path must match (like Django). Do not change the pattern list.
+starter: |
+  import re
+  import sys
+
+  # converter name -> (regex, python type)
+  CONVERTERS = {
+      "str": (r"[^/]+", str),
+      # TODO: add "int" and "slug"
+  }
+
+  URLPATTERNS = [
+      ("events/", "event_list"),
+      ("events/new/", "event_create"),
+      ("events/<slug:slug>/", "event_detail"),
+      ("events/<slug:slug>/register/", "register"),
+      ("venues/<int:pk>/", "venue_detail"),
+      ("users/<username>/", "profile"),
+  ]
+
+  def compile_route(route):
+      types = {}
+      def replace(m):
+          conv, name = m.group(1) or "str", m.group(2)
+          regex, py_type = CONVERTERS.get(conv, CONVERTERS["str"])
+          types[name] = py_type
+          return f"(?P<{name}>{regex})"
+      pattern = re.sub(r"<(?:(\w+):)?(\w+)>", replace, route)
+      return re.compile(pattern), types
+
+  COMPILED = [(compile_route(route), view) for route, view in URLPATTERNS]
+
+  def resolve(path):
+      path = path.lstrip("/")
+      for (regex, types), view in COMPILED:
+          m = regex.fullmatch(path)
+          if m:
+              kwargs = {k: types[k](v) for k, v in m.groupdict().items()}
+              return f"{view} {kwargs}"
+      return "404"
+
+  for line in sys.stdin:
+      line = line.strip()
+      if line:
+          print(resolve(line))
+hints:
+  - The routing engine already works - you only need two more entries in the CONVERTERS dict.
+  - Each entry is a regex string plus the function that converts the matched text. Which built-in turns "7" into 7?
+  - "int is `(r\"[0-9]+\", int)`; for slug use a character class with letters, digits, hyphen and underscore, converted with `str`."
+tests:
+  - name: event pages
+    input: "/events/\n/events/new/\n/events/ai-meetup/\n/events/ai-meetup/register/\n"
+    expected: |
+      event_list {}
+      event_create {}
+      event_detail {'slug': 'ai-meetup'}
+      register {'slug': 'ai-meetup'}
+  - name: int converter converts
+    input: "/venues/7/\n/venues/abc/\n"
+    expected: |
+      venue_detail {'pk': 7}
+      404
+  - name: slug rejects dots and spaces, str accepts them
+    input: "/events/new.year/\n/users/rina.k/\n/events/robot_club-2026/\n"
+    expected: |
+      404
+      profile {'username': 'rina.k'}
+      event_detail {'slug': 'robot_club-2026'}
+    hidden: true
+  - name: negative numbers, leading zeros and missing trailing slash
+    input: "/venues/-3/\n/venues/007/\n/venues/12\n/nowhere/\n"
+    expected: |
+      404
+      venue_detail {'pk': 7}
+      404
+      404
+    hidden: true
+explanation: |
+  A Django path converter is two things: a regular expression that decides whether a URL segment matches, and a
+  `to_python()` step that converts the text before it reaches your view. That is why `def venue_detail(request, pk)`
+  receives an `int` and why `/venues/abc/` gives a 404 instead of crashing your view. Django's built-ins are `str`
+  (`[^/]+`), `int` (`[0-9]+`), `slug` (`[-a-zA-Z0-9_]+`), `uuid` and `path` (`.+`, slashes allowed). You can register
+  your own with `register_converter()`.
+solution: |
+  import re
+  import sys
+
+  # converter name -> (regex, python type)
+  CONVERTERS = {
+      "str": (r"[^/]+", str),
+      "int": (r"[0-9]+", int),
+      "slug": (r"[-a-zA-Z0-9_]+", str),
+  }
+
+  URLPATTERNS = [
+      ("events/", "event_list"),
+      ("events/new/", "event_create"),
+      ("events/<slug:slug>/", "event_detail"),
+      ("events/<slug:slug>/register/", "register"),
+      ("venues/<int:pk>/", "venue_detail"),
+      ("users/<username>/", "profile"),
+  ]
+
+  def compile_route(route):
+      types = {}
+      def replace(m):
+          conv, name = m.group(1) or "str", m.group(2)
+          regex, py_type = CONVERTERS.get(conv, CONVERTERS["str"])
+          types[name] = py_type
+          return f"(?P<{name}>{regex})"
+      pattern = re.sub(r"<(?:(\w+):)?(\w+)>", replace, route)
+      return re.compile(pattern), types
+
+  COMPILED = [(compile_route(route), view) for route, view in URLPATTERNS]
+
+  def resolve(path):
+      path = path.lstrip("/")
+      for (regex, types), view in COMPILED:
+          m = regex.fullmatch(path)
+          if m:
+              kwargs = {k: types[k](v) for k, v in m.groupdict().items()}
+              return f"{view} {kwargs}"
+      return "404"
+
+  for line in sys.stdin:
+      line = line.strip()
+      if line:
+          print(resolve(line))

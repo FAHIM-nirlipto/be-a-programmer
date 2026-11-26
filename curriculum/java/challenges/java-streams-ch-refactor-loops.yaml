@@ -1,0 +1,131 @@
+id: java-streams-ch-refactor-loops
+title: "Refactor: from nested loops to a stream report"
+module: java-streams
+type: refactor
+difficulty: medium
+minutes: 30
+objective: Replace imperative loops with a readable stream pipeline using groupingBy and a downstream collector.
+lessons: [java-streams, java-lambdas]
+language: java
+instructions: |
+  The sales report below works, but it is 40 lines of loops, temporary lists and manual summing - and the finance
+  team has a new request: **customers must be listed alphabetically** (today they come out in input order).
+
+  Refactor `main` so that it:
+
+  * reads every line from stdin with `new BufferedReader(new InputStreamReader(System.in)).lines()` - no `for` or
+    `while` loops anywhere;
+  * keeps only orders with status `PAID` (case-sensitive) and ignores blank lines;
+  * prints one line per customer, **sorted by customer name**, as `customer total` where `total` is the sum of that
+    customer's paid amounts (integers);
+  * prints `no paid orders` when there are none.
+
+  Input lines look like `orderId customer amount status`, for example `17 rina 1200 PAID`.
+
+  Hint for the shape: `groupingBy(Order::customer, TreeMap::new, summingInt(Order::amount))`.
+starter: |
+  import java.io.*;
+  import java.util.*;
+
+  public class Main {
+      public static void main(String[] args) throws IOException {
+          BufferedReader reader = new BufferedReader(new InputStreamReader(System.in));
+          List<String[]> rows = new ArrayList<>();
+          String line;
+          while ((line = reader.readLine()) != null) {
+              if (line.trim().isEmpty()) continue;
+              rows.add(line.trim().split("\\s+"));
+          }
+          List<String[]> paid = new ArrayList<>();
+          for (int i = 0; i < rows.size(); i++) {
+              if (rows.get(i)[3].equals("PAID")) {
+                  paid.add(rows.get(i));
+              }
+          }
+          List<String> customers = new ArrayList<>();
+          for (String[] r : paid) {
+              if (!customers.contains(r[1])) {
+                  customers.add(r[1]);
+              }
+          }
+          if (customers.isEmpty()) {
+              System.out.println("no paid orders");
+          }
+          for (String c : customers) {
+              int total = 0;
+              for (String[] r : paid) {
+                  if (r[1].equals(c)) {
+                      total = total + Integer.parseInt(r[2]);
+                  }
+              }
+              System.out.println(c + " " + total);
+          }
+      }
+  }
+hints:
+  - Introduce `record Order(String customer, int amount, String status)` and turn each line into an Order with `map(...)` after filtering out blank lines.
+  - "`filter(o -> o.status().equals(\"PAID\"))`, then `collect(Collectors.groupingBy(Order::customer, TreeMap::new, Collectors.summingInt(Order::amount)))` gives a sorted Map."
+  - "Print with `totals.forEach((c, t) -> System.out.println(c + \" \" + t));` and handle the empty map before that."
+tests:
+  - name: customers already in order
+    input: "1 arif 500 PAID\n2 bristy 300 NEW\n3 bristy 700 PAID\n4 arif 250 PAID\n"
+    expected: |
+      arif 750
+      bristy 700
+  - name: customers must be sorted
+    input: "10 omar 100 PAID\n11 dipu 400 PAID\n12 omar 50 PAID\n"
+    expected: |
+      dipu 400
+      omar 150
+  - name: nothing paid
+    input: "5 eva 900 CANCELLED\n6 fuad 120 NEW\n"
+    expected: "no paid orders"
+    hidden: true
+  - name: blank lines and lower-case status
+    input: "\n7 zara 300 PAID\n\n8 habib 200 paid\n9 habib 100 PAID\n"
+    expected: |
+      habib 100
+      zara 300
+    hidden: true
+  - name: empty input
+    input: ""
+    expected: "no paid orders"
+    hidden: true
+checks:
+  mustContain: ["\\.lines\\(\\)", "groupingBy"]
+  mustNotContain: ["for\\s*\\(", "while\\s*\\("]
+explanation: |
+  The refactored version states the business rule directly: *paid orders, grouped by customer, amounts summed,
+  customers sorted*. `groupingBy` with three arguments takes the key function, a **map factory** (`TreeMap::new`
+  gives alphabetical keys for free - that is the whole new requirement) and a **downstream collector**
+  (`summingInt`) that decides what to do with each group. Compared with the original, there are no index variables,
+  no `contains` on a list inside a loop (which was O(n^2)), and no temporary lists to keep in sync. The behaviour is
+  pinned down by the tests, which is what makes a refactor safe.
+solution: |
+  import java.io.*;
+  import java.util.*;
+  import java.util.stream.*;
+
+  record Order(String customer, int amount, String status) {
+      static Order parse(String line) {
+          String[] p = line.trim().split("\\s+");
+          return new Order(p[1], Integer.parseInt(p[2]), p[3]);
+      }
+  }
+
+  public class Main {
+      public static void main(String[] args) {
+          BufferedReader reader = new BufferedReader(new InputStreamReader(System.in));
+          Map<String, Integer> totals = reader.lines()
+                  .filter(l -> !l.isBlank())
+                  .map(Order::parse)
+                  .filter(o -> o.status().equals("PAID"))
+                  .collect(Collectors.groupingBy(Order::customer, TreeMap::new,
+                          Collectors.summingInt(Order::amount)));
+          if (totals.isEmpty()) {
+              System.out.println("no paid orders");
+              return;
+          }
+          totals.forEach((customer, total) -> System.out.println(customer + " " + total));
+      }
+  }

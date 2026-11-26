@@ -1,0 +1,156 @@
+id: java-inheritance-ch-override-bug
+title: The sale price that is never applied
+module: java-inheritance
+type: find-bug
+difficulty: medium
+minutes: 15
+objective: Spot a method that was meant to override but does not, and use @Override to make the compiler catch it.
+lessons: [java-inheritance, java-polymorphism]
+language: java
+instructions: |
+  A shop prints price labels. Products on sale extend `Product` and should show the discounted price, but every
+  label shows the full price - customers are complaining. Find the bug and fix it. Also add `@Override` to every
+  method that overrides a parent method, so this can never happen silently again.
+
+  * Input (stdin): `n`, then `n` lines. A line is either `name price` (normal product) or `name price percent`
+    (product on sale with a whole-number discount percentage).
+  * Output per product: `<name>: <final price with 2 decimals>`, and sale products end with ` (-<percent>%)`.
+
+  Example - input `2` / `Pen 40` / `Bag 1500 20` prints `Pen: 40.00` and `Bag: 1200.00 (-20%)`.
+
+  Check: your solution must contain `@Override`.
+starter: |
+  import java.util.Scanner;
+
+  class Product {
+      protected final String name;
+      protected final double price;
+
+      Product(String name, double price) {
+          this.name = name;
+          this.price = price;
+      }
+
+      double finalPrice() {
+          return price;
+      }
+
+      String label() {
+          return String.format("%s: %.2f", name, finalPrice());
+      }
+  }
+
+  class SaleProduct extends Product {
+      private final int percent;
+
+      SaleProduct(String name, double price, int percent) {
+          super(name, price);
+          this.percent = percent;
+      }
+
+      double finalprice() {
+          return price * (100 - percent) / 100;
+      }
+
+      String label() {
+          return super.label() + " (-" + percent + "%)";
+      }
+  }
+
+  public class Main {
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          int n = Integer.parseInt(in.nextLine().strip());
+          for (int i = 0; i < n; i++) {
+              String[] p = in.nextLine().strip().split("\\s+");
+              Product product = p.length == 3
+                      ? new SaleProduct(p[0], Double.parseDouble(p[1]), Integer.parseInt(p[2]))
+                      : new Product(p[0], Double.parseDouble(p[1]));
+              System.out.println(product.label());
+          }
+      }
+  }
+hints:
+  - The discount line in label() is printed, so SaleProduct.label() does run. Which method does the parent's label() call to get the price?
+  - Compare the method names in Product and SaleProduct letter by letter. Java is case-sensitive.
+  - finalprice() is a brand-new method, not an override. Rename it to finalPrice() and put @Override above it (and above label()).
+tests:
+  - name: example
+    input: "2\nPen 40\nBag 1500 20\n"
+    expected: "Pen: 40.00\nBag: 1200.00 (-20%)"
+  - name: only sale items
+    input: "2\nShoes 2499.50 10\nCap 300 50\n"
+    expected: "Shoes: 2249.55 (-10%)\nCap: 150.00 (-50%)"
+  - name: zero percent sale
+    input: "1\nMug 250 0\n"
+    expected: "Mug: 250.00 (-0%)"
+    hidden: true
+  - name: free item
+    input: "1\nSticker 20 100\n"
+    expected: "Sticker: 0.00 (-100%)"
+    hidden: true
+  - name: mixed
+    input: "3\nBook 480\nLamp 999 15\nPencil 12.5\n"
+    expected: "Book: 480.00\nLamp: 849.15 (-15%)\nPencil: 12.50"
+    hidden: true
+checks:
+  mustContain: ["@Override"]
+explanation: |
+  `SaleProduct` declared `finalprice()` (lower-case p). Because Java is case-sensitive, that is a **new** method, not an
+  override of `finalPrice()`. `Product.label()` calls `finalPrice()`, dynamic dispatch finds no override in
+  `SaleProduct`, and the parent's full price is used. Nothing crashed and nothing failed to compile - the worst kind of
+  bug. With `@Override` on the misspelled method the compiler reports `method does not override or implement a method
+  from a supertype` immediately. That is why professional code puts `@Override` on every overriding method.
+solution: |
+  import java.util.Scanner;
+
+  class Product {
+      protected final String name;
+      protected final double price;
+
+      Product(String name, double price) {
+          this.name = name;
+          this.price = price;
+      }
+
+      double finalPrice() {
+          return price;
+      }
+
+      String label() {
+          return String.format("%s: %.2f", name, finalPrice());
+      }
+  }
+
+  class SaleProduct extends Product {
+      private final int percent;
+
+      SaleProduct(String name, double price, int percent) {
+          super(name, price);
+          this.percent = percent;
+      }
+
+      @Override
+      double finalPrice() {
+          return price * (100 - percent) / 100;
+      }
+
+      @Override
+      String label() {
+          return super.label() + " (-" + percent + "%)";
+      }
+  }
+
+  public class Main {
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          int n = Integer.parseInt(in.nextLine().strip());
+          for (int i = 0; i < n; i++) {
+              String[] p = in.nextLine().strip().split("\\s+");
+              Product product = p.length == 3
+                      ? new SaleProduct(p[0], Double.parseDouble(p[1]), Integer.parseInt(p[2]))
+                      : new Product(p[0], Double.parseDouble(p[1]));
+              System.out.println(product.label());
+          }
+      }
+  }

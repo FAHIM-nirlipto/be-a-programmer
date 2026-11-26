@@ -1,0 +1,39 @@
+id: fund-strings-ch-read-code
+title: "Read the code: the mystery formatter"
+module: fund-strings
+type: code-reading
+difficulty: easy
+minutes: 8
+objective: Trace string methods, slicing and join through an unfamiliar function.
+lessons: [fund-strings]
+language: python
+instructions: |
+  You joined a team and found this helper with no comment and no tests. Read it carefully and decide what the
+  last line prints. Trace it on paper - do not guess from the function name.
+code: |
+  def mystery(text):
+      words = text.strip().split()
+      result = []
+      for w in words:
+          if len(w) > 3:
+              result.append(w[0].upper() + w[1:].lower())
+          else:
+              result.append(w.lower())
+      return "_".join(result)
+
+  print(mystery("  THE quick BROWN fox  "))
+question: What does the program print?
+options:
+  - "The_Quick_Brown_Fox"
+  - "the_Quick_Brown_fox"
+  - "THE_quick_BROWN_fox"
+  - "the Quick Brown fox"
+answer: 1
+hints:
+  - strip and split produce the list ["THE", "quick", "BROWN", "fox"].
+  - Only words longer than 3 characters get a capital first letter; the others become fully lowercase.
+explanation: |
+  After `strip().split()` the words are `THE`, `quick`, `BROWN`, `fox`. `THE` and `fox` have length 3, so they are
+  lowercased to `the` and `fox`. `quick` and `BROWN` are longer, so they become `Quick` and `Brown` (first letter
+  upper, rest lower). `"_".join(...)` glues them with underscores: `the_Quick_Brown_fox`. Note `len(w) > 3` is
+  strictly greater - three-letter words are not capitalised.

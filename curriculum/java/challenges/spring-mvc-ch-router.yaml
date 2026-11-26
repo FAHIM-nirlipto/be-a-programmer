@@ -1,0 +1,197 @@
+id: spring-mvc-ch-router
+title: Build a tiny request router
+module: spring-mvc
+type: write-code
+difficulty: medium
+minutes: 30
+objective: Model what DispatcherServlet's handler mapping does - match a method and path to a handler, extract path variables, and answer 404 or 405.
+lessons: [spring-mvc]
+language: java
+instructions: |
+  Spring's `DispatcherServlet` looks at every incoming request, finds the controller method whose
+  `@GetMapping("/api/books/{id}")` (and friends) matches, and pulls `{id}` out of the path. You will build a small
+  version of that lookup.
+
+  **Input (stdin)**
+
+  * Line 1: `R`, the number of routes.
+  * Next `R` lines: `<METHOD> <pattern> <handlerName>`, e.g. `GET /api/books/{id} getBook`.
+  * Every remaining non-blank line is a request: `<METHOD> <path>`, e.g. `GET /api/books/42`.
+
+  **Matching rules**
+
+  * Split pattern and path on `/`. They match when they have the same number of segments and every segment is
+    equal, except that a `{name}` segment matches any **non-empty** segment.
+  * A trailing slash counts as an extra empty segment, so `/api/books/` does **not** match `/api/books`
+    (Spring Framework 6 behaves the same way by default).
+  * If several routes match the method and path, choose the one with the **fewest** `{variables}` (literal paths are
+    more specific); on a tie, the one declared first.
+
+  **Output, one line per request**
+
+  * Match: the handler name followed by ` name=value` for every variable, in pattern order, e.g.
+    `getLoan bookId=3 loanId=9`.
+  * The path matches some route but none with that method: `405 Method Not Allowed`
+  * Nothing matches the path: `404 Not Found`
+starter: |
+  import java.io.BufferedReader;
+  import java.io.InputStreamReader;
+  import java.util.*;
+
+  public class Main {
+      record Route(String method, String pattern, String handler) {}
+
+      public static void main(String[] args) throws Exception {
+          BufferedReader in = new BufferedReader(new InputStreamReader(System.in));
+          int count = Integer.parseInt(in.readLine().trim());
+          List<Route> routes = new ArrayList<>();
+          for (int i = 0; i < count; i++) {
+              String[] p = in.readLine().trim().split("\\s+");
+              routes.add(new Route(p[0], p[1], p[2]));
+          }
+          String line;
+          while ((line = in.readLine()) != null) {
+              if (line.isBlank()) continue;
+              String[] req = line.trim().split("\\s+");
+              String method = req[0];
+              String path = req[1];
+              // TODO: find the best matching route, print the handler and its variables,
+              //       or 405 Method Not Allowed / 404 Not Found
+              System.out.println("404 Not Found");
+          }
+      }
+  }
+hints:
+  - Write a helper `Map<String, String> match(String pattern, String path)` that returns the variables (in a LinkedHashMap) or null when the path does not fit the pattern.
+  - "`\"/api/books/\".split(\"/\")` silently drops the trailing empty string. Use `split(\"/\", -1)` so the trailing slash becomes an empty segment."
+  - Loop over all routes, keep track of whether ANY route matched the path (for 405), and remember the matching route with the same method and the smallest number of variables.
+tests:
+  - name: list, get and create
+    input: |
+      3
+      GET /api/books listBooks
+      GET /api/books/{id} getBook
+      POST /api/books createBook
+      GET /api/books
+      GET /api/books/42
+      POST /api/books
+    expected: |
+      listBooks
+      getBook id=42
+      createBook
+  - name: 404 and 405
+    input: |
+      2
+      GET /api/books listBooks
+      GET /api/books/{id} getBook
+      DELETE /api/books/42
+      GET /api/authors
+    expected: |
+      405 Method Not Allowed
+      404 Not Found
+  - name: two variables and literal beats variable
+    input: |
+      3
+      GET /api/books/{id} getBook
+      GET /api/books/search searchBooks
+      GET /api/books/{bookId}/loans/{loanId} getLoan
+      GET /api/books/search
+      GET /api/books/7/loans/19
+      GET /api/books/7/loans
+    expected: |
+      searchBooks
+      getLoan bookId=7 loanId=19
+      404 Not Found
+    hidden: true
+  - name: trailing slash and empty segment
+    input: |
+      2
+      GET /api/books listBooks
+      GET /api/books/{id} getBook
+      GET /api/books/
+      GET /api/books//
+      PUT /api/books/5
+    expected: |
+      404 Not Found
+      404 Not Found
+      405 Method Not Allowed
+    hidden: true
+  - name: no requests
+    input: |
+      1
+      GET /api/books listBooks
+    expected: ""
+    hidden: true
+explanation: |
+  The heart of the router is a segment-by-segment comparison. Splitting with a limit of `-1` keeps trailing empty
+  segments, so `/api/books/` becomes `["", "api", "books", ""]` and no longer matches a three-segment pattern.
+  Collecting variables into a `LinkedHashMap` preserves their order for printing. Distinguishing 404 from 405 needs
+  one extra flag: did the path fit any route at all? Spring does the same work when it builds its
+  `RequestMappingInfo` lookup, and it also ranks matches by specificity, which is why `/api/books/search` wins over
+  `/api/books/{id}` regardless of declaration order.
+solution: |
+  import java.io.BufferedReader;
+  import java.io.InputStreamReader;
+  import java.util.*;
+
+  public class Main {
+      record Route(String method, String pattern, String handler) {}
+
+      static Map<String, String> match(String pattern, String path) {
+          String[] ps = pattern.split("/", -1);
+          String[] xs = path.split("/", -1);
+          if (ps.length != xs.length) return null;
+          Map<String, String> vars = new LinkedHashMap<>();
+          for (int i = 0; i < ps.length; i++) {
+              String p = ps[i];
+              if (p.startsWith("{") && p.endsWith("}")) {
+                  if (xs[i].isEmpty()) return null;
+                  vars.put(p.substring(1, p.length() - 1), xs[i]);
+              } else if (!p.equals(xs[i])) {
+                  return null;
+              }
+          }
+          return vars;
+      }
+
+      public static void main(String[] args) throws Exception {
+          BufferedReader in = new BufferedReader(new InputStreamReader(System.in));
+          int count = Integer.parseInt(in.readLine().trim());
+          List<Route> routes = new ArrayList<>();
+          for (int i = 0; i < count; i++) {
+              String[] p = in.readLine().trim().split("\\s+");
+              routes.add(new Route(p[0], p[1], p[2]));
+          }
+          String line;
+          while ((line = in.readLine()) != null) {
+              if (line.isBlank()) continue;
+              String[] req = line.trim().split("\\s+");
+              String method = req[0];
+              String path = req[1];
+
+              boolean pathMatched = false;
+              Route best = null;
+              Map<String, String> bestVars = null;
+              for (Route r : routes) {
+                  Map<String, String> vars = match(r.pattern(), path);
+                  if (vars == null) continue;
+                  pathMatched = true;
+                  if (!r.method().equals(method)) continue;
+                  if (best == null || vars.size() < bestVars.size()) {
+                      best = r;
+                      bestVars = vars;
+                  }
+              }
+
+              if (best != null) {
+                  StringBuilder sb = new StringBuilder(best.handler());
+                  bestVars.forEach((k, v) -> sb.append(' ').append(k).append('=').append(v));
+                  System.out.println(sb);
+              } else if (pathMatched) {
+                  System.out.println("405 Method Not Allowed");
+              } else {
+                  System.out.println("404 Not Found");
+              }
+          }
+      }
+  }

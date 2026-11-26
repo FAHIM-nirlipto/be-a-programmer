@@ -1,0 +1,41 @@
+id: db-relational-design-ch-cardinality
+title: Read the relationships from the DDL
+module: db-relational-design
+type: code-reading
+difficulty: medium
+minutes: 10
+objective: Infer cardinality and optionality of relationships from keys and NULL rules.
+lessons: [db-relational-design]
+language: sql
+instructions: |
+  Database diagrams are often missing, but the DDL never lies. Read this excerpt of the school schema carefully.
+code: |
+  CREATE TABLE teachers (
+      id             INTEGER PRIMARY KEY,
+      full_name      TEXT NOT NULL,
+      department_id  INTEGER NOT NULL REFERENCES departments(id)
+  );
+
+  CREATE TABLE courses (
+      id             INTEGER PRIMARY KEY,
+      code           TEXT NOT NULL UNIQUE,
+      department_id  INTEGER NOT NULL REFERENCES departments(id),
+      teacher_id     INTEGER REFERENCES teachers(id)
+  );
+question: What does the DDL tell you about teachers and courses?
+options:
+  - "Every course must have exactly one teacher, and a teacher teaches exactly one course."
+  - "A course has at most one teacher (it may have none yet); a teacher can teach zero, one or many courses."
+  - "A course can have many teachers, because teacher_id is not UNIQUE."
+  - "Teachers and courses are not related, because there is no junction table."
+answer: 1
+hints:
+  - "The foreign key sits on courses, so each course row can point to one teacher at most."
+  - "teacher_id has no NOT NULL, so the pointer may be empty."
+  - "Nothing stops two course rows from holding the same teacher_id."
+explanation: |
+  The foreign key column lives on the "many" side: `courses.teacher_id` lets many courses point to the same teacher
+  (one-to-many). Because the column is **nullable**, the relationship is optional for a course - CS202 has no teacher
+  yet. If the column were `NOT NULL` every course would need a teacher; if it were also `UNIQUE`, a teacher could teach
+  only one course (one-to-one). Several teachers per course would need a junction table such as
+  `course_teachers(course_id, teacher_id)`.

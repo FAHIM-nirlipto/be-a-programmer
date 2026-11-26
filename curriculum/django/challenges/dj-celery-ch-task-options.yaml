@@ -1,0 +1,39 @@
+id: dj-celery-ch-task-options
+title: Review a Celery task
+module: dj-celery
+type: multiple-choice
+difficulty: medium
+minutes: 10
+objective: Recognise the most important Celery task design rules in a code review.
+lessons: [dj-celery, dj-background-jobs]
+instructions: |
+  A teammate opens a pull request for the Campus Events reminders:
+
+  ```python
+  @shared_task
+  def send_reminder(registration):
+      send_mail("Tomorrow!", "Your event is tomorrow.", None, [registration.student.email])
+
+  # in the view, inside @transaction.atomic
+  registration = Registration.objects.create(event=event, student=request.user)
+  send_reminder.delay(registration)
+  send_reminder.delay(registration, countdown=86400)
+  ```
+question: Which review comment correctly lists the problems?
+options:
+  - "Looks good - Celery serialises model instances automatically and countdown works with delay()."
+  - "Pass registration.pk instead of the instance; enqueue inside transaction.on_commit; use apply_async(args=[pk], countdown=86400) because delay() passes countdown to the task as a keyword argument; consider bind=True with retries for SMTP errors."
+  - "Replace delay() with a direct function call so the e-mail is sent immediately."
+  - "The only problem is the missing return value - Celery tasks must return something."
+answer: 1
+hints:
+  - What happens to a model instance when Celery turns the call into a JSON message?
+  - "delay(*args, **kwargs) forwards every keyword to the task function itself. Where do execution options like countdown go?"
+  - The task is enqueued inside an atomic block - is the row committed when the worker looks for it?
+explanation: |
+  Three real bugs: (1) the default JSON serializer cannot encode a `Registration` instance (and pickled instances are
+  stale), so pass `registration.pk` and reload it in the task; (2) enqueueing inside the transaction means the worker
+  may run before the commit - wrap it in `transaction.on_commit(lambda: ...)`; (3) `delay(x, countdown=86400)` calls
+  the task with an unexpected `countdown` keyword argument - execution options belong to
+  `apply_async(args=[pk], countdown=86400)`. Adding `bind=True` with `autoretry_for`/`retry_backoff` makes temporary
+  SMTP failures recoverable. Celery tasks do not need a return value.

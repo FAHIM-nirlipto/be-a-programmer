@@ -1,0 +1,137 @@
+id: fs-ecommerce
+title: E-commerce Store with Cart and Checkout
+track: full-stack
+level: advanced
+hours: 50
+summary: >
+  An online shop - product catalogue with categories and search, a persistent cart, checkout with stock reservation
+  and a simulated payment, order history and an admin area. Practises transactions, money handling, state
+  management, security and CI/CD.
+scenario: |
+  A small Dhaka business sells books, stationery and electronics (the academy's `shop` dataset is a realistic
+  starting catalogue). Customers browse on phones, add to cart over several days, and pay by card, bKash or cash on
+  delivery. The owner needs to manage products and stock and see orders by status. Overselling the last item in stock
+  and wrong totals have cost them money before.
+functional:
+  - Catalogue with categories, search, sorting and pagination; product detail pages
+  - Cart that persists for logged-in users (server) and guests (local storage, merged on login)
+  - Checkout - address, payment method, order summary; stock is checked and reserved in one transaction
+  - Simulated payment provider with success, failure and timeout outcomes
+  - Order history and order status tracking (NEW, PAID, SHIPPED, DELIVERED, CANCELLED)
+  - Admin area - products CRUD, stock adjustments, order list with status changes
+nonFunctional:
+  - Money stored as integer poisha (or DECIMAL), never floating point
+  - Placing an order is atomic - no overselling under concurrent checkouts (tested)
+  - Prices in the order are copied at purchase time (unit_price), not read from the product later
+  - Authentication with HttpOnly cookies; admin endpoints require the ADMIN role
+  - CI pipeline running unit, API and end-to-end tests; deployed with Docker
+architecture: |
+  ```text
+   React + TypeScript SPA
+     catalogue | cart (reducer + context, server sync) | checkout | account | admin
+        |
+   REST API (Spring Boot or Django)
+     catalog service | cart service | order service (transaction) | payment adapter (simulated) | admin
+        |
+   PostgreSQL
+     products, categories, customers, carts, orders, order_items, payments
+
+   GitHub Actions: lint -> test -> build images -> e2e (docker compose) -> deploy
+  ```
+schema: |
+  CREATE TABLE products (
+      id SERIAL PRIMARY KEY, sku TEXT NOT NULL UNIQUE, name TEXT NOT NULL,
+      category_id INTEGER NOT NULL REFERENCES categories(id),
+      price_poisha INTEGER NOT NULL CHECK (price_poisha >= 0),
+      stock INTEGER NOT NULL CHECK (stock >= 0),
+      active BOOLEAN NOT NULL DEFAULT TRUE
+  );
+  CREATE TABLE cart_items (
+      customer_id INTEGER NOT NULL REFERENCES customers(id),
+      product_id INTEGER NOT NULL REFERENCES products(id),
+      quantity INTEGER NOT NULL CHECK (quantity > 0),
+      PRIMARY KEY (customer_id, product_id)
+  );
+  CREATE TABLE orders (
+      id SERIAL PRIMARY KEY, customer_id INTEGER NOT NULL REFERENCES customers(id),
+      status TEXT NOT NULL CHECK (status IN ('NEW', 'PAID', 'SHIPPED', 'DELIVERED', 'CANCELLED')),
+      total_poisha INTEGER NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  CREATE TABLE order_items (
+      order_id INTEGER NOT NULL REFERENCES orders(id), product_id INTEGER NOT NULL REFERENCES products(id),
+      quantity INTEGER NOT NULL CHECK (quantity > 0), unit_price_poisha INTEGER NOT NULL,
+      PRIMARY KEY (order_id, product_id)
+  );
+  CREATE TABLE payments (
+      id SERIAL PRIMARY KEY, order_id INTEGER NOT NULL REFERENCES orders(id),
+      method TEXT NOT NULL CHECK (method IN ('CARD', 'BKASH', 'CASH_ON_DELIVERY')),
+      amount_poisha INTEGER NOT NULL, status TEXT NOT NULL, paid_at TIMESTAMPTZ
+  );
+api:
+  - { method: GET, path: "/api/products?category=2&q=usb&sort=price,asc&page=0", description: Catalogue }
+  - { method: GET, path: /api/cart, description: Current user's cart with computed totals }
+  - { method: PUT, path: "/api/cart/items/{productId}", description: "Set quantity (0 removes)" }
+  - { method: POST, path: /api/orders, description: "Checkout - validates stock, creates order and items in one transaction" }
+  - { method: POST, path: "/api/orders/{id}/pay", description: Run the simulated payment }
+  - { method: GET, path: /api/orders, description: Order history for the user }
+  - { method: PATCH, path: "/api/admin/orders/{id}", description: Change status (ADMIN) }
+  - { method: POST, path: /api/admin/products, description: Create product (ADMIN) }
+tasks:
+  - Import the shop dataset as seed data and convert prices to poisha
+  - Build the catalogue API and pages
+  - Implement the cart reducer and server sync, including guest-cart merge on login
+  - Implement checkout as a single transaction with row locking or conditional stock updates
+  - Write a concurrency test where two checkouts race for the last item
+  - Implement the payment adapter with simulated failures and idempotent retries
+  - Build the admin area with role checks
+  - Set up CI with docker compose based end-to-end tests
+milestones:
+  - id: m1
+    title: Catalogue
+    description: Browse, search and view products.
+    acceptance:
+      - Search, category filter and pagination work together and are reflected in the URL
+  - id: m2
+    title: Cart
+    description: Persistent cart for guests and users.
+    acceptance:
+      - A guest cart is merged into the user's cart after login without duplicates
+      - Totals are computed from integer poisha and match the server
+  - id: m3
+    title: Checkout and payment
+    description: Atomic orders and simulated payments.
+    acceptance:
+      - The concurrency test proves the last item cannot be sold twice
+      - A failed payment leaves the order NEW and stock correctly handled
+      - Retrying a payment request does not charge twice
+  - id: m4
+    title: Admin and delivery
+    description: Admin area, CI and deployment.
+    acceptance:
+      - Non-admins get 403 from every admin endpoint (tested)
+      - The CI pipeline runs all tests and builds Docker images on every push
+implementations:
+  - stack: React + TypeScript + Spring Boot 3.5 + PostgreSQL + Docker
+    run: |
+      docker compose up --build
+readme: |
+  # Shop
+
+  ## Features
+  Catalogue, cart, checkout, payments (simulated), orders, admin.
+
+  ## Money and stock
+  Explain integer money, unit price snapshots and how overselling is prevented.
+
+  ## Run
+  `docker compose up --build`, then open http://localhost:5173
+
+  ## Tests and CI
+  What runs where; badge.
+reviewChecklist:
+  - No floating-point money anywhere
+  - Checkout is transactional and the race condition is tested
+  - Order items store the price at purchase time
+  - Admin endpoints protected on the server
+  - Payment retries are idempotent
+  - CI runs unit, API and e2e tests

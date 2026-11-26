@@ -1,0 +1,135 @@
+id: py-cli-task-manager
+title: Command-Line Task Manager
+track: python
+level: beginner
+hours: 10
+summary: >
+  Build a to-do manager you use from the terminal: add, list, complete, edit and delete tasks with priorities and
+  due dates, stored in a JSON file. The project practises functions, dictionaries, file handling, argparse and your
+  first pytest tests.
+scenario: |
+  Nusrat is a final-year student juggling assignments, a part-time job and exam preparation. Phone apps distract
+  her, so she wants something that lives in the terminal she already has open all day. "I want to type
+  `task add "Submit DBMS report" --due 2026-12-05 --priority high` and later `task list` and see what is urgent
+  first. And please don't lose my tasks if I mistype a command."
+functional:
+  - "Add a task with a title, optional due date (YYYY-MM-DD) and priority (low, medium, high; default medium)."
+  - List open tasks sorted by priority (high first) and then by due date; overdue tasks are marked.
+  - "List all tasks including completed ones with --all."
+  - Mark a task as done, edit its title/due date/priority, and delete it - all by its numeric id.
+  - "Search tasks whose title contains a word (case-insensitive)."
+  - "Persist tasks to tasks.json in the user's folder (or a path given with --file)."
+nonFunctional:
+  - "Invalid input (unknown id, bad date, unknown priority) prints a clear message and exits with code 1 - never a traceback."
+  - "The JSON file is written atomically (write to a temp file, then replace) so a crash cannot corrupt it."
+  - Pure functions for the logic (add, complete, sort, filter) separated from input/output so they are testable.
+  - "At least 10 pytest tests; standard library only at runtime."
+  - "Runs on Python 3.12+ on Windows, macOS and Linux."
+architecture: |
+  A small layered CLI: argument parsing calls service functions, which work on plain data and a storage module.
+
+  ```text
+   terminal ──> cli.py (argparse, printing, exit codes)
+                   │
+                   ▼
+               tasks.py (pure logic: add, complete, edit, delete, sort, search)
+                   │
+                   ▼
+               storage.py (load/save JSON, atomic write)  ──> tasks.json
+  ```
+
+  A task is a dataclass: `Task(id: int, title: str, priority: str, due: date | None, done: bool)`.
+schema: |
+  tasks.json
+  {
+    "next_id": 4,
+    "tasks": [
+      {"id": 1, "title": "Submit DBMS report", "priority": "high", "due": "2026-12-05", "done": false},
+      {"id": 2, "title": "Buy groceries", "priority": "low", "due": null, "done": true}
+    ]
+  }
+tasks:
+  - Create a project folder with a venv, a .gitignore and a git repository.
+  - Write the Task dataclass and to_dict/from_dict functions.
+  - Implement storage.load and storage.save (atomic write with os.replace) and test them with tmp_path.
+  - Implement add, list (sorted), complete, edit, delete and search as pure functions.
+  - Build the argparse CLI with sub-commands and friendly error messages.
+  - Write pytest tests for sorting, overdue detection, unknown ids and bad dates.
+  - Write the README with usage examples.
+milestones:
+  - id: m1
+    title: Data model and storage
+    description: Represent tasks in memory and save/load them safely.
+    acceptance:
+      - A Task dataclass with type hints exists and converts to and from a dict.
+      - Saving then loading returns equal tasks (tested with pytest and tmp_path).
+      - A missing tasks.json is treated as an empty list; a corrupt file gives a clear error message.
+  - id: m2
+    title: Core commands
+    description: Add, list, complete and delete from the command line.
+    acceptance:
+      - "`task add`, `task list`, `task done <id>` and `task delete <id>` work end to end."
+      - Open tasks are listed high priority first, then by due date; tasks without a due date come last.
+      - An unknown id prints "Task 99 not found" and exits with code 1.
+  - id: m3
+    title: Editing, search and overdue
+    description: Make the tool pleasant for daily use.
+    acceptance:
+      - "`task edit <id> --title/--due/--priority` changes only the given fields."
+      - "`task search report` finds tasks case-insensitively."
+      - Overdue open tasks are marked with "!" in the list.
+  - id: m4
+    title: Tests and documentation
+    description: Prove it works and explain how to use it.
+    acceptance:
+      - At least 10 pytest tests pass with `python -m pytest -q`.
+      - README shows installation, every command with an example and a sample output.
+      - The repository contains no tasks.json, .venv or __pycache__.
+implementations:
+  - stack: Python 3.12+ standard library (argparse, json, dataclasses, datetime) + pytest
+    run: |
+      python -m venv .venv
+      .venv\Scripts\activate            # macOS/Linux: source .venv/bin/activate
+      python -m pip install pytest
+      python -m taskman add "Submit DBMS report" --due 2026-12-05 --priority high
+      python -m taskman list
+      python -m pytest -q
+readme: |
+  # Task Manager (CLI)
+
+  A terminal to-do list with priorities and due dates, stored in a JSON file.
+
+  ## Install
+  ```bash
+  python -m venv .venv && source .venv/bin/activate
+  python -m pip install -e .        # or just run with python -m taskman
+  ```
+
+  ## Usage
+  ```bash
+  task add "Submit DBMS report" --due 2026-12-05 --priority high
+  task list            # open tasks, most urgent first
+  task list --all
+  task done 1
+  task edit 2 --priority low
+  task search report
+  task delete 3
+  ```
+
+  ## Design
+  cli.py (argparse) -> tasks.py (pure logic) -> storage.py (atomic JSON).
+
+  ## Tests
+  ```bash
+  python -m pytest -q
+  ```
+
+  ## What I learned
+reviewChecklist:
+  - No traceback is ever shown for user mistakes; exit codes are 0 on success and 1 on errors.
+  - Logic functions do not print or read files - they take and return data.
+  - Dates are parsed with datetime.date.fromisoformat and invalid dates are reported clearly.
+  - The JSON file is written atomically.
+  - Tests cover sorting, overdue detection, unknown ids and an empty file.
+  - Type hints on all public functions; code formatted with ruff format or black.
+  - README explains every command.
