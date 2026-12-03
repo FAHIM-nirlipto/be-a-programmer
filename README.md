@@ -25,6 +25,8 @@ application, so you can study it as an example.
 
 ## Quick start
 
+**Step-by-step for Windows, macOS and Linux (install, start, stop, update): [docs/RUN_GUIDE.md](docs/RUN_GUIDE.md).**
+
 You need **JDK 21**, **Maven 3.9+**, **Node.js 20+**, and optionally **Python 3.12+** for Python and SQL exercises.
 Install guides: [Windows](docs/WINDOWS_SETUP.md) · [Linux](docs/LINUX_SETUP.md) · [macOS / general](docs/LOCAL_SETUP.md).
 

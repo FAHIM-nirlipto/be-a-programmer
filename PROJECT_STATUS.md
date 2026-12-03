@@ -47,7 +47,7 @@ Backend http://localhost:8095 (Swagger `/swagger-ui.html`) · Frontend http://lo
 - **Reminders:** only fire while a browser tab is open (there is no push server, by design).
 - **Leftover test accounts:** test accounts created during the page checks remain in the local database. Delete
   `backend/data/` for a clean start.
-- **Git:** initialised, but nothing is committed yet.
+- **Git:** pushed to https://github.com/FAHIM-nirlipto/be-a-programmer (public, branch `main`).
 
 ## Next steps (suggested)
 
@@ -56,4 +56,3 @@ Backend http://localhost:8095 (Swagger `/swagger-ui.html`) · Frontend http://lo
 2. Translate more lessons and the new UI strings into Bangla (`src/lib/i18n.ts` + `*.bn.md`).
 3. Run Docker mode and the compose file on a machine with Docker; run with a real Ollama model.
 4. Add C/C++/Go/PHP runner adapters (`execution-engine/README.md`).
-5. First git commit, then a GitHub repository.
