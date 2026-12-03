@@ -1,0 +1,147 @@
+id: ai-deployment-ch-request-cost
+title: Explain the bill - cost per request from token usage
+module: ai-deployment
+type: write-code
+difficulty: medium
+minutes: 25
+objective: Compute per-request and total LLM cost from token usage, cached input and a price table, and check it against a budget.
+lessons: [ai-deployment]
+language: python
+instructions: |
+  Finance asks why last night's AI bill was so high. You have the provider's usage records and a **hypothetical**
+  price table (US dollars per **one million** tokens). Many providers bill input tokens that were served from a
+  prompt cache at a lower price - those cached tokens are part of the input tokens.
+
+  **Input (stdin)**, processed line by line in order (blank lines ignored):
+
+  * `PRICE <model> <input_per_million> <output_per_million> <cached_input_per_million>`
+  * `USE <request_id> <model> <input_tokens> <cached_tokens> <output_tokens>`
+  * `BUDGET <usd>` - optional, at most once, anywhere in the input.
+
+  For each `USE` line print one of:
+
+  * `<request_id> <model>: $<cost>` with cost =
+    `((input - cached) x input_price + cached x cached_price + output x output_price) / 1,000,000`
+  * `<request_id>: ERROR unknown model <model>` if no `PRICE` line for that model appeared earlier
+  * `<request_id>: ERROR cached tokens exceed input tokens` if cached > input
+
+  Then print `total: $<sum> over <n> requests` (n = successfully priced requests) and, only if a budget was given,
+  either `budget: OK ($<left> left)` or `budget: OVER by $<excess>` (a total exactly equal to the budget is OK).
+  Print every dollar amount with **6 decimals**.
+starter: |
+  import sys
+
+  prices = {}
+  total = 0
+  for line in sys.stdin:
+      parts = line.split()
+      if not parts:
+          continue
+      if parts[0] == "PRICE":
+          prices[parts[1]] = (float(parts[2]), float(parts[3]))
+      elif parts[0] == "USE":
+          rid, model = parts[1], parts[2]
+          inp, out = int(parts[3]), int(parts[5])
+          p_in, p_out = prices[model]
+          cost = inp * p_in + out * p_out  # TODO: per million? cached tokens?
+          total += cost
+          print(f"{rid} {model}: ${cost:.6f}")
+  print(f"total: ${total:.6f}")
+hints:
+  - "Prices are per MILLION tokens, so divide by 1_000_000 - otherwise a cent becomes ten thousand dollars."
+  - "Split input into fresh = input - cached and cached; each part has its own price. Validate the model and the token counts before computing."
+  - "Remember the budget in a variable (None until a BUDGET line appears) and decide the final line after the loop with total <= budget."
+tests:
+  - name: two models, one with cached input
+    input: |
+      PRICE small 0.20 0.80 0.05
+      PRICE big 3.00 12.00 0.75
+      USE r1 small 1000 0 500
+      USE r2 big 2000 1500 300
+    expected: "r1 small: $0.000600\nr2 big: $0.006225\ntotal: $0.006825 over 2 requests"
+  - name: unknown model and over budget
+    input: |
+      BUDGET 0.005
+      PRICE big 3.00 12.00 0.75
+      USE a big 1000 0 100
+      USE b mystery 10 0 10
+      USE c big 400 0 50
+    expected: "a big: $0.004200\nb: ERROR unknown model mystery\nc big: $0.001800\ntotal: $0.006000 over 2 requests\nbudget: OVER by $0.001000"
+  - name: within budget and a bad record
+    input: |
+      PRICE small 0.20 0.80 0.05
+      USE x small 100 200 10
+      USE y small 4000 4000 0
+
+      BUDGET 1
+    expected: "x: ERROR cached tokens exceed input tokens\ny small: $0.000200\ntotal: $0.000200 over 1 requests\nbudget: OK ($0.999800 left)"
+    hidden: true
+  - name: price must be defined before use
+    input: |
+      USE early big 10 0 10
+      PRICE big 3.00 12.00 0.75
+      USE late big 0 0 0
+    expected: "early: ERROR unknown model big\nlate big: $0.000000\ntotal: $0.000000 over 1 requests"
+    hidden: true
+  - name: a runaway agent with huge token counts
+    input: |
+      PRICE big 3.00 12.00 0.75
+      BUDGET 20
+      USE loop1 big 1000000 0 500000
+      USE loop2 big 1000000 900000 500000
+    expected: "loop1 big: $9.000000\nloop2 big: $6.975000\ntotal: $15.975000 over 2 requests\nbudget: OK ($4.025000 left)"
+    hidden: true
+  - name: budget exactly spent
+    input: "PRICE m 1 1 1\nBUDGET 0.000002\nUSE z m 1 0 1\n"
+    expected: "z m: $0.000002\ntotal: $0.000002 over 1 requests\nbudget: OK ($0.000000 left)"
+    hidden: true
+explanation: |
+  Token pricing is simple arithmetic, but three details trip people up: prices are quoted per million tokens,
+  output tokens usually cost several times more than input, and cached input is billed at its own lower rate. A cost
+  line per request makes the bill explainable - the runaway-agent test shows how two looping requests can dominate a
+  day's spend. The reference solution uses `Decimal` so amounts like 0.000002 compare exactly against the budget;
+  with floats, prefer comparing rounded cents or micro-dollars. Always load prices from configuration: they change,
+  and the numbers here are invented.
+solution: |
+  import sys
+  from decimal import Decimal
+
+  MILLION = Decimal(1_000_000)
+  prices = {}
+  total = Decimal(0)
+  priced = 0
+  budget = None
+
+  def usd(amount):
+      return f"${amount.quantize(Decimal('0.000001'))}"
+
+  for line in sys.stdin:
+      parts = line.split()
+      if not parts:
+          continue
+      kind = parts[0]
+      if kind == "PRICE":
+          prices[parts[1]] = tuple(Decimal(p) for p in parts[2:5])
+      elif kind == "BUDGET":
+          budget = Decimal(parts[1])
+      elif kind == "USE":
+          rid, model = parts[1], parts[2]
+          inp, cached, out = (int(p) for p in parts[3:6])
+          if model not in prices:
+              print(f"{rid}: ERROR unknown model {model}")
+              continue
+          if cached > inp:
+              print(f"{rid}: ERROR cached tokens exceed input tokens")
+              continue
+          p_in, p_out, p_cached = prices[model]
+          cost = ((inp - cached) * p_in + cached * p_cached + out * p_out) / MILLION
+          total += cost
+          priced += 1
+          print(f"{rid} {model}: {usd(cost)}")
+
+  print(f"total: {usd(total)} over {priced} requests")
+  if budget is not None:
+      if total <= budget:
+          print(f"budget: OK ({usd(budget - total)} left)")
+      else:
+          print(f"budget: OVER by {usd(total - budget)}")

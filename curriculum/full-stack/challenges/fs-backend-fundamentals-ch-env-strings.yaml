@@ -1,0 +1,45 @@
+id: fs-backend-fundamentals-ch-env-strings
+title: "Predict the output: configuration from environment variables"
+module: fs-backend-fundamentals
+type: predict-output
+difficulty: easy
+minutes: 8
+objective: Remember that environment variables are always strings and parse them explicitly.
+lessons: [fs-backend-fundamentals-production]
+language: javascript
+instructions: |
+  A Node.js backend reads its configuration from `process.env`. Read the program **without running it** and type
+  exactly what it prints - one value per line.
+code: |
+  process.env.PORT = "3000";
+  process.env.RETRIES = 3;
+  process.env.FEATURE_SEARCH = "false";
+  delete process.env.TIMEOUT_MS;
+
+  const port = process.env.PORT || 8080;
+  console.log(port + 1);
+  console.log(typeof process.env.RETRIES);
+  console.log(process.env.FEATURE_SEARCH ? "search on" : "search off");
+  console.log(process.env.FEATURE_SEARCH === "true" ? "search on" : "search off");
+  const timeout = Number(process.env.TIMEOUT_MS ?? "5000");
+  console.log(timeout * 2);
+answer: |
+  30001
+  string
+  search on
+  search off
+  10000
+hints:
+  - Every value stored in process.env becomes a string - even when you assign the number 3.
+  - '"3000" + 1 is string concatenation. And which strings are falsy in JavaScript? Only the empty string.'
+  - A deleted variable reads as undefined, so ?? picks the default "5000", which Number() converts before the multiplication.
+explanation: |
+  `process.env` only stores strings, so `PORT` is `"3000"` and `"3000" + 1` concatenates to `30001` - a classic
+  "why is my server on port 30001?" bug. Assigning the number `3` to `RETRIES` silently converts it to `"3"`.
+  `"false"` is a non-empty string, so it is truthy and the feature turns **on** - the opposite of what the operator
+  wanted. Comparing with `=== "true"` parses the flag correctly. Finally, `TIMEOUT_MS` is missing, `??` supplies
+  `"5000"`, and `Number()` turns it into `5000`, so the result is `10000`.
+
+  The lesson: parse configuration once, at startup, into properly typed values (`Number(...)`, explicit boolean
+  checks), and fail fast if a value is invalid. Spring Boot's `@ConfigurationProperties` binding converts types for
+  you; plain `process.env`, and `os.environ` inside a Django `settings.py`, do not - there you convert yourself.

@@ -1,0 +1,220 @@
+id: ml-deployment-ch-feature-schema
+title: Guard the model with its feature schema
+module: ml-deployment
+type: complete-code
+difficulty: medium
+minutes: 25
+objective: Validate inference rows against the feature schema saved at training time, reporting every problem instead of crashing or predicting on garbage.
+lessons: [ml-deployment]
+language: python
+instructions: |
+  When the house-price pipeline was trained, its **feature schema** was saved next to the model. Before any row
+  reaches `predict`, the scoring job must check it against that schema. The parsing is already written - finish
+  `check(row)`.
+
+  **Input (stdin)** - lines of two kinds (values never contain spaces):
+
+  * `schema <name> float <min> <max>` or `schema <name> int <min> <max>` - a numeric feature with an inclusive range
+  * `schema <name> category <v1,v2,...>` - allowed values (case-sensitive)
+  * `row <name>=<value> <name>=<value> ...` - one inference request; the parser turns it into a dict of strings
+
+  **Rules for `check(row)`** - return a list of problem strings, in this order:
+
+  1. For every schema entry, **in schema order**, report at most one problem:
+     * value absent or empty -> `<name> missing`
+     * `category`: value not in the allowed list -> `<name> unknown category <value>`
+     * `int`: `int(value)` fails -> `<name> not an integer`
+     * `float`: `float(value)` fails, or the number is NaN or infinite -> `<name> not a number`
+     * number outside `[min, max]` -> `<name> out of range`
+  2. Then every column of the row that is **not** in the schema, in the order it appears -> `unexpected <name>`
+
+  **Output**: for each row `row <i>: OK` or `row <i>: REJECT <problem>; <problem>`, then `valid <k> of <n>`.
+
+  Example: the row `area_sqft=abc bedrooms=2 city=Paris` gives
+  `row 2: REJECT area_sqft not a number; city unknown category Paris`.
+starter: |
+  import sys
+
+  schema = []          # (name, kind, spec) in the order they were declared
+  rows = []
+  for line in sys.stdin.read().splitlines():
+      parts = line.split()
+      if not parts:
+          continue
+      if parts[0] == "schema":
+          name, kind = parts[1], parts[2]
+          spec = parts[3].split(",") if kind == "category" else (float(parts[3]), float(parts[4]))
+          schema.append((name, kind, spec))
+      elif parts[0] == "row":
+          row = {}
+          for item in parts[1:]:
+              key, _, value = item.partition("=")
+              row[key] = value
+          rows.append(row)
+
+
+  def check(row):
+      problems = []
+      # TODO: compare the row with every schema entry (in schema order),
+      #       then report columns the model has never seen
+      return problems
+
+
+  valid = 0
+  for i, row in enumerate(rows, 1):
+      problems = check(row)
+      if problems:
+          print(f"row {i}: REJECT " + "; ".join(problems))
+      else:
+          valid += 1
+          print(f"row {i}: OK")
+  print(f"valid {valid} of {len(rows)}")
+hints:
+  - Loop over `schema` (not over the row) so the problems come out in schema order, and use `continue` after the first problem of a field so each field reports at most one.
+  - Convert inside `try/except ValueError` - `int("2.5")` raises, and so does `float("abc")`. But `float("nan")` and `float("inf")` succeed, so test the result with `math.isfinite`.
+  - After the schema loop, collect `known = {name for name, _, _ in schema}` and add `unexpected <key>` for each key of the row that is not in `known`.
+tests:
+  - name: three rows
+    input: |
+      schema area_sqft float 150 5000
+      schema bedrooms int 1 8
+      schema city category Dhaka,Chattogram,Sylhet
+      row area_sqft=900 bedrooms=2 city=Dhaka
+      row area_sqft=abc bedrooms=2 city=Paris
+      row area_sqft=1200.5 bedrooms=3 city=Sylhet
+    expected: |
+      row 1: OK
+      row 2: REJECT area_sqft not a number; city unknown category Paris
+      row 3: OK
+      valid 2 of 3
+  - name: missing, range and extra columns
+    input: |
+      schema area_sqft float 150 5000
+      schema bedrooms int 1 8
+      schema city category Dhaka,Chattogram,Sylhet
+      row bedrooms=2 city=Dhaka
+      row area_sqft=80 bedrooms=12 city=Chattogram floor=5
+      row area_sqft=5000 bedrooms=1 city=Chattogram
+    expected: |
+      row 1: REJECT area_sqft missing
+      row 2: REJECT area_sqft out of range; bedrooms out of range; unexpected floor
+      row 3: OK
+      valid 1 of 3
+  - name: integers, NaN, infinity and empty values
+    hidden: true
+    input: |
+      schema area_sqft float 150 5000
+      schema bedrooms int 1 8
+      schema city category Dhaka,Chattogram,Sylhet
+      row area_sqft=150 bedrooms=8 city=Dhaka
+      row area_sqft=700 bedrooms=2.5 city=Dhaka
+      row area_sqft=nan bedrooms=-1 city=
+      row area_sqft=inf bedrooms=3 city=Sylhet
+      row area_sqft=1e3 bedrooms=4 city=Chattogram
+    expected: |
+      row 1: OK
+      row 2: REJECT bedrooms not an integer
+      row 3: REJECT area_sqft not a number; bedrooms out of range; city missing
+      row 4: REJECT area_sqft not a number
+      row 5: OK
+      valid 2 of 5
+  - name: no rows at all
+    hidden: true
+    input: |
+      schema area_sqft float 150 5000
+      schema city category Dhaka,Sylhet
+    expected: |
+      valid 0 of 0
+  - name: negative ranges and case-sensitive categories
+    hidden: true
+    input: |
+      schema temp_c float -40 60
+      schema humidity float 0 100
+      schema sensor category A1,B2
+      row temp_c=-40 humidity=0 sensor=A1
+      row temp_c=-40.5 humidity=55 sensor=a1
+      row humidity=101 sensor=B2 battery=3.1 firmware=2.0
+      row temp_c=22 humidity=48.5 sensor=B2
+    expected: |
+      row 1: OK
+      row 2: REJECT temp_c out of range; sensor unknown category a1
+      row 3: REJECT temp_c missing; humidity out of range; unexpected battery; unexpected firmware
+      row 4: OK
+      valid 2 of 4
+explanation: |
+  The schema is the contract between training and serving. Checking it field by field, in a fixed order, gives
+  stable and readable error messages, and collecting **all** problems of a row (instead of stopping at the first)
+  saves the caller several round trips.
+
+  Details that matter in production:
+
+  * `float("nan")` and `float("inf")` parse successfully, but a model fed NaN either crashes or returns NaN, so
+    they are rejected with `math.isfinite`.
+  * An empty value is treated as missing, not as an unknown category - the fix for the caller is different.
+  * Unexpected columns are reported rather than silently dropped. Often they reveal an upstream rename (`floor`
+    instead of `floor_no`) that also explains why another field is missing.
+  * Boundaries are inclusive (`area_sqft=150` and `temp_c=-40` are valid), exactly like the ranges recorded from
+    the training data.
+
+  In a real project the schema would be generated at training time (column names from `feature_names_in_`,
+  ranges and categories from the training set) and the same check would run in both the batch job and the API.
+solution: |
+  import math
+  import sys
+
+  schema = []          # (name, kind, spec) in the order they were declared
+  rows = []
+  for line in sys.stdin.read().splitlines():
+      parts = line.split()
+      if not parts:
+          continue
+      if parts[0] == "schema":
+          name, kind = parts[1], parts[2]
+          spec = parts[3].split(",") if kind == "category" else (float(parts[3]), float(parts[4]))
+          schema.append((name, kind, spec))
+      elif parts[0] == "row":
+          row = {}
+          for item in parts[1:]:
+              key, _, value = item.partition("=")
+              row[key] = value
+          rows.append(row)
+
+
+  def check(row):
+      problems = []
+      for name, kind, spec in schema:
+          value = row.get(name, "")
+          if value == "":
+              problems.append(f"{name} missing")
+              continue
+          if kind == "category":
+              if value not in spec:
+                  problems.append(f"{name} unknown category {value}")
+              continue
+          try:
+              number = int(value) if kind == "int" else float(value)
+          except ValueError:
+              problems.append(f"{name} not an integer" if kind == "int" else f"{name} not a number")
+              continue
+          if not math.isfinite(number):
+              problems.append(f"{name} not a number")
+              continue
+          lo, hi = spec
+          if not lo <= number <= hi:
+              problems.append(f"{name} out of range")
+      known = {name for name, _, _ in schema}
+      for key in row:
+          if key not in known:
+              problems.append(f"unexpected {key}")
+      return problems
+
+
+  valid = 0
+  for i, row in enumerate(rows, 1):
+      problems = check(row)
+      if problems:
+          print(f"row {i}: REJECT " + "; ".join(problems))
+      else:
+          valid += 1
+          print(f"row {i}: OK")
+  print(f"valid {valid} of {len(rows)}")

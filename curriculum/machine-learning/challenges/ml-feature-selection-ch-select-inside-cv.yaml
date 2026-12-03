@@ -1,0 +1,250 @@
+id: ml-feature-selection-ch-select-inside-cv
+title: "Debugging mission: 90% accuracy on pure noise"
+module: ml-feature-selection
+type: debugging-mission
+difficulty: hard
+minutes: 30
+objective: Recognise feature-selection leakage in cross-validation and move the selection inside each training fold.
+lessons: [ml-feature-selection, ml-cross-validation]
+language: python
+instructions: |
+  Read the scenario and the suspicious log, pick the most likely root cause, then fix the program.
+
+  * Input (stdin): one integer, the random seed (e.g. `42`).
+  * Output: one line per fold, `fold K accuracy A`, then `cv accuracy M` (three decimals).
+
+  Keep the data generation, the scoring function, `K_BEST`, the nearest-centroid model, the folds and the output
+  format exactly as they are. Only *where* and *on which rows* the features are selected may change.
+scenario: |
+  A research group has blood samples from 40 patients, each with 200 lab measurements, and wants to predict who
+  will respond to a new drug. A student wrote a pipeline: pick the 5 measurements whose average differs most between
+  responders and non-responders, then classify with a nearest-centroid model, evaluated with 5-fold
+  cross-validation. The result - **80-90% CV accuracy** - is about to go into a grant application.
+
+  A statistician on the team is not convinced. She replaced the real data with **random numbers and coin-flip
+  labels** (the program below does exactly that, so there is nothing real to learn) and the pipeline *still*
+  reports 75-90% accuracy. On pure noise, an honest evaluation must hover around 50%. Find the leak.
+errorOutput: |
+  $ echo 42 | python responder_cv.py
+  fold 1 accuracy 0.750
+  fold 2 accuracy 0.875
+  fold 3 accuracy 1.000
+  fold 4 accuracy 0.875
+  fold 5 accuracy 1.000
+  cv accuracy 0.900
+  $ echo 7 | python responder_cv.py
+  ...
+  cv accuracy 0.800
+  # data and labels are random noise - expected about 0.5
+hypotheses:
+  - text: The 5 features are chosen once using the labels of all 40 patients, including the patients in each validation fold, so the validation labels have already influenced the model.
+    correct: true
+  - text: Nearest-centroid is too simple a model; a more powerful model would give honest results.
+    correct: false
+    why: The model is not the problem - a more flexible model would exploit the leaked features even more. With random data no model should beat about 50%.
+  - text: 5 folds are too few; with 10 folds the score would drop to 50%.
+    correct: false
+    why: The number of folds changes the noise of the estimate, not the leak. Every fold still uses features picked with its own validation labels.
+  - text: The random seed makes the labels correlate with the features.
+    correct: false
+    why: Labels and features come from independent random draws. Any correlation is chance - and the leaky selection hunts that chance down among 200 features.
+  - text: The folds overlap, so some patients are in training and validation at the same time.
+    correct: false
+    why: The fold indexes are disjoint - each patient is validated exactly once. The leak is in a step that happens before the loop.
+starter: |
+  import random
+  import sys
+
+  seed = int(sys.stdin.read().strip() or "42")
+  gen = random.Random(seed)
+
+  # 40 patients, 200 lab measurements of pure noise, and a label that is a coin flip.
+  N_ROWS, N_FEATURES, K_BEST, N_FOLDS = 40, 200, 5, 5
+  X = [[gen.random() for _ in range(N_FEATURES)] for _ in range(N_ROWS)]
+  y = [1] * (N_ROWS // 2) + [0] * (N_ROWS // 2)
+  gen.shuffle(y)
+
+
+  def class_gap_scores(rows, labels):
+      """Filter score per feature: |mean of class 1 - mean of class 0|."""
+      ones = [r for r, l in zip(rows, labels) if l == 1]
+      zeros = [r for r, l in zip(rows, labels) if l == 0]
+      scores = []
+      for j in range(N_FEATURES):
+          m1 = sum(r[j] for r in ones) / len(ones)
+          m0 = sum(r[j] for r in zeros) / len(zeros)
+          scores.append(abs(m1 - m0))
+      return scores
+
+
+  def select_k_best(rows, labels, k):
+      scores = class_gap_scores(rows, labels)
+      return sorted(range(N_FEATURES), key=lambda j: (-scores[j], j))[:k]
+
+
+  def fit_centroids(rows, labels, features):
+      centroids = {}
+      for c in (0, 1):
+          members = [r for r, l in zip(rows, labels) if l == c]
+          centroids[c] = [sum(r[j] for r in members) / len(members) for j in features]
+      return centroids
+
+
+  def predict(centroids, row, features):
+      def dist(c):
+          return sum((row[j] - m) ** 2 for j, m in zip(features, centroids[c]))
+      return 0 if dist(0) <= dist(1) else 1
+
+
+  features = select_k_best(X, y, K_BEST)
+
+  fold_size = N_ROWS // N_FOLDS
+  accuracies = []
+  for f in range(N_FOLDS):
+      test_idx = list(range(f * fold_size, (f + 1) * fold_size))
+      train_idx = [i for i in range(N_ROWS) if i not in test_idx]
+      X_tr, y_tr = [X[i] for i in train_idx], [y[i] for i in train_idx]
+      centroids = fit_centroids(X_tr, y_tr, features)
+      correct = sum(predict(centroids, X[i], features) == y[i] for i in test_idx)
+      accuracies.append(correct / len(test_idx))
+      print(f"fold {f + 1} accuracy {accuracies[-1]:.3f}")
+  print(f"cv accuracy {sum(accuracies) / N_FOLDS:.3f}")
+hints:
+  - The data is random, so any feature that "separates" the classes does so by luck. Whose luck did the selection see - only the training rows, or all 40 patients?
+  - The centroids are fitted on training rows only. Is every other step that looks at y also restricted to the training rows?
+  - "Move the select_k_best call into the fold loop and give it only X_tr and y_tr, before the centroids are fitted."
+tests:
+  - name: seed 42
+    input: "42\n"
+    expected: |
+      fold 1 accuracy 0.375
+      fold 2 accuracy 0.375
+      fold 3 accuracy 0.625
+      fold 4 accuracy 0.500
+      fold 5 accuracy 0.500
+      cv accuracy 0.475
+  - name: seed 7
+    input: "7\n"
+    expected: |
+      fold 1 accuracy 0.125
+      fold 2 accuracy 0.625
+      fold 3 accuracy 0.375
+      fold 4 accuracy 0.500
+      fold 5 accuracy 0.250
+      cv accuracy 0.375
+  - name: seed 1
+    input: "1\n"
+    expected: |
+      fold 1 accuracy 0.750
+      fold 2 accuracy 0.500
+      fold 3 accuracy 0.750
+      fold 4 accuracy 0.625
+      fold 5 accuracy 0.750
+      cv accuracy 0.675
+    hidden: true
+  - name: seed 2026
+    input: "2026\n"
+    expected: |
+      fold 1 accuracy 0.750
+      fold 2 accuracy 0.500
+      fold 3 accuracy 0.375
+      fold 4 accuracy 0.375
+      fold 5 accuracy 0.500
+      cv accuracy 0.500
+    hidden: true
+  - name: seed 5
+    input: "5\n"
+    expected: |
+      fold 1 accuracy 0.375
+      fold 2 accuracy 0.625
+      fold 3 accuracy 0.375
+      fold 4 accuracy 0.250
+      fold 5 accuracy 0.375
+      cv accuracy 0.400
+    hidden: true
+checks:
+  mustContain: ["select_k_best\\(\\s*X_tr\\s*,\\s*y_tr"]
+rootCause: |
+  `select_k_best(X, y, K_BEST)` runs **once, before** the cross-validation loop, on all 40 patients. With 200
+  random features and only 40 labels, a few features separate the two classes well purely by chance - and the
+  selection finds exactly those, using the labels of the patients that will later sit in the validation folds.
+  Each fold then trains on features that were chosen *because* they happen to fit its validation patients, so the
+  "unseen" data is not unseen at all. That is how noise turns into 90% accuracy.
+
+  The fix is to treat selection as part of training and redo it inside every fold, on the training rows only:
+
+  ```python
+  for f in range(N_FOLDS):
+      ...
+      X_tr, y_tr = [X[i] for i in train_idx], [y[i] for i in train_idx]
+      features = select_k_best(X_tr, y_tr, K_BEST)
+      centroids = fit_centroids(X_tr, y_tr, features)
+  ```
+
+  Now the CV accuracy on noise lands around 0.4-0.7, varying with the seed because each validation fold has only 8
+  patients. In scikit-learn the same fix is `make_pipeline(SelectKBest(...), model)` passed to `cross_val_score`,
+  which refits the selector inside every fold automatically.
+explanation: |
+  This is one of the best-known traps in applied ML (it appears in published genomics papers): when features vastly
+  outnumber rows, selecting features with the labels and *then* cross-validating produces impressive scores on pure
+  noise. The rule is simple - every step that looks at `y` belongs inside the fold, fitted on training rows only.
+  Unsupervised steps that ignore `y` (like a variance threshold) leak far less, but putting them in the pipeline too
+  costs nothing and removes the doubt. Notice also how much individual folds jump around: with tiny validation sets,
+  look at the spread across folds before trusting any single number.
+solution: |
+  import random
+  import sys
+
+  seed = int(sys.stdin.read().strip() or "42")
+  gen = random.Random(seed)
+
+  # 40 patients, 200 lab measurements of pure noise, and a label that is a coin flip.
+  N_ROWS, N_FEATURES, K_BEST, N_FOLDS = 40, 200, 5, 5
+  X = [[gen.random() for _ in range(N_FEATURES)] for _ in range(N_ROWS)]
+  y = [1] * (N_ROWS // 2) + [0] * (N_ROWS // 2)
+  gen.shuffle(y)
+
+
+  def class_gap_scores(rows, labels):
+      """Filter score per feature: |mean of class 1 - mean of class 0|."""
+      ones = [r for r, l in zip(rows, labels) if l == 1]
+      zeros = [r for r, l in zip(rows, labels) if l == 0]
+      scores = []
+      for j in range(N_FEATURES):
+          m1 = sum(r[j] for r in ones) / len(ones)
+          m0 = sum(r[j] for r in zeros) / len(zeros)
+          scores.append(abs(m1 - m0))
+      return scores
+
+
+  def select_k_best(rows, labels, k):
+      scores = class_gap_scores(rows, labels)
+      return sorted(range(N_FEATURES), key=lambda j: (-scores[j], j))[:k]
+
+
+  def fit_centroids(rows, labels, features):
+      centroids = {}
+      for c in (0, 1):
+          members = [r for r, l in zip(rows, labels) if l == c]
+          centroids[c] = [sum(r[j] for r in members) / len(members) for j in features]
+      return centroids
+
+
+  def predict(centroids, row, features):
+      def dist(c):
+          return sum((row[j] - m) ** 2 for j, m in zip(features, centroids[c]))
+      return 0 if dist(0) <= dist(1) else 1
+
+
+  fold_size = N_ROWS // N_FOLDS
+  accuracies = []
+  for f in range(N_FOLDS):
+      test_idx = list(range(f * fold_size, (f + 1) * fold_size))
+      train_idx = [i for i in range(N_ROWS) if i not in test_idx]
+      X_tr, y_tr = [X[i] for i in train_idx], [y[i] for i in train_idx]
+      features = select_k_best(X_tr, y_tr, K_BEST)
+      centroids = fit_centroids(X_tr, y_tr, features)
+      correct = sum(predict(centroids, X[i], features) == y[i] for i in test_idx)
+      accuracies.append(correct / len(test_idx))
+      print(f"fold {f + 1} accuracy {accuracies[-1]:.3f}")
+  print(f"cv accuracy {sum(accuracies) / N_FOLDS:.3f}")

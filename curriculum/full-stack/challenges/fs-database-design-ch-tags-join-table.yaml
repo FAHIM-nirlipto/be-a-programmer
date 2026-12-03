@@ -1,0 +1,90 @@
+id: fs-database-design-ch-tags-join-table
+title: Replace a comma-separated tags column with a join table
+module: fs-database-design
+type: sql
+difficulty: medium
+minutes: 30
+objective: Model a many-to-many relationship with a join table, enforce it with keys, and report on it with LEFT JOIN and conditional aggregation.
+lessons: [fs-database-design, fs-database-design-normalization]
+language: sql
+dataset: shop
+ordered: true
+instructions: |
+  The shop wants to tag products ("gift", "clearance"...). A junior developer stored tags as a comma-separated text
+  column (see the starter). That breaks 1NF: `LIKE '%gift%'` cannot be indexed, cannot use foreign keys, and would
+  also match a future tag such as "gift-card". Redesign it.
+
+  1. Create `tags` with `id` (integer primary key) and `name` (text, required, unique).
+  2. Create `product_tags` with `product_id` and `tag_id`, both required foreign keys, and a composite primary key.
+  3. Insert this data:
+
+     | tag id | name | products (by id) |
+     |---|---|---|
+     | 1 | `gift` | 11, 13, 14 |
+     | 2 | `student-favourite` | 1, 2, 3, 8, 9, 11 |
+     | 3 | `clearance` | 3, 10, 15 |
+     | 4 | `new-arrival` | none yet |
+
+  4. Finish with **one** query returning, for every tag (including tags with no products):
+     * `tag` - the tag name
+     * `tagged` - how many products carry the tag
+     * `available` - how many of those products are active (`active = 1`) **and** in stock (`stock > 0`)
+
+     Sort by `tag`.
+
+  Only the result of your last `SELECT` is graded.
+starter: |
+  -- First attempt: tags squeezed into one text column (violates 1NF)
+  ALTER TABLE products ADD COLUMN tags TEXT;
+  UPDATE products SET tags = 'student-favourite' WHERE id IN (1, 2, 8, 9);
+  UPDATE products SET tags = 'student-favourite,clearance' WHERE id = 3;
+  UPDATE products SET tags = 'gift,student-favourite' WHERE id = 11;
+  UPDATE products SET tags = 'gift' WHERE id IN (13, 14);
+  UPDATE products SET tags = 'clearance' WHERE id IN (10, 15);
+
+  -- TODO: replace this design with tags + product_tags, then write the report
+  SELECT 'gift' AS tag, COUNT(*) AS tagged, SUM(active = 1 AND stock > 0) AS available
+  FROM products
+  WHERE tags LIKE '%gift%';
+hints:
+  - "You do not need the tags column at all. Start with CREATE TABLE tags (...) and CREATE TABLE product_tags (... PRIMARY KEY (product_id, tag_id))."
+  - "The report starts FROM tags and LEFT JOINs product_tags and then products, so new-arrival survives with zero rows. COUNT(pt.product_id) counts only real links."
+  - "For available use SUM(CASE WHEN p.active = 1 AND p.stock > 0 THEN 1 ELSE 0 END), GROUP BY t.id, t.name and ORDER BY t.name."
+solution: |
+  CREATE TABLE tags (
+      id    INTEGER PRIMARY KEY,
+      name  TEXT NOT NULL UNIQUE
+  );
+
+  CREATE TABLE product_tags (
+      product_id  INTEGER NOT NULL REFERENCES products(id),
+      tag_id      INTEGER NOT NULL REFERENCES tags(id),
+      PRIMARY KEY (product_id, tag_id)
+  );
+
+  INSERT INTO tags (id, name) VALUES
+   (1, 'gift'), (2, 'student-favourite'), (3, 'clearance'), (4, 'new-arrival');
+
+  INSERT INTO product_tags (product_id, tag_id) VALUES
+   (11, 1), (13, 1), (14, 1),
+   (1, 2), (2, 2), (3, 2), (8, 2), (9, 2), (11, 2),
+   (3, 3), (10, 3), (15, 3);
+
+  SELECT t.name AS tag,
+         COUNT(pt.product_id) AS tagged,
+         SUM(CASE WHEN p.active = 1 AND p.stock > 0 THEN 1 ELSE 0 END) AS available
+  FROM tags t
+  LEFT JOIN product_tags pt ON pt.tag_id = t.id
+  LEFT JOIN products p ON p.id = pt.product_id
+  GROUP BY t.id, t.name
+  ORDER BY t.name;
+explanation: |
+  A product can have many tags and a tag many products, so the relationship needs its own table. `product_tags`
+  holds one row per link; its composite primary key stops the same tag being attached twice, and the foreign keys
+  (enforced in this playground) reject tags for products that do not exist. Unlike a text column, the join table can
+  be indexed in both directions and renaming a tag is a single `UPDATE tags`.
+
+  The report starts from `tags` and uses `LEFT JOIN`s so that `new-arrival`, which has no products yet, still
+  appears with `0`. `COUNT(pt.product_id)` ignores the NULLs produced for that tag, while `COUNT(*)` would wrongly
+  count 1. The `CASE` inside `SUM` is conditional aggregation: it counts only the linked products that are active
+  and in stock, which is why `clearance` shows 3 tagged but 0 available.

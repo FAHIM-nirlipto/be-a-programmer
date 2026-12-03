@@ -1,0 +1,116 @@
+id: ai-deep-learning-ch-adam-step
+title: Implement the Adam optimizer step
+module: ai-deep-learning
+type: complete-code
+difficulty: medium
+minutes: 30
+objective: Implement Adam's moment estimates, bias correction and per-parameter update exactly as the frameworks do.
+lessons: [ai-deep-learning-training]
+language: python
+instructions: |
+  The `Adam` class below still performs plain SGD. Replace the body of `step` with the real Adam update, keeping
+  separate state for every parameter.
+
+  For each parameter `i`, with gradient `g` and step counter `t` (starting at 1 for the first call):
+
+  ```text
+  m[i] = beta1 * m[i] + (1 - beta1) * g
+  v[i] = beta2 * v[i] + (1 - beta2) * g * g
+  m_hat = m[i] / (1 - beta1 ** t)
+  v_hat = v[i] / (1 - beta2 ** t)
+  w = w - lr * m_hat / (sqrt(v_hat) + eps)
+  ```
+
+  **Input (stdin):** line 1 `lr beta1 beta2 eps`; line 2 the initial weights; every following non-blank line the
+  gradients for one step (one number per weight).
+
+  **Output:** after each step print `step <t>: <weights with 6 decimals, separated by spaces>`. No gradient lines
+  means no output.
+starter: |
+  import sys
+  import math
+
+  class Adam:
+      def __init__(self, n, lr, beta1, beta2, eps):
+          self.lr, self.beta1, self.beta2, self.eps = lr, beta1, beta2, eps
+          self.m = [0.0] * n
+          self.v = [0.0] * n
+          self.t = 0
+
+      def step(self, weights, grads):
+          # TODO: replace this plain SGD with the Adam update (moments, bias correction, per-parameter step)
+          return [w - self.lr * g for w, g in zip(weights, grads)]
+
+  lines = [l for l in sys.stdin.read().splitlines() if l.strip()]
+  lr, beta1, beta2, eps = (float(v) for v in lines[0].split())
+  weights = [float(v) for v in lines[1].split()]
+  opt = Adam(len(weights), lr, beta1, beta2, eps)
+  for t, line in enumerate(lines[2:], start=1):
+      grads = [float(v) for v in line.split()]
+      weights = opt.step(weights, grads)
+      print(f"step {t}: " + " ".join(f"{w:.6f}" for w in weights))
+hints:
+  - "Increase self.t once per call to step(), before computing anything - bias correction needs t = 1 on the first step."
+  - "Loop with enumerate(zip(weights, grads)) and update self.m[i] and self.v[i] in place; build a new list of weights."
+  - "Sanity check: on the very first step m_hat = g and v_hat = g * g, so every weight moves by almost exactly lr against the sign of its gradient."
+tests:
+  - name: constant gradient moves lr per step
+    input: "0.1 0.9 0.999 1e-8\n1.0 -2.0\n0.5 -4.0\n0.5 -4.0\n0.5 -4.0\n"
+    expected: "step 1: 0.900000 -1.900000\nstep 2: 0.800000 -1.800000\nstep 3: 0.700000 -1.700000"
+  - name: gradient flips sign
+    input: "0.01 0.9 0.999 1e-8\n0.0\n100\n-100\n0.001\n"
+    expected: "step 1: -0.010000\nstep 2: -0.009474\nstep 3: -0.009067"
+  - name: zero gradient still moves (momentum) and a frozen parameter
+    input: "0.001 0.9 0.999 1e-8\n2.0 3.0 4.0\n0 1 -1\n0 0 0\n"
+    expected: "step 1: 2.000000 2.999000 4.001000\nstep 2: 2.000000 2.998330 4.001670"
+    hidden: true
+  - name: betas of zero give a sign-like step
+    input: "0.1 0 0 1e-8\n1.0\n3\n-0.5\n"
+    expected: "step 1: 0.900000\nstep 2: 1.000000"
+    hidden: true
+  - name: large eps damps tiny gradients
+    input: "0.05 0.9 0.999 0.1\n1.0\n0.01\n0.01\n"
+    expected: "step 1: 0.995455\nstep 2: 0.990909"
+    hidden: true
+  - name: no steps
+    input: "0.1 0.9 0.999 1e-8\n5.0\n"
+    expected: ""
+    hidden: true
+explanation: |
+  Adam keeps two running averages per parameter: `m` (direction, like momentum) and `v` (typical squared size).
+  Both start at zero, so early averages are biased towards zero; dividing by `1 - beta ** t` corrects that, which is
+  why the first step moves each weight by almost exactly `lr` - whatever the gradient's scale (100 or 0.5). Because
+  the step is divided by `sqrt(v_hat)`, parameters with large or noisy gradients take relatively smaller steps. The
+  hidden tests show two consequences: a weight keeps moving after its gradient drops to zero (the `m` average still
+  remembers the direction), and a large `eps` damps updates for tiny gradients. In practice you use
+  `torch.optim.Adam`/`AdamW`, whose defaults are `lr=1e-3`, `betas=(0.9, 0.999)`, `eps=1e-8`.
+solution: |
+  import sys
+  import math
+
+  class Adam:
+      def __init__(self, n, lr, beta1, beta2, eps):
+          self.lr, self.beta1, self.beta2, self.eps = lr, beta1, beta2, eps
+          self.m = [0.0] * n
+          self.v = [0.0] * n
+          self.t = 0
+
+      def step(self, weights, grads):
+          self.t += 1
+          new = []
+          for i, (w, g) in enumerate(zip(weights, grads)):
+              self.m[i] = self.beta1 * self.m[i] + (1 - self.beta1) * g
+              self.v[i] = self.beta2 * self.v[i] + (1 - self.beta2) * g * g
+              m_hat = self.m[i] / (1 - self.beta1 ** self.t)
+              v_hat = self.v[i] / (1 - self.beta2 ** self.t)
+              new.append(w - self.lr * m_hat / (math.sqrt(v_hat) + self.eps))
+          return new
+
+  lines = [l for l in sys.stdin.read().splitlines() if l.strip()]
+  lr, beta1, beta2, eps = (float(v) for v in lines[0].split())
+  weights = [float(v) for v in lines[1].split()]
+  opt = Adam(len(weights), lr, beta1, beta2, eps)
+  for t, line in enumerate(lines[2:], start=1):
+      grads = [float(v) for v in line.split()]
+      weights = opt.step(weights, grads)
+      print(f"step {t}: " + " ".join(f"{w:.6f}" for w in weights))

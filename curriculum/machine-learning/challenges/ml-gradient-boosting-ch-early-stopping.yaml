@@ -1,0 +1,145 @@
+id: ml-gradient-boosting-ch-early-stopping
+title: When should boosting stop?
+module: ml-gradient-boosting
+type: write-code
+difficulty: medium
+minutes: 20
+objective: Implement patience-based early stopping with a tolerance and find the best number of boosting rounds.
+lessons: [ml-gradient-boosting-in-practice]
+language: python
+instructions: |
+  A boosted model was trained round by round, and after each round its loss on a **validation set** was recorded.
+  Decide when early stopping would have stopped training and which round should be kept.
+
+  **stdin** has two lines:
+
+  1. `patience tol` - an integer `patience >= 1` and a non-negative number `tol`
+  2. the validation losses for rounds 1, 2, 3, ... (at least one value; lower is better)
+
+  Rules (the "best so far" rule used by XGBoost's `early_stopping_rounds` and LightGBM's early-stopping callback):
+
+  * Before round 1 the best loss is infinity, so round 1 always counts as an improvement.
+  * A round **improves** only if `loss < best_loss - tol`. Then it becomes the best round and the waiting counter
+    resets to 0.
+  * Otherwise the waiting counter goes up by 1. When it reaches `patience`, training stops **at that round**.
+
+  Print three lines:
+
+  ```text
+  stopped at round 10
+  best round 7 loss 0.5900
+  wasted rounds 3
+  ```
+
+  If the counter never reaches `patience`, the first line is `no early stop after N rounds` (N = number of losses).
+  `wasted rounds` is the last round that was trained minus the best round. Print the loss with four decimals.
+starter: |
+  import sys
+
+  lines = sys.stdin.read().strip().split("\n")
+  patience, tol = int(lines[0].split()[0]), float(lines[0].split()[1])
+  losses = [float(v) for v in lines[1].split()]
+
+  # Stops after `patience` rounds in a row that were worse than the PREVIOUS round.
+  worse_in_a_row = 0
+  stopped = None
+  for rnd in range(2, len(losses) + 1):
+      if losses[rnd - 1] > losses[rnd - 2]:
+          worse_in_a_row += 1
+          if worse_in_a_row == patience:
+              stopped = rnd
+              break
+      else:
+          worse_in_a_row = 0
+
+  last = stopped or len(losses)
+  best_loss = min(losses[:last])
+  best_round = losses.index(best_loss) + 1
+  if stopped is None:
+      print(f"no early stop after {len(losses)} rounds")
+  else:
+      print(f"stopped at round {stopped}")
+  print(f"best round {best_round} loss {best_loss:.4f}")
+  print(f"wasted rounds {last - best_round}")
+hints:
+  - The starter compares each round with the previous round. Early stopping compares with the BEST round so far, and it also ignores tol.
+  - "Keep best_loss (start at float('inf')), best_round and a waiting counter. One loop over enumerate(losses, start=1) is enough."
+  - "In the loop: if loss < best_loss - tol, record the new best and reset the counter; else increase the counter and break when it equals patience, remembering the current round as the stopping round."
+tests:
+  - name: classic U-shaped curve
+    input: "3 0\n0.90 0.70 0.62 0.60 0.61 0.63 0.59 0.64 0.66 0.70\n"
+    expected: |
+      stopped at round 10
+      best round 7 loss 0.5900
+      wasted rounds 3
+  - name: still improving at the end
+    input: "2 0\n1.0 0.8 0.6 0.5\n"
+    expected: |
+      no early stop after 4 rounds
+      best round 4 loss 0.5000
+      wasted rounds 0
+  - name: a flat plateau is not an improvement
+    input: "2 0\n0.5 0.5 0.5 0.4\n"
+    expected: |
+      stopped at round 3
+      best round 1 loss 0.5000
+      wasted rounds 2
+    hidden: true
+  - name: improvements smaller than tol do not count
+    input: "3 0.01\n0.800 0.700 0.695 0.692 0.691 0.500\n"
+    expected: |
+      stopped at round 5
+      best round 2 loss 0.7000
+      wasted rounds 3
+    hidden: true
+  - name: a single round
+    input: "1 0\n0.3\n"
+    expected: |
+      no early stop after 1 rounds
+      best round 1 loss 0.3000
+      wasted rounds 0
+    hidden: true
+  - name: slow worsening after an early best
+    input: "4 0\n0.9 0.8 0.85 0.86 0.87 0.88\n"
+    expected: |
+      stopped at round 6
+      best round 2 loss 0.8000
+      wasted rounds 4
+    hidden: true
+explanation: |
+  Validation loss is noisy: it often wobbles up and down before it really starts rising. Comparing with the previous
+  round (the starter's rule) resets the counter on every small wobble and can miss a long, slow decline below the
+  true best; it also treats a flat plateau as fine forever. Comparing with the **best loss so far** asks the real
+  question - "has anything beaten our best model in the last `patience` rounds?" - and `tol` stops tiny, meaningless
+  improvements from keeping training alive.
+
+  The answer you keep is the best round, not the last one: the extra `patience` trees were only trained to be sure
+  the curve had turned. XGBoost and LightGBM predict with the best iteration automatically. scikit-learn's
+  `HistGradientBoosting*` and `GradientBoosting*` use a slightly different check (they compare the newest
+  validation scores with the scores inside a sliding window of `n_iter_no_change` rounds, not with the best ever)
+  and keep all trees built until they stop.
+solution: |
+  import sys
+
+  lines = sys.stdin.read().strip().split("\n")
+  patience, tol = int(lines[0].split()[0]), float(lines[0].split()[1])
+  losses = [float(v) for v in lines[1].split()]
+
+  best_round, best_loss = 0, float("inf")
+  waited = 0
+  stopped = None
+  for rnd, loss in enumerate(losses, start=1):
+      if loss < best_loss - tol:
+          best_round, best_loss, waited = rnd, loss, 0
+      else:
+          waited += 1
+          if waited == patience:
+              stopped = rnd
+              break
+
+  if stopped is None:
+      print(f"no early stop after {len(losses)} rounds")
+  else:
+      print(f"stopped at round {stopped}")
+  print(f"best round {best_round} loss {best_loss:.4f}")
+  print(f"wasted rounds {(stopped or len(losses)) - best_round}")

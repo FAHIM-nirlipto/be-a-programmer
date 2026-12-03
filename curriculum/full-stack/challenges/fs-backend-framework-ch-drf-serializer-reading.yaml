@@ -1,0 +1,63 @@
+id: fs-backend-framework-ch-drf-serializer-reading
+title: "Code reading: what does this DRF view return?"
+module: fs-backend-framework
+type: code-reading
+difficulty: medium
+minutes: 10
+objective: Read a Django REST Framework view and serializer and predict how validation, saving and status codes interact.
+lessons: [fs-backend-framework-routing]
+language: python
+instructions: |
+  A teammate wrote this endpoint for creating courses. Read it carefully, then answer the question. You do not need to
+  run it (it needs a Django project).
+code: |
+  # courses/serializers.py
+  from rest_framework import serializers
+  from .models import Course
+
+  class CourseSerializer(serializers.ModelSerializer):
+      class Meta:
+          model = Course
+          fields = ["id", "code", "title", "credits"]
+          read_only_fields = ["id"]
+
+      def validate_credits(self, value):
+          if not 1 <= value <= 6:
+              raise serializers.ValidationError("must be between 1 and 6")
+          return value
+
+  # courses/views.py
+  from rest_framework.decorators import api_view
+  from rest_framework.response import Response
+  from rest_framework import status
+  from .serializers import CourseSerializer
+
+  @api_view(["POST"])
+  def create_course(request):
+      serializer = CourseSerializer(data=request.data)
+      serializer.is_valid(raise_exception=True)
+      serializer.save()
+      return Response(serializer.data, status=status.HTTP_201_CREATED)
+question: |
+  A client sends `POST` with the JSON body `{"code": "CS301", "title": "Algorithms", "credits": 9, "id": 500}`.
+  What happens?
+options:
+  - "A course is saved with id 500 and credits 9, and the response is 201"
+  - "is_valid raises a ValidationError; DRF turns it into a 400 response whose body maps credits to the error message, and nothing is saved"
+  - "The view returns 201 but with an empty body, because save() was called"
+  - "Django crashes with a 500 because the id field is read-only"
+answer: 1
+hints:
+  - Follow the order of the three lines in the view. What does raise_exception=True do when a field is invalid?
+  - "validate_<field> methods run during is_valid(). Which value fails? And what does DRF do with a read-only field that a client sends anyway?"
+  - 'DRF''s exception handler converts serializers.ValidationError into a 400 response like {"credits": ["must be between 1 and 6"]}. The read-only id is simply ignored, never an error.'
+explanation: |
+  `is_valid(raise_exception=True)` runs field validation, including `validate_credits`. Because `9` is outside 1-6,
+  it raises `ValidationError`. DRF's exception handler (the framework's central error mapping, like Spring's
+  `@RestControllerAdvice`) converts that into **400 Bad Request** with a body such as
+  `{"credits": ["must be between 1 and 6"]}`. The lines after it never run, so **nothing is saved**.
+
+  The `id` in the request is not an error: `read_only_fields` tells the serializer to ignore it on input, so a client
+  can never choose its own primary key. If `credits` had been valid, `save()` would create the row with a
+  database-generated id and the response would be 201 with that id - the Spring equivalent is a `@Valid` request DTO
+  that has no `id` field at all.

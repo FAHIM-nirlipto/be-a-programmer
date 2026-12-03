@@ -1,0 +1,189 @@
+id: qa-postman-ch-token-chain
+title: "Debugging mission: Bearer undefined"
+module: qa-postman
+type: debugging-mission
+difficulty: medium
+minutes: 25
+objective: Diagnose a broken request chain and make the login script extract the token safely and fail fast.
+lessons: [qa-postman]
+language: javascript
+scenario: |
+  The nightly Newman job for the Student Management API went red after the backend team shipped "auth v2". The
+  login request still passes its status test, yet every request after it fails with 401 Unauthorized. The developers
+  say the API works fine in their own Postman.
+
+  Running Newman with `--verbose` shows the header that was actually sent:
+  `Authorization: Bearer undefined`.
+
+  The release notes for auth v2 say: "The login response is now
+  `{"accessToken": "<jwt>", "tokenType": "Bearer", "expiresIn": 900}`".
+
+  The program below simulates the collection: the first stdin line is the recorded login response, the other lines
+  are the requests that follow it. Its middle part is the login request's post-response script.
+errorOutput: |
+  → Login
+    POST https://staging.example.org/api/auth/login [200 OK, 412B, 183ms]
+    ✓  login returns 200
+  → List students
+    GET https://staging.example.org/api/students [401 Unauthorized, 236B, 41ms]
+    1. status is 200
+  → Delete student
+    DELETE https://staging.example.org/api/students/7 [401 Unauthorized, 236B, 38ms]
+    2. status is 204
+
+    #  failure         detail
+   1.  AssertionError  status is 200
+                       expected response to have status code 200 but got 401
+   2.  AssertionError  status is 204
+                       expected response to have status code 204 but got 401
+hypotheses:
+  - text: The login script reads a field the v2 response no longer has, so the saved token variable holds undefined and every chained request sends "Bearer undefined".
+    correct: true
+  - text: The token expired between the login request and the next request.
+    correct: false
+    why: expiresIn is 900 seconds and the next request runs milliseconds later. An expired token also would not be printed as the word "undefined".
+  - text: Newman was started without the staging environment (-e), so the requests go to the wrong server.
+    correct: false
+    why: The log shows the requests reaching https://staging.example.org, so {{baseUrl}} resolved. A missing environment would leave {{baseUrl}} unresolved.
+  - text: The test user does not have permission to list or delete students.
+    correct: false
+    why: Missing permission gives 403 Forbidden for an authenticated user. 401 means the server did not accept the credentials at all - and "Bearer undefined" is not a credential.
+rootCause: |
+  The post-response script did `token = json.token`. In auth v2 the field is called `accessToken`, so `json.token` is
+  `undefined`. Postman happily stores `undefined` in the variable, and `{{token}}` then becomes the text "undefined"
+  in every Authorization header. The login test only checked the status code, so nothing failed where the problem
+  actually was - the failure surfaced two requests later as a confusing 401.
+
+  The fix has two parts: read the correct field, and **assert before you save**. A chained value that is missing
+  should stop the run at the login step with a message that names the real problem, instead of letting every
+  dependent request fail. In Postman that is a `pm.test` on `body.accessToken` before `pm.environment.set`.
+instructions: |
+  Fix the program so it behaves like a well-written login script.
+
+  * Line 1 of stdin is the login response: `STATUS|BODY` (split on the first `|`).
+  * Every other non-blank line is a request such as `GET /api/students` (trim spaces).
+  * If the status is not `200`, print only `STOP: login failed with status <status>` (do not parse the body -
+    error pages are often HTML).
+  * If the body is not valid JSON, or `accessToken` is missing, not a string, or empty, print only
+    `STOP: no accessToken in login response`.
+  * Otherwise print, for each request: `<request> -> Authorization: Bearer <accessToken>`.
+starter: |
+  const lines = require("fs").readFileSync(0, "utf8").split(/\r?\n/).filter(l => l.trim() !== "");
+  const first = lines[0];
+  const status = first.slice(0, first.indexOf("|"));
+  const body = first.slice(first.indexOf("|") + 1);
+  const env = {};
+
+  // --- post-response script of the login request ---
+  const json = JSON.parse(body);
+  env.token = json.token;
+  // --------------------------------------------------
+
+  for (const request of lines.slice(1)) {
+    console.log(`${request.trim()} -> Authorization: Bearer ${env.token}`);
+  }
+hints:
+  - "Compare the field the script reads with the field name in the auth v2 release notes."
+  - "Check in this order: status, then JSON.parse inside try/catch, then the type and length of accessToken. Each failure prints one STOP line and ends the program."
+  - "typeof json?.accessToken === 'string' && json.accessToken.length > 0 is the guard; only then copy it into env.token."
+tests:
+  - name: successful v2 login chains the token
+    input: |
+      200|{"accessToken": "eyJhbGciOiJIUzI1NiJ9.qa", "tokenType": "Bearer", "expiresIn": 900}
+      GET /api/students
+      DELETE /api/students/7
+    expected: |
+      GET /api/students -> Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.qa
+      DELETE /api/students/7 -> Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.qa
+  - name: wrong password stops the chain
+    input: |
+      401|{"message": "Bad credentials"}
+      GET /api/students
+    expected: "STOP: login failed with status 401"
+  - name: old v1 field name only
+    input: |
+      200|{"token": "legacy-token"}
+      GET /api/students
+    expected: "STOP: no accessToken in login response"
+    hidden: true
+  - name: gateway error page with HTML body
+    input: |
+      502|<html><body>Bad Gateway</body></html>
+      GET /api/students
+    expected: "STOP: login failed with status 502"
+    hidden: true
+  - name: status 200 but body is not JSON
+    input: |
+      200|<html>Maintenance</html>
+      GET /api/students
+    expected: "STOP: no accessToken in login response"
+    hidden: true
+  - name: empty or non-string token
+    input: |
+      200|{"accessToken": "", "tokenType": "Bearer"}
+      GET /api/students
+    expected: "STOP: no accessToken in login response"
+    hidden: true
+  - name: numeric token is rejected
+    input: |
+      200|{"accessToken": 12345}
+    expected: "STOP: no accessToken in login response"
+    hidden: true
+  - name: request lines with extra spaces and blank lines
+    input: |
+      200|{"accessToken": "abc.def.ghi"}
+
+        GET /api/health
+      POST /api/students
+    expected: |
+      GET /api/health -> Authorization: Bearer abc.def.ghi
+      POST /api/students -> Authorization: Bearer abc.def.ghi
+    hidden: true
+explanation: |
+  Chained API tests are only as reliable as the step that extracts the shared value. Reading `accessToken` fixes
+  today's failure; the guard clauses make the next contract change fail loudly at the right place. In real Postman
+  the fixed script looks like this:
+
+  ```javascript
+  pm.test("login returns 200", () => pm.response.to.have.status(200));
+  const body = pm.response.json();
+  pm.test("login returns an access token", () => {
+    pm.expect(body.accessToken).to.be.a("string").and.not.empty;
+  });
+  pm.environment.set("token", body.accessToken);
+  ```
+
+  Checking the status before parsing matters too: a 502 from a gateway returns HTML, and `JSON.parse` on it throws
+  an error that hides the real cause.
+solution: |
+  const lines = require("fs").readFileSync(0, "utf8").split(/\r?\n/).filter(l => l.trim() !== "");
+  const first = lines[0];
+  const status = first.slice(0, first.indexOf("|"));
+  const body = first.slice(first.indexOf("|") + 1);
+  const env = {};
+
+  // --- post-response script of the login request ---
+  // returns an error message, or null when the token was saved
+  function loginScript() {
+    if (status !== "200") return `login failed with status ${status}`;
+    let json;
+    try {
+      json = JSON.parse(body);
+    } catch (e) {
+      return "no accessToken in login response";
+    }
+    const token = json ? json.accessToken : undefined;
+    if (typeof token !== "string" || token.length === 0) return "no accessToken in login response";
+    env.token = token;
+    return null;
+  }
+  // --------------------------------------------------
+
+  const problem = loginScript();
+  if (problem) {
+    console.log(`STOP: ${problem}`);
+  } else {
+    for (const request of lines.slice(1)) {
+      console.log(`${request.trim()} -> Authorization: Bearer ${env.token}`);
+    }
+  }

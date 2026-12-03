@@ -1,0 +1,135 @@
+id: ml-tuning-ch-param-grid
+title: Expand a parameter grid like GridSearchCV
+module: ml-tuning
+type: write-code
+difficulty: easy
+minutes: 20
+objective: Enumerate every combination of a hyperparameter grid in scikit-learn's order and count the fits a search will run.
+lessons: [ml-tuning]
+language: python
+instructions: |
+  `GridSearchCV` turns a dictionary of lists into candidate settings with `ParameterGrid`. Re-create it.
+
+  **stdin**:
+
+  * line 1: `cv K` - the number of cross-validation folds
+  * then zero or more lines `name: value1 value2 ...` (values are plain words; keep them as text)
+
+  Rules (the same as scikit-learn's `ParameterGrid`):
+
+  * sort the parameter **names alphabetically**;
+  * build every combination; the **last** name in alphabetical order changes fastest;
+  * with no parameters at all there is exactly one candidate - the model's defaults.
+
+  Print `candidates N`, then each candidate as `i: name=value, name=value` (numbered from 1, names in alphabetical
+  order; print `i: (defaults)` for the empty grid), and finally the number of fits:
+  `fits N*K + 1 refit = TOTAL`.
+
+  Example, input:
+
+  ```text
+  cv 5
+  max_depth: 3 5
+  learning_rate: 0.1 0.01
+  ```
+
+  output:
+
+  ```text
+  candidates 4
+  1: learning_rate=0.1, max_depth=3
+  2: learning_rate=0.1, max_depth=5
+  3: learning_rate=0.01, max_depth=3
+  4: learning_rate=0.01, max_depth=5
+  fits 20 + 1 refit = 21
+  ```
+starter: |
+  import sys
+
+  lines = [ln for ln in sys.stdin.read().split("\n") if ln.strip()]
+  folds = int(lines[0].split()[1])
+  grid = {}
+  for ln in lines[1:]:
+      name, values = ln.split(":", 1)
+      grid[name.strip()] = values.split()
+
+  # TODO: build all combinations in ParameterGrid order and print them
+  count = sum(len(v) for v in grid.values())
+  print(f"candidates {count}")
+  print(f"fits {count * folds} + 1 refit = {count * folds + 1}")
+hints:
+  - The number of candidates is the PRODUCT of the list lengths, not the sum. An empty product is 1.
+  - itertools.product(*lists) yields combinations with the last list changing fastest - exactly the order you need once the names are sorted.
+  - "keys = sorted(grid); combos = list(product(*(grid[k] for k in keys))). For an empty grid, product() yields a single empty tuple - print (defaults) when the joined text is empty."
+tests:
+  - name: two parameters given in reverse alphabetical order
+    input: "cv 5\nmax_depth: 3 5\nlearning_rate: 0.1 0.01\n"
+    expected: |
+      candidates 4
+      1: learning_rate=0.1, max_depth=3
+      2: learning_rate=0.1, max_depth=5
+      3: learning_rate=0.01, max_depth=3
+      4: learning_rate=0.01, max_depth=5
+      fits 20 + 1 refit = 21
+  - name: one parameter
+    input: "cv 3\nn_estimators: 100 300 500\n"
+    expected: |
+      candidates 3
+      1: n_estimators=100
+      2: n_estimators=300
+      3: n_estimators=500
+      fits 9 + 1 refit = 10
+  - name: empty grid means defaults only
+    input: "cv 4\n"
+    expected: |
+      candidates 1
+      1: (defaults)
+      fits 4 + 1 refit = 5
+    hidden: true
+  - name: pipeline step names and a single-value parameter
+    input: "cv 2\nmodel__C: 1 10\nscale__with_mean: True False\nmodel__penalty: l2\n"
+    expected: |
+      candidates 4
+      1: model__C=1, model__penalty=l2, scale__with_mean=True
+      2: model__C=1, model__penalty=l2, scale__with_mean=False
+      3: model__C=10, model__penalty=l2, scale__with_mean=True
+      4: model__C=10, model__penalty=l2, scale__with_mean=False
+      fits 8 + 1 refit = 9
+    hidden: true
+  - name: three parameters, ten folds
+    input: "cv 10\nb: x\na: 1 2\nc: p q\n"
+    expected: |
+      candidates 4
+      1: a=1, b=x, c=p
+      2: a=1, b=x, c=q
+      3: a=2, b=x, c=p
+      4: a=2, b=x, c=q
+      fits 40 + 1 refit = 41
+    hidden: true
+explanation: |
+  A grid is the Cartesian product of the value lists, so the number of candidates multiplies: three more values for
+  one parameter can triple the search time. With `cv=K`, every candidate is fitted K times, and with the default
+  `refit=True` the winner is fitted once more on all the training data - that is where the `+ 1` comes from.
+
+  Sorting the names first makes the order independent of how the dictionary was written, which is what
+  scikit-learn's `ParameterGrid` does (`list(ParameterGrid({}))` is `[{}]`, one candidate with the defaults).
+  Values are kept as text here because the order and the count are what matter; in real code they are Python
+  objects such as `None`, `0.1` or `True`.
+solution: |
+  import sys
+  from itertools import product
+
+  lines = [ln for ln in sys.stdin.read().split("\n") if ln.strip()]
+  folds = int(lines[0].split()[1])
+  grid = {}
+  for ln in lines[1:]:
+      name, values = ln.split(":", 1)
+      grid[name.strip()] = values.split()
+
+  keys = sorted(grid)
+  combos = list(product(*(grid[k] for k in keys)))
+  print(f"candidates {len(combos)}")
+  for i, combo in enumerate(combos, start=1):
+      text = ", ".join(f"{k}={v}" for k, v in zip(keys, combo)) or "(defaults)"
+      print(f"{i}: {text}")
+  print(f"fits {len(combos) * folds} + 1 refit = {len(combos) * folds + 1}")

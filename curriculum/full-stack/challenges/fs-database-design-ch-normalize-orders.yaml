@@ -1,0 +1,193 @@
+id: fs-database-design-ch-normalize-orders
+title: Normalize a spreadsheet export and catch the anomalies
+module: fs-database-design
+type: write-code
+difficulty: hard
+minutes: 45
+objective: Split a denormalized export into customers, products, orders and order lines by their keys, and detect the update anomalies the wide format allowed.
+lessons: [fs-database-design-normalization, fs-database-design]
+language: python
+instructions: |
+  A small shop kept its orders in a spreadsheet and now wants a real database. You receive the export on stdin as
+  CSV. The first line is always the header:
+
+  ```text
+  order_id,order_date,customer_email,customer_name,sku,product_name,unit_price,quantity
+  ```
+
+  Every following non-blank line is one order line. Values never contain commas; trim spaces around every value.
+  Split the data by **key**, exactly as a 3NF schema would:
+
+  | entity | key (normalised) | attributes |
+  |---|---|---|
+  | customer | `customer_email` lower-cased | `customer_name` |
+  | product | `sku` upper-cased | `product_name` |
+  | order | `order_id` (an integer) | `order_date`, the customer's email |
+  | order line | (`order_id`, `sku`) | `quantity`, `unit_price` |
+
+  Rules:
+
+  * The **first** row that mentions a key defines its attributes. If a later row gives a **different** value for an
+    attribute of the same key, that is an anomaly: report it (see below) and keep the first value.
+  * `unit_price` belongs to the order line (it is the price paid at that moment). Different prices for the same SKU in
+    different orders are **not** a conflict.
+  * A second row with the same (`order_id`, `sku`) is merged into the existing line: add its quantity, keep the first
+    unit price.
+  * Every row still creates its customer and product if they are new, even when it causes an order conflict.
+
+  **Output**
+
+  1. `customers=<n> products=<n> orders=<n> lines=<n>`
+  2. One line per order, by `order_id` ascending (numerically):
+     `order <id> on <date> by <email>: <k> line(s), total <total>` where `total` is the sum of quantity x unit price
+     with exactly two decimals.
+  3. Then the conflicts, in the order they were found. Within a row check customer name, then product name, then
+     order date, then order customer. Each distinct conflicting value is reported once per key and attribute:
+     * `CONFLICT customer <email> name: '<first>' vs '<other>'`
+     * `CONFLICT product <sku> name: '<first>' vs '<other>'`
+     * `CONFLICT order <id> date: '<first>' vs '<other>'`
+     * `CONFLICT order <id> customer: '<first email>' vs '<other email>'`
+starter: |
+  import sys
+
+  rows = [line.split(",") for line in sys.stdin.read().splitlines()[1:] if line.strip()]
+
+  # A first, naive attempt: every row is treated as new data.
+  print(f"customers={len(rows)} products={len(rows)} orders={len(rows)} lines={len(rows)}")
+hints:
+  - Use one dict per entity, keyed by the normalised key (email.lower(), sku.upper(), int(order_id), (order_id, sku)). "Is this key new?" is then a simple `in` check.
+  - "When a key already exists, compare the stored attribute with the new one. Keep a set of (entity, key, attribute, value) already reported so each distinct conflicting value is printed only once - collect conflicts in a list and print them at the end."
+  - "Money needs exact arithmetic: from decimal import Decimal, line total = Decimal(price) * quantity, and format with f'{total:.2f}'. Sort orders with sorted(orders) on the integer keys."
+tests:
+  - name: two customers, a repeat order and a price change
+    input: |
+      order_id,order_date,customer_email,customer_name,sku,product_name,unit_price,quantity
+      1,2025-01-05,arif@example.org,Arif Chowdhury,BK-001,Learn Java in Steps,800.00,1
+      1,2025-01-05,arif@example.org,Arif Chowdhury,ST-001,Dotted Notebook A5,180.00,3
+      2,2025-01-07,bristy@example.org,Bristy Saha,EL-001,Wireless Mouse,1200.00,1
+      3,2025-02-11,ARIF@example.org,Arif Chowdhury,BK-001,Learn Java in Steps,850.00,2
+    expected: |
+      customers=2 products=3 orders=3 lines=4
+      order 1 on 2025-01-05 by arif@example.org: 2 line(s), total 1340.00
+      order 2 on 2025-01-07 by bristy@example.org: 1 line(s), total 1200.00
+      order 3 on 2025-02-11 by arif@example.org: 1 line(s), total 1700.00
+  - name: update anomalies
+    input: |
+      order_id,order_date,customer_email,customer_name,sku,product_name,unit_price,quantity
+      10,2025-03-01,dipu@example.org,Dipu Barua,EL-003,USB-C Hub,2300,1
+      11,2025-03-02,dipu@example.org,Dipu B.,EL-003,USB C Hub,2300,1
+      11,2025-03-02,eva@example.org,Eva Rahman,HM-001,Coffee Mug,350,2
+    expected: |
+      customers=2 products=2 orders=2 lines=3
+      order 10 on 2025-03-01 by dipu@example.org: 1 line(s), total 2300.00
+      order 11 on 2025-03-02 by dipu@example.org: 2 line(s), total 3000.00
+      CONFLICT customer dipu@example.org name: 'Dipu Barua' vs 'Dipu B.'
+      CONFLICT product EL-003 name: 'USB-C Hub' vs 'USB C Hub'
+      CONFLICT order 11 customer: 'dipu@example.org' vs 'eva@example.org'
+  - name: header only
+    input: |
+      order_id,order_date,customer_email,customer_name,sku,product_name,unit_price,quantity
+    expected: |
+      customers=0 products=0 orders=0 lines=0
+    hidden: true
+  - name: merged duplicate lines, numeric order ids and messy spacing
+    input: |
+      order_id,order_date,customer_email,customer_name,sku,product_name,unit_price,quantity
+      100, 2025-06-01 , a@x.io , Anika , st-002 , Gel Pen Pack , 120 , 2
+      9,2025-05-01,b@x.io,Babul,HM-002,Desk Lamp,1900.50,1
+
+      100,2025-06-01,A@X.IO,Anika,ST-002,Gel Pen Pack,125,3
+      10,2025-05-15,b@x.io,Babul,ST-002,Gel Pen Pack,0.10,3
+    expected: |
+      customers=2 products=2 orders=3 lines=3
+      order 9 on 2025-05-01 by b@x.io: 1 line(s), total 1900.50
+      order 10 on 2025-05-15 by b@x.io: 1 line(s), total 0.30
+      order 100 on 2025-06-01 by a@x.io: 1 line(s), total 600.00
+    hidden: true
+  - name: each distinct conflict reported once, dates checked before customers
+    input: |
+      order_id,order_date,customer_email,customer_name,sku,product_name,unit_price,quantity
+      7,2025-05-01,c@x.io,Chandni,EL-001,Wireless Mouse,1200,1
+      7,2025-05-02,d@x.io,Chandni Akter,EL-001,Wireless Mouse,1200,1
+      8,2025-05-03,c@x.io,Chandni Akter,EL-002,Keyboard,5400,1
+      8,2025-05-03,c@x.io,C. Akter,EL-002,Mech Keyboard,5400,1
+      8,2025-05-03,c@x.io,C. Akter,EL-004,Headphones,9800,1
+    expected: |
+      customers=2 products=3 orders=2 lines=3
+      order 7 on 2025-05-01 by c@x.io: 1 line(s), total 2400.00
+      order 8 on 2025-05-03 by c@x.io: 2 line(s), total 20600.00
+      CONFLICT order 7 date: '2025-05-01' vs '2025-05-02'
+      CONFLICT order 7 customer: 'c@x.io' vs 'd@x.io'
+      CONFLICT customer c@x.io name: 'Chandni' vs 'Chandni Akter'
+      CONFLICT customer c@x.io name: 'Chandni' vs 'C. Akter'
+      CONFLICT product EL-002 name: 'Keyboard' vs 'Mech Keyboard'
+    hidden: true
+explanation: |
+  Normalization is "one fact, one place, found by its key". Grouping rows by the key of each entity collapses the
+  repeated customer and product data into one record each - which is exactly what moving from a spreadsheet to
+  `customers`, `products`, `orders` and `order_lines` tables does.
+
+  The conflicts are the **update anomalies** the wide format allowed: someone typed "Dipu B." in one row and "Dipu
+  Barua" in another, and the spreadsheet happily stored both. In a normalized schema the name exists once, so this
+  class of bug cannot happen. Notice what is *not* a conflict: a different `unit_price` for the same SKU. That is the
+  price at the moment of purchase - a fact about the order line - so it belongs there, not in `products`. Merging
+  rows with the same (`order_id`, `sku`) mirrors the composite primary key of the order-lines table, and `Decimal`
+  keeps money exact (`0.10 x 3` is `0.30`, not `0.30000000000000004`).
+solution: |
+  import sys
+  from decimal import Decimal
+
+  lines = sys.stdin.read().splitlines()[1:]
+
+  customers = {}   # email -> name
+  products = {}    # sku -> name
+  orders = {}      # id -> {"date": ..., "email": ...}
+  order_lines = {} # (order_id, sku) -> [quantity, unit_price]
+  conflicts = []
+  reported = set()
+
+
+  def conflict(entity, key, attribute, first, other):
+      marker = (entity, key, attribute, other)
+      if first != other and marker not in reported:
+          reported.add(marker)
+          conflicts.append(f"CONFLICT {entity} {key} {attribute}: '{first}' vs '{other}'")
+
+
+  for raw in lines:
+      if not raw.strip():
+          continue
+      order_id, date, email, name, sku, product_name, price, qty = [v.strip() for v in raw.split(",")]
+      order_id, email, sku = int(order_id), email.lower(), sku.upper()
+      price, qty = Decimal(price), int(qty)
+
+      if email in customers:
+          conflict("customer", email, "name", customers[email], name)
+      else:
+          customers[email] = name
+
+      if sku in products:
+          conflict("product", sku, "name", products[sku], product_name)
+      else:
+          products[sku] = product_name
+
+      if order_id in orders:
+          conflict("order", order_id, "date", orders[order_id]["date"], date)
+          conflict("order", order_id, "customer", orders[order_id]["email"], email)
+      else:
+          orders[order_id] = {"date": date, "email": email}
+
+      key = (order_id, sku)
+      if key in order_lines:
+          order_lines[key][0] += qty
+      else:
+          order_lines[key] = [qty, price]
+
+  print(f"customers={len(customers)} products={len(products)} orders={len(orders)} lines={len(order_lines)}")
+  for order_id in sorted(orders):
+      mine = [v for (oid, _), v in order_lines.items() if oid == order_id]
+      total = sum((q * p for q, p in mine), Decimal("0"))
+      o = orders[order_id]
+      print(f"order {order_id} on {o['date']} by {o['email']}: {len(mine)} line(s), total {total:.2f}")
+  for line in conflicts:
+      print(line)

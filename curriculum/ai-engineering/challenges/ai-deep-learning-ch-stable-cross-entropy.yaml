@@ -1,0 +1,112 @@
+id: ai-deep-learning-ch-stable-cross-entropy
+title: Softmax and cross-entropy that never overflow
+module: ai-deep-learning
+type: write-code
+difficulty: medium
+minutes: 25
+objective: Implement numerically stable softmax and batch cross-entropy from raw logits with the log-sum-exp trick.
+lessons: [ai-deep-learning-training, ai-deep-learning-generalization]
+language: python
+instructions: |
+  Implement what PyTorch's `nn.CrossEntropyLoss` does for a batch: softmax probabilities and the mean cross-entropy
+  loss, computed from raw logits. It must work for logits such as `1000` or `-1000`, where a naive `math.exp` raises
+  `OverflowError` or a naive `math.log(0.0)` raises `ValueError`.
+
+  **Input (stdin):** one sample per line: the logits separated by spaces, then `|`, then the index of the correct
+  class (0-based). Example: `2.0 1.0 0.1 | 0`. Skip blank lines. There is at least one sample.
+
+  **Output:**
+
+  * For every sample: `probs: <each probability with 4 decimals, separated by spaces>  loss: <loss with 4 decimals>`
+    (two spaces before `loss`).
+  * Last line: `mean loss: <average loss over all samples, 4 decimals>`
+
+  The loss of one sample is `-log(softmax(logits)[target])`. Compute it **without** taking the log of a probability:
+  use `log_sum_exp(logits) - logits[target]`, where `log_sum_exp(z) = max(z) + log(sum(exp(zi - max(z))))`.
+starter: |
+  import sys
+  import math
+
+  def softmax(logits):
+      exps = [math.exp(z) for z in logits]
+      total = sum(exps)
+      return [e / total for e in exps]
+
+  def cross_entropy(logits, target):
+      return -math.log(softmax(logits)[target])
+
+  losses = []
+  for line in sys.stdin.read().splitlines():
+      if not line.strip():
+          continue
+      left, right = line.split("|")
+      logits = [float(v) for v in left.split()]
+      target = int(right)
+      probs = softmax(logits)
+      loss = cross_entropy(logits, target)
+      losses.append(loss)
+      print("probs: " + " ".join(f"{p:.4f}" for p in probs) + f"  loss: {loss:.4f}")
+  print(f"mean loss: {sum(losses) / len(losses):.4f}")
+hints:
+  - "The starter works for small logits. Try `1000 1001 1002 | 2` and read the error - which call fails?"
+  - "softmax(z) equals softmax(z - c) for any constant c. Choose c = max(z) so the biggest exponent is exp(0) = 1."
+  - "Write log_sum_exp(z) = m + log(sum(exp(zi - m))) with m = max(z); the loss is log_sum_exp(logits) - logits[target], no log of a probability needed."
+tests:
+  - name: ordinary logits
+    input: "2.0 1.0 0.1 | 0\n2.0 1.0 0.1 | 2\n"
+    expected: "probs: 0.6590 0.2424 0.0986  loss: 0.4170\nprobs: 0.6590 0.2424 0.0986  loss: 2.3170\nmean loss: 1.3670"
+  - name: huge logits
+    input: "1000 1001 1002 | 2\n"
+    expected: "probs: 0.0900 0.2447 0.6652  loss: 0.4076\nmean loss: 0.4076"
+  - name: very negative logits
+    input: "-1000 -1000 | 1\n-1000 -999 | 0\n"
+    expected: "probs: 0.5000 0.5000  loss: 0.6931\nprobs: 0.2689 0.7311  loss: 1.3133\nmean loss: 1.0032"
+    hidden: true
+  - name: confidently wrong (probability underflows to 0)
+    input: "0 0 1000 | 0\n"
+    expected: "probs: 0.0000 0.0000 1.0000  loss: 1000.0000\nmean loss: 1000.0000"
+    hidden: true
+  - name: single class and confident right answer
+    input: "7.5 | 0\n0 0 1000 | 2\n"
+    expected: "probs: 1.0000  loss: 0.0000\nprobs: 0.0000 0.0000 1.0000  loss: 0.0000\nmean loss: 0.0000"
+    hidden: true
+  - name: uniform over four classes with blank lines
+    input: "\n3 3 3 3 | 3\n\n"
+    expected: "probs: 0.2500 0.2500 0.2500 0.2500  loss: 1.3863\nmean loss: 1.3863"
+    hidden: true
+explanation: |
+  Shifting all logits by their maximum leaves softmax unchanged but keeps every exponent at most `exp(0) = 1`, so
+  nothing overflows. For the loss, never compute `log(probability)`: when the correct class has a probability that
+  underflows to `0.0`, `log` fails, although the true loss (1000 in the hidden test) is perfectly representable.
+  `log_sum_exp(z) - z[target]` is algebraically identical and stable in both directions. This is exactly why
+  frameworks ask for **logits** and fuse log-softmax with the loss (`nn.CrossEntropyLoss`,
+  `from_logits=True` in Keras) instead of letting you apply softmax first.
+solution: |
+  import sys
+  import math
+
+  def log_sum_exp(logits):
+      m = max(logits)
+      return m + math.log(sum(math.exp(z - m) for z in logits))
+
+  def softmax(logits):
+      m = max(logits)
+      exps = [math.exp(z - m) for z in logits]
+      total = sum(exps)
+      return [e / total for e in exps]
+
+  def cross_entropy(logits, target):
+      return log_sum_exp(logits) - logits[target]
+
+  losses = []
+  for line in sys.stdin.read().splitlines():
+      if not line.strip():
+          continue
+      left, right = line.split("|")
+      logits = [float(v) for v in left.split()]
+      target = int(right)
+      probs = softmax(logits)
+      loss = cross_entropy(logits, target)
+      losses.append(loss)
+      print("probs: " + " ".join(f"{p:.4f}" for p in probs) + f"  loss: {loss:.4f}")
+  print(f"mean loss: {sum(losses) / len(losses):.4f}")

@@ -1,0 +1,140 @@
+id: ml-tuning-ch-best-params
+title: Rank candidates and pick the best by mean CV score
+module: ml-tuning
+type: write-code
+difficulty: medium
+minutes: 25
+objective: Turn per-fold scores into mean, standard deviation and rank like cv_results_, and choose a winner with a sensible tie-break.
+lessons: [ml-tuning]
+language: python
+instructions: |
+  A search has finished and you have the per-fold validation scores of every candidate (higher is better).
+
+  **stdin**: one line per candidate, `NAME | s1 s2 s3 ...`. A fold whose fit failed is written as `nan`.
+
+  For every candidate compute:
+
+  * `mean` of its fold scores and `std` - the **population** standard deviation (divide by `n`, as NumPy's
+    `np.std` and scikit-learn's `std_test_score` do). If any fold is `nan`, both are `nan`.
+  * `rank` like scikit-learn's `rank_test_score`: `1 +` the number of candidates with a **strictly higher**
+    mean, so equal means share a rank. Candidates with a `nan` mean all get rank `(number of valid candidates) + 1`.
+
+  Print `NAME mean M std S rank R` for every candidate in input order (`M` and `S` with three decimals, or `nan`).
+
+  Then choose the best candidate: the highest mean; if several share it, the one with the **lowest std** (more
+  stable across folds); if still tied, the one listed first. Print `best NAME`, or `best none` if every candidate
+  is `nan`. Compare means and stds after rounding them to 9 decimals, so tiny floating-point differences
+  (0.1 + 0.2 + 0.3 vs 0.2 + 0.2 + 0.2) count as ties.
+starter: |
+  import math
+  import sys
+
+  candidates = []
+  for ln in sys.stdin.read().split("\n"):
+      if not ln.strip():
+          continue
+      name, scores = ln.split("|")
+      values = [float(s) for s in scores.split()]
+      candidates.append((name.strip(), values))
+
+  best_name, best_score = None, -1.0
+  for name, values in candidates:
+      if max(values) > best_score:
+          best_name, best_score = name, max(values)
+      print(f"{name} best fold {max(values):.3f}")
+  print(f"best {best_name}")
+hints:
+  - The starter judges candidates by their single best fold. Selection must use the mean over all folds; the std tells you how much the folds disagree.
+  - "float('nan') propagates through sum(), so a candidate with a failed fold gets mean nan automatically - but nan compares False with everything, so check math.isnan before ranking or choosing."
+  - "Rank = 1 + sum(1 for other valid candidates if other_mean > my_mean). For the winner, keep the valid candidates whose mean equals the top mean, then min(tied, key=lambda c: c_std) - min returns the first of equal values."
+tests:
+  - name: clear winner
+    input: "depth=3 | 0.80 0.82 0.78\ndepth=5 | 0.84 0.80 0.83\ndepth=8 | 0.79 0.85 0.81\n"
+    expected: |
+      depth=3 mean 0.800 std 0.016 rank 3
+      depth=5 mean 0.823 std 0.017 rank 1
+      depth=8 mean 0.817 std 0.025 rank 2
+      best depth=5
+  - name: equal means - the most stable candidate wins
+    input: "C=0.1 | 0.70 0.90\nC=1 | 0.80 0.80\nC=10 | 0.75 0.85\n"
+    expected: |
+      C=0.1 mean 0.800 std 0.100 rank 1
+      C=1 mean 0.800 std 0.000 rank 1
+      C=10 mean 0.800 std 0.050 rank 1
+      best C=1
+  - name: a failed fold and an exact tie
+    input: "k=1 | 0.9 nan 0.8\nk=3 | 0.6 0.7 0.65\nk=5 | 0.6 0.7 0.65\n"
+    expected: |
+      k=1 mean nan std nan rank 3
+      k=3 mean 0.650 std 0.041 rank 1
+      k=5 mean 0.650 std 0.041 rank 1
+      best k=3
+    hidden: true
+  - name: every candidate failed
+    input: "a | nan\nb | nan\n"
+    expected: |
+      a mean nan std nan rank 1
+      b mean nan std nan rank 1
+      best none
+    hidden: true
+  - name: floating-point noise must not break ties
+    input: "lr=0.1 | 0.1 0.2 0.3\nlr=0.3 | 0.3 0.2 0.1\nlr=0.01 | 0.2 0.2 0.2\nlr=1 | 0.5 0.1 0.0\n"
+    expected: |
+      lr=0.1 mean 0.200 std 0.082 rank 1
+      lr=0.3 mean 0.200 std 0.082 rank 1
+      lr=0.01 mean 0.200 std 0.000 rank 1
+      lr=1 mean 0.200 std 0.216 rank 1
+      best lr=0.01
+    hidden: true
+  - name: a single fold per candidate
+    input: "x | 0.7\ny | 0.9\n"
+    expected: |
+      x mean 0.700 std 0.000 rank 2
+      y mean 0.900 std 0.000 rank 1
+      best y
+    hidden: true
+explanation: |
+  A setting's quality is its **average** validation score; one lucky fold says little. The standard deviation shows
+  how much the folds disagree, and when two settings have the same mean, preferring the steadier one is a common,
+  defensible rule (another popular rule is "the simplest model within one standard error of the best").
+
+  How this compares with scikit-learn: `cv_results_` contains exactly these `mean_test_score`, `std_test_score` and
+  `rank_test_score` columns, with tied means sharing a rank and failed fits (`error_score=np.nan`) ranked last. Its
+  default `best_index_`, however, simply takes the **first** candidate with rank 1 and ignores the std. To apply a
+  rule like the one here, pass a callable as `refit=` - it receives `cv_results_` and returns the index of the
+  winner. Rounding before comparing is a practical guard: `(0.1 + 0.2 + 0.3) / 3` is not exactly `0.2` in binary
+  floating point.
+solution: |
+  import math
+  import sys
+
+  candidates = []
+  for ln in sys.stdin.read().split("\n"):
+      if not ln.strip():
+          continue
+      name, scores = ln.split("|")
+      values = [float(s) for s in scores.split()]
+      mean = sum(values) / len(values)
+      std = (sum((v - mean) ** 2 for v in values) / len(values)) ** 0.5
+      candidates.append((name.strip(), round(mean, 9), round(std, 9)))
+
+
+  def show(v):
+      return "nan" if math.isnan(v) else f"{v:.3f}"
+
+
+  valid = [c for c in candidates if not math.isnan(c[1])]
+  for name, mean, std in candidates:
+      if math.isnan(mean):
+          rank = len(valid) + 1
+      else:
+          rank = 1 + sum(1 for c in valid if c[1] > mean)
+      print(f"{name} mean {show(mean)} std {show(std)} rank {rank}")
+
+  if not valid:
+      print("best none")
+  else:
+      top = max(c[1] for c in valid)
+      tied = [c for c in valid if c[1] == top]
+      best = min(tied, key=lambda c: c[2])
+      print(f"best {best[0]}")

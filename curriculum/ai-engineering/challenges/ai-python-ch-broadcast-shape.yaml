@@ -1,0 +1,104 @@
+id: ai-python-ch-broadcast-shape
+title: Build a broadcasting shape checker
+module: ai-python
+type: write-code
+difficulty: medium
+minutes: 25
+objective: Implement the NumPy/PyTorch broadcasting rules to predict result shapes and catch shape bugs before they run.
+lessons: [ai-python-arrays]
+language: python
+instructions: |
+  Before launching an expensive training job, your team wants a tiny tool that predicts the result shape of an
+  element-wise operation between two arrays - or reports that the shapes are incompatible.
+
+  **Input (stdin):** one pair per line, written as `<shape A> ; <shape B>`. A shape is a list of non-negative
+  integers separated by spaces. An empty side means a scalar (shape `()`). Skip blank lines.
+
+  **Output:** for each pair print the broadcast result as a Python tuple (`str(tuple(...))`, so `(3, 4)`, `(5,)`
+  or `()`), or `error: cannot broadcast <A> with <B>` with both shapes printed as tuples.
+
+  The rules (the same in NumPy and PyTorch):
+
+  * Align the shapes on the **right**. A shape with fewer axes is padded with 1s on the left.
+  * In each position the sizes must be equal, or one of them must be 1. The result takes the size that is not 1
+    (if both are 1, the result is 1).
+  * A size of `0` is a real size: `0` with `1` gives `0`, but `0` with `3` is an error.
+
+  Examples: `3 1 ; 4` -> `(3, 4)`, `2 3 ; 2` -> `error: cannot broadcast (2, 3) with (2,)`.
+starter: |
+  import sys
+
+  def parse(text):
+      return tuple(int(v) for v in text.split())
+
+  def broadcast(a, b):
+      # TODO: implement the broadcasting rules; raise ValueError when incompatible
+      return a if len(a) >= len(b) else b
+
+  for line in sys.stdin.read().splitlines():
+      if not line.strip():
+          continue
+      left, right = line.split(";")
+      a, b = parse(left), parse(right)
+      try:
+          print(broadcast(a, b))
+      except ValueError:
+          print(f"error: cannot broadcast {a} with {b}")
+hints:
+  - Walk the positions from the last axis to the first, i.e. indexes -1, -2, ... up to the longer length.
+  - When one shape runs out of axes, use 1 for its size. Then compare the two sizes with the equal-or-one rule.
+  - Collect the result sizes in a list while walking backwards, reverse it at the end, and return a tuple.
+tests:
+  - name: basic cases
+    input: "3 1 ; 4\n2 3 ; 2\n4 3 ; 3\n"
+    expected: "(3, 4)\nerror: cannot broadcast (2, 3) with (2,)\n(4, 3)"
+  - name: both sides stretch
+    input: "32 1 5 ; 4 1\n8 1 6 1 ; 7 1 5\n"
+    expected: "(32, 4, 5)\n(8, 7, 6, 5)"
+  - name: scalars
+    input: " ; 3 4\n ; \n5 ; \n"
+    expected: "(3, 4)\n()\n(5,)"
+    hidden: true
+  - name: zero-sized axes
+    input: "0 ; 1\n0 ; 3\n2 0 ; 2 1\n"
+    expected: "(0,)\nerror: cannot broadcast (0,) with (3,)\n(2, 0)"
+    hidden: true
+  - name: left side shorter, and an attention-style mismatch
+    input: "5 ; 3 5\n16 8 128 64 ; 16 8 64 128\n1 1 ; 1\n"
+    expected: "(3, 5)\nerror: cannot broadcast (16, 8, 128, 64) with (16, 8, 64, 128)\n(1, 1)"
+    hidden: true
+  - name: silent bug shape (32,) with (32, 1)
+    input: "32 ; 32 1\n"
+    expected: "(32, 32)"
+    hidden: true
+explanation: |
+  Broadcasting compares sizes from the right, treating missing axes as 1. Each pair must be equal or contain a 1, and
+  the result keeps the other size - which is why `0` with `1` gives `0`. The last hidden test is the classic silent
+  bug from the lesson: subtracting a `(32, 1)` column from a `(32,)` vector does not fail, it produces a `(32, 32)`
+  matrix. A checker like this, or an `assert pred.shape == target.shape`, catches it before a loss is computed on
+  the wrong numbers.
+solution: |
+  import sys
+
+  def parse(text):
+      return tuple(int(v) for v in text.split())
+
+  def broadcast(a, b):
+      result = []
+      for i in range(1, max(len(a), len(b)) + 1):
+          x = a[-i] if i <= len(a) else 1
+          y = b[-i] if i <= len(b) else 1
+          if x != y and x != 1 and y != 1:
+              raise ValueError("incompatible")
+          result.append(y if x == 1 else x)
+      return tuple(reversed(result))
+
+  for line in sys.stdin.read().splitlines():
+      if not line.strip():
+          continue
+      left, right = line.split(";")
+      a, b = parse(left), parse(right)
+      try:
+          print(broadcast(a, b))
+      except ValueError:
+          print(f"error: cannot broadcast {a} with {b}")

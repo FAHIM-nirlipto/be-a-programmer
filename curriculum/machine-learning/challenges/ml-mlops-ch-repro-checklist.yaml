@@ -1,0 +1,253 @@
+id: ml-mlops-ch-repro-checklist
+title: Can this training run be reproduced?
+module: ml-mlops
+type: write-code
+difficulty: easy
+minutes: 25
+objective: Validate a training run's manifest against a reproducibility checklist covering randomness, data, code and environment.
+lessons: [ml-mlops]
+language: python
+instructions: |
+  Before a model can be promoted, the platform checks the **run manifest** that the training script logged. Write
+  the checklist. Parsing is done in the starter: `manifest` holds the last value of each key, and every
+  `requirement=` line is collected in `requirements`.
+
+  **Input (stdin)**: `key=value` lines (spaces around keys and values are stripped; blank lines and lines starting
+  with `#` are ignored).
+
+  **The six checks, always printed in this order**
+
+  | check | PASS when | FAIL message |
+  |---|---|---|
+  | `seed` | present and only digits | `missing` / `not a non-negative integer (<value>)` |
+  | `data_version` | present and not a moving reference: `latest`, `head`, `main`, `master`, `current` (any letter case) | `missing` / `moving reference <value>` |
+  | `git_commit` | 7 to 40 characters, all lowercase hex `0-9a-f` | `missing` / `not a commit hash (<value>)` |
+  | `git_dirty` | `false` (any letter case) | `missing` / `uncommitted changes` (for `true`, any case) / `unknown value <value>` |
+  | `requirements` | at least one, and every one pinned | `none listed` / `<requirement> is not pinned` (one line per bad requirement, in input order) |
+  | `python` | exactly three dot-separated numbers, like `3.12.4` | `missing` / `not an exact version (<value>)` |
+
+  A requirement is **pinned** when it has the form `name==version` with a non-empty name and version, and apart
+  from that single `==` it contains none of the characters `< > = ~ ! , *`.
+
+  **Output**: `PASS <check>` or `FAIL <check>: <message>` lines, then `verdict: reproducible` or
+  `verdict: not reproducible, <n> problem` (`problems` when n > 1), where n is the number of FAIL lines.
+starter: |
+  import sys
+
+  manifest = {}
+  requirements = []
+  for line in sys.stdin.read().splitlines():
+      line = line.strip()
+      if not line or line.startswith("#"):
+          continue
+      key, _, value = line.partition("=")
+      key, value = key.strip(), value.strip()
+      if key == "requirement":
+          requirements.append(value)
+      else:
+          manifest[key] = value
+
+  # TODO: run all six checks (seed, data_version, git_commit, git_dirty, requirements, python)
+  print("PASS seed" if "seed" in manifest else "FAIL seed: missing")
+  print("verdict: reproducible")
+hints:
+  - Collect results as a list of `(check, problem_or_None)` pairs, one block of `if/elif` per check, and print everything at the end. Counting the problems then becomes easy.
+  - "Useful string tools - `s.isdigit()` (note `'-7'.isdigit()` is False), `s.lower()`, `set(s) <= set('0123456789abcdef')`, and `s.split('.')` to count the parts of a version."
+  - "For pinning, `name, sep, version = req.partition('==')`; it is pinned if `sep`, `name` and `version` are all non-empty and none of `<>=~!,*` appears in `name + version`."
+tests:
+  - name: a fully reproducible run
+    input: |
+      seed=42
+      data_version=dvc:3f9a2c1
+      git_commit=9fceb02d0ae598e95dc970b74767f19372d61af8
+      git_dirty=false
+      requirement=scikit-learn==1.5.2
+      requirement=pandas==2.2.3
+      python=3.12.4
+    expected: |
+      PASS seed
+      PASS data_version
+      PASS git_commit
+      PASS git_dirty
+      PASS requirements
+      PASS python
+      verdict: reproducible
+  - name: the usual notebook run
+    input: |
+      seed=random
+      data_version=latest
+      git_commit=9fceb02
+      git_dirty=true
+      requirement=scikit-learn>=1.5
+      requirement=numpy==2.1.0
+      requirement=pandas
+      python=3.12
+    expected: |
+      FAIL seed: not a non-negative integer (random)
+      FAIL data_version: moving reference latest
+      PASS git_commit
+      FAIL git_dirty: uncommitted changes
+      FAIL requirements: scikit-learn>=1.5 is not pinned
+      FAIL requirements: pandas is not pinned
+      FAIL python: not an exact version (3.12)
+      verdict: not reproducible, 6 problems
+  - name: nothing recorded
+    hidden: true
+    input: |
+      # nothing was recorded except a comment
+    expected: |
+      FAIL seed: missing
+      FAIL data_version: missing
+      FAIL git_commit: missing
+      FAIL git_dirty: missing
+      FAIL requirements: none listed
+      FAIL python: missing
+      verdict: not reproducible, 6 problems
+  - name: tricky values
+    hidden: true
+    input: |
+      seed=-7
+      data_version=HEAD
+      git_commit=9FCEB02D
+      git_dirty=False
+      git_dirty=yes
+      requirement=numpy==2.*
+      requirement=scipy==1.13.1
+      requirement=xgboost~=2.1
+      requirement=torch==2.4.0,<3
+      python=3.12.4.1
+    expected: |
+      FAIL seed: not a non-negative integer (-7)
+      FAIL data_version: moving reference HEAD
+      FAIL git_commit: not a commit hash (9FCEB02D)
+      FAIL git_dirty: unknown value yes
+      FAIL requirements: numpy==2.* is not pinned
+      FAIL requirements: xgboost~=2.1 is not pinned
+      FAIL requirements: torch==2.4.0,<3 is not pinned
+      FAIL python: not an exact version (3.12.4.1)
+      verdict: not reproducible, 8 problems
+  - name: spaces, duplicate keys and a single problem
+    hidden: true
+    input: |
+      data_version = s3://ml-data/churn@v14
+        seed = 7
+      git_commit = 0a1b2c3
+      git_dirty = true
+      git_dirty = FALSE
+      requirement = mlflow==2.16.2
+      python = 3.11
+    expected: |
+      PASS seed
+      PASS data_version
+      PASS git_commit
+      PASS git_dirty
+      PASS requirements
+      FAIL python: not an exact version (3.11)
+      verdict: not reproducible, 1 problem
+explanation: |
+  Reproducing a model means rebuilding the same artefact from the same ingredients. Each check guards one ingredient:
+
+  * **seed** - fixes the randomness of splits, initialisation and sampling. Many libraries (NumPy's `default_rng`
+    for example) only accept non-negative seeds.
+  * **data_version** - `latest` or `main` point to whatever the data is *today*; a content hash or a DVC/S3 version
+    always means the same bytes.
+  * **git_commit** and **git_dirty** - a commit identifies the code, but only if there were no uncommitted edits
+    when training ran. A dirty tree means the logged commit is not the code that produced the model.
+  * **requirements** - `scikit-learn>=1.5` installs a different version next year; `numpy==2.*` and `~=` allow
+    moving versions too. Only `==` with a full version freezes the library.
+  * **python** - `3.12` is a family of releases; `3.12.4` is one.
+
+  Real platforms run checks like these as a promotion gate: MLflow records the Git commit and environment
+  automatically, DVC records data hashes in `dvc.lock`, and a CI job refuses to register a model whose run fails the
+  checklist.
+solution: |
+  import sys
+
+  MOVING = {"latest", "head", "main", "master", "current"}
+  HEX = set("0123456789abcdef")
+
+  manifest = {}
+  requirements = []
+  for line in sys.stdin.read().splitlines():
+      line = line.strip()
+      if not line or line.startswith("#"):
+          continue
+      key, _, value = line.partition("=")
+      key, value = key.strip(), value.strip()
+      if key == "requirement":
+          requirements.append(value)
+      else:
+          manifest[key] = value
+
+
+  def is_pinned(req):
+      name, sep, version = req.partition("==")
+      rest = name + version
+      return bool(sep and name and version) and not any(ch in rest for ch in "<>=~!,*")
+
+
+  results = []      # (check name, problem or None)
+
+  seed = manifest.get("seed")
+  if seed is None:
+      results.append(("seed", "missing"))
+  elif not seed.isdigit():
+      results.append(("seed", f"not a non-negative integer ({seed})"))
+  else:
+      results.append(("seed", None))
+
+  data = manifest.get("data_version")
+  if not data:
+      results.append(("data_version", "missing"))
+  elif data.lower() in MOVING:
+      results.append(("data_version", f"moving reference {data}"))
+  else:
+      results.append(("data_version", None))
+
+  commit = manifest.get("git_commit")
+  if not commit:
+      results.append(("git_commit", "missing"))
+  elif not (7 <= len(commit) <= 40 and set(commit) <= HEX):
+      results.append(("git_commit", f"not a commit hash ({commit})"))
+  else:
+      results.append(("git_commit", None))
+
+  dirty = manifest.get("git_dirty")
+  if dirty is None:
+      results.append(("git_dirty", "missing"))
+  elif dirty.lower() == "true":
+      results.append(("git_dirty", "uncommitted changes"))
+  elif dirty.lower() != "false":
+      results.append(("git_dirty", f"unknown value {dirty}"))
+  else:
+      results.append(("git_dirty", None))
+
+  if not requirements:
+      results.append(("requirements", "none listed"))
+  else:
+      bad = [r for r in requirements if not is_pinned(r)]
+      for r in bad:
+          results.append(("requirements", f"{r} is not pinned"))
+      if not bad:
+          results.append(("requirements", None))
+
+  python = manifest.get("python")
+  parts = python.split(".") if python else []
+  if not python:
+      results.append(("python", "missing"))
+  elif len(parts) != 3 or not all(p.isdigit() for p in parts):
+      results.append(("python", f"not an exact version ({python})"))
+  else:
+      results.append(("python", None))
+
+  problems = 0
+  for check, problem in results:
+      if problem:
+          problems += 1
+          print(f"FAIL {check}: {problem}")
+      else:
+          print(f"PASS {check}")
+  if problems == 0:
+      print("verdict: reproducible")
+  else:
+      print(f"verdict: not reproducible, {problems} problem" + ("s" if problems > 1 else ""))

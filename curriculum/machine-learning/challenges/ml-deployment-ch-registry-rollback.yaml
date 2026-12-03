@@ -1,0 +1,287 @@
+id: ml-deployment-ch-registry-rollback
+title: A tiny model registry with aliases and rollback
+module: ml-deployment
+type: complete-code
+difficulty: medium
+minutes: 25
+objective: Implement the promote and rollback rules of a model registry so that a bad release can be undone in one step.
+lessons: [ml-deployment]
+language: python
+instructions: |
+  Model registries such as MLflow's give every saved model a version number and let you attach **aliases** like
+  `champion` to a version. Serving code always loads `<model>@champion`, so releasing and rolling back are just
+  alias moves. Registration and lookup already work - finish `promote` and `rollback`.
+
+  **Input (stdin)**: one command per line.
+
+  | command | meaning | output |
+  |---|---|---|
+  | `register <model>` | add the next version (1, 2, 3, ... per model) | `<model> v<k> registered` |
+  | `promote <model> <version> <alias>` | point the alias at a version | see rules |
+  | `rollback <model> <alias>` | point the alias back to its previous version | see rules |
+  | `get <model> <alias>` | show the alias | `<model>@<alias> = v<k>` or `<model>@<alias> not set` |
+
+  **promote rules**
+  * the version must exist (between 1 and the number registered for that model), otherwise print
+    `error: <model> v<version> not found` and change nothing
+  * if the alias already points to that version print `<model>@<alias> already v<version>` and change nothing
+  * otherwise remember the version the alias pointed to before (if any) in that alias's history, move the alias and
+    print `<model>@<alias> -> v<version>`
+
+  **rollback rules**
+  * if the alias's history is empty print `error: no previous version for <model>@<alias>`
+  * otherwise move the alias to the **most recent** version in its history (removing it from the history) and print
+    `<model>@<alias> rolled back to v<k>`. Rolling back again goes one step further back.
+
+  Each `(model, alias)` pair has its own history.
+starter: |
+  import sys
+
+  versions = {}     # model name -> number of registered versions
+  aliases = {}      # (model, alias) -> version currently pointed to
+  history = {}      # (model, alias) -> list of versions it pointed to before
+
+
+  def register(model):
+      versions[model] = versions.get(model, 0) + 1
+      print(f"{model} v{versions[model]} registered")
+
+
+  def promote(model, version, alias):
+      # TODO: refuse unknown versions, handle "already", remember the previous version
+      aliases[(model, alias)] = version
+      print(f"{model}@{alias} -> v{version}")
+
+
+  def rollback(model, alias):
+      # TODO: move the alias back to the version it pointed to before
+      print(f"error: no previous version for {model}@{alias}")
+
+
+  def get(model, alias):
+      version = aliases.get((model, alias))
+      print(f"{model}@{alias} = v{version}" if version is not None else f"{model}@{alias} not set")
+
+
+  for line in sys.stdin.read().splitlines():
+      parts = line.split()
+      if not parts:
+          continue
+      command = parts[0]
+      if command == "register":
+          register(parts[1])
+      elif command == "promote":
+          promote(parts[1], int(parts[2]), parts[3])
+      elif command == "rollback":
+          rollback(parts[1], parts[2])
+      elif command == "get":
+          get(parts[1], parts[2])
+hints:
+  - Think of each alias's history as a stack of plates. Which operation puts a plate on it, and which takes one off?
+  - In `promote`, check in this order - version exists (`1 <= version <= versions.get(model, 0)`), alias already there, then push the current version (only if there is one) before moving the alias.
+  - "In `rollback`, `history.get(key, [])` gives the stack; if it is not empty, `aliases[key] = stack.pop()` moves the alias back and forgets that entry."
+tests:
+  - name: promote then roll back
+    input: |
+      register house-price
+      register house-price
+      register house-price
+      promote house-price 2 champion
+      promote house-price 3 champion
+      get house-price champion
+      rollback house-price champion
+      get house-price champion
+    expected: |
+      house-price v1 registered
+      house-price v2 registered
+      house-price v3 registered
+      house-price@champion -> v2
+      house-price@champion -> v3
+      house-price@champion = v3
+      house-price@champion rolled back to v2
+      house-price@champion = v2
+  - name: unknown versions and empty history
+    input: |
+      register churn
+      promote churn 2 champion
+      get churn champion
+      promote churn 1 champion
+      rollback churn champion
+      get churn challenger
+    expected: |
+      churn v1 registered
+      error: churn v2 not found
+      churn@champion not set
+      churn@champion -> v1
+      error: no previous version for churn@champion
+      churn@challenger not set
+  - name: rolling back twice walks back through history
+    hidden: true
+    input: |
+      register fraud
+      register fraud
+      register fraud
+      register fraud
+      promote fraud 1 champion
+      promote fraud 2 champion
+      promote fraud 4 champion
+      rollback fraud champion
+      rollback fraud champion
+      rollback fraud champion
+      get fraud champion
+    expected: |
+      fraud v1 registered
+      fraud v2 registered
+      fraud v3 registered
+      fraud v4 registered
+      fraud@champion -> v1
+      fraud@champion -> v2
+      fraud@champion -> v4
+      fraud@champion rolled back to v2
+      fraud@champion rolled back to v1
+      error: no previous version for fraud@champion
+      fraud@champion = v1
+  - name: re-promoting the same version adds no history
+    hidden: true
+    input: |
+      register ranker
+      register ranker
+      promote ranker 1 champion
+      promote ranker 2 champion
+      promote ranker 2 champion
+      rollback ranker champion
+      rollback ranker champion
+      get ranker champion
+    expected: |
+      ranker v1 registered
+      ranker v2 registered
+      ranker@champion -> v1
+      ranker@champion -> v2
+      ranker@champion already v2
+      ranker@champion rolled back to v1
+      error: no previous version for ranker@champion
+      ranker@champion = v1
+  - name: models and aliases are independent, version 0 does not exist
+    hidden: true
+    input: |
+      register churn
+      register fraud
+      register churn
+      promote churn 1 champion
+      promote churn 2 challenger
+      promote fraud 1 champion
+      promote fraud 2 champion
+      promote churn 2 champion
+      rollback churn champion
+      get churn champion
+      get churn challenger
+      get fraud champion
+      promote churn 0 champion
+    expected: |
+      churn v1 registered
+      fraud v1 registered
+      churn v2 registered
+      churn@champion -> v1
+      churn@challenger -> v2
+      fraud@champion -> v1
+      error: fraud v2 not found
+      churn@champion -> v2
+      churn@champion rolled back to v1
+      churn@champion = v1
+      churn@challenger = v2
+      fraud@champion = v1
+      error: churn v0 not found
+  - name: promote after a rollback
+    hidden: true
+    input: |
+      register model
+      register model
+      register model
+      promote model 1 prod
+      promote model 2 prod
+      rollback model prod
+      promote model 3 prod
+      rollback model prod
+      get model prod
+      rollback model prod
+    expected: |
+      model v1 registered
+      model v2 registered
+      model v3 registered
+      model@prod -> v1
+      model@prod -> v2
+      model@prod rolled back to v1
+      model@prod -> v3
+      model@prod rolled back to v1
+      model@prod = v1
+      error: no previous version for model@prod
+explanation: |
+  The registry never deletes or overwrites a model file; it only moves labels. That is what makes rollback fast and
+  safe: no retraining, no rebuild, just "champion points to v2 again".
+
+  * The history is a **stack** per `(model, alias)`: `promote` pushes the version being replaced, `rollback` pops the
+    most recent one. Rolling back twice therefore walks two releases back.
+  * Validating the version first means a typo (`promote churn 0 champion`) cannot point production at nothing.
+  * Re-promoting the version that is already live is a no-op. Without that rule the history would fill with
+    duplicates and the next rollback would appear to do nothing.
+  * After `rollback`, the bad version is not pushed back on the stack - you do not want "undo the undo" to put the
+    broken model live again by accident.
+
+  MLflow (2.9 and later) exposes the same idea with `set_registered_model_alias(name, alias, version)` and model URIs
+  like `models:/fraud@champion`. Real registries also keep an audit log of every move, with who did it and why.
+solution: |
+  import sys
+
+  versions = {}     # model name -> number of registered versions
+  aliases = {}      # (model, alias) -> version currently pointed to
+  history = {}      # (model, alias) -> list of versions it pointed to before
+
+
+  def register(model):
+      versions[model] = versions.get(model, 0) + 1
+      print(f"{model} v{versions[model]} registered")
+
+
+  def promote(model, version, alias):
+      if not 1 <= version <= versions.get(model, 0):
+          print(f"error: {model} v{version} not found")
+          return
+      key = (model, alias)
+      current = aliases.get(key)
+      if current == version:
+          print(f"{model}@{alias} already v{version}")
+          return
+      if current is not None:
+          history.setdefault(key, []).append(current)
+      aliases[key] = version
+      print(f"{model}@{alias} -> v{version}")
+
+
+  def rollback(model, alias):
+      key = (model, alias)
+      previous = history.get(key, [])
+      if not previous:
+          print(f"error: no previous version for {model}@{alias}")
+          return
+      aliases[key] = previous.pop()
+      print(f"{model}@{alias} rolled back to v{aliases[key]}")
+
+
+  def get(model, alias):
+      version = aliases.get((model, alias))
+      print(f"{model}@{alias} = v{version}" if version is not None else f"{model}@{alias} not set")
+
+
+  for line in sys.stdin.read().splitlines():
+      parts = line.split()
+      if not parts:
+          continue
+      command = parts[0]
+      if command == "register":
+          register(parts[1])
+      elif command == "promote":
+          promote(parts[1], int(parts[2]), parts[3])
+      elif command == "rollback":
+          rollback(parts[1], parts[2])
+      elif command == "get":
+          get(parts[1], parts[2])

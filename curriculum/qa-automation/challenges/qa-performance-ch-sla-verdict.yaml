@@ -1,0 +1,229 @@
+id: qa-performance-ch-sla-verdict
+title: Pass or fail? Check a load test against its SLA
+module: qa-performance
+type: write-code
+difficulty: hard
+minutes: 40
+objective: Compute throughput, error rate and success-only percentiles from raw results and turn an SLA into an automatic verdict, like k6 thresholds.
+lessons: [qa-performance]
+language: javascript
+instructions: |
+  CI should block a release automatically when performance targets are missed. Write the gate.
+
+  **Input (stdin)**, blank lines ignored:
+
+  ```text
+  SLA p95_ms<=800 error_rate_pct<=1 throughput_rps>=5
+  DURATION 10
+  200 120
+  503 35
+  ...
+  ```
+
+  * Line `SLA`: one or more rules `<metric><op><number>`, op is `<=`, `>=`, `<` or `>`.
+  * Line `DURATION`: the test length in seconds.
+  * Every other line: `<status> <latency_ms>` for one request. There is always at least one request.
+
+  **Metrics**
+
+  * An **error** is a request with status `0` (no response) or `>= 400`.
+  * `error_rate_pct` = errors x 100 / all requests. `throughput_rps` = all requests / duration.
+  * `p50_ms`, `p90_ms`, `p95_ms`, `p99_ms`, `max_ms` use the latencies of **successful requests only**.
+    Percentiles use nearest rank: sort, `rank = ceil(p * n / 100)`, take the element at that 1-based rank.
+    If there are no successful requests, these metrics have no value: print `n/a` and the check fails.
+  * Any other metric name is unknown: `CHECK <rule>: ERROR (unknown metric)`, counted as a failed check.
+
+  **Output**: one line per rule in SLA order, `CHECK <rule as written>: PASS (actual <value>)` or `FAIL (...)`.
+  Latency values are printed as whole numbers; `error_rate_pct` and `throughput_rps` with two decimals. Compare the
+  exact (unrounded) value with the threshold. Last line: `VERDICT: PASS` or
+  `VERDICT: FAIL (<failed> of <total> checks failed)`.
+starter: |
+  const lines = require("fs").readFileSync(0, "utf8").split(/\r?\n/).filter(l => l.trim() !== "");
+  const rules = lines[0].trim().split(/\s+/).slice(1);
+  const duration = Number(lines[1].trim().split(/\s+/)[1]);
+  const results = lines.slice(2).map(l => l.trim().split(/\s+/).map(Number));
+
+  const latencies = results.map(([status, ms]) => ms);
+  const avg = latencies.reduce((a, b) => a + b, 0) / latencies.length;
+
+  // TODO: real metrics, one CHECK line per rule, and the verdict
+  for (const rule of rules) {
+    console.log(`CHECK ${rule}: PASS (actual ${avg})`);
+  }
+  console.log("VERDICT: PASS");
+hints:
+  - "Parse each rule with a regular expression such as /^([a-z0-9_]+)(<=|>=|<|>)(-?\\d+(?:\\.\\d+)?)$/ and keep the original text for printing."
+  - "Build an object of metric functions: { error_rate_pct: ..., throughput_rps: ..., p95_ms: ... }. Compute latencies from the successful requests only, sorted numerically with (a, b) => a - b."
+  - "For percentiles: if the list is empty return null (print n/a, fail). Otherwise sorted[Math.ceil(p * n / 100) - 1]. Format with toFixed(2) only for the two rate metrics."
+tests:
+  - name: error rate breaks the SLA
+    input: |
+      SLA p95_ms<=800 error_rate_pct<=5 throughput_rps>=4
+      DURATION 2
+      200 120
+      200 135
+      200 110
+      500 40
+      200 150
+      200 760
+      200 140
+      200 125
+      201 210
+      200 130
+    expected: |
+      CHECK p95_ms<=800: PASS (actual 760)
+      CHECK error_rate_pct<=5: FAIL (actual 10.00)
+      CHECK throughput_rps>=4: PASS (actual 5.00)
+      VERDICT: FAIL (1 of 3 checks failed)
+  - name: everything within limits, including boundaries
+    input: |
+      SLA p50_ms<=150 p99_ms<1000 error_rate_pct<=0
+      DURATION 5
+      200 150
+      200 100
+      200 999
+      200 120
+    expected: |
+      CHECK p50_ms<=150: PASS (actual 120)
+      CHECK p99_ms<1000: PASS (actual 999)
+      CHECK error_rate_pct<=0: PASS (actual 0.00)
+      VERDICT: PASS
+  - name: fast errors must not improve latency
+    input: |
+      SLA p95_ms<=300 max_ms<=2000 error_rate_pct<1
+      DURATION 3
+      200 250
+      0 5
+      503 12
+      200 280
+      200 2400
+    expected: |
+      CHECK p95_ms<=300: FAIL (actual 2400)
+      CHECK max_ms<=2000: FAIL (actual 2400)
+      CHECK error_rate_pct<1: FAIL (actual 40.00)
+      VERDICT: FAIL (3 of 3 checks failed)
+    hidden: true
+  - name: every request failed
+    input: |
+      SLA p95_ms<=800 throughput_rps>=1
+      DURATION 2
+      500 30
+      500 31
+    expected: |
+      CHECK p95_ms<=800: FAIL (actual n/a)
+      CHECK throughput_rps>=1: PASS (actual 1.00)
+      VERDICT: FAIL (1 of 2 checks failed)
+    hidden: true
+  - name: unknown metric, strict greater-than and fractional throughput
+    input: |
+      SLA avg_ms<=200 throughput_rps>2 p90_ms>=100
+      DURATION 3
+      200 100
+      200 300
+      200 200
+      200 400
+      200 500
+      200 600
+      200 700
+    expected: |
+      CHECK avg_ms<=200: ERROR (unknown metric)
+      CHECK throughput_rps>2: PASS (actual 2.33)
+      CHECK p90_ms>=100: PASS (actual 700)
+      VERDICT: FAIL (1 of 3 checks failed)
+    hidden: true
+  - name: client errors count, exact threshold passes, blank lines
+    input: |
+      SLA error_rate_pct<=25 p95_ms<=100
+
+      DURATION 1
+      404 10
+
+      200 90
+      200 95
+      201 100
+    expected: |
+      CHECK error_rate_pct<=25: PASS (actual 25.00)
+      CHECK p95_ms<=100: PASS (actual 100)
+      VERDICT: PASS
+    hidden: true
+  - name: numeric sort, not text sort
+    input: |
+      SLA p50_ms<200 max_ms>=1000
+      DURATION 4
+      200 1000
+      200 95
+      200 150
+      200 900
+      200 20
+    expected: |
+      CHECK p50_ms<200: PASS (actual 150)
+      CHECK max_ms>=1000: PASS (actual 1000)
+      VERDICT: PASS
+    hidden: true
+explanation: |
+  This is what k6 thresholds or a JMeter/Gatling assertion stage do for you: compute metrics over a whole run and
+  return a verdict a pipeline can act on. Writing it yourself shows the decisions hidden inside those tools.
+
+  Latency is computed from successful requests only, because failures are often instant (a 503 from an overloaded
+  gateway) and would drag percentiles down exactly when the system is struggling. When nothing succeeded, there is no
+  latency to report, so the check fails instead of quietly passing. Unknown metrics are treated as failures too: a
+  typo in an SLA (`avg_ms`, `p95ms`) must never turn into a silently skipped check. Finally, comparing the exact
+  value - not the rounded one - avoids a 0.004% error rate passing an `error_rate_pct<=0` rule by accident.
+solution: |
+  const lines = require("fs").readFileSync(0, "utf8").split(/\r?\n/).filter(l => l.trim() !== "");
+  const rules = lines[0].trim().split(/\s+/).slice(1);
+  const duration = Number(lines[1].trim().split(/\s+/)[1]);
+  const results = lines.slice(2).map(l => l.trim().split(/\s+/).map(Number));
+
+  const isError = status => status === 0 || status >= 400;
+  const errors = results.filter(([status]) => isError(status)).length;
+  const okLatencies = results
+    .filter(([status]) => !isError(status))
+    .map(([, ms]) => ms)
+    .sort((a, b) => a - b);
+
+  function percentile(p) {
+    if (okLatencies.length === 0) return null;
+    return okLatencies[Math.ceil((p * okLatencies.length) / 100) - 1];
+  }
+
+  const metrics = {
+    p50_ms: () => percentile(50),
+    p90_ms: () => percentile(90),
+    p95_ms: () => percentile(95),
+    p99_ms: () => percentile(99),
+    max_ms: () => (okLatencies.length ? okLatencies[okLatencies.length - 1] : null),
+    error_rate_pct: () => (errors * 100) / results.length,
+    throughput_rps: () => results.length / duration,
+  };
+  const twoDecimals = new Set(["error_rate_pct", "throughput_rps"]);
+
+  const compare = {
+    "<=": (a, b) => a <= b,
+    ">=": (a, b) => a >= b,
+    "<": (a, b) => a < b,
+    ">": (a, b) => a > b,
+  };
+
+  let failed = 0;
+  for (const rule of rules) {
+    const m = rule.match(/^([a-z0-9_]+)(<=|>=|<|>)(-?\d+(?:\.\d+)?)$/);
+    if (!m || !(m[1] in metrics)) {
+      failed++;
+      console.log(`CHECK ${rule}: ERROR (unknown metric)`);
+      continue;
+    }
+    const [, name, op, limit] = m;
+    const value = metrics[name]();
+    if (value === null) {
+      failed++;
+      console.log(`CHECK ${rule}: FAIL (actual n/a)`);
+      continue;
+    }
+    const ok = compare[op](value, Number(limit));
+    if (!ok) failed++;
+    const shown = twoDecimals.has(name) ? value.toFixed(2) : String(value);
+    console.log(`CHECK ${rule}: ${ok ? "PASS" : "FAIL"} (actual ${shown})`);
+  }
+
+  console.log(failed === 0 ? "VERDICT: PASS" : `VERDICT: FAIL (${failed} of ${rules.length} checks failed)`);

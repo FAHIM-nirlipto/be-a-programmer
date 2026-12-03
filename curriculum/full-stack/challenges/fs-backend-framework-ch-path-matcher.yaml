@@ -1,0 +1,186 @@
+id: fs-backend-framework-ch-path-matcher
+title: Build Django's URL resolver in miniature
+module: fs-backend-framework
+type: write-code
+difficulty: medium
+minutes: 35
+objective: Understand how a framework turns URL patterns with typed converters into routes, and why pattern order matters.
+lessons: [fs-backend-framework-routing]
+language: python
+instructions: |
+  Django matches a request path against `urlpatterns` **top to bottom** and calls the first view whose pattern
+  matches, passing converted path variables. Recreate that resolver.
+
+  **Input (stdin)**
+
+  * Line 1: `N`, the number of routes.
+  * Next `N` lines: `<view_name> <pattern>`. Patterns look like Django's - no leading slash, e.g.
+    `api/students/<int:pk>/`. A part in angle brackets is `<converter:name>`.
+  * Every remaining non-empty line is a request path that starts with `/`.
+
+  **Converters**
+
+  | converter | matches | value passed to the view |
+  |---|---|---|
+  | `int` | one or more digits `0-9` | the integer (so `007` becomes `7`) |
+  | `str` | one or more characters except `/` | the text |
+  | `slug` | one or more letters, digits, `-` or `_` (ASCII) | the text |
+
+  **Output** - one line per request path:
+
+  * if a pattern matches (remove the leading `/` of the path first, then the **whole** path must match the
+    **whole** pattern; trailing slashes matter): the view name, then each variable as `name=value` in the order
+    they appear in the pattern, separated by single spaces, e.g. `student_detail pk=7`.
+  * if no pattern matches: `404`.
+
+  Text outside angle brackets must match literally - a `.` in a pattern is a real dot, not "any character".
+starter: |
+  import sys
+
+  lines = sys.stdin.read().splitlines()
+  n = int(lines[0])
+  routes = [line.split(" ", 1) for line in lines[1:1 + n]]
+
+  for path in lines[1 + n:]:
+      if not path.strip():
+          continue
+      found = "404"
+      for name, pattern in routes:
+          if path.lstrip("/") == pattern:
+              found = name
+              break
+      print(found)
+hints:
+  - Translate each pattern into a regular expression once, before handling requests. Split the pattern into literal text and <converter:name> parts.
+  - "Escape the literal parts with re.escape and turn each converter into a named group: int -> (?P<name>[0-9]+), str -> (?P<name>[^/]+), slug -> (?P<name>[-a-zA-Z0-9_]+). Use re.fullmatch so the whole path must match."
+  - "re.split(r'<(\\w+):(\\w+)>', pattern) returns literal, converter, name, literal, ... alternately. Remember the converter of each name so you can call int() on int values before printing."
+tests:
+  - name: basic student routes
+    input: |
+      3
+      student_list api/students/
+      student_detail api/students/<int:pk>/
+      course_students api/courses/<slug:code>/students/
+      /api/students/
+      /api/students/7/
+      /api/courses/cs-201/students/
+    expected: |
+      student_list
+      student_detail pk=7
+      course_students code=cs-201
+  - name: no match cases
+    input: |
+      2
+      student_list api/students/
+      student_detail api/students/<int:pk>/
+      /api/students
+      /api/students/abc/
+      /api/teachers/
+    expected: |
+      404
+      404
+      404
+  - name: first match wins
+    input: |
+      3
+      post_by_slug blog/<str:slug>/
+      post_new blog/new/
+      post_by_id blog/<int:pk>/
+      /blog/new/
+      /blog/42/
+      /blog/hello-world/
+    expected: |
+      post_by_slug slug=new
+      post_by_slug slug=42
+      post_by_slug slug=hello-world
+    hidden: true
+  - name: several variables, int conversion and str vs slug
+    input: |
+      3
+      enrollment api/students/<int:student_id>/courses/<int:course_id>/
+      search api/search/<str:term>/
+      tag api/tags/<slug:tag>/
+      /api/students/007/courses/0042/
+      /api/search/rina akter/
+      /api/tags/rina akter/
+      /api/tags/Web_Dev-2025/
+      /api/search//
+    expected: |
+      enrollment student_id=7 course_id=42
+      search term=rina akter
+      404
+      tag tag=Web_Dev-2025
+      404
+    hidden: true
+  - name: literal dots, extra segments and the root path
+    input: |
+      3
+      export reports/<int:year>.csv
+      home <str:page>
+      root api/
+      /reports/2025.csv
+      /reports/2025xcsv
+      /about
+      /about/team
+      /api/
+      /api/extra/
+    expected: |
+      export year=2025
+      404
+      home page=about
+      404
+      root
+      404
+    hidden: true
+explanation: |
+  Frameworks compile every route pattern into a matcher **once, at startup**, then test request paths against them in
+  order. Converters do two jobs: they restrict what matches (`<int:pk>` refuses `abc`, so Django moves on and finally
+  returns 404 without calling your view) and they convert the captured text (`"007"` becomes `7`).
+
+  Two details from the tests matter in real projects. **Order**: a broad pattern such as `blog/<str:slug>/` listed
+  above `blog/new/` swallows it - put specific routes first. **Anchoring**: the whole path must match (`fullmatch`),
+  otherwise `/api/extra/` would wrongly hit `api/`, and literal characters such as `.` must be escaped so that
+  `2025xcsv` does not match `.csv`. Spring builds the same kind of table from `@GetMapping` annotations, using
+  `{id}` placeholders and parameter types instead of converters.
+solution: |
+  import re
+  import sys
+
+  CONVERTERS = {"int": "[0-9]+", "str": "[^/]+", "slug": "[-a-zA-Z0-9_]+"}
+
+
+  def compile_pattern(pattern):
+      parts = re.split(r"<(\w+):(\w+)>", pattern)
+      regex = ""
+      types = {}
+      for i in range(0, len(parts), 3):
+          regex += re.escape(parts[i])
+          if i + 2 < len(parts):
+              conv, name = parts[i + 1], parts[i + 2]
+              regex += f"(?P<{name}>{CONVERTERS[conv]})"
+              types[name] = conv
+      return re.compile(regex), types
+
+
+  lines = sys.stdin.read().splitlines()
+  n = int(lines[0])
+  routes = []
+  for line in lines[1:1 + n]:
+      name, pattern = line.split(" ", 1)
+      regex, types = compile_pattern(pattern)
+      routes.append((name, regex, types))
+
+  for path in lines[1 + n:]:
+      if not path.strip():
+          continue
+      target = path[1:] if path.startswith("/") else path
+      result = "404"
+      for name, regex, types in routes:
+          m = regex.fullmatch(target)
+          if m:
+              pieces = [name]
+              for var, value in m.groupdict().items():
+                  pieces.append(f"{var}={int(value) if types[var] == 'int' else value}")
+              result = " ".join(pieces)
+              break
+      print(result)

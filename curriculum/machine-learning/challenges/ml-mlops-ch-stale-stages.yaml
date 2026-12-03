@@ -1,0 +1,205 @@
+id: ml-mlops-ch-stale-stages
+title: Which pipeline stages must rerun?
+module: ml-mlops
+type: write-code
+difficulty: hard
+minutes: 40
+objective: Model an ML pipeline as a dependency graph and work out, like `dvc repro`, which stages are stale after a change and in which order to run them.
+lessons: [ml-mlops]
+language: python
+instructions: |
+  Retraining everything after every small change wastes hours of compute. Tools such as DVC store a pipeline as a
+  graph of **stages** and rerun only what a change affects. Implement that decision. Parsing is done in the starter.
+
+  **Input (stdin)**
+
+  ```text
+  stage prepare deps=data/raw.csv,src/prepare.py outs=data/clean.csv
+  stage features deps=data/clean.csv,src/features.py outs=data/features.csv
+  stage train deps=data/features.csv,params.yaml outs=model.pkl
+  stage evaluate deps=model.pkl,data/features.csv outs=metrics.json
+  changed src/features.py
+  ```
+
+  * `stage <name> deps=<files> outs=<files>` - comma-separated file lists (either may be absent).
+  * `changed <file> <file> ...` - files that changed since the last run (may appear more than once).
+
+  **Rules**
+
+  1. Stage B depends on stage A when one of B's `deps` is one of A's `outs`.
+  2. A stage is **stale** when one of its `deps` changed, one of its own `outs` changed (someone edited or deleted a
+     generated file), or any stage it depends on is stale.
+  3. Stages must run in **dependency order**: a stage only after all the stages it depends on. When several stages
+     could run next, take the one declared **first** in the input. Stages are not necessarily declared in
+     dependency order.
+  4. If the dependencies form a cycle, print only `error: cycle detected`.
+
+  **Output**
+
+  ```text
+  rerun: <stale stages in run order, joined by ", "  or  none>
+  cached: <the other stages in declaration order  or  none>
+  ```
+starter: |
+  import sys
+
+  stages = []          # (name, deps list, outs list) in declaration order
+  changed = set()
+  for line in sys.stdin.read().splitlines():
+      parts = line.split()
+      if not parts:
+          continue
+      if parts[0] == "stage":
+          fields = {"deps": [], "outs": []}
+          for item in parts[2:]:
+              key, _, value = item.partition("=")
+              fields[key] = [v for v in value.split(",") if v]
+          stages.append((parts[1], fields["deps"], fields["outs"]))
+      elif parts[0] == "changed":
+          changed.update(parts[1:])
+
+  # First attempt: rerun the stages that use a changed file directly.
+  rerun = [name for name, deps, _ in stages if changed & set(deps)]
+  cached = [name for name, _, _ in stages if name not in rerun]
+  print("rerun:", ", ".join(rerun) if rerun else "none")
+  print("cached:", ", ".join(cached) if cached else "none")
+hints:
+  - The starter only finds stages that touch a changed file directly. A new `model.pkl` changes the input of `evaluate` too - staleness has to flow downstream through the graph.
+  - "Build `producer = {output_file: stage_name}`, then for each stage the set of upstream stages `{producer[d] for d in deps if d in producer}`. Once you have a run order, one pass in that order is enough to spread staleness: a stage is stale if it touches a changed file or any upstream stage is already stale."
+  - "For the run order (a topological sort), repeat - among the stages not yet ordered, find those whose upstream stages are all ordered already; take the first declared one. If none is ready while stages remain, there is a cycle."
+tests:
+  - name: feature code changed
+    input: |
+      stage prepare deps=data/raw.csv,src/prepare.py outs=data/clean.csv
+      stage features deps=data/clean.csv,src/features.py outs=data/features.csv
+      stage train deps=data/features.csv,params.yaml outs=model.pkl
+      stage evaluate deps=model.pkl,data/features.csv outs=metrics.json
+      changed src/features.py
+    expected: |
+      rerun: features, train, evaluate
+      cached: prepare
+  - name: only the evaluation script changed
+    input: |
+      stage prepare deps=data/raw.csv,src/prepare.py outs=data/clean.csv
+      stage features deps=data/clean.csv,src/features.py outs=data/features.csv
+      stage train deps=data/features.csv,params.yaml outs=model.pkl
+      stage evaluate deps=model.pkl,data/features.csv,src/evaluate.py outs=metrics.json
+      changed src/evaluate.py README.md
+    expected: |
+      rerun: evaluate
+      cached: prepare, features, train
+  - name: stages declared out of order
+    hidden: true
+    input: |
+      stage report deps=metrics.json,plots.png outs=report.html
+      stage evaluate deps=model.pkl,data/test.csv outs=metrics.json,plots.png
+      stage train deps=data/train.csv,params.yaml outs=model.pkl
+      stage split deps=data/all.csv outs=data/train.csv,data/test.csv
+      changed params.yaml
+    expected: |
+      rerun: train, evaluate, report
+      cached: split
+  - name: one branch reruns, the unrelated branch stays cached
+    hidden: true
+    input: |
+      stage ingest deps=raw/sales.csv outs=data/sales.parquet
+      stage ingest_weather deps=raw/weather.csv outs=data/weather.parquet
+      stage join deps=data/sales.parquet,data/weather.parquet outs=data/joined.parquet
+      stage dashboard deps=data/weather.parquet outs=weather.html
+      stage train deps=data/joined.parquet outs=model.skops
+      changed raw/sales.csv
+    expected: |
+      rerun: ingest, join, train
+      cached: ingest_weather, dashboard
+  - name: an output edited by hand
+    hidden: true
+    input: |
+      stage prepare deps=data/raw.csv outs=data/clean.csv
+      stage train deps=data/clean.csv outs=model.pkl
+      stage evaluate deps=model.pkl outs=metrics.json
+      changed model.pkl
+    expected: |
+      rerun: train, evaluate
+      cached: prepare
+  - name: nothing relevant changed
+    hidden: true
+    input: |
+      stage prepare deps=data/raw.csv outs=data/clean.csv
+      stage train deps=data/clean.csv outs=model.pkl
+      changed docs/notes.md
+    expected: |
+      rerun: none
+      cached: prepare, train
+  - name: a cycle
+    hidden: true
+    input: |
+      stage a deps=x.csv,c.out outs=a.out
+      stage b deps=a.out outs=b.out
+      stage c deps=b.out outs=c.out
+      changed x.csv
+    expected: |
+      error: cycle detected
+explanation: |
+  A pipeline is a **directed acyclic graph (DAG)**: files flow from one stage to the next. Two classic graph
+  algorithms solve the problem:
+
+  * **Topological sort** (Kahn's algorithm) produces an order in which every stage comes after the stages it needs.
+    Repeatedly picking the first-declared ready stage makes the order deterministic, and finding no ready stage
+    while some remain proves there is a cycle - a pipeline that could never run.
+  * **Propagation in that order**: because upstream stages are always decided first, a single pass is enough to
+    mark everything downstream of a change as stale.
+
+  Notice what stays cached: in the out-of-order test, `split` is upstream of the changed `params.yaml`, and in the
+  sales/weather test the whole weather branch is untouched. On a real project those cached stages can be hours of
+  data processing saved.
+
+  DVC does the same with content hashes instead of a `changed` list: `dvc.lock` stores the hash of every dependency
+  and output, `dvc status` shows which stages are stale, and `dvc repro` runs exactly those, in dependency order.
+  Orchestrators such as Airflow, Prefect or Kubeflow Pipelines are built on the same DAG idea.
+solution: |
+  import sys
+
+  stages = []          # (name, deps list, outs list) in declaration order
+  changed = set()
+  for line in sys.stdin.read().splitlines():
+      parts = line.split()
+      if not parts:
+          continue
+      if parts[0] == "stage":
+          fields = {"deps": [], "outs": []}
+          for item in parts[2:]:
+              key, _, value = item.partition("=")
+              fields[key] = [v for v in value.split(",") if v]
+          stages.append((parts[1], fields["deps"], fields["outs"]))
+      elif parts[0] == "changed":
+          changed.update(parts[1:])
+
+  producer = {}        # output file -> stage that writes it
+  for name, _, outs in stages:
+      for out in outs:
+          producer[out] = name
+
+  upstream = {name: {producer[d] for d in deps if d in producer} for name, deps, _ in stages}
+
+  # Kahn's algorithm; among ready stages always take the one declared first
+  order = []
+  remaining = [name for name, _, _ in stages]
+  while remaining:
+      ready = [s for s in remaining if upstream[s] <= set(order)]
+      if not ready:
+          print("error: cycle detected")
+          sys.exit(0)
+      order.append(ready[0])
+      remaining.remove(ready[0])
+
+  info = {name: (deps, outs) for name, deps, outs in stages}
+  stale = set()
+  for name in order:
+      deps, outs = info[name]
+      if changed & set(deps) or changed & set(outs) or upstream[name] & stale:
+          stale.add(name)
+
+  rerun = [s for s in order if s in stale]
+  cached = [name for name, _, _ in stages if name not in stale]
+  print("rerun:", ", ".join(rerun) if rerun else "none")
+  print("cached:", ", ".join(cached) if cached else "none")

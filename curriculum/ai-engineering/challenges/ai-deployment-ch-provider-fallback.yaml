@@ -1,0 +1,113 @@
+id: ai-deployment-ch-provider-fallback
+title: Provider fallback with retries on the right errors
+module: ai-deployment
+type: write-code
+difficulty: medium
+minutes: 30
+objective: Retry transient failures with exponential backoff, skip misconfigured providers, stop on client errors and fall back in order.
+lessons: [ai-deployment, ai-serving]
+language: python
+instructions: |
+  Your app can call several LLM providers in a fixed fallback order. Simulate the client with scripted outcomes.
+
+  **Input (stdin):**
+
+  * Line 1: `retries <N>` - how many times to **retry** one provider after its first attempt (so up to N + 1
+    attempts per provider).
+  * Following non-blank lines, in fallback order: `<provider> <outcome1> <outcome2> ...` - the results that provider
+    returns on its 1st, 2nd, ... attempt. If a provider is called more times than it has outcomes, the extra attempts
+    are `timeout`.
+
+  Outcomes: `ok`, `429`, `500`, `502`, `503`, `timeout`, `400`, `401`, `403`.
+
+  **Rules** - for every attempt print `<provider> attempt <k>: <outcome>` (k counts per provider), then:
+
+  * `ok` - print `SUCCESS via <provider> after <total> attempts` (total over all providers) and stop.
+  * `400` - the request itself is invalid; every provider would reject it. Print `FAILED: bad request, not retried`
+    and stop.
+  * `401` or `403` - this provider's credentials are wrong; retrying will not help. Print
+    `skip <provider>: auth error` and move to the next provider.
+  * `429`, `500`, `502`, `503`, `timeout` - transient. If this provider still has retries left, print
+    `wait <seconds>s` with seconds = 2^(k-1) (1, 2, 4, ...) and retry it. Otherwise print `give up on <provider>`
+    and move to the next provider.
+
+  If every provider is used up, print `FAILED: all providers exhausted after <total> attempts`.
+starter: |
+  import sys
+
+  lines = [l.split() for l in sys.stdin.read().split("\n") if l.strip()]
+  retries = int(lines[0][1])
+  total = 0
+  for provider, *outcomes in lines[1:]:
+      outcome = outcomes[0]
+      total += 1
+      print(f"{provider} attempt 1: {outcome}")
+      if outcome == "ok":
+          print(f"SUCCESS via {provider} after {total} attempts")
+          break
+  # TODO: retries with backoff, auth errors, bad requests, exhausted providers
+hints:
+  - "Classify outcomes with sets: TRANSIENT = {'429', '500', '502', '503', 'timeout'} and AUTH = {'401', '403'}."
+  - "Use an inner loop `for k in range(1, retries + 2)` per provider; read outcomes[k - 1] if it exists, otherwise 'timeout'."
+  - "You need to leave TWO loops on success or on 400 - a small function that returns the final message (or a flag) keeps this clean."
+tests:
+  - name: transient errors then success on the primary
+    input: "retries 2\nprimary 503 503 ok\nbackup ok\n"
+    expected: "primary attempt 1: 503\nwait 1s\nprimary attempt 2: 503\nwait 2s\nprimary attempt 3: ok\nSUCCESS via primary after 3 attempts"
+  - name: rate limited, bad key, then local model
+    input: "retries 1\nprimary 429 429\nbackup 401\nlocal timeout ok\n"
+    expected: "primary attempt 1: 429\nwait 1s\nprimary attempt 2: 429\ngive up on primary\nbackup attempt 1: 401\nskip backup: auth error\nlocal attempt 1: timeout\nwait 1s\nlocal attempt 2: ok\nSUCCESS via local after 5 attempts"
+  - name: bad request stops everything
+    input: "retries 3\nprimary 500 400\nbackup ok\n"
+    expected: "primary attempt 1: 500\nwait 1s\nprimary attempt 2: 400\nFAILED: bad request, not retried"
+    hidden: true
+  - name: no retries and all down
+    input: "retries 0\nprimary 503\nbackup timeout\n"
+    expected: "primary attempt 1: 503\ngive up on primary\nbackup attempt 1: timeout\ngive up on backup\nFAILED: all providers exhausted after 2 attempts"
+    hidden: true
+  - name: missing outcomes count as timeouts
+    input: "retries 2\nprimary 502\nbackup ok\n"
+    expected: "primary attempt 1: 502\nwait 1s\nprimary attempt 2: timeout\nwait 2s\nprimary attempt 3: timeout\ngive up on primary\nbackup attempt 1: ok\nSUCCESS via backup after 4 attempts"
+    hidden: true
+  - name: backoff keeps doubling and 403 skips
+    input: "retries 3\nprimary 403 ok\nbackup 500 500 500 503\n"
+    expected: "primary attempt 1: 403\nskip primary: auth error\nbackup attempt 1: 500\nwait 1s\nbackup attempt 2: 500\nwait 2s\nbackup attempt 3: 500\nwait 4s\nbackup attempt 4: 503\ngive up on backup\nFAILED: all providers exhausted after 5 attempts"
+    hidden: true
+explanation: |
+  Good fallback logic depends on reading the error correctly. Transient errors (rate limits, overloaded servers,
+  timeouts) deserve a few retries with exponential backoff - in production also add random jitter so thousands of
+  clients do not retry in lockstep, and honour a `Retry-After` header when present. Authentication errors mean this
+  provider is misconfigured, so retrying it is pointless, but another provider may work. A `400` means your request
+  is wrong; sending it elsewhere just multiplies the cost of the bug. Cap the total attempts so a bad day cannot turn
+  into an infinite loop.
+solution: |
+  import sys
+
+  TRANSIENT = {"429", "500", "502", "503", "timeout"}
+  AUTH = {"401", "403"}
+
+  def run(retries, providers):
+      total = 0
+      for provider, outcomes in providers:
+          for k in range(1, retries + 2):
+              outcome = outcomes[k - 1] if k - 1 < len(outcomes) else "timeout"
+              total += 1
+              print(f"{provider} attempt {k}: {outcome}")
+              if outcome == "ok":
+                  return f"SUCCESS via {provider} after {total} attempts"
+              if outcome == "400":
+                  return "FAILED: bad request, not retried"
+              if outcome in AUTH:
+                  print(f"skip {provider}: auth error")
+                  break
+              if outcome in TRANSIENT and k <= retries:
+                  print(f"wait {2 ** (k - 1)}s")
+                  continue
+              print(f"give up on {provider}")
+              break
+      return f"FAILED: all providers exhausted after {total} attempts"
+
+  lines = [l.split() for l in sys.stdin.read().split("\n") if l.strip()]
+  retries = int(lines[0][1])
+  providers = [(parts[0], parts[1:]) for parts in lines[1:]]
+  print(run(retries, providers))

@@ -1,0 +1,197 @@
+id: ml-mlops-ch-best-run
+title: Pick the best deployable run from tracked experiments
+module: ml-mlops
+type: write-code
+difficulty: medium
+minutes: 25
+objective: Select the best experiment run by a target metric while respecting run status and production constraints such as latency and model size.
+lessons: [ml-mlops]
+language: python
+instructions: |
+  Your team logged dozens of training runs to the experiment tracker. The "best" run is not simply the one with the
+  highest score: it must have finished successfully and fit the production budget. Write the selection logic
+  (the parsing is done in the starter).
+
+  **Input (stdin)**
+
+  ```text
+  target f1 max                      # metric to optimise and direction: max or min
+  limit latency_ms 50                # zero or more limits: metric must be present and <= value
+  run r1 status=FINISHED f1=0.81 latency_ms=42 size_mb=80
+  run r2 status=FAILED f1=0.90 latency_ms=20
+  ```
+
+  **Rules** - check each run in input order; the first failing rule gives the skip reason:
+
+  1. `status` is not `FINISHED` -> `skip <id>: status <status>` (use `unknown` if the run has no status)
+  2. the target metric is missing -> `skip <id>: missing <metric>`
+  3. for each limit in input order: metric missing -> `skip <id>: missing <metric>`; value larger than the limit ->
+     `skip <id>: <metric> <value as written> > <limit>` (print the limit with `:g`, e.g. `50`)
+
+  Compare metric values **as numbers**. Among eligible runs pick the highest (`max`) or lowest (`min`) target value;
+  on a tie keep the run that appears **first**.
+
+  **Output**: the skip lines, then `eligible <k> of <n>`, then `best <id> <metric>=<value as written>` or
+  `best: none`.
+starter: |
+  import sys
+
+  target, direction = None, "max"
+  limits = []          # (metric, max allowed value) in input order
+  runs = []            # (run id, {key: text value}) in input order
+  for line in sys.stdin.read().splitlines():
+      parts = line.split()
+      if not parts:
+          continue
+      if parts[0] == "target":
+          target, direction = parts[1], parts[2]
+      elif parts[0] == "limit":
+          limits.append((parts[1], float(parts[2])))
+      elif parts[0] == "run":
+          fields = dict(item.split("=", 1) for item in parts[2:])
+          runs.append((parts[1], fields))
+
+  # First attempt: just take the run with the highest target metric.
+  best_id, best_fields = max(runs, key=lambda r: float(r[1].get(target, "0")))
+  print(f"eligible {len(runs)} of {len(runs)}")
+  print(f"best {best_id} {target}={best_fields[target]}")
+hints:
+  - Split the problem in two - first filter the runs into "eligible" and "skipped (with a reason)", then choose among the eligible ones only.
+  - "Write `skip_reason(fields)` that returns a string or `None`, checking status, then the target metric, then each limit. Convert with `float()` before comparing - as text, `'9' > '50'` is True."
+  - "For the choice, start with the first eligible run and replace it only when a later run is *strictly* better (`>` for max, `<` for min). That keeps the first run on ties."
+tests:
+  - name: latency budget rules out the top run
+    input: |
+      target f1 max
+      limit latency_ms 50
+      run r1 status=FINISHED f1=0.81 latency_ms=42 size_mb=80
+      run r2 status=FINISHED f1=0.86 latency_ms=75 size_mb=120
+      run r3 status=FAILED f1=0.90 latency_ms=20
+      run r4 status=FINISHED f1=0.84 latency_ms=48 size_mb=95
+    expected: |
+      skip r2: latency_ms 75 > 50
+      skip r3: status FAILED
+      eligible 2 of 4
+      best r4 f1=0.84
+  - name: minimise RMSE with two limits
+    input: |
+      target rmse min
+      limit latency_ms 30
+      limit size_mb 50
+      run a status=FINISHED rmse=12.4 latency_ms=12 size_mb=40
+      run b status=FINISHED rmse=11.9 latency_ms=25 size_mb=64
+      run c status=FINISHED rmse=12.1 latency_ms=28 size_mb=50
+      run d status=RUNNING rmse=10.2 latency_ms=9 size_mb=12
+      run e status=FINISHED latency_ms=10 size_mb=10
+    expected: |
+      skip b: size_mb 64 > 50
+      skip d: status RUNNING
+      skip e: missing rmse
+      eligible 2 of 5
+      best c rmse=12.1
+  - name: nothing is eligible
+    hidden: true
+    input: |
+      target auc max
+      limit latency_ms 10
+      run x1 status=FINISHED auc=0.91 latency_ms=15
+      run x2 status=KILLED auc=0.95 latency_ms=5
+      run x3 auc=0.90 latency_ms=4
+    expected: |
+      skip x1: latency_ms 15 > 10
+      skip x2: status KILLED
+      skip x3: status unknown
+      eligible 0 of 3
+      best: none
+  - name: ties keep the earlier run, missing limit metric
+    hidden: true
+    input: |
+      target f1 max
+      limit latency_ms 40
+      limit size_mb 200
+      run m1 status=FINISHED f1=0.88 latency_ms=35 size_mb=150
+      run m2 status=FINISHED f1=0.92 latency_ms=20
+      run m3 status=FINISHED f1=0.88 latency_ms=12 size_mb=90
+      run m4 status=FINISHED f1=0.880 latency_ms=40 size_mb=200
+    expected: |
+      skip m2: missing size_mb
+      eligible 3 of 4
+      best m1 f1=0.88
+  - name: no limits, values compared as numbers
+    hidden: true
+    input: |
+      target accuracy max
+      run k1 status=FINISHED accuracy=0.9
+      run k2 status=FINISHED accuracy=0.85
+      run k3 status=FINISHED accuracy=0.912
+      run k4 status=FINISHED accuracy=0.95e0
+      run k5 status=FAILED accuracy=0.99
+    expected: |
+      skip k5: status FAILED
+      eligible 4 of 5
+      best k4 accuracy=0.95e0
+explanation: |
+  This is what `mlflow.search_runs(filter_string="attributes.status = 'FINISHED' and metrics.latency_ms <= 50",
+  order_by=["metrics.f1 DESC"])` does for you - but writing it yourself shows the rules that matter:
+
+  * **Failed, killed or still-running runs** may have logged a great intermediate metric before they died. They are
+    not finished models and must never be promoted.
+  * **Constraints come before the score.** A model that is 2 points better but twice as slow as the latency budget is
+    not "the best", it is not deployable. Missing constraint metrics count as failures - if nobody measured the
+    model size, you cannot claim it fits.
+  * **Numbers, not strings**: `"0.95e0"` and `"0.880"` only compare correctly after `float()`.
+  * **Deterministic ties**: keeping the first run makes the result repeatable. In practice teams break ties with a
+    second criterion (lower latency, simpler model) - but always explicitly.
+
+  Printing the skip reasons turns a silent filter into an audit trail: a reviewer can see exactly why the top-scoring
+  run was not chosen.
+solution: |
+  import sys
+
+  target, direction = None, "max"
+  limits = []          # (metric, max allowed value) in input order
+  runs = []            # (run id, {key: text value}) in input order
+  for line in sys.stdin.read().splitlines():
+      parts = line.split()
+      if not parts:
+          continue
+      if parts[0] == "target":
+          target, direction = parts[1], parts[2]
+      elif parts[0] == "limit":
+          limits.append((parts[1], float(parts[2])))
+      elif parts[0] == "run":
+          fields = dict(item.split("=", 1) for item in parts[2:])
+          runs.append((parts[1], fields))
+
+
+  def skip_reason(fields):
+      if fields.get("status") != "FINISHED":
+          return f"status {fields.get('status', 'unknown')}"
+      if target not in fields:
+          return f"missing {target}"
+      for metric, allowed in limits:
+          if metric not in fields:
+              return f"missing {metric}"
+          if float(fields[metric]) > allowed:
+              return f"{metric} {fields[metric]} > {allowed:g}"
+      return None
+
+
+  eligible = []
+  for run_id, fields in runs:
+      reason = skip_reason(fields)
+      if reason:
+          print(f"skip {run_id}: {reason}")
+      else:
+          eligible.append((run_id, fields))
+
+  print(f"eligible {len(eligible)} of {len(runs)}")
+  if not eligible:
+      print("best: none")
+  else:
+      best_id, best_fields = eligible[0]
+      for run_id, fields in eligible[1:]:
+          value, best_value = float(fields[target]), float(best_fields[target])
+          if (direction == "max" and value > best_value) or (direction == "min" and value < best_value):
+              best_id, best_fields = run_id, fields
+      print(f"best {best_id} {target}={best_fields[target]}")

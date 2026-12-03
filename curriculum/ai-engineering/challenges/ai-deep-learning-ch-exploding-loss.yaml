@@ -1,0 +1,136 @@
+id: ai-deep-learning-ch-exploding-loss
+title: "Debugging mission: the loss that explodes on real data"
+module: ai-deep-learning
+type: debugging-mission
+difficulty: medium
+minutes: 25
+objective: Trace an exploding loss to a gradient that is summed instead of averaged, so the effective learning rate grows with the batch size.
+lessons: [ai-deep-learning-training, ai-deep-learning-generalization]
+language: python
+scenario: |
+  Tania wrote a tiny gradient-descent trainer that fits `y = w*x + b` to calibrate a temperature sensor. Her smoke
+  test with two points converged to the right line, so she merged it. The next morning the nightly job, which trains
+  on the full batch of twelve readings, reported a divergence. Nobody changed the learning rate (0.05) - it is the
+  value from the notebook where the maths was first worked out, and there it trained fine on the same twelve readings.
+  The trainer stops early when the loss is no longer finite or exceeds 1e12.
+errorOutput: |
+  $ python calibrate.py < smoke_test.txt        # 2 points, lr 0.05, 200 epochs
+  w=2.000 b=1.000 loss=0.0000
+
+  $ python calibrate.py < nightly_batch.txt     # 12 points, same lr, 300 epochs
+  diverged at epoch 6
+
+  $ python calibrate.py < clean_line.txt        # 4 exact points of y = 2x + 1, each listed twice (8 points)
+  diverged at epoch 16
+hypotheses:
+  - text: The gradients are summed over the batch instead of averaged, so each step is n times larger than the notebook's and the effective learning rate grows with the number of points.
+    correct: true
+  - text: A learning rate of 0.05 is simply too high for linear regression and must be lowered.
+    correct: false
+    why: The same rate trained fine in the notebook on the same twelve points. Lowering it would only hide the bug until the batch grows again - duplicating the data (same line, more points) is enough to break it.
+  - text: The sensor data is noisy, and noise makes gradient descent diverge.
+    correct: false
+    why: The clean_line run has no noise at all - every point lies exactly on y = 2x + 1 - and it still diverges. Noise would slow convergence, not make the loss explode.
+  - text: Floating-point precision is too low; the code should use a decimal type.
+    correct: false
+    why: Python floats are 64-bit doubles. The loss grows by orders of magnitude per epoch, which is an unstable update, not rounding error.
+instructions: |
+  Fix `train` so that the loss is a mean **and** the gradients match it (the gradient of a mean is the mean of the
+  per-example gradients). Keep the divergence check and the output format unchanged - a learning rate that is
+  genuinely too high must still be reported as `diverged at epoch <k>`.
+
+  **Input (stdin):** line 1 `<learning rate> <epochs>`, then one `x y` pair per line.
+
+  **Output:** `w=<w> b=<b> loss=<final MSE>` (3, 3 and 4 decimals) or `diverged at epoch <k>`.
+starter: |
+  import sys
+  import math
+
+  def train(points, lr, epochs):
+      w, b = 0.0, 0.0
+      n = len(points)
+      for epoch in range(1, epochs + 1):
+          errors = [(w * x + b) - y for x, y in points]
+          loss = sum(e * e for e in errors) / n            # mean squared error
+          if not math.isfinite(loss) or loss > 1e12:
+              return f"diverged at epoch {epoch}"
+          grad_w = sum(2 * e * x for e, (x, _) in zip(errors, points))
+          grad_b = sum(2 * e for e in errors)
+          w -= lr * grad_w
+          b -= lr * grad_b
+      errors = [(w * x + b) - y for x, y in points]
+      loss = sum(e * e for e in errors) / n
+      return f"w={w:.3f} b={b:.3f} loss={loss:.4f}"
+
+  lines = [l for l in sys.stdin.read().splitlines() if l.strip()]
+  lr, epochs = float(lines[0].split()[0]), int(lines[0].split()[1])
+  points = [tuple(float(v) for v in l.split()) for l in lines[1:]]
+  print(train(points, lr, epochs))
+hints:
+  - "Compare the three runs: same line, same learning rate - only the number of points changes. What in the update grows with n?"
+  - "The loss divides by n. Do the gradients?"
+  - "Divide grad_w and grad_b by n so they are the derivative of the mean squared error, not of the sum."
+tests:
+  - name: twelve sensor readings
+    input: "0.05 300\n0.0 1.1\n0.5 1.9\n1.0 3.2\n1.5 4.0\n2.0 5.1\n2.5 5.9\n3.0 7.0\n3.5 8.1\n4.0 8.9\n4.5 10.0\n5.0 11.1\n5.5 11.9\n"
+    expected: "w=1.985 b=1.059 loss=0.0090"
+  - name: clean line, points listed twice
+    input: "0.05 200\n0 1\n1 3\n2 5\n3 7\n0 1\n1 3\n2 5\n3 7\n"
+    expected: "w=2.000 b=1.000 loss=0.0000"
+  - name: two-point smoke test
+    input: "0.05 200\n0 1\n1 3\n"
+    expected: "w=1.979 b=1.013 loss=0.0001"
+  - name: ten points, small learning rate
+    input: "0.01 500\n1 2\n2 4\n3 6\n4 8\n5 10\n6 12\n7 14\n8 16\n9 18\n10 20\n"
+    expected: "w=1.995 b=0.034 loss=0.0003"
+    hidden: true
+  - name: a learning rate that is really too high still diverges
+    input: "1.0 100\n0 1\n5 11\n"
+    expected: "diverged at epoch 5"
+    hidden: true
+  - name: zero epochs reports the untrained model
+    input: "0.05 0\n1 1\n2 2\n"
+    expected: "w=0.000 b=0.000 loss=2.5000"
+    hidden: true
+  - name: negative inputs
+    input: "0.02 1000\n-3 -5\n-1 -1\n0 1\n2 5\n4 9\n"
+    expected: "w=2.000 b=1.000 loss=0.0000"
+    hidden: true
+rootCause: |
+  The loss was a **mean** but the gradients were **sums** over the batch. The derivative of `sum(e^2)/n` with
+  respect to `w` is `sum(2*e*x)/n`; without the `/n`, every step is `n` times larger than intended. With two points
+  that only doubled the step and still converged; with twelve points the effective learning rate was twelve times the
+  notebook's and the weights overshot further on every epoch until the loss exploded. The bug hides in small tests
+  because its size is proportional to the batch. Frameworks avoid it by computing gradients from the loss itself
+  (autograd), and `nn.MSELoss` / `nn.CrossEntropyLoss` default to `reduction="mean"` - switching to `"sum"` silently
+  multiplies your effective learning rate by the batch size. When a loss explodes, check the update size relative to
+  the weights before blaming the data, and remember the other classic culprits: a learning rate typed as `1e-1`
+  instead of `1e-4`, and unstable operations such as `exp` without the max-shift.
+explanation: |
+  Dividing both gradients by `n` makes them the true gradient of the mean squared error, so the step size no longer
+  depends on how many points are in the batch. The hidden tests check that a genuinely excessive learning rate is
+  still detected, that zero epochs reports the untrained model, and that the fix works with negative inputs.
+solution: |
+  import sys
+  import math
+
+  def train(points, lr, epochs):
+      w, b = 0.0, 0.0
+      n = len(points)
+      for epoch in range(1, epochs + 1):
+          errors = [(w * x + b) - y for x, y in points]
+          loss = sum(e * e for e in errors) / n            # mean squared error
+          if not math.isfinite(loss) or loss > 1e12:
+              return f"diverged at epoch {epoch}"
+          grad_w = sum(2 * e * x for e, (x, _) in zip(errors, points)) / n
+          grad_b = sum(2 * e for e in errors) / n
+          w -= lr * grad_w
+          b -= lr * grad_b
+      errors = [(w * x + b) - y for x, y in points]
+      loss = sum(e * e for e in errors) / n
+      return f"w={w:.3f} b={b:.3f} loss={loss:.4f}"
+
+  lines = [l for l in sys.stdin.read().splitlines() if l.strip()]
+  lr, epochs = float(lines[0].split()[0]), int(lines[0].split()[1])
+  points = [tuple(float(v) for v in l.split()) for l in lines[1:]]
+  print(train(points, lr, epochs))

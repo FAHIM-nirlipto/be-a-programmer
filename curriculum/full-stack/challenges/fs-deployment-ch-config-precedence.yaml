@@ -1,0 +1,204 @@
+id: fs-deployment-ch-config-precedence
+title: Resolve configuration like a real framework
+module: fs-deployment
+type: write-code
+difficulty: medium
+minutes: 35
+objective: Merge defaults, profile settings and environment variables in the right order, validate required keys and mask secrets.
+lessons: [fs-deployment-basics]
+language: python
+instructions: |
+  Spring Boot profiles and Django settings modules both layer configuration. Write the resolver.
+
+  **Input (stdin)** is made of sections. A section starts with a header line, and is followed by `KEY=value` lines:
+
+  * `[defaults]` - base values
+  * `[profile <name>]` - values for one profile (there may be several profile sections)
+  * `[env]` - the process environment
+  * `[required]` - one key name per line (no `=`)
+
+  Blank lines are ignored. Split each `KEY=value` on the **first** `=` only (values such as JDBC URLs contain `=`).
+
+  **Rules**
+
+  1. The active profile is the `APP_PROFILE` value from `[env]`, or `dev` if it is absent or empty.
+  2. If a profile other than `dev` is active and there is no `[profile <name>]` section for it, print only
+     `ERROR unknown profile <name>`. (A missing `dev` section is fine.)
+  3. Precedence, from lowest to highest: defaults, then the active profile, then env. A higher layer overrides a lower
+     one - **even with an empty value**.
+  4. The resolved keys are the keys that appear in `[defaults]`, in any `[profile ...]` section or in `[required]`.
+     Env-only keys (such as `PATH` or `APP_PROFILE`) are not part of the configuration. Only the active profile's
+     values are used.
+  5. A required key is missing if it has no value or an empty value. If any are missing, print only
+     `ERROR missing required: <keys>` (sorted, joined with `, `).
+  6. Otherwise print `profile=<name>`, then every resolved key with a non-empty value as `KEY=value`, sorted by key.
+     Keys whose name contains `PASSWORD`, `SECRET` or `TOKEN` are printed as `KEY=****`.
+starter: |
+  import sys
+
+  config = {}
+  for line in sys.stdin.read().splitlines():
+      if "=" in line:
+          key, value = line.split("=")
+          config[key] = value
+
+  for key in sorted(config):
+      print(f"{key}={config[key]}")
+hints:
+  - "First parse the input into a structure: a defaults dict, a dict of profile name -> dict, an env dict and a list of required keys. Only then apply the rules."
+  - "Merge with dict.update in precedence order: result = dict(defaults); result.update(profiles[active]); then copy env values for keys that belong to the configuration."
+  - "Collect the set of known keys from defaults, every profile and required. An empty string means 'missing' for required checks and is skipped when printing. Mask with any(word in key for word in ('PASSWORD', 'SECRET', 'TOKEN'))."
+tests:
+  - name: production profile with env overrides
+    input: |
+      [defaults]
+      PORT=8080
+      DB_URL=jdbc:h2:mem:dev
+      LOG_LEVEL=DEBUG
+      [profile prod]
+      LOG_LEVEL=WARN
+      [env]
+      APP_PROFILE=prod
+      DB_URL=jdbc:postgresql://db:5432/shop?ssl=true&sslmode=require
+      DB_PASSWORD=Xk9!pq2
+      PATH=/usr/bin
+      [required]
+      DB_URL
+      DB_PASSWORD
+    expected: |
+      profile=prod
+      DB_PASSWORD=****
+      DB_URL=jdbc:postgresql://db:5432/shop?ssl=true&sslmode=require
+      LOG_LEVEL=WARN
+      PORT=8080
+  - name: no profile means dev
+    input: |
+      [defaults]
+      PORT=8080
+      FEATURE_CHAT=false
+      [profile dev]
+      FEATURE_CHAT=true
+      [profile prod]
+      PORT=80
+    expected: |
+      profile=dev
+      FEATURE_CHAT=true
+      PORT=8080
+  - name: missing required secrets
+    input: |
+      [defaults]
+      PORT=8080
+      [env]
+      APP_PROFILE=staging
+      [profile staging]
+      API_TOKEN=
+      [required]
+      JWT_SECRET
+      API_TOKEN
+      PORT
+    expected: "ERROR missing required: API_TOKEN, JWT_SECRET"
+    hidden: true
+  - name: unknown profile
+    input: |
+      [defaults]
+      PORT=8080
+      [env]
+      APP_PROFILE=prd
+      [profile prod]
+      PORT=80
+    expected: "ERROR unknown profile prd"
+    hidden: true
+  - name: empty env value overrides and other profiles are ignored
+    input: |
+      [defaults]
+      CACHE_URL=redis://localhost:6379
+      LOG_LEVEL=INFO
+      [profile test]
+      LOG_LEVEL=ERROR
+      SMTP_HOST=fake-smtp
+      [profile prod]
+      LOG_LEVEL=WARN
+      [env]
+      APP_PROFILE=test
+      CACHE_URL=
+      HOME=/root
+
+      [required]
+      LOG_LEVEL
+    expected: |
+      profile=test
+      LOG_LEVEL=ERROR
+      SMTP_HOST=fake-smtp
+    hidden: true
+  - name: empty APP_PROFILE falls back to dev without a dev section
+    input: |
+      [defaults]
+      SESSION_SECRET=dev-only-secret
+      URL=http://localhost:5173/?a=1=2
+      [env]
+      APP_PROFILE=
+    expected: |
+      profile=dev
+      SESSION_SECRET=****
+      URL=http://localhost:5173/?a=1=2
+    hidden: true
+explanation: |
+  Configuration resolution is a layered merge: each layer only overrides what it mentions, and the order decides
+  who wins. Parsing first and applying rules second keeps the code readable. The hidden tests cover the details that
+  cause real outages - a typo in the profile name silently running production on development defaults (so it must be
+  an error), an empty variable that should override a default, values containing `=`, and required secrets that are
+  present but blank. Masking by key name keeps the startup summary safe to log.
+solution: |
+  import sys
+
+  defaults, profiles, env, required = {}, {}, {}, []
+  current = None
+  for raw in sys.stdin.read().splitlines():
+      line = raw.strip()
+      if not line:
+          continue
+      if line.startswith("[") and line.endswith("]"):
+          header = line[1:-1].split()
+          if header[0] == "profile":
+              current = profiles.setdefault(header[1], {})
+          elif header[0] == "defaults":
+              current = defaults
+          elif header[0] == "env":
+              current = env
+          else:
+              current = "required"
+          continue
+      if current == "required":
+          required.append(line)
+      else:
+          key, value = line.split("=", 1)
+          current[key.strip()] = value.strip()
+
+
+  def resolve():
+      active = env.get("APP_PROFILE") or "dev"
+      if active != "dev" and active not in profiles:
+          return [f"ERROR unknown profile {active}"]
+      known = set(defaults) | set(required)
+      for values in profiles.values():
+          known |= set(values)
+      result = dict(defaults)
+      result.update(profiles.get(active, {}))
+      for key in known:
+          if key in env:
+              result[key] = env[key]
+      missing = sorted(k for k in required if not result.get(k))
+      if missing:
+          return ["ERROR missing required: " + ", ".join(missing)]
+      lines = [f"profile={active}"]
+      for key in sorted(known):
+          value = result.get(key, "")
+          if not value:
+              continue
+          if any(word in key for word in ("PASSWORD", "SECRET", "TOKEN")):
+              value = "****"
+          lines.append(f"{key}={value}")
+      return lines
+
+
+  print("\n".join(resolve()))

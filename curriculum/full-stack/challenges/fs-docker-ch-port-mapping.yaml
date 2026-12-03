@@ -1,0 +1,183 @@
+id: fs-docker-ch-port-mapping
+title: Parse and check docker -p port mappings
+module: fs-docker
+type: write-code
+difficulty: hard
+minutes: 40
+objective: Parse every form of a Docker port mapping, validate it and detect host port conflicts before containers start.
+lessons: [fs-docker-basics, fs-docker-compose]
+language: javascript
+instructions: |
+  `docker compose up` fails halfway with "port is already allocated" when two services publish the same host port.
+  Write a checker that catches this up front.
+
+  **Input (stdin):** one port mapping per line, as written after `-p` or in a Compose `ports:` list. Ignore blank lines.
+
+  **Forms** (an optional `/tcp` or `/udp` suffix sets the protocol, default `tcp`; any other protocol is invalid):
+
+  | Mapping | Meaning |
+  |---|---|
+  | `CONTAINER` | publish on a random host port on all interfaces |
+  | `HOST:CONTAINER` | host port on all interfaces (`0.0.0.0`) |
+  | `IP:HOST:CONTAINER` | host port on one IP address; `HOST` may be empty (`127.0.0.1::5432`) = random port |
+
+  A port is valid when it consists only of digits and is between 1 and 65535. An IP is valid when it has exactly four
+  dot-separated parts, each only digits and between 0 and 255. Any other shape (more colons, an empty host port in
+  the two-part form, letters...) is invalid.
+
+  **Conflicts:** a mapping with a fixed host port conflicts with an **earlier accepted** mapping that uses the same
+  host port and protocol when the IPs are equal or either IP is `0.0.0.0`. Random host ports never conflict. A
+  conflicting mapping is not accepted.
+
+  **Output, one line per mapping:**
+
+  * accepted: `<ip>:<hostPort or random> -> <containerPort>/<protocol>`
+  * conflict: `conflict: <mapping> (port <hostPort>/<protocol> already bound by <earlier mapping>)`
+  * invalid: `invalid: <mapping>`
+
+  Finally print `<a> published, <c> conflicts, <i> invalid`.
+starter: |
+  const lines = require("fs").readFileSync(0, "utf8").split("\n").map(l => l.trim()).filter(Boolean);
+  for (const spec of lines) {
+    const [host, container] = spec.split(":");
+    console.log(`0.0.0.0:${host} -> ${container}/tcp`);
+  }
+hints:
+  - "Split the work into three functions: parse(spec) returning { ip, host, container, proto } or null, a conflict check against a list of accepted bindings, and formatting."
+  - "Peel off the protocol first (split on '/'), then split the rest on ':' and switch on the number of parts: 1, 2 or 3. Validate with /^\\d+$/ before converting to a number."
+  - "Store each accepted binding with its original spec. A conflict is: b.host !== null && b.host === host && b.proto === proto && (b.ip === ip || b.ip === '0.0.0.0' || ip === '0.0.0.0')."
+tests:
+  - name: every valid form
+    input: "8080:80\n127.0.0.1:5432:5432\n3000\n53:53/udp\n"
+    expected: |
+      0.0.0.0:8080 -> 80/tcp
+      127.0.0.1:5432 -> 5432/tcp
+      0.0.0.0:random -> 3000/tcp
+      0.0.0.0:53 -> 53/udp
+      4 published, 0 conflicts, 0 invalid
+  - name: same host port twice, different protocols are fine
+    input: "8080:80\n8080:8080\n53:53/udp\n53:53\n"
+    expected: |
+      0.0.0.0:8080 -> 80/tcp
+      conflict: 8080:8080 (port 8080/tcp already bound by 8080:80)
+      0.0.0.0:53 -> 53/udp
+      0.0.0.0:53 -> 53/tcp
+      3 published, 1 conflicts, 0 invalid
+  - name: invalid mappings
+    input: "70000:80\n80:0\nabc\n8080:80/sctp\n1.2.3:80:80\n300.1.1.1:80:80\n:80\n8080:80:90:100\n8o80:80\n"
+    expected: |
+      invalid: 70000:80
+      invalid: 80:0
+      invalid: abc
+      invalid: 8080:80/sctp
+      invalid: 1.2.3:80:80
+      invalid: 300.1.1.1:80:80
+      invalid: :80
+      invalid: 8080:80:90:100
+      invalid: 8o80:80
+      0 published, 0 conflicts, 9 invalid
+    hidden: true
+  - name: specific IPs versus all interfaces
+    input: "127.0.0.1:8080:80\n192.168.1.5:8080:80\n0.0.0.0:8080:80\n8081:80\n127.0.0.1:8081:80\n"
+    expected: |
+      127.0.0.1:8080 -> 80/tcp
+      192.168.1.5:8080 -> 80/tcp
+      conflict: 0.0.0.0:8080:80 (port 8080/tcp already bound by 127.0.0.1:8080:80)
+      0.0.0.0:8081 -> 80/tcp
+      conflict: 127.0.0.1:8081:80 (port 8081/tcp already bound by 8081:80)
+      3 published, 2 conflicts, 0 invalid
+    hidden: true
+  - name: random host ports never conflict
+    input: "3000\n3000\n127.0.0.1::5432\n127.0.0.1::5432/udp\n"
+    expected: |
+      0.0.0.0:random -> 3000/tcp
+      0.0.0.0:random -> 3000/tcp
+      127.0.0.1:random -> 5432/tcp
+      127.0.0.1:random -> 5432/udp
+      4 published, 0 conflicts, 0 invalid
+    hidden: true
+  - name: boundaries, a rejected mapping does not block later ones, and empty input lines
+    input: "1:1\n\n65535:65535/udp\n65536:80\n0:80\n9000:90\n9000:91\n9000:92\n"
+    expected: |
+      0.0.0.0:1 -> 1/tcp
+      0.0.0.0:65535 -> 65535/udp
+      invalid: 65536:80
+      invalid: 0:80
+      0.0.0.0:9000 -> 90/tcp
+      conflict: 9000:91 (port 9000/tcp already bound by 9000:90)
+      conflict: 9000:92 (port 9000/tcp already bound by 9000:90)
+      3 published, 2 conflicts, 2 invalid
+    hidden: true
+  - name: no mappings at all
+    input: "\n"
+    expected: "0 published, 0 conflicts, 0 invalid"
+    hidden: true
+explanation: |
+  Parsing is easiest in layers: remove the protocol, split on `:`, decide by the number of parts, then validate each
+  piece with a strict regular expression before converting it (`Number("8o80")` is `NaN`, but `parseInt("8o80")` is
+  a misleading `8`). The conflict rule mirrors the operating system: binding `0.0.0.0` means "every interface", so
+  it collides with any specific IP on the same port and protocol, while two different specific IPs can share a port.
+  TCP and UDP are separate port spaces, which is why DNS can use 53/tcp and 53/udp at once. Random host ports are
+  chosen by Docker and therefore never collide. Catching these problems before `docker compose up` turns a confusing
+  half-started stack into one clear message.
+solution: |
+  const lines = require("fs").readFileSync(0, "utf8").split("\n").map(l => l.trim()).filter(Boolean);
+
+  const isPort = s => /^\d+$/.test(s) && Number(s) >= 1 && Number(s) <= 65535;
+  const isIp = s => {
+    const parts = s.split(".");
+    return parts.length === 4 && parts.every(p => /^\d+$/.test(p) && Number(p) <= 255);
+  };
+
+  function parse(spec) {
+    let rest = spec;
+    let proto = "tcp";
+    const slash = spec.split("/");
+    if (slash.length > 2) return null;
+    if (slash.length === 2) {
+      [rest, proto] = slash;
+      if (proto !== "tcp" && proto !== "udp") return null;
+    }
+    const parts = rest.split(":");
+    let ip = "0.0.0.0";
+    let host = null;
+    let container;
+    if (parts.length === 1) {
+      [container] = parts;
+    } else if (parts.length === 2) {
+      [host, container] = parts;
+      if (!isPort(host)) return null;
+    } else if (parts.length === 3) {
+      [ip, host, container] = parts;
+      if (!isIp(ip)) return null;
+      if (host === "") host = null;
+      else if (!isPort(host)) return null;
+    } else {
+      return null;
+    }
+    if (!isPort(container)) return null;
+    return { ip, host: host === null ? null : Number(host), container: Number(container), proto, spec };
+  }
+
+  const accepted = [];
+  let conflicts = 0;
+  let invalid = 0;
+  for (const spec of lines) {
+    const b = parse(spec);
+    if (!b) {
+      invalid++;
+      console.log(`invalid: ${spec}`);
+      continue;
+    }
+    const clash = b.host === null ? undefined : accepted.find(a =>
+      a.host === b.host && a.proto === b.proto &&
+      (a.ip === b.ip || a.ip === "0.0.0.0" || b.ip === "0.0.0.0"));
+    if (clash) {
+      conflicts++;
+      console.log(`conflict: ${spec} (port ${b.host}/${b.proto} already bound by ${clash.spec})`);
+      continue;
+    }
+    accepted.push(b);
+    console.log(`${b.ip}:${b.host === null ? "random" : b.host} -> ${b.container}/${b.proto}`);
+  }
+  console.log(`${accepted.length} published, ${conflicts} conflicts, ${invalid} invalid`);

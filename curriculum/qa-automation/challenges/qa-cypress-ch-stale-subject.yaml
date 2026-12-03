@@ -1,0 +1,145 @@
+id: qa-cypress-ch-stale-subject
+title: "Debugging mission: the retry that never re-queried"
+module: qa-cypress
+type: debugging-mission
+difficulty: medium
+minutes: 25
+objective: Recognise a retry loop that re-checks a stale value, and fix it so the query is retried together with the assertion.
+lessons: [qa-cypress]
+language: javascript
+scenario: |
+  Tanvir's team wraps Cypress-style assertions in a small helper library so the same logic can be unit-tested with a
+  fake clock. `shouldHaveLength(query, expected)` is supposed to behave like
+  `cy.get('[data-cy=student-row]').should('have.length', 20)`: keep retrying every 100 ms until the page shows the
+  expected number of rows, or fail after 4000 ms.
+
+  In CI the "student list" test fails about half the time. The failure screenshot clearly shows 20 rows on the page,
+  yet the error claims there were none. Locally, on a fast laptop, it always passes. Someone already proposed adding
+  `cy.wait(5000)` before the assertion.
+errorOutput: |
+  AssertionError: Timed out retrying after 4000ms: expected 0 rows to equal 20
+      at shouldHaveLength (retry.js:9)
+      at Context.<anonymous> (students.cy.js:14)
+hypotheses:
+  - text: The helper queries the page once, before the loop, and then keeps re-checking that same old value - retrying the assertion without re-running the query.
+    correct: true
+  - text: 4000 ms is too short for the student API in CI.
+    correct: false
+    why: The rows appear after about 1.3 s, long before the 4 s timeout - and the screenshot taken at the failure shows all 20 rows. More time would not help a check that never looks again.
+  - text: The data-cy selector is wrong, so the query finds nothing.
+    correct: false
+    why: The test passes locally where the page loads instantly, so the selector does find the rows. A wrong selector would fail everywhere.
+  - text: The test needs cy.wait(5000) before the assertion.
+    correct: false
+    why: A fixed sleep would hide the symptom by making the single query happen late, at the cost of 5 s per test, and it would still fail on a day the API takes 6 s.
+instructions: |
+  1. Read the error message: what value did the assertion see, and does that match the screenshot?
+  2. Pick the most likely hypothesis.
+  3. Fix `shouldHaveLength` with the smallest correct change. Do not change the output format or the timing rules.
+
+  **Model:** time is simulated. The page shows `0` rows until `loadsAt` ms, then `count` rows. The helper checks at
+  0 ms, then every 100 ms (never past the 4000 ms deadline). The error message must show the value seen at the **last**
+  check.
+
+  **Input (stdin):** `loadsAt count expected`.
+  **Output:** `PASS after <t>ms` or the `AssertionError: Timed out retrying after 4000ms: expected <n> rows to equal <expected>` line.
+starter: |
+  const [loadsAt, count, expected] = require("fs").readFileSync(0, "utf8").trim().split(/\s+/).map(Number);
+
+  const clock = { now: 0 };
+  const page = { rowCount: () => (clock.now >= loadsAt ? count : 0) };
+
+  function shouldHaveLength(query, expectedLength, { timeout = 4000, interval = 100 } = {}) {
+    const deadline = clock.now + timeout;
+    const actual = query();
+    while (true) {
+      if (actual === expectedLength) {
+        return clock.now;
+      }
+      if (clock.now >= deadline) {
+        throw new Error(`AssertionError: Timed out retrying after ${timeout}ms: expected ${actual} rows to equal ${expectedLength}`);
+      }
+      clock.now += Math.min(interval, deadline - clock.now);
+    }
+  }
+
+  try {
+    const t = shouldHaveLength(() => page.rowCount(), expected);
+    console.log(`PASS after ${t}ms`);
+  } catch (e) {
+    console.log(e.message);
+  }
+hints:
+  - The error says 0 rows while the screenshot shows 20. When, in the helper, is the page actually asked for its row count?
+  - "query() is called exactly once. The loop then compares the same number with expectedLength over and over while the clock moves on."
+  - Move the call to query() inside the loop (let actual = query() as the first line of each iteration), so every retry looks at the page again.
+tests:
+  - name: rows arrive after 1.3 s
+    input: "1300 20 20\n"
+    expected: "PASS after 1300ms"
+  - name: rows never arrive in time
+    input: "5000 20 20\n"
+    expected: "AssertionError: Timed out retrying after 4000ms: expected 0 rows to equal 20"
+  - name: page already loaded
+    input: "0 20 20\n"
+    expected: "PASS after 0ms"
+    hidden: true
+  - name: rows arrive between two checks
+    input: "1250 20 20\n"
+    expected: "PASS after 1300ms"
+    hidden: true
+  - name: wrong count reports the latest value
+    input: "500 19 20\n"
+    expected: "AssertionError: Timed out retrying after 4000ms: expected 19 rows to equal 20"
+    hidden: true
+  - name: rows arrive exactly at the deadline
+    input: "4000 20 20\n"
+    expected: "PASS after 4000ms"
+    hidden: true
+  - name: expecting an empty table
+    input: "200 3 0\n"
+    expected: "PASS after 0ms"
+    hidden: true
+rootCause: |
+  `shouldHaveLength` called `query()` once, before the loop, and stored the result in a `const`. The loop then
+  "retried" by comparing that frozen value with the expected length until the timeout - the page was never looked at
+  again. On a fast laptop the rows were already there at 0 ms, so the single snapshot happened to be right; in CI the
+  snapshot was taken before the API answered, so the test failed even though the page later showed 20 rows. That is
+  why the error said 0 while the screenshot showed 20.
+
+  Fix: re-run the query on every attempt (`const actual = query();` as the first statement inside the loop). This is
+  exactly how Cypress retry-ability works: a `.should()` re-runs the **whole query chain** before each assertion
+  attempt. The same bug appears in real specs when people capture a value and assert on it later -
+  `cy.get('[data-cy=student-row]').then($rows => expect($rows).to.have.length(20))` checks once, and
+  `const rows = Cypress.$('[data-cy=student-row]')` is a one-off synchronous snapshot. Use
+  `.should('have.length', 20)` so the query and the assertion are retried together.
+explanation: |
+  A retry only helps if each attempt observes the system again. Moving the query into the loop makes the helper
+  fast when the page is fast (0 ms), patient when it is slow (1300 ms) and honest when it fails: the "wrong count"
+  test now reports the 19 rows the page really shows, instead of the stale 0 from the first instant.
+solution: |
+  const [loadsAt, count, expected] = require("fs").readFileSync(0, "utf8").trim().split(/\s+/).map(Number);
+
+  const clock = { now: 0 };
+  const page = { rowCount: () => (clock.now >= loadsAt ? count : 0) };
+
+  function shouldHaveLength(query, expectedLength, { timeout = 4000, interval = 100 } = {}) {
+    const deadline = clock.now + timeout;
+    while (true) {
+      const actual = query();
+      if (actual === expectedLength) {
+        return clock.now;
+      }
+      if (clock.now >= deadline) {
+        throw new Error(`AssertionError: Timed out retrying after ${timeout}ms: expected ${actual} rows to equal ${expectedLength}`);
+      }
+      clock.now += Math.min(interval, deadline - clock.now);
+    }
+  }
+
+  try {
+    const t = shouldHaveLength(() => page.rowCount(), expected);
+    console.log(`PASS after ${t}ms`);
+  } catch (e) {
+    console.log(e.message);
+  }

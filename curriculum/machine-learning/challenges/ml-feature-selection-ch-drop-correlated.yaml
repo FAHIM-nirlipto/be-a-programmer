@@ -1,0 +1,147 @@
+id: ml-feature-selection-ch-drop-correlated
+title: Drop highly correlated features
+module: ml-feature-selection
+type: write-code
+difficulty: medium
+minutes: 25
+objective: Compute Pearson correlation between features and greedily drop features that duplicate an already kept one.
+lessons: [ml-feature-selection]
+language: python
+instructions: |
+  Redundant features (area in m2 and in sqft, temperature in C and F) add no information and make linear models
+  unstable. Write a greedy correlation filter.
+
+  **stdin**:
+
+  1. the threshold, e.g. `0.9`
+  2. the feature names, separated by spaces
+  3. two or more rows of numbers, one row per line
+
+  Pearson correlation of columns `a` and `b`:
+  `r = Σ(a - mean_a)(b - mean_b) / sqrt(Σ(a - mean_a)² * Σ(b - mean_b)²)`.
+  If either column is constant, the correlation is undefined - treat it as `0`.
+
+  Walk through the features **in input order**. A feature is **dropped** if `|r| > threshold` with **any feature
+  that has already been kept**; compare against the kept features in input order and report the first one that
+  exceeds the threshold. Otherwise the feature is kept. (Dropped features are never used for later comparisons.)
+
+  For every dropped feature print `drop NAME (r=R with OTHER)` with `R` to three decimals (keep the sign), then
+  `kept: a, b, c`.
+
+  ```text
+  drop area_sqft (r=1.000 with area_m2)
+  drop rooms (r=0.968 with area_m2)
+  kept: area_m2, age
+  ```
+starter: |
+  import sys
+
+  lines = [ln for ln in sys.stdin.read().split("\n") if ln.strip()]
+  threshold = float(lines[0])
+  names = lines[1].split()
+  rows = [[float(v) for v in ln.split()] for ln in lines[2:]]
+  columns = [[r[j] for r in rows] for j in range(len(names))]
+
+
+  def pearson(a, b):
+      # TODO: return the Pearson correlation (0 when a column is constant)
+      return 0.0
+
+
+  kept = []
+  # TODO: walk the features in order and decide drop / keep
+  print("kept:", ", ".join(names[k] for k in kept))
+hints:
+  - Start with pearson. Compute both means, then three sums - the cross products and the two sums of squares. Guard against a zero sum of squares before dividing.
+  - Strong negative correlation is just as redundant as strong positive correlation, so compare abs(r) with the threshold.
+  - "Loop j over all features; inside, loop k over the kept list only. On the first k with abs(pearson(columns[k], columns[j])) > threshold, print the drop line and stop checking; if none matched, append j to kept."
+tests:
+  - name: area in two units and rooms
+    input: "0.9\narea_m2 area_sqft rooms age\n50 538 2 10\n75 807 3 4\n60 646 2 25\n120 1292 4 8\n90 969 3 15\n"
+    expected: |
+      drop area_sqft (r=1.000 with area_m2)
+      drop rooms (r=0.968 with area_m2)
+      kept: area_m2, age
+  - name: one redundant feature
+    input: "0.8\na b c\n1 2 3\n2 4 1\n3 7 4\n4 8 2\n"
+    expected: |
+      drop b (r=0.984 with a)
+      kept: a, c
+  - name: negative correlation counts too
+    input: "0.9\nprice discount demand\n10 0 100\n20 -10 80\n30 -20 61\n40 -30 39\n"
+    expected: |
+      drop discount (r=-1.000 with price)
+      drop demand (r=-1.000 with price)
+      kept: price
+    hidden: true
+  - name: a constant column is never dropped by this filter
+    input: "0.95\ntemp_c temp_f humidity const\n10 50 80 1\n20 68 60 1\n30 86 70 1\n25 77 40 1\n"
+    expected: |
+      drop temp_f (r=1.000 with temp_c)
+      kept: temp_c, humidity, const
+    hidden: true
+  - name: chain - only kept features count
+    input: "0.6\nA B C\n1 7 6\n2 3 1\n3 8 5\n4 6 2\n5 9 4\n6 9 3\n"
+    expected: |
+      drop B (r=0.609 with A)
+      kept: A, C
+    hidden: true
+  - name: same chain, different column order
+    input: "0.6\nB A C\n7 1 6\n3 2 1\n8 3 5\n6 4 2\n9 5 4\n9 6 3\n"
+    expected: |
+      drop A (r=0.609 with B)
+      drop C (r=0.609 with B)
+      kept: B
+    hidden: true
+  - name: nothing to drop
+    input: "0.99\nx y\n1 4\n2 1\n3 3\n4 2\n"
+    expected: |
+      kept: x, y
+    hidden: true
+explanation: |
+  The filter keeps the first feature of every highly correlated group and drops the rest, because a near-copy
+  adds no new information. Three details matter in practice:
+
+  * **Use the absolute value.** A feature with r = -1.0 is a perfect mirror image - just as redundant.
+  * **Greedy order matters.** In the chain tests, B correlates with both A and C while A and C are unrelated. If A
+    comes first, B is dropped and C survives; if B comes first, both A and C go. Put the features you prefer (cheaper
+    to collect, easier to explain) first.
+  * **Constant columns** have no defined correlation (pandas and NumPy return NaN). This filter keeps them; a
+    variance threshold should remove them earlier in the pipeline.
+
+  This filter never looks at the target, so it cannot leak label information. pandas makes it short in real code:
+  `df.corr().abs()`, then walk the upper triangle - but the greedy rule is still yours to choose.
+solution: |
+  import sys
+
+  lines = [ln for ln in sys.stdin.read().split("\n") if ln.strip()]
+  threshold = float(lines[0])
+  names = lines[1].split()
+  rows = [[float(v) for v in ln.split()] for ln in lines[2:]]
+  columns = [[r[j] for r in rows] for j in range(len(names))]
+
+
+  def pearson(a, b):
+      n = len(a)
+      ma, mb = sum(a) / n, sum(b) / n
+      cov = sum((x - ma) * (y - mb) for x, y in zip(a, b))
+      va = sum((x - ma) ** 2 for x in a)
+      vb = sum((y - mb) ** 2 for y in b)
+      if va == 0 or vb == 0:
+          return 0.0
+      return cov / (va * vb) ** 0.5
+
+
+  kept = []
+  for j, name in enumerate(names):
+      reason = None
+      for k in kept:
+          r = pearson(columns[k], columns[j])
+          if abs(r) > threshold:
+              reason = (names[k], r)
+              break
+      if reason:
+          print(f"drop {name} (r={reason[1]:.3f} with {reason[0]})")
+      else:
+          kept.append(j)
+  print("kept:", ", ".join(names[k] for k in kept))

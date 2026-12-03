@@ -1,0 +1,213 @@
+id: fs-docker-ch-layer-cache
+title: Predict which Docker layers rebuild
+module: fs-docker
+type: write-code
+difficulty: medium
+minutes: 35
+objective: Model Docker's layer cache - which steps are reused and which are rebuilt after files change - including COPY source matching.
+lessons: [fs-docker-basics]
+language: python
+instructions: |
+  Your team wants a tool that warns "this change will reinstall all dependencies" before a build. Model the layer
+  cache of a single-stage Dockerfile.
+
+  **Input (stdin):** the Dockerfile, then a line `---`, then the paths of the files that changed since the last build
+  (one per line, relative to the build context, possibly none).
+
+  **Steps:** every Dockerfile line that is not blank and does not start with `#` is one step. The instruction is the
+  first word, case-insensitive (`copy` is `COPY`).
+
+  **Cache rules**
+
+  1. If any earlier step was rebuilt, this step is rebuilt.
+  2. Otherwise a `COPY` or `ADD` step is rebuilt if at least one changed file matches one of its sources.
+  3. Every other step (including `FROM`, assume the base image did not change) is cached.
+
+  **COPY/ADD sources:** the words after the instruction, ignoring flags that start with `--` (such as
+  `--chown=node:node`); the last word is the destination, all others are sources. Normalise a source by removing a
+  leading `./` and a trailing `/`. A changed file matches a source when:
+
+  * the source is `.` (the whole context, also what `./` normalises to), or
+  * the file is exactly the source, or lies inside it as a folder (`src` matches `src/App.java` but **not**
+    `src-old/notes.txt`), or
+  * the source contains `*` or `?` and the file matches it as a glob (`fnmatch.fnmatchcase`).
+
+  **Output:** one line per step, `step <n> <INSTRUCTION> CACHED` or `step <n> <INSTRUCTION> REBUILT` (instruction in
+  upper case), then `rebuilt <k> of <total> steps`.
+starter: |
+  import sys
+
+  text = sys.stdin.read()
+  dockerfile, _, changed = text.partition("---")
+  changed = changed.split()
+  n = 0
+  for line in dockerfile.splitlines():
+      if not line.strip():
+          continue
+      n += 1
+      parts = line.split()
+      status = "CACHED"
+      if parts[0] == "COPY" and any(f.startswith(parts[1]) for f in changed):
+          status = "REBUILT"
+      print(f"step {n} {parts[0]} {status}")
+hints:
+  - "Keep one boolean, `invalidated`, that becomes True at the first rebuilt step and stays True - that is rule 1."
+  - "For COPY/ADD: words = [w for w in line.split()[1:] if not w.startswith('--')]; sources = words[:-1]. Normalise each source, then test it against every changed file."
+  - "Folder matching needs `f == src or f.startswith(src + '/')` - a plain startswith(src) wrongly matches src-old/. After removing './' and a trailing '/', an empty source or '.' means the whole context."
+tests:
+  - name: Spring Boot with dependencies cached
+    input: |
+      FROM eclipse-temurin:21-jdk
+      WORKDIR /app
+      COPY pom.xml .
+      RUN ./mvnw dependency:go-offline
+      COPY src ./src
+      RUN ./mvnw package
+      ---
+      src/main/java/shop/App.java
+    expected: |
+      step 1 FROM CACHED
+      step 2 WORKDIR CACHED
+      step 3 COPY CACHED
+      step 4 RUN CACHED
+      step 5 COPY REBUILT
+      step 6 RUN REBUILT
+      rebuilt 2 of 6 steps
+  - name: COPY . . too early
+    input: |
+      FROM node:20-alpine
+      WORKDIR /app
+      COPY . .
+      RUN npm ci
+      CMD ["node", "src/server.js"]
+      ---
+      src/server.js
+    expected: |
+      step 1 FROM CACHED
+      step 2 WORKDIR CACHED
+      step 3 COPY REBUILT
+      step 4 RUN REBUILT
+      step 5 CMD REBUILT
+      rebuilt 3 of 5 steps
+  - name: nothing changed
+    input: |
+      FROM nginx:1.27-alpine
+      COPY dist /usr/share/nginx/html
+      ---
+    expected: |
+      step 1 FROM CACHED
+      step 2 COPY CACHED
+      rebuilt 0 of 2 steps
+    hidden: true
+  - name: comments, lower case, globs, flags and several sources
+    input: |
+      # build the API image
+      from node:20-alpine
+
+      workdir /app
+      copy --chown=node:node package*.json ./
+      run npm ci
+      COPY src/ public/ ./
+      CMD ["node", "src/server.js"]
+      ---
+      package-lock.json
+    expected: |
+      step 1 FROM CACHED
+      step 2 WORKDIR CACHED
+      step 3 COPY REBUILT
+      step 4 RUN REBUILT
+      step 5 COPY REBUILT
+      step 6 CMD REBUILT
+      rebuilt 4 of 6 steps
+    hidden: true
+  - name: a similar folder name must not match
+    input: |
+      FROM python:3.12-slim
+      WORKDIR /srv
+      COPY requirements.txt .
+      RUN pip install -r requirements.txt
+      COPY ./config/ /etc/app/
+      COPY src ./src
+      CMD ["python", "-m", "src"]
+      ---
+      src-old/notes.txt
+      docs/README.md
+      requirements-dev.txt
+    expected: |
+      step 1 FROM CACHED
+      step 2 WORKDIR CACHED
+      step 3 COPY CACHED
+      step 4 RUN CACHED
+      step 5 COPY CACHED
+      step 6 COPY CACHED
+      step 7 CMD CACHED
+      rebuilt 0 of 7 steps
+    hidden: true
+  - name: normalised folder source and the second of several sources
+    input: |
+      FROM python:3.12-slim
+      WORKDIR /srv
+      COPY requirements.txt .
+      RUN pip install -r requirements.txt
+      ADD manage.py ./config/ /srv/
+      COPY src ./src
+      CMD ["python", "-m", "src"]
+      ---
+      config/app.yml
+    expected: |
+      step 1 FROM CACHED
+      step 2 WORKDIR CACHED
+      step 3 COPY CACHED
+      step 4 RUN CACHED
+      step 5 ADD REBUILT
+      step 6 COPY REBUILT
+      step 7 CMD REBUILT
+      rebuilt 3 of 7 steps
+    hidden: true
+explanation: |
+  Docker's cache is a chain: a step can only be reused if its parent layer was reused, which is why one early change
+  forces every later step - even an unchanged `RUN npm ci` - to run again. The model makes the practical rule
+  visible: copy the dependency manifest (`pom.xml`, `package*.json`, `requirements.txt`) and install dependencies
+  before copying the frequently edited source folders. The hidden tests cover the details real tools must get right:
+  comments and blank lines are not steps, instructions are case-insensitive, flags are not sources, globs are common
+  (`package*.json` also matches `package-lock.json`), and `src` must not match `src-old/`.
+solution: |
+  import sys
+  from fnmatch import fnmatchcase
+
+
+  def normalise(src):
+      if src.startswith("./"):
+          src = src[2:]
+      src = src.rstrip("/")
+      return src or "."
+
+
+  def matches(src, path):
+      if src == ".":
+          return True
+      if "*" in src or "?" in src:
+          return fnmatchcase(path, src)
+      return path == src or path.startswith(src + "/")
+
+
+  text = sys.stdin.read()
+  dockerfile, _, changed_part = text.partition("---")
+  changed = [line.strip() for line in changed_part.splitlines() if line.strip()]
+
+  steps = [line.strip() for line in dockerfile.splitlines()
+           if line.strip() and not line.strip().startswith("#")]
+  invalidated = False
+  rebuilt = 0
+  for n, line in enumerate(steps, start=1):
+      words = line.split()
+      instruction = words[0].upper()
+      if not invalidated and instruction in ("COPY", "ADD"):
+          args = [w for w in words[1:] if not w.startswith("--")]
+          sources = [normalise(s) for s in args[:-1]]
+          if any(matches(s, f) for s in sources for f in changed):
+              invalidated = True
+      if invalidated:
+          rebuilt += 1
+      print(f"step {n} {instruction} {'REBUILT' if invalidated else 'CACHED'}")
+  print(f"rebuilt {rebuilt} of {len(steps)} steps")

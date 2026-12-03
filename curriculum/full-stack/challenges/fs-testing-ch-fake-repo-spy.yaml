@@ -1,0 +1,158 @@
+id: fs-testing-ch-fake-repo-spy
+title: Build a fake repository and a spy mailer
+module: fs-testing
+type: complete-code
+difficulty: medium
+minutes: 25
+objective: Write the two most useful test doubles - an in-memory fake and a recording spy - so a service can be tested without a database or real email.
+lessons: [fs-testing-doubles]
+language: javascript
+instructions: |
+  `SignupService` registers users. In production it receives a repository backed by PostgreSQL and a mailer that
+  talks to an email provider. For tests you need doubles. **Do not change `SignupService`** - complete the two
+  classes marked `TODO`:
+
+  * `FakeUserRepo` - a working in-memory repository.
+    * `save(user)` stores a copy of the user with a new `id` (1, 2, 3... in save order) and returns the stored user.
+    * `findByEmail(email)` returns the stored user with exactly that email, or `null`.
+    * `count()` returns how many users are stored.
+  * `SpyMailer` - records instead of sending.
+    * `send(to, body)` remembers the recipient.
+    * `recipients()` returns the recipients in the order they were sent to.
+
+  **Input (stdin):** one command per line.
+
+  * `register <email>` prints what the service returns
+  * `count` prints `users=<n>`
+  * `sent` prints `sent: <recipients joined with ,>` or `sent: (none)`
+starter: |
+  class SignupService {
+    constructor(repo, mailer) {
+      this.repo = repo;
+      this.mailer = mailer;
+    }
+
+    register(email) {
+      const normalized = email.trim().toLowerCase();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(normalized)) return "invalid email";
+      if (this.repo.findByEmail(normalized)) return "already registered";
+      const user = this.repo.save({ email: normalized });
+      this.mailer.send(normalized, "Welcome!");
+      return `registered #${user.id} ${user.email}`;
+    }
+  }
+
+  class FakeUserRepo {
+    // TODO: keep users in memory and give them ids 1, 2, 3...
+    findByEmail(email) { return null; }
+    save(user) { return { ...user, id: 0 }; }
+    count() { return 0; }
+  }
+
+  class SpyMailer {
+    // TODO: record every recipient instead of sending a real email
+    send(to, body) {}
+    recipients() { return []; }
+  }
+
+  const repo = new FakeUserRepo();
+  const mailer = new SpyMailer();
+  const service = new SignupService(repo, mailer);
+  const lines = require("fs").readFileSync(0, "utf8").split("\n").map(l => l.trim()).filter(Boolean);
+  for (const line of lines) {
+    const [cmd, ...rest] = line.split(" ");
+    if (cmd === "register") console.log(service.register(rest.join(" ")));
+    else if (cmd === "count") console.log(`users=${repo.count()}`);
+    else if (cmd === "sent") console.log(`sent: ${mailer.recipients().join(",") || "(none)"}`);
+  }
+hints:
+  - A fake is real, simple code. What data structure would you use to remember users, and where should it be created?
+  - "Create the storage in a constructor: this.users = [] and this.nextId = 1. save() copies the user, adds id: this.nextId++ and pushes it."
+  - "findByEmail can use this.users.find(u => u.email === email) ?? null. The spy just needs this.sent = [] and push(to) in send()."
+tests:
+  - name: two registrations
+    input: "register rina@example.com\nregister tanvir@example.com\ncount\nsent\n"
+    expected: "registered #1 rina@example.com\nregistered #2 tanvir@example.com\nusers=2\nsent: rina@example.com,tanvir@example.com"
+  - name: duplicate email is rejected
+    input: "register rina@example.com\nregister rina@example.com\ncount\nsent\n"
+    expected: "registered #1 rina@example.com\nalready registered\nusers=1\nsent: rina@example.com"
+  - name: nothing happened yet
+    input: "count\nsent\n"
+    expected: "users=0\nsent: (none)"
+    hidden: true
+  - name: duplicates differ only in case
+    input: "register Mitu@Example.com\nregister mitu@example.COM\nsent\n"
+    expected: "registered #1 mitu@example.com\nalready registered\nsent: mitu@example.com"
+    hidden: true
+  - name: invalid emails touch neither double
+    input: "register not-an-email\nregister a@b\ncount\nsent\nregister ok@site.org\ncount\n"
+    expected: "invalid email\ninvalid email\nusers=0\nsent: (none)\nregistered #1 ok@site.org\nusers=1"
+    hidden: true
+  - name: ids keep counting after a rejected duplicate
+    input: "register a@x.io\nregister a@x.io\nregister b@x.io\nregister c@x.io\ncount\n"
+    expected: "registered #1 a@x.io\nalready registered\nregistered #2 b@x.io\nregistered #3 c@x.io\nusers=3"
+    hidden: true
+explanation: |
+  The fake is a few lines of honest code: an array and an id counter. Because it really stores data, tests can check
+  the *state* afterwards (how many users exist, whether a duplicate was blocked) instead of a list of mocked calls,
+  and the same fake can be reused by dozens of tests. The spy turns an invisible side effect - an email - into
+  something a test can read. The hidden tests check the behaviours that matter in a signup flow: invalid input must
+  not reach the database or the mailer, case-only duplicates are duplicates, and rejected attempts do not burn ids.
+  Creating the storage in the constructor (not at module level) means each test gets a fresh, isolated fake.
+solution: |
+  class SignupService {
+    constructor(repo, mailer) {
+      this.repo = repo;
+      this.mailer = mailer;
+    }
+
+    register(email) {
+      const normalized = email.trim().toLowerCase();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(normalized)) return "invalid email";
+      if (this.repo.findByEmail(normalized)) return "already registered";
+      const user = this.repo.save({ email: normalized });
+      this.mailer.send(normalized, "Welcome!");
+      return `registered #${user.id} ${user.email}`;
+    }
+  }
+
+  class FakeUserRepo {
+    constructor() {
+      this.users = [];
+      this.nextId = 1;
+    }
+    findByEmail(email) {
+      return this.users.find(u => u.email === email) ?? null;
+    }
+    save(user) {
+      const stored = { ...user, id: this.nextId++ };
+      this.users.push(stored);
+      return stored;
+    }
+    count() {
+      return this.users.length;
+    }
+  }
+
+  class SpyMailer {
+    constructor() {
+      this.sent = [];
+    }
+    send(to, body) {
+      this.sent.push(to);
+    }
+    recipients() {
+      return [...this.sent];
+    }
+  }
+
+  const repo = new FakeUserRepo();
+  const mailer = new SpyMailer();
+  const service = new SignupService(repo, mailer);
+  const lines = require("fs").readFileSync(0, "utf8").split("\n").map(l => l.trim()).filter(Boolean);
+  for (const line of lines) {
+    const [cmd, ...rest] = line.split(" ");
+    if (cmd === "register") console.log(service.register(rest.join(" ")));
+    else if (cmd === "count") console.log(`users=${repo.count()}`);
+    else if (cmd === "sent") console.log(`sent: ${mailer.recipients().join(",") || "(none)"}`);
+  }

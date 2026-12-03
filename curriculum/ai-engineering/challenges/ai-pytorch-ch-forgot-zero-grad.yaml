@@ -1,0 +1,183 @@
+id: ai-pytorch-ch-forgot-zero-grad
+title: "Debugging mission: the loss that bounces around"
+module: ai-pytorch
+type: debugging-mission
+difficulty: medium
+minutes: 25
+objective: Recognise the symptoms of accumulating gradients and put zero_grad in the right place in a training loop.
+lessons: [ai-pytorch-training-loop, ai-pytorch-tensors-autograd]
+language: python
+scenario: |
+  Arif is porting a PyTorch training script to a teaching framework that copies PyTorch's API: parameters have a
+  `.grad`, the backward function **adds** into it, and the optimizer has `zero_grad()` and `step()`. He is sure he
+  zeroed the gradients - "it is right there, before the loop". Yet the loss on a perfectly clean dataset
+  (y = 2x + 1) falls once and then jumps up and down every epoch. With the original PyTorch script the same data,
+  learning rate and batch size converged smoothly.
+errorOutput: |
+  $ python train.py < clean_line.txt          # lr 0.05, 8 epochs, batch size 2, points of y = 2x + 1
+  epoch 1: loss=22.9056
+  epoch 2: loss=87.5726
+  epoch 3: loss=22.9998
+  epoch 4: loss=34.2997
+  epoch 5: loss=84.3667
+  epoch 6: loss=14.9532
+  epoch 7: loss=47.3783
+  epoch 8: loss=77.8436
+  w=3.308 b=2.311
+hypotheses:
+  - text: Gradients are zeroed only once before training, so every optimizer step uses the sum of all gradients computed so far.
+    correct: true
+  - text: The learning rate of 0.05 is too high and the weights overshoot.
+    correct: false
+    why: The same learning rate converged in the PyTorch version. A too-high learning rate also tends to grow steadily towards a blow-up, while this loss swings up and down as stale gradients keep pushing in old directions.
+  - text: The data must be shuffled every epoch, otherwise the model cannot learn.
+    correct: false
+    why: Shuffling helps generalisation on real data, but four points on an exact line are learned perfectly well in a fixed order - the PyTorch run did not shuffle either.
+  - text: The batch size of 2 is too small, so the gradients are too noisy.
+    correct: false
+    why: Every point lies exactly on y = 2x + 1, so there is no noise to average away. The erratic behaviour comes from how gradients are stored between steps.
+instructions: |
+  Fix the training loop so that every optimizer step uses **only** the gradients of the current mini-batch, exactly
+  like the PyTorch loop `zero_grad -> forward/loss -> backward -> step`. Do not change `loss_and_backward` (it must
+  keep adding into `.grad`, as `loss.backward()` does), the optimizer, or the output format.
+
+  **Input (stdin):** line 1 `<lr> <epochs> <batch_size>`; then one `x y` pair per line (batches are taken in order).
+
+  **Output:** `epoch <k>: loss=<mean batch loss, 4 decimals>` for every epoch, or `epoch <k>: diverged` (then stop),
+  and finally `w=<w> b=<b>` with 3 decimals.
+starter: |
+  import sys
+  import math
+
+  class Param:
+      def __init__(self, value):
+          self.value = value
+          self.grad = 0.0
+
+  class SGD:
+      def __init__(self, params, lr):
+          self.params, self.lr = params, lr
+      def zero_grad(self):
+          for p in self.params:
+              p.grad = 0.0
+      def step(self):
+          for p in self.params:
+              p.value -= self.lr * p.grad
+
+  def loss_and_backward(w, b, batch):
+      """Mean squared error of y = w*x + b; ADDS the gradients into .grad, like loss.backward()."""
+      n = len(batch)
+      errors = [(w.value * x + b.value - y, x) for x, y in batch]
+      w.grad += sum(2 * e * x for e, x in errors) / n
+      b.grad += sum(2 * e for e, _ in errors) / n
+      return sum(e * e for e, _ in errors) / n
+
+  lines = [l for l in sys.stdin.read().splitlines() if l.strip()]
+  lr, epochs, batch_size = float(lines[0].split()[0]), int(lines[0].split()[1]), int(lines[0].split()[2])
+  data = [tuple(float(v) for v in l.split()) for l in lines[1:]]
+
+  w, b = Param(0.0), Param(0.0)
+  optimizer = SGD([w, b], lr)
+  optimizer.zero_grad()                     # start from clean gradients
+
+  for epoch in range(1, epochs + 1):
+      losses = []
+      for start in range(0, len(data), batch_size):
+          batch = data[start:start + batch_size]
+          loss = loss_and_backward(w, b, batch)
+          optimizer.step()
+          losses.append(loss)
+      epoch_loss = sum(losses) / len(losses)
+      if not math.isfinite(epoch_loss) or epoch_loss > 1e9:
+          print(f"epoch {epoch}: diverged")
+          break
+      print(f"epoch {epoch}: loss={epoch_loss:.4f}")
+  print(f"w={w.value:.3f} b={b.value:.3f}" if math.isfinite(w.value) else "w=nan")
+hints:
+  - "Print w.grad right before each optimizer.step(). Does it describe only the current batch?"
+  - "loss_and_backward uses +=, just like loss.backward(). Something has to reset .grad before every backward pass, not only once."
+  - "Move optimizer.zero_grad() inside the inner loop, right before loss_and_backward(...)."
+tests:
+  - name: clean line from the bug report
+    input: "0.05 8 2\n1 3\n2 5\n3 7\n4 9\n"
+    expected: "epoch 1: loss=22.9056\nepoch 2: loss=1.2278\nepoch 3: loss=0.0935\nepoch 4: loss=0.0141\nepoch 5: loss=0.0124\nepoch 6: loss=0.0107\nepoch 7: loss=0.0100\nepoch 8: loss=0.0093\nw=2.047 b=0.813"
+  - name: batch size one
+    input: "0.1 5 1\n1 2\n2 4\n"
+    expected: "epoch 1: loss=5.9200\nepoch 2: loss=0.1567\nepoch 3: loss=0.1444\nepoch 4: loss=0.1331\nepoch 5: loss=0.1226\nw=1.592 b=0.815"
+  - name: batches of three
+    input: "0.02 6 3\n0 1\n1 3\n2 5\n3 7\n4 9\n5 11\n"
+    expected: "epoch 1: loss=40.4563\nepoch 2: loss=3.0075\nepoch 3: loss=0.2675\nepoch 4: loss=0.0632\nepoch 5: loss=0.0456\nepoch 6: loss=0.0421\nw=2.087 b=0.654"
+    hidden: true
+  - name: one point, accumulation visible from epoch 3
+    input: "0.1 3 4\n1 1\n"
+    expected: "epoch 1: loss=1.0000\nepoch 2: loss=0.3600\nepoch 3: loss=0.1296\nw=0.392 b=0.392"
+    hidden: true
+  - name: a genuinely too-high learning rate still diverges
+    input: "0.3 30 2\n1 3\n2 5\n3 7\n4 9\n"
+    expected: "epoch 1: loss=41.3525\nepoch 2: loss=1638.7278\nepoch 3: loss=60301.9773\nepoch 4: loss=2187458.6848\nepoch 5: loss=79128722.6674\nepoch 6: diverged\nw=-126375.279 b=-22007.566"
+    hidden: true
+  - name: batch larger than the data, negative inputs
+    input: "0.05 3 10\n-1 -1\n0 1\n1 3\n"
+    expected: "epoch 1: loss=3.6667\nepoch 2: loss=3.1330\nepoch 3: loss=2.6797\nw=0.374 b=0.271"
+    hidden: true
+rootCause: |
+  `optimizer.zero_grad()` was called once, before training. Because backward **adds** into `.grad` (as PyTorch's
+  `loss.backward()` does), the gradient used at step *k* was the sum of the gradients of steps 1..*k*. Old gradients
+  keep pushing the weights in directions that are no longer correct, so the model overshoots, swings back and the
+  loss bounces - the first epoch looks identical, which makes the bug easy to miss. The fix is to clear gradients once
+  per optimizer step: `zero_grad()` immediately before the backward pass (or immediately after `step()`). Accumulation
+  is only correct when it is deliberate - e.g. summing gradients over four small batches to simulate one big batch,
+  then stepping and zeroing once every four batches (usually dividing the loss by four).
+explanation: |
+  Moving `optimizer.zero_grad()` into the inner loop restores the canonical order zero_grad -> forward/loss ->
+  backward -> step. The hidden tests cover batch sizes that do not divide the data evenly, a single data point (where
+  the difference appears from epoch 3), a batch larger than the dataset, and confirm that a learning rate that really
+  is too high is still reported as diverged.
+solution: |
+  import sys
+  import math
+
+  class Param:
+      def __init__(self, value):
+          self.value = value
+          self.grad = 0.0
+
+  class SGD:
+      def __init__(self, params, lr):
+          self.params, self.lr = params, lr
+      def zero_grad(self):
+          for p in self.params:
+              p.grad = 0.0
+      def step(self):
+          for p in self.params:
+              p.value -= self.lr * p.grad
+
+  def loss_and_backward(w, b, batch):
+      """Mean squared error of y = w*x + b; ADDS the gradients into .grad, like loss.backward()."""
+      n = len(batch)
+      errors = [(w.value * x + b.value - y, x) for x, y in batch]
+      w.grad += sum(2 * e * x for e, x in errors) / n
+      b.grad += sum(2 * e for e, _ in errors) / n
+      return sum(e * e for e, _ in errors) / n
+
+  lines = [l for l in sys.stdin.read().splitlines() if l.strip()]
+  lr, epochs, batch_size = float(lines[0].split()[0]), int(lines[0].split()[1]), int(lines[0].split()[2])
+  data = [tuple(float(v) for v in l.split()) for l in lines[1:]]
+
+  w, b = Param(0.0), Param(0.0)
+  optimizer = SGD([w, b], lr)
+
+  for epoch in range(1, epochs + 1):
+      losses = []
+      for start in range(0, len(data), batch_size):
+          batch = data[start:start + batch_size]
+          optimizer.zero_grad()             # clear the previous batch's gradients
+          loss = loss_and_backward(w, b, batch)
+          optimizer.step()
+          losses.append(loss)
+      epoch_loss = sum(losses) / len(losses)
+      if not math.isfinite(epoch_loss) or epoch_loss > 1e9:
+          print(f"epoch {epoch}: diverged")
+          break
+      print(f"epoch {epoch}: loss={epoch_loss:.4f}")
+  print(f"w={w.value:.3f} b={b.value:.3f}" if math.isfinite(w.value) else "w=nan")

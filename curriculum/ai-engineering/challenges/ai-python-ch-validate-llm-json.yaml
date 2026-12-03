@@ -1,0 +1,123 @@
+id: ai-python-ch-validate-llm-json
+title: Validate structured LLM output
+module: ai-python
+type: write-code
+difficulty: medium
+minutes: 30
+objective: Parse untrusted model output as JSON and validate field presence, types and ranges with clear error messages.
+lessons: [ai-python-data-pipelines]
+language: python
+instructions: |
+  An LLM extracts candidate profiles from CVs and is told to answer with JSON like
+  `{"name": "Rafi", "age": 27, "skills": ["python", "sql"]}`. Models do not always obey, so every reply must be
+  validated before it reaches the database.
+
+  **Input (stdin):** one raw model reply per line. Skip blank lines.
+
+  **Output:** one line per reply. Run the checks **in this order** and report only the first failure:
+
+  1. Not valid JSON -> `invalid: not valid JSON`
+  2. Valid JSON but not an object (e.g. a list or a number) -> `invalid: expected an object`
+  3. Check the fields in the order `name`, `age`, `skills`. A missing field -> `invalid: missing field <field>`
+  4. Wrong type, checked field by field in the same order:
+     * `name` must be a string that is not empty after stripping spaces -> otherwise `invalid: name must be a non-empty string`
+     * `age` must be an integer - **not** a float and **not** a boolean -> otherwise `invalid: age must be an integer`
+     * `skills` must be a list whose items are all strings -> otherwise `invalid: skills must be a list of strings`
+  5. `age` outside 0..130 (inclusive) -> `invalid: age out of range`
+
+  Report all missing fields before any type error (check 3 for every field, then check 4). Extra keys are allowed
+  and ignored. A valid reply prints `ok: <name stripped> (<age>) skills=<number of skills>`.
+starter: |
+  import sys
+  import json
+
+  def validate(raw):
+      data = json.loads(raw)
+      # TODO: all the checks from the instructions, in order
+      return f"ok: {data['name']} ({data['age']}) skills={len(data['skills'])}"
+
+  for line in sys.stdin.read().splitlines():
+      if line.strip():
+          print(validate(line))
+hints:
+  - "Wrap json.loads in try/except json.JSONDecodeError, then check isinstance(data, dict) before touching any key."
+  - "Loop over ('name', 'age', 'skills') once for missing fields; only then do the type checks."
+  - "In Python, isinstance(True, int) is True - reject bools explicitly with `isinstance(age, bool)`. For skills use all(isinstance(s, str) for s in skills)."
+tests:
+  - name: mixed replies
+    input: |
+      {"name": "Rafi", "age": 27, "skills": ["python", "sql"]}
+      Sure! Here is the JSON you asked for.
+      {"name": "Mitu", "skills": []}
+    expected: "ok: Rafi (27) skills=2\ninvalid: not valid JSON\ninvalid: missing field age"
+  - name: type errors
+    input: |
+      {"name": "Joy", "age": "27", "skills": ["go"]}
+      {"name": "Joy", "age": 27, "skills": "go, rust"}
+      [1, 2, 3]
+    expected: "invalid: age must be an integer\ninvalid: skills must be a list of strings\ninvalid: expected an object"
+  - name: boolean and float are not integers
+    input: |
+      {"name": "A", "age": true, "skills": []}
+      {"name": "A", "age": 30.0, "skills": []}
+    expected: "invalid: age must be an integer\ninvalid: age must be an integer"
+    hidden: true
+  - name: range boundaries
+    input: |
+      {"name": "Old", "age": 130, "skills": []}
+      {"name": "Older", "age": 131, "skills": []}
+      {"name": "Neg", "age": -1, "skills": ["x"]}
+      {"name": "Baby", "age": 0, "skills": []}
+    expected: "ok: Old (130) skills=0\ninvalid: age out of range\ninvalid: age out of range\nok: Baby (0) skills=0"
+    hidden: true
+  - name: missing fields reported before type errors
+    input: |
+      {"name": 5}
+      {"age": 20, "skills": ["a"]}
+      {}
+    expected: "invalid: missing field age\ninvalid: missing field name\ninvalid: missing field name"
+    hidden: true
+  - name: blank name, non-string skill, extra keys and blank lines
+    input: |
+      {"name": "   ", "age": 22, "skills": []}
+
+      {"name": "Nila", "age": 22, "skills": ["ml", 3]}
+      {"name": "  Nila  ", "age": 22, "skills": ["ml", "nlp", "rag"], "confidence": 0.8}
+      null
+    expected: "invalid: name must be a non-empty string\ninvalid: skills must be a list of strings\nok: Nila (22) skills=3\ninvalid: expected an object"
+    hidden: true
+explanation: |
+  The reply is treated as untrusted input at the boundary of the program. Parsing is wrapped in `try` because a model
+  can add chatty prose; the object check prevents a `TypeError` when the JSON is a list, number or `null`; missing
+  fields are reported before types so the message points at the most basic problem first. The integer check rejects
+  `True` (a subclass of `int` in Python) and `30.0` (a float), two values that a naive `isinstance(age, int)` or
+  `int(age)` would happily accept. In production, pydantic's `model_validate_json` performs the same steps from a
+  class definition, and many APIs offer a JSON or structured-output mode - but you still validate.
+solution: |
+  import sys
+  import json
+
+  def validate(raw):
+      try:
+          data = json.loads(raw)
+      except json.JSONDecodeError:
+          return "invalid: not valid JSON"
+      if not isinstance(data, dict):
+          return "invalid: expected an object"
+      for field in ("name", "age", "skills"):
+          if field not in data:
+              return f"invalid: missing field {field}"
+      name, age, skills = data["name"], data["age"], data["skills"]
+      if not isinstance(name, str) or not name.strip():
+          return "invalid: name must be a non-empty string"
+      if not isinstance(age, int) or isinstance(age, bool):
+          return "invalid: age must be an integer"
+      if not isinstance(skills, list) or not all(isinstance(s, str) for s in skills):
+          return "invalid: skills must be a list of strings"
+      if not 0 <= age <= 130:
+          return "invalid: age out of range"
+      return f"ok: {name.strip()} ({age}) skills={len(skills)}"
+
+  for line in sys.stdin.read().splitlines():
+      if line.strip():
+          print(validate(line))

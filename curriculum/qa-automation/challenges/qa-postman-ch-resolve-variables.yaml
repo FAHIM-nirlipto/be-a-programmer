@@ -1,0 +1,188 @@
+id: qa-postman-ch-resolve-variables
+title: "Which {{baseUrl}}? Resolve Postman variables by scope"
+module: qa-postman
+type: write-code
+difficulty: medium
+minutes: 30
+objective: Model Postman's variable precedence and spot unresolved variables before a request is sent.
+lessons: [qa-postman]
+language: javascript
+instructions: |
+  A tester keeps asking "why is my request going to the wrong server?". Build the resolver Postman uses, so you can
+  reason about it.
+
+  **Input (stdin)** has two parts separated by a line containing only `---`:
+
+  1. Variable definitions, one per line: `<scope> <name>=<value>`. The scope is one of `global`, `collection`,
+     `environment`, `data`, `local`. Split on the **first** `=` only - a value may contain `=` and may be empty.
+     Blank lines are ignored.
+  2. A request template: every remaining line (ignore trailing blank lines at the end of the input).
+
+  **Rules**
+
+  * When a name is defined in several scopes, the narrowest wins:
+    `local` > `data` > `environment` > `collection` > `global`.
+    If the same name appears twice in the **same** scope, the later line wins.
+  * Replace every `{{name}}` where `name` consists of letters, digits, `_`, `.` or `-`. Insert the value as it is
+    (do not look for placeholders inside values).
+  * A name with no definition stays exactly as written (`{{name}}`). Placeholders with other characters, such as
+    Postman's dynamic `{{$guid}}`, are not variables here: leave them untouched and do not report them.
+
+  **Output**: the resolved template lines. Then, only if something was unresolved, one more line
+  `UNRESOLVED: a, b` listing each unresolved name once, in order of first appearance.
+
+  Example:
+
+  ```text
+  collection baseUrl=http://localhost:8000
+  environment baseUrl=https://staging.example.org
+  ---
+  GET {{baseUrl}}/api/students/{{studentId}}
+  ```
+
+  prints
+
+  ```text
+  GET https://staging.example.org/api/students/{{studentId}}
+  UNRESOLVED: studentId
+  ```
+starter: |
+  const lines = require("fs").readFileSync(0, "utf8").split(/\r?\n/);
+  const vars = {};
+  let i = 0;
+  while (i < lines.length && lines[i].trim() !== "---") {
+    const [scopeAndName, value] = lines[i].split("=");
+    const name = scopeAndName.split(" ")[1];
+    vars[name] = value; // TODO: respect scope precedence
+    i++;
+  }
+  for (const line of lines.slice(i + 1)) {
+    if (line === "") continue;
+    console.log(line.replace(/\{\{(\w+)\}\}/g, (whole, name) => vars[name]));
+  }
+  // TODO: report unresolved variables
+hints:
+  - "Give each scope a rank (global = 1 ... local = 5). Keep, per name, the value with the highest rank seen so far - and on a tie, the later one."
+  - "Use indexOf('=') and slice instead of split('='), otherwise a value like page=0&size=20 is cut. A Map avoids surprises with names like 'constructor'."
+  - "Pass a function to replace() with the pattern /\\{\\{([A-Za-z0-9_.-]+)\\}\\}/g; when the Map has no entry, push the name to an 'unresolved' array (if not already there) and return the whole match."
+tests:
+  - name: environment overrides collection and global
+    input: |
+      global baseUrl=http://global.example
+      collection baseUrl=http://localhost:8000
+      environment baseUrl=https://staging.example.org
+      environment token=abc123
+      ---
+      GET {{baseUrl}}/api/students
+      Authorization: Bearer {{token}}
+    expected: |
+      GET https://staging.example.org/api/students
+      Authorization: Bearer abc123
+  - name: unresolved variables are reported once
+    input: |
+      collection baseUrl=http://localhost:8000
+      ---
+      GET {{baseUrl}}/api/students/{{studentId}}
+      Authorization: Bearer {{token}}
+      X-Retry: {{studentId}}
+    expected: |
+      GET http://localhost:8000/api/students/{{studentId}}
+      Authorization: Bearer {{token}}
+      X-Retry: {{studentId}}
+      UNRESOLVED: studentId, token
+  - name: precedence does not depend on line order
+    input: |
+      local grade=11
+      environment grade=5
+      data grade=9
+      environment baseUrl=https://staging.example.org
+      global baseUrl=http://global.example
+      data email=rina@example.org
+      collection email=default@example.org
+      ---
+      POST {{baseUrl}}/api/students
+      {"email": "{{email}}", "grade": {{grade}}}
+    expected: |
+      POST https://staging.example.org/api/students
+      {"email": "rina@example.org", "grade": 11}
+    hidden: true
+  - name: values with equals signs, empty values, dynamic variables, same-scope redefinition
+    input: |
+      environment query=page=0&size=20
+      environment suffix=
+      global id=7
+
+      global id=8
+      ---
+      GET /api/students/{{id}}{{suffix}}?{{query}}
+      X-Request-Id: {{$guid}}
+      X-Echo: {{id}}-{{id}}
+    expected: |
+      GET /api/students/8?page=0&size=20
+      X-Request-Id: {{$guid}}
+      X-Echo: 8-8
+    hidden: true
+  - name: no definitions at all
+    input: |
+      ---
+      GET {{baseUrl}}/health
+    expected: |
+      GET {{baseUrl}}/health
+      UNRESOLVED: baseUrl
+    hidden: true
+  - name: dotted and dashed names, value that looks like a placeholder
+    input: |
+      environment api.version=v2
+      environment tenant-id=dhaka-01
+      collection note={{secret}}
+      ---
+      GET /{{api.version}}/tenants/{{tenant-id}}?n={{note}}
+    expected: |
+      GET /v2/tenants/dhaka-01?n={{secret}}
+    hidden: true
+explanation: |
+  Postman resolves a variable by looking from the narrowest scope outwards - local, data, environment, collection,
+  global - so the first definition found wins. That is why switching environments retargets a whole collection, and
+  also why a forgotten local or data variable can silently override the environment you are looking at.
+
+  Unresolved placeholders are the most common reason for a "wrong" request: Postman sends the literal text
+  `{{studentId}}`, the server answers 404 or 400, and the tester blames the API. Listing unresolved names before
+  sending is a cheap check that saves a lot of debugging. Notice also the small parsing details that bite in real
+  test tooling: values containing `=`, empty values, and not re-scanning an inserted value.
+solution: |
+  const lines = require("fs").readFileSync(0, "utf8").split(/\r?\n/);
+  const RANK = { global: 1, collection: 2, environment: 3, data: 4, local: 5 };
+  const vars = new Map(); // name -> { rank, value }
+
+  let i = 0;
+  for (; i < lines.length; i++) {
+    const line = lines[i];
+    if (line.trim() === "---") {
+      i++;
+      break;
+    }
+    if (line.trim() === "") continue;
+    const space = line.indexOf(" ");
+    const scope = line.slice(0, space);
+    const rest = line.slice(space + 1);
+    const eq = rest.indexOf("=");
+    const name = rest.slice(0, eq).trim();
+    const value = rest.slice(eq + 1);
+    const rank = RANK[scope];
+    const current = vars.get(name);
+    if (!current || rank >= current.rank) vars.set(name, { rank, value });
+  }
+
+  const template = lines.slice(i);
+  while (template.length && template[template.length - 1].trim() === "") template.pop();
+
+  const unresolved = [];
+  for (const line of template) {
+    const resolved = line.replace(/\{\{([A-Za-z0-9_.-]+)\}\}/g, (whole, name) => {
+      if (vars.has(name)) return vars.get(name).value;
+      if (!unresolved.includes(name)) unresolved.push(name);
+      return whole;
+    });
+    console.log(resolved);
+  }
+  if (unresolved.length) console.log("UNRESOLVED: " + unresolved.join(", "));

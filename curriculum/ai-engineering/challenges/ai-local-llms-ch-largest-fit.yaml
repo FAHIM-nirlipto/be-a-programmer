@@ -1,0 +1,114 @@
+id: ai-local-llms-ch-largest-fit
+title: Pick the largest model that fits your RAM
+module: ai-local-llms
+type: write-code
+difficulty: medium
+minutes: 25
+objective: Search quantisation options to choose the most capable model that still fits a memory budget.
+lessons: [ai-local-llms]
+language: python
+instructions: |
+  You are writing the "which model should I download?" helper for a team laptop.
+
+  **Input (stdin):**
+
+  * Line 1: the memory budget in GB available for the model (may be a decimal, e.g. `7.5`).
+  * Following non-blank lines: `<name> <params_billion>` (params may be a decimal).
+
+  Each model can be downloaded at **16, 8 or 4 bits** per weight. The memory a model needs at a given bit width is
+
+  ```text
+  need_gb = params_billion x bits / 8 x 1.2      (20 % extra for KV cache and runtime)
+  ```
+
+  A model fits at a bit width when `need_gb <= budget`. Prefer more bits (better quality) when several fit.
+
+  **Output:** for every model, in input order, print either `<name>: <bits>-bit <need> GB` for the highest bit width
+  that fits (need with 1 decimal) or `<name>: does not fit`.
+  Then print the final choice - the model with the **most parameters** that fits at any bit width (if several have
+  the same parameter count, the one listed first):
+
+  * `pick: <name> at <bits>-bit`
+  * or `pick: none` if no model fits.
+starter: |
+  import sys
+
+  lines = sys.stdin.read().split("\n")
+  budget = float(lines[0])
+  for line in lines[1:]:
+      if not line.strip():
+          continue
+      name, params = line.split()
+      need = float(params) * 16 / 8 * 1.2
+      if need <= budget:
+          print(f"{name}: 16-bit {need:.1f} GB")
+      else:
+          print(f"{name}: does not fit")
+  # TODO: try 8 and 4 bits too, then pick the largest model
+hints:
+  - "Write a helper best_bits(params, budget) that loops over (16, 8, 4) and returns the first width that fits, or None."
+  - "Keep the best candidate as (params, name, bits). Replace it only when a fitting model has STRICTLY more parameters - that keeps the first one on ties."
+  - "Remember that the pick may be a model at 4-bit even though a smaller model fits at 16-bit: size wins, then quality."
+tests:
+  - name: 16 GB laptop
+    input: "16\nsmall 3\nmedium 8\nlarge 70\n"
+    expected: "small: 16-bit 7.2 GB\nmedium: 8-bit 9.6 GB\nlarge: does not fit\npick: medium at 8-bit"
+  - name: bigger model wins even at 4-bit
+    input: "8\nphi-ish 3.8\nmid 12\n"
+    expected: "phi-ish: 8-bit 4.6 GB\nmid: 4-bit 7.2 GB\npick: mid at 4-bit"
+  - name: nothing fits
+    input: "2\nmid 8\nlarge 70\n"
+    expected: "mid: does not fit\nlarge: does not fit\npick: none"
+    hidden: true
+  - name: tie on parameters keeps the first
+    input: "24\nalpha 14\nbeta 14\ntiny 0.5\n"
+    expected: "alpha: 8-bit 16.8 GB\nbeta: 8-bit 16.8 GB\ntiny: 16-bit 1.2 GB\npick: alpha at 8-bit"
+    hidden: true
+  - name: exact boundary and decimal budget
+    input: "4.5\nfour 7.5\nthree 3\n"
+    expected: "four: 4-bit 4.5 GB\nthree: 8-bit 3.6 GB\npick: four at 4-bit"
+    hidden: true
+  - name: blank lines and no models
+    input: "12\n\n"
+    expected: "pick: none"
+    hidden: true
+explanation: |
+  The search has two levels. For each model you try bit widths from best quality to smallest and stop at the first
+  that fits. Across models you then prefer more parameters, because a larger model at 4-bit usually beats a smaller
+  one at 16-bit for the same memory. Using a strict `>` comparison keeps the first model on ties, and checking
+  `need <= budget` (not `<`) lets a model that exactly fills the budget count. In real life you would still keep a
+  safety margin for the operating system - the 20 % factor is a simple stand-in for that.
+solution: |
+  import sys
+
+  BITS = (16, 8, 4)
+
+  def need_gb(params, bits):
+      return params * bits / 8 * 1.2
+
+  def best_bits(params, budget):
+      for bits in BITS:
+          if need_gb(params, bits) <= budget:
+              return bits
+      return None
+
+  lines = sys.stdin.read().split("\n")
+  budget = float(lines[0])
+  best = None  # (params, name, bits)
+  for line in lines[1:]:
+      if not line.strip():
+          continue
+      name, params_text = line.split()
+      params = float(params_text)
+      bits = best_bits(params, budget)
+      if bits is None:
+          print(f"{name}: does not fit")
+          continue
+      print(f"{name}: {bits}-bit {need_gb(params, bits):.1f} GB")
+      if best is None or params > best[0]:
+          best = (params, name, bits)
+
+  if best is None:
+      print("pick: none")
+  else:
+      print(f"pick: {best[1]} at {best[2]}-bit")

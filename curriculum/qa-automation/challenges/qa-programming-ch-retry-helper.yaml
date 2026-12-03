@@ -1,0 +1,222 @@
+id: qa-programming-ch-retry-helper
+title: The retry helper that lied
+module: qa-programming
+type: find-bug
+difficulty: medium
+minutes: 25
+objective: Fix a reusable retry helper so it makes the promised number of attempts, retries only transient errors and never hides the final failure.
+lessons: [qa-programming-java]
+language: java
+instructions: |
+  The team's `retry(maxAttempts, action)` helper wraps calls to a slow staging API. Three bug reports came in:
+
+  * "I set `maxAttempts` to 3 but the log only ever shows 2 attempts."
+  * "When the API is down, my test fails with a NullPointerException in a completely different line."
+  * "A request with invalid data (400 Bad Request) was retried five times. That will never succeed - it is a real
+    bug in our test data and should fail immediately."
+
+  Fix `retry` so that:
+
+  1. it makes **up to** `maxAttempts` attempts (always at least 1 in the input) and stops at the first success;
+  2. a `TransientException` (timeout, 503) is printed and retried;
+  3. a `PermanentException` (400) is printed and then rethrown at once - no more attempts;
+  4. when every attempt failed with a transient error, it throws
+     `GaveUpException("gave up (attempts=<maxAttempts>) - <last error message>")`.
+
+  **Input**: line 1 is `maxAttempts`; line 2 (optional) lists outcomes the fake API returns for each call in order:
+  `ok`, `timeout`, `503` or `400`. When the list runs out, calls time out. Do not change `callApi` or `main`.
+
+  **Output**: one line per attempt (`attempt <n> succeeded: ...` or `attempt <n> failed: ...`), then a `RESULT:` line
+  printed by `main`.
+starter: |
+  import java.util.*;
+  import java.util.function.Supplier;
+
+  public class Main {
+      static class TransientException extends RuntimeException {
+          TransientException(String message) { super(message); }
+      }
+      static class PermanentException extends RuntimeException {
+          PermanentException(String message) { super(message); }
+      }
+      static class GaveUpException extends RuntimeException {
+          GaveUpException(String message, Throwable cause) { super(message, cause); }
+      }
+
+      static final Deque<String> outcomes = new ArrayDeque<>();
+
+      static String callApi() {
+          String next = outcomes.isEmpty() ? "timeout" : outcomes.poll();
+          switch (next) {
+              case "ok": return "200 OK";
+              case "503": throw new TransientException("503 Service Unavailable");
+              case "400": throw new PermanentException("400 Bad Request");
+              default: throw new TransientException("timeout after 5000 ms");
+          }
+      }
+
+      static <T> T retry(int maxAttempts, Supplier<T> action) {
+          for (int attempt = 1; attempt < maxAttempts; attempt++) {
+              try {
+                  T result = action.get();
+                  System.out.println("attempt " + attempt + " succeeded: " + result);
+                  return result;
+              } catch (RuntimeException e) {
+                  System.out.println("attempt " + attempt + " failed: " + e.getMessage());
+              }
+          }
+          return null;
+      }
+
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          int maxAttempts = Integer.parseInt(in.nextLine().trim());
+          if (in.hasNextLine()) {
+              for (String s : in.nextLine().trim().split("\\s+")) {
+                  if (!s.isEmpty()) outcomes.add(s);
+              }
+          }
+          try {
+              String result = retry(maxAttempts, Main::callApi);
+              System.out.println("RESULT: " + result.toUpperCase());
+          } catch (PermanentException e) {
+              System.out.println("RESULT: not retried - " + e.getMessage());
+          } catch (GaveUpException e) {
+              System.out.println("RESULT: " + e.getMessage());
+          }
+      }
+  }
+hints:
+  - "Count the attempts the loop really makes for maxAttempts = 1 and 3. Then ask: what does the method return when every attempt fails, and what does main do with that value?"
+  - "Use attempt <= maxAttempts. Remember the last TransientException in a variable, and after the loop throw a GaveUpException built from it instead of returning null."
+  - "Catch the two exception types separately: catch (PermanentException e) { print; throw e; } and catch (TransientException e) { print; last = e; }."
+tests:
+  - name: succeeds on the second attempt
+    input: "3\ntimeout ok\n"
+    expected: |
+      attempt 1 failed: timeout after 5000 ms
+      attempt 2 succeeded: 200 OK
+      RESULT: 200 OK
+  - name: succeeds on the last allowed attempt
+    input: "3\n503 503 ok\n"
+    expected: |
+      attempt 1 failed: 503 Service Unavailable
+      attempt 2 failed: 503 Service Unavailable
+      attempt 3 succeeded: 200 OK
+      RESULT: 200 OK
+  - name: gives up and reports the real error
+    input: "2\ntimeout timeout ok\n"
+    expected: |
+      attempt 1 failed: timeout after 5000 ms
+      attempt 2 failed: timeout after 5000 ms
+      RESULT: gave up (attempts=2) - timeout after 5000 ms
+  - name: permanent error is not retried
+    input: "5\n503 400 ok\n"
+    expected: |
+      attempt 1 failed: 503 Service Unavailable
+      attempt 2 failed: 400 Bad Request
+      RESULT: not retried - 400 Bad Request
+    hidden: true
+  - name: a single attempt that succeeds
+    input: "1\nok\n"
+    expected: |
+      attempt 1 succeeded: 200 OK
+      RESULT: 200 OK
+    hidden: true
+  - name: a single attempt that fails
+    input: "1\n503\n"
+    expected: |
+      attempt 1 failed: 503 Service Unavailable
+      RESULT: gave up (attempts=1) - 503 Service Unavailable
+    hidden: true
+  - name: outcomes run out - later calls time out, so the last error differs from the first
+    input: "4\n503\n"
+    expected: |
+      attempt 1 failed: 503 Service Unavailable
+      attempt 2 failed: timeout after 5000 ms
+      attempt 3 failed: timeout after 5000 ms
+      attempt 4 failed: timeout after 5000 ms
+      RESULT: gave up (attempts=4) - timeout after 5000 ms
+    hidden: true
+  - name: permanent error on the very first call
+    input: "3\n400 ok\n"
+    expected: |
+      attempt 1 failed: 400 Bad Request
+      RESULT: not retried - 400 Bad Request
+    hidden: true
+explanation: |
+  The helper had three defects, one per bug report:
+
+  * **Off-by-one**: `attempt < maxAttempts` makes one attempt too few (and zero attempts when `maxAttempts` is 1).
+  * **Swallowed failure**: returning `null` after the loop hides the real error. The test then crashes later with a
+    `NullPointerException` (here in `result.toUpperCase()`), and the report says nothing about timeouts. Throwing a
+    `GaveUpException` that carries the last error as its cause keeps the evidence.
+  * **Retrying the unretryable**: a 400 is caused by the request itself. Retrying it wastes time and, worse, a retry
+    helper that also catches `AssertionError` or permanent errors can turn a genuine failure into a pass on a later
+    attempt. Retry only errors you know to be transient.
+
+  Retries in test code are a tool for unreliable *environments* (a slow staging server), never a fix for flaky
+  *tests*. Always log each attempt, as this helper does, so a CI report shows how often retries were needed.
+solution: |
+  import java.util.*;
+  import java.util.function.Supplier;
+
+  public class Main {
+      static class TransientException extends RuntimeException {
+          TransientException(String message) { super(message); }
+      }
+      static class PermanentException extends RuntimeException {
+          PermanentException(String message) { super(message); }
+      }
+      static class GaveUpException extends RuntimeException {
+          GaveUpException(String message, Throwable cause) { super(message, cause); }
+      }
+
+      static final Deque<String> outcomes = new ArrayDeque<>();
+
+      static String callApi() {
+          String next = outcomes.isEmpty() ? "timeout" : outcomes.poll();
+          switch (next) {
+              case "ok": return "200 OK";
+              case "503": throw new TransientException("503 Service Unavailable");
+              case "400": throw new PermanentException("400 Bad Request");
+              default: throw new TransientException("timeout after 5000 ms");
+          }
+      }
+
+      static <T> T retry(int maxAttempts, Supplier<T> action) {
+          TransientException last = null;
+          for (int attempt = 1; attempt <= maxAttempts; attempt++) {
+              try {
+                  T result = action.get();
+                  System.out.println("attempt " + attempt + " succeeded: " + result);
+                  return result;
+              } catch (PermanentException e) {
+                  System.out.println("attempt " + attempt + " failed: " + e.getMessage());
+                  throw e;
+              } catch (TransientException e) {
+                  System.out.println("attempt " + attempt + " failed: " + e.getMessage());
+                  last = e;
+              }
+          }
+          throw new GaveUpException("gave up (attempts=" + maxAttempts + ") - " + last.getMessage(), last);
+      }
+
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          int maxAttempts = Integer.parseInt(in.nextLine().trim());
+          if (in.hasNextLine()) {
+              for (String s : in.nextLine().trim().split("\\s+")) {
+                  if (!s.isEmpty()) outcomes.add(s);
+              }
+          }
+          try {
+              String result = retry(maxAttempts, Main::callApi);
+              System.out.println("RESULT: " + result.toUpperCase());
+          } catch (PermanentException e) {
+              System.out.println("RESULT: not retried - " + e.getMessage());
+          } catch (GaveUpException e) {
+              System.out.println("RESULT: " + e.getMessage());
+          }
+      }
+  }

@@ -1,0 +1,138 @@
+id: ai-tensorflow-ch-early-stopping-bug
+title: Fix the early-stopping simulator
+module: ai-tensorflow
+type: find-bug
+difficulty: medium
+minutes: 25
+objective: Reproduce the exact semantics of Keras EarlyStopping - strict improvement, patience counting and restore_best_weights.
+lessons: [ai-tensorflow-keras]
+language: python
+instructions: |
+  Your team uses this script to replay old training logs and answer "where would
+  `EarlyStopping(monitor="val_loss", patience=P, restore_best_weights=R)` have stopped, and which weights would
+  we have kept?". Three bug reports came in:
+
+  1. With `patience=2` the script waits **three** bad epochs before stopping.
+  2. When the validation loss sits on a plateau (the same value repeated), it never stops.
+  3. With `restore_best_weights` on, it still reports the **last** epoch's weights.
+
+  **Input (stdin)**
+
+  * Line 1: `<patience> <yes|no>` - the patience and whether best weights are restored.
+  * Line 2: the validation losses, one per epoch, separated by spaces (this is also the maximum number of epochs).
+
+  **Required behaviour (Keras 3 semantics)**
+
+  * The best value starts at infinity. An epoch **improves** only if its loss is strictly lower than the best so
+    far. Improving resets the wait counter to 0; otherwise the counter goes up by 1.
+  * Print `epoch <n>: val_loss=<loss> improved` or `epoch <n>: val_loss=<loss> wait=<counter>`.
+  * As soon as the counter reaches `patience`, stop after that epoch and print `stopped early at epoch <n>`.
+    If every epoch runs, print `finished all <n> epochs`.
+  * Finally print `final weights from epoch <k>`: the best epoch when restoring is on (Keras 3 restores even if
+    training was not stopped early), otherwise the last epoch that ran.
+
+  Fix the bugs; keep the output format unchanged.
+starter: |
+  import sys
+
+  lines = sys.stdin.read().split("\n")
+  patience_text, restore_text = lines[0].split()
+  patience = int(patience_text)
+  restore_best = restore_text == "yes"
+  losses = [float(v) for v in lines[1].split()]
+
+  best = float("inf")
+  best_epoch = 0
+  wait = 0
+  last_epoch = 0
+  stopped = False
+  for epoch, loss in enumerate(losses, start=1):
+      last_epoch = epoch
+      if loss <= best:
+          best = loss
+          best_epoch = epoch
+          wait = 0
+          print(f"epoch {epoch}: val_loss={loss} improved")
+      else:
+          wait += 1
+          print(f"epoch {epoch}: val_loss={loss} wait={wait}")
+          if wait > patience:
+              stopped = True
+              break
+
+  if stopped:
+      print(f"stopped early at epoch {last_epoch}")
+  else:
+      print(f"finished all {last_epoch} epochs")
+  final = last_epoch
+  print(f"final weights from epoch {final}")
+hints:
+  - "Trace input `2 yes` with losses `1.0 0.8 0.85 0.9 0.7` on paper. After epoch 4 the counter is 2 - should training continue?"
+  - "There are three separate one-token or one-line problems: the improvement comparison, the patience comparison, and how `final` is chosen."
+  - "Use `loss < best`, stop when `wait >= patience`, and pick `best_epoch if restore_best else last_epoch`."
+tests:
+  - name: stops after patience bad epochs
+    input: "2 yes\n1.0 0.8 0.85 0.9 0.7\n"
+    expected: "epoch 1: val_loss=1.0 improved\nepoch 2: val_loss=0.8 improved\nepoch 3: val_loss=0.85 wait=1\nepoch 4: val_loss=0.9 wait=2\nstopped early at epoch 4\nfinal weights from epoch 2"
+  - name: always improving
+    input: "3 no\n0.5 0.4 0.3 0.2\n"
+    expected: "epoch 1: val_loss=0.5 improved\nepoch 2: val_loss=0.4 improved\nepoch 3: val_loss=0.3 improved\nepoch 4: val_loss=0.2 improved\nfinished all 4 epochs\nfinal weights from epoch 4"
+  - name: plateau is not an improvement
+    input: "2 yes\n0.6 0.6 0.6 0.6\n"
+    expected: "epoch 1: val_loss=0.6 improved\nepoch 2: val_loss=0.6 wait=1\nepoch 3: val_loss=0.6 wait=2\nstopped early at epoch 3\nfinal weights from epoch 1"
+    hidden: true
+  - name: restore even without stopping early
+    input: "3 yes\n0.9 0.5 0.6 0.7\n"
+    expected: "epoch 1: val_loss=0.9 improved\nepoch 2: val_loss=0.5 improved\nepoch 3: val_loss=0.6 wait=1\nepoch 4: val_loss=0.7 wait=2\nfinished all 4 epochs\nfinal weights from epoch 2"
+    hidden: true
+  - name: no restore keeps the last epoch
+    input: "1 no\n0.3 0.31 0.2\n"
+    expected: "epoch 1: val_loss=0.3 improved\nepoch 2: val_loss=0.31 wait=1\nstopped early at epoch 2\nfinal weights from epoch 2"
+    hidden: true
+  - name: counter resets after a late improvement
+    input: "2 yes\n0.9 0.95 0.8 0.85 0.82 0.79\n"
+    expected: "epoch 1: val_loss=0.9 improved\nepoch 2: val_loss=0.95 wait=1\nepoch 3: val_loss=0.8 improved\nepoch 4: val_loss=0.85 wait=1\nepoch 5: val_loss=0.82 wait=2\nstopped early at epoch 5\nfinal weights from epoch 3"
+    hidden: true
+explanation: |
+  Keras's `EarlyStopping` counts epochs without improvement and stops when that count **reaches** `patience`, so
+  `wait > patience` lets one extra bad epoch through. For a loss, "improvement" means strictly lower (Keras uses a
+  `less` comparison, optionally with `min_delta`); with `<=` a flat plateau keeps resetting the counter and
+  training never stops. Finally, `restore_best_weights=True` exists precisely because the last epoch is, by
+  construction, `patience` epochs past the best one - so the reported weights must come from `best_epoch`. In
+  Keras 3 that restore runs at the end of training whether or not the callback stopped it, which the "restore even
+  without stopping early" test checks. Older Keras 2 releases only restored when the callback itself stopped
+  training - a difference worth knowing when you read older code.
+solution: |
+  import sys
+
+  lines = sys.stdin.read().split("\n")
+  patience_text, restore_text = lines[0].split()
+  patience = int(patience_text)
+  restore_best = restore_text == "yes"
+  losses = [float(v) for v in lines[1].split()]
+
+  best = float("inf")
+  best_epoch = 0
+  wait = 0
+  last_epoch = 0
+  stopped = False
+  for epoch, loss in enumerate(losses, start=1):
+      last_epoch = epoch
+      if loss < best:
+          best = loss
+          best_epoch = epoch
+          wait = 0
+          print(f"epoch {epoch}: val_loss={loss} improved")
+      else:
+          wait += 1
+          print(f"epoch {epoch}: val_loss={loss} wait={wait}")
+          if wait >= patience:
+              stopped = True
+              break
+
+  if stopped:
+      print(f"stopped early at epoch {last_epoch}")
+  else:
+      print(f"finished all {last_epoch} epochs")
+  final = best_epoch if restore_best else last_epoch
+  print(f"final weights from epoch {final}")

@@ -1,0 +1,162 @@
+id: ml-gradient-boosting-ch-residual-rounds
+title: Boost decision stumps on residuals
+module: ml-gradient-boosting
+type: write-code
+difficulty: medium
+minutes: 30
+objective: Implement gradient boosting for regression with decision stumps, a learning rate and squared error.
+lessons: [ml-gradient-boosting]
+language: python
+instructions: |
+  Implement gradient boosting for a one-feature regression problem, using **decision stumps** (one split) as the
+  weak learners.
+
+  **stdin** has three lines:
+
+  1. `learning_rate rounds` - e.g. `0.5 3`
+  2. the feature values `x` (numbers, any order, duplicates allowed)
+  3. the targets `y` (same count as `x`)
+
+  Algorithm:
+
+  * Start by predicting `mean(y)` for every row.
+  * In each round, compute the residuals `y - prediction` and fit a stump to them:
+    * candidate thresholds `t` are the distinct `x` values **except the largest** (sorted ascending);
+    * rows with `x <= t` go left, the others go right; each side predicts the **mean residual** of its rows;
+    * choose the threshold with the smallest sum of squared errors of the residuals. On a tie, keep the
+      **smallest** threshold (treat SSE values within `1e-9` of each other as equal).
+  * Update every prediction: `prediction += learning_rate * stump_output`.
+  * If there is no candidate threshold (all `x` are equal, or only one row), the round makes no change.
+
+  Output (use the `fmt` helper in the starter for all decimals - it prints three decimals and never `-0.000`):
+
+  ```text
+  start mean 5.000 mse 5.000
+  round 1: x <= 2 left -2.000 right 2.000 mse 2.000
+  round 2: x <= 1 left -2.000 right 0.667 mse 1.000
+  ```
+
+  `mse` is the training mean squared error **after** the round's update. Print the threshold with `{t:g}` (so `2.0`
+  prints as `2`). For a round without a split print `round K: no split mse M`.
+starter: |
+  import sys
+
+  lines = sys.stdin.read().strip().split("\n")
+  learning_rate, rounds = float(lines[0].split()[0]), int(lines[0].split()[1])
+  x = [float(v) for v in lines[1].split()]
+  y = [float(v) for v in lines[2].split()]
+
+
+  def fmt(v):
+      """Three decimals, never '-0.000'."""
+      return f"{round(v, 3) + 0.0:.3f}"
+
+
+  def mse(pred):
+      return sum((a - b) ** 2 for a, b in zip(y, pred)) / len(y)
+
+
+  base = sum(y) / len(y)
+  pred = [base] * len(y)
+  print(f"start mean {fmt(base)} mse {fmt(mse(pred))}")
+  # TODO: run the boosting rounds
+hints:
+  - Each round has three steps - residuals from the CURRENT predictions, the best stump for those residuals, then a small update of every prediction.
+  - "Write a fit_stump(residuals) helper that loops over sorted(set(x))[:-1], splits the residuals into left/right lists, and returns (threshold, left_mean, right_mean) or None when the loop had no candidates."
+  - "Keep the best as (sse, t, lv, rv) and only replace it when sse < best_sse - 1e-9; because thresholds are visited in ascending order, ties automatically keep the smallest one. Then pred = [p + learning_rate * (lv if xi <= t else rv) for p, xi in zip(pred, x)]."
+tests:
+  - name: straight line
+    input: "0.5 3\n1 2 3 4\n2 4 6 8\n"
+    expected: |
+      start mean 5.000 mse 5.000
+      round 1: x <= 2 left -2.000 right 2.000 mse 2.000
+      round 2: x <= 1 left -2.000 right 0.667 mse 1.000
+      round 3: x <= 3 left -0.556 right 1.667 mse 0.306
+  - name: steps with learning rate 1
+    input: "1.0 2\n1 2 3 4 5 6\n10 10 10 30 30 50\n"
+    expected: |
+      start mean 23.333 mse 222.222
+      round 1: x <= 3 left -13.333 right 13.333 mse 44.444
+      round 2: x <= 5 left -2.667 right 13.333 mse 8.889
+  - name: all x equal - nothing to split
+    input: "0.1 2\n5 5 5\n1 2 3\n"
+    expected: |
+      start mean 2.000 mse 0.667
+      round 1: no split mse 0.667
+      round 2: no split mse 0.667
+    hidden: true
+  - name: a single row
+    input: "0.5 2\n3\n7\n"
+    expected: |
+      start mean 7.000 mse 0.000
+      round 1: no split mse 0.000
+      round 2: no split mse 0.000
+    hidden: true
+  - name: symmetric data - tie keeps the smallest threshold
+    input: "0.5 2\n1 2 3 4\n0 1 1 0\n"
+    expected: |
+      start mean 0.500 mse 0.250
+      round 1: x <= 1 left -0.500 right 0.167 mse 0.188
+      round 2: x <= 3 left 0.194 right -0.583 mse 0.102
+    hidden: true
+  - name: unsorted x with duplicates and negative values
+    input: "0.3 3\n7 -2 3 3 0 7 -2\n-4 10 2 4 6.5 -6 12\n"
+    expected: |
+      start mean 3.500 mse 38.929
+      round 1: x <= 3 left 3.400 right -8.500 mse 24.190
+      round 2: x <= 0 left 4.980 right -3.735 mse 14.703
+      round 3: x <= -2 left 4.986 right -1.994 mse 9.632
+    hidden: true
+explanation: |
+  Every round looks at what the current model still gets wrong (the residuals) and fits the simplest possible tree
+  to that error. Because the update is scaled by the learning rate, the model approaches the targets in small steps,
+  and the split chosen in each round moves to wherever most of the remaining error lives - in the straight-line test
+  the thresholds go 2, 1, 3.
+
+  The residuals must be recomputed from the **current** predictions in every round; a stump fitted to the original
+  residuals would push the same correction again and again. With squared error the residual is exactly the negative
+  gradient of the loss, which is where the name "gradient boosting" comes from. scikit-learn's
+  `GradientBoostingRegressor(max_depth=1)` follows the same procedure with a few extras (for example it picks split
+  points halfway between neighbouring values, and supports other losses and row subsampling).
+solution: |
+  import sys
+
+  lines = sys.stdin.read().strip().split("\n")
+  learning_rate, rounds = float(lines[0].split()[0]), int(lines[0].split()[1])
+  x = [float(v) for v in lines[1].split()]
+  y = [float(v) for v in lines[2].split()]
+
+
+  def fmt(v):
+      """Three decimals, never '-0.000'."""
+      return f"{round(v, 3) + 0.0:.3f}"
+
+
+  def mse(pred):
+      return sum((a - b) ** 2 for a, b in zip(y, pred)) / len(y)
+
+
+  def fit_stump(residuals):
+      best = None
+      for t in sorted(set(x))[:-1]:
+          left = [r for xi, r in zip(x, residuals) if xi <= t]
+          right = [r for xi, r in zip(x, residuals) if xi > t]
+          lv, rv = sum(left) / len(left), sum(right) / len(right)
+          sse = sum((r - lv) ** 2 for r in left) + sum((r - rv) ** 2 for r in right)
+          if best is None or sse < best[0] - 1e-9:
+              best = (sse, t, lv, rv)
+      return None if best is None else best[1:]
+
+
+  base = sum(y) / len(y)
+  pred = [base] * len(y)
+  print(f"start mean {fmt(base)} mse {fmt(mse(pred))}")
+  for m in range(1, rounds + 1):
+      residuals = [a - b for a, b in zip(y, pred)]
+      stump = fit_stump(residuals)
+      if stump is None:
+          print(f"round {m}: no split mse {fmt(mse(pred))}")
+          continue
+      t, lv, rv = stump
+      pred = [p + learning_rate * (lv if xi <= t else rv) for p, xi in zip(pred, x)]
+      print(f"round {m}: x <= {t:g} left {fmt(lv)} right {fmt(rv)} mse {fmt(mse(pred))}")

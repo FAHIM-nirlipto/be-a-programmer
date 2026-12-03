@@ -1,0 +1,171 @@
+id: qa-programming-ch-csv-test-data
+title: Load login test cases from a CSV file
+module: qa-programming
+type: write-code
+difficulty: medium
+minutes: 30
+objective: Parse real-world CSV test data safely, validate it and report bad rows by line number without leaking secrets.
+lessons: [qa-programming-python]
+language: python
+instructions: |
+  Your login tests are driven by a CSV file that testers edit in a spreadsheet. Write the loader that turns it into
+  test cases - and rejects broken rows loudly.
+
+  **Input (stdin)**: CSV text. Line 1 is always the header `case_id,username,password,expected`. Fields follow normal
+  CSV rules: a field may be wrapped in double quotes, a quoted field may contain commas, and `""` inside quotes is
+  one literal quote. No field contains a line break.
+
+  * Skip blank lines and comment lines (the first field, after stripping spaces, starts with `#`).
+  * Strip spaces around `case_id`, `username` and `expected`. Keep `password` **exactly** as written.
+
+  **Validation**, in this order - the first failing rule rejects the row:
+
+  1. the row must have exactly 4 fields -> `expected 4 fields, got <n>`
+  2. `case_id` must not be empty -> `empty case_id`
+  3. `expected` must be exactly `success`, `locked` or `invalid` -> `unknown expected value '<value>'`
+  4. `case_id` must not repeat an earlier **accepted** case -> `duplicate case_id '<id>'`
+
+  **Output**, in input order:
+
+  * accepted row: `case <case_id>: user=<username> pass_len=<length of password> expect=<expected>`
+    (never print the password itself - test logs end up in CI)
+  * rejected row: `line <n>: <reason>`, where `n` is the line number in the input (the header is line 1)
+  * finally: `loaded: <accepted>, rejected: <rejected>`
+starter: |
+  import sys
+
+  lines = sys.stdin.read().splitlines()
+  loaded = 0
+  for line in lines[1:]:
+      if not line.strip():
+          continue
+      case_id, username, password, expected = line.split(",")
+      print(f"case {case_id}: user={username} pass_len={len(password)} expect={expected}")
+      loaded += 1
+  print(f"loaded: {loaded}, rejected: 0")
+hints:
+  - "line.split(',') breaks on quoted commas. The csv module already knows the quoting rules - csv.reader(sys.stdin) gives you lists of fields."
+  - "csv.reader keeps a line_num attribute: after reading a row it holds the number of the last input line read. Blank lines come back as an empty list."
+  - "Keep a set of accepted case ids. Check the four rules in order and 'continue' after printing the first failure; only add the id to the set when the row is accepted."
+tests:
+  - name: three plain cases
+    input: |
+      case_id,username,password,expected
+      valid-login,rina,Secret#2024,success
+      wrong-pass,rina,nope,invalid
+      locked-user,arif,Arif!pass9,locked
+    expected: |
+      case valid-login: user=rina pass_len=11 expect=success
+      case wrong-pass: user=rina pass_len=4 expect=invalid
+      case locked-user: user=arif pass_len=10 expect=locked
+      loaded: 3, rejected: 0
+  - name: quoted commas, spaces and a comment
+    input: |
+      case_id,username,password,expected
+      # passwords with commas must be quoted
+      comma-pass,mitu,"a,b,c",success
+      "spaces user","  joy  ",x, invalid
+    expected: |
+      case comma-pass: user=mitu pass_len=5 expect=success
+      case spaces user: user=joy pass_len=1 expect=invalid
+      loaded: 2, rejected: 0
+  - name: every kind of broken row
+    input: |
+      case_id,username,password,expected
+      ok-1,rina,pw1,success
+      ,arif,pw2,success
+      bad-exp,arif,pw3,SUCCESS
+      short,arif,pw4
+      ok-1,joy,pw5,locked
+
+      too-many,a,b,success,extra
+    expected: |
+      case ok-1: user=rina pass_len=3 expect=success
+      line 3: empty case_id
+      line 4: unknown expected value 'SUCCESS'
+      line 5: expected 4 fields, got 3
+      line 6: duplicate case_id 'ok-1'
+      line 8: expected 4 fields, got 5
+      loaded: 1, rejected: 5
+    hidden: true
+  - name: header only
+    input: |
+      case_id,username,password,expected
+    expected: "loaded: 0, rejected: 0"
+    hidden: true
+  - name: empty password, escaped quotes, indented comment, spaces kept in password
+    input: |
+      case_id,username,password,expected
+         # indented comment
+      empty-pass,rina,,invalid
+      quote-pass,rina,"say ""hi""",success
+      space-pass,rina, pw ,success
+    expected: |
+      case empty-pass: user=rina pass_len=0 expect=invalid
+      case quote-pass: user=rina pass_len=8 expect=success
+      case space-pass: user=rina pass_len=4 expect=success
+      loaded: 3, rejected: 0
+    hidden: true
+  - name: a rejected id can be used again later
+    input: |
+      case_id,username,password,expected
+      retry,arif,pw,maybe
+      retry,arif,pw,locked
+      retry,arif,pw,locked
+    expected: |
+      line 2: unknown expected value 'maybe'
+      case retry: user=arif pass_len=2 expect=locked
+      line 4: duplicate case_id 'retry'
+      loaded: 1, rejected: 2
+    hidden: true
+explanation: |
+  Test data is input like any other input, so it deserves validation. Splitting on commas works until the first
+  password or address contains one - then rows silently shift and tests check the wrong thing. The `csv` module
+  implements the quoting rules (`"a,b,c"`, `""` for a quote), and `reader.line_num` lets you point at the exact line
+  in the file the tester has open.
+
+  Rejecting rows with a reason, instead of crashing on the first one or skipping them quietly, gives the person who
+  edits the spreadsheet a complete to-do list. And printing `pass_len` instead of the password is a habit worth
+  keeping: CI logs are read by many people and kept for a long time.
+solution: |
+  import csv
+  import sys
+
+  VALID_EXPECTED = {"success", "locked", "invalid"}
+
+  reader = csv.reader(sys.stdin)
+  next(reader, None)  # header
+
+  accepted_ids = set()
+  loaded = rejected = 0
+
+  for row in reader:
+      if not row or not "".join(row).strip():
+          continue
+      if row[0].strip().startswith("#"):
+          continue
+      line = reader.line_num
+
+      reason = None
+      if len(row) != 4:
+          reason = f"expected 4 fields, got {len(row)}"
+      else:
+          case_id, username, password, expected = row
+          case_id, username, expected = case_id.strip(), username.strip(), expected.strip()
+          if not case_id:
+              reason = "empty case_id"
+          elif expected not in VALID_EXPECTED:
+              reason = f"unknown expected value '{expected}'"
+          elif case_id in accepted_ids:
+              reason = f"duplicate case_id '{case_id}'"
+
+      if reason:
+          print(f"line {line}: {reason}")
+          rejected += 1
+          continue
+
+      accepted_ids.add(case_id)
+      loaded += 1
+      print(f"case {case_id}: user={username} pass_len={len(password)} expect={expected}")
+
+  print(f"loaded: {loaded}, rejected: {rejected}")

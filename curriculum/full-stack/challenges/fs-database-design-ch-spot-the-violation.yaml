@@ -1,0 +1,41 @@
+id: fs-database-design-ch-spot-the-violation
+title: "Design review: spot the normalization problem"
+module: fs-database-design
+type: multiple-choice
+difficulty: medium
+minutes: 10
+objective: Identify which column breaks 3NF in a proposed schema, and tell real duplication apart from a deliberate snapshot.
+lessons: [fs-database-design-normalization, fs-database-design]
+instructions: |
+  You are reviewing a pull request that adds an HR feature. The proposed tables are:
+
+  ```text
+  departments(id PK, name UNIQUE, location)
+  employees(id PK, email UNIQUE, full_name, department_id FK -> departments.id,
+            department_location, hire_date, salary)
+  payslips(id PK, employee_id FK -> employees.id, month, gross_salary, department_name_at_payment)
+  ```
+
+  `gross_salary` and `department_name_at_payment` are what was printed on the payslip that month and must never
+  change afterwards.
+question: Which column should you ask the author to remove, and why?
+options:
+  - "payslips.gross_salary - the salary is already stored in employees"
+  - "employees.department_location - it depends on department_id (a non-key column), not on the employee, so it breaks 3NF and will drift from departments.location"
+  - "employees.email - an email should be the primary key instead of id"
+  - "payslips.department_name_at_payment - every copy of a name is a normalization violation"
+answer: 1
+hints:
+  - "For each column ask: does it describe the row's own key (the employee, the payslip), or something else that row merely points to?"
+  - Two columns in payslips look duplicated, but the instructions say they record what was printed that month. Is that the same fact as today's value?
+  - department_location can be found by following department_id to departments. If the department moves, how many rows must change?
+explanation: |
+  `employees.department_location` is a **transitive dependency**: employee -> department_id -> location. It
+  describes the department, not the employee, so it belongs only in `departments` (where it already is). Keeping a
+  copy means that when the Data team moves from Chattogram to Dhaka, every employee row must be updated, and sooner
+  or later one is missed - an update anomaly. Read it with a join instead.
+
+  The two payslip columns look like duplicates but are **snapshots**: the salary and department name *at the time of
+  payment*. If they pointed at the current values, a pay rise would silently rewrite old payslips - a legal and
+  accounting problem. Normalization removes copies of the same fact; a historical value is a different fact.
+  And `email` is correctly a `UNIQUE` column rather than the primary key, because emails change.

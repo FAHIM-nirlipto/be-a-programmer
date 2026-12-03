@@ -1,0 +1,142 @@
+id: ai-transformers-ch-bpe-merges
+title: Train a toy BPE tokenizer
+module: ai-transformers
+type: write-code
+difficulty: hard
+minutes: 35
+objective: Learn byte-pair-encoding merges from a small corpus, counting pairs by word frequency.
+lessons: [ai-transformers-hugging-face]
+language: python
+instructions: |
+  Implement the training loop of a (character-level) BPE tokenizer.
+
+  **Input (stdin)**
+
+  * Line 1: `k` - the number of merges to learn.
+  * Line 2: the corpus - words separated by spaces. Words may repeat; a repeated word counts every time.
+
+  **Algorithm**
+
+  1. Start with every distinct word split into single characters.
+  2. For each merge step, count every **adjacent pair** of tokens inside every word, weighted by how many times
+     the word appears in the corpus. Overlapping positions all count (`aaa` contains the pair `a a` twice).
+  3. Pick the pair with the highest count. **Ties**: pick the pair that is smallest when compared as a Python
+     tuple `(left, right)`.
+  4. Print `merge <step>: <left> + <right> -> <joined> (<count>)` and replace that pair in every word, scanning
+     left to right without overlapping (`a a a` becomes `aa a`).
+  5. If no word has two or more tokens left, print `no more pairs` and stop early.
+
+  Finally print every distinct word in order of first appearance as `<word>: <tokens separated by spaces>`.
+
+  Example input:
+
+  ```text
+  3
+  low low low lower lowest newer newer
+  ```
+
+  Expected output:
+
+  ```text
+  merge 1: l + o -> lo (5)
+  merge 2: lo + w -> low (5)
+  merge 3: e + r -> er (3)
+  low: low
+  lower: low er
+  lowest: low e s t
+  newer: n e w er
+  ```
+
+  (After merge 2 the pairs `e r` (3) and `n e`, `e w`, `w e` all compete; `e r` has the highest count.)
+starter: |
+  import sys
+  from collections import Counter
+
+  lines = sys.stdin.read().split("\n")
+  k = int(lines[0])
+  words = lines[1].split() if len(lines) > 1 else []
+  order = list(dict.fromkeys(words))        # distinct words, first-appearance order
+  freq = Counter(words)
+  split = {w: list(w) for w in order}       # current tokens of each word
+
+  for step in range(1, k + 1):
+      # TODO: count pairs (weighted by freq), choose the best pair,
+      #       print the merge line and apply the merge to every word
+      pass
+
+  for w in order:
+      print(f"{w}: {' '.join(split[w])}")
+hints:
+  - "Build a Counter of pairs on every step: for each word, zip(tokens, tokens[1:]) gives its adjacent pairs; add freq[word] for each."
+  - "best_count = max(pairs.values()); the winning pair is min(p for p, c in pairs.items() if c == best_count). An empty Counter means no more pairs."
+  - "To merge, walk the token list with an index i: if tokens[i] and tokens[i + 1] form the pair, append the joined token and jump i by 2, else append tokens[i] and move by 1."
+tests:
+  - name: classic low / lower / newer corpus
+    input: "3\nlow low low lower lowest newer newer\n"
+    expected: "merge 1: l + o -> lo (5)\nmerge 2: lo + w -> low (5)\nmerge 3: e + r -> er (3)\nlow: low\nlower: low er\nlowest: low e s t\nnewer: n e w er"
+  - name: ties are broken by tuple order
+    input: "2\nbanana bandana\n"
+    expected: "merge 1: a + n -> an (4)\nmerge 2: an + a -> ana (2)\nbanana: b an ana\nbandana: b an d ana"
+  - name: overlapping pairs and merging merged tokens
+    input: "2\naaaa\n"
+    expected: "merge 1: a + a -> aa (3)\nmerge 2: aa + aa -> aaaa (1)\naaaa: aaaa"
+    hidden: true
+  - name: nothing to merge
+    input: "5\na b c\n"
+    expected: "no more pairs\na: a\nb: b\nc: c"
+    hidden: true
+  - name: zero merges
+    input: "0\nhi there\n"
+    expected: "hi: h i\nthere: t h e r e"
+    hidden: true
+  - name: frequency decides, then the corpus runs out of pairs
+    input: "4\nab ab ab cd cd cd cd abcd\n"
+    expected: "merge 1: c + d -> cd (5)\nmerge 2: a + b -> ab (4)\nmerge 3: ab + cd -> abcd (1)\nno more pairs\nab: ab\ncd: cd\nabcd: abcd"
+    hidden: true
+explanation: |
+  BPE training is a greedy loop: count adjacent pairs across the corpus, weld the most frequent pair into a new
+  token, repeat. Weighting by word frequency is what makes common words such as `low` collapse into one token while
+  rare words stay split into reusable pieces. A fixed tie-break rule makes training deterministic - real tokenizers
+  also need one, or two training runs on the same data could produce different vocabularies. Merging left to right
+  without overlap matters for repeated letters: `a a a a` becomes `aa aa`, which can then merge again into `aaaa`.
+  Production tokenizers (GPT-2, Llama 3) run this on bytes instead of characters, pre-split text on spaces and
+  punctuation, and stop at a target vocabulary size of tens of thousands of tokens - but the core loop is exactly
+  this one.
+solution: |
+  import sys
+  from collections import Counter
+
+  lines = sys.stdin.read().split("\n")
+  k = int(lines[0])
+  words = lines[1].split() if len(lines) > 1 else []
+  order = list(dict.fromkeys(words))
+  freq = Counter(words)
+  split = {w: list(w) for w in order}
+
+  for step in range(1, k + 1):
+      pairs = Counter()
+      for w in order:
+          toks = split[w]
+          for a, b in zip(toks, toks[1:]):
+              pairs[(a, b)] += freq[w]
+      if not pairs:
+          print("no more pairs")
+          break
+      best_count = max(pairs.values())
+      a, b = min(p for p, c in pairs.items() if c == best_count)
+      print(f"merge {step}: {a} + {b} -> {a + b} ({best_count})")
+      for w in order:
+          toks = split[w]
+          merged = []
+          i = 0
+          while i < len(toks):
+              if i < len(toks) - 1 and toks[i] == a and toks[i + 1] == b:
+                  merged.append(a + b)
+                  i += 2
+              else:
+                  merged.append(toks[i])
+                  i += 1
+          split[w] = merged
+
+  for w in order:
+      print(f"{w}: {' '.join(split[w])}")

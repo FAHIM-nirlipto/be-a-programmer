@@ -1,0 +1,219 @@
+id: ml-deployment-ch-batch-scoring
+title: A nightly batch scorer that survives bad rows
+module: ml-deployment
+type: write-code
+difficulty: medium
+minutes: 30
+objective: Build a batch inference job that locates columns by name, scores every valid row, and reports bad rows with line numbers instead of crashing.
+lessons: [ml-deployment]
+language: python
+instructions: |
+  Every night a CSV export of customers is scored by the churn model. The current script reads columns by position
+  and crashes on the first bad row, so one typo means nobody gets scores in the morning. Rewrite it.
+
+  **Input (stdin)**: a CSV file. Line 1 is the header. Fields are separated by commas; strip spaces around header
+  names and values. Blank lines are skipped (but still count for line numbers).
+
+  **Columns**: the required columns are `customer_id`, `tenure_months`, `tickets`, `plan`. They may appear in **any
+  order**, and extra columns may exist (ignore them). If a required column is missing from the header, print only
+  `fatal: missing column <name>` (the first missing one in the order listed above) and stop.
+
+  **Model** (already fitted):
+  `z = -1.5 + 0.9 * tickets - 0.05 * tenure_months + (-0.4 if plan is premium, else 0)`,
+  `probability = 1 / (1 + e^(-z))`, printed with 3 decimals.
+
+  **Row checks** - report only the first problem of a row, checking in this order:
+
+  1. number of fields differs from the header -> `expected <h> fields, got <n>`
+  2. empty `customer_id` -> `missing customer_id`
+  3. `customer_id` already **scored** earlier in the file -> `duplicate customer_id <id>`
+  4. `tenure_months` not made only of digits -> `tenure_months must be a non-negative integer`
+  5. `tickets` not made only of digits -> `tickets must be a non-negative integer`
+  6. `plan` not `basic` or `premium` -> `unknown plan <plan>`
+
+  **Output**:
+
+  ```text
+  customer_id,churn_probability
+  <id>,<probability>            (one line per valid row, in file order)
+  errors:                       (or "errors: none" if there were no bad rows)
+  line <number>: <problem>      (one line per bad row; the header is line 1)
+  scored <valid>, failed <bad>
+  ```
+starter: |
+  import math
+  import sys
+
+  PLANS = {"basic": 0.0, "premium": -0.4}
+
+
+  def churn_probability(tenure, tickets, plan):
+      z = -1.5 + 0.9 * tickets - 0.05 * tenure + PLANS[plan]
+      return 1 / (1 + math.exp(-z))
+
+
+  lines = sys.stdin.read().splitlines()
+  print("customer_id,churn_probability")
+  for line in lines[1:]:
+      cid, tenure, tickets, plan = line.split(",")
+      print(f"{cid},{churn_probability(int(tenure), int(tickets), plan):.3f}")
+hints:
+  - Separate the job into three parts - read the header and find where each column lives, validate and score each row while collecting errors, then print scores, errors and the summary at the end.
+  - "Build `col = {name: header.index(name) for name in REQUIRED}` once; then a row's tickets are `fields[col['tickets']]`. `enumerate(lines[1:], start=2)` gives the real line numbers."
+  - "`'12'.isdigit()` is True but `'-4'.isdigit()` and `'2.5'.isdigit()` are False - exactly the non-negative integer check. Keep a set of scored ids for the duplicate rule, and only add an id after the row passes every check."
+tests:
+  - name: clean file plus one bad row
+    input: |
+      customer_id,tenure_months,tickets,plan
+      C001,24,1,basic
+      C002,3,4,premium
+      C003,abc,2,basic
+      C004,60,0,premium
+    expected: |
+      customer_id,churn_probability
+      C001,0.142
+      C002,0.825
+      C004,0.007
+      errors:
+      line 4: tenure_months must be a non-negative integer
+      scored 3, failed 1
+  - name: every kind of bad row
+    input: |
+      customer_id,tenure_months,tickets,plan
+      C010,12,2,basic
+      C011,5,1
+      ,8,0,basic
+      C010,30,1,premium
+      C012,-4,1,basic
+      C013,10,2.5,basic
+      C014,10,2,gold
+      C015,0,0,basic
+    expected: |
+      customer_id,churn_probability
+      C010,0.426
+      C015,0.182
+      errors:
+      line 3: expected 4 fields, got 3
+      line 4: missing customer_id
+      line 5: duplicate customer_id C010
+      line 6: tenure_months must be a non-negative integer
+      line 7: tickets must be a non-negative integer
+      line 8: unknown plan gold
+      scored 2, failed 6
+  - name: columns in a different order with an extra column
+    hidden: true
+    input: |
+      plan,region,tickets,customer_id,tenure_months
+      premium,Dhaka,3,K1,12
+      basic,Sylhet,0,K2,48
+      basic,Khulna,6,K3,1
+    expected: |
+      customer_id,churn_probability
+      K1,0.550
+      K2,0.020
+      K3,0.979
+      errors: none
+      scored 3, failed 0
+  - name: a required column is missing
+    hidden: true
+    input: |
+      customer_id,tenure,tickets,plan
+      C1,10,1,basic
+    expected: |
+      fatal: missing column tenure_months
+  - name: spaces and blank lines
+    hidden: true
+    input: |
+      customer_id, tenure_months, tickets, plan
+      A1, 36, 0, basic
+
+      A2, 2, 5, premium
+    expected: |
+      customer_id,churn_probability
+      A1,0.036
+      A2,0.924
+      errors: none
+      scored 2, failed 0
+  - name: only a header
+    hidden: true
+    input: |
+      customer_id,tenure_months,tickets,plan
+    expected: |
+      customer_id,churn_probability
+      errors: none
+      scored 0, failed 0
+explanation: |
+  A batch job has different failure rules from an API. An API rejects one request; a batch job must not let one bad
+  row block two million good ones. The pattern is **score what you can, quarantine what you cannot, and report it**:
+
+  * Columns are looked up **by name** from the header. Upstream teams reorder and add columns all the time; reading
+    by position would silently feed `tickets` into the `tenure` weight - a wrong score, not an error.
+  * A missing **required** column is different: then no row can be scored correctly, so the job stops with a clear
+    fatal message instead of producing a file full of errors.
+  * Each bad row records its **line number** and a precise reason, so the data owner can fix the source. Real jobs
+    write these to an `errors.csv` or a dead-letter table and alert if the failure rate passes a threshold.
+  * Duplicates are caught after the first valid occurrence, so the downstream table keeps one score per customer.
+
+  In production the same job would load the versioned pipeline artifact, call `predict_proba` on a DataFrame of the
+  valid rows in one go (much faster than row by row), and record the model version with every score.
+solution: |
+  import math
+  import sys
+
+  REQUIRED = ["customer_id", "tenure_months", "tickets", "plan"]
+  PLANS = {"basic": 0.0, "premium": -0.4}
+
+
+  def churn_probability(tenure, tickets, plan):
+      z = -1.5 + 0.9 * tickets - 0.05 * tenure + PLANS[plan]
+      return 1 / (1 + math.exp(-z))
+
+
+  lines = sys.stdin.read().splitlines()
+  header = [h.strip() for h in lines[0].split(",")]
+  missing = [c for c in REQUIRED if c not in header]
+  if missing:
+      print(f"fatal: missing column {missing[0]}")
+      sys.exit(0)
+  col = {name: header.index(name) for name in REQUIRED}
+
+  scores, errors, seen = [], [], set()
+  for number, line in enumerate(lines[1:], start=2):
+      if not line.strip():
+          continue
+      fields = [f.strip() for f in line.split(",")]
+      if len(fields) != len(header):
+          errors.append((number, f"expected {len(header)} fields, got {len(fields)}"))
+          continue
+      cid = fields[col["customer_id"]]
+      tenure = fields[col["tenure_months"]]
+      tickets = fields[col["tickets"]]
+      plan = fields[col["plan"]]
+      if not cid:
+          problem = "missing customer_id"
+      elif cid in seen:
+          problem = f"duplicate customer_id {cid}"
+      elif not tenure.isdigit():
+          problem = "tenure_months must be a non-negative integer"
+      elif not tickets.isdigit():
+          problem = "tickets must be a non-negative integer"
+      elif plan not in PLANS:
+          problem = f"unknown plan {plan}"
+      else:
+          problem = None
+      if problem:
+          errors.append((number, problem))
+          continue
+      seen.add(cid)
+      scores.append((cid, churn_probability(int(tenure), int(tickets), plan)))
+
+  print("customer_id,churn_probability")
+  for cid, p in scores:
+      print(f"{cid},{p:.3f}")
+  if errors:
+      print("errors:")
+      for number, problem in errors:
+          print(f"line {number}: {problem}")
+  else:
+      print("errors: none")
+  print(f"scored {len(scores)}, failed {len(errors)}")

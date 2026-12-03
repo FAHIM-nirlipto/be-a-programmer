@@ -1,0 +1,152 @@
+id: ml-monitoring-ch-psi
+title: Population Stability Index from binned counts
+module: ml-monitoring
+type: write-code
+difficulty: easy
+minutes: 20
+objective: Compute PSI between a reference window and a live window, handle empty bins safely, and turn the score into a verdict.
+lessons: [ml-monitoring]
+language: python
+instructions: |
+  The monitoring job has already binned one feature using edges fixed from the training data. You receive the
+  number of rows per bin and must compute the **Population Stability Index**.
+
+  **Input (stdin)**: two lines of non-negative integers separated by spaces.
+
+  * line 1: counts per bin in the **reference** window (training data)
+  * line 2: counts per bin in the **live** window
+
+  **Rules**
+
+  * If the two lines have a different number of bins print `error: bin counts differ` and nothing else.
+  * Otherwise, if either window has a total of 0 rows print `error: empty window` and nothing else.
+  * Share of a bin = its count divided by the window's total. Compute the contribution with the shares raised to at
+    least `0.0001` (so an empty bin cannot produce `log(0)`):
+    `contribution = (cur - ref) * ln(cur / ref)`.
+  * PSI = sum of contributions. Verdict: below `0.1` -> `stable`, below `0.25` -> `moderate shift`, otherwise
+    `major shift`.
+
+  **Output**: one line per bin, showing the **raw** shares (before the 0.0001 floor), then the total:
+
+  ```text
+  bin 1: ref=0.120 cur=0.060 contribution=0.0416
+  ...
+  PSI 0.1478 -> moderate shift
+  ```
+
+  Shares use 3 decimals; contributions and PSI use 4 decimals.
+starter: |
+  import math
+  import sys
+
+  EPS = 0.0001
+
+  lines = sys.stdin.read().splitlines()
+  ref = [int(v) for v in lines[0].split()]
+  cur = [int(v) for v in lines[1].split()]
+
+  # TODO: validate the input, print one line per bin, then the PSI and its verdict
+hints:
+  - Counts cannot be compared directly when the windows have different sizes (1,000 rows vs 2,000 rows). Turn both into shares first.
+  - Keep two versions of each share - the raw one for printing and `max(share, EPS)` for the formula.
+  - "Loop with `for i, (r, c) in enumerate(zip(ref, cur), 1)`, add each contribution to a running total, and choose the verdict with `if total < 0.1 ... elif total < 0.25 ... else ...`."
+tests:
+  - name: moderate shift in income
+    input: |
+      120 260 340 200 80
+      60 180 330 270 160
+    expected: |
+      bin 1: ref=0.120 cur=0.060 contribution=0.0416
+      bin 2: ref=0.260 cur=0.180 contribution=0.0294
+      bin 3: ref=0.340 cur=0.330 contribution=0.0003
+      bin 4: ref=0.200 cur=0.270 contribution=0.0210
+      bin 5: ref=0.080 cur=0.160 contribution=0.0555
+      PSI 0.1478 -> moderate shift
+  - name: nearly identical windows of different sizes
+    input: |
+      200 300 300 200
+      410 590 610 390
+    expected: |
+      bin 1: ref=0.200 cur=0.205 contribution=0.0001
+      bin 2: ref=0.300 cur=0.295 contribution=0.0001
+      bin 3: ref=0.300 cur=0.305 contribution=0.0001
+      bin 4: ref=0.200 cur=0.195 contribution=0.0001
+      PSI 0.0004 -> stable
+  - name: an empty bin in the live window
+    hidden: true
+    input: |
+      100 100 100 100
+      0 150 150 100
+    expected: |
+      bin 1: ref=0.250 cur=0.000 contribution=1.9552
+      bin 2: ref=0.250 cur=0.375 contribution=0.0507
+      bin 3: ref=0.250 cur=0.375 contribution=0.0507
+      bin 4: ref=0.250 cur=0.250 contribution=0.0000
+      PSI 2.0566 -> major shift
+  - name: major shift towards the top bin
+    hidden: true
+    input: |
+      50 50 50 50 50
+      5 10 20 60 155
+    expected: |
+      bin 1: ref=0.200 cur=0.020 contribution=0.4145
+      bin 2: ref=0.200 cur=0.040 contribution=0.2575
+      bin 3: ref=0.200 cur=0.080 contribution=0.1100
+      bin 4: ref=0.200 cur=0.240 contribution=0.0073
+      bin 5: ref=0.200 cur=0.620 contribution=0.4752
+      PSI 1.2644 -> major shift
+  - name: mismatched number of bins
+    hidden: true
+    input: |
+      10 20 30
+      10 20 30 40
+    expected: |
+      error: bin counts differ
+  - name: live window has no rows
+    hidden: true
+    input: |
+      10 20 30
+      0 0 0
+    expected: |
+      error: empty window
+explanation: |
+  PSI compares **shares**, not counts, so a live window of 2,000 rows can be compared with a reference of 1,000.
+  Every bin's contribution `(cur - ref) * ln(cur / ref)` is zero or positive: when `cur > ref` both factors are
+  positive, when `cur < ref` both are negative. So shifts in opposite directions never cancel out.
+
+  The 0.0001 floor matters: a bin that is empty in one window would otherwise give `ln(0)` (a crash) or a division
+  by zero. With the floor, an empty bin still produces a large contribution - which is right, because a value range
+  that used to hold a quarter of the customers and now holds none is a dramatic change.
+
+  The 0.1 / 0.25 thresholds are an industry rule of thumb from credit scoring, not a law. Real teams tune them per
+  feature, require a minimum number of rows in the live window, and often use 10 quantile bins from the training
+  data.
+solution: |
+  import math
+  import sys
+
+  EPS = 0.0001
+
+  lines = sys.stdin.read().splitlines()
+  ref = [int(v) for v in lines[0].split()]
+  cur = [int(v) for v in lines[1].split()]
+
+  if len(ref) != len(cur):
+      print("error: bin counts differ")
+  elif sum(ref) == 0 or sum(cur) == 0:
+      print("error: empty window")
+  else:
+      total = 0.0
+      for i, (r, c) in enumerate(zip(ref, cur), 1):
+          r_share, c_share = r / sum(ref), c / sum(cur)
+          r_safe, c_safe = max(r_share, EPS), max(c_share, EPS)
+          contribution = (c_safe - r_safe) * math.log(c_safe / r_safe)
+          total += contribution
+          print(f"bin {i}: ref={r_share:.3f} cur={c_share:.3f} contribution={contribution:.4f}")
+      if total < 0.1:
+          verdict = "stable"
+      elif total < 0.25:
+          verdict = "moderate shift"
+      else:
+          verdict = "major shift"
+      print(f"PSI {total:.4f} -> {verdict}")

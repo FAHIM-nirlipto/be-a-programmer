@@ -1,0 +1,119 @@
+id: ai-deployment-ch-redaction-leak
+title: "Debugging mission: personal data in the prompt logs"
+module: ai-deployment
+type: debugging-mission
+difficulty: hard
+minutes: 35
+objective: Find why a PII redactor lets real emails and phone numbers into the logs, and fix its patterns without over-redacting.
+lessons: [ai-deployment, ai-safety]
+language: python
+scenario: |
+  A shop's support assistant logs every user message (redacted) to a third-party log service so the team can
+  debug bad answers. During a privacy review, an auditor searched one day of logs and found customer emails and
+  phone numbers in plain text - although every line passes through `redact()` before it is logged, and the unit
+  test with `rina@example.org` and `01712345678` passes. The auditor sent these lines from the log service:
+errorOutput: |
+  [support-v3] user: Contact [EMAIL] about order 5521               (OK)
+  [support-v3] user: Contact Rina.Akter@Mail.Example.com about order 5521
+  [support-v3] user: rina+[EMAIL].com called from +88[PHONE]
+  [support-v3] user: Call 017 1234 5678 or 01812-345678 today
+  [support-v3] user: tracking 44[PHONE]123 shipped
+hypotheses:
+  - text: The patterns only describe one narrow spelling - lowercase emails with a single-word domain and phone numbers written as 11 unbroken digits - so other real-world formats pass through, and the phone pattern also matches inside longer numbers.
+    correct: true
+  - text: re.sub only replaces the first match in each line, so later emails leak.
+    correct: false
+    why: re.sub replaces every non-overlapping match by default. The leaking lines leak their FIRST email too.
+  - text: The message is logged before redact() runs.
+    correct: false
+    why: Several lines are partly redacted ("[EMAIL].com", "+88[PHONE]"), which proves redact() ran on them - it just matched the wrong span.
+  - text: The log service decodes the text with the wrong character encoding.
+    correct: false
+    why: Every leaked character is plain ASCII, and an encoding problem would garble text rather than reveal it.
+instructions: |
+  Fix `redact()` so it meets the policy below. Keep the program structure: it reads log lines from stdin and prints
+  each one redacted.
+
+  **Emails** -> `[EMAIL]`: a local part of letters (any case), digits and `. _ % + -`, then `@`, then two or more
+  domain labels (letters, digits, hyphens) separated by dots. The whole address must be replaced, and a full stop
+  that ends the sentence must stay.
+
+  **Bangladeshi mobile numbers** -> `[PHONE]`: an optional `+88` or `88` prefix, then `01` and 9 more digits. A
+  single space or hyphen may appear between any two digits and after the prefix. The prefix is part of the number.
+
+  **Do not touch** longer digit strings (order or tracking numbers): a number only counts as a phone if it is not
+  directly preceded or followed by another digit.
+starter: |
+  import re
+  import sys
+
+  EMAIL = re.compile(r"[a-z0-9._]+@[a-z]+\.[a-z]+")
+  PHONE = re.compile(r"01\d{9}")
+
+  def redact(text):
+      text = EMAIL.sub("[EMAIL]", text)
+      text = PHONE.sub("[PHONE]", text)
+      return text
+
+  for line in sys.stdin:
+      print(redact(line.rstrip("\n")))
+hints:
+  - "Run each leaked line from the error output through the regex by hand: where exactly does the match start and stop? A partial match is as bad as no match."
+  - "For emails, allow upper case and + - % in the local part, and repeat the '.label' group: (?:\\.[A-Za-z0-9-]+)+ ."
+  - "For phones, allow an optional separator before every digit with (?:[ -]?\\d){9}, put the optional (?:\\+?88[ -]?)? prefix in front, and wrap everything in (?<!\\d) ... (?!\\d)."
+tests:
+  - name: mixed-case email with subdomains
+    input: "Contact Rina.Akter@Mail.Example.com about order 5521\n"
+    expected: "Contact [EMAIL] about order 5521"
+  - name: plus address and international phone
+    input: "rina+shop@bank.example.com called from +8801712345678\n"
+    expected: "[EMAIL] called from [PHONE]"
+  - name: phones with spaces and hyphens
+    input: "Call 017 1234 5678 or 01812-345678 today\n"
+    expected: "Call [PHONE] or [PHONE] today"
+  - name: tracking numbers are not phones
+    input: "tracking 4401712345678123 shipped; sms 8801912345678\n"
+    expected: "tracking 4401712345678123 shipped; sms [PHONE]"
+    hidden: true
+  - name: several upper-case emails and sentence punctuation
+    input: "Two users: a.b@x.org, C_D@Y.CO.UK.\n"
+    expected: "Two users: [EMAIL], [EMAIL]."
+    hidden: true
+  - name: prefix with a space and hyphenated groups
+    input: "whatsapp +88 017-1234-5678 please\n"
+    expected: "whatsapp [PHONE] please"
+    hidden: true
+  - name: clean lines stay unchanged
+    input: "no personal data here, order 5521 costs 1200 taka\n\nversion support-v3\n"
+    expected: "no personal data here, order 5521 costs 1200 taka\n\nversion support-v3"
+    hidden: true
+rootCause: |
+  The two patterns were written from a single happy-path example. `[a-z0-9._]+@[a-z]+\.[a-z]+` is lowercase-only,
+  rejects `+`, and allows exactly one dot in the domain. On `Rina.Akter@Mail.Example.com` it finds no match at all,
+  and on `rina+shop@bank.example.com` it matches only `shop@bank.example`, leaving `rina+` and `.com` behind.
+  `01\d{9}` requires eleven unbroken digits, so spaced or hyphenated numbers leak, the `+88` prefix is left in the
+  log, and - in the other direction - it fires inside long tracking numbers. The fix is to describe the real formats:
+  `[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+` for emails and
+  `(?<!\d)(?:\+?88[ -]?)?0[ -]?1(?:[ -]?\d){9}(?!\d)` for phones. To keep it fixed, build a regression file of
+  realistic variants (taken, redacted, from incidents like this one) and run it in CI, and treat regex redaction as
+  one layer: also avoid logging free text you do not need.
+explanation: |
+  Redaction bugs are silent: nothing crashes, and a test with one tidy example passes. The debugging technique is to
+  look at the partially redacted lines - `[EMAIL].com` and `+88[PHONE]` show exactly where each match started and
+  stopped, which points straight at the character classes and quantifiers. Lookarounds (`(?<!\d)` and `(?!\d)`)
+  stop the phone pattern from biting into longer numbers, so the fix reduces leaks without destroying useful order
+  and tracking ids.
+solution: |
+  import re
+  import sys
+
+  EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+")
+  PHONE = re.compile(r"(?<!\d)(?:\+?88[ -]?)?0[ -]?1(?:[ -]?\d){9}(?!\d)")
+
+  def redact(text):
+      text = EMAIL.sub("[EMAIL]", text)
+      text = PHONE.sub("[PHONE]", text)
+      return text
+
+  for line in sys.stdin:
+      print(redact(line.rstrip("\n")))

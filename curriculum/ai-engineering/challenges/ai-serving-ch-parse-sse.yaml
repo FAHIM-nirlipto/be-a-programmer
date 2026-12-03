@@ -1,0 +1,150 @@
+id: ai-serving-ch-parse-sse
+title: Reassemble an OpenAI-style SSE token stream
+module: ai-serving
+type: write-code
+difficulty: medium
+minutes: 25
+objective: Parse Server-Sent Events from an OpenAI-compatible server into text, handling comments, role-only chunks, errors and truncated streams.
+lessons: [ai-serving]
+language: python
+instructions: |
+  OpenAI-compatible servers (vLLM, llama.cpp server, LM Studio, Ollama under `/v1`) stream chat answers as
+  **Server-Sent Events**. stdin contains a recorded stream. Process it line by line:
+
+  * Blank lines separate events - ignore them.
+  * Lines starting with `:` are comments (keep-alive pings) - ignore them.
+  * Lines starting with `event:` or `id:` - ignore them.
+  * Lines starting with `data:` carry the payload. The payload is everything after `data:`, with **one** leading
+    space removed if present (both `data: {...}` and `data:{...}` are valid).
+    * Payload `[DONE]` ends the stream.
+    * Otherwise the payload is JSON. If it has an `error` key, print the text collected so far, then
+      `ERROR <error.message>`, and stop.
+    * Otherwise read `choices[0]`. Its `delta` may contain `content` (a string, possibly empty or `null`) - append
+      non-empty content and count it as one chunk. If `finish_reason` is present and not `null`, remember it.
+
+  **Output** when `[DONE]` is reached:
+
+  ```text
+  <full text>
+  chunks: <number of non-empty content pieces>
+  finish: <last finish_reason, or none>
+  ```
+
+  If the input ends before `[DONE]`, print the text collected so far and then `ERROR stream ended without [DONE]`.
+starter: |
+  import json
+  import sys
+
+  text = ""
+  for line in sys.stdin:
+      if line.startswith("data: "):
+          chunk = json.loads(line[6:])
+          text += chunk["choices"][0]["delta"]["content"]
+  print(text)
+hints:
+  - "Strip only the line ending (line.rstrip('\\n')) - content can legitimately start with a space inside the JSON, but the SSE line itself should be compared without its newline."
+  - "Check payload == '[DONE]' BEFORE calling json.loads, and use .get() for delta, content and finish_reason because they are often missing or null."
+  - "Use a flag such as `done = False`; after the loop, decide between the normal three-line output and the 'ended without [DONE]' error."
+tests:
+  - name: normal stream with a role-only first chunk
+    input: |
+      data: {"choices":[{"index":0,"delta":{"role":"assistant"},"finish_reason":null}]}
+
+      data: {"choices":[{"index":0,"delta":{"content":"Padma "},"finish_reason":null}]}
+
+      data: {"choices":[{"index":0,"delta":{"content":"Bridge"},"finish_reason":null}]}
+
+      data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}
+
+      data: [DONE]
+    expected: "Padma Bridge\nchunks: 2\nfinish: stop"
+  - name: keep-alive comments and event lines
+    input: |
+      : ping
+      event: message
+      id: 1
+      data: {"choices":[{"delta":{"content":"Hello"}}]}
+
+      : ping
+      id: 2
+      data: {"choices":[{"delta":{"content":" world"},"finish_reason":"length"}]}
+
+      data: [DONE]
+    expected: "Hello world\nchunks: 2\nfinish: length"
+  - name: no space after data and empty or null content
+    input: |
+      data:{"choices":[{"delta":{"content":"Jamuna"}}]}
+      data:{"choices":[{"delta":{"content":""}}]}
+      data:{"choices":[{"delta":{"content":null}}]}
+      data:[DONE]
+    expected: "Jamuna\nchunks: 1\nfinish: none"
+    hidden: true
+  - name: error event in the middle
+    input: |
+      data: {"choices":[{"delta":{"content":"Partial "}}]}
+
+      data: {"error":{"message":"model overloaded, retry later","code":503}}
+
+      data: {"choices":[{"delta":{"content":"never seen"}}]}
+    expected: "Partial\nERROR model overloaded, retry later"
+    hidden: true
+  - name: connection dropped before DONE
+    input: |
+      data: {"choices":[{"delta":{"content":"Half an "}}]}
+
+      data: {"choices":[{"delta":{"content":"answer"}}]}
+    expected: "Half an answer\nERROR stream ended without [DONE]"
+    hidden: true
+  - name: CRLF line endings from a Windows proxy
+    input: "data: {\"choices\":[{\"delta\":{\"content\":\"Sylhet\"}}]}\r\n\r\ndata: {\"choices\":[{\"delta\":{\"content\":\" tea\"},\"finish_reason\":\"stop\"}]}\r\n\r\ndata: [DONE]\r\n"
+    expected: "Sylhet tea\nchunks: 2\nfinish: stop"
+    hidden: true
+explanation: |
+  SSE is a simple text protocol: `field: value` lines grouped into events by blank lines, with `:` lines as
+  comments. A robust client ignores fields it does not need, removes exactly one optional space after the colon, and
+  treats `[DONE]` as a sentinel, not JSON. In the OpenAI-compatible chat format the first chunk usually carries only
+  the role, some chunks carry no content, and the reason the model stopped (`stop` or `length`) arrives near the end.
+  Detecting a missing `[DONE]` matters in production: a dropped connection otherwise looks like a short but complete
+  answer.
+solution: |
+  import json
+  import sys
+
+  text = ""
+  chunks = 0
+  finish = None
+  done = False
+  error = None
+
+  for raw in sys.stdin:
+      line = raw.rstrip("\r\n")
+      if not line or line.startswith(":"):
+          continue
+      if not line.startswith("data:"):
+          continue  # event:, id:, retry: ...
+      payload = line[len("data:"):]
+      if payload.startswith(" "):
+          payload = payload[1:]
+      if payload == "[DONE]":
+          done = True
+          break
+      event = json.loads(payload)
+      if "error" in event:
+          error = event["error"].get("message", "unknown error")
+          break
+      choice = (event.get("choices") or [{}])[0]
+      content = (choice.get("delta") or {}).get("content")
+      if content:
+          text += content
+          chunks += 1
+      if choice.get("finish_reason"):
+          finish = choice["finish_reason"]
+
+  print(text)
+  if error is not None:
+      print(f"ERROR {error}")
+  elif not done:
+      print("ERROR stream ended without [DONE]")
+  else:
+      print(f"chunks: {chunks}")
+      print(f"finish: {finish or 'none'}")

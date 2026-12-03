@@ -1,0 +1,87 @@
+id: fs-testing-ch-slugify-green
+title: Turn the red slug tests green
+module: fs-testing
+type: write-code
+difficulty: easy
+minutes: 20
+objective: Read a test suite as a specification and implement a function that satisfies every case, including edge cases.
+lessons: [fs-testing-basics]
+language: python
+instructions: |
+  Your blog platform builds post URLs such as `/posts/hello-world` from the post title. A teammate wrote the tests
+  first (test-driven development) and left you the implementation. Their pytest file is the specification:
+
+  ```python norun
+  def test_lowercase_and_dashes():      assert slugify("Hello World") == "hello-world"
+  def test_symbols_become_one_dash():   assert slugify("C++ & Java: 2026 Guide!") == "c-java-2026-guide"
+  def test_trims_dashes():              assert slugify("  --Ready, set, go--  ") == "ready-set-go"
+  def test_empty_title():               assert slugify("") == "untitled"
+  def test_max_length_40():             assert len(slugify("a" * 100)) == 40
+  ```
+
+  The exact rules:
+
+  1. Convert the title to lowercase.
+  2. Only ASCII letters `a-z` and digits `0-9` are kept. Every run of one or more other characters (spaces,
+     punctuation, accented letters...) becomes a single `-`.
+  3. Remove `-` from the start and the end.
+  4. If the slug is longer than 40 characters, keep the first 40 and then remove any `-` left at the end.
+  5. If nothing is left, the slug is `untitled`.
+
+  **Input (stdin):** one title per line (a line may be empty). **Output:** the slug of each title, one per line.
+starter: |
+  import sys
+
+
+  def slugify(title):
+      return title.lower().replace(" ", "-")
+
+
+  for line in sys.stdin.read().splitlines():
+      print(slugify(line))
+hints:
+  - Handle the rules in the given order - each rule is one small step on the string from the previous step.
+  - "A regular expression with a negated character class matches runs of 'anything else': re.sub(r'[^a-z0-9]+', '-', text)."
+  - "After the substitution use .strip('-'), then slicing [:40] followed by .rstrip('-'), and finally `or 'untitled'`."
+tests:
+  - name: the teammate's examples
+    input: "Hello World\nC++ & Java: 2026 Guide!\n  --Ready, set, go--  \n"
+    expected: "hello-world\nc-java-2026-guide\nready-set-go"
+  - name: empty title
+    input: "Hello World\n\nSecond Post\n"
+    expected: "hello-world\nuntitled\nsecond-post"
+  - name: symbols only and accented letters
+    input: "!!! ??? ...\nCafé Menu\nÜber 100%\n"
+    expected: "untitled\ncaf-menu\nber-100"
+    hidden: true
+  - name: cut at 40 then trim the trailing dash
+    input: "The Complete Beginner Guide To Testing Full Stack Apps\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+    expected: "the-complete-beginner-guide-to-testing-f\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    hidden: true
+  - name: dash exactly at position 40
+    input: "Testing Full Stack Apps With Vitest And JUnit 5\nThirty nine characters exactly is here 1 tail\n"
+    expected: "testing-full-stack-apps-with-vitest-and\nthirty-nine-characters-exactly-is-here-1"
+    hidden: true
+  - name: already a slug and numbers
+    input: "already-a-slug\n2026\n---a---b---\n"
+    expected: "already-a-slug\n2026\na-b"
+    hidden: true
+explanation: |
+  The tests were the specification: each one pinned down one rule, and the hidden ones probe the edges a happy-path
+  implementation misses - titles with nothing usable, accented letters (Python's `str.isalnum()` would keep `é`, the
+  explicit `[a-z0-9]` class does not), and truncation that leaves a dangling dash. Applying the rules as a pipeline -
+  lowercase, replace runs, strip, cut, strip again, fall back - keeps each rule visible and easy to test. Real
+  slug libraries go one step further and transliterate (`é` to `e`) before removing characters.
+solution: |
+  import re
+  import sys
+
+
+  def slugify(title):
+      slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")
+      slug = slug[:40].rstrip("-")
+      return slug or "untitled"
+
+
+  for line in sys.stdin.read().splitlines():
+      print(slugify(line))

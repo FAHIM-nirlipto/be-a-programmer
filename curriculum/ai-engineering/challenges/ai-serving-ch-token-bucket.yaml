@@ -1,0 +1,100 @@
+id: ai-serving-ch-token-bucket
+title: Per-user token-bucket rate limiter
+module: ai-serving
+type: write-code
+difficulty: medium
+minutes: 30
+objective: Protect a model server with a per-user token bucket that allows short bursts but enforces an average rate.
+lessons: [ai-serving]
+language: python
+instructions: |
+  One user's script is flooding your model server. Implement a **token bucket** per user.
+
+  **Input (stdin):**
+
+  * Line 1: `<capacity> <refill_per_second>` (decimals allowed).
+  * Following non-blank lines: `<time_seconds> <user> <cost>` sorted by time. `cost` is how many bucket tokens the
+    request needs (for an LLM API this is often based on its estimated size).
+
+  **Rules:**
+
+  * Each user gets their own bucket, created **full** (`capacity` tokens) at the time of their first request.
+  * Before handling a request, refill: `tokens = min(capacity, tokens + (now - last_time) * refill_per_second)`,
+    then set `last_time = now`.
+  * If `cost > capacity`, the request can never succeed: print `t=<time> <user>: REJECT cost <cost> exceeds capacity <capacity>`.
+  * Else if `tokens >= cost`: subtract the cost and print `t=<time> <user>: ALLOW (left <tokens>)`.
+  * Else print `t=<time> <user>: 429 retry after <seconds>s` where seconds = `(cost - tokens) / refill_per_second`.
+  * Rejected requests (429 or REJECT) do **not** consume tokens.
+
+  Print `<time>`, `<user>`, `<cost>` and `<capacity>` exactly as they appear in the input; print `left` and the
+  retry seconds with 1 decimal.
+starter: |
+  import sys
+
+  lines = [l for l in sys.stdin.read().split("\n") if l.strip()]
+  capacity_text, rate_text = lines[0].split()
+  capacity, rate = float(capacity_text), float(rate_text)
+  tokens = capacity
+
+  for line in lines[1:]:
+      time_text, user, cost_text = line.split()
+      cost = float(cost_text)
+      if tokens >= cost:
+          tokens -= cost
+          print(f"t={time_text} {user}: ALLOW (left {tokens:.1f})")
+      else:
+          print(f"t={time_text} {user}: 429 retry after 1.0s")
+  # TODO: one bucket per user, refill over time, oversize requests
+hints:
+  - "Store each user's state in a dictionary: buckets[user] = [tokens, last_time]. Create it full on the first request."
+  - "Refill first, using the time since THIS user's last request, and cap the result at capacity with min()."
+  - "Check the oversize case before the normal case, and only subtract the cost on the ALLOW path."
+tests:
+  - name: burst, wait, second user, oversize
+    input: "5 1\n0 rina 3\n0 rina 3\n2 rina 3\n2 karim 5\n10 rina 9\n"
+    expected: "t=0 rina: ALLOW (left 2.0)\nt=0 rina: 429 retry after 1.0s\nt=2 rina: ALLOW (left 1.0)\nt=2 karim: ALLOW (left 0.0)\nt=10 rina: REJECT cost 9 exceeds capacity 5"
+  - name: refill never exceeds capacity
+    input: "4 2\n0 a 4\n100 a 4\n100 a 1\n"
+    expected: "t=0 a: ALLOW (left 0.0)\nt=100 a: ALLOW (left 0.0)\nt=100 a: 429 retry after 0.5s"
+  - name: rejected requests do not consume tokens
+    input: "10 1\n0 bot 8\n0 bot 5\n0 bot 5\n1 bot 3\n"
+    expected: "t=0 bot: ALLOW (left 2.0)\nt=0 bot: 429 retry after 3.0s\nt=0 bot: 429 retry after 3.0s\nt=1 bot: ALLOW (left 0.0)"
+    hidden: true
+  - name: fractional times and rate
+    input: "2 0.5\n0 u 1.5\n0.5 u 1\n3.5 u 1\n"
+    expected: "t=0 u: ALLOW (left 0.5)\nt=0.5 u: 429 retry after 0.5s\nt=3.5 u: ALLOW (left 1.0)"
+    hidden: true
+  - name: users are independent and exact cost is allowed
+    input: "3 1\n0 x 3\n0 y 3\n1 x 1\n1 y 2\n"
+    expected: "t=0 x: ALLOW (left 0.0)\nt=0 y: ALLOW (left 0.0)\nt=1 x: ALLOW (left 0.0)\nt=1 y: 429 retry after 1.0s"
+    hidden: true
+explanation: |
+  A token bucket allows a burst up to `capacity` and then limits each user to `refill_per_second` on average. The
+  lazy refill - computing tokens from the elapsed time only when a request arrives - needs no background timer,
+  which is how most real limiters (often backed by Redis) work. Telling the client exactly how long to wait (the
+  `Retry-After` header) lets well-behaved clients back off instead of hammering the server, and refusing oversize
+  requests outright avoids a client retrying something that can never succeed.
+solution: |
+  import sys
+
+  lines = [l for l in sys.stdin.read().split("\n") if l.strip()]
+  capacity_text, rate_text = lines[0].split()
+  capacity, rate = float(capacity_text), float(rate_text)
+  buckets = {}  # user -> [tokens, last_time]
+
+  for line in lines[1:]:
+      time_text, user, cost_text = line.split()
+      now, cost = float(time_text), float(cost_text)
+      if user not in buckets:
+          buckets[user] = [capacity, now]
+      bucket = buckets[user]
+      bucket[0] = min(capacity, bucket[0] + (now - bucket[1]) * rate)
+      bucket[1] = now
+      if cost > capacity:
+          print(f"t={time_text} {user}: REJECT cost {cost_text} exceeds capacity {capacity_text}")
+      elif bucket[0] >= cost:
+          bucket[0] -= cost
+          print(f"t={time_text} {user}: ALLOW (left {bucket[0]:.1f})")
+      else:
+          wait = (cost - bucket[0]) / rate
+          print(f"t={time_text} {user}: 429 retry after {wait:.1f}s")

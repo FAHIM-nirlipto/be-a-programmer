@@ -1,0 +1,203 @@
+id: ml-gradient-boosting-ch-stale-residuals
+title: "Debugging mission: the boosting loop that gets worse with every tree"
+module: ml-gradient-boosting
+type: debugging-mission
+difficulty: medium
+minutes: 20
+objective: Find why a hand-written gradient boosting loop stops improving and then diverges, and fix it.
+lessons: [ml-gradient-boosting]
+language: python
+instructions: |
+  Read the scenario and the training log, pick the most likely root cause, then fix the program.
+
+  * Input (stdin): `learning_rate rounds`, e.g. `0.3 8`.
+  * Output: `round 0 train MSE ...` and then one line per round, `round K train MSE M` (three decimals).
+
+  Keep the data, the stump-fitting function, the starting value and the output format exactly as they are.
+scenario: |
+  A logistics start-up predicts delivery time in minutes from the delivery distance. A developer wrote a tiny
+  gradient-boosting model by hand so it can run inside an embedded device without any libraries. It fits decision
+  stumps and adds them with a learning rate.
+
+  For the first few rounds the training error falls nicely, so the developer assumed it worked. Then a colleague
+  ran it with more rounds and the **training** error started to climb - with `learning_rate 1.0` it is back to the
+  starting error after two trees and far worse after three. Training error of a boosting model should go down (or
+  at least never shoot up) with every round, whatever happens on validation data.
+errorOutput: |
+  $ echo "0.3 8" | python boost.py
+  round 0 train MSE 137.090
+  round 1 train MSE 82.682
+  round 2 train MSE 47.477
+  round 3 train MSE 31.475
+  round 4 train MSE 34.676
+  round 5 train MSE 57.079
+  round 6 train MSE 98.685
+  round 7 train MSE 159.493
+  round 8 train MSE 239.504
+  $ echo "1.0 3" | python boost.py
+  round 0 train MSE 137.090
+  round 1 train MSE 30.408
+  round 2 train MSE 137.090
+  round 3 train MSE 457.135
+hypotheses:
+  - text: The residuals are computed once, before the loop, so every stump is fitted to the error of the starting model instead of the current one and the same correction is added again and again.
+    correct: true
+  - text: The model is overfitting the training data because there are too many rounds.
+    correct: false
+    why: Overfitting makes validation error rise while training error keeps falling. Here the TRAINING error rises, which a correct boosting loop never does.
+  - text: The learning rate is too high; with 0.01 the problem would disappear.
+    correct: false
+    why: A smaller rate only delays the symptom - with enough rounds the repeated identical correction still overshoots. The loop logic is wrong, not the step size.
+  - text: The stump-fitting function picks the wrong threshold.
+    correct: false
+    why: fit_stump returns the best split for whatever targets it receives. The problem is which targets it receives.
+  - text: Decision stumps are too weak to fit this data.
+    correct: false
+    why: Weak learners make progress slowly, but they never make training error grow. Something is adding the wrong amount.
+starter: |
+  import sys
+
+  learning_rate, rounds = sys.stdin.read().split()
+  learning_rate, rounds = float(learning_rate), int(rounds)
+
+  # delivery distance (km) -> delivery time (minutes)
+  x = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+  y = [12, 15, 14, 22, 25, 24, 35, 38, 36, 50]
+
+
+  def fit_stump(x, targets):
+      best = None
+      for t in sorted(set(x))[:-1]:
+          left = [v for xi, v in zip(x, targets) if xi <= t]
+          right = [v for xi, v in zip(x, targets) if xi > t]
+          lv, rv = sum(left) / len(left), sum(right) / len(right)
+          sse = sum((v - lv) ** 2 for v in left) + sum((v - rv) ** 2 for v in right)
+          if best is None or sse < best[0]:
+              best = (sse, t, lv, rv)
+      return best[1:]
+
+
+  def mse(pred):
+      return sum((a - b) ** 2 for a, b in zip(y, pred)) / len(y)
+
+
+  base = sum(y) / len(y)
+  pred = [base] * len(y)
+  residuals = [yi - pi for yi, pi in zip(y, pred)]
+  print(f"round 0 train MSE {mse(pred):.3f}")
+  for m in range(1, rounds + 1):
+      t, lv, rv = fit_stump(x, residuals)
+      pred = [p + learning_rate * (lv if xi <= t else rv) for p, xi in zip(pred, x)]
+      print(f"round {m} train MSE {mse(pred):.3f}")
+hints:
+  - With learning_rate 1.0, the second round brings the error exactly back to the start. What would the second stump have to look like for that to happen?
+  - Print t, lv and rv inside the loop. Do they ever change from round to round?
+  - Which line computes the residuals, and does it run once or once per round?
+tests:
+  - name: learning rate 0.3, 8 rounds
+    input: "0.3 8\n"
+    expected: |
+      round 0 train MSE 137.090
+      round 1 train MSE 82.682
+      round 2 train MSE 56.023
+      round 3 train MSE 37.794
+      round 4 train MSE 24.573
+      round 5 train MSE 16.809
+      round 6 train MSE 11.437
+      round 7 train MSE 7.718
+      round 8 train MSE 5.479
+  - name: learning rate 1.0, 3 rounds
+    input: "1.0 3\n"
+    expected: |
+      round 0 train MSE 137.090
+      round 1 train MSE 30.408
+      round 2 train MSE 18.735
+      round 3 train MSE 12.346
+  - name: small learning rate, many rounds
+    input: "0.1 12\n"
+    expected: |
+      round 0 train MSE 137.090
+      round 1 train MSE 116.820
+      round 2 train MSE 100.402
+      round 3 train MSE 87.103
+      round 4 train MSE 76.331
+      round 5 train MSE 67.287
+      round 6 train MSE 59.645
+      round 7 train MSE 52.855
+      round 8 train MSE 46.869
+      round 9 train MSE 41.600
+      round 10 train MSE 36.969
+      round 11 train MSE 32.830
+      round 12 train MSE 29.181
+    hidden: true
+  - name: a single round
+    input: "0.5 1\n"
+    expected: |
+      round 0 train MSE 137.090
+      round 1 train MSE 57.079
+    hidden: true
+  - name: zero rounds
+    input: "0.5 0\n"
+    expected: |
+      round 0 train MSE 137.090
+    hidden: true
+rootCause: |
+  The residuals are calculated **once**, before the loop, from the starting prediction (the mean). Inside the loop
+  the predictions change, but `residuals` does not, so `fit_stump` receives exactly the same targets every round and
+  returns exactly the same stump. The loop therefore adds the same correction over and over: after `k` rounds the
+  model has moved `k * learning_rate` times the original correction. Once `k * learning_rate` passes 1 it overshoots,
+  and the training error grows without limit. With `learning_rate 1.0` the first stump is already the full
+  correction, so the second identical stump pushes the predictions just as far past the one-stump fit as the mean
+  was before it - which is why round 2 shows exactly the starting error again.
+
+  The fix is to move the residual computation inside the loop so each stump learns what is wrong **now**:
+
+  ```python
+  for m in range(1, rounds + 1):
+      residuals = [yi - pi for yi, pi in zip(y, pred)]
+      t, lv, rv = fit_stump(x, residuals)
+      ...
+  ```
+
+  Rising training error in a boosting model is always a bug, never overfitting. Overfitting shows up only on data
+  the model did not train on.
+explanation: |
+  Gradient boosting is a loop of "measure the current error, fit a small model to it, take a small step". Every
+  part must use the current state. Computing the residuals outside the loop turns it into "take the same step
+  again and again", which only works by accident for the first `1 / learning_rate` rounds. That is also why the bug
+  hid at first: with small learning rates and few rounds, the log looks perfectly healthy.
+solution: |
+  import sys
+
+  learning_rate, rounds = sys.stdin.read().split()
+  learning_rate, rounds = float(learning_rate), int(rounds)
+
+  # delivery distance (km) -> delivery time (minutes)
+  x = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+  y = [12, 15, 14, 22, 25, 24, 35, 38, 36, 50]
+
+
+  def fit_stump(x, targets):
+      best = None
+      for t in sorted(set(x))[:-1]:
+          left = [v for xi, v in zip(x, targets) if xi <= t]
+          right = [v for xi, v in zip(x, targets) if xi > t]
+          lv, rv = sum(left) / len(left), sum(right) / len(right)
+          sse = sum((v - lv) ** 2 for v in left) + sum((v - rv) ** 2 for v in right)
+          if best is None or sse < best[0]:
+              best = (sse, t, lv, rv)
+      return best[1:]
+
+
+  def mse(pred):
+      return sum((a - b) ** 2 for a, b in zip(y, pred)) / len(y)
+
+
+  base = sum(y) / len(y)
+  pred = [base] * len(y)
+  print(f"round 0 train MSE {mse(pred):.3f}")
+  for m in range(1, rounds + 1):
+      residuals = [yi - pi for yi, pi in zip(y, pred)]
+      t, lv, rv = fit_stump(x, residuals)
+      pred = [p + learning_rate * (lv if xi <= t else rv) for p, xi in zip(pred, x)]
+      print(f"round {m} train MSE {mse(pred):.3f}")

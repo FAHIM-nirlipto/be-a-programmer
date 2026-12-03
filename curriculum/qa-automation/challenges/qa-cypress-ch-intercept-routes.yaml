@@ -1,0 +1,115 @@
+id: qa-cypress-ch-intercept-routes
+title: Which cy.intercept catches this request?
+module: qa-cypress
+type: write-code
+difficulty: medium
+minutes: 30
+objective: Model how Cypress matches requests against intercept routes - glob patterns, methods and newest-first order.
+lessons: [qa-cypress]
+language: javascript
+instructions: |
+  A spec registers several `cy.intercept(method, url).as(alias)` routes and the app then sends requests. Write a
+  program that prints which alias handles each request, using this (simplified) model of Cypress's rules:
+
+  * **Order:** a request is matched against the routes defined **before** it, newest first. The first match wins -
+    so a route defined later overrides an earlier, more general one.
+  * **Method:** `*` matches any method; otherwise it must equal the request method exactly.
+  * **URL:** the query string (`?` and everything after it) is removed from the request path, then the whole path must
+    match the pattern: `**` matches any characters including `/`, `*` matches any characters except `/`, and every
+    other character (including `.`) matches only itself.
+
+  **Input (stdin):** lines in the order they happen; blank lines are ignored.
+
+  ```text
+  route <METHOD> <pattern> <alias>
+  request <METHOD> <path>
+  ```
+
+  **Output:** one line per request: `<METHOD> <path> -> @<alias>`, or `<METHOD> <path> -> (not intercepted)`. Print
+  the path exactly as it appeared in the input (with its query string).
+starter: |
+  const lines = require("fs").readFileSync(0, "utf8").split("\n");
+  const routes = [];
+
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line) continue;
+    const [kind, method, url, alias] = line.split(/\s+/);
+    if (kind === "route") {
+      routes.push({ method, pattern: url, alias });
+    } else {
+      // TODO: apply the rules - this only finds exact matches, oldest first
+      const hit = routes.find(r => r.method === method && r.pattern === url);
+      console.log(`${method} ${url} -> ${hit ? "@" + hit.alias : "(not intercepted)"}`);
+    }
+  }
+hints:
+  - Split the job in two - a function that says whether one route matches one request, and a loop over the routes from the last one to the first.
+  - "Turn the glob into a regular expression: escape every regex special character, then replace ** with .* and the remaining * with [^/]*, and anchor it with ^...$. Replace ** before *, for example via a placeholder."
+  - "Strip the query string with path.split(\"?\")[0] before testing, and walk routes with for (let i = routes.length - 1; i >= 0; i--) so the newest route is tried first."
+tests:
+  - name: specific routes after a catch-all
+    input: "route * /api/** anyApi\nroute GET /api/students/* getStudent\nroute POST /api/students createStudent\nrequest GET /api/students/42?include=grades\nrequest POST /api/students\nrequest DELETE /api/students/42\nrequest GET /assets/app.js\n"
+    expected: "GET /api/students/42?include=grades -> @getStudent\nPOST /api/students -> @createStudent\nDELETE /api/students/42 -> @anyApi\nGET /assets/app.js -> (not intercepted)"
+  - name: a later catch-all hides the specific route
+    input: "route GET /api/students/* getStudent\nroute GET /api/** slowNetwork\nrequest GET /api/students/7\n"
+    expected: "GET /api/students/7 -> @slowNetwork"
+  - name: single star stays inside one segment
+    input: "route GET /api/students/* getStudent\nrequest GET /api/students/7/grades\nrequest GET /api/students\nrequest GET /api/students/7\n"
+    expected: "GET /api/students/7/grades -> (not intercepted)\nGET /api/students -> (not intercepted)\nGET /api/students/7 -> @getStudent"
+    hidden: true
+  - name: dots are literal characters
+    input: "route GET /reports/*.csv csvReport\nrequest GET /reports/june.csv\nrequest GET /reports/junexcsv\nrequest GET /reports/2024/june.csv\n"
+    expected: "GET /reports/june.csv -> @csvReport\nGET /reports/junexcsv -> (not intercepted)\nGET /reports/2024/june.csv -> (not intercepted)"
+    hidden: true
+  - name: intercept registered too late
+    input: "request GET /api/students\nroute GET /api/students getStudents\nrequest GET /api/students\n"
+    expected: "GET /api/students -> (not intercepted)\nGET /api/students -> @getStudents"
+    hidden: true
+  - name: method must match
+    input: "route POST /api/** anyPost\nrequest GET /api/students\nrequest PUT /api/students/3\nrequest POST /api/students/3/photo\n"
+    expected: "GET /api/students -> (not intercepted)\nPUT /api/students/3 -> (not intercepted)\nPOST /api/students/3/photo -> @anyPost"
+    hidden: true
+explanation: |
+  Cypress compares string URLs with glob patterns (it uses the minimatch library): `*` stays within one path segment
+  and `**` crosses segments, which is why `/api/students/*` does not catch `/api/students/7/grades`. Since Cypress 7,
+  handlers run newest first, so the idiom is "general stubs in `beforeEach`, specific overrides inside the test". The
+  "registered too late" case is the most common real bug: an intercept set up after `cy.visit` cannot see requests
+  that already happened, and `cy.wait('@alias')` then times out. This model leaves out some details of the real
+  matcher (full URLs, `RouteMatcher` objects, handlers that call `req.continue()` and pass the request on to older
+  intercepts), but the order and glob rules are the ones that cause most surprises.
+solution: |
+  const lines = require("fs").readFileSync(0, "utf8").split("\n");
+  const routes = [];
+
+  function globToRegex(pattern) {
+    const escaped = pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&");
+    const source = escaped
+      .replace(/\*\*/g, "\u0000")
+      .replace(/\*/g, "[^/]*")
+      .replace(/\u0000/g, ".*");
+    return new RegExp("^" + source + "$");
+  }
+
+  function matches(route, method, path) {
+    if (route.method !== "*" && route.method !== method) return false;
+    return route.regex.test(path.split("?")[0]);
+  }
+
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line) continue;
+    const [kind, method, url, alias] = line.split(/\s+/);
+    if (kind === "route") {
+      routes.push({ method, regex: globToRegex(url), alias });
+    } else {
+      let hit = null;
+      for (let i = routes.length - 1; i >= 0; i--) {
+        if (matches(routes[i], method, url)) {
+          hit = routes[i];
+          break;
+        }
+      }
+      console.log(`${method} ${url} -> ${hit ? "@" + hit.alias : "(not intercepted)"}`);
+    }
+  }

@@ -1,0 +1,194 @@
+id: ml-tuning-ch-test-set-peeking
+title: "Debugging mission: the tuning script that grades its own exam"
+module: ml-tuning
+type: debugging-mission
+difficulty: medium
+minutes: 25
+objective: Detect hyperparameter tuning that selects on the test set and restore an honest train / validation / test workflow.
+lessons: [ml-tuning]
+language: python
+instructions: |
+  Read the scenario and the log, pick the most likely root cause, then fix the program.
+
+  * Input (stdin): one integer, the random seed (e.g. `42`).
+  * Output: three lines - `best k K`, `selection score S` (the score used to choose k) and `test accuracy T`
+    (both with three decimals).
+
+  The data is split 60 / 20 / 20 into `train`, `valid` and `test`. The model is always fitted on `train` only.
+  Candidates are `k = 1, 3, 5, ..., 15`; on equal scores the smaller k wins (keep the strict `>`). Keep the data
+  generation, the split, the k-NN model and the output format exactly as they are.
+scenario: |
+  A small lender uses a k-nearest-neighbours model to flag loan applications likely to default, based on an income
+  score and a debt score. Every quarter a script retrains it, tunes `k`, and reports the accuracy for the risk
+  committee. The reported accuracy is always pleasantly high, and - oddly - the "selection score" and the "test
+  accuracy" in the report are **always identical**, on every seed and every quarter.
+
+  The committee's auditor points out that the live default-prediction accuracy has been consistently lower than the
+  reported test accuracy. The data is already split into train, validation and test sets, so the analyst insists
+  the evaluation is clean. Find out why the test accuracy is not an honest estimate and fix the script.
+errorOutput: |
+  $ echo 42 | python tune_knn.py
+  best k 3
+  selection score 0.850
+  test accuracy 0.850
+  $ echo 7 | python tune_knn.py
+  best k 9
+  selection score 0.800
+  test accuracy 0.800
+  # live accuracy last quarter: about 0.75
+hypotheses:
+  - text: The tuning loop scores every k on the test set and keeps the best, so the reported test accuracy is the maximum of eight test scores - the test set was used to choose the model, and the validation set is never used.
+    correct: true
+  - text: The model is trained on the test rows.
+    correct: false
+    why: knn_predict only searches the rows passed as fit_rows, and the loop always passes train. The leak is in how the score is used, not in what the model memorises.
+  - text: k-NN needs feature scaling; without it the accuracy is inflated.
+    correct: false
+    why: Missing scaling can make a model worse, but it does not make two different numbers identical or bias the reported score upwards.
+  - text: The test set is too small; with more rows the two numbers would differ.
+    correct: false
+    why: The numbers are identical by construction - the same score is printed twice. More rows would make the bias smaller but would not remove it.
+  - text: Using odd values of k causes ties to be broken in favour of the majority class.
+    correct: false
+    why: Odd k avoids ties in binary voting. It has nothing to do with which data set is used for selection.
+starter: |
+  import random
+  import sys
+
+  seed = int(sys.stdin.read().strip() or "42")
+  gen = random.Random(seed)
+
+  # Loan applications: (income score, debt score) -> repaid (1) or defaulted (0), with label noise.
+  rows = []
+  for _ in range(100):
+      income, debt = round(gen.uniform(0, 10), 1), round(gen.uniform(0, 10), 1)
+      label = 1 if income - debt + gen.gauss(0, 2.5) > 0 else 0
+      rows.append((income, debt, label))
+
+  shuffled = rows[:]
+  random.Random(seed).shuffle(shuffled)
+  train, valid, test = shuffled[:60], shuffled[60:80], shuffled[80:]
+
+
+  def knn_predict(point, fit_rows, k):
+      nearest = sorted(fit_rows, key=lambda r: (r[0] - point[0]) ** 2 + (r[1] - point[1]) ** 2)[:k]
+      return 1 if sum(r[2] for r in nearest) * 2 > k else 0
+
+
+  def accuracy(k, fit_rows, eval_rows):
+      return sum(knn_predict(r, fit_rows, k) == r[2] for r in eval_rows) / len(eval_rows)
+
+
+  best_k, best_score = None, -1.0
+  for k in [1, 3, 5, 7, 9, 11, 13, 15]:
+      score = accuracy(k, train, test)
+      if score > best_score:
+          best_k, best_score = k, score
+
+  print("best k", best_k)
+  print(f"selection score {best_score:.3f}")
+  print(f"test accuracy {accuracy(best_k, train, test):.3f}")
+hints:
+  - If the selection score and the test accuracy are always equal, they are probably computed on the same rows. Which rows does the loop score each k on?
+  - The script creates a valid set. Search for every place where valid is used.
+  - "Inside the loop, score each candidate with accuracy(k, train, valid); keep the final line on test so the test set is used exactly once."
+tests:
+  - name: seed 42
+    input: "42\n"
+    expected: |
+      best k 7
+      selection score 0.750
+      test accuracy 0.800
+  - name: seed 7
+    input: "7\n"
+    expected: |
+      best k 1
+      selection score 0.800
+      test accuracy 0.600
+  - name: seed 1
+    input: "1\n"
+    expected: |
+      best k 7
+      selection score 0.950
+      test accuracy 0.750
+    hidden: true
+  - name: seed 2026
+    input: "2026\n"
+    expected: |
+      best k 1
+      selection score 0.700
+      test accuracy 0.900
+    hidden: true
+  - name: seed 5
+    input: "5\n"
+    expected: |
+      best k 1
+      selection score 0.850
+      test accuracy 0.750
+    hidden: true
+checks:
+  mustContain: ["accuracy\\(\\s*k\\s*,\\s*train\\s*,\\s*valid\\s*\\)"]
+rootCause: |
+  The loop evaluates every candidate with `accuracy(k, train, test)` and keeps the highest. The test set has
+  therefore been used to **choose** `k`, and the reported "test accuracy" is just the best of eight test scores -
+  the same number as the selection score, which is why the two lines always matched. Picking the maximum of several
+  noisy scores is biased upwards: some of the winner's advantage is luck on these particular 20 test rows, and that
+  luck does not carry over to new applicants. Meanwhile the `valid` split was created and never used.
+
+  The fix is to select on the validation set and keep the test set for one final measurement:
+
+  ```python
+  for k in [1, 3, 5, 7, 9, 11, 13, 15]:
+      score = accuracy(k, train, valid)      # choose with validation data
+      ...
+  print(f"test accuracy {accuracy(best_k, train, test):.3f}")   # judge once with test data
+  ```
+
+  After the fix the selection score and test accuracy differ, sometimes by a lot (20 rows each is very little data),
+  and the test number is an honest estimate of the chosen model. In scikit-learn this structure is
+  `GridSearchCV(...).fit(X_train, y_train)` - which tunes with cross-validation inside the training data - followed
+  by a single `search.score(X_test, y_test)`.
+explanation: |
+  Any data that influences a decision is no longer independent of that decision. Selecting `k` by test accuracy
+  makes the test set a second validation set, and the reported number becomes optimistic - the same reason
+  `best_score_` from a grid search is slightly optimistic. Notice how much the honest numbers jump between seeds:
+  with 20-row validation and test sets, a single prediction changes accuracy by 5 points. In practice you would use
+  cross-validation on the 80 non-test rows for selection, which is less noisy than a single 20-row validation set,
+  and you would often refit the chosen model on train + validation before the final test.
+solution: |
+  import random
+  import sys
+
+  seed = int(sys.stdin.read().strip() or "42")
+  gen = random.Random(seed)
+
+  # Loan applications: (income score, debt score) -> repaid (1) or defaulted (0), with label noise.
+  rows = []
+  for _ in range(100):
+      income, debt = round(gen.uniform(0, 10), 1), round(gen.uniform(0, 10), 1)
+      label = 1 if income - debt + gen.gauss(0, 2.5) > 0 else 0
+      rows.append((income, debt, label))
+
+  shuffled = rows[:]
+  random.Random(seed).shuffle(shuffled)
+  train, valid, test = shuffled[:60], shuffled[60:80], shuffled[80:]
+
+
+  def knn_predict(point, fit_rows, k):
+      nearest = sorted(fit_rows, key=lambda r: (r[0] - point[0]) ** 2 + (r[1] - point[1]) ** 2)[:k]
+      return 1 if sum(r[2] for r in nearest) * 2 > k else 0
+
+
+  def accuracy(k, fit_rows, eval_rows):
+      return sum(knn_predict(r, fit_rows, k) == r[2] for r in eval_rows) / len(eval_rows)
+
+
+  best_k, best_score = None, -1.0
+  for k in [1, 3, 5, 7, 9, 11, 13, 15]:
+      score = accuracy(k, train, valid)
+      if score > best_score:
+          best_k, best_score = k, score
+
+  print("best k", best_k)
+  print(f"selection score {best_score:.3f}")
+  print(f"test accuracy {accuracy(best_k, train, test):.3f}")

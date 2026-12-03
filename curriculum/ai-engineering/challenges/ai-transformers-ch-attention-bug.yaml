@@ -1,0 +1,123 @@
+id: ai-transformers-ch-attention-bug
+title: "Debugging mission: the attention weights that do not add up"
+module: ai-transformers
+type: debugging-mission
+difficulty: hard
+minutes: 30
+objective: Find and fix two silent attention bugs - a mask applied after softmax and a missing sqrt(d_k) scaling.
+lessons: [ai-transformers-attention]
+language: python
+scenario: |
+  A teammate wrote a from-scratch causal attention function for a small text-generation demo. Nothing crashes,
+  but the model trains badly: the loss plateaus early and generated text keeps repeating one token. Someone added
+  a sanity check to the test suite - every weight row must sum to 1 - and it fails on the very first row. A
+  reviewer also noticed that the weights look "too confident" for vectors of size 4 and above.
+errorOutput: |
+  $ python attention_debug.py < sample.txt
+  0.936 0.000 0.000
+  0.016 0.867 0.000
+  0.787 0.107 0.107
+
+  FAILED test_rows_sum_to_one - AssertionError: row 0 sums to 0.936, expected 1.0
+  FAILED test_matches_reference - row 1 expected [0.119, 0.881, 0.000]
+hypotheses:
+  - text: Floating-point rounding makes the rows sum to slightly less than 1.
+    correct: false
+    why: Rounding errors are around 1e-16, not 0.06. A row summing to 0.936 has lost real probability mass.
+  - text: "Future weights are zeroed AFTER the softmax, so the remaining weights no longer sum to 1, and the scores are never divided by sqrt(d_k), which makes the softmax too sharp."
+    correct: true
+  - text: The keys must be sorted by their length before computing the dot products.
+    correct: false
+    why: Attention compares every query with every key by position; reordering keys would break the mask and the positions.
+  - text: The softmax should be replaced by dividing each score by the sum of the scores.
+    correct: false
+    why: Scores can be negative or zero, so plain division can give negative "weights" or divide by zero. Softmax is correct; its input is the problem.
+instructions: |
+  Fix `causal_weights(Q, K)` so it returns correct causal attention weights. Keep the input and output format.
+
+  **Input (stdin)**: line 1 `n d`, then `n` query rows and `n` key rows (`d` numbers each).
+
+  **Output**: `n` lines of weights with 3 decimals, separated by spaces. Row `i` must give weight exactly 0 to
+  every key `j > i`, the visible weights must sum to 1, and scores must be scaled by `1 / sqrt(d)` before softmax.
+starter: |
+  import sys
+  import math
+
+  def causal_weights(Q, K):
+      weights = []
+      for i, q in enumerate(Q):
+          scores = [sum(a * b for a, b in zip(q, k)) for k in K]
+          top = max(scores)
+          exps = [math.exp(s - top) for s in scores]
+          total = sum(exps)
+          row = [e / total for e in exps]
+          row = [w if j <= i else 0.0 for j, w in enumerate(row)]   # hide the future
+          weights.append(row)
+      return weights
+
+  lines = [line for line in sys.stdin.read().splitlines() if line.strip()]
+  n, d = (int(v) for v in lines[0].split())
+  Q = [[float(v) for v in lines[1 + i].split()] for i in range(n)]
+  K = [[float(v) for v in lines[1 + n + i].split()] for i in range(n)]
+  for row in causal_weights(Q, K):
+      print(" ".join(f"{w:.3f}" for w in row))
+hints:
+  - "Look at row 0: the query may only see key 0, so its single weight must be 1.000. Where did the missing probability go?"
+  - "The softmax was computed over ALL keys, including future ones, and only then were those weights thrown away. Mask the scores, not the weights."
+  - "Divide each dot product by math.sqrt(len(K[0])), then set future scores to float('-inf') before computing top, exps and total."
+tests:
+  - name: reported sample (d = 4)
+    input: "3 4\n1 0 1 0\n0 2 0 2\n1 1 1 1\n2 0 2 0\n0 1 0 1\n1 1 0 0\n"
+    expected: "1.000 0.000 0.000\n0.119 0.881 0.000\n0.576 0.212 0.212"
+  - name: one dimension, mask only
+    input: "2 1\n3\n1\n1\n2\n"
+    expected: "1.000 0.000\n0.269 0.731"
+  - name: single token
+    input: "1 2\n5 5\n1 1\n"
+    expected: "1.000"
+    hidden: true
+  - name: four tokens with a negative key
+    input: "4 2\n1 0\n0 1\n1 1\n2 2\n1 0\n0 1\n1 1\n-1 -1\n"
+    expected: "1.000 0.000 0.000 0.000\n0.330 0.670 0.000 0.000\n0.248 0.248 0.503 0.000\n0.163 0.163 0.671 0.002"
+    hidden: true
+  - name: larger d makes the missing scaling obvious
+    input: "3 9\n1 1 1 1 1 1 1 1 1\n1 0 1 0 1 0 1 0 1\n0 0 0 0 0 0 0 0 1\n1 1 1 1 1 1 1 1 1\n0 0 0 0 0 0 0 0 0\n1 1 1 0 0 0 0 0 0\n"
+    expected: "1.000 0.000 0.000\n0.841 0.159 0.000\n0.411 0.294 0.294"
+    hidden: true
+rootCause: |
+  Two independent bugs, both silent. First, the causal mask was applied **after** softmax: the normaliser `total`
+  included the future keys, so when their weights were replaced with 0 the row lost that probability mass - row 0
+  summed to 0.936 instead of 1. Masking must happen on the scores (`-inf` before softmax) so the normalisation
+  only covers visible keys. Second, the scores were never divided by `sqrt(d_k)`. With `d = 4` the raw dot
+  products are twice as large as they should be, so softmax became overconfident (0.787 instead of 0.576 in row 2);
+  with `d = 9` the error grows further. Over-sharp attention gives tiny gradients to every non-maximal key, which
+  matches the symptoms: an early loss plateau and repetitive generation. The `d = 1` test isolates the mask bug,
+  because `sqrt(1) = 1` makes the scaling irrelevant there.
+explanation: |
+  Correct order of operations for one query row: scores = dot products / sqrt(d_k); replace future scores with
+  minus infinity; subtract the maximum; exponentiate; divide by the sum. Libraries such as PyTorch's
+  `scaled_dot_product_attention` follow the same order and add the mask as a matrix of 0 and -inf values. When you
+  write numerical code, add invariant checks like "rows sum to 1" - they catch bugs that never raise exceptions.
+solution: |
+  import sys
+  import math
+
+  def causal_weights(Q, K):
+      d_k = len(K[0])
+      weights = []
+      for i, q in enumerate(Q):
+          scores = [sum(a * b for a, b in zip(q, k)) / math.sqrt(d_k) for k in K]
+          scores = [s if j <= i else float("-inf") for j, s in enumerate(scores)]   # hide the future
+          top = max(scores)
+          exps = [math.exp(s - top) for s in scores]
+          total = sum(exps)
+          row = [e / total for e in exps]
+          weights.append(row)
+      return weights
+
+  lines = [line for line in sys.stdin.read().splitlines() if line.strip()]
+  n, d = (int(v) for v in lines[0].split())
+  Q = [[float(v) for v in lines[1 + i].split()] for i in range(n)]
+  K = [[float(v) for v in lines[1 + n + i].split()] for i in range(n)]
+  for row in causal_weights(Q, K):
+      print(" ".join(f"{w:.3f}" for w in row))

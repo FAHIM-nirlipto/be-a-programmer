@@ -1,6 +1,6 @@
 # Project Status - Be A Programmer
 
-_Last updated: 2026-11-20._
+_Last updated: 2026-12-03._
 
 ## Summary
 
@@ -25,8 +25,8 @@ Backend http://localhost:8095 (Swagger `/swagger-ui.html`) · Frontend http://lo
 
 | Area | Evidence |
 |---|---|
-| Curriculum | **259 lessons, 340 challenges, 45 projects, 272 interview questions, 30 resources, 11 Bangla lessons**. `python scripts/validate_curriculum.py --run` → **0 errors, 0 warnings**: every exercise solution, challenge solution (against every test, and every starter fails at least one), predict-output answer and runnable example was executed. |
-| Coverage | Foundations 32/32 modules, Java 60/60, Python 38/38, Django 37/37, Database 20/20, ML 23/29, AI 11/19, Full Stack 10/16, QA 10/18. The rest are honestly *Planned* (see `docs/CURRICULUM_COVERAGE.md`). |
+| Curriculum | **298 lessons, 415 challenges, 45 projects, 272 interview questions, 30 resources, 11 Bangla lessons**. `python scripts/validate_curriculum.py --run` → **0 errors, 0 warnings**: every exercise solution, challenge solution (against every test, and every starter fails at least one), predict-output answer and runnable example was executed. |
+| Coverage | Foundations 32/32 modules, Java 60/60, Python 38/38, Django 37/37, Database 20/20, ML 29/29, AI 19/19, Full Stack 16/16, QA 16/16. All 267 modules have lessons; no module is *Planned* any more (the last 26 were written 2026-12-03, see `docs/CURRICULUM_COVERAGE.md`). ML/AI library code (scikit-learn, PyTorch, TensorFlow, Hugging Face, MLflow) is `norun` because the sandbox runs stdlib Python only; their exercises and challenges model the ideas in plain Python. |
 | Backend tests | `mvn test`: **34/34 pass**. Covers the curriculum loader on the real content (0 issues), auth, the full learner journey, sandbox security per language, competency rules, achievement rules, the mentor including an Ollama adapter against a fake server. |
 | Frontend tests | `npm test`: **31/31 pass**. `npx tsc -b` is clean and `vite build` succeeds. |
 | Browser E2E | Playwright `e2e/journey.spec.ts`: register → onboard as Java developer → real Java run → 100% quiz → exercise → achievement → hidden-test challenge → portfolio (**passes**). `e2e/smoke.spec.ts`: 14 pages, no errors, no horizontal scroll on desktop **and** mobile (**passes**). |
@@ -51,8 +51,9 @@ Backend http://localhost:8095 (Swagger `/swagger-ui.html`) · Frontend http://lo
 
 ## Next steps (suggested)
 
-1. Write the *Planned* modules (ML gradient boosting → MLOps, AI PyTorch/transformers/serving, Full Stack
-   backend/testing/Docker, QA Selenium/Cypress/TestNG/Postman/performance).
+1. Have a human review the 26 modules written on 2026-12-03 (Full Stack, QA, ML, AI). Worth checking first: the
+   Keras 3 EarlyStopping `restore_best_weights` behaviour and the transformers v5 framework note, both written
+   from memory.
 2. Translate more lessons and the new UI strings into Bangla (`src/lib/i18n.ts` + `*.bn.md`).
 3. Run Docker mode and the compose file on a machine with Docker; run with a real Ollama model.
 4. Add C/C++/Go/PHP runner adapters (`execution-engine/README.md`).

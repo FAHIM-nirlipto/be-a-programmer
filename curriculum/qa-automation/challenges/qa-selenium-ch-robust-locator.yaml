@@ -1,0 +1,160 @@
+id: qa-selenium-ch-robust-locator
+title: Pick the locator that survives the redesign
+module: qa-selenium
+type: write-code
+difficulty: medium
+minutes: 25
+objective: Turn locator best practices into explicit rules that rank candidates and flag fragile ones.
+lessons: [qa-selenium]
+language: java
+instructions: |
+  Your team is reviewing locators before a big UI redesign. Write a "locator linter" that reads candidate
+  locators for **one** element and prints the most robust one plus every fragile one.
+
+  **Input (stdin):** one candidate per line, `<type> <value>` - the type is the first word, the value is the rest
+  of the line (it may contain spaces). Blank lines are ignored. Types: `data-testid`, `id`, `name`, `css`,
+  `linkText`, `xpath`.
+
+  **Score each candidate (lower is better):**
+
+  | type | score | fragile instead when ... | fragile score |
+  |---|---|---|---|
+  | `data-testid` | 1 | never | - |
+  | `id` | 2 | the value contains 3 or more digits in a row, or a `:` (generated ids like `ember1234`, `:r5:`) | 8 |
+  | `name` | 3 | never | - |
+  | `css` | 4 | the value contains `nth-child`, or contains 2 or more `>` characters | 7 |
+  | `linkText` | 5 | never | - |
+  | `xpath` | 6 | the value does not start with `//` (absolute path), or contains a positional index like `[2]` | 9 |
+
+  A candidate is **fragile** when its score is 7 or more.
+
+  **Output:**
+
+  ```text
+  best: <type>=<value>
+  fragile: <type>=<value>, <type>=<value>
+  ```
+
+  `best` is the lowest score; on a tie the candidate that came first in the input wins. `fragile` lists fragile
+  candidates in input order, joined by `, `, or `-` if there are none. With no candidates at all print
+  `best: none` and `fragile: -`.
+starter: |
+  import java.io.*;
+  import java.util.*;
+
+  public class Main {
+      static int score(String type, String value) {
+          // TODO: apply the scoring table from the instructions
+          return 1;
+      }
+
+      public static void main(String[] args) throws IOException {
+          BufferedReader in = new BufferedReader(new InputStreamReader(System.in));
+          List<String[]> candidates = new ArrayList<>();
+          String line;
+          while ((line = in.readLine()) != null) {
+              line = line.trim();
+              if (line.isEmpty()) continue;
+              int space = line.indexOf(' ');
+              candidates.add(new String[] { line.substring(0, space), line.substring(space + 1) });
+          }
+          String best = candidates.isEmpty() ? "none"
+                  : candidates.get(0)[0] + "=" + candidates.get(0)[1];
+          System.out.println("best: " + best);
+          System.out.println("fragile: -");
+      }
+  }
+hints:
+  - Write score() first as a switch on the type that returns the "normal" score, then add the fragile conditions one type at a time.
+  - "For the digit rule a regular expression helps: Pattern.compile(\"\\\\d{3,}\").matcher(value).find(). For the XPath index use \"\\\\[\\\\d+\\\\]\". Count '>' with value.chars().filter(c -> c == '>').count()."
+  - Keep the best candidate in a variable and replace it only when a new score is strictly lower (that keeps the first one on ties); collect fragile ones (score >= 7) in a list and print String.join(", ", list) or "-".
+tests:
+  - name: test id beats layout paths
+    input: "css #app > div:nth-child(2) > button\nid save-btn\ndata-testid save-button\nxpath /html/body/div[2]/button\n"
+    expected: "best: data-testid=save-button\nfragile: css=#app > div:nth-child(2) > button, xpath=/html/body/div[2]/button"
+  - name: generated id loses to name
+    input: "id ember1234\nname email\nxpath //input[@type='email']\n"
+    expected: "best: name=email\nfragile: id=ember1234"
+  - name: relative xpath with a positional index is fragile
+    input: "xpath //table//tr[3]/td[1]\nlinkText Forgot password?\ncss .login-form input[name='user']\n"
+    expected: "best: css=.login-form input[name='user']\nfragile: xpath=//table//tr[3]/td[1]"
+    hidden: true
+  - name: no candidates
+    input: "\n"
+    expected: "best: none\nfragile: -"
+    hidden: true
+  - name: tie keeps the first, colon id is generated
+    input: "id :r5:\nid login\nid submit\n"
+    expected: "best: id=login\nfragile: id=:r5:"
+    hidden: true
+  - name: one child combinator is fine
+    input: "linkText Sign in\ncss form#login > button\n"
+    expected: "best: css=form#login > button\nfragile: -"
+    hidden: true
+  - name: everything fragile
+    input: "xpath /html/body/form/input\nid user_20240611\ncss ul > li > a\n"
+    expected: "best: css=ul > li > a\nfragile: xpath=/html/body/form/input, id=user_20240611, css=ul > li > a"
+    hidden: true
+explanation: |
+  The rules encode why locators break. Test attributes and hand-written ids exist on purpose and rarely change.
+  Generated ids (framework counters such as `ember1234` or React's `:r5:`) change between builds. `nth-child`, long
+  `>` chains and absolute or index-based XPath describe the *layout*, so adding one wrapper `<div>` breaks them. A
+  reviewer - or a lint rule in CI - that flags these before the redesign saves a week of fixing red tests after it.
+  Keeping the first candidate on ties (strict `<`) also makes the tool's output deterministic, which matters for any
+  check that runs in a pipeline.
+solution: |
+  import java.io.*;
+  import java.util.*;
+  import java.util.regex.Pattern;
+
+  public class Main {
+      static final Pattern GENERATED = Pattern.compile("\\d{3,}");
+      static final Pattern POSITION = Pattern.compile("\\[\\d+\\]");
+
+      static int score(String type, String value) {
+          switch (type) {
+              case "data-testid":
+                  return 1;
+              case "id":
+                  return GENERATED.matcher(value).find() || value.contains(":") ? 8 : 2;
+              case "name":
+                  return 3;
+              case "css": {
+                  long arrows = value.chars().filter(c -> c == '>').count();
+                  return value.contains("nth-child") || arrows >= 2 ? 7 : 4;
+              }
+              case "linkText":
+                  return 5;
+              case "xpath":
+                  return !value.startsWith("//") || POSITION.matcher(value).find() ? 9 : 6;
+              default:
+                  return 10;
+          }
+      }
+
+      public static void main(String[] args) throws IOException {
+          BufferedReader in = new BufferedReader(new InputStreamReader(System.in));
+          String best = "none";
+          int bestScore = Integer.MAX_VALUE;
+          List<String> fragile = new ArrayList<>();
+          String line;
+          while ((line = in.readLine()) != null) {
+              line = line.trim();
+              if (line.isEmpty()) continue;
+              int space = line.indexOf(' ');
+              String type = line.substring(0, space);
+              String value = line.substring(space + 1);
+              int s = score(type, value);
+              String label = type + "=" + value;
+              if (s < bestScore) {
+                  bestScore = s;
+                  best = label;
+              }
+              if (s >= 7) {
+                  fragile.add(label);
+              }
+          }
+          System.out.println("best: " + best);
+          System.out.println("fragile: " + (fragile.isEmpty() ? "-" : String.join(", ", fragile)));
+      }
+  }

@@ -1,0 +1,163 @@
+id: qa-postman-ch-data-driven-report
+title: Data-driven run with a CSV data file
+module: qa-postman
+type: write-code
+difficulty: medium
+minutes: 30
+objective: Drive one request with many rows of test data, read columns by header name and summarise the iterations like the Collection Runner.
+lessons: [qa-postman]
+language: javascript
+instructions: |
+  In the Collection Runner (or `newman run ... -d grades.csv`) each CSV row is one **iteration**: the request runs
+  once with that row's values as data variables. Simulate such a run for `POST /api/students`.
+
+  The function `fakeApi(row)` in the starter stands in for the server - **do not change it**. It has a real defect,
+  and your report should reveal it, not hide it.
+
+  **Input (stdin)**: a CSV data file. The first non-blank line is the header. Columns can come in **any order** and
+  there may be extra columns; you need `name`, `grade` and `expectedStatus`. Trim spaces around every header and
+  value. Values never contain commas or quotes. A missing value counts as an empty string. Skip blank lines.
+
+  **Output**
+
+  * If the header has no `expectedStatus` column, print only `ERROR: data file has no expectedStatus column`.
+  * For each data row n (1-based): `Iteration <n>: PASS`, or
+    `Iteration <n>: FAIL - expected <expectedStatus> but got <actual>`.
+  * A final line: `<total> iterations, <passed> passed, <failed> failed`.
+starter: |
+  // Simulated server. Business rule: name 1-20 characters, grade an integer 1-12.
+  function fakeApi(row) {
+    const name = row.name ?? "";
+    const grade = row.grade ?? "";
+    if (name.length === 0 || name.length > 20) return 400;
+    if (!/^-?\d+$/.test(grade)) return 400;
+    const g = Number(grade);
+    if (g < 1 || g > 13) return 400;
+    return 201;
+  }
+
+  const lines = require("fs").readFileSync(0, "utf8").split(/\r?\n/).filter(l => l.trim() !== "");
+  const rows = lines.slice(1);
+  rows.forEach((line, i) => {
+    const [name, grade, expectedStatus] = line.split(",");
+    const actual = fakeApi({ name, grade });
+    console.log(`Iteration ${i + 1}: ${actual == expectedStatus ? "PASS" : "FAIL"}`);
+  });
+  // TODO: find columns by header name, show failure details, print the summary line
+hints:
+  - "Turn the header into an array of trimmed column names, then build each row as an object: row[header[k]] = (values[k] ?? '').trim()."
+  - "Check headers.includes('expectedStatus') before processing any row. Compare String(actual) with the trimmed expectedStatus text."
+  - "Keep two counters while looping; the summary uses rows.length for the total, so a header-only file prints 0 iterations."
+tests:
+  - name: grade boundaries
+    input: |
+      name,grade,expectedStatus
+      Rina,1,201
+      Arif,12,201
+      Tanvir,0,400
+      Mitu,13,400
+    expected: |
+      Iteration 1: PASS
+      Iteration 2: PASS
+      Iteration 3: PASS
+      Iteration 4: FAIL - expected 400 but got 201
+      4 iterations, 3 passed, 1 failed
+  - name: columns in another order with spaces
+    input: |
+      expectedStatus, grade, name
+      201, 7, Sadia
+      400, abc, Nabil
+      400, 5,
+    expected: |
+      Iteration 1: PASS
+      Iteration 2: PASS
+      Iteration 3: PASS
+      3 iterations, 3 passed, 0 failed
+  - name: extra columns, blank lines, name length boundaries, wrong expectation
+    input: |
+      id,name,grade,expectedStatus,note
+
+      1,Rahim,-1,400,negative grade
+      2,ABCDEFGHIJKLMNOPQRST,6,201,20 characters
+      3,ABCDEFGHIJKLMNOPQRSTU,6,400,21 characters
+      4,Karim,6,200,wrong expectation in data
+    expected: |
+      Iteration 1: PASS
+      Iteration 2: PASS
+      Iteration 3: PASS
+      Iteration 4: FAIL - expected 200 but got 201
+      4 iterations, 3 passed, 1 failed
+    hidden: true
+  - name: missing expectedStatus column
+    input: |
+      name,grade,status
+      Rina,5,201
+    expected: "ERROR: data file has no expectedStatus column"
+    hidden: true
+  - name: header only
+    input: |
+      name,grade,expectedStatus
+    expected: "0 iterations, 0 passed, 0 failed"
+    hidden: true
+  - name: decimal and empty grades and the defect again
+    input: |
+      name,grade,expectedStatus
+      Lima,12.5,400
+      Joy,13,400
+      Ovi,,400
+      Nila,7,201
+    expected: |
+      Iteration 1: PASS
+      Iteration 2: FAIL - expected 400 but got 201
+      Iteration 3: PASS
+      Iteration 4: PASS
+      4 iterations, 3 passed, 1 failed
+    hidden: true
+explanation: |
+  Data-driven testing separates **what** you test (rows in a data file) from **how** you test it (one request and
+  its assertions). Adding a boundary case becomes a one-line change that a non-programmer can review. Reading columns
+  by header name, not by position, keeps the run working when someone reorders or adds columns in the spreadsheet.
+
+  The run exposes the server's defect: grade 13 is accepted with 201 although the rule says 1-12. That is exactly
+  the off-by-one bug boundary data is designed to catch. In Postman the same row values are read in scripts with `pm.iterationData.get("expectedStatus")`.
+solution: |
+  // Simulated server. Business rule: name 1-20 characters, grade an integer 1-12.
+  function fakeApi(row) {
+    const name = row.name ?? "";
+    const grade = row.grade ?? "";
+    if (name.length === 0 || name.length > 20) return 400;
+    if (!/^-?\d+$/.test(grade)) return 400;
+    const g = Number(grade);
+    if (g < 1 || g > 13) return 400;
+    return 201;
+  }
+
+  const lines = require("fs").readFileSync(0, "utf8").split(/\r?\n/).filter(l => l.trim() !== "");
+  const header = lines[0].split(",").map(h => h.trim());
+
+  if (!header.includes("expectedStatus")) {
+    console.log("ERROR: data file has no expectedStatus column");
+  } else {
+    const rows = lines.slice(1).map(line => {
+      const values = line.split(",");
+      const row = {};
+      header.forEach((col, k) => {
+        row[col] = (values[k] ?? "").trim();
+      });
+      return row;
+    });
+
+    let passed = 0;
+    let failed = 0;
+    rows.forEach((row, i) => {
+      const actual = String(fakeApi(row));
+      if (actual === row.expectedStatus) {
+        passed++;
+        console.log(`Iteration ${i + 1}: PASS`);
+      } else {
+        failed++;
+        console.log(`Iteration ${i + 1}: FAIL - expected ${row.expectedStatus} but got ${actual}`);
+      }
+    });
+    console.log(`${rows.length} iterations, ${passed} passed, ${failed} failed`);
+  }

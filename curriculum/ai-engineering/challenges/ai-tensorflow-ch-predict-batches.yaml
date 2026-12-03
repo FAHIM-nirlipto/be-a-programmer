@@ -1,0 +1,50 @@
+id: ai-tensorflow-ch-predict-batches
+title: "Predict the output: batching like tf.data"
+module: ai-tensorflow
+type: predict-output
+difficulty: easy
+minutes: 10
+objective: Reason about batch sizes, drop_remainder and steps per epoch in an input pipeline.
+lessons: [ai-tensorflow-keras]
+language: python
+instructions: |
+  The generator below behaves like `tf.data.Dataset.batch(size, drop_remainder=...)`: it groups examples into
+  lists of `size` and decides what to do with the last, smaller group. The last lines mimic
+  `.filter(...)`, `.map(...)` and then `.batch(2)`.
+
+  Trace it **without running it** and type exactly what it prints.
+code: |
+  def batches(items, size, drop_remainder=False):
+      batch = []
+      for item in items:
+          batch.append(item)
+          if len(batch) == size:
+              yield batch
+              batch = []
+      if batch and not drop_remainder:
+          yield batch
+
+  data = list(range(10))
+  print([len(b) for b in batches(data, 4)])
+  print([len(b) for b in batches(data, 4, drop_remainder=True)])
+  print(next(batches(data, 3)))
+  steps = len(list(batches(data, 4)))
+  print("total steps for 3 epochs:", 3 * steps)
+  print(list(batches([x * 2 for x in data if x % 2 == 1], 2)))
+answer: |
+  [4, 4, 2]
+  [4, 4]
+  [0, 1, 2]
+  total steps for 3 epochs: 9
+  [[2, 6], [10, 14], [18]]
+hints:
+  - "Ten items in groups of four: how many full groups, and how many items are left over?"
+  - "drop_remainder=True discards the leftover group. next(...) returns only the FIRST batch."
+  - "The last line keeps the odd numbers 1, 3, 5, 7, 9, doubles them, then pairs them up - five items leave one alone."
+explanation: |
+  Ten examples with batch size 4 give two full batches and one partial batch of 2, so one epoch is 3 steps and three
+  epochs are 9 steps - this is the "steps per epoch" number Keras shows in its progress bar. With
+  `drop_remainder=True` the partial batch disappears, which you need when a model or accelerator (such as a TPU)
+  requires every batch to have the same static shape. `next(...)` pulls only the first batch from the generator,
+  just as iterating a `tf.data` pipeline is lazy. The final line shows the usual order of operations - filter and
+  map each example first, then batch - and again leaves a partial last batch.

@@ -1,0 +1,197 @@
+id: fs-backend-fundamentals-ch-missing-order-500
+title: "Debugging mission: a missing order returns 500 instead of 404"
+module: fs-backend-fundamentals
+type: debugging-mission
+difficulty: medium
+minutes: 25
+objective: Trace an unexpected 500 through the controller, service and repository layers and fix the layer that broke the contract.
+lessons: [fs-backend-fundamentals, fs-backend-fundamentals-production]
+language: javascript
+scenario: |
+  The mobile team at a small online bookshop reports a bug. When a customer opens an old link to an order that was
+  never created (for example `/api/orders/99`), the app shows "Something went wrong, please try again later" and the
+  on-call developer gets paged for a server error. The app is built to show a friendly "Order not found" page when
+  the API answers **404**, but the API answers **500**.
+
+  The backend developer has already confirmed that the routing works and that orders 1 and 2 load correctly.
+  The production log for the failing request is shown below.
+
+  Expected responses for `GET /api/orders/1`, `GET /api/orders/99`:
+
+  ```text
+  200 {"id":1,"customer":"Arif","itemCount":2,"total":1390}
+  404 {"error":"order 99 not found"}
+  ```
+errorOutput: |
+  [ERROR] GET /api/orders/99 failed: TypeError: Cannot read properties of undefined (reading 'items')
+      at Object.getSummary (main.js:17:23)
+      at handle (main.js:30:42)
+  -> responded 500 {"error":"internal server error"}
+hypotheses:
+  - text: The service assumes the repository always finds an order. For a missing id the repository returns undefined, the service reads `.items` on it, and the resulting TypeError falls into the controller's generic 500 branch.
+    correct: true
+  - text: The route regex does not match `/api/orders/99`, so the request never reaches the service.
+    correct: false
+    why: An unmatched route returns `404 {"error":"route not found"}` from the controller. The stack trace shows execution got all the way into getSummary, so routing worked.
+  - text: The controller's catch block is wrong - it should return 404 for every exception.
+    correct: false
+    why: That would hide real bugs - a database outage would look like "not found". The catch block is right to map only NotFoundError to 404; the problem is that nobody ever throws NotFoundError.
+  - text: The Map in the repository uses string keys, so lookups always fail.
+    correct: false
+    why: Orders 1 and 2 load correctly, so numeric lookups work. Only ids that really do not exist fail.
+instructions: |
+  1. Read the log: which **layer** threw, and what value was `undefined`?
+  2. Pick the most likely hypothesis.
+  3. Fix the bug in the right layer, keeping the controller's error mapping as it is. Do not change the output format.
+
+  * Input (stdin): one request per line, e.g. `GET /api/orders/2`.
+  * Output: one line per request - the status code, a space, and the JSON body.
+  * Missing orders must give `404 {"error":"order <id> not found"}`.
+starter: |
+  const lines = require("fs").readFileSync(0, "utf8").split("\n").map(l => l.trim()).filter(Boolean);
+
+  class NotFoundError extends Error {}
+
+  // ---- repository ----
+  const orders = new Map([
+    [1, { id: 1, customer: "Arif", items: [{ sku: "BK-001", qty: 1, price: 850 }, { sku: "ST-001", qty: 3, price: 180 }] }],
+    [2, { id: 2, customer: "Bristy", items: [] }],
+    [3, { id: 3, customer: "Chandni", items: [{ sku: "EL-002", qty: 1, price: 5400 }] }],
+  ]);
+  const orderRepository = { findById: (id) => orders.get(id) };
+
+  // ---- service ----
+  const orderService = {
+    getSummary(id) {
+      const order = orderRepository.findById(id);
+      const total = order.items.reduce((sum, item) => sum + item.qty * item.price, 0);
+      return { id: order.id, customer: order.customer, itemCount: order.items.length, total };
+    },
+  };
+
+  // ---- controller ----
+  function handle(line) {
+    const [method, path] = line.split(" ");
+    const match = /^\/api\/orders\/(\d+)$/.exec(path || "");
+    if (method !== "GET" || !match) return { status: 404, body: { error: "route not found" } };
+    try {
+      return { status: 200, body: orderService.getSummary(Number(match[1])) };
+    } catch (e) {
+      if (e instanceof NotFoundError) return { status: 404, body: { error: e.message } };
+      console.error(`[ERROR] ${line} failed: ${e}`);
+      return { status: 500, body: { error: "internal server error" } };
+    }
+  }
+
+  for (const line of lines) {
+    const res = handle(line);
+    console.log(res.status + " " + JSON.stringify(res.body));
+  }
+hints:
+  - "The top frame is getSummary in the service. The message says something was undefined when the code read .items - which variable holds that value?"
+  - "Map.get returns undefined for a key that does not exist. The controller already knows how to turn a NotFoundError into a 404 - but who is supposed to throw it?"
+  - "Right after calling orderRepository.findById(id) in the service, check for a missing order and throw new NotFoundError(`order ${id} not found`)."
+tests:
+  - name: the ticket's two requests
+    input: |
+      GET /api/orders/1
+      GET /api/orders/99
+    expected: |
+      200 {"id":1,"customer":"Arif","itemCount":2,"total":1390}
+      404 {"error":"order 99 not found"}
+  - name: empty order and unknown route
+    input: |
+      GET /api/orders/2
+      GET /api/customers/1
+    expected: |
+      200 {"id":2,"customer":"Bristy","itemCount":0,"total":0}
+      404 {"error":"route not found"}
+  - name: id zero and a huge id
+    input: |
+      GET /api/orders/0
+      GET /api/orders/123456789
+      GET /api/orders/3
+    expected: |
+      404 {"error":"order 0 not found"}
+      404 {"error":"order 123456789 not found"}
+      200 {"id":3,"customer":"Chandni","itemCount":1,"total":5400}
+    hidden: true
+  - name: leading zeros and wrong method
+    input: |
+      GET /api/orders/007
+      DELETE /api/orders/1
+      GET /api/orders/01
+    expected: |
+      404 {"error":"order 7 not found"}
+      404 {"error":"route not found"}
+      200 {"id":1,"customer":"Arif","itemCount":2,"total":1390}
+    hidden: true
+  - name: many misses in a row do not break later requests
+    input: |
+      GET /api/orders/4
+      GET /api/orders/5
+      GET /api/orders/1
+    expected: |
+      404 {"error":"order 4 not found"}
+      404 {"error":"order 5 not found"}
+      200 {"id":1,"customer":"Arif","itemCount":2,"total":1390}
+    hidden: true
+rootCause: |
+  The layers had an unwritten contract: *the service reports "not found" by throwing `NotFoundError`, and the
+  controller maps that to 404.* The service broke its half. `orderRepository.findById` returns `undefined` for a
+  missing id (that is how `Map.get` behaves - and how many ORMs behave, returning `null` or an empty `Optional`), and
+  the service used the result without checking it. Reading `undefined.items` threw a `TypeError`, which the
+  controller correctly treated as an unexpected failure: 500, plus an error log that woke someone up.
+
+  Fix: in `getSummary`, check the repository result and ``throw new NotFoundError(`order ${id} not found`)`` before
+  touching it. The controller does not change at all.
+
+  Lessons for next time: every repository lookup by id has two outcomes - handle both. Spring Data's
+  `findById(...).orElseThrow(...)` and Django's `get_object_or_404(...)` exist precisely to make this impossible to
+  forget. And when a client sees a 500 for what is really a client mistake, look for an exception that was never
+  translated into a meaningful one.
+explanation: |
+  Reading the log from the top pointed straight at `getSummary` in the service and at the value that was `undefined`.
+  Throwing the domain exception in the service restores the contract between the layers, so the existing error
+  handler produces the 404 the mobile app expects - and real failures still produce 500s.
+solution: |
+  const lines = require("fs").readFileSync(0, "utf8").split("\n").map(l => l.trim()).filter(Boolean);
+
+  class NotFoundError extends Error {}
+
+  // ---- repository ----
+  const orders = new Map([
+    [1, { id: 1, customer: "Arif", items: [{ sku: "BK-001", qty: 1, price: 850 }, { sku: "ST-001", qty: 3, price: 180 }] }],
+    [2, { id: 2, customer: "Bristy", items: [] }],
+    [3, { id: 3, customer: "Chandni", items: [{ sku: "EL-002", qty: 1, price: 5400 }] }],
+  ]);
+  const orderRepository = { findById: (id) => orders.get(id) };
+
+  // ---- service ----
+  const orderService = {
+    getSummary(id) {
+      const order = orderRepository.findById(id);
+      if (!order) throw new NotFoundError(`order ${id} not found`);
+      const total = order.items.reduce((sum, item) => sum + item.qty * item.price, 0);
+      return { id: order.id, customer: order.customer, itemCount: order.items.length, total };
+    },
+  };
+
+  // ---- controller ----
+  function handle(line) {
+    const [method, path] = line.split(" ");
+    const match = /^\/api\/orders\/(\d+)$/.exec(path || "");
+    if (method !== "GET" || !match) return { status: 404, body: { error: "route not found" } };
+    try {
+      return { status: 200, body: orderService.getSummary(Number(match[1])) };
+    } catch (e) {
+      if (e instanceof NotFoundError) return { status: 404, body: { error: e.message } };
+      console.error(`[ERROR] ${line} failed: ${e}`);
+      return { status: 500, body: { error: "internal server error" } };
+    }
+  }
+
+  for (const line of lines) {
+    const res = handle(line);
+    console.log(res.status + " " + JSON.stringify(res.body));
+  }

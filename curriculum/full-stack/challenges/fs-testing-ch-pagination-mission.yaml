@@ -1,0 +1,135 @@
+id: fs-testing-ch-pagination-mission
+title: "Debugging mission: the last page that disappeared"
+module: fs-testing
+type: debugging-mission
+difficulty: medium
+minutes: 25
+objective: Use a failing JUnit test to locate a rounding bug in pagination and fix it without introducing overflow.
+lessons: [fs-testing-basics]
+language: java
+scenario: |
+  The product list API returns pages of items. A customer with 23 saved products complained that the last three
+  never show up - the page buttons stop at "2". A developer wrote a regression test before touching the code, and
+  the CI build turned red with the output below. The pagination helper is used by every list endpoint in the
+  backend, including the audit log, which already holds more than two billion rows.
+errorOutput: |
+  [ERROR] Tests run: 4, Failures: 1, Errors: 0, Skipped: 0
+  [ERROR] PaginationTest.lastPartialPageIsReachable:27
+  org.opentest4j.AssertionFailedError:
+    expected: <page 3 of 3: items 21-23>
+     but was: <page 3 of 2: empty>
+hypotheses:
+  - text: totalPages() uses integer division, which rounds down, so a partly filled last page is not counted.
+    correct: true
+  - text: The first item index is off by one - page 1 should start at item 0.
+    correct: false
+    why: The output is human-facing and page 1 correctly shows items 1-10. The failing part is "of 2", the page count.
+  - text: The test is wrong - 23 items with 10 per page really are 2 pages.
+    correct: false
+    why: Items 21, 22 and 23 must appear somewhere. Two pages of 10 only hold 20 items.
+  - text: Scanner reads the numbers in the wrong order.
+    correct: false
+    why: The message correctly says "page 3", and 2 is exactly 23 / 10 with the remainder dropped - the inputs arrive fine, the calculation is wrong.
+instructions: |
+  Fix the pagination helper so the regression test passes. Keep the output format exactly as it is.
+
+  **Input (stdin):** any number of lines `totalItems pageSize page` (all whole numbers, `totalItems >= 0`,
+  `pageSize >= 1`, totals can be as large as 2,147,483,647).
+
+  **Output:** for each line, `page P of N: items A-B`, or `page P of N: empty` when the page does not exist.
+  `N` is the number of pages needed to show every item (0 when there are no items).
+starter: |
+  import java.util.Scanner;
+
+  public class Main {
+      static int totalPages(int totalItems, int pageSize) {
+          return totalItems / pageSize;
+      }
+
+      static String describe(int totalItems, int pageSize, int page) {
+          int pages = totalPages(totalItems, pageSize);
+          if (page < 1 || page > pages) {
+              return "page " + page + " of " + pages + ": empty";
+          }
+          long first = (long) (page - 1) * pageSize + 1;
+          long last = Math.min((long) page * pageSize, totalItems);
+          return "page " + page + " of " + pages + ": items " + first + "-" + last;
+      }
+
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          while (in.hasNextInt()) {
+              int total = in.nextInt();
+              int size = in.nextInt();
+              int page = in.nextInt();
+              System.out.println(describe(total, size, page));
+          }
+      }
+  }
+hints:
+  - Compare the expected and actual messages word by word. Which number is wrong - the page, the item range or the page count?
+  - "23 / 10 in Java is 2. You need division that rounds UP whenever there is a remainder."
+  - "A common formula is (total + size - 1) / size - but with total near Integer.MAX_VALUE the addition overflows. Do the arithmetic in long, or use total / size plus one more page when total % size != 0."
+tests:
+  - name: the regression test from CI
+    input: "23 10 3\n"
+    expected: "page 3 of 3: items 21-23"
+  - name: full first page and exact multiple
+    input: "23 10 1\n20 10 2\n20 10 3\n"
+    expected: "page 1 of 3: items 1-10\npage 2 of 2: items 11-20\npage 3 of 2: empty"
+  - name: no items at all
+    input: "0 10 1\n"
+    expected: "page 1 of 0: empty"
+    hidden: true
+  - name: fewer items than one page, and page zero
+    input: "4 25 1\n4 25 0\n"
+    expected: "page 1 of 1: items 1-4\npage 0 of 1: empty"
+    hidden: true
+  - name: page size of one
+    input: "3 1 3\n3 1 4\n"
+    expected: "page 3 of 3: items 3-3\npage 4 of 3: empty"
+    hidden: true
+  - name: the two-billion-row audit log
+    input: "2147483647 1000 2\n2147483647 1000 2147484\n"
+    expected: "page 2 of 2147484: items 1001-2000\npage 2147484 of 2147484: items 2147483001-2147483647"
+    hidden: true
+rootCause: |
+  `totalItems / pageSize` is integer division, so Java throws away the remainder: 23 / 10 is 2 and the third,
+  partially filled page was never counted. Every list with a total that is not an exact multiple of the page size
+  hid its last items. The textbook fix `(total + size - 1) / size` rounds up, but on the two-billion-row audit log the
+  addition overflows `int` and produces a negative page count, so the fix itself needs care: compute in `long`
+  (`(int) ((total + (long) size - 1) / size)`) or use `total / size + (total % size == 0 ? 0 : 1)`. The regression
+  test now guards this boundary; tests for the empty list and for very large totals guard the edges.
+explanation: |
+  The failing test told you exactly where to look: the page number and the requested range were right, only "of 2"
+  was wrong. Reading the difference between `expected` and `but was` before reading code is the fastest debugging
+  habit you can build. Pagination is a classic place for boundary bugs - always test the exact multiple, one item
+  more, an empty list and a page size of one.
+solution: |
+  import java.util.Scanner;
+
+  public class Main {
+      static int totalPages(int totalItems, int pageSize) {
+          return totalItems / pageSize + (totalItems % pageSize == 0 ? 0 : 1);
+      }
+
+      static String describe(int totalItems, int pageSize, int page) {
+          int pages = totalPages(totalItems, pageSize);
+          if (page < 1 || page > pages) {
+              return "page " + page + " of " + pages + ": empty";
+          }
+          long first = (long) (page - 1) * pageSize + 1;
+          long last = Math.min((long) page * pageSize, totalItems);
+          return "page " + page + " of " + pages + ": items " + first + "-" + last;
+      }
+
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          while (in.hasNextInt()) {
+              int total = in.nextInt();
+              int size = in.nextInt();
+              int page = in.nextInt();
+              System.out.println(describe(total, size, page));
+          }
+      }
+  }

@@ -1,0 +1,174 @@
+id: qa-testng-ch-soft-assert
+title: Build a SoftAssert that reports every mismatch
+module: qa-testng
+type: complete-code
+difficulty: easy
+minutes: 20
+objective: Implement the collect-then-fail behaviour of TestNG's SoftAssert and contrast it with a hard assert.
+lessons: [qa-testng]
+language: java
+instructions: |
+  A profile-page test checks several fields. With hard asserts the report shows only the first wrong field, so the
+  team fixes one bug per CI run. Complete the `SoftAssert` class so it behaves like TestNG's
+  `org.testng.asserts.SoftAssert`:
+
+  * `assertEquals(actual, expected, message)` - note TestNG's order: **actual first**. Count the check. If the values
+    differ (`String.equals`, case-sensitive), remember the text `<message>: expected [<expected>] but found [<actual>]`
+    instead of throwing.
+  * `assertAll()` - if any failures were recorded, throw an `AssertionError` whose message is
+    `The following asserts failed:` followed by each failure on its own line, indented by two spaces. Otherwise do
+    nothing.
+  * `checks()` and `failureCount()` return the counters.
+
+  **Input (stdin):** one check per line: `<field> <expected> <actual>` (no spaces inside values). `main` is already
+  written: it first runs the checks with a hard assert, then with your soft assert, and prints both outcomes.
+starter: |
+  import java.io.*;
+  import java.util.*;
+
+  public class Main {
+      static class HardAssert {
+          static void assertEquals(String actual, String expected, String message) {
+              if (!actual.equals(expected)) {
+                  throw new AssertionError(message + ": expected [" + expected + "] but found [" + actual + "]");
+              }
+          }
+      }
+
+      static class SoftAssert {
+          private final List<String> failures = new ArrayList<>();
+          private int checks = 0;
+
+          void assertEquals(String actual, String expected, String message) {
+              // TODO: count the check and remember a failure instead of throwing
+          }
+
+          void assertAll() {
+              // TODO: throw one AssertionError listing every failure (if there are any)
+          }
+
+          int checks() { return checks; }
+          int failureCount() { return failures.size(); }
+      }
+
+      public static void main(String[] args) throws IOException {
+          BufferedReader in = new BufferedReader(new InputStreamReader(System.in));
+          List<String[]> rows = new ArrayList<>();
+          String line;
+          while ((line = in.readLine()) != null) {
+              if (!line.isBlank()) rows.add(line.trim().split("\\s+"));
+          }
+
+          try {
+              for (String[] r : rows) HardAssert.assertEquals(r[2], r[1], r[0]);
+              System.out.println("hard: all passed");
+          } catch (AssertionError e) {
+              System.out.println("hard: " + e.getMessage());
+          }
+
+          SoftAssert softly = new SoftAssert();
+          for (String[] r : rows) softly.assertEquals(r[2], r[1], r[0]);
+          try {
+              softly.assertAll();
+              System.out.println("soft: all " + softly.checks() + " checks passed");
+          } catch (AssertionError e) {
+              System.out.println("soft: " + softly.failureCount() + " of " + softly.checks() + " checks failed");
+              System.out.println(e.getMessage());
+          }
+      }
+  }
+hints:
+  - "assertEquals needs two statements: checks++ and, when !actual.equals(expected), failures.add(...) with the same text the hard assert uses."
+  - assertAll only throws when the list is not empty - build the message with a StringBuilder or String.join.
+  - "\"The following asserts failed:\" + \"\\n  \" + String.join(\"\\n  \", failures) puts every failure on its own indented line."
+tests:
+  - name: two wrong fields
+    input: "name Rina Rina\ngrade 8 7\nemail rina@example.com rina@example.com\ncity Dhaka Chittagong\n"
+    expected: "hard: grade: expected [8] but found [7]\nsoft: 2 of 4 checks failed\nThe following asserts failed:\n  grade: expected [8] but found [7]\n  city: expected [Dhaka] but found [Chittagong]"
+  - name: everything correct
+    input: "name Karim Karim\ngrade 9 9\ncity Sylhet Sylhet\n"
+    expected: "hard: all passed\nsoft: all 3 checks passed"
+  - name: only the first field is wrong
+    input: "status ACTIVE BLOCKED\nrole student student\n"
+    expected: "hard: status: expected [ACTIVE] but found [BLOCKED]\nsoft: 1 of 2 checks failed\nThe following asserts failed:\n  status: expected [ACTIVE] but found [BLOCKED]"
+    hidden: true
+  - name: comparison is case-sensitive
+    input: "status Active active\n"
+    expected: "hard: status: expected [Active] but found [active]\nsoft: 1 of 1 checks failed\nThe following asserts failed:\n  status: expected [Active] but found [active]"
+    hidden: true
+  - name: every field wrong
+    input: "a 1 2\nb 3 4\nc 5 6\n"
+    expected: "hard: a: expected [1] but found [2]\nsoft: 3 of 3 checks failed\nThe following asserts failed:\n  a: expected [1] but found [2]\n  b: expected [3] but found [4]\n  c: expected [5] but found [6]"
+    hidden: true
+  - name: no checks at all
+    input: "\n"
+    expected: "hard: all passed\nsoft: all 0 checks passed"
+    hidden: true
+explanation: |
+  The hard assert throws on the first mismatch, so everything after it is never checked - the report shows `grade`
+  and hides the wrong `city`. The soft assert turns each failure into a recorded message and keeps going; only
+  `assertAll()` converts the collected list into one failure. That is also its danger: if a test forgets
+  `assertAll()`, every soft failure disappears and the test passes. Use soft asserts for many independent fields of
+  one result (a form, a profile, an API response) and hard asserts for preconditions where continuing makes no sense
+  (if login failed, there is no profile to check). TestNG's real message has the same shape - a heading line, then
+  one line per failed assertion.
+solution: |
+  import java.io.*;
+  import java.util.*;
+
+  public class Main {
+      static class HardAssert {
+          static void assertEquals(String actual, String expected, String message) {
+              if (!actual.equals(expected)) {
+                  throw new AssertionError(message + ": expected [" + expected + "] but found [" + actual + "]");
+              }
+          }
+      }
+
+      static class SoftAssert {
+          private final List<String> failures = new ArrayList<>();
+          private int checks = 0;
+
+          void assertEquals(String actual, String expected, String message) {
+              checks++;
+              if (!actual.equals(expected)) {
+                  failures.add(message + ": expected [" + expected + "] but found [" + actual + "]");
+              }
+          }
+
+          void assertAll() {
+              if (!failures.isEmpty()) {
+                  throw new AssertionError("The following asserts failed:\n  " + String.join("\n  ", failures));
+              }
+          }
+
+          int checks() { return checks; }
+          int failureCount() { return failures.size(); }
+      }
+
+      public static void main(String[] args) throws IOException {
+          BufferedReader in = new BufferedReader(new InputStreamReader(System.in));
+          List<String[]> rows = new ArrayList<>();
+          String line;
+          while ((line = in.readLine()) != null) {
+              if (!line.isBlank()) rows.add(line.trim().split("\\s+"));
+          }
+
+          try {
+              for (String[] r : rows) HardAssert.assertEquals(r[2], r[1], r[0]);
+              System.out.println("hard: all passed");
+          } catch (AssertionError e) {
+              System.out.println("hard: " + e.getMessage());
+          }
+
+          SoftAssert softly = new SoftAssert();
+          for (String[] r : rows) softly.assertEquals(r[2], r[1], r[0]);
+          try {
+              softly.assertAll();
+              System.out.println("soft: all " + softly.checks() + " checks passed");
+          } catch (AssertionError e) {
+              System.out.println("soft: " + softly.failureCount() + " of " + softly.checks() + " checks failed");
+              System.out.println(e.getMessage());
+          }
+      }
+  }

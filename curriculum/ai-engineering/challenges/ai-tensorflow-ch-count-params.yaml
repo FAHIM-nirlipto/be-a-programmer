@@ -1,0 +1,123 @@
+id: ai-tensorflow-ch-count-params
+title: Rebuild model.summary() by hand
+module: ai-tensorflow
+type: write-code
+difficulty: medium
+minutes: 25
+objective: Track output shapes through a stack of Keras layers and count each layer's trainable parameters.
+lessons: [ai-tensorflow-keras]
+language: python
+instructions: |
+  Before training a big model you should know its size. Write a program that does what Keras's
+  `model.summary()` does for a small Sequential model: print each layer's output shape and parameter count.
+
+  **Input (stdin)**
+
+  * Line 1: `input d1 d2 ...` - the shape of ONE example (no batch dimension), e.g. `input 784` or `input 28 28`.
+  * Following lines, one layer each:
+    * `dense <units>` - a Dense layer with a bias
+    * `dense <units> nobias` - a Dense layer created with `use_bias=False`
+    * `dropout <rate>` - no parameters, shape unchanged
+    * `flatten` - no parameters, all non-batch dimensions multiplied into one
+
+  **Rules (the same as Keras)**
+
+  * A Dense layer works on the **last** axis only: it has `last_dim * units` weights plus `units` biases, and it
+    replaces the last dimension with `units`. On a shape like `(None, 5, 16)` a `dense 8` gives `(None, 5, 8)`.
+  * The batch dimension is shown as `None`.
+
+  **Output**: one line per layer `<kind> <shape> <params>`, where the shape is printed like a Python tuple,
+  then `Total params: <n>`.
+
+  Example input:
+
+  ```text
+  input 784
+  dense 128
+  dropout 0.2
+  dense 10
+  ```
+
+  Expected output:
+
+  ```text
+  dense (None, 128) 100480
+  dropout (None, 128) 0
+  dense (None, 10) 1290
+  Total params: 101770
+  ```
+starter: |
+  import sys
+
+  lines = [line.split() for line in sys.stdin.read().splitlines() if line.strip()]
+  shape = [int(d) for d in lines[0][1:]]   # one example, without the batch dimension
+  total = 0
+
+  for parts in lines[1:]:
+      kind = parts[0]
+      params = 0
+      # TODO: handle "dense" (with and without "nobias") and "flatten"
+      #       update `shape` and `params`; "dropout" changes nothing
+      total += params
+      print(f"{kind} {tuple([None] + shape)} {params}")
+
+  print(f"Total params: {total}")
+hints:
+  - Keep the current shape in a list and update it after every layer - the next layer needs the previous output shape.
+  - "A Dense layer only looks at shape[-1]: params = shape[-1] * units, plus units if it has a bias; then replace shape[-1] with units."
+  - "For flatten multiply every number in shape together and set shape = [product]. Check the 'nobias' word with len(parts) > 2."
+tests:
+  - name: MNIST multilayer perceptron
+    input: "input 784\ndense 128\ndropout 0.2\ndense 10\n"
+    expected: "dense (None, 128) 100480\ndropout (None, 128) 0\ndense (None, 10) 1290\nTotal params: 101770"
+  - name: flatten an image first
+    input: "input 28 28\nflatten\ndense 64\ndense 10\n"
+    expected: "flatten (None, 784) 0\ndense (None, 64) 50240\ndense (None, 10) 650\nTotal params: 50890"
+  - name: dense on a 3-D input acts on the last axis
+    input: "input 5 16\ndense 8\nflatten\ndense 1\n"
+    expected: "dense (None, 5, 8) 136\nflatten (None, 40) 0\ndense (None, 1) 41\nTotal params: 177"
+    hidden: true
+  - name: layer without bias
+    input: "input 3\ndense 4 nobias\ndense 2\n"
+    expected: "dense (None, 4) 12\ndense (None, 2) 10\nTotal params: 22"
+    hidden: true
+  - name: no layers at all
+    input: "input 10\n"
+    expected: "Total params: 0"
+    hidden: true
+  - name: colour images, millions of parameters
+    input: "input 32 32 3\nflatten\ndense 512\ndropout 0.5\ndense 512\ndense 100\n"
+    expected: "flatten (None, 3072) 0\ndense (None, 512) 1573376\ndropout (None, 512) 0\ndense (None, 512) 262656\ndense (None, 100) 51300\nTotal params: 1887332"
+    hidden: true
+explanation: |
+  Each Dense layer owns a weight matrix of shape `(last_dim, units)` and, unless `use_bias=False`, a bias vector
+  of length `units`. That is why the parameter count depends on the *previous* layer's output: the program must
+  carry the shape forward. Dropout and Flatten have no weights at all - they only change how values flow or how
+  they are arranged. The 3-D test shows a detail that surprises many people: Keras's Dense does not flatten its
+  input, it applies the same weights to every position along the earlier axes, so `(None, 5, 16)` with 8 units costs
+  only `16*8 + 8 = 136` parameters. The last test shows why flattening images straight into a large Dense layer is
+  expensive - the first layer alone has over 1.5 million parameters, which is the motivation for convolutional layers.
+solution: |
+  import sys
+
+  lines = [line.split() for line in sys.stdin.read().splitlines() if line.strip()]
+  shape = [int(d) for d in lines[0][1:]]
+  total = 0
+
+  for parts in lines[1:]:
+      kind = parts[0]
+      params = 0
+      if kind == "dense":
+          units = int(parts[1])
+          use_bias = not (len(parts) > 2 and parts[2] == "nobias")
+          params = shape[-1] * units + (units if use_bias else 0)
+          shape = shape[:-1] + [units]
+      elif kind == "flatten":
+          size = 1
+          for d in shape:
+              size *= d
+          shape = [size]
+      total += params
+      print(f"{kind} {tuple([None] + shape)} {params}")
+
+  print(f"Total params: {total}")

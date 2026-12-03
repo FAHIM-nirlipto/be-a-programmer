@@ -1,0 +1,108 @@
+id: ai-serving-ch-dynamic-batcher
+title: Build a dynamic batcher (max size or max wait)
+module: ai-serving
+type: write-code
+difficulty: hard
+minutes: 35
+objective: Group incoming inference requests into batches that are sent when full or when the oldest request has waited long enough.
+lessons: [ai-serving]
+language: python
+instructions: |
+  An embedding server runs faster on batches, but nobody should wait forever for a batch to fill. Simulate a
+  **dynamic batcher**.
+
+  **Input (stdin):**
+
+  * Line 1: `<max_batch> <max_wait_ms>`
+  * Following non-blank lines: `<arrival_ms> <request_id>`, already sorted by arrival time (equal times possible).
+
+  **Rules:**
+
+  * The first request that arrives when no batch is open **opens** a batch at its arrival time `open`.
+  * A request arriving at time `t <= open + max_wait` joins the open batch.
+  * A batch is dispatched as soon as it has `max_batch` requests - at the arrival time of the request that filled it.
+  * Otherwise it is dispatched at its deadline `open + max_wait`. A request arriving after the deadline therefore
+    first causes the old batch to be dispatched (at the deadline) and then opens a new batch.
+  * At the end of input, a still-open batch is dispatched at its deadline.
+  * Dispatching is instant (the model is always free).
+
+  **Output:** one line per batch, `t=<dispatch_ms> batch <id1>,<id2>,...`, then
+  `batches: <count>, avg wait: <W> ms` where W is the average of `dispatch - arrival` over all requests, with
+  1 decimal. With no requests print only `batches: 0`.
+starter: |
+  import sys
+
+  lines = [l for l in sys.stdin.read().split("\n") if l.strip()]
+  max_batch, max_wait = map(int, lines[0].split())
+  requests = [(int(l.split()[0]), l.split()[1]) for l in lines[1:]]
+
+  batches = []  # list of (dispatch_time, [(arrival, id), ...])
+  # TODO: open, fill and dispatch batches
+
+  for dispatch, members in batches:
+      print(f"t={dispatch} batch " + ",".join(rid for _, rid in members))
+  print(f"batches: {len(batches)}")
+hints:
+  - "Keep two variables for the open batch: its member list and its open time. An empty list means 'no batch open'."
+  - "For each request, FIRST check whether the open batch has expired (t > open + max_wait) and dispatch it at open + max_wait; THEN add the request; THEN check whether it is full."
+  - "After the loop, dispatch any remaining batch at its deadline. Compute waits as dispatch - arrival for every member and average them with f'{avg:.1f}'."
+tests:
+  - name: one full batch, then two timed-out batches
+    input: "3 50\n0 a\n10 b\n20 c\n30 d\n100 e\n"
+    expected: "t=20 batch a,b,c\nt=80 batch d\nt=150 batch e\nbatches: 3, avg wait: 26.0 ms"
+  - name: arriving exactly at the deadline still joins
+    input: "2 10\n0 a\n10 b\n"
+    expected: "t=10 batch a,b\nbatches: 1, avg wait: 5.0 ms"
+  - name: batch size one never waits
+    input: "1 100\n0 a\n5 b\n5 c\n"
+    expected: "t=0 batch a\nt=5 batch b\nt=5 batch c\nbatches: 3, avg wait: 0.0 ms"
+    hidden: true
+  - name: zero wait with simultaneous arrivals
+    input: "4 0\n5 a\n5 b\n6 c\n"
+    expected: "t=5 batch a,b\nt=6 batch c\nbatches: 2, avg wait: 0.0 ms"
+    hidden: true
+  - name: no requests
+    input: "3 50\n"
+    expected: "batches: 0"
+    hidden: true
+  - name: steady traffic fills several batches
+    input: "2 40\n0 r1\n15 r2\n20 r3\n70 r4\n75 r5\n200 r6\n"
+    expected: "t=15 batch r1,r2\nt=60 batch r3\nt=75 batch r4,r5\nt=240 batch r6\nbatches: 4, avg wait: 16.7 ms"
+    hidden: true
+explanation: |
+  A dynamic batcher balances two forces: bigger batches use the hardware better, while `max_wait` caps the extra
+  latency any single request pays. The order of checks matters - an expired batch must be dispatched at its deadline
+  before the late request is considered, otherwise the old batch would appear to be sent at the late request's
+  arrival time and its members' waits would be overstated. Triton's dynamic batcher and many embedding servers expose
+  exactly these two knobs (preferred/max batch size and maximum queue delay).
+solution: |
+  import sys
+
+  lines = [l for l in sys.stdin.read().split("\n") if l.strip()]
+  max_batch, max_wait = map(int, lines[0].split())
+  requests = [(int(l.split()[0]), l.split()[1]) for l in lines[1:]]
+
+  batches = []
+  current = []
+  open_at = 0
+
+  for arrival, rid in requests:
+      if current and arrival > open_at + max_wait:
+          batches.append((open_at + max_wait, current))
+          current = []
+      if not current:
+          open_at = arrival
+      current.append((arrival, rid))
+      if len(current) == max_batch:
+          batches.append((arrival, current))
+          current = []
+  if current:
+      batches.append((open_at + max_wait, current))
+
+  for dispatch, members in batches:
+      print(f"t={dispatch} batch " + ",".join(rid for _, rid in members))
+  if not batches:
+      print("batches: 0")
+  else:
+      waits = [dispatch - arrival for dispatch, members in batches for arrival, _ in members]
+      print(f"batches: {len(batches)}, avg wait: {sum(waits) / len(waits):.1f} ms")

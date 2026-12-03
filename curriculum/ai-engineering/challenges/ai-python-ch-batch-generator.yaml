@@ -1,0 +1,104 @@
+id: ai-python-ch-batch-generator
+title: Stream records in batches with a generator
+module: ai-python
+type: write-code
+difficulty: easy
+minutes: 20
+objective: Write a lazy batching generator that handles the last partial batch and an optional drop_last flag.
+lessons: [ai-python-data-pipelines]
+language: python
+instructions: |
+  An embedding job sends documents to a model a few at a time. Write the generator `batched(items, size, drop_last)`
+  and use it to print the batches.
+
+  **Input (stdin):**
+
+  * Line 1: the batch size, optionally followed by the word `drop_last`, e.g. `3` or `3 drop_last`
+  * Every following non-blank line: one record (leading/trailing spaces removed). Blank lines are skipped.
+
+  **Output:** for each batch print `batch <k> (<count>): <records joined by " | ">`, numbering from 1.
+  With `drop_last`, a final batch that is smaller than the batch size is not produced (PyTorch's `DataLoader`
+  has the same option). If no batch is produced at all, print `no batches`.
+
+  `batched` must be a real generator (use `yield`), not a function that builds and returns a list.
+
+  Example: input `2` followed by `a`, `b`, `c` prints `batch 1 (2): a | b` and `batch 2 (1): c`.
+starter: |
+  import sys
+
+  def batched(items, size, drop_last=False):
+      # TODO: yield lists of `size` items; handle the final partial batch
+      return [list(items)]
+
+  lines = sys.stdin.read().splitlines()
+  header = lines[0].split()
+  size = int(header[0])
+  drop_last = len(header) > 1 and header[1] == "drop_last"
+  records = (line.strip() for line in lines[1:] if line.strip())
+
+  for k, batch in enumerate(batched(records, size, drop_last), start=1):
+      print(f"batch {k} ({len(batch)}): " + " | ".join(batch))
+hints:
+  - Keep a `batch` list; append each item and yield the list when it reaches `size`, then start a new list.
+  - After the loop there may be leftover items. Yield them only when there are some and `drop_last` is false.
+  - To print `no batches`, count batches while printing (or check the counter from `enumerate`) and test it after the loop.
+tests:
+  - name: last partial batch is kept
+    input: "2\na\nb\nc\n"
+    expected: "batch 1 (2): a | b\nbatch 2 (1): c"
+  - name: drop_last drops the remainder
+    input: "3 drop_last\ndoc1\ndoc2\ndoc3\ndoc4\ndoc5\n"
+    expected: "batch 1 (3): doc1 | doc2 | doc3"
+  - name: exact multiple
+    input: "2\nx\ny\nz\nw\n"
+    expected: "batch 1 (2): x | y\nbatch 2 (2): z | w"
+    hidden: true
+  - name: blank lines and spaces are cleaned
+    input: "4\n  hello world  \n\n\nsecond doc\n   \n"
+    expected: "batch 1 (2): hello world | second doc"
+    hidden: true
+  - name: no records at all
+    input: "5\n"
+    expected: "no batches"
+    hidden: true
+  - name: everything dropped
+    input: "10 drop_last\na\nb\nc\n"
+    expected: "no batches"
+    hidden: true
+  - name: batch size one
+    input: "1\nq\nr\n"
+    expected: "batch 1 (1): q\nbatch 2 (1): r"
+    hidden: true
+checks:
+  mustContain: ["yield"]
+explanation: |
+  The generator holds at most one batch in memory: it appends items, yields the batch when it is full and starts a
+  fresh list. The subtle part is the end of the input - the leftover items form a partial batch that must be yielded
+  (or deliberately dropped with `drop_last`, which keeps every batch the same size, useful for layers such as batch
+  norm). Because `records` is itself a generator expression, nothing is read into a big list at any point. The
+  `no batches` case is detected with a counter after the loop, since a generator cannot tell you its length upfront.
+solution: |
+  import sys
+
+  def batched(items, size, drop_last=False):
+      batch = []
+      for item in items:
+          batch.append(item)
+          if len(batch) == size:
+              yield batch
+              batch = []
+      if batch and not drop_last:
+          yield batch
+
+  lines = sys.stdin.read().splitlines()
+  header = lines[0].split()
+  size = int(header[0])
+  drop_last = len(header) > 1 and header[1] == "drop_last"
+  records = (line.strip() for line in lines[1:] if line.strip())
+
+  count = 0
+  for k, batch in enumerate(batched(records, size, drop_last), start=1):
+      print(f"batch {k} ({len(batch)}): " + " | ".join(batch))
+      count = k
+  if count == 0:
+      print("no batches")

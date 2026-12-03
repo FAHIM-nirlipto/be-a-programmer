@@ -1,0 +1,134 @@
+id: fs-deployment-ch-readiness-mission
+title: "Debugging mission: the health check that always said UP"
+module: fs-deployment
+type: debugging-mission
+difficulty: medium
+minutes: 25
+objective: Find why a readiness endpoint reports healthy while its database is down, and fix the aggregation logic.
+lessons: [fs-deployment-operations]
+language: javascript
+scenario: |
+  Friday evening, a rolling deploy of the Node.js order service. The new instance on 10.0.3.17 started before its
+  database credentials were rotated in, so every database query failed - yet the load balancer immediately sent it
+  a third of all traffic, and customers saw "500 Internal Server Error" for eleven minutes. The load balancer only
+  routes to instances whose readiness endpoint returns HTTP 200. The on-call engineer captured this from the broken
+  instance:
+errorOutput: |
+  $ curl -i http://10.0.3.17:8080/health/ready
+  HTTP/1.1 200 OK
+  Content-Type: application/json
+
+  {"status":"UP","components":{"db":"DOWN","payments":"UP","cache":"up"}}
+hypotheses:
+  - text: The required-components check compares with `=== "UP" || "up"`, and a non-empty string on its own is always truthy, so the check can never fail.
+    correct: true
+  - text: The load balancer ignores the HTTP status and should read the JSON body instead.
+    correct: false
+    why: The endpoint really returned 200 and "UP". The load balancer did what it was told - the endpoint lied.
+  - text: The database component is marked optional, so it is allowed to be down.
+    correct: false
+    why: The configuration lists db as required. Even so, a down optional component should produce DEGRADED, never a plain UP.
+  - text: JSON.stringify changes "DOWN" to "UP" when serialising.
+    correct: false
+    why: JSON.stringify never changes string values. The status was computed wrongly before serialisation.
+instructions: |
+  Fix `aggregate` so the endpoint tells the truth. Do not change the input parsing or the output format.
+
+  **Input (stdin):** one component per line: `<name> <status> <required|optional>`. Statuses are `UP` or `DOWN`,
+  and some older components report them in lower case - compare them **case-insensitively**.
+
+  **Rules**
+
+  * any required component down: `DOWN`, HTTP `503`
+  * otherwise, any optional component down: `DEGRADED`, HTTP `200` (the instance can still serve most requests)
+  * otherwise (including no components at all): `UP`, HTTP `200`
+
+  **Output:** `<status> <http>` and on a second line `down: <names in input order, joined with , >` or `down: none`.
+starter: |
+  function aggregate(components) {
+    const requiredOk = components
+      .filter(c => c.required)
+      .every(c => c.status === "UP" || "up");
+    const optionalOk = components
+      .filter(c => !c.required)
+      .every(c => c.status === "UP");
+    if (!requiredOk) return { status: "DOWN", http: 503 };
+    if (!optionalOk) return { status: "DEGRADED", http: 200 };
+    return { status: "UP", http: 200 };
+  }
+
+  const components = require("fs").readFileSync(0, "utf8")
+    .split("\n").map(l => l.trim()).filter(Boolean)
+    .map(line => {
+      const [name, status, kind] = line.split(/\s+/);
+      return { name, status, required: kind === "required" };
+    });
+
+  const result = aggregate(components);
+  const isUp = c => c.status.toUpperCase() === "UP";
+  const down = components.filter(c => !isUp(c)).map(c => c.name);
+  console.log(`${result.status} ${result.http}`);
+  console.log(`down: ${down.length ? down.join(", ") : "none"}`);
+hints:
+  - "Evaluate `c.status === \"UP\" || \"up\"` by hand for a component whose status is \"DOWN\". What does the || operator return?"
+  - "`false || \"up\"` returns \"up\", a truthy string, so every() always sees a truthy value. Each side of || must be a full comparison."
+  - "Normalise once: c.status.toUpperCase() === \"UP\". Use it in BOTH the required and the optional check (the program already has an isUp helper further down - move it above the call to aggregate so you can reuse it)."
+tests:
+  - name: the incident - database down
+    input: "db DOWN required\npayments UP required\ncache up optional\n"
+    expected: "DOWN 503\ndown: db"
+  - name: everything healthy
+    input: "db UP required\ncache UP optional\n"
+    expected: "UP 200\ndown: none"
+  - name: only an optional component is down
+    input: "db UP required\ncache DOWN optional\n"
+    expected: "DEGRADED 200\ndown: cache"
+  - name: lower-case statuses everywhere
+    input: "db up required\nsearch up optional\nmailer down optional\n"
+    expected: "DEGRADED 200\ndown: mailer"
+    hidden: true
+  - name: required beats optional and order is kept
+    input: "search DOWN optional\ndb down required\npayments DOWN required\ncache UP optional\n"
+    expected: "DOWN 503\ndown: search, db, payments"
+    hidden: true
+  - name: no components configured
+    input: "\n"
+    expected: "UP 200\ndown: none"
+    hidden: true
+  - name: only optional components, all healthy in mixed case
+    input: "cache Up optional\nsearch uP optional\n"
+    expected: "UP 200\ndown: none"
+    hidden: true
+rootCause: |
+  `c.status === "UP" || "up"` is parsed as `(c.status === "UP") || "up"`. When the status is `"DOWN"` the comparison
+  is `false`, and `false || "up"` evaluates to the string `"up"`, which is truthy - so `every()` never saw a failure
+  and required components could not make the instance DOWN. The author meant "UP in either case", but `||` does not
+  distribute over `===`. The optional check had the opposite problem: it was strictly case-sensitive, so a healthy
+  `up` cache would have been reported as DEGRADED. Normalising with `toUpperCase()` in one helper fixes both. Add a
+  test with a DOWN required component to every health endpoint - "it returns 200" is not a test of a health check.
+explanation: |
+  The most dangerous bugs in operational code are the ones that make a safety check always pass. The `x === a || b`
+  pattern is a classic in JavaScript (and Python's `x == a or b` has the same trap). Reading the captured response
+  carefully - db DOWN but status UP - pointed straight at the aggregation, not at the load balancer.
+solution: |
+  const isUp = c => c.status.toUpperCase() === "UP";
+
+  function aggregate(components) {
+    const requiredOk = components.filter(c => c.required).every(isUp);
+    const optionalOk = components.filter(c => !c.required).every(isUp);
+    if (!requiredOk) return { status: "DOWN", http: 503 };
+    if (!optionalOk) return { status: "DEGRADED", http: 200 };
+    return { status: "UP", http: 200 };
+  }
+
+  const components = require("fs").readFileSync(0, "utf8")
+    .split("\n").map(l => l.trim()).filter(Boolean)
+    .map(line => {
+      const [name, status, kind] = line.split(/\s+/);
+      return { name, status, required: kind === "required" };
+    });
+
+  const result = aggregate(components);
+  const down = components.filter(c => !isUp(c)).map(c => c.name);
+  console.log(`${result.status} ${result.http}`);
+  console.log(`down: ${down.length ? down.join(", ") : "none"}`);

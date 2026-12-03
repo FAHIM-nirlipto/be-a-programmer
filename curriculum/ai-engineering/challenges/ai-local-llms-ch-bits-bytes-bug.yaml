@@ -1,0 +1,137 @@
+id: ai-local-llms-ch-bits-bytes-bug
+title: "Debugging mission: the planner that said it would fit"
+module: ai-local-llms
+type: debugging-mission
+difficulty: medium
+minutes: 25
+objective: Find a bits-versus-bytes mix-up that makes a memory estimator wildly optimistic about long contexts.
+lessons: [ai-local-llms]
+language: python
+scenario: |
+  The support team runs an 8B model at 4-bit on 8 GB laptops. Before rollout, an engineer checked every
+  configuration with the team's capacity planner and it said everything fits. Short questions work fine, but as soon
+  as an agent pastes a long contract (the app uses a 32K-token context), the model crashes while loading the prompt.
+  The planner's output and the runtime's own log disagree:
+errorOutput: |
+  $ python planner.py
+  laptop-8b: weights 4.00 GB + kv 0.54 GB + overhead 0.50 GB = 5.04 GB -> fits in 8 GB
+
+  $ llama-server --ctx-size 32768 ...   (runtime log, shortened)
+  model weights loaded: 4.00 GB
+  allocating KV cache for 32768 tokens: 4.29 GB
+  error: failed to allocate KV cache - out of memory
+hypotheses:
+  - text: The KV cache size is computed with 2 passed where the helper expects BITS per value, so the cache is underestimated by a factor of 8.
+    correct: true
+  - text: The weight formula forgets to divide by 8.
+    correct: false
+    why: The planner and the runtime agree on 4.00 GB of weights - the disagreement is entirely in the KV cache line.
+  - text: The planner uses GB (10^9) while the runtime uses GiB (2^30).
+    correct: false
+    why: That would explain a difference of about 7 %, not 0.54 versus 4.29 GB, which is exactly a factor of 8.
+  - text: The 0.5 GB overhead is too small.
+    correct: false
+    why: Even a few extra gigabytes of overhead would not explain why the KV numbers differ by exactly 8 times.
+instructions: |
+  Fix the planner so its KV-cache estimate is correct. Keep the output format exactly as it is.
+
+  **Input (stdin):** one configuration per non-blank line:
+
+  ```text
+  <name> <params_billion> <bits_per_weight> <layers> <kv_heads> <head_dim> <context> <ram_gb>
+  ```
+
+  The KV cache stores one key and one value per layer, per KV head, per head dimension, per token, each value in
+  16-bit floating point. 1 GB = 1,000,000,000 bytes. A configuration fits when the total is `<=` the RAM.
+starter: |
+  import sys
+
+  GB = 1_000_000_000
+  OVERHEAD_GB = 0.5
+
+  def to_bytes(count, bits):
+      """Convert a number of stored values to bytes, given the bits used per value."""
+      return count * bits / 8
+
+  def estimate(params_b, bits, layers, kv_heads, head_dim, context):
+      weights = to_bytes(params_b * 1e9, bits)
+      kv_values = 2 * layers * kv_heads * head_dim * context
+      kv = to_bytes(kv_values, 2)  # cache is stored as fp16 = 2
+      return weights / GB, kv / GB
+
+  for line in sys.stdin:
+      parts = line.split()
+      if not parts:
+          continue
+      name = parts[0]
+      params_b, bits = float(parts[1]), float(parts[2])
+      layers, kv_heads, head_dim, context = (int(p) for p in parts[3:7])
+      ram = float(parts[7])
+      w, kv = estimate(params_b, bits, layers, kv_heads, head_dim, context)
+      total = w + kv + OVERHEAD_GB
+      verdict = "fits" if total <= ram else "DOES NOT FIT"
+      print(f"{name}: weights {w:.2f} GB + kv {kv:.2f} GB + overhead {OVERHEAD_GB:.2f} GB "
+            f"= {total:.2f} GB -> {verdict} in {parts[7]} GB")
+hints:
+  - "The weights line agrees with the runtime log; only the KV line is wrong. Which call to to_bytes produces it?"
+  - "Read to_bytes' docstring: what unit does its second argument use? What does the comment at the call site think it is?"
+  - "fp16 means 16 bits per value. Pass the value in the unit the helper expects (or name the parameter so the mistake cannot happen again)."
+tests:
+  - name: the long-contract laptop
+    input: "laptop-8b 8 4 32 8 128 32768 8\n"
+    expected: "laptop-8b: weights 4.00 GB + kv 4.29 GB + overhead 0.50 GB = 8.79 GB -> DOES NOT FIT in 8 GB"
+  - name: short context still fits
+    input: "short-8b 8 4 32 8 128 2048 8\n"
+    expected: "short-8b: weights 4.00 GB + kv 0.27 GB + overhead 0.50 GB = 4.77 GB -> fits in 8 GB"
+  - name: no context at all
+    input: "idle 1 8 16 8 64 0 4\n"
+    expected: "idle: weights 1.00 GB + kv 0.00 GB + overhead 0.50 GB = 1.50 GB -> fits in 4 GB"
+  - name: big server model
+    input: "server-70b 70 4.8 80 8 128 8192 48\n"
+    expected: "server-70b: weights 42.00 GB + kv 2.68 GB + overhead 0.50 GB = 45.18 GB -> fits in 48 GB"
+    hidden: true
+  - name: several lines with a blank line
+    input: "a 3.2 4.8 28 8 128 16384 4\n\nb 3.2 4.8 28 8 128 16384 6\n"
+    expected: "a: weights 1.92 GB + kv 1.88 GB + overhead 0.50 GB = 4.30 GB -> DOES NOT FIT in 4 GB\nb: weights 1.92 GB + kv 1.88 GB + overhead 0.50 GB = 4.30 GB -> fits in 6 GB"
+    hidden: true
+rootCause: |
+  `to_bytes(count, bits)` expects **bits** per value, but the KV-cache call passed `2` - the number of **bytes** in an
+  fp16 value. The helper then divided by 8 again, so the cache was estimated at one eighth of its real size: 0.54 GB
+  instead of 4.29 GB for 32,768 tokens. With short prompts the cache is small, so the bug stayed invisible until long
+  contracts arrived. The fix is `to_bytes(kv_values, 16)`. To prevent this class of bug, put the unit in every name
+  (`bits_per_value`, `bytes_per_value`, `kv_gb`), use one unit consistently inside a function, and add a test that
+  checks the estimate against a number taken from a real runtime log.
+explanation: |
+  Units bugs never crash - they just produce numbers that are off by a constant factor (here exactly 8, the
+  signature of a bits/bytes mix-up). Comparing two independent sources line by line (planner versus runtime log)
+  isolates the wrong term quickly: the weights matched, so only the KV path needed attention.
+solution: |
+  import sys
+
+  GB = 1_000_000_000
+  OVERHEAD_GB = 0.5
+  KV_BITS_PER_VALUE = 16  # fp16
+
+  def to_bytes(count, bits):
+      """Convert a number of stored values to bytes, given the bits used per value."""
+      return count * bits / 8
+
+  def estimate(params_b, bits, layers, kv_heads, head_dim, context):
+      weights = to_bytes(params_b * 1e9, bits)
+      kv_values = 2 * layers * kv_heads * head_dim * context
+      kv = to_bytes(kv_values, KV_BITS_PER_VALUE)
+      return weights / GB, kv / GB
+
+  for line in sys.stdin:
+      parts = line.split()
+      if not parts:
+          continue
+      name = parts[0]
+      params_b, bits = float(parts[1]), float(parts[2])
+      layers, kv_heads, head_dim, context = (int(p) for p in parts[3:7])
+      ram = float(parts[7])
+      w, kv = estimate(params_b, bits, layers, kv_heads, head_dim, context)
+      total = w + kv + OVERHEAD_GB
+      verdict = "fits" if total <= ram else "DOES NOT FIT"
+      print(f"{name}: weights {w:.2f} GB + kv {kv:.2f} GB + overhead {OVERHEAD_GB:.2f} GB "
+            f"= {total:.2f} GB -> {verdict} in {parts[7]} GB")

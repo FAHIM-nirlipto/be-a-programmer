@@ -1,0 +1,161 @@
+id: qa-testng-ch-execution-order
+title: Predict the TestNG run - priorities, dependencies and skips
+module: qa-testng
+type: write-code
+difficulty: hard
+minutes: 35
+objective: Compute execution order and PASS/FAIL/SKIP results from priorities and dependsOnMethods, and detect broken dependency graphs.
+lessons: [qa-testng]
+language: java
+instructions: |
+  Before a release, your lead wants a tool that shows how a TestNG class will run. Model the scheduler like this:
+
+  1. A method is **ready** when every method it depends on has already been processed.
+  2. Repeatedly process the ready method with the **lowest priority**; on a tie, the one whose name comes first
+     alphabetically (`String.compareTo`).
+  3. If any dependency of a method is not `PASS` (it failed or was skipped), the method is `SKIP`. Otherwise its
+     result is the one given in the input.
+
+  **Input (stdin):** one method per line: `<name> <priority> <result> <deps>`, where result is `PASS` or `FAIL` and
+  deps is `-` or a comma-separated list of names. Blank lines are ignored.
+
+  **Output:** one line `<name> <status>` per method in execution order, then
+  `Total tests run: <n>, Passes: <p>, Failures: <f>, Skips: <s>`.
+
+  Broken graphs - TestNG refuses to run anything, so print only one line:
+
+  * a dependency on a name that is not in the input: `error: <name> depends on nonexistent method <dep>` (report the
+    first such problem in input order);
+  * otherwise, if at some point methods remain but none is ready: `error: cyclic dependency between <names>`, where
+    names are the remaining methods sorted alphabetically and joined with `, `.
+
+  This is a simplified model; real TestNG can interleave priorities and dependencies differently in edge cases -
+  one more reason not to make tests depend on order.
+starter: |
+  import java.io.*;
+  import java.util.*;
+
+  public class Main {
+      public static void main(String[] args) throws IOException {
+          BufferedReader in = new BufferedReader(new InputStreamReader(System.in));
+          int pass = 0, fail = 0, skip = 0;
+          String line;
+          // TODO: this prints the methods in file order and ignores priorities and dependencies
+          while ((line = in.readLine()) != null) {
+              line = line.trim();
+              if (line.isEmpty()) continue;
+              String[] p = line.split("\\s+");
+              System.out.println(p[0] + " " + p[2]);
+              if (p[2].equals("PASS")) pass++; else fail++;
+          }
+          System.out.println("Total tests run: " + (pass + fail + skip) + ", Passes: " + pass
+                  + ", Failures: " + fail + ", Skips: " + skip);
+      }
+  }
+hints:
+  - Read everything first into a list of small records (name, priority, result, deps) and a map from name to record; validate the dependency names before scheduling anything.
+  - "Scheduling is a loop: while methods remain, collect the ready ones (all deps in the 'done' map), pick the minimum with Comparator.comparingInt(priority).thenComparing(name). No ready method while some remain means a cycle."
+  - "The status of a picked method is SKIP if any dep's status in the done map is not PASS; otherwise its own result. Store it in a LinkedHashMap<String, String> so printing in execution order is free."
+tests:
+  - name: checkout journey with a failure
+    input: "login 0 PASS -\nopenCart 1 PASS login\ncheckout 2 FAIL openCart\nsendReceipt 3 PASS checkout\nbrowseCatalog 1 PASS -\n"
+    expected: "login PASS\nbrowseCatalog PASS\nopenCart PASS\ncheckout FAIL\nsendReceipt SKIP\nTotal tests run: 5, Passes: 3, Failures: 1, Skips: 1"
+  - name: no priorities means alphabetical
+    input: "search 0 PASS -\naddToCart 0 PASS -\nlogout 0 PASS -\n"
+    expected: "addToCart PASS\nlogout PASS\nsearch PASS\nTotal tests run: 3, Passes: 3, Failures: 0, Skips: 0"
+  - name: dependency overrides a lower priority
+    input: "report -5 PASS export\nexport 10 PASS -\nhealth 0 PASS -\n"
+    expected: "health PASS\nexport PASS\nreport PASS\nTotal tests run: 3, Passes: 3, Failures: 0, Skips: 0"
+    hidden: true
+  - name: skips cascade through several dependencies
+    input: "login 0 FAIL -\nprofile 1 PASS login\nseed 0 PASS -\norders 2 PASS profile,seed\naudit 3 PASS seed\n"
+    expected: "login FAIL\nseed PASS\nprofile SKIP\norders SKIP\naudit PASS\nTotal tests run: 5, Passes: 2, Failures: 1, Skips: 2"
+    hidden: true
+  - name: cycle
+    input: "a 0 PASS c\nb 0 PASS a\nc 0 PASS b\nstart 0 PASS -\n"
+    expected: "error: cyclic dependency between a, b, c"
+    hidden: true
+  - name: nonexistent dependency
+    input: "login 0 PASS -\npay 1 PASS cart\nship 2 PASS invoice\n"
+    expected: "error: pay depends on nonexistent method cart"
+    hidden: true
+  - name: empty class
+    input: "\n"
+    expected: "Total tests run: 0, Passes: 0, Failures: 0, Skips: 0"
+    hidden: true
+explanation: |
+  The model is a topological sort with a priority queue as the tie-breaker: dependencies decide what *may* run,
+  priority and then name decide what runs *next*. That is why `report` (priority -5) still runs last - it cannot run
+  before `export`. Skips propagate: `orders` depends on a skipped method, so it is skipped too, while `audit`, which
+  only needs `seed`, still runs. Reporting skips instead of failures keeps the report honest - one real failure, not a
+  wall of red caused by it. Validating the graph first mirrors TestNG, which aborts with an error for a missing
+  dependency or a cycle instead of running half a suite.
+solution: |
+  import java.io.*;
+  import java.util.*;
+
+  public class Main {
+      record Method(String name, int priority, String result, List<String> deps) {}
+
+      public static void main(String[] args) throws IOException {
+          BufferedReader in = new BufferedReader(new InputStreamReader(System.in));
+          List<Method> methods = new ArrayList<>();
+          Map<String, Method> byName = new HashMap<>();
+          String line;
+          while ((line = in.readLine()) != null) {
+              line = line.trim();
+              if (line.isEmpty()) continue;
+              String[] p = line.split("\\s+");
+              List<String> deps = p[3].equals("-") ? List.of() : Arrays.asList(p[3].split(","));
+              Method m = new Method(p[0], Integer.parseInt(p[1]), p[2], deps);
+              methods.add(m);
+              byName.put(m.name(), m);
+          }
+
+          for (Method m : methods) {
+              for (String d : m.deps()) {
+                  if (!byName.containsKey(d)) {
+                      System.out.println("error: " + m.name() + " depends on nonexistent method " + d);
+                      return;
+                  }
+              }
+          }
+
+          Map<String, String> done = new LinkedHashMap<>();
+          List<Method> remaining = new ArrayList<>(methods);
+          Comparator<Method> order = Comparator.comparingInt(Method::priority).thenComparing(Method::name);
+          while (!remaining.isEmpty()) {
+              Method next = null;
+              for (Method m : remaining) {
+                  if (done.keySet().containsAll(m.deps()) && (next == null || order.compare(m, next) < 0)) {
+                      next = m;
+                  }
+              }
+              if (next == null) {
+                  List<String> names = new ArrayList<>();
+                  for (Method m : remaining) names.add(m.name());
+                  Collections.sort(names);
+                  System.out.println("error: cyclic dependency between " + String.join(", ", names));
+                  return;
+              }
+              boolean blocked = false;
+              for (String d : next.deps()) {
+                  if (!done.get(d).equals("PASS")) blocked = true;
+              }
+              done.put(next.name(), blocked ? "SKIP" : next.result());
+              remaining.remove(next);
+          }
+
+          int pass = 0, fail = 0, skip = 0;
+          for (Map.Entry<String, String> e : done.entrySet()) {
+              System.out.println(e.getKey() + " " + e.getValue());
+              switch (e.getValue()) {
+                  case "PASS" -> pass++;
+                  case "FAIL" -> fail++;
+                  default -> skip++;
+              }
+          }
+          System.out.println("Total tests run: " + (pass + fail + skip) + ", Passes: " + pass
+                  + ", Failures: " + fail + ", Skips: " + skip);
+      }
+  }

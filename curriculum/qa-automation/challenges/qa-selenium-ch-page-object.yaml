@@ -1,0 +1,297 @@
+id: qa-selenium-ch-page-object
+title: A login page object for Selenium's Python bindings
+module: qa-selenium
+type: complete-code
+difficulty: medium
+minutes: 25
+objective: Build a Page Object that owns its locators, clears fields before typing and returns the next page.
+lessons: [qa-selenium]
+language: python
+instructions: |
+  The Python bindings of Selenium look like this: `driver.find_element(By.ID, "email")` returns an element with
+  `clear()`, `send_keys(text)`, `click()` and `.text`. This program uses a **fake driver** with the same API that
+  simulates a login form, so it runs without a browser.
+
+  Complete the `LoginPage` page object:
+
+  * `login(email, password)` - clear and fill the email field, clear and fill the password field, click the submit
+    button. If `driver.current_url` is then `/dashboard`, return a `DashboardPage(self.driver)`; otherwise return
+    `self` (still on the login page).
+  * `error_message()` - return the text of the error element.
+
+  Use the locator tuples already declared on the class (`self.driver.find_element(*self.EMAIL)`). Do not touch the
+  fake driver's private fields - a page object only talks to the page through the driver.
+
+  **Input (stdin):** one login attempt per line, `<email> <password>`; `-` stands for an empty value. All attempts
+  run in the **same browser session**: a failed login leaves the typed values in the form (like a real page), a
+  successful one is followed by a log-out. The main program prints one result line per attempt.
+starter: |
+  import sys
+
+
+  class By:
+      ID = "id"
+      CSS_SELECTOR = "css selector"
+
+
+  class NoSuchElementException(Exception):
+      pass
+
+
+  class FakeElement:
+      def __init__(self, driver, key):
+          self._d = driver
+          self._key = key
+
+      def clear(self):
+          self._d._fields[self._key] = ""
+
+      def send_keys(self, text):
+          self._d._fields[self._key] += text
+
+      def click(self):
+          self._d._clicked(self._key)
+
+      @property
+      def text(self):
+          return self._d._text(self._key)
+
+
+  class FakeDriver:
+      USERS = {"rina@example.com": "S3cret!", "admin@example.com": "admin123"}
+
+      def __init__(self):
+          self.current_url = "/login"
+          self._fields = {"id=email": "", "id=password": ""}
+          self._error = ""
+
+      def find_element(self, by, value):
+          key = f"{'id' if by == By.ID else 'css'}={value}"
+          on_login = self.current_url == "/login"
+          visible = {
+              "id=email": on_login, "id=password": on_login,
+              "css=button[type=submit]": on_login, "css=.error": on_login and bool(self._error),
+              "css=h1": not on_login, "id=logout": not on_login,
+          }
+          if not visible.get(key):
+              raise NoSuchElementException(f"no such element: {by} '{value}'")
+          return FakeElement(self, key)
+
+      def _clicked(self, key):
+          if key == "css=button[type=submit]":
+              email, password = self._fields["id=email"], self._fields["id=password"]
+              if not email or not password:
+                  self._error = "Email and password are required"
+              elif self.USERS.get(email) != password:
+                  self._error = "Invalid email or password"
+              else:
+                  self._error = ""
+                  self.current_url = "/dashboard"
+          elif key == "id=logout":
+              self.current_url = "/login"
+              self._fields = {"id=email": "", "id=password": ""}
+
+      def _text(self, key):
+          return {"css=.error": self._error, "css=h1": "Dashboard"}.get(key, "")
+
+
+  class DashboardPage:
+      HEADING = (By.CSS_SELECTOR, "h1")
+      LOGOUT = (By.ID, "logout")
+
+      def __init__(self, driver):
+          self.driver = driver
+
+      def heading(self):
+          return self.driver.find_element(*self.HEADING).text
+
+      def log_out(self):
+          self.driver.find_element(*self.LOGOUT).click()
+
+
+  class LoginPage:
+      EMAIL = (By.ID, "email")
+      PASSWORD = (By.ID, "password")
+      SUBMIT = (By.CSS_SELECTOR, "button[type=submit]")
+      ERROR = (By.CSS_SELECTOR, ".error")
+
+      def __init__(self, driver):
+          self.driver = driver
+
+      def login(self, email, password):
+          # TODO: clear + type email, clear + type password, click submit,
+          # then return DashboardPage(self.driver) or self
+          return self
+
+      def error_message(self):
+          # TODO: return the text of the ERROR element
+          return ""
+
+
+  driver = FakeDriver()
+  for line in sys.stdin:
+      if not line.strip():
+          continue
+      email, password = (value if value != "-" else "" for value in line.split())
+      page = LoginPage(driver).login(email, password)
+      who = email or "(empty)"
+      if isinstance(page, DashboardPage):
+          print(f"{who}: logged in, heading '{page.heading()}'")
+          page.log_out()
+      else:
+          print(f"{who}: error '{page.error_message()}'")
+hints:
+  - Each field needs two steps - find_element(*self.EMAIL) returns the element, then call clear() and send_keys() on it.
+  - "send_keys appends to what is already in the field. After a failed attempt the old text is still there, so a retry without clear() types 'wrongS3cret!'."
+  - After clicking SUBMIT, compare self.driver.current_url with "/dashboard" to decide which page object to return; error_message is one line using find_element(*self.ERROR).text.
+tests:
+  - name: valid login
+    input: "rina@example.com S3cret!\n"
+    expected: "rina@example.com: logged in, heading 'Dashboard'"
+  - name: wrong password
+    input: "rina@example.com wrong\n"
+    expected: "rina@example.com: error 'Invalid email or password'"
+  - name: retry after a failed attempt needs clear()
+    input: "rina@example.com wrong\nrina@example.com S3cret!\n"
+    expected: "rina@example.com: error 'Invalid email or password'\nrina@example.com: logged in, heading 'Dashboard'"
+    hidden: true
+  - name: empty fields
+    input: "admin@example.com -\n- admin123\n"
+    expected: "admin@example.com: error 'Email and password are required'\n(empty): error 'Email and password are required'"
+    hidden: true
+  - name: two users one after another
+    input: "admin@example.com admin123\nrina@example.com S3cret!\nadmin@example.com S3cret!\n"
+    expected: "admin@example.com: logged in, heading 'Dashboard'\nrina@example.com: logged in, heading 'Dashboard'\nadmin@example.com: error 'Invalid email or password'"
+    hidden: true
+checks:
+  mustNotContain: ["self\\.driver\\._"]
+explanation: |
+  The page object hides *how* the login form works behind one intention-revealing method. Tests say
+  `LoginPage(driver).login(email, password)` and receive the page they land on - a `DashboardPage` on success, the
+  same `LoginPage` on failure - which makes chains like `login(...).heading()` read like a user journey. Clearing
+  before typing matters because WebDriver's `send_keys` appends: the hidden "retry" test types the correct password
+  after a wrong one, and without `clear()` the field would contain `wrongS3cret!`. The same class in real Selenium
+  differs only in the imports (`from selenium.webdriver.common.by import By`) and in usually adding a
+  `WebDriverWait` before reading the error.
+solution: |
+  import sys
+
+
+  class By:
+      ID = "id"
+      CSS_SELECTOR = "css selector"
+
+
+  class NoSuchElementException(Exception):
+      pass
+
+
+  class FakeElement:
+      def __init__(self, driver, key):
+          self._d = driver
+          self._key = key
+
+      def clear(self):
+          self._d._fields[self._key] = ""
+
+      def send_keys(self, text):
+          self._d._fields[self._key] += text
+
+      def click(self):
+          self._d._clicked(self._key)
+
+      @property
+      def text(self):
+          return self._d._text(self._key)
+
+
+  class FakeDriver:
+      USERS = {"rina@example.com": "S3cret!", "admin@example.com": "admin123"}
+
+      def __init__(self):
+          self.current_url = "/login"
+          self._fields = {"id=email": "", "id=password": ""}
+          self._error = ""
+
+      def find_element(self, by, value):
+          key = f"{'id' if by == By.ID else 'css'}={value}"
+          on_login = self.current_url == "/login"
+          visible = {
+              "id=email": on_login, "id=password": on_login,
+              "css=button[type=submit]": on_login, "css=.error": on_login and bool(self._error),
+              "css=h1": not on_login, "id=logout": not on_login,
+          }
+          if not visible.get(key):
+              raise NoSuchElementException(f"no such element: {by} '{value}'")
+          return FakeElement(self, key)
+
+      def _clicked(self, key):
+          if key == "css=button[type=submit]":
+              email, password = self._fields["id=email"], self._fields["id=password"]
+              if not email or not password:
+                  self._error = "Email and password are required"
+              elif self.USERS.get(email) != password:
+                  self._error = "Invalid email or password"
+              else:
+                  self._error = ""
+                  self.current_url = "/dashboard"
+          elif key == "id=logout":
+              self.current_url = "/login"
+              self._fields = {"id=email": "", "id=password": ""}
+
+      def _text(self, key):
+          return {"css=.error": self._error, "css=h1": "Dashboard"}.get(key, "")
+
+
+  class DashboardPage:
+      HEADING = (By.CSS_SELECTOR, "h1")
+      LOGOUT = (By.ID, "logout")
+
+      def __init__(self, driver):
+          self.driver = driver
+
+      def heading(self):
+          return self.driver.find_element(*self.HEADING).text
+
+      def log_out(self):
+          self.driver.find_element(*self.LOGOUT).click()
+
+
+  class LoginPage:
+      EMAIL = (By.ID, "email")
+      PASSWORD = (By.ID, "password")
+      SUBMIT = (By.CSS_SELECTOR, "button[type=submit]")
+      ERROR = (By.CSS_SELECTOR, ".error")
+
+      def __init__(self, driver):
+          self.driver = driver
+
+      def _type(self, locator, text):
+          field = self.driver.find_element(*locator)
+          field.clear()
+          field.send_keys(text)
+
+      def login(self, email, password):
+          self._type(self.EMAIL, email)
+          self._type(self.PASSWORD, password)
+          self.driver.find_element(*self.SUBMIT).click()
+          if self.driver.current_url == "/dashboard":
+              return DashboardPage(self.driver)
+          return self
+
+      def error_message(self):
+          return self.driver.find_element(*self.ERROR).text
+
+
+  driver = FakeDriver()
+  for line in sys.stdin:
+      if not line.strip():
+          continue
+      email, password = (value if value != "-" else "" for value in line.split())
+      page = LoginPage(driver).login(email, password)
+      who = email or "(empty)"
+      if isinstance(page, DashboardPage):
+          print(f"{who}: logged in, heading '{page.heading()}'")
+          page.log_out()
+      else:
+          print(f"{who}: error '{page.error_message()}'")

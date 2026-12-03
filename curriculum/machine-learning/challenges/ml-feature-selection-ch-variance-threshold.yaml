@@ -1,0 +1,114 @@
+id: ml-feature-selection-ch-variance-threshold
+title: A variance threshold filter
+module: ml-feature-selection
+type: write-code
+difficulty: easy
+minutes: 15
+objective: Compute population variance per feature and keep only features whose variance is above a threshold.
+lessons: [ml-feature-selection]
+language: python
+instructions: |
+  Re-implement scikit-learn's `VarianceThreshold`.
+
+  **stdin**:
+
+  1. the threshold (a number, e.g. `0` or `0.16`)
+  2. the feature names, separated by spaces
+  3. one or more rows of numbers, one row per line, one value per feature
+
+  For each feature compute the **population variance** (divide by `n`, like NumPy's default
+  `ddof=0`): `mean((v - mean)^2)`. A feature is **kept** only if its variance is **strictly greater** than the
+  threshold; otherwise it is **removed**.
+
+  Print one line per feature in input order, then the list of kept features:
+
+  ```text
+  rooms variance 0.5000 kept
+  has_lift variance 0.0000 removed
+  floor variance 5.6875 kept
+  kept: rooms, floor
+  ```
+
+  If nothing is kept, the last line is `kept: none`.
+starter: |
+  import sys
+
+  lines = [ln for ln in sys.stdin.read().split("\n") if ln.strip()]
+  threshold = float(lines[0])
+  names = lines[1].split()
+  rows = [[float(v) for v in ln.split()] for ln in lines[2:]]
+
+  kept = []
+  for j, name in enumerate(names):
+      column = [r[j] for r in rows]
+      spread = max(column) - min(column)
+      status = "kept" if spread >= threshold else "removed"
+      if status == "kept":
+          kept.append(name)
+      print(f"{name} variance {spread:.4f} {status}")
+  print("kept:", ", ".join(kept))
+hints:
+  - The starter measures the range (max - min) instead of the variance, uses >= instead of >, and prints an empty list instead of "none".
+  - "Variance: first the mean of the column, then the mean of the squared distances from that mean. Divide by len(column), not len(column) - 1."
+  - "A feature equal to the threshold is removed, so the condition is variance > threshold. For the last line use ', '.join(kept) if kept else 'none'."
+tests:
+  - name: drop the constant column
+    input: "0\nrooms has_lift floor\n3 1 2\n2 1 5\n4 1 1\n3 1 7\n"
+    expected: |
+      rooms variance 0.5000 kept
+      has_lift variance 0.0000 removed
+      floor variance 5.6875 kept
+      kept: rooms, floor
+  - name: binary flag below the threshold
+    input: "0.5\na b c\n1 0 10\n1 1 20\n1 0 30\n1 1 40\n"
+    expected: |
+      a variance 0.0000 removed
+      b variance 0.2500 removed
+      c variance 125.0000 kept
+      kept: c
+  - name: variance exactly equal to the threshold is removed
+    input: "1\nx y\n0 5\n2 5\n"
+    expected: |
+      x variance 1.0000 removed
+      y variance 0.0000 removed
+      kept: none
+    hidden: true
+  - name: a single row has zero variance everywhere
+    input: "0\nonly\n42\n"
+    expected: |
+      only variance 0.0000 removed
+      kept: none
+    hidden: true
+  - name: rare flag and negative values
+    input: "0.1\nflag score\n1 -3\n0 -1\n0 -2.5\n0 4\n"
+    expected: |
+      flag variance 0.1875 kept
+      score variance 7.6719 kept
+      kept: flag, score
+    hidden: true
+explanation: |
+  A feature that hardly changes cannot help a model tell rows apart, so dropping it is a cheap first filter that
+  never looks at the target - which means it cannot leak label information. Two things are worth remembering.
+  First, variance depends on units: a price in taka has a far bigger variance than the same price in millions, so
+  a single threshold only makes sense for features on comparable scales (or for 0/1 flags, where the variance is
+  `p * (1 - p)` and a threshold like `0.8 * 0.2 = 0.16` removes flags that are the same in more than 80% of rows).
+  Second, scikit-learn's `VarianceThreshold` keeps features with variance **strictly greater** than the threshold
+  and raises an error if no feature survives; this exercise prints `kept: none` instead.
+solution: |
+  import sys
+
+  lines = [ln for ln in sys.stdin.read().split("\n") if ln.strip()]
+  threshold = float(lines[0])
+  names = lines[1].split()
+  rows = [[float(v) for v in ln.split()] for ln in lines[2:]]
+
+  kept = []
+  for j, name in enumerate(names):
+      column = [r[j] for r in rows]
+      mean = sum(column) / len(column)
+      variance = sum((v - mean) ** 2 for v in column) / len(column)
+      status = "kept" if variance > threshold else "removed"
+      if status == "kept":
+          kept.append(name)
+      print(f"{name} variance {variance:.4f} {status}")
+  print("kept:", ", ".join(kept) if kept else "none")

@@ -1,0 +1,93 @@
+id: ai-local-llms-ch-estimate-memory
+title: Estimate how much memory a local model needs
+module: ai-local-llms
+type: write-code
+difficulty: medium
+minutes: 25
+objective: Turn parameter count, quantisation and KV-cache shape into a memory estimate you can plan hardware with.
+lessons: [ai-local-llms]
+language: python
+instructions: |
+  Write a capacity planner. Each non-blank line of stdin describes one model run:
+
+  ```text
+  <name> <params_billion> <bits_per_weight> <layers> <kv_heads> <head_dim> <context_tokens>
+  ```
+
+  `params_billion` and `bits_per_weight` may be decimals (GGUF formats such as Q4_K_M use about 4.8 bits).
+  The other numbers are whole numbers.
+
+  For each model compute, in GB where **1 GB = 1,000,000,000 bytes**:
+
+  * weights = params x bits / 8
+  * kv cache = 2 x layers x kv_heads x head_dim x context x 2 bytes (keys and values stored in 16-bit)
+  * total = weights + kv cache + 0.5 GB runtime overhead
+
+  and print `<name>: weights W GB, kv K GB, total T GB`, each number with 2 decimals.
+
+  If a line does not have exactly 7 fields, print `line <n>: ERROR expected 7 fields` (n = 1-based line number
+  counting blank lines) and continue with the next line.
+starter: |
+  import sys
+
+  GB = 1_000_000_000
+
+  for line in sys.stdin:
+      parts = line.split()
+      name = parts[0]
+      params_b = float(parts[1])
+      bits = float(parts[2])
+      weights = params_b * bits  # TODO: this is not GB yet
+      # TODO: kv cache and total
+      print(f"{name}: weights {weights:.2f} GB")
+hints:
+  - "Work in bytes first and convert to GB only at the end - it keeps the units honest."
+  - "params_billion x 1e9 gives the number of weights; multiply by bits and divide by 8 to get bytes."
+  - "Use enumerate(sys.stdin, start=1), skip lines where line.split() is empty, and check len(parts) != 7 before converting."
+tests:
+  - name: 8B model at 4-bit with 8K context
+    input: "mid 8 4 32 8 128 8192\n"
+    expected: "mid: weights 4.00 GB, kv 1.07 GB, total 5.57 GB"
+  - name: small model in 16-bit
+    input: "tiny 1 16 16 8 64 2048\n"
+    expected: "tiny: weights 2.00 GB, kv 0.07 GB, total 2.57 GB"
+  - name: fractional bits and several lines
+    input: "q4km 8 4.8 32 8 128 4096\nq8 8 8.5 32 8 128 4096\n"
+    expected: "q4km: weights 4.80 GB, kv 0.54 GB, total 5.84 GB\nq8: weights 8.50 GB, kv 0.54 GB, total 9.54 GB"
+    hidden: true
+  - name: zero context
+    input: "big 70 16 80 8 128 0\n"
+    expected: "big: weights 140.00 GB, kv 0.00 GB, total 140.50 GB"
+    hidden: true
+  - name: blank line and malformed line
+    input: "\nbroken 8 4 32\nlong 3.2 4.5 28 8 128 131072\n"
+    expected: "line 2: ERROR expected 7 fields\nlong: weights 1.80 GB, kv 15.03 GB, total 17.33 GB"
+    hidden: true
+explanation: |
+  Weight memory is a unit conversion: parameters times bits gives bits, and dividing by 8 gives bytes. The KV cache
+  depends on the architecture and the context length, not on the weight quantisation, so the same model needs very
+  different amounts of memory at 4K and 128K tokens - the last test shows a 3B model whose cache is eight times larger
+  than its weights. Doing all arithmetic in bytes and converting once at the end avoids most unit mistakes.
+solution: |
+  import sys
+
+  GB = 1_000_000_000
+  OVERHEAD_GB = 0.5
+  KV_BYTES_PER_VALUE = 2
+
+  for number, line in enumerate(sys.stdin, start=1):
+      parts = line.split()
+      if not parts:
+          continue
+      if len(parts) != 7:
+          print(f"line {number}: ERROR expected 7 fields")
+          continue
+      name = parts[0]
+      params_b, bits = float(parts[1]), float(parts[2])
+      layers, kv_heads, head_dim, context = (int(p) for p in parts[3:])
+      weight_bytes = params_b * 1e9 * bits / 8
+      kv_bytes = 2 * layers * kv_heads * head_dim * context * KV_BYTES_PER_VALUE
+      weights_gb = weight_bytes / GB
+      kv_gb = kv_bytes / GB
+      total = weights_gb + kv_gb + OVERHEAD_GB
+      print(f"{name}: weights {weights_gb:.2f} GB, kv {kv_gb:.2f} GB, total {total:.2f} GB")

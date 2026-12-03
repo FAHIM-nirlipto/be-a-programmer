@@ -1,0 +1,192 @@
+id: ai-pytorch-ch-manual-autograd
+title: Build the backward pass of a tiny autograd engine
+module: ai-pytorch
+type: complete-code
+difficulty: hard
+minutes: 40
+objective: Implement local gradients for multiplication and ReLU in a reverse-mode autograd engine, with correct gradient accumulation.
+lessons: [ai-pytorch-tensors-autograd]
+language: python
+instructions: |
+  `Value` is a miniature version of what PyTorch does for every tensor with `requires_grad=True`: each operation
+  creates a new `Value` that remembers its parents and a `_backward` function that pushes the output's gradient to
+  the parents. `backward()` sorts the graph topologically and calls every `_backward` from the loss towards the leaves.
+
+  Addition and subtraction are done. Complete the two `TODO`s:
+
+  * `__mul__`: the local gradient for each factor is the **other** factor.
+  * `relu`: the gradient passes through unchanged where the input is `> 0`, and is `0` otherwise
+    (at exactly `0` the gradient is `0`, as in PyTorch).
+
+  Gradients must **accumulate** (`+=`), never overwrite: the program computes `loss = d * d`, where the same `Value`
+  is used twice, and each use contributes its own share.
+
+  **Input (stdin):** one sample per line: `x w b t`. Skip blank lines.
+
+  **Output:** for each sample, build `loss = (relu(w*x + b) - t) ** 2` from fresh `Value`s, call `loss.backward()`
+  and print `loss=<..> dw=<..> db=<..> dx=<..>` with 4 decimals (the `fmt` helper is provided).
+starter: |
+  import sys
+
+  class Value:
+      """A scalar that remembers how it was made, like a PyTorch tensor with requires_grad=True."""
+
+      def __init__(self, data, parents=()):
+          self.data = data
+          self.grad = 0.0
+          self._parents = parents
+          self._backward = lambda: None
+
+      def __add__(self, other):
+          out = Value(self.data + other.data, (self, other))
+          def _backward():
+              self.grad += out.grad
+              other.grad += out.grad
+          out._backward = _backward
+          return out
+
+      def __sub__(self, other):
+          out = Value(self.data - other.data, (self, other))
+          def _backward():
+              self.grad += out.grad
+              other.grad -= out.grad
+          out._backward = _backward
+          return out
+
+      def __mul__(self, other):
+          out = Value(self.data * other.data, (self, other))
+          # TODO: define _backward for multiplication and attach it to out
+          return out
+
+      def relu(self):
+          out = Value(self.data if self.data > 0 else 0.0, (self,))
+          # TODO: define _backward for ReLU and attach it to out
+          return out
+
+      def backward(self):
+          order, seen = [], set()
+          def visit(v):
+              if id(v) not in seen:
+                  seen.add(id(v))
+                  for p in v._parents:
+                      visit(p)
+                  order.append(v)
+          visit(self)
+          self.grad = 1.0
+          for v in reversed(order):
+              v._backward()
+
+  def fmt(v):
+      return f"{v + 0.0:.4f}"          # + 0.0 turns -0.0 into 0.0
+
+  for line in sys.stdin.read().splitlines():
+      if not line.strip():
+          continue
+      x, w, b, t = (Value(float(s)) for s in line.split())
+      y = (w * x + b).relu()
+      d = y - t
+      loss = d * d                     # d is used twice
+      loss.backward()
+      print(f"loss={fmt(loss.data)} dw={fmt(w.grad)} db={fmt(b.grad)} dx={fmt(x.grad)}")
+hints:
+  - "Copy the pattern of __add__: define an inner _backward() that reads out.grad, then assign out._backward = _backward."
+  - "For out = a * b: a.grad += b.data * out.grad and b.grad += a.data * out.grad. Use += - in d * d both factors are the same object."
+  - "For ReLU the local slope is 1.0 when self.data > 0, else 0.0; multiply it by out.grad and add it to self.grad."
+tests:
+  - name: the lesson's example
+    input: "2 0.5 0.1 2\n"
+    expected: "loss=0.8100 dw=-3.6000 db=-1.8000 dx=-0.9000"
+  - name: prediction too high
+    input: "0.5 4 -1 0\n1.5 2 0.25 10\n"
+    expected: "loss=1.0000 dw=1.0000 db=2.0000 dx=8.0000\nloss=45.5625 dw=-20.2500 db=-13.5000 dx=-27.0000"
+  - name: perfect prediction and a dead ReLU
+    input: "1 2 0 2\n3 -1 1 4\n"
+    expected: "loss=0.0000 dw=0.0000 db=0.0000 dx=0.0000\nloss=16.0000 dw=0.0000 db=0.0000 dx=0.0000"
+    hidden: true
+  - name: ReLU input exactly zero passes no gradient
+    input: "2 -0.5 1 3\n"
+    expected: "loss=9.0000 dw=0.0000 db=0.0000 dx=0.0000"
+    hidden: true
+  - name: negative input and target
+    input: "-2 1.5 -1 -4\n\n"
+    expected: "loss=16.0000 dw=0.0000 db=0.0000 dx=0.0000"
+    hidden: true
+  - name: several samples get fresh gradients
+    input: "1 1 1 0\n2 3 -1 1\n"
+    expected: "loss=4.0000 dw=4.0000 db=4.0000 dx=4.0000\nloss=16.0000 dw=16.0000 db=8.0000 dx=24.0000"
+    hidden: true
+explanation: |
+  Reverse-mode autograd needs only two ingredients per operation: the forward value and a local rule for passing the
+  gradient back. For a product, each factor receives the other factor times the incoming gradient; for ReLU the
+  gradient flows only where the input was positive. Because `backward()` visits nodes in reverse topological order,
+  every node has received the gradient from all of its users before it passes anything on. Accumulating with `+=` is
+  essential: in `d * d` the same node is both factors, and overwriting would lose half of `2 * d`. This is the same
+  reason PyTorch accumulates into `.grad` - and the same reason you must zero it between optimizer steps.
+solution: |
+  import sys
+
+  class Value:
+      """A scalar that remembers how it was made, like a PyTorch tensor with requires_grad=True."""
+
+      def __init__(self, data, parents=()):
+          self.data = data
+          self.grad = 0.0
+          self._parents = parents
+          self._backward = lambda: None
+
+      def __add__(self, other):
+          out = Value(self.data + other.data, (self, other))
+          def _backward():
+              self.grad += out.grad
+              other.grad += out.grad
+          out._backward = _backward
+          return out
+
+      def __sub__(self, other):
+          out = Value(self.data - other.data, (self, other))
+          def _backward():
+              self.grad += out.grad
+              other.grad -= out.grad
+          out._backward = _backward
+          return out
+
+      def __mul__(self, other):
+          out = Value(self.data * other.data, (self, other))
+          def _backward():
+              self.grad += other.data * out.grad
+              other.grad += self.data * out.grad
+          out._backward = _backward
+          return out
+
+      def relu(self):
+          out = Value(self.data if self.data > 0 else 0.0, (self,))
+          def _backward():
+              self.grad += (1.0 if self.data > 0 else 0.0) * out.grad
+          out._backward = _backward
+          return out
+
+      def backward(self):
+          order, seen = [], set()
+          def visit(v):
+              if id(v) not in seen:
+                  seen.add(id(v))
+                  for p in v._parents:
+                      visit(p)
+                  order.append(v)
+          visit(self)
+          self.grad = 1.0
+          for v in reversed(order):
+              v._backward()
+
+  def fmt(v):
+      return f"{v + 0.0:.4f}"          # + 0.0 turns -0.0 into 0.0
+
+  for line in sys.stdin.read().splitlines():
+      if not line.strip():
+          continue
+      x, w, b, t = (Value(float(s)) for s in line.split())
+      y = (w * x + b).relu()
+      d = y - t
+      loss = d * d                     # d is used twice
+      loss.backward()
+      print(f"loss={fmt(loss.data)} dw={fmt(w.grad)} db={fmt(b.grad)} dx={fmt(x.grad)}")

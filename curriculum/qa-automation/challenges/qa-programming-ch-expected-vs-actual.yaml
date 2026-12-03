@@ -1,0 +1,206 @@
+id: qa-programming-ch-expected-vs-actual
+title: Reconcile expected and actual records
+module: qa-programming
+type: write-code
+difficulty: medium
+minutes: 35
+objective: Use maps and sets to compare two record lists by key and produce a precise, stable reconciliation report.
+lessons: [qa-programming-java]
+language: java
+instructions: |
+  After a data migration you must prove that every student account arrived intact. Write the comparison that a
+  reconciliation test would run.
+
+  **Input (stdin)**: a line `EXPECTED`, then expected records, then a line `ACTUAL`, then actual records. A record is
+  `id|name|status`. Trim every field. Ignore blank lines.
+
+  **Rules**
+
+  * `name` is compared exactly (case-sensitive, after trimming). `status` is compared **ignoring case** - the new
+    system stores it in upper case and that is allowed.
+  * Walk the expected records in input order:
+    * id not in actual -> `MISSING <id>`
+    * otherwise compare with the **first** actual record with that id; for each differing field, name first then
+      status: `MISMATCH <id> <field>: expected '<expected value>' but was '<actual value>'`
+  * Then walk the actual records in input order:
+    * id not in expected (first time it appears) -> `UNEXPECTED <id>`
+    * id already seen earlier in actual -> `DUPLICATE <id> in actual`
+  * Last line: `RESULT: PASS, records: <number of expected records>` when nothing was reported, otherwise
+    `RESULT: FAIL, problems: <number of lines reported>`.
+starter: |
+  import java.util.*;
+
+  public class Main {
+      record Account(String id, String name, String status) {}
+
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          List<Account> expected = new ArrayList<>();
+          List<Account> actual = new ArrayList<>();
+          List<Account> target = expected;
+          while (in.hasNextLine()) {
+              String line = in.nextLine().trim();
+              if (line.isEmpty() || line.equals("EXPECTED")) continue;
+              if (line.equals("ACTUAL")) { target = actual; continue; }
+              String[] p = line.split("\\|");
+              target.add(new Account(p[0].trim(), p[1].trim(), p[2].trim()));
+          }
+
+          // TODO: compare by id instead of by position, and report every problem
+          int problems = 0;
+          for (int i = 0; i < expected.size() && i < actual.size(); i++) {
+              if (!expected.get(i).equals(actual.get(i))) problems++;
+          }
+          System.out.println(problems == 0
+                  ? "RESULT: PASS, records: " + expected.size()
+                  : "RESULT: FAIL, problems: " + problems);
+      }
+  }
+hints:
+  - "Comparing by position breaks as soon as the two systems return records in a different order. Put the actual records in a Map keyed by id."
+  - "Use map.putIfAbsent(id, account) so the FIRST actual record wins, and a Set<String> of ids seen while walking the actual list to detect duplicates."
+  - "Compare names with equals and statuses with equalsIgnoreCase; add every reported line to a List<String> so the final count is simply its size."
+tests:
+  - name: mismatch, missing and unexpected
+    input: |
+      EXPECTED
+      S1|Rina Akter|ACTIVE
+      S2|Arif Hasan|ACTIVE
+      S3|Mitu Das|SUSPENDED
+      ACTUAL
+      S1|Rina Akter|active
+      S2|Arif Hassan|ACTIVE
+      S4|Joy Paul|ACTIVE
+    expected: |
+      MISMATCH S2 name: expected 'Arif Hasan' but was 'Arif Hassan'
+      MISSING S3
+      UNEXPECTED S4
+      RESULT: FAIL, problems: 3
+  - name: different order and case still passes
+    input: |
+      EXPECTED
+      A1|Nila|active
+      A2|Ovi|locked
+      ACTUAL
+      A2| Ovi |LOCKED
+      A1|Nila|Active
+    expected: "RESULT: PASS, records: 2"
+  - name: duplicate in actual and two mismatched fields
+    input: |
+      EXPECTED
+      S1|Rina|ACTIVE
+      S2|Arif|ACTIVE
+      ACTUAL
+      S1|Rina|ACTIVE
+      S1|Rina|DELETED
+      S2|Arif Khan|LOCKED
+    expected: |
+      MISMATCH S2 name: expected 'Arif' but was 'Arif Khan'
+      MISMATCH S2 status: expected 'ACTIVE' but was 'LOCKED'
+      DUPLICATE S1 in actual
+      RESULT: FAIL, problems: 3
+    hidden: true
+  - name: nothing arrived
+    input: |
+      EXPECTED
+      S1|Rina|ACTIVE
+
+      S2|Arif|LOCKED
+      ACTUAL
+    expected: |
+      MISSING S1
+      MISSING S2
+      RESULT: FAIL, problems: 2
+    hidden: true
+  - name: unexpected record that is also duplicated
+    input: |
+      EXPECTED
+      ACTUAL
+      X9|Ghost|ACTIVE
+      X9|Ghost|ACTIVE
+    expected: |
+      UNEXPECTED X9
+      DUPLICATE X9 in actual
+      RESULT: FAIL, problems: 2
+    hidden: true
+  - name: both sides empty
+    input: |
+      EXPECTED
+      ACTUAL
+    expected: "RESULT: PASS, records: 0"
+    hidden: true
+  - name: name case matters but status case does not
+    input: |
+      EXPECTED
+      T1|rina akter|Active
+      T2|Joy|active
+      ACTUAL
+      T2|Joy|ACTIVE
+      T1|Rina Akter|ACTIVE
+    expected: |
+      MISMATCH T1 name: expected 'rina akter' but was 'Rina Akter'
+      RESULT: FAIL, problems: 1
+    hidden: true
+explanation: |
+  Reconciliation is one of the most common tasks in data and API testing: after a migration, an import or a sync,
+  prove that the target matches the source. Comparing by position only works when both sides use the same order,
+  which is rarely promised. Keying by id with a `Map` makes the comparison order-independent and fast, and a `Set`
+  of seen ids exposes duplicates - a frequent migration defect that a position-based comparison never notices.
+
+  The case rule shows a professional habit: normalise only what the requirement says is insignificant. Upper-case
+  statuses are allowed, so they are compared ignoring case; names are not, so `rina akter` vs `Rina Akter` is
+  reported. A stable report order (expected order, then actual order) makes runs easy to diff in CI.
+solution: |
+  import java.util.*;
+
+  public class Main {
+      record Account(String id, String name, String status) {}
+
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          List<Account> expected = new ArrayList<>();
+          List<Account> actual = new ArrayList<>();
+          List<Account> target = expected;
+          while (in.hasNextLine()) {
+              String line = in.nextLine().trim();
+              if (line.isEmpty() || line.equals("EXPECTED")) continue;
+              if (line.equals("ACTUAL")) { target = actual; continue; }
+              String[] p = line.split("\\|");
+              target.add(new Account(p[0].trim(), p[1].trim(), p[2].trim()));
+          }
+
+          Map<String, Account> actualById = new LinkedHashMap<>();
+          for (Account a : actual) actualById.putIfAbsent(a.id(), a);
+          Set<String> expectedIds = new HashSet<>();
+          for (Account e : expected) expectedIds.add(e.id());
+
+          List<String> report = new ArrayList<>();
+          for (Account e : expected) {
+              Account a = actualById.get(e.id());
+              if (a == null) {
+                  report.add("MISSING " + e.id());
+                  continue;
+              }
+              if (!e.name().equals(a.name())) {
+                  report.add("MISMATCH " + e.id() + " name: expected '" + e.name() + "' but was '" + a.name() + "'");
+              }
+              if (!e.status().equalsIgnoreCase(a.status())) {
+                  report.add("MISMATCH " + e.id() + " status: expected '" + e.status() + "' but was '" + a.status() + "'");
+              }
+          }
+
+          Set<String> seen = new HashSet<>();
+          for (Account a : actual) {
+              if (!seen.add(a.id())) {
+                  report.add("DUPLICATE " + a.id() + " in actual");
+              } else if (!expectedIds.contains(a.id())) {
+                  report.add("UNEXPECTED " + a.id());
+              }
+          }
+
+          report.forEach(System.out::println);
+          System.out.println(report.isEmpty()
+                  ? "RESULT: PASS, records: " + expected.size()
+                  : "RESULT: FAIL, problems: " + report.size());
+      }
+  }

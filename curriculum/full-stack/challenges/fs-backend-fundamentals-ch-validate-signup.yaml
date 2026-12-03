@@ -1,0 +1,204 @@
+id: fs-backend-fundamentals-ch-validate-signup
+title: Validate a sign-up request like a real API
+module: fs-backend-fundamentals
+type: write-code
+difficulty: medium
+minutes: 35
+objective: Validate request bodies on the server, report every field error, and separate validation (400) from a business conflict (409).
+lessons: [fs-backend-fundamentals-production]
+language: python
+instructions: |
+  You are writing the server side of `POST /api/users` (sign-up). Each stdin line is one raw request body. Users are
+  kept in memory for the whole run, so a later request can conflict with an earlier one.
+
+  **Step 1 - parse.** If the line is not valid JSON, or is valid JSON but not an object, print
+  `400 body=must be a JSON object` and move on.
+
+  **Step 2 - validate every field** (report the *first* failing rule per field, but report *all* fields):
+
+  | field | rule, in order | message |
+  |---|---|---|
+  | `name` | must be a string that is non-blank after trimming | `is required` |
+  | | trimmed length at most 50 | `must be at most 50 characters` |
+  | `email` | must be a string that is non-blank after trimming | `is required` |
+  | | trimmed value matches `something@something.something` (no spaces, exactly one `@`, a `.` after the `@` with characters on both sides) | `must be a valid email` |
+  | `password` | must be a non-empty string (do **not** trim) | `is required` |
+  | | at least 8 characters | `must be at least 8 characters` |
+  | | contains at least one digit `0-9` | `must contain a digit` |
+  | `age` | optional - missing or `null` is fine. Otherwise must be a whole number (JSON `true`/`false` and `20.5` are not) | `must be a whole number` |
+  | | from 13 to 120 inclusive | `must be between 13 and 120` |
+
+  If any field failed, print `400 ` followed by `field=message` pairs **sorted by field name** and joined by `; `.
+
+  **Step 3 - business rule.** Emails are unique ignoring letter case. If the email is already registered print
+  `409 email already registered`. Otherwise register the user and print `201 created <email>` with the email trimmed
+  and lower-cased.
+
+  Example: `{"name": "", "email": "rina@", "password": "abc"}` prints
+  `400 email=must be a valid email; name=is required; password=must be at least 8 characters`.
+starter: |
+  import json
+  import sys
+
+  users = set()
+
+  for line in sys.stdin.read().splitlines():
+      line = line.strip()
+      if not line:
+          continue
+      body = json.loads(line)
+      email = body["email"]
+      users.add(email)
+      print(f"201 created {email}")
+hints:
+  - "Write one function validate(body) that returns a dict of field -> message, and only touch the users set when that dict is empty. Wrap json.loads in try/except json.JSONDecodeError."
+  - "For each field use if / elif so only the first failing rule is recorded. A regex such as ^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$ covers the email rule."
+  - "In Python isinstance(True, int) is True, so check isinstance(age, bool) first. Normalise the email with .strip().lower() before checking the set, and print '; '.join(f'{k}={v}' for k, v in sorted(errors.items()))."
+tests:
+  - name: valid sign-ups and a duplicate
+    input: |
+      {"name": "Rina Akter", "email": "Rina@Example.org", "password": "secret123", "age": 24}
+      {"name": "Karim", "email": "karim@example.org", "password": "pass2word"}
+      {"name": "Rina Two", "email": "  rina@example.ORG ", "password": "another9x"}
+    expected: |
+      201 created rina@example.org
+      201 created karim@example.org
+      409 email already registered
+  - name: several field errors at once
+    input: |
+      {"name": "", "email": "rina@", "password": "abc"}
+      {"name": "Mitu", "email": "mitu@example.org", "password": "longpassword"}
+    expected: |
+      400 email=must be a valid email; name=is required; password=must be at least 8 characters
+      400 password=must contain a digit
+  - name: malformed bodies
+    input: |
+      not json at all
+      [1, 2, 3]
+      "just a string"
+      {}
+    expected: |
+      400 body=must be a JSON object
+      400 body=must be a JSON object
+      400 body=must be a JSON object
+      400 email=is required; name=is required; password=is required
+    hidden: true
+  - name: age edge cases
+    input: |
+      {"name": "A", "email": "a@x.io", "password": "abcdefg1", "age": true}
+      {"name": "B", "email": "b@x.io", "password": "abcdefg1", "age": 20.5}
+      {"name": "C", "email": "c@x.io", "password": "abcdefg1", "age": 12}
+      {"name": "D", "email": "d@x.io", "password": "abcdefg1", "age": 121}
+      {"name": "E", "email": "e@x.io", "password": "abcdefg1", "age": "30"}
+      {"name": "F", "email": "f@x.io", "password": "abcdefg1", "age": null}
+      {"name": "G", "email": "g@x.io", "password": "abcdefg1", "age": 13}
+      {"name": "H", "email": "h@x.io", "password": "abcdefg1", "age": 120}
+    expected: |
+      400 age=must be a whole number
+      400 age=must be a whole number
+      400 age=must be between 13 and 120
+      400 age=must be between 13 and 120
+      400 age=must be a whole number
+      201 created f@x.io
+      201 created g@x.io
+      201 created h@x.io
+    hidden: true
+  - name: wrong types, blanks, long names and tricky emails
+    input: |
+      {"name": "   ", "email": 42, "password": 12345678}
+      {"name": "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX", "email": "two@@x.io", "password": "        1"}
+      {"name": "Ok", "email": "no space@x.io", "password": "abcdefg1"}
+      {"name": "Ok", "email": "nodot@localhost", "password": "abcdefg1"}
+      {"name": "  Ok  ", "email": "ok@x.io", "password": "abcdefg1"}
+    expected: |
+      400 email=is required; name=is required; password=is required
+      400 email=must be a valid email; name=must be at most 50 characters
+      400 email=must be a valid email
+      400 email=must be a valid email
+      201 created ok@x.io
+    hidden: true
+  - name: invalid request does not register the email
+    input: |
+      {"name": "Sadia", "email": "sadia@example.org", "password": "short"}
+      {"name": "Sadia", "email": "sadia@example.org", "password": "longer123"}
+      {"name": "Sadia", "email": "SADIA@example.org", "password": "longer123"}
+    expected: |
+      400 password=must be at least 8 characters
+      201 created sadia@example.org
+      409 email already registered
+    hidden: true
+explanation: |
+  The solution follows the order a production API uses: **parse** (is this even an object?), **validate the shape**
+  of every field and report all problems at once, and only then apply **business rules** that need stored data
+  (the uniqueness check, 409). Keeping these steps separate means an invalid request never changes state - the
+  last hidden test checks exactly that.
+
+  Two traps are worth remembering. In Python `bool` is a subclass of `int`, so `isinstance(True, int)` is `True`;
+  check for `bool` first or `"age": true` sneaks through as 1. And uniqueness must compare a *normalised* value
+  (trimmed, lower-cased email) - otherwise `Rina@Example.org` and `rina@example.org` become two accounts, which is
+  exactly why real systems add a unique index on `lower(email)`.
+solution: |
+  import json
+  import re
+  import sys
+
+  EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+  users = set()
+
+
+  def validate(body):
+      errors = {}
+
+      name = body.get("name")
+      if not isinstance(name, str) or not name.strip():
+          errors["name"] = "is required"
+      elif len(name.strip()) > 50:
+          errors["name"] = "must be at most 50 characters"
+
+      email = body.get("email")
+      if not isinstance(email, str) or not email.strip():
+          errors["email"] = "is required"
+      elif not EMAIL.match(email.strip()):
+          errors["email"] = "must be a valid email"
+
+      password = body.get("password")
+      if not isinstance(password, str) or password == "":
+          errors["password"] = "is required"
+      elif len(password) < 8:
+          errors["password"] = "must be at least 8 characters"
+      elif not any(ch in "0123456789" for ch in password):
+          errors["password"] = "must contain a digit"
+
+      age = body.get("age")
+      if age is not None:
+          if isinstance(age, bool) or not isinstance(age, int):
+              errors["age"] = "must be a whole number"
+          elif not 13 <= age <= 120:
+              errors["age"] = "must be between 13 and 120"
+
+      return errors
+
+
+  for line in sys.stdin.read().splitlines():
+      line = line.strip()
+      if not line:
+          continue
+      try:
+          body = json.loads(line)
+      except json.JSONDecodeError:
+          body = None
+      if not isinstance(body, dict):
+          print("400 body=must be a JSON object")
+          continue
+
+      errors = validate(body)
+      if errors:
+          print("400 " + "; ".join(f"{field}={message}" for field, message in sorted(errors.items())))
+          continue
+
+      email = body["email"].strip().lower()
+      if email in users:
+          print("409 email already registered")
+          continue
+      users.add(email)
+      print(f"201 created {email}")

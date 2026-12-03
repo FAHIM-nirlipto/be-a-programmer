@@ -1,0 +1,218 @@
+id: fs-backend-framework-ch-bean-wiring
+title: Be the Spring container - wire the beans
+module: fs-backend-framework
+type: write-code
+difficulty: hard
+minutes: 45
+objective: Model how an IoC container resolves constructor dependencies, creates singletons in the right order and fails fast on missing or circular dependencies.
+lessons: [fs-backend-framework-di]
+language: java
+instructions: |
+  At startup Spring reads every bean definition, creates each bean **after** the beans it depends on, creates every
+  bean **exactly once** (singleton scope), and refuses to start when a dependency is missing or the dependencies form
+  a cycle. Write that algorithm in plain Java.
+
+  **Input (stdin)** - one bean definition per line: `<name>: <dep1>, <dep2>, ...`. A bean with no dependencies has
+  nothing after the colon. Ignore blank lines and spaces around names. A dependency may be listed twice; it is still
+  created once.
+
+  **Algorithm**
+
+  * Go through the beans in **declaration order**. To create a bean that does not exist yet, first create each of
+    its dependencies in the order they are listed (depth-first), then create the bean itself.
+  * If a dependency is not declared anywhere, startup fails with
+    `NoSuchBeanDefinitionException: no bean named '<dep>' (required by '<bean>')`.
+  * If a bean is needed while it is **still being created** (it is on the current creation path), startup fails with
+    `BeanCurrentlyInCreationException: ` followed by the cycle, starting at that bean and ending at it again, joined
+    with ` -> `, e.g. `a -> b -> c -> a`.
+
+  **Output**
+
+  * On success: `create <name>` for each bean in creation order, then `context started with <count> beans`.
+  * On failure: **only** the single error line for the first problem met (Spring discards a half-built context).
+starter: |
+  import java.io.BufferedReader;
+  import java.io.InputStreamReader;
+  import java.util.*;
+
+  public class Main {
+      public static void main(String[] args) throws Exception {
+          BufferedReader in = new BufferedReader(new InputStreamReader(System.in));
+          Map<String, List<String>> beans = new LinkedHashMap<>();
+          String line;
+          while ((line = in.readLine()) != null) {
+              if (line.isBlank()) continue;
+              int colon = line.indexOf(':');
+              String name = line.substring(0, colon).trim();
+              List<String> deps = new ArrayList<>();
+              for (String d : line.substring(colon + 1).split(",")) {
+                  if (!d.isBlank()) deps.add(d.trim());
+              }
+              beans.put(name, deps);
+          }
+
+          // TODO: respect dependencies, detect missing beans and cycles
+          for (String name : beans.keySet()) {
+              System.out.println("create " + name);
+          }
+          System.out.println("context started with " + beans.size() + " beans");
+      }
+  }
+hints:
+  - Write a recursive create(name) method. Before printing or recording a bean, call create() for each of its dependencies. Keep a Set of beans that are already created so each is created once.
+  - "Collect created names in a List instead of printing immediately, so you can print only the error line if startup fails. A custom RuntimeException carrying the message makes it easy to abort from deep recursion."
+  - "Track the current creation path in a List<String>: add the name before creating its dependencies and remove it afterwards. If create(name) finds name already in that list, the cycle is path.subList(path.indexOf(name), path.size()) plus name."
+tests:
+  - name: classic layered app
+    input: |
+      orderController: orderService
+      orderService: orderRepository, clock
+      orderRepository: dataSource
+      dataSource:
+      clock:
+    expected: |
+      create dataSource
+      create orderRepository
+      create clock
+      create orderService
+      create orderController
+      context started with 5 beans
+  - name: missing bean
+    input: |
+      studentController: studentService
+      studentService: studentRepository, mailSender
+      studentRepository:
+    expected: |
+      NoSuchBeanDefinitionException: no bean named 'mailSender' (required by 'studentService')
+  - name: simple cycle
+    input: |
+      a: b
+      b: c
+      c: a
+    expected: |
+      BeanCurrentlyInCreationException: a -> b -> c -> a
+    hidden: true
+  - name: shared dependency created once
+    input: |
+      config:
+      userService: userRepository, passwordEncoder
+      passwordEncoder: config
+      userRepository: dataSource
+      dataSource: config
+    expected: |
+      create config
+      create dataSource
+      create userRepository
+      create passwordEncoder
+      create userService
+      context started with 5 beans
+    hidden: true
+  - name: cycle that does not start at the first bean
+    input: |
+      webController: orderService
+      orderService: paymentService
+      paymentService: orderService, gateway
+      gateway:
+    expected: |
+      BeanCurrentlyInCreationException: orderService -> paymentService -> orderService
+    hidden: true
+  - name: bean that needs itself
+    input: |
+      clock:
+      selfish: clock, selfish
+    expected: |
+      BeanCurrentlyInCreationException: selfish -> selfish
+    hidden: true
+  - name: first problem wins
+    input: |
+      first: ghost
+      second: third
+      third: second
+    expected: |
+      NoSuchBeanDefinitionException: no bean named 'ghost' (required by 'first')
+    hidden: true
+  - name: messy spacing and duplicate dependencies
+    input: |
+      reportController :reportService
+        reportService: clock , clock,
+      clock:
+
+    expected: |
+      create clock
+      create reportService
+      create reportController
+      context started with 3 beans
+    hidden: true
+explanation: |
+  This is a **depth-first topological sort** - the same idea Spring's `DefaultListableBeanFactory` uses when it
+  pre-instantiates singletons. A bean can only be constructed once all its constructor arguments exist, so
+  dependencies are created first; the `created` set gives singleton behaviour (each bean once, then reused).
+
+  The "currently in creation" list is how cycles are detected: if constructing `orderService` eventually needs
+  `orderService` again, there is no order that works, because constructor injection needs a finished object. Spring
+  Boot (since 2.6) refuses such cycles by default, and the honest fix is a better design - usually extracting the
+  shared logic into a third bean. Failing at startup, before any request is served, is a deliberate feature: you find
+  wiring mistakes when you deploy, not when the first customer hits the broken endpoint.
+solution: |
+  import java.io.BufferedReader;
+  import java.io.InputStreamReader;
+  import java.util.*;
+
+  public class Main {
+
+      static class StartupException extends RuntimeException {
+          StartupException(String message) { super(message); }
+      }
+
+      static final Map<String, List<String>> beans = new LinkedHashMap<>();
+      static final Set<String> created = new LinkedHashSet<>();
+      static final List<String> creating = new ArrayList<>();
+
+      static void create(String name) {
+          if (created.contains(name)) return;
+          int start = creating.indexOf(name);
+          if (start >= 0) {
+              List<String> cycle = new ArrayList<>(creating.subList(start, creating.size()));
+              cycle.add(name);
+              throw new StartupException("BeanCurrentlyInCreationException: " + String.join(" -> ", cycle));
+          }
+          creating.add(name);
+          for (String dep : beans.get(name)) {
+              if (!beans.containsKey(dep)) {
+                  throw new StartupException("NoSuchBeanDefinitionException: no bean named '" + dep
+                          + "' (required by '" + name + "')");
+              }
+              create(dep);
+          }
+          creating.remove(creating.size() - 1);
+          created.add(name);
+      }
+
+      public static void main(String[] args) throws Exception {
+          BufferedReader in = new BufferedReader(new InputStreamReader(System.in));
+          String line;
+          while ((line = in.readLine()) != null) {
+              if (line.isBlank()) continue;
+              int colon = line.indexOf(':');
+              String name = line.substring(0, colon).trim();
+              List<String> deps = new ArrayList<>();
+              for (String d : line.substring(colon + 1).split(",")) {
+                  if (!d.isBlank()) deps.add(d.trim());
+              }
+              beans.put(name, deps);
+          }
+
+          try {
+              for (String name : beans.keySet()) {
+                  create(name);
+              }
+          } catch (StartupException e) {
+              System.out.println(e.getMessage());
+              return;
+          }
+          for (String name : created) {
+              System.out.println("create " + name);
+          }
+          System.out.println("context started with " + created.size() + " beans");
+      }
+  }

@@ -1,0 +1,154 @@
+id: qa-selenium-ch-explicit-wait
+title: Replace the fixed sleep with a polling wait
+module: qa-selenium
+type: complete-code
+difficulty: medium
+minutes: 25
+objective: Implement the polling loop behind WebDriverWait.until and see why it beats a fixed sleep.
+lessons: [qa-selenium]
+language: java
+instructions: |
+  A colleague's helper waits for an element with a **fixed sleep**: it sleeps the whole timeout, checks once, and
+  either returns or throws. Tests became slow (every wait costs the full timeout) and still fail when the check
+  happens to run at the wrong moment.
+
+  Rewrite `waitUntil` as a **polling explicit wait**, modelled on Selenium's `WebDriverWait`. Time is simulated with
+  a `FakeClock`, so the program runs instantly:
+
+  1. Check the condition immediately. If it is true, return the current time.
+  2. If the time is up (`now >= start + timeout`), throw `TimeoutException` with the message
+     `TimeoutException: condition not met within <timeout> ms`.
+  3. Otherwise sleep for `poll` ms - but never past the deadline (sleep `min(poll, remaining)`), then go back to 1.
+
+  **Input (stdin):** three integers `readyAt timeout poll`. The element becomes ready at `readyAt` ms; `-1` means it
+  never appears. `main` (already written) counts every check and prints either
+  `found after <t> ms, checks: <n>` or `<exception message>, checks: <n>`.
+
+  Example: `600 2000 250` checks at 0, 250, 500 and 750 ms, so it prints `found after 750 ms, checks: 4`.
+starter: |
+  import java.util.Scanner;
+  import java.util.function.BooleanSupplier;
+
+  public class Main {
+      static class FakeClock {
+          long now = 0;
+          void sleep(long ms) { now += ms; }
+      }
+
+      static class TimeoutException extends RuntimeException {
+          TimeoutException(String message) { super(message); }
+      }
+
+      // TODO: replace the fixed sleep with a polling loop (see instructions)
+      static long waitUntil(FakeClock clock, BooleanSupplier condition, long timeoutMs, long pollMs) {
+          clock.sleep(timeoutMs);
+          if (condition.getAsBoolean()) {
+              return clock.now;
+          }
+          throw new TimeoutException("TimeoutException: condition not met within " + timeoutMs + " ms");
+      }
+
+      static int checks = 0;
+
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          long readyAt = in.nextLong(), timeout = in.nextLong(), poll = in.nextLong();
+          FakeClock clock = new FakeClock();
+          BooleanSupplier elementVisible = () -> {
+              checks++;
+              return readyAt >= 0 && clock.now >= readyAt;
+          };
+          try {
+              long t = waitUntil(clock, elementVisible, timeout, poll);
+              System.out.println("found after " + t + " ms, checks: " + checks);
+          } catch (TimeoutException e) {
+              System.out.println(e.getMessage() + ", checks: " + checks);
+          }
+      }
+  }
+hints:
+  - Remember the deadline once at the start (clock.now + timeoutMs), then use a while (true) loop around "check, maybe throw, sleep".
+  - The order inside the loop matters - check the condition first, then compare clock.now with the deadline, and only then sleep.
+  - "Sleep Math.min(pollMs, deadline - clock.now) so the last check lands exactly on the deadline instead of after it."
+tests:
+  - name: element appears between polls
+    input: "600 2000 250\n"
+    expected: "found after 750 ms, checks: 4"
+  - name: element never appears
+    input: "-1 1000 300\n"
+    expected: "TimeoutException: condition not met within 1000 ms, checks: 5"
+  - name: already visible
+    input: "0 5000 500\n"
+    expected: "found after 0 ms, checks: 1"
+    hidden: true
+  - name: ready exactly at the deadline
+    input: "1000 1000 300\n"
+    expected: "found after 1000 ms, checks: 5"
+    hidden: true
+  - name: one millisecond too late
+    input: "1001 1000 300\n"
+    expected: "TimeoutException: condition not met within 1000 ms, checks: 5"
+    hidden: true
+  - name: poll interval longer than the timeout
+    input: "400 300 1000\n"
+    expected: "TimeoutException: condition not met within 300 ms, checks: 2"
+    hidden: true
+  - name: long timeout, fast element
+    input: "120 30000 500\n"
+    expected: "found after 500 ms, checks: 2"
+    hidden: true
+checks:
+  mustNotContain: ["Thread\\.sleep"]
+explanation: |
+  A polling wait returns as soon as the condition is true, so a fast page costs milliseconds instead of the whole
+  timeout, and a slow page still gets the full timeout before the test fails with a clear `TimeoutException`. The
+  fixed sleep is wrong in both directions: in the "long timeout, fast element" case it would burn 30 seconds for an
+  element that was ready after 120 ms. Selenium's `WebDriverWait` (a `FluentWait`) works the same way: it checks,
+  compares the clock with the deadline, sleeps the polling interval (500 ms by default) and repeats; it can also
+  ignore chosen exceptions such as `NoSuchElementException` while polling. Real Selenium sleeps the full interval, so
+  its final check may land slightly after the deadline - capping the sleep, as here, keeps the model exact.
+solution: |
+  import java.util.Scanner;
+  import java.util.function.BooleanSupplier;
+
+  public class Main {
+      static class FakeClock {
+          long now = 0;
+          void sleep(long ms) { now += ms; }
+      }
+
+      static class TimeoutException extends RuntimeException {
+          TimeoutException(String message) { super(message); }
+      }
+
+      static long waitUntil(FakeClock clock, BooleanSupplier condition, long timeoutMs, long pollMs) {
+          long deadline = clock.now + timeoutMs;
+          while (true) {
+              if (condition.getAsBoolean()) {
+                  return clock.now;
+              }
+              if (clock.now >= deadline) {
+                  throw new TimeoutException("TimeoutException: condition not met within " + timeoutMs + " ms");
+              }
+              clock.sleep(Math.min(pollMs, deadline - clock.now));
+          }
+      }
+
+      static int checks = 0;
+
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          long readyAt = in.nextLong(), timeout = in.nextLong(), poll = in.nextLong();
+          FakeClock clock = new FakeClock();
+          BooleanSupplier elementVisible = () -> {
+              checks++;
+              return readyAt >= 0 && clock.now >= readyAt;
+          };
+          try {
+              long t = waitUntil(clock, elementVisible, timeout, poll);
+              System.out.println("found after " + t + " ms, checks: " + checks);
+          } catch (TimeoutException e) {
+              System.out.println(e.getMessage() + ", checks: " + checks);
+          }
+      }
+  }
