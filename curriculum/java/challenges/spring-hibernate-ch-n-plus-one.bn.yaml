@@ -1,0 +1,31 @@
+title: SQL লগ পড়ুন - N+1 ধরুন
+objective: Hibernate-এর SQL লগে N+1 select সমস্যা চিনতে পারা এবং এক কুয়েরিতে ডেটা load করার সমাধানটি বেছে নেওয়া।
+instructions: |
+  ক্যাটালগ বড় হয়ে 2,000 বইয়ে পৌঁছানোর পর `GET /api/books` ধীর হয়ে গেছে। কেউ একজন SQL logging চালু করেছেন
+  (`logging.level.org.hibernate.SQL=DEBUG`)। service আর লগটি পড়ুন।
+question: কী ঘটছে, আর সবচেয়ে উপযুক্ত সমাধান কোনটি?
+options:
+  - "ডেটাবেসে book.title-এ কোনো index নেই; একটি যোগ করুন"
+  - "একটি কুয়েরি বইগুলো load করে, তারপর getAuthor().getName() প্রতিটি lazy proxy ছোঁয়ার সাথে সাথে প্রতিটি আলাদা author-এর জন্য একটি করে বাড়তি কুয়েরি চলে (N+1)। author-দের একই কুয়েরিতে load করুন, যেমন একটি repository মেথডে @EntityGraph(attributePaths = \"author\") দিয়ে, অথবা একটি JOIN FETCH কুয়েরি দিয়ে"
+  - "@Transactional(readOnly = true) Hibernate-কে প্রতিটি row আবার পড়তে বাধ্য করে; এটি সরিয়ে দিন"
+  - "first-level cache বন্ধ আছে; ঠিক করতে second-level cache চালু করুন"
+hints:
+  - কুয়েরিগুলো গুনুন - বইয়ের জন্য 1টি, তারপর প্রতিটি... কীসের জন্য একটি করে? জাভা কোডের কোন লাইনটি এগুলো চালাচ্ছে?
+  - সমাধানটি এমন হওয়া চাই যাতে ডেটাবেস বই আর author একসাথে ফেরত দেয়।
+explanation: |
+  এটিই ক্লাসিক **N+1 select সমস্যা**: লিস্টের জন্য 1টি কুয়েরি, তারপর N টি কুয়েরি - এই persistence context-এ এখনো load
+  হয়নি এমন প্রতিটি author proxy-র জন্য একটি করে (first-level cache *একই* author-এর পুনরাবৃত্তি ঠেকায়, তাই সংখ্যাটি 2,000
+  নয়, প্রায় 616)। প্রতিটি কুয়েরি আলাদাভাবে দ্রুত; কিন্তু সব মিলিয়ে খরচ হয় শত শত network round trip।
+
+  সমাধান হলো বইয়ের সাথে সাথেই association-টি নিয়ে আসা:
+
+  ```java
+  @EntityGraph(attributePaths = "author")
+  @Query("select b from Book b")
+  List<Book> findAllWithAuthor();
+  ```
+
+  অথবা `@Query("select b from Book b join fetch b.author")`। বড় লিস্টের ক্ষেত্রে এর সাথে pagination যোগ করুন, কিংবা এমন
+  একটি DTO projection ব্যবহার করুন যা কেবল দরকারি তিনটি column-ই select করে। `hibernate.default_batch_fetch_size` একটি
+  ভালো global safety net (এটি `where id in (...)` দিয়ে proxy-গুলো batch আকারে load করে), তবে প্রতিটি use case-এর জন্য স্পষ্ট
+  fetch plan থাকা বেশি পরিষ্কার। `title`-এ index দিলে কুয়েরির সংখ্যা কমবে না।

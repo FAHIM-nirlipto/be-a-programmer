@@ -48,6 +48,30 @@ quiz:
     options: ["totalPrice", "TotalPrice", "total_price", "TOTAL-PRICE"]
     answer: 2
     explanation: Variables and functions use snake_case. CamelCase is for classes, UPPER_CASE for constants, and hyphens are not allowed in names at all.
+  - type: output
+    question: What does this print?
+    code: |
+      total = 120
+      if total > 100:
+          print("A")
+          if total > 500:
+              print("B")
+          print("C")
+      print("D")
+    answer: |
+      A
+      C
+      D
+    explanation: print("A") and print("C") are both in the outer block, which runs because 120 > 100. print("B") sits one level deeper, inside the inner if, and 120 > 500 is False. print("D") is at column 0 and always runs.
+  - type: choice
+    question: A script runs without any error, but it prints "Free delivery" for every order, even very small ones. The print line is directly below an if block. What is the most likely cause?
+    options:
+      - "The if header is missing its colon"
+      - "The print line is not indented, so it is outside the if block and always runs"
+      - "Tabs and spaces are mixed in the file"
+      - "print() cannot be used inside an if block"
+    answer: 1
+    explanation: A missing colon or mixed indentation stops the program with an error. A line that was de-indented by accident is still valid Python - it simply no longer belongs to the if, so it runs every time. No error message warns you.
 ---
 
 ## Why it matters
@@ -162,6 +186,55 @@ print("Grand total:", grand_total)
 * Spaces around `=` and operators: `total = price * qty`, not `total=price*qty`.
 * Keep lines under about 79-100 characters; split long ones inside brackets.
 
+## Another worked example
+
+The shopping summary had one `if`/`else` on a single level. Real programs put blocks **inside** blocks. This script
+prices a parcel at a courier desk: a parcel that is too heavy is rejected, and only an accepted parcel goes through
+the inner checks. Watch the indentation - it alone decides which lines run.
+
+```python
+"""Parcel label - nested blocks, pass and a call split over several lines."""
+
+MAX_WEIGHT_KG = 20
+
+typed_weight = "7"              # what input() would give us: text, not a number
+weight = int(typed_weight)      # convert it before doing maths
+is_fragile = True
+is_express = False
+
+if weight > MAX_WEIGHT_KG:
+    print("Parcel rejected: too heavy")
+else:
+    price = 80 + weight * 15
+    if is_fragile:
+        price = price + 40      # runs only for fragile parcels
+        print("Handle with care sticker added")
+    if is_express:
+        pass                    # express pricing is not decided yet
+    print(
+        "Weight:", weight, "kg",
+        "| Fragile:", is_fragile,
+        "| Price:", price, "taka",
+    )
+
+print("Next parcel, please.")
+```
+
+What is new here:
+
+* `typed_weight` holds the **text** `"7"`, exactly what `input()` would return. `int(typed_weight)` turns it into
+  the number `7`; without that line `weight * 15` would not be a calculation at all.
+* The two inner `if` statements are indented 4 spaces because they live inside the `else` block; their own blocks
+  are indented 8 spaces. Each level of nesting adds one more step of 4 spaces.
+* `pass` is a statement that does nothing. It fills the block of `if is_express:` so the header is valid while the
+  real code is still missing.
+* The last `print(` inside the `else` block is one statement written over five lines. Inside the brackets you may
+  break the line after any comma, and a comma after the last value is allowed.
+* Trace it: 7 is not above 20, so the `else` block runs. `80 + 7 * 15` is 185, the fragile surcharge makes it 225,
+  and `is_express` is False so `pass` is skipped. The output is `Handle with care sticker added`, then
+  `Weight: 7 kg | Fragile: True | Price: 225 taka`, then `Next parcel, please.` - that last line is at column 0
+  and would be printed for a rejected parcel too.
+
 ## Common mistakes
 
 * **Forgetting the colon.** `if x > 3` raises `SyntaxError: expected ':'`.
@@ -177,6 +250,21 @@ print("Grand total:", grand_total)
 if total > 100
     print("big order")      # SyntaxError: expected ':'
 ```
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, and compare with the expected result.
+
+1. **Repair the header.** Type these three lines exactly as shown, all starting at column 0: `score = 75`, then
+   `if score >= 50`, then `print("Passed")`. Fix the two syntax problems. *Expected:* `Passed`.
+2. **Inside or outside?** Set `stock = 0`. Write an `if stock > 0:` whose block prints `In stock` and
+   `Ships today`, followed by a line at column 0 that prints `Check finished`. *Expected:* only `Check finished`.
+   Change `stock` to `3` and run again. *Expected:* all three lines.
+3. **Split a long statement.** Store `1200 + 350 + 475 + 90 + 60` in a variable called `total`, written over at
+   least three lines inside parentheses, and print it with a label. *Expected:* `Total: 2175`.
+
+If Python reports an error, read the line number first and then look at the end of that line and the start of the
+next one - a missing colon and a wrong indent are found in exactly those two places.
 
 ## Mini assignment
 

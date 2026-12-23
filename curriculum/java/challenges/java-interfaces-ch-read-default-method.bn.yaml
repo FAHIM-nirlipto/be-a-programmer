@@ -1,0 +1,23 @@
+title: "কোড রিডিং: default মেথড ও overriding"
+objective: interface যখন default মেথড দেয় আর ক্লাসগুলো তার কয়েকটি override করে, তখন কোন implementation চলবে তা অনুমান করা।
+instructions: |
+  একটি notification library তার contract নির্ধারণ করে একটি interface দিয়ে, যাতে default মেথড আছে। কোডটি পড়ুন এবং `main`
+  মেথড কী প্রিন্ট করে তা বেছে নিন।
+question: |-
+  প্রোগ্রামটি কী প্রিন্ট করে? (প্রতিটি অপশনে প্রিন্ট হওয়া দুটি লাইন " | " দিয়ে আলাদা করে দেখানো হয়েছে।)
+options:
+  - "[email] Payment received | [sms] Payment received"
+  - "[email] Payment received | [sms] Payme..."
+  - "[email] Payme... | [sms] Payme..."
+  - "এটি compile হয় না, কারণ EmailNotifier send() আর format() ইমপ্লিমেন্ট করেনি।"
+hints:
+  - একটি ক্লাসকে কোন মেথডগুলো ইমপ্লিমেন্ট করতেই হয়? শুধু abstract-গুলো - default মেথড inherit হয়ে আসে।
+  - default send() কল করে format()। SmsNotifier অবজেক্টের জন্য format()-এর কোন সংস্করণটি চলে?
+  - |-
+    default মেথডের ভেতর থেকে করা কলেও dynamic dispatch কাজ করে। "Payment received"-এ 5টির বেশি অক্ষর আছে।
+explanation: |
+  `EmailNotifier`-কে শুধু abstract মেথড `channel()` ইমপ্লিমেন্ট করতে হয়; সে দুটি default-ই inherit করে, তাই message অপরিবর্তিত
+  প্রিন্ট করে। `SmsNotifier` `format` override করে। inherit করা default `send()` যখন `format(msg)` কল করে, কলটি আসল
+  অবজেক্টের - একটি `SmsNotifier`-এর - উপর dispatch হয়, তাই override করা সংস্করণটি চলে এবং লেখাটিকে ছোট করে `Payme...`
+  বানায়। এটি আবার সেই template method-এরই ধারণা, তবে interface দিয়ে প্রকাশ করা: default মেথড workflow ঠিক করে, আর
+  implementation-গুলো আলাদা আলাদা ধাপ override করে।

@@ -1,0 +1,85 @@
+title: Cart ও checkout সহ ই-কমার্স স্টোর
+summary: >
+  একটি অনলাইন দোকান - category ও search সহ পণ্যের catalogue, স্থায়ী cart, stock reservation সহ checkout এবং simulated
+  payment, order history আর একটি admin অংশ। অনুশীলন হয় transaction, টাকার হিসাব, state management, নিরাপত্তা ও CI/CD।
+scenario: |
+  ঢাকার একটি ছোট ব্যবসা বই, stationery ও electronics বিক্রি করে (অ্যাকাডেমির `shop` dataset একটি বাস্তবসম্মত প্রাথমিক
+  catalogue)। গ্রাহকরা ফোনে ব্রাউজ করেন, কয়েক দিন ধরে cart-এ পণ্য যোগ করেন, আর card, bKash বা cash on delivery-তে
+  payment করেন। মালিকের দরকার পণ্য ও স্টক পরিচালনা করা এবং status অনুযায়ী order দেখা। আগে স্টকের শেষ পণ্যটি একাধিকবার
+  বিক্রি হয়ে যাওয়া আর ভুল মোট হিসাবের কারণে তাঁদের টাকা লোকসান হয়েছে।
+functional:
+  - "category, search, sorting ও pagination সহ catalogue; পণ্যের বিস্তারিত পেজ"
+  - "login করা ব্যবহারকারীর (সার্ভার) ও guest-এর (local storage, login-এ merge) জন্য স্থায়ী cart"
+  - "Checkout - ঠিকানা, payment method, order summary; একটিমাত্র transaction-এ স্টক যাচাই ও reserve"
+  - "success, failure ও timeout ফলাফল সহ simulated payment provider"
+  - "Order history ও order status tracking (NEW, PAID, SHIPPED, DELIVERED, CANCELLED)"
+  - "Admin অংশ - পণ্যের CRUD, stock adjustment, status বদলানো সহ order তালিকা"
+nonFunctional:
+  - "টাকা integer poisha (বা DECIMAL) হিসেবে রাখা, কখনোই floating point নয়"
+  - "Order দেওয়া atomic - একসাথে অনেক checkout-এও overselling হয় না (টেস্ট করা)"
+  - "Order-এর দাম কেনার সময়েই কপি করা (unit_price), পরে product থেকে পড়া নয়"
+  - "HttpOnly cookie দিয়ে authentication; admin endpoint-এ ADMIN role লাগে"
+  - "unit, API ও end-to-end টেস্ট চালানো CI pipeline; Docker দিয়ে deploy করা"
+architecture: |
+  ```text
+   React + TypeScript SPA
+     catalogue | cart (reducer + context, server sync) | checkout | account | admin
+        |
+   REST API (Spring Boot or Django)
+     catalog service | cart service | order service (transaction) | payment adapter (simulated) | admin
+        |
+   PostgreSQL
+     products, categories, customers, carts, orders, order_items, payments
+
+   GitHub Actions: lint -> test -> build images -> e2e (docker compose) -> deploy
+  ```
+api:
+  - description: পণ্যের catalogue
+  - description: বর্তমান ব্যবহারকারীর cart, হিসাব করা মোট সহ
+  - description: quantity সেট করা (0 দিলে সরিয়ে দেয়)
+  - description: Checkout - স্টক যাচাই করে এবং একটি transaction-এ order ও item তৈরি করে
+  - description: simulated payment চালানো
+  - description: ব্যবহারকারীর order history
+  - description: status বদলানো (ADMIN)
+  - description: পণ্য তৈরি (ADMIN)
+tasks:
+  - "shop dataset-কে seed data হিসেবে import করুন এবং দাম poisha-তে রূপান্তর করুন"
+  - "catalogue API ও পেজগুলো বানান"
+  - "login-এ guest cart merge সহ cart reducer ও server sync ইমপ্লিমেন্ট করুন"
+  - "row locking বা শর্তসাপেক্ষ stock update সহ একটিমাত্র transaction হিসেবে checkout ইমপ্লিমেন্ট করুন"
+  - "এমন একটি concurrency টেস্ট লিখুন যেখানে দুটি checkout শেষ পণ্যটির জন্য প্রতিযোগিতা করে"
+  - "simulated failure ও idempotent retry সহ payment adapter ইমপ্লিমেন্ট করুন"
+  - "role check সহ admin অংশ বানান"
+  - "docker compose ভিত্তিক end-to-end টেস্ট সহ CI সেট আপ করুন"
+milestones:
+  - id: m1
+    title: Catalogue
+    description: পণ্য ব্রাউজ, search ও দেখা।
+    acceptance:
+      - "search, category filter ও pagination একসাথে কাজ করে এবং URL-এ প্রতিফলিত হয়"
+  - id: m2
+    title: Cart
+    description: guest ও ব্যবহারকারীদের জন্য স্থায়ী cart।
+    acceptance:
+      - "login-এর পর guest cart ডুপ্লিকেট ছাড়াই ব্যবহারকারীর cart-এ merge হয়"
+      - "মোট হিসাব integer poisha থেকে হয় এবং সার্ভারের সাথে মেলে"
+  - id: m3
+    title: Checkout ও payment
+    description: Atomic order ও simulated payment।
+    acceptance:
+      - "concurrency টেস্ট প্রমাণ করে যে শেষ পণ্যটি দুবার বিক্রি করা যায় না"
+      - "ব্যর্থ payment-এ order NEW থাকে এবং স্টক সঠিকভাবে সামলানো হয়"
+      - "payment রিকোয়েস্ট আবার পাঠালে দুবার টাকা কাটে না"
+  - id: m4
+    title: Admin ও delivery
+    description: Admin অংশ, CI ও deployment।
+    acceptance:
+      - "admin নয় এমন কেউ প্রতিটি admin endpoint থেকে 403 পায় (টেস্ট করা)"
+      - "প্রতিটি push-এ CI pipeline সব টেস্ট চালায় ও Docker image বানায়"
+reviewChecklist:
+  - "কোথাও floating-point টাকা নেই"
+  - "checkout transactional এবং race condition টেস্ট করা"
+  - "order item কেনার সময়ের দাম রাখে"
+  - "admin endpoint সার্ভারে সুরক্ষিত"
+  - "payment retry idempotent"
+  - "CI unit, API ও e2e টেস্ট চালায়"

@@ -1,0 +1,30 @@
+title: "mvn package আসলে কী কী চালায়?"
+objective: Maven-এর lifecycle phase যে আগের সব phase চালায় তা ব্যাখ্যা করা, এবং টেস্ট skip করলে আসলে কী বাদ যায় তা বোঝা।
+instructions: |
+  code review-এর সময় আপনি একটি টিমের build নির্দেশনায় এই মন্তব্যটি পড়লেন:
+
+  ```text
+  # Build the jar quickly:
+  mvn package -DskipTests
+  # Then put it where other projects on this machine can use it:
+  mvn install
+  ```
+
+  দলের এক নতুন সদস্য আপনাকে জিজ্ঞেস করল প্রতিটি কমান্ড কী করে।
+question: কোন বক্তব্যটি সঠিক?
+options:
+  - "mvn package শুধু package phase চালায়; compile ও test আপনি নিজে চালিয়েছেন বলে ধরে নেয়"
+  - "mvn package ক্রমানুসারে validate, compile, test এবং package চালায়। -DskipTests টেস্টগুলো compile করে কিন্তু রান করে না, আর mvn install এই সবকিছু আবার চালায়, সাথে verify, এবং jar-টি local repository-তে (~/.m2/repository) কপি করে"
+  - "-DskipTests jar থেকে test class-গুলো সরিয়ে দেয়, আর mvn install jar-টি Maven Central-এ upload করে"
+  - "mvn install শুধু target/ থেকে jar কপি করে, কিছুই compile করে না"
+hints:
+  - Maven-এর lifecycle phase-গুলোর একটি নির্দিষ্ট ক্রম আছে। একটি phase চাওয়া মানে তার আগের সব phase-ও চাওয়া।
+  - টেস্ট skip করার দুটি উপায় আছে - একটি শুধু রান করা বাদ দেয়, -Dmaven.test.skip=true compile করাও বাদ দেয়।
+  - install jar-টি কোথায় রাখে - আপনার মেশিনে, নাকি কোনো সার্ভারে?
+explanation: |
+  **default lifecycle**-এর কোনো phase চাওয়া মানে তার আগের সব phase-ও চালানো, তাই `mvn package` validate করে, মূল কোড
+  compile করে, টেস্ট compile ও রান করে, তারপর jar প্যাকেজ করে। `-DskipTests` টেস্টের **compile** ঠিক রাখে কিন্তু রান করা বাদ
+  দেয় (`-Dmaven.test.skip=true` দুটোই বাদ দেয়)। `mvn install` আরও এগিয়ে যায় - `verify` (integration check) পার হয়ে - এবং
+  artifact-টি `~/.m2/repository`-র **local** repository-তে কপি করে, যেখান থেকে একই মেশিনের অন্য প্রজেক্টগুলো সেটির উপর
+  নির্ভর করতে পারে। remote repository-তে publish করা `deploy`-এর কাজ। যেভাবেই হোক test class কখনো মূল jar-এ ঢোকে না। CI-তে
+  বেশিরভাগ টিম সরাসরি `mvn -B verify` চালায়।

@@ -44,6 +44,25 @@ quiz:
     options: ["The last page", "An empty list with 200", "404 with detail 'Invalid page.'", "400 Bad Request"]
     answer: 2
     explanation: 'An out-of-range page raises NotFound, so the client gets 404 {"detail": "Invalid page."}.'
+  - type: output
+    question: A limit/offset request asks for ?limit=3&offset=6 on 7 items. What does this print?
+    code: |
+      items = list(range(1, 8))
+      limit, offset = 3, 6
+      page = items[offset:offset + limit]
+      has_next = offset + limit < len(items)
+      print(page, has_next)
+    answer: "[7] False"
+    explanation: Offset 6 skips the first six items, so only item 7 is left. A slice past the end is simply shorter, and 6 + 3 = 9 is not smaller than 7, so there is no next page.
+  - type: choice
+    question: A user is on page 1 of an offset-paginated feed (newest first). Before they open page 2, one new event is inserted at the top. What do they see on page 2?
+    options:
+      - "The last item of page 1 again, because every row moved one position down"
+      - "Page 2 exactly as it would have been before the insert"
+      - "A 404, because the page boundaries changed"
+      - "The new event, because new rows always go to the current page"
+    answer: 0
+    explanation: OFFSET counts positions, not rows. One insert in front shifts everything by one, so the item that was last on page 1 becomes the first item of page 2. A cursor remembers the last seen key instead and is not affected.
 exercise:
   prompt: >
     The page calculator below slices the right items but computes the total number of pages with floor division,
@@ -204,6 +223,63 @@ class EventFeedViewSet(viewsets.ReadOnlyModelViewSet):
 7. In a custom action, reuse the same machinery with `page = self.paginate_queryset(qs)` and
    `self.get_paginated_response(serializer.data)`.
 
+## Another worked example
+
+The first example configured DRF's classes. This one shows **why** cursor pagination exists, using nothing but
+Python lists: seven events ordered by day, a page size of 3, and an organiser who adds a new event while a
+student is still reading page 1. Press **Run** and compare what the two styles return for page 2.
+
+```python
+events = [(day, f"E{day}") for day in range(1, 8)]     # (starts_on, title), ordered by day
+SIZE = 3
+
+
+def offset_page(rows, page):
+    start = (page - 1) * SIZE
+    return rows[start:start + SIZE]
+
+
+def cursor_page(rows, after=None):
+    rest = [r for r in rows if after is None or r[0] > after]
+    page = rest[:SIZE]
+    next_cursor = page[-1][0] if len(rest) > SIZE else None
+    return page, next_cursor
+
+
+def titles(page):
+    return [title for _, title in page]
+
+
+first_offset = offset_page(events, 1)
+first_cursor, cursor = cursor_page(events)
+print("page 1:", titles(first_offset), "cursor after day", cursor)
+
+# while the user reads page 1, an organiser adds an event that sorts first
+events = sorted(events + [(0, "NEW")])
+
+print("offset page 2:", titles(offset_page(events, 2)))
+second, cursor = cursor_page(events, after=cursor)
+print("cursor page 2:", titles(second), "next cursor:", cursor)
+third, cursor = cursor_page(events, after=cursor)
+print("cursor page 3:", titles(third), "next cursor:", cursor)
+```
+
+What is new here:
+
+* `offset_page` is what `PageNumberPagination` and `LimitOffsetPagination` do: count positions from the start.
+  After the insert every row sits one position later, so page 2 begins with `E3` again:
+  `offset page 2: ['E3', 'E4', 'E5']` - a duplicate the user has already seen.
+* `cursor_page` is the idea behind `CursorPagination`: it remembers the **key of the last row seen** (day 3) and
+  asks for rows *after* it - the list version of `WHERE starts_on > 3 LIMIT 3`. The insert in front changes
+  nothing: `cursor page 2: ['E4', 'E5', 'E6'] next cursor: 6`.
+* The cursor is `None` when no rows are left, which is how the client knows to stop:
+  `cursor page 3: ['E7'] next cursor: None`. There is no page number and no total count anywhere - exactly the
+  trade-off of cursor pagination.
+* The first line of output is `page 1: ['E1', 'E2', 'E3'] cursor after day 3`: on unchanged data both styles
+  return the same page.
+* The key must be unique and must not change. Here every event has its own day; real tables add `id` as a
+  tie-breaker, which is why the DRF class above orders by `("starts_at", "id")`.
+
 ## Common mistakes
 
 * **Unordered querysets.** Without `order_by`, page boundaries can shift between requests. Order by something
@@ -215,6 +291,23 @@ class EventFeedViewSet(viewsets.ReadOnlyModelViewSet):
 * **Deep OFFSETs on huge tables.** `OFFSET 900000` makes the database walk 900,000 rows. Use cursor pagination for
   feeds and exports.
 * **Expensive `COUNT(*)`** on big filtered tables; consider cursor pagination or caching counts.
+
+## Try it yourself
+
+Three short drills. They need only plain Python, so write each one in the Playground, run it, and compare with
+the expected result.
+
+1. **Page math.** For `count = 57` and `size = 20`, compute `total_pages`, and for `page = 3` the `start` index
+   and how many items that page holds. *Expected:* `3`, `40` and `17`.
+2. **Limit/offset slice.** Put the numbers 1 to 23 in a list and write `limit_offset(items, limit, offset)` that
+   returns the slice and the next offset (or `None` when there is no next page). Call it with `limit=10,
+   offset=20`. *Expected:* `[21, 22, 23]` and `None`.
+3. **Follow the cursor.** Copy `cursor_page` from the worked example and call it in a `while` loop, starting with
+   `after=None` and stopping when the returned cursor is `None`. Collect every title you receive. *Expected:* 3
+   requests and the 7 titles `E1` to `E7`, each exactly once.
+
+If a number is off by one, print `start` and `end` for every page and check them against the picture in the
+visual explanation - pagination bugs almost always live at the page boundary.
 
 ## Mini assignment
 

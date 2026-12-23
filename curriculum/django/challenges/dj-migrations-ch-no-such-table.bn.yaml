@@ -1,0 +1,42 @@
+title: "OperationalError: no such table: events_registration"
+objective: "\"no such table\" error-কে makemigrations / migrate-এর কাজের ধারার সাথে মেলানো।"
+instructions: |
+  আপনি `events/models.py`-তে `Registration` model যোগ করলেন, `python manage.py runserver` আবার চালু করলেন এবং
+  **Register**-এ ক্লিক করলেন। পেজটি ক্র্যাশ করে:
+
+  ```text
+  django.db.utils.OperationalError: no such table: events_registration
+  ```
+
+  সার্ভার চালু হওয়ার সময় এটিও প্রিন্ট করেছিল:
+
+  ```text
+  You have 1 unapplied migration(s). Your project may not work properly until you apply the
+  migrations for app(s): events.
+  Run 'python manage.py migrate' to apply them.
+  ```
+
+  `python manage.py showmigrations events` প্রিন্ট করে:
+
+  ```text
+  events
+   [X] 0001_initial
+   [ ] 0002_registration
+  ```
+question: পরিস্থিতিটি কী, আর এর সমাধান কী?
+options:
+  - "migration ফাইলটি কখনো তৈরিই হয়নি; python manage.py makemigrations events চালান"
+  - "migration ফাইল 0002_registration আছে, কিন্তু ডেটাবেসে apply করা হয়নি; python manage.py migrate চালান"
+  - "প্রথম migration-এর পরে SQLite নতুন টেবিল সমর্থন করে না; db.sqlite3 মুছে আবার গোড়া থেকে শুরু করুন"
+  - "model-টিতে class Meta: db_table = \"registration\" লাগবে, কারণ Django টেবিলের নাম আন্দাজ করতে পারে না"
+hints:
+  - "showmigrations apply হওয়া migration-গুলোকে [X] দিয়ে চিহ্নিত করে। তাহলে [ ] মানে কী?"
+  - makemigrations পরিবর্তনগুলোর বর্ণনা দিয়ে পাইথন ফাইল লেখে; migrate সেগুলো ডেটাবেসের উপর চালায়।
+  - সার্ভার চালু হওয়ার সময়ের বার্তাতেই আপনার দরকারি কমান্ডটির নাম বলা আছে।
+explanation: |
+  দুটি কমান্ড, দুটি কাজ: `makemigrations` আপনার model-গুলোকে বিদ্যমান migration ফাইলের সাথে মিলিয়ে দেখে এবং একটি নতুন
+  ফাইল লেখে (এখানে `0002_registration.py` আগে থেকেই আছে - `showmigrations` সেটি দেখাচ্ছে); `migrate` apply না হওয়া
+  migration-গুলো ডেটাবেসের উপর চালায় এবং সেগুলো `django_migrations` টেবিলে লিখে রাখে। `[ ]` মানে "apply করা হয়নি",
+  তাই `events_registration` টেবিলটি (Django-র default নাম: `<app_label>_<model name lowercased>`) কখনো তৈরিই
+  হয়নি। `showmigrations` যদি 0002-কে একেবারেই না দেখাত, তাহলে বাদ পড়া ধাপটি হতো `makemigrations`। ডেটাবেস মুছে ফেললে
+  development-এ "কাজ হয়" বটে, কিন্তু তাতে ডেটা নষ্ট হয় এবং আসল ভুলটি আড়ালে থেকে যায়।

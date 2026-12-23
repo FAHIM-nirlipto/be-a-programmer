@@ -3,6 +3,7 @@ import * as monaco from "monaco-editor";
 import editorWorker from "monaco-editor/esm/vs/editor/editor.worker?worker";
 import tsWorker from "monaco-editor/esm/vs/language/typescript/ts.worker?worker";
 import { useEffect, useState } from "react";
+import { useT } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 // Serve Monaco from our own bundle instead of a CDN: the academy must work offline.
@@ -49,6 +50,7 @@ export interface CodeEditorProps {
 
 /** Monaco editor with syntax highlighting, line numbers, formatting (Shift+Alt+F) and Ctrl+Enter to run. */
 export function CodeEditor({ value, onChange, language, height = 320, readOnly, className, onRun, ariaLabel }: CodeEditorProps) {
+  const t = useT();
   const dark = useDarkMode();
   const handleMount: OnMount = (editor, m) => {
     if (onRun) editor.addCommand(m.KeyMod.CtrlCmd | m.KeyCode.Enter, () => onRun());
@@ -62,10 +64,10 @@ export function CodeEditor({ value, onChange, language, height = 320, readOnly, 
         theme={dark ? "vs-dark" : "vs"}
         onChange={(v) => onChange?.(v ?? "")}
         onMount={handleMount}
-        loading={<div className="p-4 font-mono text-sm text-muted">Loading editor...</div>}
+        loading={<div className="p-4 font-mono text-sm text-muted">{t("shell.editor.loading")}</div>}
         options={{
           readOnly,
-          ariaLabel: ariaLabel ?? `${language} code editor`,
+          ariaLabel: ariaLabel ?? t("shell.editor.ariaLabel", { language }),
           fontFamily: '"JetBrains Mono Variable", Consolas, monospace',
           fontSize: 14,
           lineHeight: 22,

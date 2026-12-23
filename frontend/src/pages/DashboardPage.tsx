@@ -49,6 +49,7 @@ function DashboardSkeleton() {
 }
 
 const DIFF_TONE = { easy: "success", medium: "warning", hard: "danger" } as const;
+const DIFF_KEY = { easy: "dashboard.weekly.easy", medium: "dashboard.weekly.medium", hard: "dashboard.weekly.hard" } as const;
 
 export default function DashboardPage() {
   const t = useT();
@@ -110,7 +111,7 @@ export default function DashboardPage() {
               </Button>
             </div>
             <div className="mt-5 rounded-xl bg-white/12 px-4 py-3 text-sm backdrop-blur">
-              <span className="font-semibold">Next action: </span>
+              <span className="font-semibold">{t("dashboard.nextAction")}</span>
               <Link to={d.nextActionLink} className="underline decoration-white/50 underline-offset-4 hover:decoration-white">
                 {d.nextAction}
               </Link>
@@ -123,7 +124,7 @@ export default function DashboardPage() {
           <div className="flex items-center gap-3">
             <span className="grid size-12 place-items-center rounded-2xl bg-lime-soft font-display text-xl font-bold text-lime">{s.level.level}</span>
             <div className="min-w-0">
-              <p className="text-xs text-muted">Level {s.level.level}</p>
+              <p className="text-xs text-muted">{t("dashboard.level.label", { n: s.level.level })}</p>
               <p className="truncate font-semibold">{s.level.title}</p>
             </div>
           </div>
@@ -131,23 +132,23 @@ export default function DashboardPage() {
             <div className="mb-1.5 flex justify-between text-xs">
               <span className="font-semibold">{s.totalXp} XP</span>
               <span className="text-muted">
-                {s.level.nextLevelXp ? `${s.level.nextLevelXp - s.totalXp} XP to ${s.level.nextTitle ?? "next level"}` : "Top level"}
+                {s.level.nextLevelXp ? t("dashboard.level.xpTo", { xp: s.level.nextLevelXp - s.totalXp, title: s.level.nextTitle ?? t("dashboard.level.nextLevel") }) : t("dashboard.level.top")}
               </span>
             </div>
-            <ProgressBar value={xpPct} label="XP progress to next level" />
+            <ProgressBar value={xpPct} label={t("dashboard.level.progressLabel")} />
           </div>
           <div className="mt-auto grid grid-cols-2 gap-3">
             <div className="rounded-xl bg-warning-soft p-3">
               <p className="flex items-center gap-1.5 font-display text-2xl font-bold text-warning">
                 <Flame className="size-5" /> {s.currentStreak}
               </p>
-              <p className="text-xs text-muted">{t("dashboard.streak")} · best {s.bestStreak}</p>
+              <p className="text-xs text-muted">{t("dashboard.streak")} · {t("dashboard.level.bestStreak", { n: s.bestStreak })}</p>
             </div>
             <div className="rounded-xl bg-accent-soft p-3">
               <p className="flex items-center gap-1.5 font-display text-2xl font-bold text-accent-strong">
                 <Sparkles className="size-5" /> {s.xpThisWeek}
               </p>
-              <p className="text-xs text-muted">XP this week</p>
+              <p className="text-xs text-muted">{t("dashboard.level.xpThisWeek")}</p>
             </div>
           </div>
         </Card>
@@ -156,11 +157,11 @@ export default function DashboardPage() {
       {/* ------------------------------------------------------------ missions + daily */}
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="min-w-0 lg:col-span-2">
-          <SectionTitle action={<span className="text-xs font-semibold text-muted">{d.daily.missionsDone}/{d.daily.missionsTotal} done</span>}>
+          <SectionTitle action={<span className="text-xs font-semibold text-muted">{t("dashboard.missions.doneCount", { done: d.daily.missionsDone, total: d.daily.missionsTotal })}</span>}>
             {t("dashboard.todayMission")}
           </SectionTitle>
           {d.missions.length === 0 ? (
-            <EmptyState title="No missions today" description="Follow your next action above." />
+            <EmptyState title={t("dashboard.missions.emptyTitle")} description={t("dashboard.missions.emptyDescription")} />
           ) : (
             <ul className="space-y-2">
               {d.missions.map((m) => (
@@ -170,35 +171,35 @@ export default function DashboardPage() {
           )}
         </Card>
         <Card className="min-w-0">
-          <SectionTitle>Today's progress</SectionTitle>
+          <SectionTitle>{t("dashboard.daily.title")}</SectionTitle>
           <div className="space-y-4">
             <div>
               <div className="mb-1.5 flex justify-between text-sm">
-                <span className="text-muted">Missions</span>
+                <span className="text-muted">{t("dashboard.daily.missions")}</span>
                 <span className="font-semibold">
                   {d.daily.missionsDone} / {d.daily.missionsTotal}
                 </span>
               </div>
-              <ProgressBar value={d.daily.missionsTotal ? (d.daily.missionsDone / d.daily.missionsTotal) * 100 : 0} label="Missions done today" />
+              <ProgressBar value={d.daily.missionsTotal ? (d.daily.missionsDone / d.daily.missionsTotal) * 100 : 0} label={t("dashboard.daily.missionsLabel")} />
             </div>
             <div>
               <div className="mb-1.5 flex justify-between text-sm">
-                <span className="text-muted">Study time logged</span>
+                <span className="text-muted">{t("dashboard.daily.studyTime")}</span>
                 <span className="font-semibold">
-                  {d.daily.minutesLogged} / {d.daily.goalMinutes} min
+                  {t("dashboard.daily.minutesOfGoal", { done: d.daily.minutesLogged, goal: d.daily.goalMinutes })}
                 </span>
               </div>
-              <ProgressBar value={minutesPct} label="Minutes logged versus daily goal" />
+              <ProgressBar value={minutesPct} label={t("dashboard.daily.minutesLabel")} />
             </div>
             <p className="flex items-center gap-2 text-sm">
               <Target className="size-4 text-success" />
               <span>
-                <span className="font-semibold">{d.daily.outcomesToday}</span> <span className="text-muted">real outcomes today (lessons passed, challenges solved)</span>
+                <span className="font-semibold">{d.daily.outcomesToday}</span> <span className="text-muted">{t("dashboard.daily.outcomes")}</span>
               </span>
             </p>
             <Button asChild variant="outline" size="sm" className="w-full">
               <Link to="/planner">
-                <Clock /> Log study time
+                <Clock /> {t("dashboard.daily.logTime")}
               </Link>
             </Button>
           </div>
@@ -207,10 +208,10 @@ export default function DashboardPage() {
 
       {/* ------------------------------------------------------------ counters */}
       <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 lg:grid-cols-4">
-        <Stat icon={BookOpen} label="Lessons completed" value={d.counters.lessonsCompleted} />
-        <Stat icon={Swords} label="Challenges solved" value={d.counters.challengesSolved} hint={`${d.counters.challengesAttempted} attempted`} tone="info" />
-        <Stat icon={TrendingUp} label="Success rate" value={`${Math.round(d.counters.successRate)}%`} tone="success" />
-        <Stat icon={Clock} label="Study minutes" value={d.counters.studyMinutes} tone="warning" />
+        <Stat icon={BookOpen} label={t("dashboard.counters.lessons")} value={d.counters.lessonsCompleted} />
+        <Stat icon={Swords} label={t("dashboard.counters.challenges")} value={d.counters.challengesSolved} hint={t("dashboard.counters.attempted", { n: d.counters.challengesAttempted })} tone="info" />
+        <Stat icon={TrendingUp} label={t("dashboard.counters.successRate")} value={`${Math.round(d.counters.successRate)}%`} tone="success" />
+        <Stat icon={Clock} label={t("dashboard.counters.studyMinutes")} value={d.counters.studyMinutes} tone="warning" />
       </div>
 
       {/* ------------------------------------------------------------ skills + schedule */}
@@ -220,31 +221,31 @@ export default function DashboardPage() {
             action={
               <Button asChild variant="link" size="sm" className="px-0">
                 <Link to={`/roadmaps/${d.careerTrack}`}>
-                  Open roadmap <ArrowRight />
+                  {t("dashboard.skills.openRoadmap")} <ArrowRight />
                 </Link>
               </Button>
             }
           >
-            Skills · {skills?.title ?? d.careerTrackTitle}
+            {t("dashboard.skills.title", { track: skills?.title ?? d.careerTrackTitle })}
           </SectionTitle>
           {skills ? (
             <>
               <div className="mb-4 grid grid-cols-3 gap-2 text-center">
                 <div className="rounded-xl bg-surface-2 p-2.5">
                   <p className="font-display text-lg font-bold">{skills.percent}%</p>
-                  <p className="text-[11px] text-muted">lessons done</p>
+                  <p className="text-[11px] text-muted">{t("dashboard.skills.lessonsDone")}</p>
                 </div>
                 <div className="rounded-xl bg-surface-2 p-2.5">
                   <p className="font-display text-lg font-bold">
                     {skills.lessonsCompleted}/{skills.lessonCount}
                   </p>
-                  <p className="text-[11px] text-muted">lessons</p>
+                  <p className="text-[11px] text-muted">{t("dashboard.skills.lessons")}</p>
                 </div>
                 <div className="rounded-xl bg-surface-2 p-2.5">
                   <p className="font-display text-lg font-bold">
                     {skills.skillsCompetent}/{skills.skillsTotal}
                   </p>
-                  <p className="text-[11px] text-muted">skills competent</p>
+                  <p className="text-[11px] text-muted">{t("dashboard.skills.competent")}</p>
                 </div>
               </div>
               <ul className="space-y-1.5">
@@ -262,10 +263,10 @@ export default function DashboardPage() {
                     </li>
                   ))}
               </ul>
-              <p className="mt-3 text-xs text-muted">Competency is earned by passing quizzes and challenges, not by opening lessons.</p>
+              <p className="mt-3 text-xs text-muted">{t("dashboard.skills.note")}</p>
             </>
           ) : (
-            <EmptyState icon={<MapIcon />} title="No skill tree yet" action={<Button asChild variant="outline"><Link to="/roadmaps">Choose a career path</Link></Button>} />
+            <EmptyState icon={<MapIcon />} title={t("dashboard.skills.emptyTitle")} action={<Button asChild variant="outline"><Link to="/roadmaps">{t("dashboard.skills.choosePath")}</Link></Button>} />
           )}
         </Card>
 
@@ -273,22 +274,22 @@ export default function DashboardPage() {
           <SectionTitle
             action={
               <Button asChild variant="link" size="sm" className="px-0">
-                <Link to="/planner">Planner</Link>
+                <Link to="/planner">{t("dashboard.schedule.planner")}</Link>
               </Button>
             }
           >
             <span className="inline-flex items-center gap-2">
-              <CalendarDays className="size-4 text-accent-strong" /> Today's schedule
+              <CalendarDays className="size-4 text-accent-strong" /> {t("dashboard.schedule.title")}
             </span>
           </SectionTitle>
           {d.today.length === 0 ? (
             <EmptyState
               className="py-6"
-              title="Nothing scheduled"
-              description="Generate a study schedule from your roadmap."
+              title={t("dashboard.schedule.emptyTitle")}
+              description={t("dashboard.schedule.emptyDescription")}
               action={
                 <Button asChild variant="outline" size="sm">
-                  <Link to="/planner">Plan my next 2 weeks</Link>
+                  <Link to="/planner">{t("dashboard.schedule.plan")}</Link>
                 </Button>
               }
             />
@@ -297,9 +298,9 @@ export default function DashboardPage() {
               {d.today.map((it) => (
                 <li key={it.id}>
                   <Link to={scheduledItemLink(it)} className="flex min-w-0 items-center gap-3 rounded-xl p-2 hover:bg-surface-2">
-                    {it.done ? <CheckCircle2 className="size-4 shrink-0 text-success" aria-label="Done" /> : <Circle className="size-4 shrink-0 text-muted" aria-label="To do" />}
+                    {it.done ? <CheckCircle2 className="size-4 shrink-0 text-success" aria-label={t("dashboard.schedule.done")} /> : <Circle className="size-4 shrink-0 text-muted" aria-label={t("dashboard.schedule.todo")} />}
                     <span className={cn("min-w-0 flex-1 truncate text-sm", it.done && "text-muted line-through")}>{it.title}</span>
-                    <span className="shrink-0 text-xs text-muted">{it.minutes}m</span>
+                    <span className="shrink-0 text-xs text-muted">{t("dashboard.schedule.minutesShort", { n: it.minutes })}</span>
                   </Link>
                 </li>
               ))}
@@ -313,7 +314,7 @@ export default function DashboardPage() {
         <Card className="min-w-0">
           <SectionTitle>
             <span className="inline-flex items-center gap-2">
-              <Trophy className="size-4 text-warning" /> Weekly challenge
+              <Trophy className="size-4 text-warning" /> {t("dashboard.weekly.title")}
             </span>
           </SectionTitle>
           {d.weeklyChallenge ? (
@@ -321,19 +322,19 @@ export default function DashboardPage() {
               <p className="font-semibold">{d.weeklyChallenge.title}</p>
               <p className="mt-1 text-sm text-muted">{d.weeklyChallenge.objective}</p>
               <div className="mt-3 flex flex-wrap gap-1.5">
-                <Badge tone={DIFF_TONE[d.weeklyChallenge.difficulty]}>{d.weeklyChallenge.difficulty}</Badge>
+                <Badge tone={DIFF_TONE[d.weeklyChallenge.difficulty]}>{t(DIFF_KEY[d.weeklyChallenge.difficulty])}</Badge>
                 <Badge>{d.weeklyChallenge.moduleTitle}</Badge>
-                {d.weeklyChallenge.solved && <Badge tone="success">Solved</Badge>}
-                <Badge tone="lime">Bonus XP</Badge>
+                {d.weeklyChallenge.solved && <Badge tone="success">{t("dashboard.weekly.solved")}</Badge>}
+                <Badge tone="lime">{t("dashboard.weekly.bonus")}</Badge>
               </div>
               <Button asChild variant="outline" size="sm" className="mt-4">
                 <Link to={`/challenges/${d.weeklyChallenge.id}`}>
-                  {d.weeklyChallenge.solved ? "Review" : "Take it on"} <ArrowRight />
+                  {d.weeklyChallenge.solved ? t("dashboard.weekly.review") : t("dashboard.weekly.take")} <ArrowRight />
                 </Link>
               </Button>
             </div>
           ) : (
-            <p className="text-sm text-muted">No weekly challenge this week.</p>
+            <p className="text-sm text-muted">{t("dashboard.weekly.none")}</p>
           )}
         </Card>
 
@@ -341,20 +342,20 @@ export default function DashboardPage() {
           <SectionTitle
             action={
               <Button asChild variant="link" size="sm" className="px-0">
-                <Link to="/challenges">All</Link>
+                <Link to="/challenges">{t("dashboard.all")}</Link>
               </Button>
             }
           >
-            Recent challenges
+            {t("dashboard.recent.title")}
           </SectionTitle>
           {d.recentChallenges.length === 0 ? (
             <EmptyState
               className="py-6"
-              title="No attempts yet"
-              description="Challenges are where skills are proven."
+              title={t("dashboard.recent.emptyTitle")}
+              description={t("dashboard.recent.emptyDescription")}
               action={
                 <Button asChild variant="outline" size="sm">
-                  <Link to="/challenges">Browse challenges</Link>
+                  <Link to="/challenges">{t("dashboard.recent.browse")}</Link>
                 </Button>
               }
             />
@@ -363,7 +364,7 @@ export default function DashboardPage() {
               {d.recentChallenges.slice(0, 5).map((c) => (
                 <li key={c.id}>
                   <Link to={`/challenges/${c.id}`} className="flex min-w-0 items-center gap-3 rounded-xl p-2 hover:bg-surface-2">
-                    {c.solved ? <CheckCircle2 className="size-4 shrink-0 text-success" aria-label="Solved" /> : <Circle className="size-4 shrink-0 text-warning" aria-label="Not solved yet" />}
+                    {c.solved ? <CheckCircle2 className="size-4 shrink-0 text-success" aria-label={t("dashboard.recent.solved")} /> : <Circle className="size-4 shrink-0 text-warning" aria-label={t("dashboard.recent.notSolved")} />}
                     <span className="min-w-0 flex-1 truncate text-sm">{c.title}</span>
                     <span className="shrink-0 text-xs text-muted">{c.bestScore}%</span>
                   </Link>
@@ -377,22 +378,22 @@ export default function DashboardPage() {
           <SectionTitle
             action={
               <Button asChild variant="link" size="sm" className="px-0">
-                <Link to="/projects">All</Link>
+                <Link to="/projects">{t("dashboard.all")}</Link>
               </Button>
             }
           >
             <span className="inline-flex items-center gap-2">
-              <FolderKanban className="size-4 text-info" /> Projects
+              <FolderKanban className="size-4 text-info" /> {t("dashboard.projects.title")}
             </span>
           </SectionTitle>
           {d.projects.length === 0 ? (
             <EmptyState
               className="py-6"
-              title="No project started"
-              description="Projects turn lessons into real skills."
+              title={t("dashboard.projects.emptyTitle")}
+              description={t("dashboard.projects.emptyDescription")}
               action={
                 <Button asChild variant="outline" size="sm">
-                  <Link to="/projects">Find a project</Link>
+                  <Link to="/projects">{t("dashboard.projects.find")}</Link>
                 </Button>
               }
             />
@@ -407,7 +408,7 @@ export default function DashboardPage() {
                         {p.milestonesDone}/{p.milestonesTotal}
                       </span>
                     </div>
-                    <ProgressBar value={p.milestonesTotal ? (p.milestonesDone / p.milestonesTotal) * 100 : 0} label={`${p.title} milestones`} />
+                    <ProgressBar value={p.milestonesTotal ? (p.milestonesDone / p.milestonesTotal) * 100 : 0} label={t("dashboard.projects.milestonesLabel", { title: p.title })} />
                   </Link>
                 </li>
               ))}
@@ -423,15 +424,15 @@ export default function DashboardPage() {
             <Bot className="size-5" />
           </span>
           <div>
-            <p className="font-semibold">Stuck? Ask your mentor</p>
-            <p className="mt-1 text-sm text-muted">Explanations, hints and debugging help - it knows which lesson you are on.</p>
+            <p className="font-semibold">{t("dashboard.mentor.title")}</p>
+            <p className="mt-1 text-sm text-muted">{t("dashboard.mentor.description")}</p>
           </div>
           <div className="mt-auto flex flex-wrap gap-2">
             <Button variant="accent" size="sm" onClick={() => setMentorOpen(true)}>
               {t("common.askMentor")}
             </Button>
             <Button asChild variant="ghost" size="sm">
-              <Link to="/mentor">Open full mentor</Link>
+              <Link to="/mentor">{t("dashboard.mentor.openFull")}</Link>
             </Button>
           </div>
         </Card>
@@ -440,12 +441,12 @@ export default function DashboardPage() {
             action={
               <Button asChild variant="link" size="sm" className="px-0">
                 <Link to="/portfolio">
-                  {earned.length}/{s.achievements.length} earned <ArrowRight />
+                  {t("dashboard.achievements.earned", { earned: earned.length, total: s.achievements.length })} <ArrowRight />
                 </Link>
               </Button>
             }
           >
-            Achievements
+            {t("dashboard.achievements.title")}
           </SectionTitle>
           <div className="grid gap-2 sm:grid-cols-2">
             {strip.map((a) => (

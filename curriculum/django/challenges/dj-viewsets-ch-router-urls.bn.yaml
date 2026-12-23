@@ -1,0 +1,15 @@
+title: "আউটপুট অনুমান করুন: router কোন কোন URL তৈরি করে?"
+objective: একটি ViewSet-এর জন্য DRF router কোন URL, কোন অনুমোদিত method এবং কোন URL name তৈরি করে তা আগে থেকে বলা।
+instructions: |
+  standard library দিয়ে লেখা এই প্রোগ্রামটি DRF-এর `SimpleRouter`-এর অনুকরণ করে। ViewSet-টি `list`, `create`,
+  `retrieve`, `partial_update` ও `destroy` ইমপ্লিমেন্ট করে (কিন্তু `update` **নয়**), সাথে আছে দুটি `@action` মেথড।
+  প্রোগ্রামটি রান না করে, এটি হুবহু যা প্রিন্ট করে তা টাইপ করুন।
+hints:
+  - বাইরের লুপটি আগে list route সামলায়, তারপর detail route; প্রতিটির পরে সেই extra action-গুলো যোগ হয় যাদের detail flag মিলে যায়।
+  - update action-টি viewset_actions-এ নেই, তাই detail route থেকে PUT বাদ পড়ে যায়।
+  - method-গুলোকে আগে বর্ণানুক্রমে sort করা হয়, তারপর বড় হাতের অক্ষরে বদলে কমা দিয়ে জোড়া লাগানো হয়।
+explanation: |
+  DRF-এর `SimpleRouter`-ও ঠিক এই ক্রমই ব্যবহার করে: আগে list route, তারপর `@action(detail=False)` route-গুলো, তারপর
+  detail route, তারপর `@action(detail=True)` route-গুলো। কোনো method তখনই bind হয় যখন ViewSet সত্যিই সেই action
+  ইমপ্লিমেন্ট করে - তাই `update()` না থাকায় `/events/{pk}/`-এ `PUT` পাঠালে `405 Method Not Allowed` আসত। URL name-গুলো
+  হলো `<basename>-list`, `<basename>-detail` ও `<basename>-<action>`, আর এগুলোই আপনি `reverse()`-এ পাঠান।

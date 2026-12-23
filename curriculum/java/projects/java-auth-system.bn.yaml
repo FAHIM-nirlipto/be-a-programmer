@@ -1,0 +1,127 @@
+title: Authentication ও অ্যাকাউন্ট সার্ভিস
+summary: >
+  Spring Security 6 ও jjwt 0.12 সহ Spring Boot 3.5-এ একটি স্বতন্ত্র identity সার্ভিস - e-mail verification সহ
+  registration, স্বল্পস্থায়ী access token আর rotating refresh token দিয়ে login, logout, password reset, role,
+  অ্যাকাউন্ট lockout ও rate limiting, এবং audit log। এমন সার্ভিস প্রতিটি প্রোডাক্টেই লাগে, অথচ খুব কম জুনিয়রই এটা ঠিকভাবে
+  বানাতে পারে; এখানে জোর শুধু endpoint চালু করায় নয়, বরং নিরাপত্তা নিয়ে যুক্তি করে ভাবায়।
+scenario: |
+  Nodi Health-এর তিনটি অভ্যন্তরীণ অ্যাপের (একটি ক্লিনিক বুকিং সাইট, স্টাফদের রোস্টার টুল আর একটি রিপোর্টিং ড্যাশবোর্ড)
+  প্রত্যেকটির নিজের আলাদা login টেবিল আছে, তিন রকম password policy, আর ফাঁস হয়ে যাওয়া কোনো অ্যাকাউন্ট সবখানে একসাথে
+  lock করার কোনো উপায় নেই। একটি penetration test-এ দেখা গেল এর একটিতে password রাখা হয়েছে সাদামাটা SHA-1 hash হিসেবে।
+  তাই CTO চান এমন একটিমাত্র authentication সার্ভিস, যার ওপর সব অ্যাপ ভরসা করবে। সেটিকে এমন JWT access token দিতে হবে
+  যা অন্য অ্যাপগুলো যাচাই করতে পারে, "সব জায়গা থেকে logout করো" সুবিধা থাকতে হবে, ভুলে যাওয়া password নিরাপদে reset
+  করা যাবে, password অনুমান করার আক্রমণ ধীর করে দেবে, আর এমন audit trail রাখবে যা compliance officer পড়তে পারেন।
+functional:
+  - e-mail ও password দিয়ে registration; একবার ব্যবহারযোগ্য token দিয়ে (24 ঘণ্টা বৈধ) e-mail যাচাই না হওয়া পর্যন্ত অ্যাকাউন্ট PENDING থাকে
+  - login করলে একটি access token (JWT, 15 মিনিট) ও একটি refresh token (opaque random মান, 14 দিন) ফেরত আসে
+  - refresh endpoint refresh token বদলে দেয় - পুরনোটি অকার্যকর হয়ে যায়; পুরনো token আবার ব্যবহার করলে পুরো token family বাতিল হয়
+  - logout করলে বর্তমান refresh token বাতিল হয়; "logout everywhere" একজন ইউজারের সব refresh token বাতিল করে
+  - Forgot-password একবার ব্যবহারযোগ্য reset token পাঠায় (30 মিনিট বৈধ); reset করলে নতুন password সেট হয় এবং সব session বাতিল হয়
+  - "GET /api/me বর্তমান ইউজারের profile ও role ফেরত দেয়"
+  - Admin ইউজারদের তালিকা দেখতে, role (USER, ADMIN, AUDITOR) দিতে এবং অ্যাকাউন্ট lock বা unlock করতে পারেন
+  - পরপর 5 বার ভুল login হলে অ্যাকাউন্ট 15 মিনিটের জন্য lock হয়
+  - নিরাপত্তা-সংশ্লিষ্ট প্রতিটি ঘটনা (register, verify, login সফল/ব্যর্থ, refresh, logout, reset, role পরিবর্তন, lock) audit log-এ লেখা হয়, যা AUDITOR পড়তে পারেন
+nonFunctional:
+  - Spring Security-র DelegatingPasswordEncoder দিয়ে BCrypt (বা Argon2)-এ password hash করা; ন্যূনতম দৈর্ঘ্য 10 এবং বহুল ব্যবহৃত password-এর তালিকার সাথে মিলিয়ে দেখা
+  - refresh, verification ও reset token শুধু SHA-256 hash হিসেবে রাখা হয়; আসল মান ইউজারকে একবারই দেখানো হয়
+  - login ও forgot-password-এর response থেকে বোঝা যায় না কোনো e-mail আছে কি না (user enumeration নেই)
+  - login ও forgot-password-এ প্রতি IP ও প্রতি অ্যাকাউন্টে rate limiting (যেমন Bucket4j), জবাবে Retry-After সহ 429
+  - "token না থাকলে/অবৈধ/মেয়াদোত্তীর্ণ হলে 401, role না থাকলে 403, সব JSON error একই ধাঁচের"
+  - JWT signing key আসে environment থেকে, সাথে key id (kid) header থাকে যাতে key rotation করা যায়
+  - e-mail পাঠানো হয় একটি port দিয়ে, dev-এ console/log adapter আর prod-এ SMTP adapter
+  - Testcontainers PostgreSQL দিয়ে integration test প্রতিটি flow যাচাই করে, token পুনর্ব্যবহার ও lockout সহ
+architecture: |
+  একটিমাত্র Spring Boot সার্ভিসের ভেতরে Ports-and-adapters ডিজাইন। access token যাচাই করতে অন্য সার্ভিসগুলোর শুধু public key
+  বা shared secret লাগে; refresh token কখনোই এই সার্ভিসের ডেটাবেস ছেড়ে বাইরে যায় না।
+
+  ```text
+  clients ──> /api/auth/** (public, rate-limited)    /api/me, /api/admin/** (JWT)
+                │
+  SecurityFilterChain: RateLimitFilter -> JwtAuthFilter -> authorization rules
+                │
+  application:  RegisterUser  VerifyEmail  Login  RefreshSession  Logout  RequestPasswordReset  ResetPassword  ManageUsers
+                │ ports: UserRepositoryPort, TokenRepositoryPort, MailPort, AuditPort, ClockPort, PasswordPolicy
+  domain:       User (status, failedLogins, lockedUntil), RefreshToken (family, hash, expiresAt, revokedAt), AuditEvent
+                │
+  adapters:     JPA repositories (PostgreSQL + Flyway)  |  LoggingMailAdapter / SmtpMailAdapter  |  JwtIssuer (jjwt 0.12)
+  ```
+api:
+  - description: "একটি PENDING অ্যাকাউন্ট তৈরি করে verification e-mail পাঠায় - 202 Accepted"
+  - description: "Body { token } - অ্যাকাউন্ট সক্রিয় করে; token অবৈধ বা মেয়াদোত্তীর্ণ হলে 400"
+  - description: "200 { accessToken, tokenType, expiresIn, refreshToken }; 401-এ সাধারণ বার্তা; lock থাকলে 423; rate limit পার হলে 429"
+  - description: "Body { refreshToken } - token বদলে দেয়; আগেই বদলানো token আবার ব্যবহার করলে family বাতিল হয় ও 401 আসে"
+  - description: "Body { refreshToken } পাঠালে 204 ফেরত আসে"
+  - description: "JWT - ইউজারের সব refresh token বাতিল করে - 204"
+  - description: "Body { email } - e-mail থাকুক বা না থাকুক, সবসময় 202"
+  - description: "Body { token, newPassword } - 204 এবং সব session বাতিল"
+  - description: বর্তমান ইউজারের profile ও role
+  - description: "ADMIN - পেজে ভাগ করা ইউজার তালিকা"
+  - description: "ADMIN - role প্রতিস্থাপন"
+  - description: "ADMIN - অ্যাকাউন্ট lock বা unlock"
+  - description: "AUDITOR - ফিল্টার করা, পেজে ভাগ করা audit event"
+tasks:
+  - docs/ ফোল্ডারে একটি threat model লিখুন - আক্রমণকারী কী কী চেষ্টা করতে পারে (অনুমান, token চুরি, enumeration, replay) তার তালিকা এবং প্রতিটির বিরুদ্ধে আপনার প্রতিরক্ষা
+  - schema ডিজাইন করুন এবং Flyway migration লিখুন
+  - password policy সহ registration ও verification token flow বানান (শুধু hash রাখবেন)
+  - lockout counter সহ login এবং kid header দেওয়া JwtIssuer বানান
+  - family ও reuse detection সহ refresh-token rotation বানান
+  - logout, logout-all, forgot-password ও reset-password বানান
+  - public auth endpoint-গুলোতে 429 ও Retry-After সহ rate limiting যোগ করুন
+  - audit port ও adapter লিখুন এবং প্রতিটি ঘটনা সেই পরিবর্তনের সাথে একই ট্রানজ্যাকশনে রেকর্ড করুন
+  - method security সহ admin ও auditor endpoint যোগ করুন
+  - প্রতিটি flow-এর জন্য Testcontainers দিয়ে integration test লিখুন, আক্রমণের পরিস্থিতি সহ (আবার ব্যবহার করা refresh token, মেয়াদোত্তীর্ণ reset token, 6ষ্ঠ ভুল password)
+  - springdoc দিয়ে API ডকুমেন্ট করুন এবং README ও runbook লিখুন
+milestones:
+  - id: m1
+    title: Threat model ও schema
+    description: কোড লেখার আগেই ঠিক করুন কীসের বিরুদ্ধে প্রতিরক্ষা দিচ্ছেন।
+    acceptance:
+      - docs/threat-model.md-এ অন্তত আটটি threat আছে, প্রতিটির সাথে প্রতিকার
+      - Flyway migration সব টেবিল তৈরি করে; token কলামে শুধু hash থাকে
+      - schema review-এ ব্যাখ্যা আছে কেন refresh token opaque আর access token JWT
+  - id: m2
+    title: Registration ও verification
+    description: e-mail যাচাই হওয়ার পরেই অ্যাকাউন্ট ব্যবহারযোগ্য হয়।
+    acceptance:
+      - PENDING অ্যাকাউন্ট দিয়ে login করা যায় না
+      - verification token একবারই ব্যবহার করা যায় এবং 24 ঘণ্টা পর মেয়াদ শেষ হয় (fixed clock দিয়ে টেস্ট করা)
+      - দুর্বল বা বহুল ব্যবহৃত password স্পষ্ট বার্তা দিয়ে প্রত্যাখ্যান করা হয়
+  - id: m3
+    title: Login, access ও refresh token
+    description: স্বল্পস্থায়ী JWT আর সাথে rotating refresh token।
+    acceptance:
+      - access token 15 মিনিট পর মেয়াদ হারায় এবং তাতে sub, roles ও kid থাকে
+      - প্রতিটি refresh নতুন refresh token দেয় এবং পুরনোটি অকার্যকর করে
+      - আগেই বদলানো refresh token দেখালে পুরো family বাতিল হয় এবং 401 আসে
+  - id: m4
+    title: Password reset ও logout
+    description: নিরাপদে অ্যাকাউন্ট পুনরুদ্ধার করা এবং session শেষ করা।
+    acceptance:
+      - forgot-password সবসময় 202 দেয় এবং জানা ও অজানা e-mail-এ প্রায় একই সময় নেয়
+      - সফল reset ইউজারের সব refresh token বাতিল করে
+      - logout-all-এর পর আগের প্রতিটি refresh token ব্যর্থ হয়
+  - id: m5
+    title: অপব্যবহার প্রতিরোধ
+    description: Lockout ও rate limiting।
+    acceptance:
+      - নির্দিষ্ট সময়ের মধ্যে 6ষ্ঠ ভুল password দিলে 423 আসে এবং ACCOUNT_LOCKED audit event লেখা হয়
+      - login প্রতি IP-তে rate limit করা; 429 response-এ Retry-After header থাকে
+      - error বার্তা থেকে কখনো বোঝা যায় না e-mail ভুল ছিল, না password
+  - id: m6
+    title: Admin, audit ও documentation
+    description: অপারেশনের ফিচার ও ডকুমেন্ট।
+    acceptance:
+      - admin endpoint-এ ADMIN আর audit endpoint-এ AUDITOR লাগে; দুটোই 401 ও 403-এর জন্য টেস্ট করা
+      - প্রতিটি flow প্রত্যাশিত audit event লেখে (টেস্টে যাচাই করা)
+      - OpenAPI docs, README আর একটি runbook ("একটি token ফাঁস হয়ে গেছে - এখন কী করব?") সম্পূর্ণ
+reviewChecklist:
+  - কোনো আসল refresh, verification বা reset token কখনো সংরক্ষণ বা log করা হয় না
+  - password hashing PasswordEncoder-এর মাধ্যমে ধীর adaptive অ্যালগরিদম ব্যবহার করে
+  - refresh-token reuse detection বাস্তবায়িত ও টেস্ট করা
+  - response থেকে user enumeration করা যায় না (অজানা ইউজার ও ভুল password-এ একই বার্তা ও status)
+  - lockout ও rate limiting টেস্ট করা এবং e-mail-এর অক্ষর ছোট-বড় করে ফাঁকি দেওয়া যায় না
+  - 401, 403, 423 ও 429 সঠিকভাবে এবং সর্বত্র একই নিয়মে ব্যবহার করা হয়েছে
+  - secret আসে environment থেকে; repository-তে শুধু উদাহরণ মান আছে
+  - audit event সেই পরিবর্তনের সাথে একই ট্রানজ্যাকশনে লেখা হয় যেটিকে সে বর্ণনা করে
+  - threat model কোড বাস্তবে যা করে তার সাথে মেলে
+  - integration test আক্রমণের পরিস্থিতি সহ প্রতিটি flow কভার করে

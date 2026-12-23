@@ -1,6 +1,7 @@
 package com.beaprogrammer.project;
 
 import com.beaprogrammer.common.error.ApiException;
+import com.beaprogrammer.curriculum.Lang;
 import com.beaprogrammer.curriculum.CurriculumService;
 import com.beaprogrammer.curriculum.model.Curriculum.Milestone;
 import com.beaprogrammer.curriculum.model.Curriculum.Project;
@@ -141,7 +142,7 @@ public class ProjectController {
     public ProjectDetail setRepo(@PathVariable String id, @Valid @RequestBody RepoRequest req) {
         Long uid = CurrentUser.id();
         ProjectProgress pp = projects.findByUserIdAndProjectId(uid, id)
-                .orElseThrow(() -> ApiException.badRequest("Start the project first."));
+                .orElseThrow(() -> ApiException.badRequest(Lang.pick("Start the project first.", "আগে প্রজেক্টটি শুরু করুন।")));
         pp.setRepoUrl(req.repoUrl() == null || req.repoUrl().isBlank() ? null : req.repoUrl());
         projects.save(pp);
         return detail(uid, curriculum.project(id));
@@ -163,7 +164,7 @@ public class ProjectController {
         Milestone m = p.milestones().stream().filter(x -> x.id().equals(milestoneId)).findFirst()
                 .orElseThrow(() -> ApiException.notFound("Milestone"));
         ProjectProgress pp = projects.findByUserIdAndProjectId(uid, id)
-                .orElseThrow(() -> ApiException.badRequest("Start the project first."));
+                .orElseThrow(() -> ApiException.badRequest(Lang.pick("Start the project first.", "আগে প্রজেক্টটি শুরু করুন।")));
         TreeSet<Integer> checked = new TreeSet<>();
         if (req.checked() != null) {
             req.checked().stream().filter(Objects::nonNull).filter(i -> i >= 0 && i < m.acceptance().size()).forEach(checked::add);
@@ -190,7 +191,7 @@ public class ProjectController {
         milestones.saveAndFlush(mp);
         if (complete) {
             reward = gamification.reward(uid, "MILESTONE", id + ":" + milestoneId,
-                    gamification.xpRule("milestoneCompleted", 40), "Milestone: " + m.title());
+                    gamification.xpRule("milestoneCompleted", 40), Lang.pick("Milestone: " + m.title(), "মাইলস্টোন: " + m.title()));
         }
         long done = milestones.findByUserIdAndProjectId(uid, id).stream().filter(MilestoneProgress::isCompleted).count();
         boolean projectDone = done == p.milestones().size();
@@ -199,7 +200,7 @@ public class ProjectController {
             pp.setCompletedAt(clock.instant());
             projects.saveAndFlush(pp);
             Reward r2 = gamification.reward(uid, "PROJECT", id, gamification.xpRule("projectCompleted", 200),
-                    "Project completed: " + p.title());
+                    Lang.pick("Project completed: " + p.title(), "প্রজেক্ট শেষ: " + p.title()));
             reward = new Reward(reward.xp() + r2.xp(), concat(reward, r2), r2.level(), reward.levelUp() || r2.levelUp());
         } else if (!projectDone && "COMPLETED".equals(pp.getStatus())) {
             pp.setStatus("IN_PROGRESS");

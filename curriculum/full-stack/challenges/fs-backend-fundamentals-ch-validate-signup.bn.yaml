@@ -1,0 +1,46 @@
+title: বাস্তব API-র মতো করে sign-up রিকোয়েস্ট যাচাই করুন
+objective: সার্ভারে request body যাচাই করা, প্রতিটি ফিল্ডের error জানানো, এবং validation (400)-কে business conflict (409) থেকে আলাদা রাখা।
+instructions: |
+  আপনি `POST /api/users` (sign-up)-এর সার্ভার অংশটি লিখছেন। stdin-এর প্রতিটি লাইন একটি করে raw request body। পুরো
+  রানের সময়জুড়ে user-দের memory-তে রাখা হয়, তাই পরের কোনো রিকোয়েস্টের সাথে আগের কোনোটির conflict হতে পারে।
+
+  **ধাপ 1 - parse।** লাইনটি বৈধ JSON না হলে, অথবা বৈধ JSON হলেও অবজেক্ট না হলে,
+  `400 body=must be a JSON object` প্রিন্ট করে পরের লাইনে চলে যান।
+
+  **ধাপ 2 - প্রতিটি ফিল্ড যাচাই করুন** (প্রতিটি ফিল্ডে *প্রথম* যে নিয়মটি ভাঙে সেটি জানান, তবে *সব* ফিল্ডের কথাই জানান):
+
+  | ফিল্ড | নিয়ম, ক্রমানুসারে | বার্তা |
+  |---|---|---|
+  | `name` | অবশ্যই স্ট্রিং হতে হবে, যা trim করার পর ফাঁকা নয় | `is required` |
+  | | trim করার পর দৈর্ঘ্য সর্বোচ্চ 50 | `must be at most 50 characters` |
+  | `email` | অবশ্যই স্ট্রিং হতে হবে, যা trim করার পর ফাঁকা নয় | `is required` |
+  | | trim করা মানটি `something@something.something`-এর সাথে মেলে (কোনো স্পেস নেই, ঠিক একটি `@`, `@`-এর পরে একটি `.` যার দুই পাশেই ক্যারেক্টার আছে) | `must be a valid email` |
+  | `password` | অবশ্যই ফাঁকা নয় এমন স্ট্রিং হতে হবে (trim **করবেন না**) | `is required` |
+  | | অন্তত 8 ক্যারেক্টার | `must be at least 8 characters` |
+  | | অন্তত একটি অঙ্ক `0-9` আছে | `must contain a digit` |
+  | `age` | ঐচ্ছিক - না থাকলে বা `null` হলে সমস্যা নেই। নইলে অবশ্যই পূর্ণসংখ্যা হতে হবে (JSON `true`/`false` এবং `20.5` পূর্ণসংখ্যা নয়) | `must be a whole number` |
+  | | 13 থেকে 120-এর মধ্যে, দুই প্রান্তসহ | `must be between 13 and 120` |
+
+  কোনো ফিল্ড ব্যর্থ হলে `400 ` প্রিন্ট করুন, তার পরে `field=message` জোড়াগুলো **ফিল্ডের নাম অনুযায়ী সাজিয়ে** এবং `; `
+  দিয়ে জুড়ে।
+
+  **ধাপ 3 - business rule।** ছোট হাত-বড় হাতের অক্ষরের পার্থক্য না ধরে email অবশ্যই unique হতে হবে। email আগে থেকেই
+  নিবন্ধিত থাকলে `409 email already registered` প্রিন্ট করুন। নইলে user-কে নিবন্ধন করুন এবং `201 created <email>` প্রিন্ট
+  করুন, যেখানে email trim করা এবং ছোট হাতের অক্ষরে।
+
+  উদাহরণ: `{"name": "", "email": "rina@", "password": "abc"}` দিলে প্রিন্ট হয়
+  `400 email=must be a valid email; name=is required; password=must be at least 8 characters`।
+hints:
+  - "validate(body) নামে একটি ফাংশন লিখুন, যা field -> message-এর একটি dict return করে, আর users set-এ হাত দিন কেবল তখনই যখন সেই dict ফাঁকা। json.loads-কে try/except json.JSONDecodeError-এ মুড়ে নিন।"
+  - "প্রতিটি ফিল্ডের জন্য if / elif ব্যবহার করুন, যাতে শুধু প্রথম ব্যর্থ নিয়মটিই রেকর্ড হয়। ^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$-এর মতো একটি regex দিয়ে email-এর নিয়মটি সামলানো যায়।"
+  - "পাইথনে isinstance(True, int) হলো True, তাই আগে isinstance(age, bool) চেক করুন। set-এ খোঁজার আগে .strip().lower() দিয়ে email-টি normalise করে নিন, আর প্রিন্ট করুন '; '.join(f'{k}={v}' for k, v in sorted(errors.items()))।"
+explanation: |
+  সমাধানটি সেই ক্রমই অনুসরণ করে যা একটি production API ব্যবহার করে: **parse** (এটি আদৌ একটি অবজেক্ট তো?), প্রতিটি
+  ফিল্ডের **গঠন যাচাই** এবং সব সমস্যা একসাথে জানানো, আর কেবল তার পরেই সেই **business rule**-গুলো প্রয়োগ করা যেগুলোর
+  জন্য জমা রাখা ডেটা লাগে (unique কি না সেই চেক, 409)। ধাপগুলো আলাদা রাখার অর্থ হলো, অবৈধ কোনো রিকোয়েস্ট কখনোই state
+  বদলায় না - শেষ hidden টেস্টটি ঠিক এটিই পরীক্ষা করে।
+
+  দুটি ফাঁদ মনে রাখার মতো। পাইথনে `bool` হলো `int`-এর subclass, তাই `isinstance(True, int)` হয় `True`; আগে `bool`
+  চেক করুন, নইলে `"age": true` 1 হিসেবে ফাঁক গলে ঢুকে পড়বে। আর unique কি না তা যাচাইয়ের সময় তুলনা করতে হবে একটি
+  *normalise করা* মান (trim করা, ছোট হাতের অক্ষরের email) - নইলে `Rina@Example.org` আর `rina@example.org` দুটি আলাদা
+  অ্যাকাউন্ট হয়ে যায়, আর ঠিক এই কারণেই বাস্তব সিস্টেমে `lower(email)`-এর ওপর একটি unique index যোগ করা হয়।

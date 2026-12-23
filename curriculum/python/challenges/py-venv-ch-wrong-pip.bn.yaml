@@ -1,0 +1,26 @@
+title: "requests ইনস্টল করলাম - তাহলে ModuleNotFoundError কেন?"
+objective: একটি কমান্ড আসলে কোন interpreter ও কোন environment ব্যবহার করে তা বের করা, এবং সঠিক venv-এ package ইনস্টল করা।
+instructions: |
+  করিম Linux-এ কাজ করেন। তিনি তাঁর প্রজেক্টের জন্য একটি virtual environment তৈরি করলেন, `requests` ইনস্টল করলেন এবং
+  স্ক্রিপ্ট চালালেন। এই হলো তাঁর terminal history:
+question: কোথায় ভুল হয়েছিল, আর সঠিক সমাধান কী?
+options:
+  - "requests virtual environment-এর সাথে compatible নয়; এর বদলে urllib ব্যবহার করুন"
+  - "activate করার আগেই pip চলেছিল, তাই সেটি ছিল system pip এবং requests ইনস্টল হয়েছে ব্যবহারকারীর global site-packages-এ। activate করা .venv একটি বিচ্ছিন্ন environment, যা সেটি দেখতে পায় না। venv active রেখে python -m pip install requests চালান (এবং requirements.txt-এ লিখে রাখুন)"
+  - "venv-টি ভাঙা, কারণ এটি python-এর বদলে python3 দিয়ে তৈরি হয়েছে; মুছে ফেলে python -m venv .venv চালান"
+  - "app.py-কে .venv ফোল্ডারের ভেতরে নিতে হবে, যাতে সেটি package খুঁজে পায়"
+hints:
+  - কমান্ডগুলোর ক্রম দেখুন। pip install চলার সময় কোন environment active ছিল?
+  - |-
+    "Defaulting to user installation" বার্তাটি বলে দেয় কোন pip চলেছিল।
+  - চলমান python কোন environment ব্যবহার করছে তা sys.prefix দেখায়। requests কি সেখানে ইনস্টল করা আছে?
+explanation: |
+  virtual environment হলো নিজস্ব `site-packages`-সহ একটি আলাদা ফোল্ডার; এই বিচ্ছিন্নতাই এর মূল উদ্দেশ্য। `pip install`
+  চলার সময় কিছুই activate করা ছিল না, তাই system `pip` `requests` ইনস্টল করেছে `~/.local/...`-এ - "Defaulting to user
+  installation" বার্তাটিই তা ফাঁস করে দেয় (Debian 12+ ও Ubuntu 23.04+-এ system pip
+  `externally-managed-environment` দিয়ে সরাসরি অস্বীকৃতি জানায়, অর্থাৎ OS আপনাকে venv ব্যবহার করতে বলছে)।
+  `source .venv/bin/activate`-এর পর `python` হলো venv-এর interpreter (`sys.prefix` হলো `.../weather/.venv`), যা
+  ব্যবহারকারী-স্তরের package দেখে না। venv active রেখে আবার ইনস্টল করলেই সমস্যা মেটে; `python -m pip` সবচেয়ে নিরাপদ রূপ,
+  কারণ এতে নিশ্চিত থাকে যে pip সেই interpreter-এরই, যেটি দিয়ে আপনি রান করবেন। dependency-টি `requirements.txt` (বা
+  `pyproject.toml`)-এ লিখে রাখলে যে কেউ environment-টি আবার গড়তে পারেন। `python3` দিয়ে venv তৈরি করা ঠিকই ছিল, আর
+  `.venv`-এর ভেতরে কখনো কোড রাখা হয় না।

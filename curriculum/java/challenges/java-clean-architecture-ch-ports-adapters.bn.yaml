@@ -1,0 +1,37 @@
+title: "Refactor: loan-এর নিয়মগুলোকে port-এর আড়ালে নিন"
+objective: repository port আর adapter দিয়ে use case-কে তার storage থেকে আলাদা করা, এবং জট পাকানো সংস্করণের ভুল business rule-টি ঠিক করা।
+instructions: |
+  `LoanDesk` তিনটি কাজ গুলিয়ে ফেলেছে: business rule, static map-এ storage, আর প্রিন্ট করা। map ছাড়া কেউ নিয়মগুলো test
+  করতে পারে না, আর ফাঁক গলে একটি বাগ ঢুকেছে: **আগে থেকেই ধার দেওয়া বই আবার "ধার নেওয়া" যায়**, আর চুপচাপ প্রথম
+  ধারগ্রহীতার জায়গা দখল হয়ে যায়।
+
+  ports-and-adapters আকারে refactor করুন:
+
+  * `interface LoanRepository` (এটি **port**) - use case-এর যে operation-গুলো দরকার, যেমন
+    `Optional<String> borrowerOf(String isbn)`, `int countActiveLoans(String email)`, `void save(String isbn, String email)`,
+    `void remove(String isbn)`।
+  * `class InMemoryLoanRepository implements LoanRepository` (এটি **adapter**) - একমাত্র class যে map সম্পর্কে জানে।
+  * একটি use-case class (যেমন `LoanService`), যা **constructor** দিয়ে একটি `LoanRepository` পায় এবং ফলাফলের স্ট্রিং
+    রিটার্ন করে; এটি কখনো map ছোঁয় না, প্রিন্টও করে না।
+  * `Main` সবগুলোকে জোড়া লাগায় আর ফলাফল প্রিন্ট করে।
+
+  business rule (বাদ পড়াটি ঠিক করুন):
+
+  1. `BORROW <isbn> <email>` - বইটি আগে থেকেই ধারে থাকলে: `REJECTED <isbn> already on loan`;
+     নইলে সদস্যের আগেই 3টি active loan থাকলে: `REJECTED <email> has 3 active loans`;
+     নইলে `BORROWED <isbn> by <email>`।
+  2. `RETURN <isbn>` - `RETURNED <isbn>`, অথবা `REJECTED <isbn> is not on loan`।
+  3. `ACTIVE <email>` - `<email> has <n> active loans`।
+
+  **ইনপুট (stdin)**: প্রতি লাইনে একটি কমান্ড। **আউটপুট**: প্রতি কমান্ডে ফলাফলের এক লাইন।
+hints:
+  - "নিয়মগুলোর কী কী জানতে হয় (এই isbn কে ধার নিয়েছে? এই email-এর কয়টি loan আছে?) আর কী কী করতে হয় (save, remove) তার তালিকা করুন। এই প্রশ্নগুলোই হবে `LoanRepository`-র মেথড।"
+  - "service port-টি পায় constructor দিয়ে: `LoanService(LoanRepository loans)`। তার `borrow(isbn, email)` একটি String রিটার্ন করে; `Main` সেটি প্রিন্ট করে।"
+  - "3টি loan-এর সীমার **আগে** `loans.borrowerOf(isbn).isPresent()` যাচাই করুন। গোনার কাজটি একটি map থেকেই করা যায় (email-এর সমান value-গুলো গুনুন), তাই adapter-এর লাগে কেবল একটি `Map<String, String>`।"
+explanation: |
+  refactor-এর পর dependency-র তীরগুলো ভেতরের দিকে মুখ করে: `Main` (composition root) সবকিছু জানে,
+  `InMemoryLoanRepository` জানে port-টিকে, আর `LoanService` জানে কেবল port-টিকেই। এখন যেকোনো fake repository দিয়ে
+  নিয়মগুলো test করা যায়, আর পরে JPA adapter-এ গেলেও (`class JpaLoanRepository implements LoanRepository`) একটি নিয়মও
+  ছুঁতে হয় না। নিয়মগুলো একটি পরিচ্ছন্ন মেথড হিসেবে লেখায় হারিয়ে যাওয়া যাচাইটিও স্পষ্ট হয়ে গেছে: "বইটি কি ইতিমধ্যে
+  বাইরে?" - প্রশ্নটি আসতে হবে সদস্যপ্রতি সীমার আগে। একটিমাত্র `isbn -> email` map থেকে সদস্যপ্রতি সংখ্যা বের করায় দ্বিতীয়
+  map-টি আর লাগে না, তাই দুটির মধ্যে কখনো অমিল হতে পারে না - single source of truth।

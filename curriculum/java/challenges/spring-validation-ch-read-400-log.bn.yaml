@@ -1,0 +1,24 @@
+title: "400 নয়, 500 কেন? হারিয়ে যাওয়া @Valid"
+objective: কখন Bean Validation আদৌ চলে না এবং ভুল রিকোয়েস্ট 400 দিয়ে বাতিল হওয়ার বদলে ডেটাবেস পর্যন্ত পৌঁছে যায়, তা ধরতে পারা।
+instructions: |
+  QA `POST /api/books`-এ `{"title": "", "isbn": null, "publishedYear": 2030}` পাঠিয়ে field error সহ `400 Bad Request`
+  আশা করেছিল। উল্টো তারা পাচ্ছে 500। কোড আর লগটি পড়ুন।
+question: সমস্যাটি কোথায়?
+options:
+  - "Record-এ validation annotation দেওয়া যায় না; CreateBookRequest-কে অবশ্যই setter সহ একটি class হতে হবে"
+  - "@RequestBody প্যারামিটারে @Valid (বা @Validated) দেওয়া হয়নি, তাই constraint-গুলো কখনো যাচাই হয় না এবং খারাপ ডেটা ডেটাবেস পর্যন্ত পৌঁছে যায়"
+  - "Boot 3.5-এ spring-boot-starter-validation লাগে না; ডেটাবেসের constraint-ই validation"
+  - "ISBN-এর regular expression-টি ভুল, তাই NULL error হচ্ছে"
+hints:
+  - constraint annotation শুধু নিয়মের বর্ণনা দেয়। যাচাইটি কাউকে চালু করতে হয় - @RequestBody-র পাশে সাধারণত কী বসে?
+  - "validation চললে লগে DataIntegrityViolationException-এর বদলে কোন exception দেখতেন?"
+explanation: |
+  `@NotBlank`-এর মতো annotation আসলে নিছক metadata। Spring MVC কেবল তখনই একটি `@RequestBody` argument-এ Bean Validation
+  চালায়, যখন সেটিতে `@Valid` (বা `@Validated`) দেওয়া থাকে। এটি না থাকলে ফাঁকা title আর null ISBN সোজা service-এ চলে যায়,
+  Hibernate INSERT করার চেষ্টা করে, আর ডেটাবেসের NOT NULL constraint ফেটে পড়ে - একটি unhandled exception, অতএব 500।
+
+  `public ResponseEntity<BookResponse> create(@Valid @RequestBody CreateBookRequest request)` লিখলে রিকোয়েস্টটি শুরুতেই
+  `MethodArgumentNotValidException` দিয়ে ফেইল করে, যাকে Spring 400 বানায় (আর আপনার `@RestControllerAdvice` সেটিকে
+  `fieldErrors` map আকারে সাজিয়ে দিতে পারে)। Bean Validation-এর সাথে record চমৎকার কাজ করে, আর classpath-এ
+  `spring-boot-starter-validation` আসলেই লাগে - Boot 2.3 থেকে এটি আর web starter-এর অংশ নয়। ডেটাবেসের constraint-গুলোও
+  রাখুন: সেগুলো প্রতিরক্ষার শেষ স্তর, user-কে দেখানোর validation নয়।

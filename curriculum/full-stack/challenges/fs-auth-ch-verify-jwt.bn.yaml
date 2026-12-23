@@ -1,0 +1,32 @@
+title: যে middleware জাল token বিশ্বাস করে
+objective: JWT শুধু decode না করে ঠিকভাবে verify করা - গঠন, algorithm, HMAC signature ও মেয়াদ।
+instructions: |
+  একটি penetration test-এ ধরা পড়েছে যে API-র auth middleware **যেকোনো** token মেনে নেয়: এটি শুধু payload decode করে। এটি ঠিক করুন।
+
+  ইনপুট (stdin):
+
+  * লাইন 1: HMAC secret
+  * লাইন 2: বর্তমান সময়, Unix সেকেন্ডে
+  * পরের লাইনগুলো: প্রতি লাইনে একটি token
+
+  প্রতিটি token-এর জন্য ঠিক একটি লাইন প্রিন্ট করুন, এই ক্রমে যাচাই করে:
+
+  1. `MALFORMED` - `.` দিয়ে আলাদা করা ঠিক তিনটি অংশ নেই, অথবা header/payload বৈধ base64url JSON নয়
+  2. `BAD ALGORITHM` - header-এর `alg` `HS256` নয় (এটি `alg: none` কৌশল আটকায়)
+  3. `BAD SIGNATURE` - তৃতীয় অংশটি `base64url(HMAC-SHA256(secret, header + "." + payload))` নয়
+  4. `NO EXPIRY` - payload-এ সংখ্যা হিসেবে কোনো `exp` নেই
+  5. `EXPIRED` - `exp <= now`
+  6. অন্যথায় `VALID <sub> <role>`
+
+  Node-এর built-in `crypto` মডিউল ব্যবহার করুন। signature তুলনা করুন `crypto.timingSafeEqual` দিয়ে (আগে length যাচাই করুন -
+  length আলাদা হলে এটি throw করে)।
+hints:
+  - "একটি helper decode(part) লিখুন, যা try/catch-এর ভেতরে JSON.parse(Buffer.from(part, 'base64url').toString('utf8')) করে এবং ব্যর্থ হলে null ফেরত দেয়।"
+  - "expected = crypto.createHmac('sha256', secret).update(h + '.' + p).digest(); given = Buffer.from(s, 'base64url')।"
+  - শুধু given.length === expected.length হলেই timingSafeEqual দিয়ে তুলনা করুন; নইলে সেটি bad signature।
+explanation: |
+  JWT-র payload শুধু base64url-encode করা, তাই যে কেউ সেটি বদলাতে পারে - decode করলে কিছুই প্রমাণ হয় না। সার্ভারকে নিজের secret দিয়ে
+  ঠিক `header.payload`-এর উপর HMAC আবার হিসাব করে token-এর signature-এর সাথে মিলিয়ে দেখতে হবে; payload বদলালে বা key ভিন্ন হলে
+  signature-ও ভিন্ন হয়। `alg`-কে একটি নির্দিষ্ট প্রত্যাশিত মানের সাথে যাচাই করলে `none` ঘোষণা করা token আটকায়। `timingSafeEqual`
+  কয়টি byte মিলল সেই তথ্য ফাঁস হওয়া এড়ায়। মেয়াদ যাচাই হয় সবার শেষে, এমন payload-এর উপর যা এখন আসল বলে প্রমাণিত; `exp` ছাড়া token
+  প্রত্যাখ্যান করা হয় কারণ সেটি চিরকাল বৈধ থাকত।

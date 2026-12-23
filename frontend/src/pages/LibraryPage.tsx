@@ -9,6 +9,7 @@ import { Badge, Card, CardTitle, PageHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { EmptyState, ErrorState, Select, Skeleton } from "@/components/ui/misc";
 import { errorMessage, http } from "@/lib/api";
+import { useT, type MessageKey } from "@/lib/i18n";
 import { useTracks } from "@/lib/queries";
 import type { BookmarkView, ResourceSummary } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -20,18 +21,26 @@ const BOOKMARK_ICON: Record<BookmarkView["itemType"], typeof BookOpen> = {
   PROJECT: FolderKanban,
 };
 
+const BOOKMARK_TYPE_KEY: Record<BookmarkView["itemType"], MessageKey> = {
+  LESSON: "projects.library.typeLesson",
+  RESOURCE: "projects.library.typeResource",
+  CHALLENGE: "projects.library.typeChallenge",
+  PROJECT: "projects.library.typeProject",
+};
+
 function Bookmarks() {
+  const t = useT();
   const list = useBookmarks();
   return (
     <Card className="min-w-0">
       <div className="flex items-center gap-2">
         <Bookmark className="size-4 text-accent" aria-hidden />
-        <CardTitle className="text-sm">Your bookmarks</CardTitle>
+        <CardTitle className="text-sm">{t("projects.library.yourBookmarks")}</CardTitle>
       </div>
       {list.isLoading && <Skeleton className="mt-3 h-20" />}
       {list.isError && <ErrorState message={errorMessage(list.error)} onRetry={() => void list.refetch()} />}
       {list.data?.length === 0 && (
-        <p className="mt-2 text-sm text-muted">Nothing saved yet. Use the Bookmark button on any guide, lesson or project to keep it here.</p>
+        <p className="mt-2 text-sm text-muted">{t("projects.library.noBookmarks")}</p>
       )}
       <ul className="mt-2 space-y-0.5">
         {list.data?.map((b) => {
@@ -41,7 +50,7 @@ function Bookmarks() {
               <Link to={b.link} className="flex min-w-0 items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-surface-2">
                 <Icon className="size-4 shrink-0 text-muted" aria-hidden />
                 <span className="truncate">{b.title}</span>
-                <span className="ml-auto shrink-0 text-[10px] font-semibold uppercase tracking-wide text-muted">{b.itemType.toLowerCase()}</span>
+                <span className="ml-auto shrink-0 text-[10px] font-semibold uppercase tracking-wide text-muted">{BOOKMARK_TYPE_KEY[b.itemType] ? t(BOOKMARK_TYPE_KEY[b.itemType]) : b.itemType.toLowerCase()}</span>
               </Link>
             </li>
           );
@@ -52,6 +61,7 @@ function Bookmarks() {
 }
 
 export default function LibraryPage() {
+  const t = useT();
   const tracks = useTracks();
   const [q, setQ] = useState("");
   const [debounced, setDebounced] = useState("");
@@ -70,7 +80,7 @@ export default function LibraryPage() {
     placeholderData: (prev) => prev,
   });
   const anyFilter = !!(debounced || category || track || language);
-  const trackTitle = useMemo(() => new Map(tracks.data?.map((t) => [t.id, t.title]) ?? []), [tracks.data]);
+  const trackTitle = useMemo(() => new Map(tracks.data?.map((tk) => [tk.id, tk.title]) ?? []), [tracks.data]);
   const clear = () => {
     setQ("");
     setCategory("");
@@ -81,13 +91,13 @@ export default function LibraryPage() {
   return (
     <div>
       <PageHeader
-        eyebrow="Grow"
-        title="Resource library"
-        description="Cheat sheets, command references, debugging guides, glossaries and setup guides - written for learners, printable and downloadable."
+        eyebrow={t("nav.groupGrow")}
+        title={t("projects.library.title")}
+        description={t("projects.library.description")}
         actions={
           <Button asChild variant="outline" size="sm">
             <Link to="/coverage">
-              <BarChart3 /> What the curriculum covers
+              <BarChart3 /> {t("projects.library.coverageButton")}
             </Link>
           </Button>
         }
@@ -99,16 +109,16 @@ export default function LibraryPage() {
             <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted" aria-hidden />
             <Input
               type="search"
-              aria-label="Search the library"
-              placeholder="Search guides, e.g. git, http, big-o..."
+              aria-label={t("projects.library.searchLabel")}
+              placeholder={t("projects.library.searchPlaceholder")}
               value={q}
               onChange={(e) => setQ(e.target.value)}
               className="pl-10"
             />
           </div>
 
-          <div role="group" aria-label="Category" className="mt-4 flex flex-wrap gap-1.5">
-            {[{ id: "", label: "All" }, ...CATEGORIES].map((c) => (
+          <div role="group" aria-label={t("projects.library.category")} className="mt-4 flex flex-wrap gap-1.5">
+            {[{ id: "", label: t("projects.library.all") }, ...CATEGORIES.map((c) => ({ id: c.id, label: t(c.labelKey) }))].map((c) => (
               <button
                 key={c.id || "all"}
                 type="button"
@@ -127,23 +137,23 @@ export default function LibraryPage() {
           <div className="mt-3 grid gap-2 sm:grid-cols-2">
             <div>
               <label htmlFor="lib-track" className="sr-only">
-                Track
+                {t("projects.track")}
               </label>
               <Select id="lib-track" value={track} onChange={(e) => setTrack(e.target.value)} className="h-10 text-sm">
-                <option value="">All tracks</option>
-                {tracks.data?.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.title}
+                <option value="">{t("projects.allTracks")}</option>
+                {tracks.data?.map((tk) => (
+                  <option key={tk.id} value={tk.id}>
+                    {tk.title}
                   </option>
                 ))}
               </Select>
             </div>
             <div>
               <label htmlFor="lib-language" className="sr-only">
-                Language
+                {t("projects.library.language")}
               </label>
               <Select id="lib-language" value={language} onChange={(e) => setLanguage(e.target.value)} className="h-10 text-sm">
-                <option value="">All languages</option>
+                <option value="">{t("projects.library.allLanguages")}</option>
                 {LANGUAGES.map((l) => (
                   <option key={l} value={l}>
                     {l}
@@ -154,10 +164,10 @@ export default function LibraryPage() {
           </div>
 
           <div className="mt-3 flex min-h-6 items-center justify-between text-sm text-muted">
-            <span aria-live="polite">{resources.data ? `${resources.data.length} resource${resources.data.length === 1 ? "" : "s"}` : ""}</span>
+            <span aria-live="polite">{resources.data ? t(resources.data.length === 1 ? "projects.library.countOne" : "projects.library.countOther", { n: resources.data.length }) : ""}</span>
             {anyFilter && (
               <button type="button" onClick={clear} className="inline-flex cursor-pointer items-center gap-1 hover:text-fg">
-                <X className="size-3.5" /> Clear filters
+                <X className="size-3.5" /> {t("projects.clearFilters")}
               </button>
             )}
           </div>
@@ -174,11 +184,11 @@ export default function LibraryPage() {
             {resources.data?.length === 0 && (
               <EmptyState
                 icon={<Library />}
-                title="No resources match"
-                description="Try a shorter search or another category."
+                title={t("projects.library.emptyTitle")}
+                description={t("projects.library.emptyDescription")}
                 action={
                   <Button variant="outline" onClick={clear}>
-                    Clear filters
+                    {t("projects.clearFilters")}
                   </Button>
                 }
               />
@@ -207,7 +217,7 @@ export default function LibraryPage() {
                         <span className="truncate px-1 py-0.5 text-[11px] text-muted">
                           {r.tracks
                             .slice(0, 2)
-                            .map((t) => trackTitle.get(t) ?? t)
+                            .map((tk) => trackTitle.get(tk) ?? tk)
                             .join(", ")}
                           {r.tracks.length > 2 ? ` +${r.tracks.length - 2}` : ""}
                         </span>
@@ -223,12 +233,12 @@ export default function LibraryPage() {
         <aside className="min-w-0 space-y-4">
           <Bookmarks />
           <Card>
-            <CardTitle className="text-sm">How complete is the curriculum?</CardTitle>
+            <CardTitle className="text-sm">{t("projects.library.coverageTitle")}</CardTitle>
             <p className="mt-1 text-sm text-muted">
-              The public coverage page shows, per track and module, what has full lessons and challenges and what is still planned.
+              {t("projects.library.coverageText")}
             </p>
             <Button asChild variant="link" className="mt-1 h-auto px-0">
-              <Link to="/coverage">Open the coverage page</Link>
+              <Link to="/coverage">{t("projects.library.coverageLink")}</Link>
             </Button>
           </Card>
         </aside>

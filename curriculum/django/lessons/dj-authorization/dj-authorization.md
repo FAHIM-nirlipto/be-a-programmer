@@ -45,6 +45,28 @@ quiz:
       print(can_edit(rina, {"organizer": "rina"}), can_edit(rina, {"organizer": "karim"}))
     answer: "True False"
     explanation: An object-level rule compares the user with a field of the specific object, so the same user gets different answers for different events.
+  - type: output
+    question: A user has one permission of their own and belongs to two groups. What does this print?
+    code: |
+      groups = {
+          "Organizers": {"events.add_event"},
+          "Moderators": {"events.change_event", "events.delete_event"},
+      }
+      perms = {"events.view_event"}
+      for name in ["Organizers", "Moderators"]:
+          perms |= groups[name]
+      print(len(perms), "events.delete_event" in perms, "events.publish_event" in perms)
+    answer: "4 True False"
+    explanation: A user's permissions are the union of their own permissions and those of every group they belong to - 1 + 1 + 2 = 4 here. publish_event was never granted to the user or to either group, so it is missing.
+  - type: choice
+    question: "The template shows the Delete button only inside `{% if perms.events.delete_event %}`, and the delete view has only `@login_required`. Sami, a plain student, sends a POST to /events/ai-meetup/delete/ with a script. What happens?"
+    options:
+      - "Nothing - the button was hidden, so the URL does not work for him"
+      - "The event is deleted, because the view never checks the permission"
+      - "Django returns 403 automatically because the template check failed"
+      - "He is redirected to the login page"
+    answer: 1
+    explanation: A template check only decides what is drawn on the page. The view is the only place that can stop the action, and here it only asks "is somebody logged in?". Sami is logged in, so the delete runs. Every view must repeat the rule on the server.
 exercise:
   prompt: >
     Implement `can_delete(user, event)` with these rules, checked in this order: inactive users may never delete;

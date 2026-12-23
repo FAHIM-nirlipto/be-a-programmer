@@ -1,0 +1,78 @@
+title: Full stack অ্যাপের জন্য end-to-end test framework
+summary: >
+  UI, API ও ডেটাবেস জুড়ে সম্পূর্ণ ব্যবসায়িক journey cover করা end-to-end টেস্ট - registration থেকে order বা enrolment
+  পর্যন্ত - যা docker compose দিয়ে চালু করা ফেলে-দেওয়ার-মতো environment-এ চলে, সাথে test data management, ডেটাবেস
+  যাচাই, flaky test tracking ও release quality gate।
+scenario: |
+  একটি e-learning কোম্পানির release বারবার একাধিক component জুড়ে থাকা journey ভেঙে দেয়: একজন শিক্ষার্থী web app-এ register
+  করে, টাকা দেয়, একটি backend job তাকে enrol করে, এরপর তার কোর্সটি দেখতে পাওয়ার কথা - কিন্তু প্রতিটি টিম শুধু নিজের অংশ
+  টেস্ট করে। QA প্রধান অল্প কিন্তু বিশ্বস্ত এক সেট end-to-end journey চান, যা প্রতিটি release-এর আগে পুরো সিস্টেমের একটি
+  নতুন কপিতে চলবে এবং কোনো journey ভাঙলে release আটকে দেবে।
+functional:
+  - "একটি docker compose environment (frontend, API, ডেটাবেস), যা pipeline চালু ও seed করে"
+  - "8-12টি ব্যবসায়িক journey, যেমন register -> log in -> enrol -> কোর্স দেখা; admin এডিট করে -> শিক্ষার্থী পরিবর্তন দেখে"
+  - "Hybrid ধাপ - ব্যবহারকারীর দৃশ্যমান আচরণের জন্য UI, setup-এর জন্য API, সংরক্ষিত ডেটা যাচাইয়ে SQL কুয়েরি"
+  - "Test data management - builder, unique ডেটা, run-এর মাঝে reset"
+  - "Flaky test tracking - প্রতি commit-এর ফলাফলের history এবং non-blocking job-এ চলা quarantine তালিকা"
+  - "exit criteria-র বিপরীতে ফলাফল সারাংশ করা একটি release gate job"
+nonFunctional:
+  - "sharding সহ CI-তে পুরো run 15 মিনিটের কম"
+  - "এক কমান্ডেই environment শূন্য থেকে চালু হয় এবং পরে ধ্বংস করা হয়"
+  - "প্রতিটি failure-এর সাথে trace, screenshot, API log ও সংশ্লিষ্ট DB row যুক্ত থাকে"
+  - "journey-গুলো ব্যবসার ভাষায় লেখা (Given/When/Then ধাঁচের টেস্টের নাম)"
+architecture: |
+  ```text
+   CI pipeline
+     build images -> docker compose up (web, api, db) -> seed -> run e2e shards -> collect artifacts -> gate -> down
+
+   e2e/
+   ├── journeys/          enrolment.spec.ts, admin-edit.spec.ts ...   (business scenarios)
+   ├── pages/             page objects
+   ├── api/               typed API client for setup/verification
+   ├── db/                read-only SQL checks (e.g. via pg or sqlite client)
+   ├── data/              builders and seed scripts
+   └── reporting/         flaky history (JSON per run) + gate summary script
+  ```
+api:
+  - description: journey-র জন্য ব্যবহারকারী তৈরি
+  - description: API-স্তরের setup ও যাচাইয়ের token
+  - description: enrolment-এর অবস্থা setup বা যাচাই
+tasks:
+  - "starter অ্যাপগুলো containerise বা পুনর্ব্যবহার করুন এবং health check সহ docker compose ফাইল লিখুন"
+  - "seed ও reset স্ক্রিপ্ট লিখুন"
+  - "product owner-এর সাথে (বা requirement থেকে) সবচেয়ে ঝুঁকিপূর্ণ 8-12টি journey চিহ্নিত করুন"
+  - "page object, API setup ও DB যাচাই সহ journey ইমপ্লিমেন্ট করুন"
+  - "sharding, artifact ও flaky history recorder যোগ করুন"
+  - "exit criteria-র বিপরীতে release gate-এর সারাংশ ইমপ্লিমেন্ট করুন"
+milestones:
+  - id: m1
+    title: ফেলে-দেওয়ার-মতো environment
+    description: এক কমান্ডে সিস্টেম চালু, seed ও বন্ধ হয়।
+    acceptance:
+      - "সব service healthy হলেই কেবল docker compose up --wait ফেরত আসে"
+      - "নতুন environment-এ suite আবার চালালে একই ফলাফল আসে"
+  - id: m2
+    title: প্রথম journey-গুলো
+    description: UI, API ও DB জুড়ে তিনটি journey।
+    acceptance:
+      - "প্রতিটি journey ডেটাবেসে অন্তত একটি তথ্য যাচাই করে"
+      - "journey-র নামগুলো ব্যবসায়িক আচরণ বর্ণনা করে"
+  - id: m3
+    title: পূর্ণ journey সেট ও প্রমাণ
+    description: সম্পূর্ণ failure প্রমাণ সহ 8-12টি journey।
+    acceptance:
+      - "প্রতিটি failure artifact-এ trace, screenshot ও API log থাকে"
+      - "sharding সহ suite-এর সময় 15 মিনিটের কম"
+  - id: m4
+    title: Flakiness ও gate
+    description: History, quarantine ও release সিদ্ধান্ত।
+    acceptance:
+      - "history থেকে flaky test ধরা পড়ে এবং run summary-তে তালিকাভুক্ত হয়"
+      - "exit criteria পূরণ না হলে gate job pipeline ব্যর্থ করে"
+reviewChecklist:
+  - "environment পুনরুৎপাদনযোগ্য ও ফেলে দেওয়া যায়"
+  - "journey একক স্ক্রিন নয়, component জুড়ে থাকা ঝুঁকি cover করে"
+  - "API দিয়ে setup, UI ও DB দিয়ে যাচাই"
+  - "failure-এর প্রমাণ সম্পূর্ণ"
+  - "flaky test চুপচাপ retry নয়, দৃশ্যমানভাবে track করা"
+  - "gate লিখিত exit criteria ইমপ্লিমেন্ট করে"

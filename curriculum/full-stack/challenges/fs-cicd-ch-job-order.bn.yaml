@@ -1,0 +1,26 @@
+title: needs দেখে pipeline job সাজান
+objective: job-এর dependency-কে সমান্তরাল execution wave-এ রূপ দেওয়া এবং অসম্ভব pipeline শনাক্ত করা।
+instructions: |
+  CI সিস্টেম job-গুলো সমান্তরালে চালায়, যদি না একটি অন্যটিকে `needs` করে। execution plan হিসাব করুন।
+
+  ইনপুট (stdin): প্রতি লাইনে একটি job, `name: dep1, dep2` (`:`-এর পরের অংশ ফাঁকা থাকতে পারে)।
+
+  wave-গুলো প্রিন্ট করুন, প্রতি লাইনে একটি: `wave <n>: <jobs>`, যেখানে wave 1-এ থাকে dependency ছাড়া প্রতিটি job, আর পরের প্রতিটি
+  wave-এ থাকে সেই job-গুলো যাদের সব dependency আগের wave-গুলোতে চলে গেছে। একটি wave-এর ভেতরে job-এর নামগুলো বর্ণানুক্রমে
+  সাজিয়ে `, ` দিয়ে জোড়া দিন।
+
+  Error (শুধু error লাইনটি প্রিন্ট করুন):
+
+  * কোনো job এমন job-কে needs করে যা সংজ্ঞায়িত নয়: `ERROR unknown job <name>` (ইনপুটের ক্রমে এমন প্রথম dependency)
+  * বাকি job-গুলো কখনোই শুরু হতে পারে না (cycle): `ERROR cycle between <jobs>`, আটকে থাকা job-গুলো বর্ণানুক্রমে সাজিয়ে
+    `, ` দিয়ে জোড়া
+  * কোনো job একেবারেই নেই: `ERROR no jobs`
+hints:
+  - আগে সংজ্ঞায়িত job-এর set-এর সাথে প্রতিটি dependency-র নাম যাচাই করুন।
+  - "লুপ: ready = এখনো শেষ না হওয়া সেই job-গুলো যাদের সব dependency শেষ হয়েছে। job বাকি থাকতে ready ফাঁকা হলে সেটি cycle।"
+  - পুরো wave হিসাব করার পরেই কেবল সেটি done set-এ যোগ করুন, যাতে একই wave-এর job একে অপরকে unlock না করে।
+explanation: |
+  এটি স্তরে স্তরে করা topological sort (Kahn's algorithm)। প্রতিটি wave হলো সেই job-গুলোর সেট যাদের সব dependency সম্পন্ন, আর GitHub
+  Actions ঠিক এভাবেই সমান্তরালে job চালু করে। wave-টি done চিহ্নিত করার আগে পুরোটা হিসাব করলে একই wave-এর job একে অপরকে unlock করতে
+  পারে না। job বাকি থাকলেও কোনোটিই ready না হলে তারা চিরকাল একে অপরের জন্য অপেক্ষা করছে - অর্থাৎ cycle - আর CI সিস্টেম এমন workflow
+  কিছু চালানোর আগেই প্রত্যাখ্যান করে।

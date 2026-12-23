@@ -1,0 +1,30 @@
+title: "K-fold split-এর index"
+objective: shuffle ছাড়া scikit-learn-এর KFold-এর মতো হুবহু k-fold test range তৈরি করা।
+instructions: |
+  **stdin**-এ দুটি পূর্ণসংখ্যা `n k` থাকে: row-এর সংখ্যা এবং fold-এর সংখ্যা।
+
+  row index `0 .. n-1`-কে `k` টি ধারাবাহিক fold-এ ভাগ করুন, shuffle ছাড়া `KFold(n_splits=k)` যেভাবে করে: প্রতিটি fold
+  `n // k` টি row পায়, আর **প্রথম `n % k` টি fold একটি করে বাড়তি row পায়**।
+
+  প্রতিটি fold-এর জন্য `fold i: test a-b train t` প্রিন্ট করুন, যেখানে `a-b` হলো test row-গুলোর index range (দুই প্রান্তসহ)
+  এবং `t` হলো ট্রেনিং row-এর সংখ্যা (বাকি সবগুলো)। fold-এর নম্বর শুরু হয় 1 থেকে।
+
+  `k < 2` অথবা `k > n` হলে শুধু `invalid` প্রিন্ট করুন।
+
+  উদাহরণ, ইনপুট `10 3`:
+
+  ```text
+  fold 1: test 0-3 train 6
+  fold 2: test 4-6 train 7
+  fold 3: test 7-9 train 7
+  ```
+hints:
+  - n = 10 আর k = 3 হলে fold-গুলোর আকার হতে হবে 4, 3, 3 - starter কোড বানাচ্ছে 3, 3, 3 এবং row 9 হারিয়ে ফেলছে।
+  - "আগে আকারগুলোর লিস্ট তৈরি করুন: প্রথম n % k টি fold-এর জন্য n // k + 1, বাকিগুলোর জন্য n // k।"
+  - একটি চলমান start index রাখুন; fold-টি start .. start + size - 1 পর্যন্ত, তারপর start size পরিমাণ এগিয়ে যায়।
+explanation: |
+  `KFold` ভাগশেষটি প্রথম fold-গুলোর মধ্যে ছড়িয়ে দেয়, তাই fold-গুলোর আকারে একের বেশি পার্থক্য কখনো হয় না এবং প্রতিটি row
+  ঠিক একবার test হয়। shuffle ছাড়া fold-গুলো হয় ধারাবাহিক block - এই অনুশীলনের জন্য ঠিক আছে, কিন্তু তারিখ বা label অনুযায়ী
+  সাজানো বাস্তব ডেটার জন্য ঝুঁকিপূর্ণ; এজন্যই সাধারণত `shuffle=True, random_state=...` দেওয়া হয় (অথবা ক্রম গুরুত্বপূর্ণ হলে
+  `TimeSeriesSplit` ব্যবহার করা হয়)। `n_splits < 2` অথবা row-এর চেয়ে বেশি split হলে scikit-learn একটি error দেয়, ঠিক এখানকার
+  `invalid` নিয়মের মতো।

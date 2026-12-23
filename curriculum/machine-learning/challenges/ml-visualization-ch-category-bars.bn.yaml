@@ -1,0 +1,37 @@
+title: category-র একটি সৎ text bar chart
+objective: category গণনা করে সাধারণ text-এ সাজানো, align করা এবং সৎভাবে scale করা bar chart আঁকা।
+instructions: |
+  categorical কলামের জন্য প্রথম সঠিক chart হলো count-এর একটি **bar chart**, এমনভাবে sort করা যাতে পাঠক তুলনা করতে পারেন।
+  terminal-এ একটি আঁকুন।
+
+  **ইনপুট (stdin):** স্পেস বা নতুন লাইন দিয়ে আলাদা করা category label (এক শব্দের, case-sensitive)।
+
+  **আউটপুট:**
+
+  * কোনো label না থাকলে `no data` প্রিন্ট করুন।
+  * নইলে প্রতিটি category-র জন্য একটি লাইন প্রিন্ট করুন, count অনুযায়ী sort করা (বেশি থেকে কম), আর count সমান হলে
+    বর্ণানুক্রমে:
+
+    ```text
+    Dhaka  | ### 3
+    Sylhet | ## 2
+    Khulna | # 1
+    ```
+
+    নামগুলো left-align করা এবং সবচেয়ে লম্বা নামের দৈর্ঘ্য পর্যন্ত pad করা, তারপর ` | `, bar, একটি স্পেস ও count।
+  * bar-এর দৈর্ঘ্য: সবচেয়ে বড় count 20 বা তার কম হলে প্রতি আইটেমে একটি `#`। সবচেয়ে বড় count 20-এর বেশি হলে প্রতিটি bar
+    scale করে `int(count * 20 / largest + 0.5)` অক্ষর করুন, তবে কখনোই 1-এর কম নয় - যে category আছে তার প্রতিটিকে দৃশ্যমান
+    থাকতে হবে। bar সবসময় শূন্য থেকে শুরু হয়; count প্রিন্ট করা থাকে যাতে কাউকে আন্দাজ করতে না হয়।
+
+  starter কোডটি category-গুলো প্রথম আসার ক্রমে, pad ও scale ছাড়া প্রিন্ট করে।
+hints:
+  - "sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])) আগে count অনুযায়ী বড় থেকে ছোট, তারপর নাম অনুযায়ী sort করে।"
+  - "width = max(len(name) for name in counts) একবারই হিসাব করুন এবং name.ljust(width) ব্যবহার করুন।"
+  - "সবচেয়ে বড় count 20-এর বেশি হলেই কেবল scale করুন, আর scale করা দৈর্ঘ্যকে max(1, ...) দিয়ে ঘিরে দিন। আগে ফাঁকা ইনপুট যাচাই করুন।"
+explanation: |
+  count অনুযায়ী sort করলে একটি লিস্ট এমন ranking হয়ে যায় যা চোখ এক নজরেই পড়তে পারে - বর্ণানুক্রমে সাজালে পাঠককে দূরে দূরে
+  থাকা bar-এর মাথাগুলো মিলিয়ে দেখতে হতো। নাম pad করলে সব bar একই baseline-এ align হয়, যা শূন্য থেকে শুরু হওয়া bar chart-এর
+  text রূপ: baseline সরিয়ে দিলে ছোট পার্থক্যও বিশাল দেখায়। নির্দিষ্ট width-এ scale করলে বড় count-এও chart পড়া যায়, half up
+  round করলে দৈর্ঘ্যগুলো অনুপাত বজায় রাখে, আর `max(1, ...)` নিয়মটি নিশ্চিত করে যে কোনো বিরল category কখনো হারিয়ে যাবে না।
+  প্রতিটি bar-এর পাশে সঠিক count প্রিন্ট করায় chart-টি শুধু আন্দাজে নয়, নিখুঁতভাবে পড়া যায়। matplotlib-এ একই chart হলো
+  sort করা লিস্ট দিয়ে `ax.barh(names, counts)`।

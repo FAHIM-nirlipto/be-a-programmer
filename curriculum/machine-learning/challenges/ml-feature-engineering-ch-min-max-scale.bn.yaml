@@ -1,0 +1,25 @@
+title: training ডেটায় fit করা min-max scaling
+objective: training মান দিয়ে একটি min-max scaler fit করা এবং edge case-সহ নতুন মানে সেটি অপরিবর্তিতভাবে প্রয়োগ করা।
+instructions: |
+  **stdin**-এ স্পেস দিয়ে আলাদা করা সংখ্যার দুটি লাইন থাকে:
+
+  1. **training** মান - এগুলো দিয়ে scaler fit করুন: এদের `min` ও `max` মনে রাখুন;
+  2. যে মানগুলো `(x - min) / (max - min)` দিয়ে **transform** করতে হবে।
+
+  transform করা মানগুলো এক লাইনে স্পেস দিয়ে আলাদা করে প্রিন্ট করুন, প্রতিটি তিন দশমিক ঘরে (`f"{v:.3f}"`)।
+
+  নিয়ম:
+
+  * দ্বিতীয় লাইন দিয়ে আবার fit করবেন **না** - নতুন মান 0..1-এর বাইরে যেতে পারে, আর সেটাই সঠিক (clipping নয়)।
+  * সব training মান সমান হলে (`max == min`) প্রতিটি transform করা মান `0.000`।
+
+  উদাহরণ: training `10 20 30`, transform `10 25 30` দিলে প্রিন্ট হয় `0.000 0.750 1.000`।
+hints:
+  - starter ভুল লাইন থেকে min ও max শিখছে - কোন লাইনটি training ডেটা বর্ণনা করে?
+  - training range-এর বাইরের মান থেকে স্বাভাবিকভাবেই 0-এর নিচে বা 1-এর উপরে ফলাফল আসে। সেগুলো clamp করবেন না।
+  - constant কলামের ক্ষেত্রে শূন্য দিয়ে ভাগ ঠেকাতে একটি if রাখুন।
+explanation: |
+  scaler আসলে একটি ক্ষুদ্র মডেল: `fit` training ডেটা থেকে parameter (এখানে `min` ও `max`) শেখে, আর `transform` সেগুলো যেকোনো
+  ডেটায় প্রয়োগ করে। নতুন ডেটায় আবার fit করলে - starter যা করে - প্রতিটি scale করা মানের অর্থ বদলে যায়, আর evaluation-এর সময়
+  test set থেকে তথ্য leak হয়। training range-এর বাইরের নতুন মান 0..1-এর বাইরে চলে যায়; `clip=True` না দিলে scikit-learn-এর
+  `MinMaxScaler`-ও একই আচরণ করে। constant কলামের guard-টি scikit-learn-এর মতোই, যে শূন্য range-কে 1 ধরে, ফলে আউটপুট হয় 0।

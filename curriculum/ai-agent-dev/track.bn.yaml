@@ -1,0 +1,93 @@
+title: AI Agent Developer
+tagline: নিরাপদে tool ব্যবহার করে এমন software agent ডিজাইন, তৈরি, টেস্ট ও ship করুন।
+description: >
+  একটি AI agent হলো এমন প্রোগ্রাম, যেখানে language model পরের action বেছে নেয়, আপনার কোড তা সম্পাদন করে, আর সেই
+  ফলাফল পরের সিদ্ধান্তে যায়। এই track শেখায় সেই loop-কে ঘিরে থাকা engineering: model API call করা, tool ডিজাইন করা,
+  context ও memory সামলানো, retrieval, Model Context Protocol (MCP), workflow ও multi-agent pattern, তারপর সেই অংশ যা
+  একটি demo আর একটি product-কে আলাদা করে - evaluation, tracing, security, মানুষের অনুমোদন, খরচ নিয়ন্ত্রণ ও deployment।
+  প্রতিটি lab একটি scripted model দিয়ে offline চলে, তাই ধারণাগুলো শিখতে কোনো API key লাগে না; তারপর লেসনগুলো দেখায়
+  আসল API-র বিরুদ্ধে একই কোড দেখতে কেমন।
+outcomes:
+  - কোন সমস্যায় agent দরকার আর কোথায় একটি নির্দিষ্ট workflow ভালো ডিজাইন, তা ঠিক করা।
+  - framework ছাড়াই type করা tool, limit, retry, memory ও পূর্ণ trace-সহ একটি agent loop বানানো।
+  - Model Context Protocol-এর মাধ্যমে tool উন্মুক্ত করা এবং সেগুলো একটি agent-এর সাথে যুক্ত করা।
+  - একটি evaluation suite লেখা এবং কোনো পরিবর্তন যে agent-কে আরও ভালো করেছে তা প্রমাণে সেটি ব্যবহার করা।
+  - prompt injection-এর বিরুদ্ধে agent-কে রক্ষা করা এবং ঝুঁকিপূর্ণ action-কে মানুষের অনুমোদনের পেছনে রাখা।
+readiness:
+  - আপনি আপনার agent-এর loop এঁকে দেখাতে পারেন, প্রতিটি stop reason-এর নাম বলতে পারেন এবং প্রতিটি guard কী থেকে রক্ষা করে তা বলতে পারেন।
+  - আপনি একই task-এর ওপর একটি agent-এর দুটি ভার্সনের তুলনা করা evaluation রিপোর্ট দেখাতে পারেন।
+  - আপনি ব্যাখ্যা করতে পারেন আপনার agent-এর প্রতিটি tool দিয়ে একজন আক্রমণকারী কী করতে পারে এবং কী তাকে থামায়।
+portfolio:
+  - একটি public repository-তে tool ব্যবহার করা agent, সাথে টেস্ট, trace, একটি evaluation set এবং লিখিত একটি threat model।
+  - আপনার ভালো করে চেনা একটি data source-এর MCP server, এমনভাবে document করা যাতে অন্য developer ব্যবহার করতে পারেন।
+stages:
+  - id: agent-foundations
+    title: Agent-এর ভিত্তি
+    summary: agent কী, কোড থেকে কীভাবে মডেলের সাথে কথা বলতে হয় এবং কীভাবে তাকে নির্দেশ ও tool দিতে হয়।
+    modules:
+      - id: agent-intro
+        title: AI Agent কী?
+        summary: chatbot, workflow ও agent - এবং কাজ চলে এমন সবচেয়ে সহজ ডিজাইনটি কীভাবে বেছে নেবেন।
+      - id: agent-llm-api
+        title: Model API-র সাথে কথা বলা
+        summary: message, role, token, stop reason ও streaming, এবং মডেল কেন কিছুই মনে রাখে না।
+      - id: agent-structured-output
+        title: নির্দেশনা ও Structured Output
+        summary: কাজ করে এমন system prompt, এবং এমন reply যা আপনার কোড parse, validate ও retry করতে পারে।
+      - id: agent-tools
+        title: Tool ডিজাইন করা
+        summary: নাম, বর্ণনা, JSON Schema, সহায়ক error এবং এমন tool যা মডেল সঠিকভাবে ব্যবহার করতে পারে।
+  - id: agent-building
+    title: Agent তৈরি করা
+    summary: loop নিজে, এবং প্রতিটি ধাপে মডেল কী দেখবে তা নির্ধারণ করে এমন সবকিছু।
+    modules:
+      - id: agent-loop
+        title: Agent Loop-এর গঠন
+        summary: সিদ্ধান্ত, কাজ, পর্যবেক্ষণ - step limit, parallel tool call ও সৎ stop reason-সহ।
+      - id: agent-context
+        title: Context Engineering (প্রসঙ্গ সাজানো)
+        summary: token budget, ছাঁটা, compaction এবং গুরুত্বপূর্ণ তথ্যগুলো চোখের সামনে রাখা।
+      - id: agent-memory
+        title: Agent-এর Memory
+        summary: স্বল্পমেয়াদি state, দীর্ঘমেয়াদি note, এবং যা কখনো মনে রাখা উচিত নয়।
+      - id: agent-retrieval
+        title: Agentic Retrieval (নিজে খুঁজে নেওয়া)
+        summary: agent-কে search করতে, পড়তে, কুয়েরি পরিশোধন করতে এবং source cite করতে দেওয়া।
+      - id: agent-mcp
+        title: Model Context Protocol (MCP) পরিচিতি
+        summary: JSON-RPC-র ওপর tool, resource ও prompt, যাতে যেকোনো agent আপনার integration ব্যবহার করতে পারে।
+  - id: agent-patterns-stage
+    title: Agent-এর Architecture
+    summary: সাধারণ chain থেকে agent-দের দল পর্যন্ত, model call একত্র করার প্রমাণিত উপায়।
+    modules:
+      - id: agent-workflows
+        title: Workflow Pattern-সমূহ
+        summary: স্বাধীনতার দিকে হাত বাড়ানোর আগে chaining, routing, parallel কাজ ও evaluator loop।
+      - id: agent-multi-agent
+        title: Multi-Agent System (একাধিক agent)
+        summary: orchestrator ও worker, পরিষ্কার হস্তান্তর, এবং কখন একটি agent-ই ভালো।
+      - id: agent-coding
+        title: Coding Agent ও Sandbox
+        summary: একটি সীমানার ভেতরে কোড পড়ে, বদলায় ও চালায় এমন agent, যেখানে টেস্টই feedback।
+  - id: agent-production
+    title: Production-এ Agent
+    summary: মানুষ যার ওপর নির্ভর করে, সেই agent-কে মাপা, নজরে রাখা, সুরক্ষিত করা ও ship করা।
+    modules:
+      - id: agent-evals
+        title: Agent Evaluate করা
+        summary: task set, code grader, model grader, বারবার trial ও regression check।
+      - id: agent-observability
+        title: Tracing ও Debugging
+        summary: span, structured log এবং কোন ধাপে রান ভুল পথে গেল তা খুঁজে বের করা।
+      - id: agent-security
+        title: Agent-এর নিরাপত্তা
+        summary: prompt injection, least privilege, অবিশ্বস্ত content ও ডেটা ফাঁস।
+      - id: agent-human-approval
+        title: মানুষের অনুমোদন ও স্বাধীনতা
+        summary: ঝুঁকির স্তর, approval gate, undo, এবং ধাপে ধাপে স্বাধীনতা অর্জন।
+      - id: agent-reliability-cost
+        title: Reliability, খরচ ও গতি
+        summary: backoff-সহ retry, idempotency, caching, মডেল বাছাই ও খরচের সীমা।
+      - id: agent-deployment
+        title: Agent Ship করা
+        summary: টেকসই রান, queue, versioned prompt, rollout ও একটি launch checklist।

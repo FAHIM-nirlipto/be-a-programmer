@@ -1,0 +1,43 @@
+title: "ডিবাগিং মিশন: যে health check সবসময় UP বলত"
+objective: ডেটাবেস ডাউন থাকা অবস্থায় একটি readiness endpoint কেন সুস্থ বলছে তা খুঁজে বের করা এবং aggregation লজিক ঠিক করা।
+scenario: |
+  শুক্রবার সন্ধ্যা, Node.js order service-এর একটি rolling deploy চলছে। 10.0.3.17-এর নতুন instance-টি তার ডেটাবেস credential
+  rotate হয়ে আসার আগেই চালু হয়েছিল, ফলে প্রতিটি ডেটাবেস কুয়েরি ব্যর্থ হচ্ছিল - অথচ load balancer সঙ্গে সঙ্গেই তার কাছে মোট
+  ট্রাফিকের এক-তৃতীয়াংশ পাঠাতে শুরু করে, আর গ্রাহকরা এগারো মিনিট ধরে "500 Internal Server Error" দেখেন। load balancer শুধু সেসব
+  instance-এ রিকোয়েস্ট পাঠায় যাদের readiness endpoint HTTP 200 ফেরত দেয়। on-call ইঞ্জিনিয়ার নষ্ট instance-টি থেকে এটি ধরে রেখেছেন:
+hypotheses:
+  - text: required component যাচাইয়ে `=== "UP" || "up"` দিয়ে তুলনা করা হয়েছে, আর একা একটি অ-ফাঁকা স্ট্রিং সবসময় truthy, তাই যাচাইটি কখনো ব্যর্থ হতেই পারে না।
+  - text: load balancer HTTP status উপেক্ষা করে, তার বরং JSON body পড়া উচিত।
+    why: endpoint-টি সত্যিই 200 এবং "UP" ফেরত দিয়েছিল। load balancer যা বলা হয়েছিল তা-ই করেছে - মিথ্যা বলেছে endpoint।
+  - text: ডেটাবেস component-টি optional চিহ্নিত, তাই সেটি ডাউন থাকা অনুমোদিত।
+    why: configuration-এ db required হিসেবে তালিকাভুক্ত। তবু, কোনো optional component ডাউন হলে ফলাফল DEGRADED হওয়া উচিত, কখনোই সাদামাটা UP নয়।
+  - text: JSON.stringify সিরিয়ালাইজ করার সময় "DOWN"-কে "UP" বানিয়ে দেয়।
+    why: JSON.stringify কখনো স্ট্রিংয়ের মান বদলায় না। সিরিয়ালাইজ করার আগেই status ভুল হিসাব হয়েছিল।
+instructions: |
+  `aggregate` ঠিক করুন যাতে endpoint সত্যি কথা বলে। ইনপুট parsing বা আউটপুটের ফরম্যাট বদলাবেন না।
+
+  **ইনপুট (stdin):** প্রতি লাইনে একটি component: `<name> <status> <required|optional>`। status হলো `UP` বা `DOWN`,
+  আর কিছু পুরোনো component ছোট হাতের অক্ষরে পাঠায় - তুলনা করুন **case-insensitive** ভাবে।
+
+  **নিয়ম**
+
+  * কোনো required component ডাউন: `DOWN`, HTTP `503`
+  * অন্যথায়, কোনো optional component ডাউন: `DEGRADED`, HTTP `200` (instance-টি এখনো বেশিরভাগ রিকোয়েস্ট সার্ভ করতে পারে)
+  * অন্যথায় (কোনো component একেবারেই না থাকলেও): `UP`, HTTP `200`
+
+  **আউটপুট:** `<status> <http>`, আর দ্বিতীয় লাইনে `down: <ইনপুটের ক্রমে নামগুলো, , দিয়ে জোড়া>` অথবা `down: none`।
+hints:
+  - "status \"DOWN\" এমন একটি component-এর জন্য `c.status === \"UP\" || \"up\"` হাতে হাতে হিসাব করুন। || অপারেটর কী ফেরত দেয়?"
+  - "`false || \"up\"` ফেরত দেয় \"up\", যা একটি truthy স্ট্রিং, তাই every() সবসময় truthy মানই দেখে। || এর দুই পাশেই পূর্ণ তুলনা থাকতে হবে।"
+  - "একবার normalise করুন: c.status.toUpperCase() === \"UP\"। required ও optional - দুই যাচাইতেই এটি ব্যবহার করুন (প্রোগ্রামের আরও নিচে আগে থেকেই একটি isUp helper আছে - সেটি aggregate কল করার উপরে তুলে আনলে পুনর্ব্যবহার করতে পারবেন)।"
+rootCause: |
+  `c.status === "UP" || "up"` parse হয় `(c.status === "UP") || "up"` হিসেবে। status `"DOWN"` হলে তুলনাটি `false`, আর
+  `false || "up"` evaluate হয়ে দাঁড়ায় স্ট্রিং `"up"`, যা truthy - তাই `every()` কখনো কোনো ব্যর্থতা দেখেনি, এবং required component
+  instance-টিকে DOWN করতেই পারত না। লেখক বোঝাতে চেয়েছিলেন "যেকোনো case-এ UP", কিন্তু `||` `===`-এর উপর ভাগ হয়ে বসে না। optional
+  যাচাইয়ে ছিল উল্টো সমস্যা: এটি কড়াভাবে case-sensitive ছিল, ফলে সুস্থ একটি `up` cache-কে DEGRADED দেখানো হতো। একটি helper-এ
+  `toUpperCase()` দিয়ে normalise করলে দুটোই ঠিক হয়। প্রতিটি health endpoint-এ DOWN required component-সহ একটি টেস্ট যোগ করুন -
+  "এটি 200 ফেরত দেয়" কোনো health check-এর টেস্ট নয়।
+explanation: |
+  operational কোডের সবচেয়ে বিপজ্জনক বাগ হলো সেগুলো যা একটি safety check-কে সবসময় পাস করিয়ে দেয়। `x === a || b` ধরনটি জাভাস্ক্রিপ্টে
+  চিরচেনা (পাইথনের `x == a or b`-তেও একই ফাঁদ)। ধরে রাখা রেসপন্সটি মন দিয়ে পড়লে - db DOWN অথচ status UP - সরাসরি aggregation-এর
+  দিকেই আঙুল ওঠে, load balancer-এর দিকে নয়।

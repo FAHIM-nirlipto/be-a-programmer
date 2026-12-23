@@ -31,6 +31,11 @@ const queryClient = new QueryClient({
   queryCache: new QueryCache(),
 });
 
+// Content comes from the server in the learner's language, so everything is fetched again after a switch.
+usePrefs.subscribe((state, previous) => {
+  if (state.lang !== previous.lang) void queryClient.invalidateQueries();
+});
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>

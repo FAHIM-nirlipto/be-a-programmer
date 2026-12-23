@@ -49,6 +49,24 @@ quiz:
       SELECT DISTINCT city FROM students;
     answer: "7"
     explanation: "The cities are Dhaka, Chattogram, Sylhet, Khulna, Rajshahi, Barishal and Rangpur - seven distinct values."
+  - type: output
+    question: In the shop dataset, what does this return?
+    code: |
+      SELECT name FROM customers
+      WHERE city <> 'Dhaka'
+      ORDER BY joined_on DESC
+      LIMIT 1;
+    answer: "Jamil Ahmed"
+    explanation: Six customers live outside Dhaka. Sorted by joined_on descending, the newest one comes first - Jamil Ahmed from Barishal, who joined on 2025-01-03.
+  - type: choice
+    question: A product list shows 10 products per page, sorted by name. Which clause returns page 3?
+    options:
+      - "ORDER BY name LIMIT 3 OFFSET 10"
+      - "ORDER BY name LIMIT 10 OFFSET 30"
+      - "ORDER BY name LIMIT 10 OFFSET 20"
+      - "LIMIT 10 OFFSET 20 (ORDER BY is not needed for paging)"
+    answer: 2
+    explanation: Page 3 starts after the 20 rows of pages 1 and 2, so skip 20 and return 10. The offset is (page - 1) * page size. Without ORDER BY the pages are not stable - the same product could appear on two pages.
 ---
 
 ## Why it matters
@@ -155,6 +173,51 @@ SELECT DISTINCT city FROM students ORDER BY city;
 6. The third example has two statements. The playground shows a table for each one.
 7. `DISTINCT` applies to the whole result row; `SELECT DISTINCT city, grade` would return each *pair* once.
 
+## Another worked example
+
+The first examples filtered with simple `AND` conditions. A real shop screen needs three more things: a product
+list split into **pages**, a filter that mixes `OR` with `AND`, and a "top 3" sorted by a value that is not stored
+in any column. All three use only the clauses you already know.
+
+```sql dataset=shop
+-- 1) Page 2 of the catalogue: 5 products per page, cheapest first
+SELECT name, price
+FROM products
+WHERE active = 1
+ORDER BY price, name
+LIMIT 5 OFFSET 5;
+
+-- 2) Orders that are PAID or SHIPPED and were placed from April 2025 on
+SELECT id, customer_id, status, ordered_at
+FROM orders
+WHERE (status = 'PAID' OR status = 'SHIPPED')
+  AND ordered_at >= '2025-04-01'
+ORDER BY ordered_at;
+
+-- 3) Where is the most money tied up in stock (outside Books and Stationery)?
+SELECT name, stock, price * stock AS stock_value
+FROM products
+WHERE category_id NOT IN (1, 3)
+  AND stock > 0
+ORDER BY stock_value DESC, name
+LIMIT 3;
+```
+
+What is new here:
+
+* **Paging.** `LIMIT 5 OFFSET 5` skips the five cheapest products and returns the next five: Developer T-Shirt
+  (550), Python Notebook Guide (720), Learn Java in Steps (850), Wireless Mouse (1200) and Hoodie (1500). The
+  second sort column `name` is a *tie-breaker*: if two products cost the same, their order is still fixed, so a
+  product can never show up on two pages.
+* **Parentheses change the answer.** With the brackets, query 2 returns two orders: 11 (SHIPPED) and 13 (PAID).
+  Remove them and `AND` is applied first, so the date filter only limits the SHIPPED orders - order 7, PAID in
+  March, slips into the result and you get three rows.
+* **ISO text compares like a date.** `ordered_at >= '2025-04-01'` works on the text `2025-05-18 10:50:00`
+  because year, month and day are written from biggest to smallest unit.
+* **`NOT IN` and sorting by an alias.** `category_id NOT IN (1, 3)` drops Books and Stationery. `stock_value` is
+  created in `SELECT`, so it is allowed in `ORDER BY` (which runs later) but would fail in `WHERE`. The result is
+  Wireless Mouse (72000.0), Mechanical Keyboard (64800.0), Noise Cancelling Headphones (49000.0).
+
 ## Common mistakes
 
 * **`= NULL`.** It never matches anything. Use `IS NULL`. The same trap applies to `<> NULL`.
@@ -166,6 +229,22 @@ SELECT DISTINCT city FROM students ORDER BY city;
 * **Quotes.** Text values use single quotes `'Dhaka'`. Double quotes are for identifiers (column names) in standard
   SQL; SQLite tolerates `"Dhaka"` as text for historic reasons, but Oracle and PostgreSQL will reject it.
 * **Case of data.** `WHERE city = 'dhaka'` returns nothing because the stored value is `Dhaka`.
+
+## Try it yourself
+
+Three short drills on the `school` dataset. Write each query in the SQL playground, run it, and compare with the
+expected result.
+
+1. **One grade.** List the first names of all students in grade 9, in alphabetical order. *Expected:* 4 rows -
+   `Ayesha`, `Farzana`, `Riya`, `Shakib`.
+2. **OR inside AND.** Show first name, city and grade of students who live in Sylhet **or** Khulna **and** are in
+   grade 9 or higher; highest grade first, then by first name. *Expected:* 4 rows in this order - `Nayeem` (12),
+   `Tania` (12), `Karim` (11), `Riya` (9).
+3. **Page 2.** Sort all students from youngest to oldest (latest `birth_date` first) and return the **second**
+   page when a page holds 3 students. *Expected:* `Fahim`, `Jubayer`, `Nusrat`.
+
+If your result has more rows than expected, read your `WHERE` clause aloud with the words "and" and "or" - a
+missing pair of parentheses is the usual reason.
 
 ## Mini assignment
 

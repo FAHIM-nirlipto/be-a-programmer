@@ -1,0 +1,30 @@
+title: "একটি জাভা ফাইলের merge conflict পড়ুন"
+objective: conflict marker পড়া, কোন দিকটি কার তা বোঝা, এবং সঠিকভাবে merge শেষ করা।
+instructions: |
+  আপনি `main`-এ আছেন। আপনার সহকর্মীর branch `feature/vat` VAT-এর হার বদলেছে, আর `main`-এর একটি commit মেথডটির নাম বদলেছে।
+  আপনি `git merge feature/vat` চালালেন এবং Git জানাল:
+
+  ```text
+  Auto-merging src/main/java/com/shop/PriceCalculator.java
+  CONFLICT (content): Merge conflict in src/main/java/com/shop/PriceCalculator.java
+  Automatic merge failed; fix conflicts and then commit the result.
+  ```
+
+  ফাইলের conflict হওয়া অংশটি এখন দেখতে এরকম:
+question: "টিম একমত হয়েছে: main-এর নতুন মেথড নাম এবং branch-এর নতুন 10% VAT হার রাখা হবে। কোনটি সঠিক?"
+options:
+  - "উপরের অংশটি feature/vat আর নিচেরটি main; উপরের অংশ মুছে commit করুন"
+  - "<<<<<<< HEAD এবং ======= এর মাঝের অংশটি বর্তমান branch (main), তার পরের অংশটি feature/vat। ফাইলটি এডিট করে একটিমাত্র মেথড totalWithVat রাখুন যা 1.10 দিয়ে গুণ করে, তিনটি marker লাইনই মুছুন, compile করে টেস্ট চালান, তারপর ফাইলটি git add করে git commit করুন"
+  - "git merge --abort চালান; conflict হাতে করে সমাধান করা যায় না"
+  - "দুটি মেথড আর marker-গুলো রেখে দিন, যাতে Git run time-এ সিদ্ধান্ত নিতে পারে"
+hints:
+  - HEAD মানে সবসময় "আপনি এখন যেখানে আছেন" - git merge চালানোর সময় কোন branch checkout করা ছিল?
+  - সমাধানে দুই দিকের পরিবর্তন মেলানো যায়; যেকোনো একটিই বেছে নিতে হবে এমন নয়।
+  - ফাইলটি আবার stage করলেই কেবল Git ধরে নেয় conflict-টি সমাধান হয়েছে।
+explanation: |
+  conflict block-এ `<<<<<<< HEAD`-এর পরের অংশটি **আপনার বর্তমান branch** (main, যেখানে মেথডের নাম বদলানো হয়েছে), আর
+  `=======`-এর পর থেকে `>>>>>>> feature/vat` পর্যন্ত অংশটি **আসতে থাকা branch**। সঠিক উত্তর যে দুটি পরিবর্তন মিলিয়ে হবে তা
+  Git জানতে পারে না, তাই সেটি আপনাকেই লিখতে হয়: `totalWithVat` নামের একটি মেথড, যা `1.10` ব্যবহার করে। সব marker লাইন সরাতে
+  হবে - ফাইলে থেকে গেলে সেগুলো compile error। compile করে টেস্ট চালান (textually পরিষ্কার merge-ও যুক্তির দিক থেকে ভুল হতে
+  পারে), তারপর `git add` করে `git commit` (বা `git merge --continue`) দিয়ে শেষ করুন। `git merge --abort` হলো জরুরি বেরিয়ে
+  আসার পথ, যা merge-এর আগের অবস্থা ফিরিয়ে দেয় - এটি সমাধান করার উপায় নয়।

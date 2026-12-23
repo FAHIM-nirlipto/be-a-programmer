@@ -1,0 +1,82 @@
+title: Command-Line Task Manager
+summary: >
+  টার্মিনাল থেকে ব্যবহার করার একটি to-do manager বানান: priority ও শেষ তারিখ সহ task যোগ, তালিকা, সম্পন্ন, সম্পাদনা
+  ও মুছে ফেলা, আর সবকিছু একটি JSON ফাইলে রাখা। এই প্রজেক্টে ফাংশন, ডিকশনারি, ফাইল নিয়ে কাজ, argparse আর আপনার
+  প্রথম pytest টেস্ট অনুশীলন হবে।
+scenario: |
+  নুসরাত শেষ বর্ষের ছাত্রী; অ্যাসাইনমেন্ট, পার্ট-টাইম চাকরি আর পরীক্ষার প্রস্তুতি একসাথে সামলান। ফোনের অ্যাপ তাঁর
+  মনোযোগ নষ্ট করে, তাই তিনি এমন কিছু চান যা সারাদিন খোলা থাকা টার্মিনালেই থাকবে। "আমি
+  `task add "Submit DBMS report" --due 2026-12-05 --priority high` লিখতে চাই, আর পরে `task list` দিয়ে দেখতে চাই
+  কোনটা আগে জরুরি। আর অনুরোধ, কমান্ড ভুল টাইপ করলে আমার task যেন হারিয়ে না যায়।"
+functional:
+  - "শিরোনাম, ঐচ্ছিক শেষ তারিখ (YYYY-MM-DD) ও priority (low, medium, high; ডিফল্ট medium) দিয়ে task যোগ করা।"
+  - খোলা task-গুলো priority (high আগে), তারপর শেষ তারিখ অনুযায়ী সাজিয়ে দেখানো; সময় পেরিয়ে যাওয়া task চিহ্নিত করা।
+  - "--all দিলে সম্পন্ন task সহ সব দেখানো।"
+  - নম্বর id দিয়ে task-কে done চিহ্নিত করা, শিরোনাম/শেষ তারিখ/priority বদলানো এবং মুছে ফেলা।
+  - "শিরোনামে কোনো শব্দ আছে এমন task খোঁজা (অক্ষর ছোট-বড় উপেক্ষা করে)।"
+  - "task-গুলো ইউজারের ফোল্ডারের tasks.json-এ (অথবা --file দিয়ে দেওয়া path-এ) সংরক্ষণ করা।"
+nonFunctional:
+  - "ভুল ইনপুট (অজানা id, খারাপ তারিখ, অজানা priority) স্পষ্ট বার্তা প্রিন্ট করে code 1 দিয়ে বের হয় - কখনো traceback নয়।"
+  - "JSON ফাইল atomically লেখা হয় (আগে temp ফাইলে লিখে তারপর replace), যাতে ক্র্যাশে ফাইল নষ্ট না হয়।"
+  - logic-এর জন্য pure function (add, complete, sort, filter), ইনপুট/আউটপুট থেকে আলাদা, যাতে টেস্ট করা যায়।
+  - "অন্তত 10টি pytest টেস্ট; চালানোর সময় শুধু standard library।"
+  - "Windows, macOS ও Linux-এ Python 3.12+ দিয়ে চলে।"
+architecture: |
+  একটি ছোট স্তরভিত্তিক CLI: argument parsing service ফাংশন ডাকে, আর সেগুলো সাদামাটা ডেটা ও একটি storage মডিউল নিয়ে কাজ করে।
+
+  ```text
+   terminal ──> cli.py (argparse, printing, exit codes)
+                   │
+                   ▼
+               tasks.py (pure logic: add, complete, edit, delete, sort, search)
+                   │
+                   ▼
+               storage.py (load/save JSON, atomic write)  ──> tasks.json
+  ```
+
+  একটি task হলো একটি dataclass: `Task(id: int, title: str, priority: str, due: date | None, done: bool)`।
+tasks:
+  - venv, .gitignore ও git repository সহ একটি প্রজেক্ট ফোল্ডার তৈরি করুন।
+  - Task dataclass এবং to_dict/from_dict ফাংশন লিখুন।
+  - storage.load ও storage.save (os.replace দিয়ে atomic write) বাস্তবায়ন করুন এবং tmp_path দিয়ে টেস্ট করুন।
+  - add, list (সাজানো), complete, edit, delete ও search pure function হিসেবে বাস্তবায়ন করুন।
+  - sub-command ও বন্ধুসুলভ error বার্তা সহ argparse CLI বানান।
+  - sorting, overdue শনাক্তকরণ, অজানা id ও খারাপ তারিখের pytest টেস্ট লিখুন।
+  - ব্যবহারের উদাহরণ সহ README লিখুন।
+milestones:
+  - id: m1
+    title: ডেটা মডেল ও সংরক্ষণ
+    description: task-গুলো মেমোরিতে উপস্থাপন করুন এবং নিরাপদে save/load করুন।
+    acceptance:
+      - type hint সহ একটি Task dataclass আছে, যা dict-এ রূপান্তর হয় এবং dict থেকে তৈরি হয়।
+      - save করে আবার load করলে একই task ফেরত আসে (pytest ও tmp_path দিয়ে টেস্ট করা)।
+      - tasks.json না থাকলে ফাঁকা লিস্ট ধরা হয়; ফাইল নষ্ট থাকলে স্পষ্ট error বার্তা দেখায়।
+  - id: m2
+    title: মূল কমান্ড
+    description: command line থেকে যোগ, তালিকা, সম্পন্ন ও মুছে ফেলা।
+    acceptance:
+      - "`task add`, `task list`, `task done <id>` ও `task delete <id>` শুরু থেকে শেষ পর্যন্ত কাজ করে।"
+      - খোলা task-গুলো আগে high priority, তারপর শেষ তারিখ অনুযায়ী দেখায়; শেষ তারিখ ছাড়া task সবার শেষে আসে।
+      - অজানা id দিলে "Task 99 not found" প্রিন্ট হয় এবং code 1 দিয়ে বের হয়।
+  - id: m3
+    title: সম্পাদনা, খোঁজা ও overdue
+    description: দৈনন্দিন ব্যবহারের জন্য টুলটি আরামদায়ক করুন।
+    acceptance:
+      - "`task edit <id> --title/--due/--priority` কেবল দেওয়া field-গুলো বদলায়।"
+      - "`task search report` অক্ষর ছোট-বড় উপেক্ষা করে task খুঁজে পায়।"
+      - সময় পেরোনো খোলা task তালিকায় "!" দিয়ে চিহ্নিত থাকে।
+  - id: m4
+    title: টেস্ট ও ডকুমেন্টেশন
+    description: প্রমাণ করুন যে এটি কাজ করে এবং ব্যবহারবিধি বুঝিয়ে দিন।
+    acceptance:
+      - "`python -m pytest -q` দিয়ে অন্তত 10টি pytest টেস্ট পাস করে।"
+      - README-তে installation, প্রতিটি কমান্ড উদাহরণ ও নমুনা আউটপুট সহ দেখানো আছে।
+      - repository-তে কোনো tasks.json, .venv বা __pycache__ নেই।
+reviewChecklist:
+  - ইউজারের ভুলে কখনো traceback দেখায় না; সফল হলে exit code 0, error হলে 1।
+  - logic ফাংশনগুলো প্রিন্ট করে না বা ফাইল পড়ে না - ডেটা নেয় আর ডেটা ফেরত দেয়।
+  - তারিখ datetime.date.fromisoformat দিয়ে parse করা হয় এবং অবৈধ তারিখ স্পষ্টভাবে জানানো হয়।
+  - JSON ফাইল atomically লেখা হয়।
+  - টেস্ট sorting, overdue শনাক্তকরণ, অজানা id ও ফাঁকা ফাইল কভার করে।
+  - সব public ফাংশনে type hint; কোড ruff format বা black দিয়ে ফরম্যাট করা।
+  - README প্রতিটি কমান্ড ব্যাখ্যা করে।

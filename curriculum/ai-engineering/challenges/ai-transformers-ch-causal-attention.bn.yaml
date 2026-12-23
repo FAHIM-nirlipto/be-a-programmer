@@ -1,0 +1,59 @@
+title: Causal scaled dot-product attention
+objective: causal mask-সহ softmax(Q K^T / sqrt(d_k)) V ইমপ্লিমেন্ট করা, এমন মজবুতভাবে যাতে বড় score-এও কাজ করে।
+instructions: |
+  ছোট্ট একটি sequence-এর জন্য decoder-only transformer-এর attention ধাপটি ইমপ্লিমেন্ট করুন।
+
+  **ইনপুট (stdin)**
+
+  * লাইন 1: `n d` - token-এর সংখ্যা এবং vector-এর size।
+  * পরের `n`টি লাইন: query vector `Q` (প্রতি token-এ একটি row, প্রতিটিতে `d`টি সংখ্যা)।
+  * পরের `n`টি লাইন: key vector `K`।
+  * পরের `n`টি লাইন: value vector `V`।
+
+  প্রতিটি query row `i`-এর জন্য **হিসাব করুন**:
+
+  1. প্রতিটি key `j`-এর বিপরীতে score: `dot(Q[i], K[j]) / sqrt(d)`;
+  2. causal mask: যেসব key-এর `j > i`, সেগুলো ভবিষ্যতে আছে এবং তাদের weight হুবহু 0 হতে হবে;
+  3. row-টির উপর softmax, যাতে দৃশ্যমান key-গুলোর weight-এর যোগফল 1 হয়;
+  4. আউটপুট row: value row-গুলোর weighted sum।
+
+  **আউটপুট**: প্রথমে `weights` লাইনটি, তারপর `n`টি weight row, তারপর `output` লাইনটি, তারপর `n`টি আউটপুট row।
+  প্রতিটি সংখ্যা ঠিক 3 দশমিক ঘরসহ (`f"{x:.3f}"`) প্রিন্ট করুন, একটি করে স্পেস দিয়ে আলাদা করে।
+
+  উদাহরণ ইনপুট:
+
+  ```text
+  2 2
+  1 0
+  0 1
+  1 0
+  0 1
+  1 2
+  3 4
+  ```
+
+  প্রত্যাশিত আউটপুট:
+
+  ```text
+  weights
+  1.000 0.000
+  0.330 0.670
+  output
+  1.000 2.000
+  2.340 3.340
+  ```
+
+  score বড় হতে পারে, তাই নিশ্চিত করুন যে আপনার softmax যেন overflow না করে।
+hints:
+  - "একবারে একটি query row নিয়ে কাজ করুন: n টি score-এর একটি লিস্ট বানান, তারপর সেই লিস্টকে weight-এ রূপান্তর করুন।"
+  - ভবিষ্যতের অবস্থানগুলোকে softmax-এর আগেই float('-inf') score দিন - math.exp(-inf) হলো 0.0, তাই সেগুলো বাদ পড়ে যায় এবং বাকিগুলোর যোগফল তখনো 1 থাকে।
+  - OverflowError এড়াতে math.exp-এর আগে row-টির সর্বোচ্চ score বিয়োগ করুন। row i-এর আউটপুট column c হলো sum(weights[i][j] * V[j][c] for j in range(n))।
+explanation: |
+  প্রতিটি row আলাদাভাবে সামলানো হয়: scaled dot product থেকে কাঁচা score আসে, causal mask ভবিষ্যতের score-গুলোকে minus
+  infinity দিয়ে বদলে দেয়, আর softmax দৃশ্যমান score-গুলোকে এমন weight-এ রূপান্তর করে যাদের যোগফল 1। `exp(-inf)` হুবহু
+  0 হওয়ায় mask করা অবস্থানগুলো আলাদা কোনো special case ছাড়াই মিলিয়ে যায়। `exp`-এর আগে row-র সর্বোচ্চ মান বিয়োগ করলে
+  ফলাফল বদলায় না (ভাগের সময় সেটি কাটাকাটি হয়ে যায়), কিন্তু score বিশাল হলে `OverflowError` ঠেকায় - যেমন `100 100`
+  টেস্টে, যেখানে প্রায় 7071 মানের একটি কাঁচা score `math.exp`-কে overflow করিয়ে দিত। সব key হুবহু এক হলে score-গুলো
+  সমান হয় এবং আউটপুট হয় দৃশ্যমান value row-গুলোর সাদামাটা গড় - attention তখন সাবলীলভাবে mean-pooling-এ নেমে আসে।
+  আসল library-গুলো এই একই জিনিস হিসাব করে একটি matrix multiply, একটি additive mask matrix, একটি softmax এবং
+  দ্বিতীয় একটি matrix multiply দিয়ে - head-গুলোর উপর batch করে।

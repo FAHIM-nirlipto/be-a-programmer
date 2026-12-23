@@ -76,6 +76,31 @@ quiz:
       - "There is no reason"
     answer: 1
     explanation: Encapsulation keeps the rules next to the data, so no caller can bypass them by accident.
+  - type: output
+    question: What does this print?
+    code: |
+      class Team:
+          members = []
+
+          def add(self, name):
+              self.members.append(name)
+
+      a = Team()
+      b = Team()
+      a.add("Rina")
+      b.add("Tom")
+      print(len(a.members), len(b.members))
+    answer: "2 2"
+    explanation: members is defined in the class body, so there is only ONE list and every Team object shares it. Both names end up in the same list. Creating the list in __init__ with self.members = [] gives each team its own list, and the output would be 1 1.
+  - type: choice
+    question: You are writing a Car class and every car needs an engine. Which design fits best?
+    options:
+      - "class Car(Engine) - the car inherits from the engine"
+      - "class Engine(Car) - the engine inherits from the car"
+      - "Car stores an Engine object in an attribute, e.g. self.engine = Engine()"
+      - "Copy all the engine code into the Car class"
+    answer: 2
+    explanation: A car is not an engine and an engine is not a car, so inheritance ("is a") is wrong in both directions. A car HAS an engine - that is composition, one object kept inside another.
 exercise:
   prompt: >
     Complete the Rectangle class - add the methods `area()` and `perimeter()` and make `__str__` return
@@ -287,6 +312,72 @@ public class Account {
 class SavingsAccount extends Account { /* ... */ }
 ```
 
+## Another worked example
+
+The bank example used one family of classes. A shopping cart shows the other way classes work together: a `Cart`
+is not a kind of item - it **has** items. We also let a subclass change one small calculation while everything
+else, including the text that `print` shows, is inherited.
+
+```python
+class Item:
+    def __init__(self, name, price, qty=1):
+        self.name = name
+        self.price = price
+        self.qty = qty
+
+    def total(self):
+        return self.price * self.qty
+
+    def __str__(self):
+        return f"{self.name} x{self.qty} = {self.total()}"
+
+class DiscountedItem(Item):                  # "is an" Item
+    def __init__(self, name, price, qty, percent):
+        super().__init__(name, price, qty)
+        self.percent = percent
+
+    def total(self):                         # override, built on the parent's result
+        return super().total() * (100 - self.percent) // 100
+
+class Cart:                                  # "has" items - composition
+    def __init__(self):
+        self._items = []
+
+    def add(self, item):
+        self._items.append(item)
+
+    def total(self):
+        amount = 0
+        for item in self._items:
+            amount += item.total()           # each item knows its own total
+        return amount
+
+    def print_receipt(self):
+        for item in self._items:
+            print(item)
+        print("items:", len(self._items), "total:", self.total())
+
+cart = Cart()
+cart.add(Item("rice 5kg", 450))
+cart.add(Item("egg", 12, 30))
+cart.add(DiscountedItem("oil 2L", 380, 2, 10))
+cart.print_receipt()
+```
+
+What is new here:
+
+* **Composition.** `Cart` does not inherit from anything. It keeps a list of `Item` objects in `self._items` and
+  offers its own methods - a cart *has* items, it *is not* an item.
+* **Objects working together.** `Cart.total()` does not calculate any price itself. It asks every item for
+  `item.total()` and adds up the answers. The cart never needs to know whether an item is discounted - that is
+  polymorphism again, this time used by another class.
+* **An inherited method calls the overridden one.** `DiscountedItem` has no `__str__` of its own. It inherits the
+  one from `Item`, and inside it `self.total()` runs the **discounted** version, because `self` is a
+  `DiscountedItem`. That is why the oil line shows 684 and not 760.
+* **Extending instead of replacing.** `super().total()` gives the normal price (380 × 2 = 760); the subclass only
+  applies the 10% discount on top of it.
+* The output is `rice 5kg x1 = 450`, `egg x30 = 360`, `oil 2L x2 = 684` and finally `items: 3 total: 1494`.
+
 ## Common mistakes
 
 * **Forgetting `self`.** `def area():` inside a class causes `TypeError: area() takes 0 positional arguments but 1
@@ -301,6 +392,25 @@ class SavingsAccount extends Account { /* ... */ }
   account). For "has a" (a car *has an* engine), store one object inside another - *composition*.
 * **Bypassing the methods.** `acc._balance = -50` works in Python because privacy is a convention, not a lock.
   Respect the underscore.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, and compare with the expected result.
+
+1. **A first class.** Write a class `Temperature` that stores `celsius` in `__init__` and has a method
+   `to_fahrenheit()` that returns `celsius * 9 / 5 + 32`. Print `Temperature(100).to_fahrenheit()`.
+   *Expected:* `212.0`.
+2. **Protect the data.** Write a class `Wallet` that keeps its money in `self._money` and has a method
+   `spend(amount)` which raises `ValueError("not enough money")` when the amount is larger than the money left.
+   Start with 500, spend 200, then try to spend 400 inside `try` / `except` and print the message, then print the
+   money left. *Expected:* `not enough money`, then `300`.
+3. **Inherit and override.** Write `Employee(name, salary)` with a method `pay()` that returns the salary, and a
+   subclass `Manager` that also takes a `bonus` and overrides `pay()` as `super().pay() + self.bonus`. Loop over
+   `[Employee("Asha", 30000), Manager("Babul", 50000, 8000)]` and print the name and the pay of each.
+   *Expected:* `Asha 30000`, then `Babul 58000`.
+
+If you get a `TypeError` about the number of arguments, check first that every method has `self` as its first
+parameter - it is the most common slip when writing a class.
 
 ## Mini assignment
 

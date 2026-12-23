@@ -1,0 +1,34 @@
+title: SQL injection ছাড়া sort করা যায় এমন তালিকা
+objective: SQL identifier-এর (column নাম ও sort direction) জন্য allow-list ব্যবহার করা, যেগুলো placeholder দিয়ে bind করা যায় না।
+instructions: |
+  ছাত্র তালিকার পেজে ইউজাররা `?sort=grade desc`-এর মতো একটি query parameter দিয়ে sort-এর ক্রম বেছে নিতে পারেন।
+  placeholder (`?`) শুধু **মান** (value)-এর জন্য কাজ করে, column নাম বা `ASC`/`DESC`-এর জন্য নয়, তাই আপনাকে অবশ্যই
+  **allow-list** ব্যবহার করতে হবে।
+
+  **ইনপুট (stdin):** একটি লাইন: `<column> [direction]`।
+
+  * অনুমোদিত column (case-insensitive): `name`, `grade`, `joined`। টেবিলে `password_hash` নামে একটি column-ও আছে -
+    সেটি দিয়ে sort করা **কখনোই** চলবে না।
+  * Direction (case-insensitive): `asc` বা `desc`; না থাকলে `asc` ধরুন।
+  * ফাঁকা বা শুধু স্পেস থাকা লাইন মানে default: `name asc`।
+  * এর বাইরে যেকোনো কিছু (অচেনা column, অচেনা direction, দুইয়ের বেশি শব্দ) বাতিল: হুবহু `400 invalid sort` প্রিন্ট
+    করুন, আর কিছু নয়।
+
+  **আউটপুট:** চাওয়া ক্রমে ছাত্রদের তালিকা, প্রতি লাইনে একজন, `name,grade,joined` আকারে। দুটি row সমান হলে `id`-এর
+  ঊর্ধ্বক্রমে সাজান।
+
+  starter কোডটি আপনার জন্য in-memory টেবিলটি তৈরি করে দেয়।
+hints:
+  - "রিকোয়েস্টটিকে শব্দে ভাগ করুন। শূন্য শব্দ মানে default, একটি শব্দ মানে column, দুটি শব্দ মানে column ও direction, তার বেশি হলে error।"
+  - "দুটি dictionary রাখুন: অনুমোদিত column (lower-case ইনপুট -> SQL column নাম) এবং অনুমোদিত direction (`asc` -> `ASC`, `desc` -> `DESC`)। শব্দগুলো lower-case করে খুঁজুন; key না পেলে বাতিল করুন।"
+  - "দুটি lookup সফল হওয়ার পরেই `f\"SELECT name, grade, joined FROM students ORDER BY {column} {direction}, id\"` বানান - অংশগুলো এখন আসছে আপনার dictionary থেকে, ইউজারের কাছ থেকে কখনোই নয়।"
+explanation: |
+  `ORDER BY ?` মানুষ যা আশা করে তা করে না: placeholder-টি একটি ধ্রুব মান হয়ে যায়, তাই প্রতিটি row একইভাবে sort হয়
+  এবং ক্রম অপরিবর্তিত থাকে। column নাম, টেবিল নাম আর `DESC`-এর মতো keyword হলো SQL-এর *কাঠামোর* অংশ, তাই এগুলো
+  parameter হতে পারে না। নিরাপদ pattern হলো **allow-list**: ইউজারের ইনপুটকে আপনার নিজের লেখা অল্প কয়েকটি স্ট্রিংয়ের
+  একটিতে অনুবাদ করুন, আর বাকি সবকিছু বাতিল করুন।
+
+  চূড়ান্ত SQL শুধু dictionary-র মান দিয়ে জোড়া হয় বলে `grade; DROP TABLE students` বা কোনো subquery-এর মতো ইনপুট
+  কখনো ডেটাবেসে পৌঁছায় না। allow-list এমন একটি business rule-ও কার্যকর করে যা ইনপুট "পরিষ্কার" করে সম্ভব হতো না:
+  `password_hash` একটি সত্যিকারের column, কিন্তু সেটি দিয়ে sort করলে hash সম্পর্কে তথ্য ফাঁস হতো, তাই সেটি দেওয়াই
+  হয় না। tie-breaker হিসেবে `id` যোগ করলে আউটপুট স্থিতিশীল থাকে, যা টেস্টের পাশাপাশি paging-এর জন্যও গুরুত্বপূর্ণ।

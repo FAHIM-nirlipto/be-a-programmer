@@ -1,0 +1,44 @@
+title: যে bucket audit বলেছিল "সব private"
+objective: ACL ও bucket policy থেকে publicly উন্মুক্ত object storage শনাক্ত করা, এবং Block Public Access বিবেচনায় নেওয়া।
+instructions: |
+  এক সহকর্মী storage setting-এর export (একটি JSON ফাইল - কোনো cloud access লাগে না) audit করার একটি script লিখেছিলেন।
+  সেটি প্রতিটি bucket-কে ঠিক আছে বলে রিপোর্ট করেছিল, অথচ স্কুলের পরীক্ষার প্রশ্নপত্র একটি search engine-এ চলে এসেছে।
+  বাগগুলো খুঁজে বের করে ঠিক করুন।
+
+  **ইনপুট (stdin)**: bucket-এর একটি JSON অ্যারে। প্রতিটি bucket-এ থাকতে পারে:
+
+  * `name` (সবসময় থাকে)
+  * `block_public_access` - `true` বা `false`; **না থাকলে false** (পুরোনো bucket)
+  * `acl` - grantee নামের একটি লিস্ট, যেমন `["owner", "AllUsers"]`
+  * `policy` - `Sid`, `Effect` ও `Principal` সহ statement-এর একটি লিস্ট
+
+  **নিয়ম** - একটি bucket-এর public setting আছে যখন:
+
+  * তার ACL `AllUsers` (ইন্টারনেটের যে-কেউ) **অথবা** `AuthenticatedUsers` (যেকোনো cloud account থাকা যে-কেউ - কার্যত
+    public)-কে অনুমতি দেয়; রিপোর্ট হবে `acl <grantee>` হিসেবে, ACL-এর ক্রমে;
+  * **অথবা** `"Effect": "Allow"` থাকা কোনো policy statement-এর principal হলো সবাই: `"*"`, বা একটি অবজেক্ট
+    `{"AWS": "*"}`, বা `{"AWS": [..., "*", ...]}`; রিপোর্ট হবে `policy <Sid>` হিসেবে (ACL-এর কারণগুলো আগে)। principal
+    `"*"` সহ একটি `Deny` access সীমিত করে, সেটি public **নয়**।
+
+  প্রতিটি bucket-এর **আউটপুট**, ইনপুটের ক্রমে:
+
+  * কোনো public setting নেই -> `PRIVATE <name>`
+  * public setting আছে কিন্তু `block_public_access` true -> `BLOCKED <name>: <reasons>` (তবু পরিষ্কার করা উচিত)
+  * নাহলে -> `PUBLIC <name>: <reasons>`
+
+  কারণগুলো `, ` দিয়ে জোড়া হয়। শেষ লাইনটি `<n> of <total> buckets public` (শুধু PUBLIC গোনা হয়)।
+hints:
+  - "instructions-এর নিয়মগুলো public_reasons()-এর সাথে লাইন ধরে ধরে মেলান। কোড public হওয়ার কয়টি পথ যাচাই করে, আর কাজের বিবরণে কয়টি আছে?"
+  - "AuthenticatedUsers মানে 'আমাদের কর্মী' নয় - এর মানে cloud provider-এর যেকোনো account-ধারী। আর bucket policy তো একবারও পড়াই হয় না।"
+  - "একটি helper principal_is_everyone(principal) যোগ করুন যা '*'-এর জন্য, এবং এমন dict-এর জন্য True ফেরত দেয় যার 'AWS' মান '*' বা '*' থাকা একটি লিস্ট। শুধু Effect 'Allow' থাকা statement-গুলো গুনুন।"
+explanation: |
+  মূল script-টি একটি bucket public হওয়ার তিনটি পথের মাত্র একটি যাচাই করত। **AuthenticatedUsers** শুনতে private মনে হয়,
+  কিন্তু এর মানে cloud provider-এর প্রতিটি account-ধারী - লাখ লাখ অপরিচিত মানুষ - তাই একে public হিসেবে ধরা হয়। আর
+  **bucket policy** কখনো পড়াই হয়নি, যদিও principal `"*"`-এর জন্য একটি `Allow`-ই এখন bucket খুলে যাওয়ার সবচেয়ে সাধারণ
+  উপায়। দুটি বাগই সবচেয়ে বিপজ্জনক ধরনের security tool তৈরি করে: যে tool ভুল অবস্থায়ও "all clear" বলে।
+
+  সমাধানটি public grantee-র সেটে `AuthenticatedUsers` যোগ করে এবং principal-এর তিন রকম আকার normalise করে প্রতিটি policy
+  statement পরীক্ষা করে। শুধু `Allow` statement-ই access খোলে; `"*"`-এর জন্য একটি `Deny` হলো সুরক্ষামূলক নিয়ম। Block
+  Public Access ACL ও policy-কে override করে, তাই সেই bucket-গুলো BLOCKED হিসেবে রিপোর্ট হয় - এই মুহূর্তে উন্মুক্ত নয়,
+  কিন্তু একটি setting বদলালেই হবে, সেজন্যই রিপোর্টে সেগুলো এখনো তালিকাভুক্ত থাকে। বাস্তব audit পূর্ণ নিয়মের জন্য
+  provider-এর নিজস্ব analyser (যেমন IAM Access Analyzer বা Security Command Center) ব্যবহার করে।

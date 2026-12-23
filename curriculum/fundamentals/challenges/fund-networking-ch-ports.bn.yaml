@@ -1,0 +1,20 @@
+title: "এটি কোন port?"
+objective: IP address, port এবং localhost-কে বাস্তব একটি ডেভেলপমেন্ট পরিস্থিতির সাথে মেলানো।
+instructions: |
+  আপনি নিজের ল্যাপটপে একটি Spring Boot backend চালু করলেন। লগে লেখা `Tomcat started on port 8080`। আপনার React
+  front-end চলছে `http://localhost:5173`-এ। backend-টি একই ল্যাপটপের একটি PostgreSQL ডেটাবেসের সাথেও সংযোগ করে।
+question: কোন বক্তব্যটি সঠিক?
+options:
+  - "backend ও ডেটাবেসকে একই port ব্যবহার করতেই হবে, কারণ দুটিই একই কম্পিউটারে আছে।"
+  - "front-end-এর উচিত backend-কে http://localhost:8080-এ কল করা, আর ডেটাবেসটি খুব সম্ভবত port 5432-এ listen করছে।"
+  - "ইন্টারনেটের যে কেউ আপনার IP address জানলেই localhost:8080 খুলতে পারবে।"
+  - "port 5173 HTTPS-এর জন্য সংরক্ষিত, তাই front-end encrypted।"
+hints:
+  - একটি কম্পিউটার, অনেকগুলো প্রোগ্রাম - এদের আলাদা করে চেনায় কী?
+  - প্রতিটি প্রোগ্রাম তার নিজস্ব port-এ listen করে। PostgreSQL-এর default port লেসনের টেবিলে আছে।
+  - "localhost মানে সবসময় \"এই মেশিন\", আর HTTPS-এর default হলো 443 (5173 নয়)।"
+explanation: |
+  একই মেশিনের প্রোগ্রামগুলো একটিই IP address ভাগ করে নেয়, কিন্তু প্রতিটি listen করে তার **নিজস্ব port**-এ: backend
+  8080-এ, Vite dev server 5173-এ এবং PostgreSQL তার default 5432-এ। `localhost` মানে "এই কম্পিউটার", তাই ইন্টারনেটের
+  অন্য কেউ এই নাম দিয়ে এখানে পৌঁছাতে পারে না। port 5173 নিছক ডেভেলপমেন্টের সময় সাধারণ HTTP-র জন্য Vite-এর default;
+  HTTPS সাধারণত 443 ব্যবহার করে।

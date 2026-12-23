@@ -1,0 +1,28 @@
+title: "99% accuracy-র fraud detector"
+objective: imbalanced ডেটায় accuracy কেন বিভ্রান্ত করে এবং তার বদলে কী report করতে হয় তা চেনা।
+instructions: |
+  একটি ব্যাংকের 100,000টি কার্ড transaction আছে; এর মধ্যে 1,000টি (1%) fraud। একটি নতুন মডেলকে একই 1% fraud হারওয়ালা একটি
+  held-out test set-এ যাচাই করা হলো, এবং এটি **99.0% accuracy** পেল। 20,000টি transaction-এর test set-এ এর confusion matrix:
+
+  ```text
+                     predicted fraud   predicted legit
+  actual fraud              0                200
+  actual legit              0             19,800
+  ```
+
+  নিচের প্রশ্নটির উত্তর দিন।
+question: এই মডেলটির সবচেয়ে সঠিক বর্ণনা কোনটি?
+options:
+  - "চমৎকার - 99% accuracy প্রচলিত 90% লক্ষ্যের অনেক উপরে"
+  - "এটি সবসময় 'legit' উত্তর দেওয়ার চেয়ে মোটেও ভালো নয়: fraud-এর recall 0, তাই এটি একটি fraud-ও ধরে না"
+  - "ভালো, তবে 100%-এ পৌঁছাতে আরও ট্রেনিং epoch দরকার"
+  - "এটি overfit করছে, কারণ এর ট্রেনিং accuracy সম্ভবত 100%"
+hints:
+  - সবসময় "legit" রিটার্ন করে এমন এক লাইনের একটি প্রোগ্রাম এই test set-এ কত accuracy পেত?
+  - matrix থেকে fraud class-এর recall - TP / (TP + FN) - হিসাব করুন।
+explanation: |
+  মডেলটি কখনোই fraud predict করে না: TP = 0, FN = 200, তাই **recall = 0** এবং precision অসংজ্ঞায়িত। এর 99% accuracy হলো
+  ঠিক বৈধ transaction-এর অনুপাত - অর্থাৎ "সবসময় legit" নামের তুচ্ছ baseline-টির score। imbalanced সমস্যায় বিরল class-টির
+  জন্য confusion matrix, precision, recall ও F1 (অথবা PR AUC) report করুন, `DummyClassifier(strategy="most_frequent")`-এর
+  মতো একটি baseline-এর সাথে তুলনা করুন, এবং split করার সময় `stratify=y` ব্যবহার করুন যাতে test set-এ যথেষ্ট positive থাকে।
+  matrix-টি থেকে overfitting সম্পর্কে কিছুই জানা যায় না - সমস্যাটি metric-এ, ট্রেনিংয়ে নয়।

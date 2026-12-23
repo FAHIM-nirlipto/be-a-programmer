@@ -1,0 +1,84 @@
+title: Page Object ভিত্তিক UI automation framework
+summary: >
+  Playwright (TypeScript) বা Selenium (জাভা + JUnit 5) দিয়ে রক্ষণাবেক্ষণযোগ্য একটি UI automation framework - page object,
+  fixture, API ভিত্তিক test data, environment configuration, cross-browser run, failure-এ screenshot/trace এবং CI
+  pipeline - student portal বা কোনো public demo shop-এ প্রদর্শিত।
+scenario: |
+  একটি সফটওয়্যার কোম্পানির web app-এর manual regression-এ প্রতি release-এ দুজন tester-এর তিন দিন লাগে, আর আগের automation-এর
+  চেষ্টাগুলো ব্যর্থ হয়েছিল কারণ প্রতিটি UI পরিবর্তনে টেস্ট ভেঙে যেত এবং এলোমেলোভাবে fail করত। QA lead এমন একটি framework
+  চান যা নতুন সদস্যরা দ্রুত বাড়াতে পারেন: ব্যবহারকারীর scenario-র মতো পড়া যায় এমন টেস্ট, এক জায়গায় রক্ষিত locator,
+  স্থিতিশীল wait, আর কিছু fail করলে পরিষ্কার প্রমাণ।
+functional:
+  - "login, list/search, detail ও form পেজের page object, সাথে পুনর্ব্যবহারযোগ্য component (table, dialog, toast)"
+  - "authenticated session (stored state) এবং cleanup সহ API দিয়ে তৈরি test data-র fixture"
+  - "login, search, create/edit/delete, validation message ও empty state cover করা অন্তত 15টি scenario"
+  - "config ফাইল ও environment variable দিয়ে environment configuration (local, staging)"
+  - "Cross-browser execution (অন্তত Chromium ও Firefox)"
+  - "failure-এ স্বয়ংক্রিয়ভাবে screenshot, trace বা video সংগ্রহ"
+  - "অংশবিশেষ চালাতে tagging (smoke, regression)"
+nonFunctional:
+  - "কোথাও fixed sleep নেই; শুধু auto-wait ও retrying assertion"
+  - "role, label বা test id ভিত্তিক locator - কোনো absolute XPath নয়"
+  - "প্রতিটি টেস্ট স্বাধীন ও parallel-safe"
+  - "suite স্থিতিশীল প্রমাণিত - 10 বার পুনরাবৃত্ত run-এ কোনো failure নেই"
+  - "coding convention documented; linting চালু"
+architecture: |
+  ```text
+   framework/
+   ├── config/            environments (baseURL, apiURL), timeouts
+   ├── pages/             LoginPage, StudentsPage, StudentFormPage, components/Table, components/Toast
+   ├── fixtures/          auth (storageState), apiClient, data factories (create + cleanup)
+   ├── tests/
+   │   ├── smoke/         5 critical journeys, run on every PR
+   │   └── regression/    full scenarios, run nightly
+   ├── utils/             test data builders, random unique values
+   └── playwright.config.ts (projects: setup, chromium, firefox; reporter: html + junit; trace on-first-retry)
+
+   test --> page object --> Playwright/Selenium driver --> browser --> app
+     \--> api client (setup/teardown) ------------------------------> API
+  ```
+api:
+  - description: stored session তৈরি করতে setup project-এ একবার ব্যবহৃত
+  - description: fixture-এ test data তৈরি
+  - description: test data পরিষ্কার করা
+tasks:
+  - "tool বেছে নিন (Playwright TS বা Selenium জাভা) এবং README-তে যুক্তি দিন"
+  - "project, config, linting ও reporter সেট আপ করুন"
+  - "user-facing locator দিয়ে page object ও component বানান"
+  - "auth ও data fixture ইমপ্লিমেন্ট করুন"
+  - "smoke ও regression scenario লিখুন"
+  - "cross-browser project, trace/screenshot ও parallelism configure করুন"
+  - "বারবার run করে স্থিতিশীলতা প্রমাণ করুন; যেকোনো flakiness মূল থেকে ঠিক করুন"
+  - "CI workflow যোগ করুন এবং নতুন টেস্ট কীভাবে যোগ করতে হয় তা document করুন"
+milestones:
+  - id: m1
+    title: কাঠামো ও প্রথম টেস্ট
+    description: Project setup, config এবং page object দিয়ে একটি পাস করা login টেস্ট।
+    acceptance:
+      - "login টেস্ট এক কমান্ড করে headless ও headed দুভাবেই চলে"
+      - "Base URL টেস্ট থেকে নয়, configuration থেকে আসে"
+  - id: m2
+    title: Page object ও fixture
+    description: মূল পেজ, component, auth ও data fixture।
+    acceptance:
+      - "কোনো test ফাইলে কাঁচা selector নেই"
+      - "প্রতিটি টেস্ট নিজের ডেটা তৈরি করে ও সরিয়ে ফেলে"
+  - id: m3
+    title: Coverage ও স্থিতিশীলতা
+    description: একাধিক ব্রাউজারে 15+ scenario।
+    acceptance:
+      - "smoke ও regression tag সঠিক অংশ বেছে নেয়"
+      - "পরপর 10টি run (--repeat-each বা একটি লুপ) দুই ব্রাউজারেই পাস করে"
+  - id: m4
+    title: CI ও documentation
+    description: Pipeline ও নতুনদের জন্য docs।
+    acceptance:
+      - "pull request-এ smoke, রাতে regression চলে, রিপোর্ট artifact হিসেবে আপলোড হয়"
+      - "একটি CONTRIBUTING অংশ বুঝিয়ে দেয় কীভাবে page object ও টেস্ট যোগ করতে হয়"
+reviewChecklist:
+  - "কোনো sleep নেই; assertion retry করে"
+  - "locator user-facing বা test id এবং শুধু page object-এ থাকে"
+  - "টেস্টগুলো স্বাধীন ও parallel-ভাবে চলে"
+  - "failure-এ screenshot/trace তৈরি হয়"
+  - "config environment-কে কোড থেকে আলাদা রাখে"
+  - "CI PR-এ smoke এবং schedule অনুযায়ী regression চালায়"

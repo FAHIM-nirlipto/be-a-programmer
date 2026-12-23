@@ -1,0 +1,33 @@
+title: প্রতিটি ঘটনার জন্য কোন ক্যাটাগরি - আর কোন সমাধান?
+objective: যেসব OWASP Top 10:2025 ক্যাটাগরি সহজে গুলিয়ে যায় (A02, A03, A08, A10) সেগুলোকে আলাদা করে চেনা।
+instructions: |
+  একটি কোম্পানির নিজস্ব সিস্টেমের post-incident review থেকে চারটি সংক্ষিপ্ত incident নোট:
+
+  * **P** - CI pipeline কোনো version pin ছাড়াই `pip install reportlib` চালায়। maintainer-এর চুরি হওয়া account থেকে
+    প্রকাশিত প্যাকেজটির একটি নতুন release environment variable-গুলো অজানা একটি সার্ভারে পাঠিয়ে দেয়।
+  * **Q** - desktop app HTTPS দিয়ে update ডাউনলোড করে এবং signature যাচাই না করেই install করে। একজন attacker download
+    server-এ ঢুকে installer-টি বদলে দেয়।
+  * **R** - payment provider-এর API timeout করলে checkout কোড exception-টি ধরে order-টিকে paid হিসেবে চিহ্নিত করে,
+    "যাতে customer আটকে না যায়"।
+  * **S** - production server deploy করা হয়েছিল framework-এর example admin account চালু রেখেই।
+question: কোন মিলকরণটি সঠিক?
+options:
+  - "P: A08, Q: A03, R: A06, S: A07"
+  - "P: A03, Q: A08, R: A10, S: A02"
+  - "P: A05, Q: A02, R: A09, S: A01"
+  - "P: A03, Q: A03, R: A10, S: A07"
+hints:
+  - "প্রতিটি নোটের জন্য প্রশ্ন করুন: দুর্বল জায়গাটি কি third-party কোড, যাচাই না করা কোড বা ডেটা, error handling, নাকি setup?"
+  - "P হলো অন্যের প্যাকেজের কোন version আপনি টেনে আনছেন সেই বিষয়। Q হলো বদলানো হয়নি তা প্রমাণ না করেই কিছু install করা।"
+  - "R ঘটে শুধু কিছু গোলমাল হলে (timeout) আর কোড অনিরাপদ ফলাফলটি বেছে নেয়। S হলো default অবস্থায় রেখে দেওয়া একটি configuration।"
+explanation: |
+  * **P - A03 Software Supply Chain Failures.** compromise হওয়া maintainer-এর কাছ থেকে আসা unpinned third-party কোড।
+    সমাধান: hash সহ lock file-এ হুবহু version pin করুন, update review করুন, advisory নজরে রাখুন, আর একটি build step
+    কোন কোন CI secret পড়তে পারে তা সীমিত করুন।
+  * **Q - A08 Software or Data Integrity Failures.** update-টির integrity কখনো যাচাই করা হয় না। সমাধান: release sign
+    করুন এবং install করার আগে signature যাচাই করুন। (A03 আর A08-এর সীমারেখা খুব কাছাকাছি; A08 জোর দেয় আপনি যে কোড
+    ও ডেটা গ্রহণ করছেন তার integrity check না থাকার উপর।)
+  * **R - A10 Mishandling of Exceptional Conditions.** কোড error হলে fail open করে। সমাধান: fail closed করুন - order
+    pending রাখুন, আবার চেষ্টা করুন বা customer-কে আবার চেষ্টা করতে বলুন, আর alert পাঠান।
+  * **S - A02 Security Misconfiguration.** একটি default account কখনো সরানো হয়নি। সমাধান: hardened deployment
+    checklist এবং স্বয়ংক্রিয় configuration check। এটি A07 নয়, কারণ login ব্যবস্থা নিজে ঠিকই কাজ করছে; ভুলটি setup-এ।

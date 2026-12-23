@@ -1,0 +1,50 @@
+title: "ডিবাগিং মিশন: যে bean কেউ register করেনি"
+objective: একটি container-এ ব্যর্থ dependency lookup খুঁজে বের করা এবং registration ঠিক করা - যেভাবে আপনি NoSuchBeanDefinitionException ঠিক করেন।
+scenario: |
+  Library টিম সাদামাটা জাভায় একটি ছোট্ট dependency-injection container লিখেছে, যাতে নতুন intern-রা দেখতে পারে Spring পর্দার
+  আড়ালে কী করে। এটি রহিমের ল্যাপটপে চলেছিল। CI সার্ভারে প্রোগ্রামটি একটি রিকোয়েস্টেরও উত্তর দেওয়ার আগেই মারা যায়।
+
+  রহিম বলছেন: "আমি শুধু repository-র registration সরিয়েছি যাতে সেটি dev profile-এর জন্য ব্যবহার হয়, কারণ production-এ পরে
+  আমরা আসল ডেটাবেসের সাথে কথা বলব।" CI সার্ভার চলে default profile দিয়ে।
+
+  আপনার কাজ: stack trace পড়ুন, `bookRepository` কেন অনুপস্থিত তা খুঁজুন, এবং configuration এমনভাবে ঠিক করুন যাতে
+  **প্রতিটি** profile-এ container চালু হয়। `Container` ক্লাস বদলাবেন না - container ঠিকই আচরণ করছে; ভুল আছে
+  configuration-এ।
+hypotheses:
+  - text: bookRepository-র factory শুধু তখনই register হয় যখন active profile "dev", তাই default profile-এ কিছুই সেটি সরবরাহ করে না।
+  - text: container ভুল ক্রমে bean তৈরি করছে - bookService-কে অবশ্যই bookRepository-র পরে register করতে হবে।
+    why: factory কল হয় শুধু get() ডাকা হলে, configure() শেষ হওয়ার পরে। এখানে registration-এর ক্রম কোনো ব্যাপার নয়, ঠিক Spring-এর মতোই।
+  - text: BookRepository-র @Autowired দেওয়া একটি public no-argument constructor দরকার।
+    why: এখানে কোনো Spring নেই, আর constructor পর্যন্ত পৌঁছানোই হয় না - কোনো repository অবজেক্ট তৈরির আগেই lookup ব্যর্থ হয়।
+  - text: bookService ও bookController-এর মধ্যে একটি circular dependency আছে।
+    why: cycle থাকলে chain-এ একই bean-এর নাম দুবার দেখা যেত। trace দেখাচ্ছে controller -> service -> repository, যা একটি সোজা রেখা।
+rootCause: |
+  `bookRepository`-র factory-টি আছে `if (activeProfile.equals("dev"))`-এর ভেতরে। default profile-এ এই block বাদ পড়ে যায়, তাই
+  `bookService` যখন container-এর কাছে `bookRepository` চায়, lookup ব্যর্থ হয় এবং পুরো startup বন্ধ হয়ে যায় - error-টি
+  (সরাসরি বা পরোক্ষভাবে) এর উপর নির্ভরশীল প্রতিটি bean পেরিয়ে উপরে উঠে আসে।
+
+  ঠিক এই জিনিসটিকেই Spring রিপোর্ট করে `UnsatisfiedDependencyException ... nested exception is
+  NoSuchBeanDefinitionException: No qualifying bean of type 'BookRepository'` হিসেবে। বাস্তবের সাধারণ কারণগুলো একই গোত্রের:
+  একমাত্র implementation-এর উপর `@Profile("dev")`, component-scan package-এর বাইরের কোনো ক্লাস, বাদ পড়া
+  `@Repository`/`@Service` annotation, অথবা বন্ধ করে দেওয়া কোনো auto-configuration।
+
+  সমাধান হলো প্রতিটি profile-এর জন্য **কোনো না কোনো** implementation register করা নিশ্চিত করা। Spring-এ আপনি হয় `@Profile`
+  সরিয়ে দিতেন, অথবা অন্য profile-গুলোর জন্য দ্বিতীয় একটি bean দিতেন (যেমন `@Profile("!dev")`)।
+instructions: |
+  configuration এমনভাবে ঠিক করুন যাতে container চালু হয় এবং lookup-এর উত্তর দেয়।
+
+  * ইনপুট (stdin): শূন্য বা তার বেশি লাইন, প্রতিটিতে একটি ISBN।
+  * আউটপুট: প্রথমে `Context ready` লাইনটি, তারপর প্রতি ISBN-এর জন্য একটি লাইন:
+    বইটি থাকলে `<isbn> -> <title>`, না থাকলে `NOT FOUND <isbn>`। ফাঁকা লাইন উপেক্ষা করা হয়।
+
+  `Container` ক্লাসে হাত দেবেন না। সমাধান করতে হবে `configure()`-এ।
+hints:
+  - trace-টি উপর থেকে পড়ুন - কোন bean-এর নাম পাওয়া যায়নি, আর কোন bean সেটি চেয়েছিল?
+  - "`bookRepository` যেখানে যেখানে register হয় সব জায়গা দেখুন। ওই লাইনটি কোন শর্তে চলে?"
+  - registration প্রতিটি profile-এর জন্যই হতে হবে, শুধু "dev"-এর জন্য নয়। এটিকে if-block-এর বাইরে আনুন।
+explanation: |
+  container-টি lazy: `configure()` শুধু factory জমা রাখে, আর `get()` প্রথমবার ব্যবহারের সময় bean (ও তার dependency) তৈরি করে।
+  `bookController` চাইলে `bookService` ডাকা হয়, সেটি ডাকে `bookRepository`। repository-র factory একটি profile যাচাইয়ের আড়ালে
+  ছিল বলে chain-টি শেষ কড়ায় ভেঙে যায়। repository-কে শর্তহীনভাবে register করলে প্রতিটি profile একটি provider পায়। Spring-ও একই
+  নিয়ম মানে: প্রতিটি bean-এর প্রতিটি constructor parameter active context-এর ঠিক একটি candidate দিয়ে পূরণ হতে হবে, নইলে
+  startup সঙ্গে সঙ্গে ফেল করে - যা আসলে একটি সুবিধা, কারণ প্রথম গ্রাহকের রিকোয়েস্টের সময় নয়, boot-এর সময়ই আপনি জেনে যান।

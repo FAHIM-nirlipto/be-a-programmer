@@ -1,0 +1,53 @@
+title: "ডিবাগিং মিশন: যে অ্যাডমিনকে forbidden করা হলো"
+objective: role-prefix-এর অমিল ("ADMIN" বনাম "ROLE_ADMIN") খুঁজে বের করে ঠিক করা, যার কারণে অ্যাডমিনের সঠিক রিকোয়েস্টও 403 Forbidden হয়ে যায়।
+scenario: |
+  Library API-এর security release-এর পর প্রধান গ্রন্থাগারিক Nusrat জানালেন: "আমি অ্যাডমিন, লগইন করতে পারি, বইও দেখতে
+  পারি, কিন্তু নতুন বই যোগ করতে গেলেই API প্রতিবার 403 Forbidden দিচ্ছে।" সদস্যরা আগের মতোই লগইন করতে, ক্যাটালগ পড়তে আর
+  বই ধার নিতে পারছেন, আর anonymous ভিজিটররা ঠিকঠাকই 401 পাচ্ছে।
+
+  `users` টেবিলে role রাখা আছে সাদামাটা শব্দ হিসেবে: `ADMIN`, `USER`। টিমের কাছে তাদের security setup-এর একটি plain-Java মডেল
+  আছে: একটি `loadAuthorities` মেথড যা `UserDetailsService`-এর ভূমিকা পালন করে, আর কিছু rule যা Spring Security-র
+  `hasRole(...)`-এর মতো আচরণ করে - Spring-এর মতোই এটি নিজে থেকে `ROLE_` prefix যোগ করে দেয়। rule-গুলো দুইবার review হয়েছে
+  এবং সেগুলো ঠিক আছে। অমিলটি আসলে কোথায় তা খুঁজে বের করে ঠিক করুন।
+hypotheses:
+  - text: loader ডেটাবেসের role ADMIN-কে "ADMIN" authority বানায়, কিন্তু hasRole("ADMIN") খোঁজে "ROLE_ADMIN" authority।
+  - text: Nusrat-এর password ভুল, তাই তাকে anonymous ধরা হচ্ছে।
+    why: authenticated নয় এমন রিকোয়েস্ট 401 পায়, 403 নয়। লগে Authenticated=true এবং তার authorities ছাপা আছে - authentication সফল হয়েছে, ফেইল করেছে authorization।
+  - text: rule-টি hasRole("ADMIN")-এর বদলে hasRole("ROLE_ADMIN") হওয়া উচিত।
+    why: hasRole নিজেই prefix যোগ করে, তাই সেটি তখন ROLE_ROLE_ADMIN খুঁজবে। আসল Spring Security তো request-matcher DSL-এ hasRole("ROLE_ADMIN") লিখলে startup-এই সেটি বাতিল করে দেয়।
+  - text: CSRF protection POST রিকোয়েস্ট আটকে দিচ্ছে।
+    why: CSRF ফেইলিউরেও 403 আসে, কিন্তু তাহলে POST /api/loans দিয়ে সদস্যদের বই ধার নেওয়াও আটকে যেত - অথচ সেটি ঠিকই কাজ করছে।
+rootCause: |
+  Spring Security তুলনা করে **authority**, যা নিছক সাধারণ স্ট্রিং। `hasRole("ADMIN")` হলো "`ROLE_ADMIN` authority আছে"-এর
+  সংক্ষিপ্ত রূপ। custom `UserDetailsService` সরাসরি ডেটাবেসের column থেকে authority বানিয়েছিল
+  (`new SimpleGrantedAuthority(user.getRole())`), ফলে তৈরি হতো prefix ছাড়া `ADMIN`। rule আর ডেটা দুটি আলাদা convention
+  ব্যবহার করছিল, তাই প্রতিটি role check ফেইল করত: authenticated (তাই 401 নয়), কিন্তু authorized নয় (তাই 403)।
+
+  সদস্যরা আক্রান্ত হননি শুধু এই কারণে যে বই ধার নিতে কোনো role লাগে না, কেবল authenticated হলেই চলে - আর তাই প্রথমবার
+  অ্যাডমিনের কোনো write করার আগ পর্যন্ত বাগটি লুকিয়ে ছিল।
+
+  সমাধান হলো পুরো প্রজেক্টের জন্য যেকোনো একটি convention বেছে নেওয়া: হয় loader-এ `"ROLE_" + role` আকারে authority বানান
+  (অথবা `User.withUsername(..).roles("ADMIN")` ব্যবহার করুন, যা prefix যোগ করে দেয়), নয়তো prefix ছাড়া স্ট্রিংই রাখুন আর
+  rule লিখুন `hasAuthority("ADMIN")` দিয়ে। তারপর প্রতিটি protected endpoint-এর জন্য প্রতিটি role-এর একটি করে টেস্ট যোগ করুন।
+instructions: |
+  authority load করার অংশটি এমনভাবে ঠিক করুন যাতে অ্যাডমিনরা write করতে পারেন এবং বাকি সব ফলাফল সঠিকই থাকে।
+
+  * ইনপুট (stdin): প্রতি লাইনে একটি রিকোয়েস্ট, `<username> <METHOD> <path>`। username `-` মানে "কোনো credential নেই"।
+  * আউটপুট: প্রতি রিকোয়েস্টে এক লাইন: `<username> <METHOD> <path> -> <status>`, যেখানে status হলো
+    * user অজানা বা `-` হলে `401`,
+    * user পরিচিত কিন্তু অনুমতি না থাকলে `403`,
+    * অনুমতি থাকলে `200`।
+  * rule-গুলো (আগে থেকেই সঠিক, বদলাবেন না): `GET /api/books...` এবং `POST /api/loans` - যেকোনো authenticated user;
+    `/api/books...`-এর অন্য যেকোনো রিকোয়েস্ট - role ADMIN; `/api/admin/...` - role ADMIN; বাকি সবকিছু - 403।
+
+  `ROLES_IN_DB`-এর ডেটাবেস row-গুলো বদলাবেন না, আর `hasRole` যেন Spring-এর মতোই আচরণ করে (এটি `ROLE_` যোগ করে)।
+hints:
+  - "status code দুটি মিলিয়ে দেখুন: 401 মানে 'আপনি কে?', 403 মানে 'আপনাকে চিনি, কিন্তু না'। Nusrat-এর ক্ষেত্রে কোন ধাপটি ফেইল করেছে?"
+  - "`loadAuthorities(\"nusrat\")` যে authority-গুলো ফেরত দেয় তা প্রিন্ট করুন, আর `hasRole(\"ADMIN\")` ঠিক কোন স্ট্রিংটি খোঁজে সেটিও দেখুন। দুটি কি সমান?"
+  - rule-গুলো `ROLE_<role>` আকারের authority আশা করে। loader যেন ডেটাবেসের role থেকে সেই আকারটি তৈরি করে।
+explanation: |
+  rule-গুলো ঠিকই ছিল; সেগুলোতে যে ডেটা যাচ্ছিল তার আকার ভুল ছিল। loader-এর একটি লাইন বদলালেই - `authorities.add("ROLE_" + role);` -
+  ডেটাবেসে রাখা role `ADMIN` হয়ে যায় `ROLE_ADMIN` authority, আর `hasRole("ADMIN")` ঠিক সেটিই যাচাই করে। সদস্যরা
+  অ্যাডমিনের কাজে আগের মতোই 403 পান, anonymous user-রা পায় 401, আর যেসব path-এর কোনো mapping নেই সেগুলো deny-ই থাকে।
+  আসল Spring কোডে একই সমাধান হলো `new SimpleGrantedAuthority("ROLE_" + user.getRole())` অথবা
+  `User.withUsername(u.getUsername()).password(u.getPasswordHash()).roles(u.getRole())`।

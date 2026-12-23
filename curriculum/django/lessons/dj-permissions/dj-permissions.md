@@ -45,6 +45,31 @@ quiz:
     options: ["200 OK", "401 Unauthorized with a WWW-Authenticate header", "403 Forbidden", "404 Not Found"]
     answer: 1
     explanation: The first authentication class (JWT) provides a WWW-Authenticate header, so DRF answers 401 telling the client to authenticate.
+  - type: output
+    question: This models the decision for a "read for all, write for the owner" endpoint behind JWT authentication. What does it print?
+    code: |
+      SAFE = ("GET", "HEAD", "OPTIONS")
+
+      def status_for(user, method, owner):
+          if method in SAFE:
+              return 200
+          if user is None:
+              return 401
+          return 204 if user == owner else 403
+
+      print(status_for(None, "GET", "rina"), status_for(None, "DELETE", "rina"),
+            status_for("karim", "DELETE", "rina"), status_for("rina", "DELETE", "rina"))
+    answer: "200 401 403 204"
+    explanation: Reading is open to everyone (200). An anonymous write is 401 - "tell me who you are". Karim is known but is not the owner, so 403. Rina owns the object and her DELETE succeeds with 204.
+  - type: choice
+    question: "settings.py has DEFAULT_PERMISSION_CLASSES = [IsAuthenticated]. A ViewSet sets permission_classes = [IsOrganizerOrReadOnly], a class that only implements has_object_permission. Can an anonymous client POST a new object?"
+    options:
+      - "No - the default IsAuthenticated is still checked first"
+      - "Yes - the view's list replaces the default, and BasePermission.has_permission returns True"
+      - "No - has_object_permission blocks the create"
+      - "Only if DEBUG is True"
+    answer: 1
+    explanation: permission_classes on a view replaces the project default instead of adding to it, and an object-only class lets every request through has_permission. No object exists during create, so has_object_permission never runs. Add IsAuthenticatedOrReadOnly to the list.
 exercise:
   prompt: >
     The function below decides the status code for Campus Events requests: safe methods are open to everyone;
@@ -230,6 +255,60 @@ class RegistrationViewSet(viewsets.ModelViewSet):
 7. `RegistrationViewSet.get_queryset` filters by the current user, so a student cannot list, and also cannot
    retrieve, other students' registrations - `get_object()` searches inside this queryset and returns 404.
 
+## Another worked example
+
+Students can now leave **feedback** on an event. The rules differ per action: everybody may read feedback, any
+logged-in user may post it, and only the author or a staff member may edit or delete it. One fixed
+`permission_classes` list cannot express that, so the ViewSet chooses its permissions per action and combines two
+classes with OR.
+
+```python norun
+# feedback/views.py
+from rest_framework import permissions, viewsets
+
+from .models import Feedback
+from .serializers import FeedbackSerializer
+
+
+class IsAuthor(permissions.BasePermission):
+    """Object-level rule: the feedback belongs to the current user."""
+
+    def has_object_permission(self, request, view, obj):
+        return obj.author_id == request.user.id
+
+
+class FeedbackViewSet(viewsets.ModelViewSet):
+    queryset = Feedback.objects.select_related("author", "event")
+    serializer_class = FeedbackSerializer
+
+    def get_permissions(self):
+        if self.action in ("list", "retrieve"):
+            classes = [permissions.AllowAny]
+        elif self.action == "create":
+            classes = [permissions.IsAuthenticated]
+        else:                                   # update, partial_update, destroy
+            classes = [permissions.IsAuthenticated, IsAuthor | permissions.IsAdminUser]
+        return [permission() for permission in classes]
+
+    def perform_create(self, serializer):
+        serializer.save(author=self.request.user)
+```
+
+What is new here:
+
+* `get_permissions()` replaces the class attribute `permission_classes`. DRF calls it for every request, and
+  `self.action` tells you which action is about to run, so each action gets its own list. It must return
+  **instances**, which is why the last line calls `permission()`.
+* `IsAuthor | permissions.IsAdminUser` is an OR: the request passes when **either** class allows it. The items of
+  the list are still combined with AND, so the rule reads "logged in AND (author OR staff)".
+* `IsAuthor` has no role check and no `SAFE_METHODS` test, because it is only used for the write actions. Small
+  single-purpose classes are easier to combine than one class full of `if` statements.
+* `perform_create` takes the author from `request.user`, never from the request body - otherwise a client could
+  post feedback in somebody else's name and the ownership check would be worthless.
+* With JWT authentication the results are: anonymous `GET /api/feedback/` -> `200`; anonymous `POST` -> `401`;
+  a logged-in student `POST` -> `201`; another student `DELETE /api/feedback/5/` -> `403`; the author or a staff
+  member `DELETE /api/feedback/5/` -> `204`.
+
 ## Common mistakes
 
 * **Only implementing `has_object_permission` and expecting it to filter lists.** It does not - filter in
@@ -242,6 +321,24 @@ class RegistrationViewSet(viewsets.ModelViewSet):
   `WWW-Authenticate` header. Tests that assert 401 must use token/JWT auth.
 * **Hiding permissions in the frontend only.** A button that is not shown is not a security control; the API must
   refuse the request.
+
+## Try it yourself
+
+Three short drills. Predict the answer first, then check it against the rules of this lesson (or against your
+own Campus Events project).
+
+1. **401 or 403?** Use the `settings.py` from the code example (only `SessionAuthentication`). An anonymous client
+   sends `POST /api/events/`. Which status code comes back? *Expected:* `403` - session authentication cannot
+   send a `WWW-Authenticate` header, so DRF cannot answer 401.
+2. **Staff or read-only.** Write a permission class `IsStaffOrReadOnly`: safe methods are open to everyone, every
+   other method needs `request.user.is_staff`. *Expected:* anonymous `GET` -> `200`, logged-in student `PATCH` ->
+   `403`, staff `PATCH` -> `200`.
+3. **Hide instead of forbid.** Change `RegistrationViewSet.get_queryset()` so staff see every registration and a
+   student sees only their own. Student A then requests `GET /api/registrations/<id of B's registration>/`.
+   *Expected:* `404`, not `403` - the object is outside A's queryset, so `get_object()` never finds it.
+
+If a prediction is wrong, walk through the three gates in order - authentication, `has_permission`,
+`has_object_permission` - and ask which gate answered.
 
 ## Mini assignment
 

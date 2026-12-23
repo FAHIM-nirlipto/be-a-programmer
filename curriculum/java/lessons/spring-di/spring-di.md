@@ -51,6 +51,29 @@ quiz:
       System.out.println(beans.keySet() + " " + beans.get("smsSender").send("hi"));
     answer: "[emailSender, smsSender] SMS hi"
     explanation: A TreeMap sorts its keys, and looking a bean up by name is exactly what @Qualifier("smsSender") does.
+  - type: output
+    question: "Plain Java, no Spring: a 'unit test' passes a fake to the constructor. What does this print?"
+    code: |
+      interface Sender { String send(String m); }
+      class Service {
+          private final Sender sender;
+          Service(Sender sender) { this.sender = sender; }
+          String remind(String who) { return sender.send("remind " + who); }
+      }
+      List<String> sent = new ArrayList<>();
+      Service service = new Service(m -> { sent.add(m); return "FAKE"; });
+      System.out.println(service.remind("rahim") + " " + sent);
+    answer: "FAKE [remind rahim]"
+    explanation: The lambda is a fake Sender. Service cannot tell the difference - it calls whatever it was given, the fake records the message in the list and returns FAKE. That is why constructor injection makes testing easy.
+  - type: choice
+    question: OrderService needs PaymentService in its constructor and PaymentService needs OrderService in its constructor. Startup fails with a "form a cycle" message. What is the best fix?
+    options:
+      - "Set spring.main.allow-circular-references=true and move on"
+      - "Switch both classes to @Autowired fields so the error disappears"
+      - "Move the logic both of them need into a third bean that both depend on, so the arrows no longer form a circle"
+      - "Mark both classes @Primary"
+    answer: 2
+    explanation: A cycle means two classes have mixed-up responsibilities. Extracting the shared part into a third class removes the cycle; the property and field injection only hide the design problem, and @Primary has nothing to do with cycles.
 exercise:
   prompt: >
     LoanReminderService creates its own EmailSender, so it can never send SMS and cannot be tested without sending
@@ -290,6 +313,76 @@ public class LoanReminderService {
 7. In a unit test you write `new LoanReminderService(fakeRepo, fakeEmail, fakeSms)` - no Spring, no network, the
    test runs in milliseconds. You will practise this in the exercise.
 
+## Another worked example
+
+The first example picked **one** sender with `@Primary` and `@Qualifier`. Sometimes you want **all** of them: the
+borrower chooses a channel at runtime, or an announcement must go out through every channel. Then the class asks
+for a `Map<String, NotificationSender>` and Spring fills it with every bean of that type, keyed by bean name. The
+program below is plain Java so you can run it: `main` does by hand what the container would do for you.
+
+```java
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+interface NotificationSender {
+    void send(String to, String message);
+}
+
+class NotificationRouter {                                      // in Spring: @Service
+    private final Map<String, NotificationSender> senders;      // Spring fills it: bean name -> bean
+
+    NotificationRouter(Map<String, NotificationSender> senders) {
+        this.senders = senders;
+    }
+
+    void notify(String channel, String to, String message) {
+        NotificationSender sender = senders.get(channel + "Sender");
+        if (sender == null) {
+            throw new IllegalArgumentException("No sender for '" + channel + "', known beans: " + senders.keySet());
+        }
+        sender.send(to, message);
+    }
+
+    void broadcast(String to, String message) {
+        senders.values().forEach(sender -> sender.send(to, message));
+    }
+}
+
+public class Main {
+    public static void main(String[] args) {
+        List<String> log = new ArrayList<>();
+        Map<String, NotificationSender> beans = new LinkedHashMap<>();
+        beans.put("emailSender", (to, message) -> log.add("EMAIL to " + to + ": " + message));
+        beans.put("smsSender", (to, message) -> log.add("SMS to " + to + ": " + message));
+
+        NotificationRouter router = new NotificationRouter(beans);   // the container's job, done by hand
+        router.notify("sms", "01711000000", "Clean Code is overdue");
+        router.broadcast("rahim", "Library closed on Friday");
+        log.forEach(System.out::println);
+        try {
+            router.notify("push", "rahim", "hello");
+        } catch (IllegalArgumentException e) {
+            System.out.println(e.getMessage());
+        }
+    }
+}
+```
+
+What is new here:
+
+* `NotificationRouter` receives a **map of all senders** instead of one sender. With several candidates this is
+  never ambiguous, so no `@Primary` or `@Qualifier` is needed - "give me all of them" always has one answer.
+* The key is the bean name (`emailSender`, `smsSender`), so `notify("sms", ...)` finds its sender with one lookup
+  and no `if`/`else` chain. Adding a `PushSender` bean later needs **no change** in this class.
+* The two lambdas are fakes that write to a list - the same trick as a unit test: the router is exercised without
+  SMTP, without an SMS gateway and without Spring.
+* A channel with no bean is reported with a clear message instead of a `NullPointerException`.
+* The output is exactly:
+  `SMS to 01711000000: Clean Code is overdue`, then `EMAIL to rahim: Library closed on Friday`, then
+  `SMS to rahim: Library closed on Friday`, then `No sender for 'push', known beans: [emailSender, smsSender]`.
+
 ## Common mistakes
 
 * **`@Autowired` on fields everywhere.** It works, but the class can be created in an invalid state, the
@@ -305,6 +398,27 @@ public class LoanReminderService {
   not `spring.main.allow-circular-references=true`.
 * **Injecting the concrete class.** Asking for `EmailSender` instead of `NotificationSender` throws away the
   flexibility DI gave you.
+
+## Try it yourself
+
+Three short drills. The first two are done on paper with the lesson's code example; the third is plain Java you
+can run in the Playground.
+
+1. **Remove the tie-breaker.** In the code example, delete `@Primary` from `EmailSender` and change nothing else.
+   Which constructor parameter can Spring no longer resolve, and which exception is nested inside the
+   `UnsatisfiedDependencyException`? *Expected:* the second parameter (`NotificationSender emailSender`);
+   `NoUniqueBeanDefinitionException`, because two beans match and nothing chooses between them. The third
+   parameter still works thanks to `@Qualifier("smsSender")`.
+2. **Field to constructor.** A class has `@Autowired private BookRepository books;` and
+   `@Autowired private NotificationSender sender;`. Rewrite it with constructor injection. *Expected:* two
+   `private final` fields, one constructor with two parameters, and no `@Autowired` anywhere.
+3. **Swap the policy.** Write an interface `DiscountPolicy` with `int apply(int price)`, a class `PriceService`
+   that receives a `DiscountPolicy` in its constructor and has `int finalPrice(int price)`, and in `main` create
+   it twice: once with a policy that takes 10% off and once with a policy that changes nothing. Print
+   `finalPrice(1000)` for both. *Expected:* `900` and `1000` - with no change inside `PriceService`.
+
+If a drill feels unclear, draw the arrows: who needs whom, and how many candidates exist for each arrow. Every DI
+error is one arrow with zero or too many candidates.
 
 ## Mini assignment
 

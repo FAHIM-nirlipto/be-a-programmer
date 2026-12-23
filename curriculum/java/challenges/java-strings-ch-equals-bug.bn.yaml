@@ -1,0 +1,24 @@
+title: যে লগইন কখনো হ্যাঁ বলে না
+objective: String-এ == দিয়ে reference তুলনা চিনতে পারা এবং equals / equalsIgnoreCase দিয়ে সেটি বদলানো।
+instructions: |
+  একটি ছোট্ট admin console একটি username ও একটি command পড়ে। developer তার IDE-তে hard-coded মান দিয়ে পরীক্ষা
+  করেছিলেন এবং কাজ করেছিল, কিন্তু কিবোর্ডের আসল ইনপুটে এটি **সবসময়** `Access denied` বলে এবং কোনো command-ই চিনতে পারে
+  না। বাগগুলো খুঁজে ঠিক করুন।
+
+  নিয়ম:
+
+  * ইনপুট (stdin): লাইন 1 username, লাইন 2 command।
+  * একমাত্র admin হলো `admin` - আগে-পরের স্পেস সরানোর পর **হুবহু** (case-sensitive) তুলনা করতে হবে।
+  * command case-insensitive: `status` প্রিন্ট করে `System OK`, `restart` প্রিন্ট করে `Restarting...`, অন্য যেকোনো কিছুতে
+    `Unknown command`।
+  * admin নন এমন user পান `Access denied` এবং কোনো command প্রসেস হয় না।
+hints:
+  - মানগুলো কিবোর্ড থেকে আসে, তাই এগুলো runtime-এ তৈরি হওয়া নতুন String অবজেক্ট। অবজেক্টের ক্ষেত্রে == কী তুলনা করে?
+  - "== জিজ্ঞেস করে \"এটি কি একই অবজেক্ট?\"। আপনি জানতে চান \"দুটিতে কি একই অক্ষরগুলো আছে?\""
+  - হুবহু যাচাইয়ের জন্য "admin".equals(user), আর command-এর জন্য "status".equalsIgnoreCase(command) ব্যবহার করুন।
+explanation: |
+  `==` reference তুলনা করে। source code-এর `"admin"` হলো pool-এ রাখা একটি literal, আর `nextLine()` দিয়ে পড়ে `strip()`
+  করা মানটি একই অক্ষরওয়ালা ভিন্ন একটি অবজেক্ট - তাই লেখা মিললেও `==` দেয় `false`। টেস্টে hard-coded literal থাকায় দুই
+  পাশে ছিল pool-এর একই অবজেক্ট, আর এজন্যই বাগটি "worked on my machine" হয়েছিল। `"admin".equals(user)` অক্ষর তুলনা করে
+  (আর user `null` হলেও exception দেয় না), আর `equalsIgnoreCase` বাড়তি `toLowerCase()` কল ছাড়াই case-insensitive
+  command সামলায়।

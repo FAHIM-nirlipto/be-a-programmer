@@ -1,0 +1,22 @@
+title: "stack trace পড়ুন, root cause খুঁজুন"
+objective: বাস্তবের মতো একটি trace-এর exception type, উপরের frame এবং Caused by chain ব্যবহার করে root cause শনাক্ত করা।
+instructions: |
+  রাতের একটি import job ক্র্যাশ করেছে। আপনার হাতে আছে সংশ্লিষ্ট দুটি ক্লাসের কোড (লাইন নম্বরসহ) এবং লগ থেকে পাওয়া stack
+  trace। debugger-এর মতো করে trace-টি পড়ুন এবং প্রশ্নের উত্তর দিন।
+question: root cause কী, এবং প্রথম breakpoint-টি আপনি কোথায় বসাবেন?
+options:
+  - "ফাইলটি পড়া যায়নি; ImportJob-এর লাইন 17-এ breakpoint বসান"
+  - "CSV-র একটি সারিতে grade কলামে \"ten\" লেখাটি আছে; StudentParser-এর লাইন 22-এ একটি (conditional) breakpoint বসান"
+  - "JDK-র Integer.parseInt-এ বাগ আছে; Integer.java-র লাইন 662-এর ভেতরে step into করুন"
+  - "method reference দিয়ে ArrayList.forEach ব্যবহার করা যায় না; ArrayList-এর লাইন 1596-এ breakpoint বসান"
+hints:
+  - আগে exception-এর type ও message পড়ুন - খারাপ মানটির বর্ণনা সেখানেই আছে।
+  - উপরের java.base frame-গুলো বাদ দিন; আপনার নিজের package (com.school)-এর প্রথম frame-টিই সেই জায়গা যেখানে আপনার কোড খারাপ ডেটার মুখোমুখি হয়েছে।
+  - এখানে কোনো "Caused by" নেই, তাই লাইন 17-এর IllegalStateException কখনো ঘটেনি।
+explanation: |
+  exception-টি হলো `"ten"` ইনপুটের জন্য `NumberFormatException`, যা `Integer.parseInt`-এর ভেতর থেকে throw হয়েছে (ওগুলো
+  JDK frame, বাগ সেখানে নেই)। আমাদের নিজস্ব কোডের প্রথম frame হলো `StudentParser.parse(StudentParser.java:22)`, অর্থাৎ grade
+  কলামের `parseInt`, যাকে ডাকা হয়েছে `ImportJob.run`-এর লাইন 15 থেকে। তার মানে ডেটার কোনো একটি সারিতে সংখ্যার বদলে একটি
+  শব্দ আছে। লাইন 22-এ `!parts[2].trim().matches("\\d+")` শর্ত দিয়ে একটি conditional breakpoint বসালে ঠিক সেই সারিতেই থামবে,
+  ফলে পুরো `line`-টি দেখতে পাবেন। কোনো `IOException` ঘটেনি বলে লাইন 17 কখনো চলেনি - তাই `Caused by` অংশও নেই। সমাধান হলো
+  কলামটি validate করা এবং পুরো import ক্র্যাশ না করিয়ে খারাপ লাইনটি রিপোর্ট করা।

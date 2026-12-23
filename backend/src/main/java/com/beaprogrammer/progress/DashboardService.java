@@ -2,6 +2,7 @@ package com.beaprogrammer.progress;
 
 import com.beaprogrammer.curriculum.CurriculumService;
 import com.beaprogrammer.curriculum.CurriculumSnapshot;
+import com.beaprogrammer.curriculum.Lang;
 import com.beaprogrammer.curriculum.model.ChallengeTypes;
 import com.beaprogrammer.curriculum.model.Curriculum.Challenge;
 import com.beaprogrammer.curriculum.model.Curriculum.Lesson;
@@ -104,14 +105,19 @@ public class DashboardService {
         Instant dayStart = today.atStartOfDay(ZoneId.systemDefault()).toInstant();
 
         Optional<Lesson> rec = skills.recommendedLesson(ev, profile);
-        LessonCard recommended = rec.map(l -> card(snap, l, l.trackId().equals(profile.getCareerTrack())
-                ? "Next step in your " + snap.track(l.trackId()).map(t -> t.title()).orElse("") + " roadmap"
-                : "Finish the foundations first - they make every career path easier")).orElse(null);
+        LessonCard recommended = rec.map(l -> {
+            String trackTitle = snap.track(l.trackId()).map(t -> t.title()).orElse("");
+            return card(snap, l, l.trackId().equals(profile.getCareerTrack())
+                    ? Lang.pick("Next step in your " + trackTitle + " roadmap",
+                            "আপনার " + trackTitle + " রোডম্যাপের পরের ধাপ")
+                    : Lang.pick("Finish the foundations first - they make every career path easier",
+                            "আগে ভিত্তিটা শেষ করুন - এতে যেকোনো ক্যারিয়ার পথই সহজ হয়ে যায়"));
+        }).orElse(null);
 
         LessonCard cont = lessonProgress.findByUserIdOrderByUpdatedAtDesc(userId, PageRequest.of(0, 10)).stream()
                 .filter(p -> !p.isCompleted()).map(p -> snap.lesson(p.getLessonId()).orElse(null))
                 .filter(l -> l != null && (rec.isEmpty() || !rec.get().id().equals(l.id()))).findFirst()
-                .map(l -> card(snap, l, "You started this lesson")).orElse(null);
+                .map(l -> card(snap, l, Lang.pick("You started this lesson", "এই লেসনটি আপনি শুরু করেছিলেন"))).orElse(null);
 
         List<ChallengeProgress> cps = new ArrayList<>(ev.challenges().values());
         List<Mission> missions = missions(snap, ev, rec, cps, today, dayStart);
@@ -143,13 +149,16 @@ public class DashboardService {
         String nextAction;
         String nextLink;
         if (!profile.isOnboarded()) {
-            nextAction = "Tell us where you are starting from - it takes one minute.";
+            nextAction = Lang.pick("Tell us where you are starting from - it takes one minute.",
+                    "আপনি কোথা থেকে শুরু করছেন তা আমাদের জানান - মাত্র এক মিনিট লাগবে।");
             nextLink = "/onboarding";
         } else if (recommended != null) {
-            nextAction = "Continue with \"" + recommended.title() + "\"";
+            nextAction = Lang.pick("Continue with \"" + recommended.title() + "\"",
+                    "\"" + recommended.title() + "\" দিয়ে এগিয়ে যান");
             nextLink = "/learn/" + recommended.id();
         } else {
-            nextAction = "Every written lesson of your path is complete - build a project to prove it.";
+            nextAction = Lang.pick("Every written lesson of your path is complete - build a project to prove it.",
+                    "আপনার পথের লেখা সব লেসন শেষ - এবার একটি প্রজেক্ট বানিয়ে তা প্রমাণ করুন।");
             nextLink = "/projects";
         }
         return new Dashboard(user.getDisplayName(), profile.getCareerTrack(),
@@ -170,33 +179,40 @@ public class DashboardService {
         List<Mission> out = new ArrayList<>();
         boolean learned = ev.lessons().values().stream()
                 .anyMatch(p -> p.getCompletedAt() != null && p.getCompletedAt().isAfter(dayStart));
-        out.add(new Mission("learn", "LEARN", "Complete one lesson",
-                rec.map(l -> "Pass the quiz and exercise of \"" + l.title() + "\".").orElse("Complete any lesson."),
+        out.add(new Mission("learn", "LEARN", Lang.pick("Complete one lesson", "একটি লেসন শেষ করুন"),
+                rec.map(l -> Lang.pick("Pass the quiz and exercise of \"" + l.title() + "\".",
+                                "\"" + l.title() + "\" লেসনের কুইজ ও এক্সারসাইজে পাস করুন।"))
+                        .orElse(Lang.pick("Complete any lesson.", "যেকোনো একটি লেসন শেষ করুন।")),
                 rec.map(l -> "/learn/" + l.id()).orElse("/roadmaps"), learned));
 
         boolean practised = cps.stream().anyMatch(c -> c.getFirstSolvedAt() != null && c.getFirstSolvedAt().isAfter(dayStart));
         Optional<Challenge> practice = suggestChallenge(snap, ev, rec, false);
-        out.add(new Mission("practice", "PRACTICE", "Solve one challenge",
-                practice.map(c -> "Try \"" + c.title() + "\" (" + c.difficulty() + ").").orElse("Solve any challenge."),
+        out.add(new Mission("practice", "PRACTICE", Lang.pick("Solve one challenge", "একটি চ্যালেঞ্জ সমাধান করুন"),
+                practice.map(c -> Lang.pick("Try \"" + c.title() + "\" (" + c.difficulty() + ").",
+                                "\"" + c.title() + "\" (" + difficultyBn(c.difficulty()) + ") চেষ্টা করুন।"))
+                        .orElse(Lang.pick("Solve any challenge.", "যেকোনো একটি চ্যালেঞ্জ সমাধান করুন।")),
                 practice.map(c -> "/challenges/" + c.id()).orElse("/challenges"), practised));
 
         if (today.getDayOfYear() % 2 == 0) {
             boolean debugged = cps.stream().anyMatch(c -> c.getFirstSolvedAt() != null && c.getFirstSolvedAt().isAfter(dayStart)
                     && snap.challenge(c.getChallengeId()).map(ch -> ChallengeTypes.DEBUG_TYPES.contains(ch.type())).orElse(false));
             Optional<Challenge> bug = suggestChallenge(snap, ev, rec, true);
-            out.add(new Mission("debug", "DEBUG", "Fix a bug in the Debugging Lab",
-                    bug.map(c -> "Investigate \"" + c.title() + "\": read the error, form a hypothesis, then fix it.")
-                            .orElse("Investigate any debugging mission."),
+            out.add(new Mission("debug", "DEBUG", Lang.pick("Fix a bug in the Debugging Lab", "ডিবাগিং ল্যাবে একটি বাগ ঠিক করুন"),
+                    bug.map(c -> Lang.pick("Investigate \"" + c.title() + "\": read the error, form a hypothesis, then fix it.",
+                                    "\"" + c.title() + "\" তদন্ত করুন: এররটি পড়ুন, একটি অনুমান দাঁড় করান, তারপর ঠিক করুন।"))
+                            .orElse(Lang.pick("Investigate any debugging mission.", "যেকোনো একটি ডিবাগিং মিশন তদন্ত করুন।")),
                     bug.map(c -> "/challenges/" + c.id()).orElse("/debug-lab"), debugged));
         } else {
             Optional<LessonProgress> weakest = ev.lessons().values().stream()
                     .filter(p -> p.getQuizAttempts() > 0 && p.getQuizBestScore() < 100)
                     .min(Comparator.comparingInt(LessonProgress::getQuizBestScore));
             boolean reviewed = weakest.map(p -> p.getUpdatedAt().isAfter(dayStart) && p.getQuizBestScore() >= 80).orElse(false);
-            out.add(new Mission("review", "REVIEW", "Review your weakest topic",
+            out.add(new Mission("review", "REVIEW", Lang.pick("Review your weakest topic", "আপনার সবচেয়ে দুর্বল টপিকটি রিভিউ করুন"),
                     weakest.flatMap(p -> snap.lesson(p.getLessonId()))
-                            .map(l -> "Re-read \"" + l.title() + "\" and score at least 80% on its quiz.")
-                            .orElse("Re-take any lesson quiz you have not aced yet."),
+                            .map(l -> Lang.pick("Re-read \"" + l.title() + "\" and score at least 80% on its quiz.",
+                                    "\"" + l.title() + "\" আবার পড়ুন এবং এর কুইজে অন্তত ৮০% স্কোর করুন।"))
+                            .orElse(Lang.pick("Re-take any lesson quiz you have not aced yet.",
+                                    "যে লেসনের কুইজে এখনো পুরো নম্বর পাননি, তেমন যেকোনো একটি কুইজ আবার দিন।")),
                     weakest.map(p -> "/learn/" + p.getLessonId()).orElse("/roadmaps"), reviewed));
         }
         return out;
@@ -217,6 +233,19 @@ public class DashboardService {
                         .filter(c -> ChallengeTypes.DEBUG_TYPES.contains(c.type()) && !ev.solved(c.id()))
                         .min(Comparator.comparing((Challenge c) -> CurriculumSnapshot.difficultyRank(c.difficulty()))
                                 .thenComparing(Challenge::id)) : Optional.empty());
+    }
+
+    /** Bangla word for a difficulty id (easy / medium / hard); unknown ids are shown as they are. */
+    public static String difficultyBn(String difficulty) {
+        if (difficulty == null) {
+            return "";
+        }
+        return switch (difficulty) {
+            case "easy" -> "সহজ";
+            case "medium" -> "মাঝারি";
+            case "hard" -> "কঠিন";
+            default -> difficulty;
+        };
     }
 
     private static LessonCard card(CurriculumSnapshot snap, Lesson l, String reason) {

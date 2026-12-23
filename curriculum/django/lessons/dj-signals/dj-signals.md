@@ -57,6 +57,33 @@ quiz:
       - "Call save() twice"
     answer: 1
     explanation: post_save fires inside the transaction, before COMMIT. transaction.on_commit defers the side effect until the data is really stored.
+  - type: output
+    question: This mimics a post_save receiver that checks `created`. What does it print?
+    code: |
+      log = []
+      def receiver(sender, instance, created, **kwargs):
+          if created:
+              log.append("welcome " + instance)
+      def save(instance, created):
+          receiver(sender="Student", instance=instance, created=created, raw=False)
+      save("rina", True)
+      save("rina", False)
+      save("tuhin", True)
+      print(len(log))
+      print(log[-1])
+    answer: |
+      2
+      welcome tuhin
+    explanation: The receiver runs on all three saves, but only the two inserts (created=True) add a welcome message; the update of rina is ignored. The extra `raw` argument is swallowed by **kwargs.
+  - type: choice
+    question: "A post_save receiver for Registration sets `instance.status = 'confirmed'` and calls `instance.save()`. The server crashes with RecursionError. Which fix keeps the receiver and removes the loop?"
+    options:
+      - "Add dispatch_uid to the receiver"
+      - "Write the change with Registration.objects.filter(pk=instance.pk).update(status='confirmed'), which sends no post_save"
+      - "Wrap instance.save() in transaction.on_commit"
+      - "Move the import of signals.py from ready() to models.py"
+    answer: 1
+    explanation: save() inside a post_save receiver of the same model sends post_save again, which calls the receiver again, forever. QuerySet.update() runs one SQL UPDATE without signals, so the chain stops. dispatch_uid only prevents double connection, and on_commit would merely delay the same loop.
 exercise:
   prompt: >
     The module that connects the e-mail receiver is imported twice (a common mistake), so every registration sends
@@ -235,6 +262,76 @@ event_cancelled = Signal()          # documented kwargs: event, reason
 6. `AppConfig.ready()` is called once at startup; importing `signals` there executes the decorators.
 7. A **custom signal** such as `event_cancelled` documents a domain event other apps can subscribe to.
 
+## Another worked example
+
+The first example connected receivers to Django's own `post_save`. This one follows the custom `event_cancelled`
+signal: three receivers react to a cancelled event, and one of them talks to an SMS gateway that is down. With
+`send()` that exception would stop the remaining receivers and fail the request; Django's `send_robust()` catches
+it and carries on. The dispatcher below is a small pure-Python copy of that behaviour, so you can run it.
+
+```python
+class Signal:
+    def __init__(self):
+        self.receivers = []
+
+    def connect(self, receiver):
+        self.receivers.append(receiver)
+
+    def send_robust(self, sender, **kwargs):
+        results = []
+        for receiver in self.receivers:
+            try:
+                results.append((receiver.__name__, receiver(sender, **kwargs)))
+            except Exception as err:
+                results.append((receiver.__name__, err))
+        return results
+
+event_cancelled = Signal()
+on_commit = []                       # callbacks waiting for COMMIT
+
+def write_audit(sender, event, reason, **kwargs):
+    print("audit:", event, "cancelled -", reason)
+
+def notify_sms(sender, event, **kwargs):
+    raise ConnectionError("SMS gateway down")
+
+def queue_refunds(sender, event, **kwargs):
+    on_commit.append(lambda: print("refunds queued for", event))
+    return "queued"
+
+for r in (write_audit, notify_sms, queue_refunds):
+    event_cancelled.connect(r)
+for name, result in event_cancelled.send_robust("Event", event="Robotics Fair", reason="venue flooded"):
+    print(name, "->", repr(result))
+print("before COMMIT, callbacks waiting:", len(on_commit))
+for callback in on_commit:           # the transaction commits
+    callback()
+```
+
+What is new here:
+
+* `send_robust()` wraps every receiver in `try/except`. The failing `notify_sms` does not stop `queue_refunds`,
+  which is connected after it. With plain `send()` the `ConnectionError` would travel up into the code that sent
+  the signal.
+* The return value is a list of `(receiver, result)` pairs, and for a failed receiver the "result" is the exception
+  object itself. Nothing is logged for you - the sender must look at the list, otherwise the error disappears
+  silently.
+* Each receiver takes only the arguments it needs (`reason` is used by `write_audit` alone); `**kwargs` swallows
+  the rest. That is why every receiver must accept `**kwargs`.
+* `queue_refunds` does not do the work, it only registers it. The refund line is printed last, after the "COMMIT"
+  step - exactly what `transaction.on_commit` gives you in Django.
+
+The exact output:
+
+```text
+audit: Robotics Fair cancelled - venue flooded
+write_audit -> None
+notify_sms -> ConnectionError('SMS gateway down')
+queue_refunds -> 'queued'
+before COMMIT, callbacks waiting: 1
+refunds queued for Robotics Fair
+```
+
 ## Common mistakes
 
 * **Expecting signals for bulk operations.** `QuerySet.update()`, `bulk_create()` and `bulk_update()` send no
@@ -247,6 +344,25 @@ event_cancelled = Signal()          # documented kwargs: event, reason
   guard it or use `update()`.
 * **Business logic in signals.** "Registering charges the fee" should be an explicit `register_student()` service
   function that the view calls, readable top to bottom and easy to test.
+
+## Try it yourself
+
+Three short drills. The first two use the small `Signal` class from the worked example, so you can run them in the
+Playground; the third one is for your Django project.
+
+1. **Only for one sender.** Give `connect` an optional `sender=None` argument and make `send_robust` skip a
+   receiver whose `sender` is set and differs from the one that is sending. Connect `write_audit` with
+   `sender="Event"` and send once as `"Event"` and once as `"Venue"`. *Expected:* the audit line is printed exactly
+   once.
+2. **Disconnect.** Add a `disconnect(receiver)` method that removes a receiver, disconnect `notify_sms` and send
+   again. *Expected:* the result list has 2 entries and none of them is a `ConnectionError`.
+3. **See the bulk gap.** In `python manage.py shell`, connect a `post_save` receiver for `Registration` that prints
+   `saved <pk>`. Create one registration with `.create(...)`, then change it with
+   `Registration.objects.filter(pk=...).update(status="cancelled")`. *Expected:* one `saved ...` line for the
+   create and no line at all for the `update()`.
+
+If a receiver does not fire, check three things in this order: is the module imported in `ready()`, does `sender`
+match the model, and did the change go through `save()` at all.
 
 ## Mini assignment
 

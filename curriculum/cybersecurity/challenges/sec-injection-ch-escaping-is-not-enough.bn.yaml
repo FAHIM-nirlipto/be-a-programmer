@@ -1,0 +1,28 @@
+title: "developer quote-গুলো escape করেছেন। এখন কি নিরাপদ?"
+objective: SQL injection-এর বিরুদ্ধে হাতে লেখা escaping কেন নির্ভরযোগ্য প্রতিরক্ষা নয় তা বোঝা, বিশেষ করে সংখ্যাসূচক মানের ক্ষেত্রে।
+instructions: |
+  SQL injection নিয়ে একটি review comment পাওয়ার পর একজন developer নিজেদের shop app-এর order lookup এভাবে "ঠিক"
+  করেছেন। `order_id` সরাসরি URL থেকে আসে, যেমন `/orders?id=1041`।
+question: "একজন ইউজার /orders?id=1041 OR 1=1 রিকোয়েস্ট করল। কী ঘটবে, আর সঠিক সমাধান কী?"
+options:
+  - "খারাপ কিছুই হবে না: সব quote escape করা, তাই ইনপুট কুয়েরি বদলাতে পারে না"
+  - "কুয়েরিটি দাঁড়ায় ... AND id = 1041 OR 1=1, যা প্রতিটি customer-এর প্রতিটি order-এর সাথে মেলে। সমাধান: দুটি মানের জন্যই placeholder ব্যবহার করুন (আর id-কে int() দিয়ে রূপান্তর করুন)"
+  - "OR একটি reserved word বলে SQLite কুয়েরিটি প্রত্যাখ্যান করে"
+  - "শুধু customer-এর নিজের order-গুলোই ফেরত আসে, কারণ customer_id int() দিয়ে রূপান্তর করা হয়েছে"
+hints:
+  - "সেই ইনপুটের জন্য চূড়ান্ত SQL স্ট্রিংটি লিখে দেখুন। payload-টির কি আদৌ কোনো quote লাগে?"
+  - "SQL-এ id ব্যবহৃত হচ্ছে quote ছাড়া, তাই ইনপুটকে কোনো string literal থেকে বের হতে হয় না।"
+  - "AND, OR-এর চেয়ে শক্তভাবে bind হয়: `customer_id = 5 AND id = 1041 OR 1=1` মানে `(customer_id = 5 AND id = 1041) OR 1=1`।"
+explanation: |
+  quote escape করা কেবল quote দেওয়া string literal-এর ভেতরেই কাজে আসে। এখানে id SQL-এ বসেছে quote **ছাড়া** (numeric
+  context), তাই `1041 OR 1=1` payload-এর কোনো quote-ই দরকার হয় না। চূড়ান্ত statement-টি হলো
+
+  `SELECT id, total FROM orders WHERE customer_id = 5 AND id = 1041 OR 1=1`
+
+  আর `AND`, `OR`-এর চেয়ে শক্তভাবে bind হয় বলে `1=1` পুরো শর্তটিকে প্রতিটি row-এর জন্য true করে দেয় - সব customer-এর
+  order ফাঁস হয়ে যায়, যা কার্যত injection (A05) এবং broken access control (A01) দুটোই।
+
+  সমাধান হলো লেসনের সেই পদ্ধতি: `db.execute("SELECT id, total FROM orders WHERE customer_id = ? AND id = ?",
+  (customer_id, int(order_id)))`। `int`-এ রূপান্তর করা ভালো input validation (সংখ্যা না হলে শুরুতেই 400 দিয়ে বাতিল
+  করুন), কিন্তু মানগুলো যে কখনোই SQL হয়ে উঠতে পারবে না সেই নিশ্চয়তা দেয় placeholder। হাতে লেখা escaping ভঙ্গুর: এটি
+  context, ডেটাবেসের dialect আর developer-এর প্রতিবার মনে রাখার উপর নির্ভর করে।

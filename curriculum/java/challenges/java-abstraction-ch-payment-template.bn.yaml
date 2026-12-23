@@ -1,0 +1,31 @@
+title: "payment-এর template method সম্পূর্ণ করুন"
+objective: abstract ক্লাসে একটি template method আর concrete subclass-গুলোতে abstract ধাপগুলো ইমপ্লিমেন্ট করা।
+instructions: |
+  একটি payment gateway কয়েকটি provider সাপোর্ট করে। প্রতিটি payment একই ধাপগুলো অনুসরণ করে, তাই `PaymentProcessor`
+  নামের abstract ক্লাসটি `final` template method `process(double amount)`-এ পুরো workflow ধরে রাখে। `// TODO`-গুলো পূরণ করুন।
+
+  **`process(amount)` - template (সব provider-এর জন্য একই), এই ক্রমে যাচাই হবে:**
+
+  1. `amount <= 0` → `REJECTED: invalid amount` ফেরত দিন
+  2. `amount > limit()` → `REJECTED: over <name> limit` ফেরত দিন
+  3. অন্যথায় `fee(amount)` হিসাব করে `<name> OK: <amount> + fee <fee> = <total>` ফেরত দিন, যেখানে প্রতিটি সংখ্যা 2 দশমিক
+     ঘরে ফরম্যাট করা।
+
+  **`CardProcessor`** - নাম `Card`, limit `100000`, fee **2%, তবে কমপক্ষে 10**।
+
+  `BankProcessor` (flat fee 15, limit 1000000) আগেই সম্পূর্ণ - সেটিকে মডেল হিসেবে দেখুন।
+
+  * ইনপুট (stdin): `n`, তারপর `n` টি লাইন `<provider> <amount>`, যেখানে provider হলো `card` বা `bank`।
+  * আউটপুট: প্রতি payment-এ একটি লাইন।
+hints:
+  - CardProcessor-কে তিনটি abstract মেথডই override করতে হবে - name(), limit() আর fee(double) - নাহলে compile হবে না।
+  - |-
+    Math.max(10, amount * 0.02) দিয়ে "2%, তবে কমপক্ষে 10" পাওয়া যায়।
+  - |-
+    process()-এ দুটি rejection-এর জন্য আগেভাগে return করুন, তারপর String.format("%s OK: %.2f + fee %.2f = %.2f", name(), amount, fee, amount + fee)।
+explanation: |
+  abstract ক্লাসটি **কী ঘটবে আর কোন ক্রমে ঘটবে** তা বেঁধে দেয় - validation, limit check, fee, formatting - আর
+  `process`-কে `final` করে, যাতে কোনো provider কোনো ধাপ এড়াতে না পারে। subclass শুধু তিনটি ছোট প্রশ্নের উত্তর দেয় (name,
+  limit, fee)। এটিই template method pattern: সবার সাধারণ নিয়ম থাকে প্যারেন্টে একবার, ভিন্নতা থাকে child-গুলোতে, আর
+  bKash-এর মতো নতুন provider মানে ছোট্ট একটি ক্লাস। compiler সম্পূর্ণতা নিশ্চিত করে - `fee()` ভুলে যাওয়া subclass compile
+  হয় না।

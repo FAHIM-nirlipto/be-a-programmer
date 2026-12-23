@@ -1,0 +1,324 @@
+title: Full Stack Developer ইন্টারভিউ
+questions:
+  - id: fs-iq-1
+    question: semantic HTML কেন গুরুত্বপূর্ণ? উদাহরণ দিন।
+    keyPoints:
+      - "চেহারা নয়, অর্থ"
+      - "accessibility ও screen reader"
+      - "SEO"
+      - "header nav main article footer button"
+      - "keyboard support বিনা খরচে"
+    answer: |
+      semantic element বলে দেয় কনটেন্টটি আসলে *কী*: `<nav>` হলো navigation, `<main>` মূল কনটেন্ট, `<button>` একটি
+      action। screen reader এগুলো ব্যবহার করে ইউজারকে এক অঞ্চল থেকে আরেক অঞ্চলে লাফ দিয়ে যেতে এবং control-গুলো বুঝতে
+      সাহায্য করে; search engine এগুলো দিয়ে পেজ বোঝে; আর `<button>` ও `<a href>`-এর মতো native element-এর সাথে keyboard
+      support ও focus-এর আচরণ এমনিতেই আসে, যা ক্লিক করা যায় এমন একটি `<div>`-এ থাকে না। এতে CSS ও জাভাস্ক্রিপ্ট দিয়ে
+      element ধরা এবং কোড maintain করাও সহজ হয়।
+  - id: fs-iq-2
+    question: CSS specificity ব্যাখ্যা করুন, এবং !important ছাড়া একটি style কীভাবে override করবেন তা বলুন।
+    keyPoints:
+      - "(id, class, element) বাম থেকে ডানে তুলনা হয়"
+      - "সমান হলে source order ঠিক করে কে জিতবে"
+      - "মূল rule-এর specificity কমানো"
+      - "styling-এ id selector এড়িয়ে চলা"
+      - "inline style ও !important একেবারে শেষ উপায়"
+    answer: |
+      specificity একটি tuple: প্রথমে id, তারপর class/attribute/pseudo-class, তারপর element/pseudo-element - বাম থেকে
+      ডানে তুলনা করা হয়; specificity সমান হলে পরে লেখা rule-টি জেতে। পরিচ্ছন্নভাবে override করতে হলে সামান্য বেশি
+      specificity-র একটি selector লিখুন (যেমন একটি modifier class যোগ করুন), সেটিকে পরে রাখুন, অথবা আরও ভালো হয় যদি
+      মূল rule-এর specificity-ই কমিয়ে দেন, যাতে component-গুলো সহজে override করা যায়। `!important` একটি পাল্টাপাল্টি
+      লড়াই শুরু করে দেয়, তাই এটি শুধু সেই utility-গুলোর জন্য রাখা উচিত যেগুলোকে আপনি সত্যিই জেতাতে চান।
+  - id: fs-iq-3
+    question: কখন Flexbox আর কখন Grid ব্যবহার করবেন?
+    keyPoints:
+      - "Flexbox এক মাত্রায়"
+      - "Grid দুই মাত্রায়"
+      - "content-out বনাম layout-in"
+      - "দুটো একসাথে ব্যবহার হয়"
+    answer: |
+      Flexbox item-গুলোকে একটি axis বরাবর সাজায় - একটি toolbar, একটি navbar, এক সারি button, কোনো কিছুকে মাঝখানে আনা -
+      এবং item-এর আকার ঠিক করে তার কনটেন্ট থেকে। Grid একই সাথে row ও column নির্ধারণ করে, তাই এটি page layout, gallery
+      এবং দুই দিকেই align করতে হয় এমন যেকোনো কিছুর জন্য উপযুক্ত; `repeat(auto-fill, minmax(...))` media query ছাড়াই
+      responsive column দেয়। বাস্তব layout-এ দুটোই একসাথে থাকে: পেজের জন্য Grid, component-এর ভেতরে Flexbox।
+  - id: fs-iq-4
+    question: জাভাস্ক্রিপ্টে == ও === এর মধ্যে, এবং null ও undefined এর মধ্যে পার্থক্য কী?
+    keyPoints:
+      - "=== কোনো type coercion করে না"
+      - "== অপ্রত্যাশিত নিয়মে coerce করে"
+      - "undefined = মান assign করা হয়নি"
+      - "null = ইচ্ছা করে খালি রাখা"
+      - "?? দুটোকেই অনুপস্থিত ধরে"
+    answer: |
+      `===` কোনো conversion ছাড়াই মান ও type তুলনা করে; `==` আগে type convert করে নেয় (`0 == ""` এবং `"1" == 1`
+      দুটোই true), তাই টিমগুলো সব জায়গায় `===` ব্যবহার করে। `undefined` মানে কোনো ভেরিয়েবল বা property-কে এখনো মান
+      দেওয়া হয়নি; `null` হলো প্রোগ্রামারের নিজে assign করা একটি স্পষ্ট "কোনো মান নেই"। `x ?? fallback` শুধু null ও
+      undefined-কে বদলে দেয়, অথচ `x || fallback` 0, "" এবং false-কেও বদলে দেয়।
+  - id: fs-iq-5
+    question: event loop ব্যাখ্যা করুন। একটি resolved promise-এর then-callback কেন setTimeout(fn, 0)-এর আগে চলে?
+    keyPoints:
+      - "single thread-এর call stack"
+      - "microtask queue: promise, await-এর পরের অংশ"
+      - "macrotask queue: timer, I/O, event"
+      - "পরের macrotask-এর আগে সব microtask শেষ হয়"
+    answer: |
+      জাভাস্ক্রিপ্ট একটিমাত্র call stack চালায়। asynchronous কাজ অন্য জায়গায় (ব্রাউজার বা Node-এর API-তে) সম্পন্ন হয় এবং
+      callback-গুলোকে queue-তে রাখে। stack খালি হলে event loop প্রথমে *সব* microtask চালায় - promise reaction এবং
+      `await`-এর পরের কোড - আর কেবল তারপরই একটি macrotask নেয়, যেমন একটি timer callback বা একটি I/O event, এরপর আবার
+      microtask-গুলো শেষ করে। একটি resolved promise-এর `then` হলো microtask, তাই দুটোই "সাথে সাথে" schedule করা হলেও
+      সেটি `setTimeout(fn, 0)` macrotask-এর আগে চলে।
+  - id: fs-iq-6
+    question: "এই কোডটি কেন ভুল এবং কীভাবে ঠিক করবেন? `items.forEach(async i => { total += await price(i); }); return total;`"
+    keyPoints:
+      - "forEach রিটার্ন হওয়া promise উপেক্ষা করে"
+      - "await শেষ হওয়ার আগেই রিটার্ন করে"
+      - "একটার পর একটা চালাতে for...of"
+      - "সমান্তরালে চালাতে Promise.all(map)"
+      - "rejection সামলানো"
+    answer: |
+      `forEach` async callback-টি call করে ঠিকই, কিন্তু সেটি যে promise রিটার্ন করে তার জন্য অপেক্ষা করে না, তাই কোনো
+      price আসার আগেই `return total` চলে এবং 0 রিটার্ন করে। একটার পর একটা কাজ করতে
+      `for (const i of items) total += await price(i);` ব্যবহার করুন, অথবা রিকোয়েস্টগুলো সমান্তরালে চালাতে
+      `const prices = await Promise.all(items.map(price)); total = prices.reduce((a, b) => a + b, 0);` ব্যবহার করুন।
+      সাথে error handling যোগ করুন (try/catch বা `Promise.allSettled`), যাতে একটি ব্যর্থ lookup পুরো কাজটিকে crash না
+      করায়।
+  - id: fs-iq-7
+    question: TypeScript আপনাকে কী দেয়, আর কী থেকে এটি আপনাকে রক্ষা করে না?
+    keyPoints:
+      - "compile-time checking"
+      - "autocomplete ও নিরাপদ refactor"
+      - "runtime-এ type মুছে যায়"
+      - "API-র ডেটা validate করতেই হবে"
+      - "any ও as চেক এড়িয়ে যায়"
+    answer: |
+      TypeScript compile time-এ type যাচাই করে: ভুল argument, অনুপস্থিত property, union-এর মানে বানান ভুল, সম্ভাব্য
+      null access (strict mode-এ)। autocompletion ও নিরাপদ refactoring-এর শক্তিও আসে এখান থেকে। runtime-এ এর কোনো
+      অস্তিত্ব নেই - আউটপুট হলো সাধারণ জাভাস্ক্রিপ্ট - তাই API, form বা storage থেকে আসা ডেটার গঠন তখনও ভুল হতে পারে;
+      সেটি আপনি boundary-তে type guard বা একটি schema library দিয়ে validate করেন। `any` এবং `as` assertion চেক করাটাই
+      বন্ধ করে দেয়, তাই এগুলো খুব কম ব্যবহার করা উচিত।
+  - id: fs-iq-8
+    question: React কীভাবে ঠিক করে যে re-render করতে হবে, আর state কেন immutable ভাবে update করতে হয়?
+    keyPoints:
+      - "state setter বা নতুন props render ঘটায়"
+      - "React reference দিয়ে তুলনা করে"
+      - "mutation করলে reference একই থাকে"
+      - "spread/map/filter নতুন অবজেক্ট তৈরি করে"
+      - "functional update"
+    answer: |
+      একটি component re-render হয় যখন তার state setter নতুন মান দিয়ে call করা হয়, যখন তার parent re-render হয়, অথবা
+      যখন তার ব্যবহার করা কোনো context বদলায়। state বদলেছে কি না তা React ঠিক করে reference দেখে (`Object.is`)। আপনি
+      যদি `push` দিয়ে একটি অ্যারে mutate করে সেই একই অ্যারে ফেরত দেন, তাহলে reference বদলায় না এবং React update-টি বাদ
+      দিয়ে দিতে পারে; পুরোনো reference ধরে রাখা অন্য কোডও অপ্রত্যাশিতভাবে সেই পরিবর্তন দেখতে পায়। spread, `map` ও
+      `filter` দিয়ে নতুন অ্যারে ও অবজেক্ট তৈরি করলে - এবং নতুন মান পুরোনো মানের ওপর নির্ভর করলে `setX(prev => ...)`
+      ব্যবহার করলে - update-গুলো অনুমানযোগ্য থাকে।
+  - id: fs-iq-9
+    question: একটি data-fetching উদাহরণ দিয়ে useEffect-এর dependency array ও cleanup function ব্যাখ্যা করুন।
+    keyPoints:
+      - "render-এর পরে চলে"
+      - "array নেই = প্রতি render-এ, [] = একবার, [id] = id বদলালে"
+      - "আবার চলার আগে এবং unmount-এ cleanup"
+      - "fetch abort করা / পুরোনো রেসপন্স উপেক্ষা করা"
+      - "loading ও error state"
+    answer: |
+      `useEffect` চলে component render হওয়ার পরে। dependency array না থাকলে এটি প্রতিটি render-এর পরে চলে; `[]`
+      দিলে mount-এর পরে একবার; `[studentId]` দিলে mount-এর পরে এবং যখনই `studentId` বদলায়। এটি যে ফাংশন রিটার্ন করে
+      সেটিই cleanup - effect আবার চলার আগে এবং component unmount হওয়ার সময় এটি call হয়। id দিয়ে একজন student fetch
+      করার সময় cleanup-এর উচিত রিকোয়েস্টটি abort করা (AbortController) অথবা একটি "ignore" flag সেট করা, যাতে পুরোনো
+      id-র দেরিতে আসা রেসপন্স নতুন ডেটাকে overwrite না করে। effect-টির loading ও error state-ও সামলানো উচিত। বড়
+      অ্যাপে TanStack Query-র মতো একটি library আপনার হয়ে caching ও race সামলে নেয়।
+  - id: fs-iq-10
+    question: এই state-গুলো আপনি কোথায় রাখবেন - একটি dropdown-এর open flag, logged-in user, API থেকে আসা product list, বর্তমান search term?
+    keyPoints:
+      - "UI-র জন্য local useState"
+      - "বর্তমান user-এর জন্য context"
+      - "API-র ডেটার জন্য server-state cache"
+      - "search/filter/page-এর জন্য URL"
+      - "duplicate না করে derive করা"
+    answer: |
+      dropdown-এর flag হলো local UI state - ওই component-এর ভেতরে `useState`। logged-in user হলো shared app state -
+      root-এর কাছাকাছি একটি context (বা ছোট একটি store)। product list হলো server state - এটিকে কয়েকটি component-এ কপি
+      না করে TanStack Query-র মতো একটি data layer দিয়ে fetch ও cache করা হয়। search term-এর জায়গা URL-এর query
+      string-এ, যাতে refresh করলেও এটি টিকে থাকে এবং share করা যায়। এগুলো থেকে হিসাব করে বের করা যায় এমন যেকোনো কিছু
+      (filter করা list, count) store না করে render-এর সময়ই derive করা উচিত।
+  - id: fs-iq-11
+    question: এই ক্ষেত্রগুলোতে আপনার API কোন HTTP status code রিটার্ন করবে - created, deleted, invalid input, not logged in, logged in কিন্তু অনুমতি নেই, not found, duplicate email?
+    keyPoints:
+      - "201"
+      - "204"
+      - "400 (অথবা 422)"
+      - "401"
+      - "403"
+      - "404"
+      - "409"
+    answer: |
+      Created: নতুন resource-সহ 201 (এবং একটি Location header)। Deleted: কোনো body ছাড়া 204। Invalid input: field
+      error-সহ 400 (কিছু API 422 ব্যবহার করে)। authenticated নয়: 401। authenticated কিন্তু অনুমতি নেই: 403। resource
+      নেই: 404। duplicate email বা বর্তমান state-এর সাথে অন্য কোনো conflict: 409। অপ্রত্যাশিত সার্ভার failure: 500 -
+      যার বিস্তারিত থাকবে log-এ, রেসপন্সে নয়।
+  - id: fs-iq-12
+    question: idempotency কী, এবং PUT, DELETE ও POST-এর ক্ষেত্রে এটি কেন গুরুত্বপূর্ণ?
+    keyPoints:
+      - "একই রিকোয়েস্ট বারবার -> সার্ভারের state একই"
+      - "GET PUT DELETE idempotent"
+      - "POST নয়"
+      - "timeout-এর পরে retry"
+      - "payment-এর জন্য idempotency key"
+    answer: |
+      একটি operation idempotent হয় যদি সেটি বহুবার করার ফল একবার করার ফলের সমান হয়। GET, PUT (একই ডেটা দিয়ে replace)
+      এবং DELETE idempotent, তাই timeout-এর পরে client ও proxy এগুলো নিরাপদে retry করতে পারে। POST সাধারণত প্রতিবার
+      একটি নতুন resource তৈরি করে, তাই retry করলে duplicate তৈরি হতে পারে - একই order দুবার বা একই payment দুবার। এ
+      ধরনের operation-এর জন্য API একটি idempotency key গ্রহণ করে: সার্ভার key-টি মনে রাখে এবং retry এলে মূল ফলাফলটিই
+      রিটার্ন করে।
+  - id: fs-iq-13
+    question: নিজের backend-এর সাথে কথা বলা একটি React অ্যাপের জন্য session নাকি JWT? যুক্তি দিন।
+    keyPoints:
+      - "session: সার্ভারে state, সহজে revoke করা যায়, HttpOnly cookie"
+      - "JWT: stateless, একাধিক service/mobile-এর জন্য ভালো"
+      - "revocation-এর সমস্যা"
+      - "স্বল্পমেয়াদি access token + refresh token"
+      - "storage: দীর্ঘমেয়াদি token-এর জন্য localStorage এড়িয়ে চলা"
+    answer: |
+      একই site-এ নিজের backend-এর সাথে কথা বলা একটি ব্রাউজার অ্যাপের জন্য HttpOnly, Secure, SameSite cookie-সহ একটি
+      server-side session সরল ও নিরাপদ: cookie-তে থাকে শুধু একটি random id, logout করলে session সাথে সাথে মুছে যায়,
+      আর script সেটি পড়তে পারে না। JWT সবচেয়ে ভালো কাজ করে যখন কয়েকটি service বা mobile client-কে একটি shared session
+      store ছাড়াই পরিচয় verify করতে হয়, কিন্তু মেয়াদ শেষ হওয়ার আগে এগুলো revoke করা কঠিন। JWT ব্যবহার করলে আমি access
+      token স্বল্পমেয়াদি রাখি, HttpOnly cookie-তে একটি rotating refresh token ব্যবহার করি, এবং প্রতিটি রিকোয়েস্টে
+      signature, algorithm ও expiry verify করি।
+  - id: fs-iq-14
+    question: "localhost:5173-এ চলা আপনার React অ্যাপ localhost:8000-এর API call করতে গিয়ে \"blocked by CORS policy\" পাচ্ছে। কারণ ও সমাধান ব্যাখ্যা করুন।"
+    keyPoints:
+      - "আলাদা port = আলাদা origin"
+      - "ব্রাউজার প্রয়োগ করে, সার্ভার অনুমতি দেয়"
+      - "Access-Control-Allow-Origin"
+      - "JSON/Authorization-এর জন্য preflight OPTIONS"
+      - "credentials-এর জন্য নির্দিষ্ট origin লাগে"
+      - "অথবা একটি dev proxy"
+    answer: |
+      scheme, host ও port মিলে origin তৈরি হয়, তাই 5173 আর 8000 আলাদা origin। ব্রাউজার রিকোয়েস্টটি পাঠায় (JSON content
+      type বা Authorization header-এর কারণে প্রায়ই একটি OPTIONS preflight-এর পরে), কিন্তু সার্ভার মানানসই CORS header
+      দিয়ে উত্তর না দিলে রেসপন্সটি কোডের হাতে তুলে দিতে অস্বীকার করে। সমাধানটি সার্ভারে: origin
+      `http://localhost:5173`, প্রয়োজনীয় method ও header, এবং cookie ব্যবহার হলে `credentials` allow করুন (তখন `*`
+      wildcard ব্যবহার করা যায় না)। development-এ একটি Vite proxy দিয়েও call-গুলোকে same-origin বানানো যায়। CORS
+      কিন্তু API security নয় - endpoint-গুলোকে রক্ষা করে authentication-ই।
+  - id: fs-iq-15
+    question: একটি full stack অ্যাপে XSS কীভাবে ঠেকাবেন?
+    keyPoints:
+      - "আউটপুট default-ভাবেই escape করা (React করে)"
+      - "innerHTML / dangerouslySetInnerHTML এড়িয়ে চলা"
+      - "ইউজারের HTML/Markdown সার্ভারে sanitise করা"
+      - "Content-Security-Policy"
+      - "HttpOnly cookie ক্ষতি সীমিত রাখে"
+    answer: |
+      ইউজারের সব ডেটাকে text হিসেবে ধরুন: framework-কে সেটি escape করতে দিন (React JSX expression escape করে),
+      `innerHTML` ও `dangerouslySetInnerHTML` এড়িয়ে চলুন, আর rich content দরকার হলে (Markdown, formatting-সহ comment)
+      allow-list ব্যবহার করে এমন একটি ভালোভাবে maintain করা sanitiser দিয়ে সেটি render ও sanitise করুন। একটি
+      Content-Security-Policy header যোগ করুন যা inline script আটকে দেয়, আর session token রাখুন HttpOnly cookie-তে,
+      যাতে injection সফল হলেও সেগুলো চুরি করা না যায়। ইনপুটে validate করুন, কিন্তু ভরসা রাখুন আউটপুটের encoding-এর
+      ওপর।
+  - id: fs-iq-16
+    question: একটি social feed-এর জন্য pagination ডিজাইন করুন। offset pagination কেন সমস্যা হতে পারে?
+    keyPoints:
+      - "নতুন row এলে offset/limit item বাদ দেয় বা পুনরাবৃত্তি করে"
+      - "বড় page-এ offset ধীর"
+      - "cursor = শেষ (created_at, id)"
+      - "sort column-গুলোতে index"
+      - "tie-breaker দিয়ে স্থির ক্রম"
+    answer: |
+      `LIMIT 20 OFFSET 40` ব্যবহার করলে ওপরে নতুন post insert হলে সবকিছু নিচে সরে যায়, ফলে পরের page-এ কিছু item আবার
+      আসে (অথবা delete হলে কিছু item বাদ পড়ে), আর বড় offset-এ ডেটাবেসকে অনেক row scan করে ফেলে দিতে হয়। cursor
+      (keyset) পদ্ধতিতে শেষ item-এর sort key রিটার্ন করা হয় - যেমন `(created_at, id)` - আর পরের কুয়েরি সেই key-এর চেয়ে
+      "পুরোনো" row চায়: `WHERE (created_at, id) < (:c, :i) ORDER BY created_at DESC, id DESC LIMIT 20`, যার পেছনে
+      থাকে ওই column-গুলোর ওপর একটি index। id tie-breaker ক্রমটিকে স্থির রাখে। তবে admin টেবিলের জন্য offset pagination
+      এখনো ঠিক আছে, যেখানে ইউজাররা page number ধরে লাফ দেয়।
+  - id: fs-iq-17
+    question: একটি full stack প্রজেক্টের সাধারণ CI pipeline-এ কী কী থাকে?
+    keyPoints:
+      - "push ও PR-এ চলে"
+      - "lock file দিয়ে install (npm ci)"
+      - "lint, type check, test, build"
+      - "frontend/backend job সমান্তরালে"
+      - "branch protection"
+      - "secret YAML-এ নয়"
+    answer: |
+      প্রতিটি push ও pull request-এ: কোড check out করা, dependency caching-সহ pin করা tool version সেট আপ করা, lock
+      file থেকে হুবহু install করা (`npm ci`, `mvn -B`), তারপর lint, type-check, unit ও API টেস্ট রান এবং build।
+      frontend ও backend job সমান্তরালে চলে; ধীর end-to-end টেস্টগুলো চলে build-এর পরে, আর deployment চলে শুধু main-এ,
+      সবকিছু pass করার পরে, CI-র secret store থেকে secret নিয়ে। branch protection merge-এর আগে check-গুলোকে
+      বাধ্যতামূলক করে।
+  - id: fs-iq-18
+    question: mobile-first responsive design বলতে কী বোঝায়, আর viewport meta tag কী কাজে লাগে?
+    keyPoints:
+      - "ছোট screen-এর জন্য base style"
+      - "min-width media query layout যোগ করে"
+      - "viewport meta width=device-width"
+      - "fluid unit, clamp, auto-fill grid"
+      - "কনটেন্ট-ভিত্তিক breakpoint"
+    answer: |
+      mobile-first মানে default CSS ছোট screen-কে লক্ষ্য করে লেখা - সাধারণত একটিমাত্র column - আর জায়গা বাড়ার সাথে
+      সাথে `@media (min-width: ...)` rule-গুলো জটিলতা যোগ করে। এতে সাধারণত CSS কম লাগে এবং ফোনে performance ভালো হয়।
+      viewport meta tag (`width=device-width, initial-scale=1`) mobile ব্রাউজারকে বলে পেজটি যেন ~980px-এর একটি
+      virtual desktop প্রস্থে নয়, device-এর প্রস্থেই সাজানো হয়; এটি না থাকলে মনে হয় media query কাজই করছে না। fluid
+      unit, `clamp()` এবং intrinsic grid layout প্রয়োজনীয় breakpoint-এর সংখ্যা কমায়।
+  - id: fs-iq-19
+    question: ইউজাররা জানাচ্ছে, একজন student edit করে list-এ ফিরে গেলে refresh না করা পর্যন্ত পুরোনো নামই দেখায়। আপনি কীভাবে তদন্ত করবেন?
+    keyPoints:
+      - "network tab দেখা: list আবার fetch হয়েছিল কি"
+      - "পুরোনো client cache বা duplicate state"
+      - "mutation-এর পরে invalidate/refetch"
+      - "HTTP caching header"
+      - "optimistic update list-এ প্রয়োগ হয়নি"
+    answer: |
+      প্রথমে DevTools খোলা রেখে সমস্যাটি reproduce করুন: PUT কি সফল হয়েছিল, আর list page কি নতুন একটি GET পাঠিয়েছিল
+      নাকি cache করা ডেটাই আবার ব্যবহার করেছে? কোনো রিকোয়েস্ট না গেলে বুঝতে হবে client cache অথবা state-এ থাকা list-এর
+      একটি duplicate কপি পুরোনো হয়ে আছে - সমাধান হলো mutation-এর পরে cache করা list-টি invalidate বা update করা (যেমন
+      `queryClient.invalidateQueries(['students'])`) এবং আলাদা আলাদা কপি না রাখা। রিকোয়েস্ট গিয়ে থাকলে কিন্তু পুরোনো
+      ডেটা ফিরে এলে HTTP caching header বা কোনো proxy cache যাচাই করুন, এবং backend কোনো replica থেকে পড়ছে কি না তা-ও
+      দেখুন। এমন একটি টেস্ট যোগ করুন যা edit করে তারপর list দেখে।
+  - id: fs-iq-20
+    question: এমন একটি ফাংশন লিখুন যা order-এর একটি অ্যারেকে customer অনুযায়ী group করে এবং প্রতিটি customer-এর total রিটার্ন করে, total-এর descending ক্রমে সাজিয়ে।
+    keyPoints:
+      - "অবজেক্ট বা Map-এ reduce"
+      - "Object.entries/Map থেকে অ্যারে"
+      - "comparator দিয়ে sort"
+      - "ইনপুট mutate না করা"
+      - "টাকার অঙ্ক integer-এ"
+    answer: |
+      ```javascript
+      function totalsByCustomer(orders) {
+        const totals = orders.reduce((map, o) => map.set(o.customer, (map.get(o.customer) || 0) + o.amount), new Map());
+        return [...totals]
+          .map(([customer, total]) => ({ customer, total }))
+          .sort((a, b) => b.total - a.total || a.customer.localeCompare(b.customer));
+      }
+      ```
+      একটি Map এক pass-এই total-গুলো জমা করে, তারপর entry-গুলোকে অবজেক্টে রূপান্তর করে একটি tie-breaker-সহ sort করা
+      হয়, যাতে ক্রমটি deterministic থাকে। floating-point error এড়াতে amount-গুলো integer (poisha/cents) হওয়া উচিত।
+  - id: fs-iq-21
+    question: শুরু থেকে শেষ পর্যন্ত নিজে তৈরি করেছেন এমন একটি feature-এর কথা বলুন। এখন হলে কোনটা অন্যভাবে করতেন?
+    keyPoints:
+      - "স্পষ্ট সমস্যা ও ইউজার"
+      - "frontend, API, ডেটাবেস জুড়ে আপনার সুনির্দিষ্ট ভূমিকা"
+      - "আপনার নেওয়া একটি trade-off"
+      - "testing ও deployment"
+      - "সৎ আত্মমূল্যায়ন"
+    answer: |
+      একটি ভালো উত্তরে থাকে একটি বাস্তব feature-এর নাম (যেমন student portal-এ enrolment), ইউজারের সমস্যাটি, এবং বিভিন্ন
+      layer জুড়ে আপনার নিজের অবদান: API contract, double enrolment ঠেকানো ডেটাবেস constraint, 409-কে সুন্দরভাবে দেখানো
+      React form, টেস্টগুলো, এবং feature-টি কীভাবে ইউজারের কাছে পৌঁছাল। ভেবেচিন্তে নেওয়া একটি trade-off-এর কথা বলুন
+      (যেমন optimistic update বনাম সরলতা), আর পেছন ফিরে তাকালে যে একটি জিনিস বদলাতেন সেটিও বলুন - যেমন contract ও টেস্ট
+      আগে লেখা। ইন্টারভিউয়াররা খোঁজেন ownership, স্পষ্টতা ও শেখার মানসিকতা।
+  - id: fs-iq-22
+    question: দুজন customer একই সময়ে checkout করলে stock-এর শেষ item-টি যেন বেশি বিক্রি (oversell) না হয়, তা কীভাবে নিশ্চিত করবেন?
+    keyPoints:
+      - "race condition"
+      - "একটিমাত্র transaction"
+      - "শর্তযুক্ত update: UPDATE ... SET stock = stock - n WHERE id = ? AND stock >= n"
+      - "affected row যাচাই করা"
+      - "অথবা SELECT ... FOR UPDATE"
+      - "concurrent রিকোয়েস্ট দিয়ে টেস্ট"
+    answer: |
+      stock পড়া, application কোডে সেটি যাচাই করা এবং তারপর আবার লিখে দেওয়া - এটি একটি race: দুটি রিকোয়েস্টই পড়তে পারে
+      "1 left"। যাচাই আর পরিবর্তন দুটোই order transaction-এর ভেতরে ডেটাবেসে atomic ভাবে করুন, যেমন
+      `UPDATE products SET stock = stock - :qty WHERE id = :id AND stock >= :qty`, আর "0 rows updated"-কে out of
+      stock হিসেবে ধরে order-টি roll back করুন। বিকল্প হিসেবে `SELECT ... FOR UPDATE` দিয়ে row-টি lock করা যায়।
+      ডেটাবেসের একটি CHECK (stock >= 0) হলো শেষ safety net। শেষ item-টির জন্য একই সাথে দুটি checkout চালায় এমন একটি
+      টেস্ট দিয়ে এটি প্রমাণ করুন।

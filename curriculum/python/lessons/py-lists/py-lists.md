@@ -47,6 +47,24 @@ quiz:
       - "append only works with numbers"
     answer: 1
     explanation: "[1].append([2, 3]) gives [1, [2, 3]], while [1].extend([2, 3]) gives [1, 2, 3]."
+  - type: output
+    question: What does this print?
+    code: |
+      items = [1, 2, 3]
+      items.append([4, 5])
+      items.extend([6, 7])
+      print(len(items), items[3])
+    answer: "6 [4, 5]"
+    explanation: "append adds the whole list [4, 5] as ONE item (index 3), extend adds 6 and 7 as two separate items: 3 + 1 + 2 = 6 items."
+  - type: choice
+    question: "A function does `def tidy(names): names.sort()` and you call `tidy(team)`. What does the caller see afterwards?"
+    options:
+      - "team is unchanged, because a function gets its own copy of the list"
+      - "team is sorted, because the function received a reference to the same list object"
+      - "team becomes None, because sort() returns None"
+      - "A TypeError, because lists cannot be passed to functions"
+    answer: 1
+    explanation: Passing a list to a function passes a reference, not a copy. An in-place method such as sort() inside the function changes the caller's list. Pass team.copy() or use sorted() if the original must stay as it is.
 exercise:
   prompt: >
     Print the three most expensive prices from the list, highest first, as `[999, 450, 300]`. The starter prints
@@ -185,6 +203,58 @@ print(grid)
 7. `[[0] * 3 for _ in range(2)]` builds two *separate* inner lists. (The tempting `[[0] * 3] * 2` would create two
    references to *one* inner list, and setting `grid[0][1]` would change both rows.)
 
+## Another worked example
+
+The shopping cart showed how a list grows and shrinks. This time the list is a week of temperature readings: we
+**ask questions** about it (hottest day, averages, the coolest values), repair wrong data with slice assignment,
+and use a second list as a stack - the "back button" of a browser.
+
+```python
+readings = [31, 29, 35, 28, 33, 36, 30]      # one temperature per day, Mon..Sun
+days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+
+hottest = max(readings)
+print("hottest:", hottest, "on", days[readings.index(hottest)])
+
+weekdays, weekend = readings[:5], readings[5:]
+print("weekday avg:", sum(weekdays) / len(weekdays), "| weekend:", weekend)
+
+# the three coolest values, without disturbing the original order
+coolest = sorted(readings)[:3]
+print("coolest three:", coolest, "| still first:", readings[0])
+
+# fix one wrong value, then replace a whole slice in one go
+readings[3] = 30
+readings[5:] = [34, 34, 32]
+print(readings, len(readings), readings.count(34))
+
+# a list as a stack: the last item added is the first one removed
+history = []
+for page in ["home", "products", "cart"]:
+    history.append(page)
+left = history.pop()
+print("left", left, "-> now on", history[-1], "| stack:", history)
+
+# del removes by position; a slice with step -1 gives a reversed copy
+del days[0]
+print(days[::-1])
+```
+
+What is new here:
+
+* **Two parallel lists.** `readings.index(hottest)` finds the position of the highest value and the same position
+  in `days` gives its name: `hottest: 36 on Sat`. `readings[:5]` and `readings[5:]` split the week without
+  overlapping, so the next line is `weekday avg: 31.2 | weekend: [36, 30]`.
+* `sorted(readings)[:3]` sorts a **copy** and slices it. The original is untouched, which the output proves:
+  `coolest three: [28, 29, 30] | still first: 31`.
+* **Slice assignment** `readings[5:] = [34, 34, 32]` replaces two items with three, so the list *grows*:
+  `[31, 29, 35, 30, 33, 34, 34, 32] 8 2`. A slice on the left of `=` may change the length; `readings[3] = 30`
+  never does.
+* `append` and `pop()` both work at the **end** of the list, which makes it a stack:
+  `left cart -> now on products | stack: ['home', 'products']`.
+* `del days[0]` removes by position without returning anything (use `pop` when you need the value). The last line
+  prints `['Sun', 'Sat', 'Fri', 'Thu', 'Wed', 'Tue']`.
+
 ## Common mistakes
 
 * **`x = items.sort()`** - `x` is `None`. Use `sorted(items)` if you need the result.
@@ -202,6 +272,20 @@ grid = [row] * 2
 grid[0][0] = 1
 print(grid)   # [[1, 0, 0], [1, 0, 0]] - both rows changed!
 ```
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, and compare with the expected result.
+
+1. **Both ends.** For `nums = [4, 8, 15, 16, 23, 42]` print the first two and the last two items using two
+   slices in one `print`. *Expected:* `[4, 8] [23, 42]`.
+2. **Longest first.** Sort `["pear", "fig", "banana", "kiwi"]` by length, longest word first, without changing the
+   original list. *Expected:* `['banana', 'pear', 'kiwi', 'fig']`.
+3. **Rotate a copy.** Make a copy of `[1, 2, 3, 4, 5]` and move its first item to the end twice, using `pop(0)`
+   and `append`. Print the copy and the original. *Expected:* `[3, 4, 5, 1, 2] [1, 2, 3, 4, 5]`.
+
+If a result surprises you, print the list after every single change - most list bugs become obvious the moment
+you see the list one step earlier.
 
 ## Mini assignment
 

@@ -4,12 +4,12 @@ import com.beaprogrammer.common.error.ApiException;
 import com.beaprogrammer.curriculum.CurriculumLoader;
 import com.beaprogrammer.curriculum.CurriculumService;
 import com.beaprogrammer.curriculum.CurriculumSnapshot;
+import com.beaprogrammer.curriculum.Lang;
 import com.beaprogrammer.curriculum.model.Curriculum.Challenge;
 import com.beaprogrammer.curriculum.model.Curriculum.Exercise;
 import com.beaprogrammer.curriculum.model.Curriculum.Lesson;
 import com.beaprogrammer.curriculum.model.Curriculum.QuizQuestion;
 import com.beaprogrammer.curriculum.model.Curriculum.SourceFile;
-import com.beaprogrammer.curriculum.model.Curriculum.Translation;
 import com.beaprogrammer.execution.Grader;
 import com.beaprogrammer.gamification.GamificationService;
 import com.beaprogrammer.gamification.GamificationService.Reward;
@@ -85,8 +85,10 @@ public class LessonService {
 
     @Transactional
     public LessonView view(Long userId, String lessonId, String lang) {
-        CurriculumSnapshot snap = curriculum.get();
-        Lesson l = curriculum.lesson(lessonId);
+        // an explicit ?lang= wins; otherwise the language of the request (X-Lang header)
+        String language = lang == null || lang.isBlank() ? Lang.current() : Lang.normalize(lang);
+        CurriculumSnapshot snap = curriculum.get(language);
+        Lesson l = snap.lesson(lessonId).orElseThrow(() -> ApiException.notFound("Lesson"));
         LessonProgress p = progress.findByUserIdAndLessonId(userId, lessonId).orElseGet(() -> {
             LessonProgress n = new LessonProgress();
             n.setUserId(userId);
@@ -95,8 +97,8 @@ public class LessonService {
             n.setUpdatedAt(clock.instant());
             return progress.save(n);   // "started" is tracked but never rewarded
         });
-        String language = lang == null ? "en" : lang.toLowerCase(Locale.ROOT);
-        Translation tr = "en".equals(language) ? null : l.translations().get(language);
+        // the snapshot of a language already carries the translated title, objectives, body, quiz and exercise
+        boolean translated = l.translations().containsKey(language);
         List<String> langs = new ArrayList<>(List.of("en"));
         langs.addAll(l.translations().keySet());
         var solved = challengeProgress.findByUserId(userId).stream().filter(ChallengeProgress::isSolved)
@@ -110,12 +112,12 @@ public class LessonService {
         }
         Exercise ex = l.exercise();
         var module = snap.module(l.moduleId()).orElseThrow();
-        return new LessonView(l.id(), tr != null && tr.title() != null ? tr.title() : l.title(), l.trackId(),
+        return new LessonView(l.id(), l.title(), l.trackId(),
                 snap.track(l.trackId()).map(t -> t.title()).orElse(l.trackId()), l.moduleId(), module.title(), l.order(),
                 l.difficulty(), l.minutes(), l.language(),
-                tr != null && !tr.objectives().isEmpty() ? tr.objectives() : l.objectives(),
+                l.objectives(),
                 l.prerequisites().stream().map(snap::lesson).flatMap(Optional::stream).map(LessonService::ref).toList(),
-                tr != null ? tr.body() : l.body(), tr != null ? language : "en", tr != null, langs, quiz,
+                l.body(), translated ? language : "en", translated, langs, quiz,
                 ex == null ? null : new ExerciseView(ex.prompt(), ex.language(), ex.starter(), ex.input(),
                         ex.expectedOutput(), ex.hint()),
                 challenges, l.projects(), snap.nextLesson(l.id()).map(LessonService::ref).orElse(null),
@@ -174,15 +176,21 @@ public class LessonService {
             gamification.recordOutcome(userId);
             if (firstPerfect) {
                 gamification.award(userId, "QUIZ_PERFECT", lessonId, gamification.xpRule("perfectQuiz", 10),
-                        "Perfect quiz: " + l.title());
+                        Lang.pick("Perfect quiz: " + l.title(), "কুইজে পুরো নম্বর: " + l.title()));
             }
             reward = maybeComplete(userId, l, p);
         }
         progress.save(p);
-        String next = !passed ? "Re-read the sections behind the questions you missed, then try again - you need "
-                + PASS_MARK + "%."
-                : p.isCompleted() ? "Lesson complete! Continue with the next lesson or practise with a challenge."
-                : "Quiz passed. Now solve the exercise to complete the lesson.";
+        String next = !passed
+                ? Lang.pick("Re-read the sections behind the questions you missed, then try again - you need "
+                                + PASS_MARK + "%.",
+                        "যে প্রশ্নগুলো ভুল হয়েছে, সেগুলোর সংশ্লিষ্ট অংশ আবার পড়ুন, তারপর আবার চেষ্টা করুন - আপনার দরকার "
+                                + PASS_MARK + "%।")
+                : p.isCompleted()
+                ? Lang.pick("Lesson complete! Continue with the next lesson or practise with a challenge.",
+                        "লেসন শেষ! পরের লেসনে এগিয়ে যান অথবা একটি চ্যালেঞ্জ দিয়ে অনুশীলন করুন।")
+                : Lang.pick("Quiz passed. Now solve the exercise to complete the lesson.",
+                        "কুইজে পাস করেছেন। এবার লেসনটি শেষ করতে এক্সারসাইজটি সমাধান করুন।");
         return new QuizResult(score, passed, correct, l.quiz().size(), results, progressView(p), p.isCompleted(),
                 reward, next);
     }
@@ -198,7 +206,7 @@ public class LessonService {
         Lesson l = curriculum.lesson(lessonId);
         Exercise ex = l.exercise();
         if (ex == null) {
-            throw ApiException.badRequest("This lesson has no exercise.");
+            throw ApiException.badRequest(Lang.pick("This lesson has no exercise.", "এই লেসনে কোনো এক্সারসাইজ নেই।"));
         }
         Grader.Report report = grader.checkOutput(userId, ex.language(),
                 List.of(new SourceFile(CurriculumLoader.defaultFileName(ex.language()), code == null ? "" : code)),
@@ -225,7 +233,7 @@ public class LessonService {
             p.setUpdatedAt(clock.instant());
             if (first) {
                 gamification.award(userId, "EXERCISE", lessonId, gamification.xpRule("exercisePassed", 20),
-                        "Exercise solved: " + l.title());
+                        Lang.pick("Exercise solved: " + l.title(), "এক্সারসাইজ সমাধান: " + l.title()));
             }
             reward = maybeComplete(userId, l, p);
             if (reward.xp() == 0 && reward.newAchievements().isEmpty()) {
@@ -246,8 +254,10 @@ public class LessonService {
         LessonProgress p = load(userId, lessonId);
         long attempts = submissions.findByUserIdAndItemIdOrderByCreatedAtDesc(userId, lessonId, PageRequest.of(0, 5)).size();
         if (!p.isExercisePassed() && attempts < 3) {
-            throw ApiException.forbidden("Try at least three times before looking at the solution - struggling is "
-                    + "where the learning happens. Use the hint first.");
+            throw ApiException.forbidden(Lang.pick("Try at least three times before looking at the solution - struggling is "
+                            + "where the learning happens. Use the hint first.",
+                    "সমাধান দেখার আগে অন্তত তিনবার চেষ্টা করুন - হোঁচট খেতে খেতেই আসল শেখাটা হয়। "
+                            + "আগে হিন্টটি ব্যবহার করুন।"));
         }
         return l.exercise().solution();
     }
@@ -264,7 +274,7 @@ public class LessonService {
         progress.saveAndFlush(p);
         schedule.findByUserIdAndItemTypeAndItemIdAndDoneFalse(userId, "LESSON", l.id()).forEach(s -> s.setDone(true));
         return gamification.reward(userId, "LESSON", l.id(), gamification.xpRule("lessonCompleted", 50),
-                "Lesson completed: " + l.title());
+                Lang.pick("Lesson completed: " + l.title(), "লেসন শেষ: " + l.title()));
     }
 
     private LessonProgress load(Long userId, String lessonId) {

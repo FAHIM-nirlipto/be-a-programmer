@@ -1,0 +1,375 @@
+title: Cyber Security Engineer ইন্টারভিউ
+questions:
+  - id: sec-iq-1
+    question: CIA triad ব্যাখ্যা করুন, প্রতিটি অংশের ওপর একটি করে attack-এর উদাহরণসহ।
+    keyPoints:
+      - "confidentiality: শুধু অনুমোদিত ব্যক্তিরাই পড়তে পারে"
+      - "integrity: অনুমোদন ছাড়া ডেটা বদলায় না"
+      - "availability: দরকারের সময় সার্ভিস চালু থাকে"
+      - "উদাহরণ: data leak, tampering, denial of service"
+    answer: |
+      **Confidentiality** মানে শুধু অনুমোদিত ব্যক্তিরাই ডেটা পড়তে পারবে - কাস্টমারের রেকর্ডসহ একটি ডেটাবেস leak হয়ে গেলে
+      এটি ভেঙে যায়। **Integrity** মানে অনুমোদন ছাড়া ডেটা ও সিস্টেমে কোনো পরিবর্তন হবে না - কোনো attacker পরীক্ষার নম্বর
+      বা পেমেন্টের অঙ্ক বদলে দিলে এটি ভেঙে যায়। **Availability** মানে মানুষের যখন দরকার তখন সিস্টেম কাজ করবে -
+      denial-of-service attack অথবা সার্ভারগুলো encrypt করে ফেলা ransomware এটি ভেঙে দেয়। নিরাপত্তার control-গুলো সাধারণত
+      একটি বৈশিষ্ট্যকে অন্যগুলোর চেয়ে বেশি রক্ষা করে (confidentiality-র জন্য encryption, integrity-র জন্য hash ও
+      signature, availability-র জন্য redundancy ও backup), আর ভালো ডিজাইন তিনটির মধ্যেই ভারসাম্য রাখে।
+  - id: sec-iq-2
+    question: vulnerability, threat, exploit ও risk-এর মধ্যে পার্থক্য কী?
+    keyPoints:
+      - "vulnerability = দুর্বলতা"
+      - "threat = এমন কেউ বা কিছু যে সেটি কাজে লাগাতে পারে"
+      - "exploit = যে পদ্ধতি বা কোড সেটি কাজে লাগায়"
+      - "risk = likelihood x impact"
+    answer: |
+      **vulnerability** হলো একটি দুর্বলতা, যেমন patch না করা লাইব্রেরি অথবা বাদ পড়ে যাওয়া authorisation check।
+      **threat** হলো এমন ব্যক্তি বা ঘটনা যা এর সুযোগ নিতে পারে - একটি অপরাধী চক্র, ভেতরের কেউ (insider), এমনকি বন্যাও।
+      **exploit** হলো সেই নির্দিষ্ট কৌশল বা কোড যা vulnerability-টি কাজে লাগায়। **Risk** এদের একসাথে মেলায়: কোনো threat
+      ওই vulnerability-কে exploit করার সম্ভাবনা কতটা, গুণ সেটি ঘটলে impact কতটা। risk নিয়েই ব্যবসা সিদ্ধান্ত নেয় - আপনি
+      এটি কমাতে পারেন (fix, mitigate), অন্যের ওপর স্থানান্তর করতে পারেন (insurance), এড়িয়ে যেতে পারেন অথবা
+      আনুষ্ঠানিকভাবে মেনে নিতে পারেন।
+  - id: sec-iq-3
+    question: একটি ওয়েবসাইট টেস্ট করার জন্য "এক বন্ধুর কাছ থেকে" অনুমতি পাওয়াই কেন যথেষ্ট নয়, আর একটি যথাযথ authorisation-এ কী কী থাকে?
+    keyPoints:
+      - "অনুমোদনহীন access একটি অপরাধ"
+      - "অনুমতি আসতে হবে সিস্টেমের মালিকের কাছ থেকে, লিখিতভাবে"
+      - "scope, সময়সীমা, কৌশল, যোগাযোগের ব্যক্তি"
+      - "hosting provider-এর মতো তৃতীয় পক্ষ"
+    answer: |
+      authorisation ছাড়া কোনো সিস্টেমে প্রবেশ করা বা সেটি টেস্ট করা বেশিরভাগ দেশেই অপরাধ (যেমন যুক্তরাষ্ট্রের CFAA,
+      যুক্তরাজ্যের Computer Misuse Act এবং বাংলাদেশে বলবৎ থাকা cyber আইন)। অনুমতি আসতে হবে এমন কারও কাছ থেকে, যার সেটি
+      দেওয়ার আইনি অধিকার আছে - বন্ধুটি হয়তো সার্ভারের মালিকই নয়, আর hosting বা cloud provider-এর নিজস্ব নিয়ম থাকতে
+      পারে। একটি যথাযথ authorisation লিখিত ও স্বাক্ষরিত হয়, আর rules of engagement-এ উল্লেখ থাকে সুনির্দিষ্ট scope ও
+      কী কী এর বাইরে, সময়সীমা, অনুমোদিত ও নিষিদ্ধ কৌশল, খুঁজে পাওয়া ডেটা কীভাবে সামলানো হবে, এবং জরুরি অবস্থায় কাকে ফোন
+      করতে হবে।
+  - id: sec-iq-4
+    question: encoding, encryption ও hashing - এদের মধ্যে পার্থক্য কী, আর কোনটি কখন ব্যবহার করবেন?
+    keyPoints:
+      - "encoding: ফেরানো যায় এমন format পরিবর্তন, key নেই, নিরাপত্তাও নেই"
+      - "encryption: key দিয়ে ফেরানো যায়, confidentiality দেয়"
+      - "hashing: একমুখী, নির্দিষ্ট আকারের digest, integrity দেয়"
+      - "পাসওয়ার্ড: slow salted hash, কখনোই encryption নয়"
+    answer: |
+      **Encoding** (Base64, URL encoding) format বদলে দেয় যাতে ডেটা নিরাপদে চলাচল করতে পারে; যে কেউ এটি decode করতে
+      পারে, তাই এটি কোনো নিরাপত্তা দেয় না। **Encryption** (AES-GCM, অথবা public-key scheme) শুধু সঠিক key দিয়েই ফেরানো
+      যায় এবং confidentiality রক্ষা করে। **Hashing** (SHA-256) একটি একমুখী ফাংশন যা নির্দিষ্ট আকারের একটি fingerprint
+      তৈরি করে এবং integrity যাচাই করতে ব্যবহার হয়। পাসওয়ার্ড একটি বিশেষ ক্ষেত্র: এগুলো রাখুন Argon2id, scrypt বা
+      bcrypt-এর মতো একটি slow, salted password hash দিয়ে - কখনোই encrypt করে নয় (key leak হতে পারে) এবং কখনোই MD5 বা
+      SHA-1-এর মতো সাধারণ fast hash দিয়ে নয়, যেগুলো নিরাপত্তার কাজে ভাঙা বলেই গণ্য।
+  - id: sec-iq-5
+    question: একটি ওয়েব অ্যাপ্লিকেশনের কীভাবে পাসওয়ার্ড সংরক্ষণ ও যাচাই করা উচিত?
+    keyPoints:
+      - "Argon2id/scrypt/bcrypt"
+      - "প্রতি ইউজারের জন্য আলাদা random salt"
+      - "বাড়ানো-কমানো যায় এমন work factor"
+      - "constant-time তুলনা"
+      - "rate limiting ও MFA"
+    answer: |
+      প্রতিটি পাসওয়ার্ডকে একটি slow, memory-hard password hashing ফাংশন দিয়ে hash করুন - Argon2id, scrypt বা bcrypt -
+      প্রতি ইউজারের জন্য আলাদা random salt-সহ (লাইব্রেরিগুলো নিজেই এটি তৈরি করে hash স্ট্রিংয়ের ভেতরে রেখে দেয়)। work
+      factor এমনভাবে ঠিক করুন যাতে একটি hash করতে কয়েক দশ থেকে কয়েকশ মিলিসেকেন্ড লাগে। login যাচাই করতে সংরক্ষিত salt
+      ও parameter দিয়ে আবার হিসাব করুন এবং `hmac.compare_digest`-এর মতো constant-time ফাংশন দিয়ে তুলনা করুন। এর সাথে
+      login-এ rate limiting, breached-password check ও MFA যোগ করুন, আর ইউজার login করার সময় পুরোনো hash-গুলোকে বর্তমান
+      parameter-এ upgrade করে নিন।
+  - id: sec-iq-6
+    question: সার্ভারে একটি JWT সঠিকভাবে কীভাবে verify করবেন?
+    keyPoints:
+      - "নির্দিষ্ট প্রত্যাশিত algorithm, alg none প্রত্যাখ্যান"
+      - "সঠিক key দিয়ে signature verify করা"
+      - "exp, nbf, iss, aud যাচাই করা"
+      - "verify করার আগে claim-এ ভরসা না করা"
+      - "স্বল্প মেয়াদ, revocation-এর কৌশল"
+    answer: |
+      algorithm সার্ভারেই ঠিক করে রাখুন (যেমন HS256 বা RS256) এবং এর বাইরে সবকিছু প্রত্যাখ্যান করুন - বিশেষ করে
+      `alg: none` ও algorithm confusion। কোনো claim পড়ার আগেই সঠিক key দিয়ে `base64url(header).base64url(payload)`-এর
+      ওপর signature verify করুন। তারপর `exp` (এবং `nbf`), issuer `iss` ও audience `aud` যাচাই করুন।
+      কেবল এরপরই subject ও role ব্যবহার করুন - এবং তখনও প্রতিটি resource-এর জন্য authorisation আবার যাচাই করুন। access
+      token স্বল্প মেয়াদি রাখুন এবং revocation-এর একটি কৌশল রাখুন (refresh-token rotation অথবা একটি deny list)।
+  - id: sec-iq-7
+    question: SQL injection কী এবং কীভাবে এটি ঠেকাবেন?
+    keyPoints:
+      - "ইউজারের ইনপুট কুয়েরির কাঠামো বদলে দেয়"
+      - "parameterised query / prepared statement"
+      - "ORM-এর সঠিক ব্যবহার"
+      - "least-privilege ডেটাবেস অ্যাকাউন্ট"
+      - "identifier-এর জন্য allow-list"
+    answer: |
+      SQL injection ঘটে যখন ইউজারের ইনপুট একটি SQL স্ট্রিংয়ের সাথে জোড়া লাগানো (concatenate) হয়, ফলে ইনপুটটি কুয়েরির
+      কাঠামোই বদলে দিতে পারে - যেমন `' OR '1'='1` একটি login check-কে "সবসময় সত্য" বানিয়ে ফেলে। সমাধান হলো parameterised
+      query (prepared statement), যেখানে কুয়েরির টেক্সট ও মানগুলো আলাদাভাবে যায় এবং ডেটাবেস কখনোই মানগুলোকে SQL হিসেবে
+      ধরে না। ORM আপনার হয়ে এটি করে দেয়, যদি না আপনি raw SQL স্ট্রিং বানান। কলাম বা টেবিলের নাম parameter হতে পারে
+      না, তাই সেগুলো একটি allow-list-এর সাথে মিলিয়ে validate করুন। defence in depth: এমন ডেটাবেস অ্যাকাউন্ট যার শুধু
+      অ্যাপের প্রয়োজনীয় privilege-টুকুই আছে, এবং generic error message।
+  - id: sec-iq-8
+    question: stored XSS ও CSRF ব্যাখ্যা করুন, এবং প্রতিটির প্রধান প্রতিরক্ষা কী তা বলুন।
+    keyPoints:
+      - "XSS: attacker-এর script ভুক্তভোগীর ব্রাউজারে চলে"
+      - "context-aware output encoding, auto-escaping template, CSP"
+      - "CSRF: জাল রিকোয়েস্টে ব্রাউজার ভুক্তভোগীর cookie পাঠিয়ে দেয়"
+      - "CSRF token, SameSite cookie"
+    answer: |
+      **Stored XSS**: অ্যাপ attacker-এর নিয়ন্ত্রণে থাকা টেক্সট সেভ করে (ধরুন `<script>` থাকা একটি কমেন্ট) এবং পরে encoding
+      ছাড়াই সেটি render করে, ফলে script-টি অন্য ইউজারদের ব্রাউজারে তাদের session নিয়েই চলে। প্রতিরক্ষা: context-aware
+      output encoding (auto-escaping template), পরীক্ষিত লাইব্রেরি দিয়ে rich HTML sanitise করা, এবং দ্বিতীয় স্তর হিসেবে
+      একটি Content Security Policy। **CSRF**: একটি ক্ষতিকর সাইট ভুক্তভোগীর ব্রাউজারকে দিয়ে আপনার অ্যাপে state বদলে দেয়
+      এমন একটি রিকোয়েস্ট পাঠায়, আর ব্রাউজার তার সাথে ভুক্তভোগীর cookie জুড়ে দেয়। প্রতিরক্ষা: state বদলানো রিকোয়েস্টে
+      anti-CSRF token, SameSite cookie, এবং GET দিয়ে কখনোই state না বদলানো।
+  - id: sec-iq-9
+    question: broken access control (যেমন IDOR) কী এবং এটি কীভাবে টেস্ট করবেন?
+    keyPoints:
+      - "সার্ভারকে যাচাই করতে হবে ইউজার ঠিক এই অবজেক্টটি access করতে পারে কি না"
+      - "URL-এ id বদলে দেওয়া"
+      - "প্রতিটি রিকোয়েস্টে যাচাই, deny by default"
+      - "দুজন ইউজার ও দুটি role দিয়ে টেস্ট"
+    answer: |
+      broken access control মানে সার্ভার যাচাই করে না বর্তমান ইউজার এই নির্দিষ্ট অবজেক্টের ওপর এই কাজটি করতে পারে কি
+      না। insecure direct object reference (IDOR) এর ক্লাসিক উদাহরণ: `/invoices/1002` অন্য কাস্টমারের invoice দেখিয়ে দেয়,
+      কারণ কোড শুধু "logged in" যাচাই করে, "invoice 1002-এর মালিক" কি না তা নয়। এটি ঠেকান প্রতিটি রিকোয়েস্টে
+      deny-by-default check দিয়ে - সার্ভারে, এবং সবচেয়ে ভালো হয় একটিমাত্র shared জায়গায় করলে (একটি policy layer অথবা
+      মালিকের মধ্যে সীমাবদ্ধ কুয়েরি)। দুজন ইউজার ও ভিন্ন ভিন্ন role দিয়ে টেস্ট করুন: একে অপরের id চেষ্টা করুন, সাধারণ
+      ইউজার হয়ে admin endpoint কল করুন, এবং 403/404 রেসপন্স আসছে কি না যাচাই করুন।
+  - id: sec-iq-10
+    question: CVSS, EPSS ও CISA KEV catalogue-এর মধ্যে পার্থক্য কী, আর এগুলো একসাথে কীভাবে ব্যবহার করবেন?
+    keyPoints:
+      - "CVSS = technical severity"
+      - "EPSS = 30 দিনের মধ্যে exploit হওয়ার সম্ভাবনা"
+      - "KEV = বাস্তবে exploit হওয়ার প্রমাণ"
+      - "asset-এর context যোগ করুন: exposure, ডেটা, control"
+    answer: |
+      **CVSS** (বর্তমান v4.0, v3.1 এখনও প্রচলিত) একটি vulnerability-র technical severity-কে 0 থেকে 10-এর মধ্যে score দেয়।
+      **EPSS** অনুমান করে আগামী 30 দিনের মধ্যে সেটি exploit হওয়ার সম্ভাবনা কত। **CISA KEV** সেইসব vulnerability-র তালিকা
+      যেগুলো বাস্তবে exploit হওয়ার প্রমাণ আছে। নিজের context-এর সাথে মিলিয়ে এগুলো একসাথে ব্যবহার করুন: internet-facing
+      asset-এ KEV-তে থাকা যেকোনো কিছু সবার আগে ঠিক হবে, তারপর high-severity বা high-EPSS সমস্যাগুলো, তারপর বাকিগুলো SLA
+      অনুযায়ী। একটি বিচ্ছিন্ন test box-এর 9.8 নিশ্চিন্তে অপেক্ষা করতে পারে সেই 7.5-এর পেছনে, যেটি আপনার public login
+      পেজে exploit হচ্ছে।
+  - id: sec-iq-11
+    question: একটি vector স্ট্রিং থেকে CVSS v3.1 base score implement করুন, Scope Changed-সহ।
+    keyPoints:
+      - "আটটি metric-ই parse ও validate করা"
+      - "PR-এর weight scope-এর ওপর নির্ভর করে"
+      - "S:C-এর জন্য ভিন্ন impact formula ও 1.08 factor"
+      - "integer arithmetic দিয়ে Roundup"
+      - "জানা vector দিয়ে যাচাই"
+    answer: |
+      vector-টিকে একটি dict-এ parse করুন এবং কোনো metric বাদ পড়লে, দুবার এলে বা অজানা হলে প্রত্যাখ্যান করুন। হিসাব করুন
+      `ISS = 1 - (1-C)(1-I)(1-A)`। scope unchanged হলে: `Impact = 6.42 x ISS`; changed হলে:
+      `7.52 x (ISS - 0.029) - 3.25 x (ISS - 0.02)^15`, আর PR তখন বড় weight-গুলো ব্যবহার করে (L 0.68, H 0.5)।
+      `Exploitability = 8.22 x AV x AC x PR x UI`। impact <= 0 হলে score হবে 0; নইলে
+      `Roundup(min(Impact + Exploitability, 10))`, অথবা changed scope-এর জন্য 1.08 factor-সহ। float-এর noise এড়াতে Roundup
+      implement করুন 100000 দিয়ে scale করা integer-এর ওপর, এবং জানা vector-গুলোর সাথে মিলিয়ে টেস্ট করুন (9.8, 8.8, 7.8,
+      6.1, 10.0)।
+  - id: sec-iq-12
+    question: এমন একটি ফাংশন লিখুন যা ঠিক করে একটি target IP address কোনো engagement-এর scope-এর ভেতরে পড়ে কি না, exclusion-সহ।
+    keyPoints:
+      - "ipaddress module, স্ট্রিং prefix নয়"
+      - "exclusion আগে যাচাই হয়"
+      - "invalid ইনপুট মানেই deny"
+      - "সময়সীমা"
+      - "IPv4 ও IPv6"
+    answer: |
+      scope ও exclusion-গুলো `ipaddress.ip_network(..., strict=False)` দিয়ে এবং target-কে
+      `ipaddress.ip_address` দিয়ে parse করুন; `ValueError` এলে সেটিকে "scope-এর মধ্যে নয়" ধরুন। প্রথমে সময়সীমা যাচাই করুন,
+      তারপর exclusion (scope-এর ভেতরের range-এ থাকা কোনো excluded address অবশ্যই deny হবে), তারপর inclusion। স্ট্রিং
+      prefix দিয়ে যাচাই করা ভুল: `"192.168.5"` 192.168.50.x-এর সাথেও মিলে যায়। অজানা মানেই সবসময় deny - যে scope guard
+      অনুমান করে চলে, সেটি না থাকার চেয়েও খারাপ।
+  - id: sec-iq-13
+    question: wildcard-সহ IAM-ধাঁচের policy evaluation implement করুন, যেখানে explicit deny-ই জেতে।
+    keyPoints:
+      - "deny by default"
+      - "আগে মিলে যাওয়া সব statement সংগ্রহ করা"
+      - "ক্রম যা-ই হোক, যেকোনো Deny-ই জেতে"
+      - "wildcard থেকে escaping-সহ anchored regex"
+      - "action case-insensitive, resource case-sensitive"
+    answer: |
+      প্রতিটি রিকোয়েস্টের জন্য এমন সব statement খুঁজে বের করুন যাদের action pattern ও resource pattern দুটোই মেলে।
+      pattern-গুলোকে anchored regular expression-এ রূপান্তর করুন (`*` -> `.*`, `?` -> `.`, বাকি সবকিছু escape করা) এবং
+      `re.fullmatch` ব্যবহার করুন। মিলে যাওয়া কোনো statement যদি Deny হয়, উত্তর হবে deny; নইলে মিলে যাওয়া যেকোনো Allow
+      অনুমতি দেয়; তা-ও না হলে এটি একটি implicit deny। প্রথম মিলে যাওয়া Allow-তেই থেমে যাওয়া হলো ক্লাসিক বাগ - তখন একটি
+      ঢালাও Allow তার নিচে লেখা সুরক্ষামূলক Deny-কে বাতিল করে দিত।
+  - id: sec-iq-14
+    question: CVSS, EPSS, KEV status, exposure ও খুঁজে পাওয়ার তারিখসহ vulnerability-র একটি লিস্ট দেওয়া আছে; due date ও overdue flag-সহ অগ্রাধিকার অনুযায়ী সাজানো একটি fix লিস্ট তৈরি করুন।
+    keyPoints:
+      - "ক্রমানুসারে সাজানো priority rule, প্রথম যেটি মেলে সেটিই জেতে"
+      - "datetime দিয়ে তারিখের হিসাব"
+      - "priority, due date, id অনুযায়ী sort"
+      - "due date পেরোনোর পরেই কেবল overdue"
+    answer: |
+      policy-টিকে নিয়মের একটি ক্রমানুসারী লিস্ট হিসেবে একটি ফাংশনে লিখুন, যেটি কোনো একটি নিয়ম মিললেই রিটার্ন করে (KEV
+      অথবা critical-and-exposed -> P1, high CVSS বা EPSS -> P2, এভাবে চলবে)। তারিখগুলো `date.fromisoformat` দিয়ে রূপান্তর
+      করুন, `timedelta` দিয়ে SLA যোগ করুন, `(priority, due, id)` tuple-গুলো sort করুন, এবং দেরি হিসাব করতে আজকের তারিখের
+      সাথে তুলনা করুন। তুলনা করার আগে সংখ্যাগুলো `float` দিয়ে রূপান্তর করে নিন - স্ট্রিং হিসেবে তুলনা করলে ভুল উত্তর
+      আসে।
+  - id: sec-iq-15
+    question: একটি storage audit script প্রতিটি bucket-কেই private দেখাচ্ছে, অথচ একটি bucket-এর একটি ফাইল search engine-এ পাওয়া গেছে। আপনি কীভাবে অনুসন্ধান করবেন?
+    keyPoints:
+      - "leak হওয়া bucket-এর export করা config দিয়ে reproduce করা"
+      - "bucket public হওয়ার সব উপায়ের সাথে কোড মিলিয়ে দেখা"
+      - "ACL-এ AllUsers ও AuthenticatedUsers"
+      - "bucket policy-তে principal *"
+      - "Block Public Access-এর override"
+      - "একটি regression test যোগ করা"
+    answer: |
+      জানা খারাপ ঘটনাটি থেকেই শুরু করুন: leak হওয়া bucket-এর settings export করে তার ওপর script-টি চালান - এটির ওই
+      bucket-কে flag করার কথা, অথচ করছে না, অর্থাৎ বাগটি reproduce করা যাচ্ছে। একটি bucket যতভাবে public হতে পারে তার
+      সবগুলো তালিকা করুন (AllUsers বা AuthenticatedUsers-কে দেওয়া ACL grant, principal `*`-এর জন্য একটি Allow policy
+      statement, account- বা bucket-স্তরের Block Public Access বন্ধ থাকা) এবং কোড যা যা যাচাই করে তার সাথে মিলিয়ে দেখুন।
+      সাধারণত দেখা যায় policy কখনো পড়াই হয় না, অথবা AuthenticatedUsers-কে private ধরা হয়। এটি ঠিক করুন, leak হওয়া
+      bucket-এর config-টি একটি regression test হিসেবে যোগ করুন, তারপর প্রকাশ হয়ে পড়া ফাইলটি rotate করুন বা সরিয়ে ফেলুন
+      এবং কে কে এটি ডাউনলোড করেছে তা দেখতে access log যাচাই করুন।
+  - id: sec-iq-16
+    question: আপনার brute-force detection rule কখনোই fire করে না, অথচ auth log-এ একটি IP থেকে 50টি ব্যর্থ SSH login আপনি দেখতে পাচ্ছেন। কী কী ভুল থাকতে পারে?
+    keyPoints:
+      - "parser-এর regex আসল লাইনের format-এর সাথে মেলে না"
+      - "timestamp বা time zone ভুল, তাই window কখনো ভরে না"
+      - "grouping key-তে এমন কিছু আছে যা বদলাতে থাকে (port)"
+      - "threshold বা window ভুলভাবে configure করা"
+      - "আসল লাইন দিয়ে টেস্ট করা"
+    answer: |
+      ব্যর্থ login-এর আসল লাইনগুলো থেকে কয়েকটি নিয়ে একটি টেস্টের ভেতরে parser-কে দিন। সাধারণ কারণগুলো: regex ভিন্ন
+      একটি মেসেজ format আশা করে ("Failed password for invalid user ..." বনাম "Failed password for ..."), timestamp ভুল
+      time zone-এ অথবা বছর ছাড়া parse হচ্ছে বলে sliding window-তে কখনোই যথেষ্ট event জমে না, grouping key-তে ভুল করে
+      source port ঢুকে গেছে (যা প্রতিটি চেষ্টায় বদলে যায়), অথবা threshold ও window আপনি যা ভাবছেন তার থেকে ভিন্নভাবে
+      configure করা। root cause ঠিক করুন এবং ওই আসল লাইনগুলো একটি regression test হিসেবে রেখে দিন, যেটি assert করে যে
+      rule-টি fire করছে।
+  - id: sec-iq-17
+    question: একটি deploy-এর পর ইউজাররা জানাচ্ছেন, shop-এর ওয়েবসাইটে তাঁরা অন্য কারও অ্যাকাউন্টে logged in হয়ে যাচ্ছেন। আপনার অনুসন্ধান ধাপে ধাপে বলুন।
+    keyPoints:
+      - "security incident হিসেবে নিন, আগে contain করুন"
+      - "authenticated পেজের caching (CDN, reverse proxy)"
+      - "অ্যাপের shared state: global ভেরিয়েবল, thread-unsafe session কোড"
+      - "log ও deploy-এর diff"
+      - "session invalidate করা, জানানো"
+    answer: |
+      এটিকে একটি security incident হিসেবে নিন: একজন ইউজারের ডেটা অন্যজনের সামনে প্রকাশ হয়ে পড়ছে। আগে contain করুন -
+      deploy-টি roll back করুন অথবা caching বন্ধ করুন - এবং সক্রিয় session-গুলো invalidate করুন। তারপর কারণ খুঁজুন:
+      deploy-এর diff ও configuration মিলিয়ে দেখুন। সচরাচর দায়ী হয় authenticated রেসপন্স cache করে ফেলা কোনো CDN বা
+      reverse proxy (`Cache-Control: private` নেই, অথবা cache key-তে session cookie নেই), রিকোয়েস্ট ও thread-গুলোর মধ্যে
+      shared হওয়া global বা class-level ভেরিয়েবলে রাখা session ডেটা, অথবা load balancer-এর এমন কোনো পরিবর্তন যা sticky
+      session এলোমেলো করে দিয়েছে। log দিয়ে নিশ্চিত হোন, একটি টেস্ট যোগ করুন, এবং incident process অনুসরণ করুন - data-breach
+      notification দেওয়া বাধ্যতামূলক কি না সেই মূল্যায়নসহ।
+  - id: sec-iq-18
+    question: student, teacher, admin ও একটি মোবাইল অ্যাপ আছে এমন একটি school management system-এর জন্য authentication ও authorisation ডিজাইন করুন।
+    keyPoints:
+      - "identity provider অথবা একটিই auth সার্ভিস"
+      - "Argon2id দিয়ে পাসওয়ার্ড, staff-এর জন্য MFA"
+      - "স্বল্প মেয়াদি access token, rotating refresh token"
+      - "RBAC-এর সাথে object-level check"
+      - "audit logging"
+      - "rate limiting, account lockout policy"
+    answer: |
+      একটিমাত্র authentication সার্ভিস (অথবা OpenID Connect-সহ একটি standard identity provider) ব্যবহার করুন, যাতে প্রতিটি
+      ক্লায়েন্ট একইভাবে login করে। পাসওয়ার্ড Argon2id দিয়ে রাখুন, teacher ও admin-দের জন্য MFA বাধ্যতামূলক করুন, এবং
+      login-এ rate limit দিন। মোবাইল অ্যাপকে স্বল্প মেয়াদি access token ও rotating refresh token দিন; ওয়েবের জন্য secure,
+      HttpOnly, SameSite cookie ব্যবহার করুন। authorisation-এ role-এর (student, teacher, admin) সাথে object-level নিয়ম
+      যুক্ত হয় - একজন teacher শুধু নিজের ক্লাসগুলোর নম্বর বদলাতে পারবেন, একজন student শুধু নিজের রেকর্ড দেখতে পাবে - যা
+      সার্ভারে একটি policy layer-এ প্রয়োগ হবে, deny by default নীতিতে। login, role পরিবর্তন এবং সংবেদনশীল রেকর্ডে access
+      একটি সুরক্ষিত audit log-এ log করুন।
+  - id: sec-iq-19
+    question: দশটি সার্ভার ও একটি ওয়েব অ্যাপ্লিকেশন আছে এমন একটি ছোট কোম্পানির জন্য, সীমিত বাজেটে, logging ও detection-এর ব্যবস্থা ডিজাইন করুন।
+    keyPoints:
+      - "কী log করবেন ঠিক করুন: auth, admin action, অ্যাপের security event"
+      - "সার্ভারের বাইরে কেন্দ্রীয়ভাবে সংগ্রহ"
+      - "UTC timestamp, retention"
+      - "অল্প কয়েকটি high-value detection rule"
+      - "alert routing ও runbook"
+      - "log-কে tampering থেকে রক্ষা করা"
+    answer: |
+      যা গুরুত্বপূর্ণ সেখান থেকে শুরু করুন: authentication event, privilege পরিবর্তন, admin action, অ্যাপ্লিকেশনের
+      security event (ব্যর্থ authorisation, validation error) এবং ওয়েবের access log - পাসওয়ার্ড বা token ছাড়া। এগুলো
+      সার্ভার থেকে সরিয়ে একটি কেন্দ্রীয় store-এ পাঠান (একটি open-source stack অথবা ছোট একটি managed সার্ভিস), যাতে
+      attacker সেগুলো মুছে ফেলতে না পারে - UTC timestamp-সহ, এবং আপনার আইনি প্রয়োজনের সাথে মানানসই retention period
+      রেখে। প্রথমে অল্প কয়েকটি high-value rule লিখুন (brute force, কয়েকবার ব্যর্থ হওয়ার পর সফল login, নতুন admin ইউজার,
+      নতুন দেশ থেকে login), প্রতিটির একজন owner ও একটি ছোট runbook-সহ, আর alert পাঠান এমন channel-এ যেটি কেউ সত্যিই
+      দেখে। প্রতি মাসে false positive-গুলো পর্যালোচনা করুন এবং tune করুন।
+  - id: sec-iq-20
+    question: CI/CD-সহ একটি cloud deployment-এ secret-গুলো (ডেটাবেসের পাসওয়ার্ড, API key) কীভাবে নিরাপদ রাখবেন?
+    keyPoints:
+      - "secrets manager, কোড বা image নয়"
+      - "static key-এর বদলে workload identity / role"
+      - "প্রতি সার্ভিসে least privilege"
+      - "rotation"
+      - "CI ও pre-commit-এ secret scanning"
+      - "access audit করা"
+    answer: |
+      secret-গুলো একটি managed secrets store-এ রাখুন (AWS Secrets Manager, Azure Key Vault, Google Secret Manager বা
+      Vault), কখনোই source code, container image বা commit করা `.env` ফাইলে নয়। প্রতিটি সার্ভিসকে এমন একটি role বা
+      workload identity দিন যা শুধু তার নিজের secret-গুলোই পড়তে পারে, আর CI যেন জমিয়ে রাখা key-এর বদলে স্বল্প মেয়াদি
+      federated credential দিয়ে cloud-এ authenticate করে। যেখানে সম্ভব secret-গুলো স্বয়ংক্রিয়ভাবে rotate করুন। pre-commit
+      hook ও CI-তে secret scanning চালান, এবং কে কোন secret পড়ছে তা audit করুন। কোনো secret leak হলে সঙ্গে সঙ্গে সেটি
+      revoke ও rotate করুন এবং log যাচাই করুন।
+  - id: sec-iq-21
+    question: cloud-এর shared-responsibility model ব্যাখ্যা করুন।
+    keyPoints:
+      - "provider: cloud-এর নিজের নিরাপত্তা (security of the cloud)"
+      - "customer: cloud-এর ভেতরের নিরাপত্তা (security in the cloud)"
+      - "IaaS/PaaS/SaaS-এর ওপর নির্ভর করে"
+      - "ডেটা ও access সবসময় customer-এর দায়িত্ব"
+    answer: |
+      provider cloud-টিকেই সুরক্ষিত রাখে - data centre, hardware, network ও virtualisation layer। customer সুরক্ষিত রাখে
+      সে cloud-এ যা যা রাখে। IaaS-এ এর মধ্যে পড়ে guest operating system, patch, অ্যাপ্লিকেশন, network rule, identity ও
+      ডেটা; PaaS-এ provider OS ও runtime-ও সামলায়; SaaS-এ provider পুরো অ্যাপ্লিকেশনটিই চালায়। প্রতিটি মডেলেই customer
+      তার ডেটার জন্য, কার access আছে তার জন্য এবং সার্ভিসটি কীভাবে configure করা হয়েছে তার জন্য দায়ী থাকে - আর ঠিক
+      এ কারণেই cloud-এর বেশিরভাগ breach হলো customer-এর misconfiguration।
+  - id: sec-iq-22
+    question: compromise হয়েছে বলে সন্দেহ করা একটি সার্ভারের ক্ষেত্রে incident response lifecycle ধাপে ধাপে বলুন।
+    keyPoints:
+      - "CSF 2.0-এর সাথে সামঞ্জস্যপূর্ণ NIST SP 800-61 Rev. 3"
+      - "preparation, detection and analysis, containment, eradication, recovery, lessons learned"
+      - "wipe করার আগে evidence সংরক্ষণ"
+      - "timeline"
+      - "যোগাযোগ"
+    answer: |
+      NIST SP 800-61 (Rev. 3, CSF 2.0-এর সাথে সামঞ্জস্যপূর্ণ) অনুসারে ক্লাসিক ধাপগুলো হলো preparation, detection and
+      analysis, containment, eradication and recovery, এবং incident-পরবর্তী lessons learned। compromise হয়েছে বলে সন্দেহ
+      করা সার্ভারের ক্ষেত্রে: alert-টি নিশ্চিত করুন এবং এর পরিধি নির্ধারণ করুন; contain করুন (network বিচ্ছিন্ন করুন,
+      compromise হওয়া অ্যাকাউন্ট বন্ধ করুন), সেই সাথে evidence সংরক্ষণ করুন - memory ও disk image, integrity-র জন্য
+      hash-সহ log; একটি timeline তৈরি করুন; attacker-এর access সরিয়ে দিন এবং root cause ঠিক করুন; known-good build থেকে
+      restore করুন এবং নিবিড়ভাবে monitor করুন; এরপর একটি blameless review করুন এবং যা পাওয়া গেল সেগুলোকে সুনির্দিষ্ট
+      উন্নতিতে রূপ দিন।
+  - id: sec-iq-23
+    question: একটি ভালো penetration test finding-এ কী কী থাকা উচিত?
+    keyPoints:
+      - "স্পষ্ট শিরোনাম - দুর্বলতা, অবস্থান ও প্রভাব উল্লেখ করে"
+      - "CVSS vector-সহ severity"
+      - "আক্রান্ত asset"
+      - "reproduce করা যায় এমন, redact করা evidence"
+      - "ব্যবসায়িক impact"
+      - "সুনির্দিষ্ট, টেস্ট করা যায় এমন fix ও reference"
+    answer: |
+      এমন একটি শিরোনাম যা দুর্বলতাটি কী, কোথায় এবং এর ফলে কী করা যায় তা বলে দেয় ("SQL injection in login form allows
+      authentication bypass"); CVSS vector-সহ একটি severity, যাতে সেটি যাচাই করা যায়; আক্রান্ত asset (host, URL,
+      parameter); এমন evidence যা দিয়ে ডেভেলপার এটি reproduce করতে পারেন - timestamp, রিকোয়েস্ট, screenshot - secret ও
+      ব্যক্তিগত ডেটা redact করে; ব্যবসার ভাষায় impact; এবং একটি সুনির্দিষ্ট fix যা ডেভেলপার implement ও টেস্ট করতে
+      পারেন, সাথে CWE id-র মতো reference। finding-গুলো risk অনুযায়ী সাজানো থাকে এবং ম্যানেজারদের জন্য একটি executive
+      summary-তে সংক্ষেপে তুলে ধরা হয়।
+  - id: sec-iq-24
+    question: এমন একটি সময়ের কথা বলুন যখন আপনি অন্য কারও কাজে একটি নিরাপত্তা সমস্যা খুঁজে পেয়েছিলেন। সেটি কীভাবে তুলেছিলেন?
+    keyPoints:
+      - "STAR কাঠামো"
+      - "একান্তে ও সম্মানের সাথে, ব্যক্তি নয় - সমস্যার দিকে নজর"
+      - "evidence ও একটি সুনির্দিষ্ট fix"
+      - "follow-up ও প্রতিরোধ"
+      - "বাইরের সিস্টেম হলে responsible disclosure"
+    answer: |
+      STAR কাঠামো ব্যবহার করুন। একটি জোরালো উত্তর: একটি code review-এর সময় (Situation) আপনি এমন একটি endpoint লক্ষ করলেন
+      যেটি id দিলেই যেকোনো ইউজারের ডেটা রিটার্ন করে (Task: release-এর আগেই এটি ঠিক করানো)। আপনি নিজের local environment-এ
+      এটি reproduce করলেন, ধাপগুলো, impact ও একটি প্রস্তাবিত fix দিয়ে একান্তে একটি ছোট নোট লিখলেন, এবং একসাথে বসে
+      (pair করে) ঠিক করার প্রস্তাব দিলেন - নজর রাখলেন কোডের ওপর, ব্যক্তির ওপর নয় (Action)। release-এর আগেই এটি ঠিক হলো,
+      আর আপনি একটি shared authorisation helper ও একটি টেস্ট যোগ করলেন, যাতে এই pattern আর ফিরে না আসে (Result)। সিস্টেমটি
+      যদি অন্য কোনো প্রতিষ্ঠানের হয়, তাহলে প্রকাশ্যে পোস্ট করার বদলে তাদের official channel-এর মাধ্যমে responsible
+      disclosure-এর কথা উল্লেখ করুন।
+  - id: sec-iq-25
+    question: একজন product manager আগামীকালই ship করতে চান, কিন্তু আপনি একটি high-severity vulnerability খুঁজে পেয়েছেন। আপনি কী করবেন?
+    keyPoints:
+      - "risk-কে ব্যবসার ভাষায় ব্যাখ্যা করা"
+      - "বিকল্প: fix, mitigate, delay, accept"
+      - "সিদ্ধান্ত risk owner-এর, এবং তা নথিভুক্ত"
+      - "সবচেয়ে ছোট নিরাপদ fix-এর প্রস্তাব"
+      - "follow-up-এর তারিখ"
+    answer: |
+      সমস্যাটি ব্যবসার ভাষায় ব্যাখ্যা করুন - কে এটি exploit করতে পারে, কত সহজে, এবং তার মূল্য কী হবে (ডেটা, টাকা,
+      সুনাম, আইনি দায়) - বাড়িয়ে না বলে। veto নয়, বিকল্প নিয়ে আসুন: একটি দ্রুত, নির্দিষ্ট লক্ষ্যের fix, একটি mitigation
+      (feature flag, WAF rule, vulnerable path-টি বন্ধ রাখা), অল্প সময়ের delay, অথবা আনুষ্ঠানিক risk acceptance।
+      সিদ্ধান্তটি ব্যবসার risk owner-এর, কিন্তু সেটি অবশ্যই একটি নাম, একটি কারণ ও একটি মেয়াদ শেষের তারিখসহ নথিভুক্ত
+      হতে হবে, এবং fix-এর সময়সূচিও ঠিক করতে হবে। সবচেয়ে ছোট নিরাপদ পরিবর্তনটি করতে সাহায্যের প্রস্তাব দিন, যাতে
+      security-কে release-এর বাধা নয়, বরং release সম্ভব করে তোলার সহায়ক হিসেবে দেখা হয়।

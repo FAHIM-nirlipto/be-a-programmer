@@ -1,0 +1,23 @@
+title: category অনুযায়ী বিক্রি, শূন্যসহ
+objective: একটি outer join-এর উপর দিয়ে aggregate করা, যাতে ফাঁকা গ্রুপগুলো হারিয়ে না গিয়ে শূন্য দেখায়।
+instructions: |
+  Category ম্যানেজাররা প্রতি মাসে মিটিংয়ে বসেন। তাঁদের প্রত্যেকে রিপোর্টে নিজের category দেখতে চান, delivered অর্ডারে
+  সেটির **কিছুই বিক্রি না হলেও**।
+
+  শুধু `status = 'DELIVERED'` অর্ডারগুলোর জন্য ফেরত দিন:
+
+  * `category` - category-র নাম (5টি category-র সবগুলোই থাকতে হবে)
+  * `units` - মোট বিক্রীত quantity (কিছুই বিক্রি না হলে 0)
+  * `revenue` - মোট `quantity * unit_price` (কিছুই বিক্রি না হলে 0)
+
+  প্রথমে `revenue` অনুযায়ী বড় থেকে ছোট ক্রমে, তারপর `category` অনুযায়ী সাজান।
+hints:
+  - "inner join সেই category-গুলো বাদ দেয় যেগুলোর কোনো delivered বিক্রি নেই। তবে orders টেবিলের উপর একটি WHERE থাকলে সেটি LEFT JOIN-এর কাজও নষ্ট করে দেয়।"
+  - "আগে একটি sub-query-তে (বা CTE-তে) category প্রতি delivered বিক্রি aggregate করুন, তারপর categories-কে সেটির সাথে LEFT JOIN করুন।"
+  - "sub-query-তে যেসব category-র কোনো row নেই সেগুলোর জন্য COALESCE(x.units, 0) ও COALESCE(x.revenue, 0) ব্যবহার করুন।"
+explanation: |
+  এখানে দুটি ফাঁদ একসাথে হাজির। inner join বিক্রি নেই এমন category-গুলো সরিয়ে দেয়, আর `LEFT JOIN` ব্যবহার করলেও
+  `WHERE o.status = 'DELIVERED'`-এর মতো একটি শর্ত outer join-এর তৈরি করা NULL row-গুলো ফেলে দেয় - নিঃশব্দে সেটিকে আবার
+  inner join বানিয়ে ফেলে। আগে একটি CTE-তে (`WITH delivered AS (...)`) aggregate করে তারপর dimension table-টিকে সেই
+  ফলাফলের সাথে outer join করলে প্রতিটি category থেকে যায়, আর `COALESCE` "কোনো row নেই"-কে সহজে পড়া যায় এমন একটি 0-তে
+  বদলে দেয়। (status-এর যাচাইটি পরপর কয়েকটি LEFT JOIN-এর `ON` clause-এর ভেতরে বসালেও কাজ হয়, তবে সেটি পড়া কঠিন।)

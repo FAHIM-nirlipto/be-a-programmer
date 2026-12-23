@@ -1,0 +1,21 @@
+title: salary-র প্রতিটি পরিবর্তন audit করুন
+objective: এমন একটি AFTER UPDATE trigger লেখা যা OLD ও NEW মান একটি audit টেবিলে লিখে রাখে।
+instructions: |
+  auditor-দের চাই **salary-র প্রতিটি পরিবর্তনের** রেকর্ড। audit টেবিলটি starter-এ আগে থেকেই আছে।
+
+  1. `trg_salary_audit` নামে একটি trigger লিখুন, যা `employees`-এ `UPDATE OF salary`-র **পরে** fire করে এবং
+     `salary_audit`-এ `employee_id`, `old_salary`, `new_salary` insert করে - তবে শুধু তখনই, যখন salary সত্যিই বদলেছে।
+  2. starter-এর তিনটি টেস্ট `UPDATE` এবং শেষের `SELECT` অপরিবর্তিত রাখুন।
+
+  দ্বিতীয় update একটি salary-কে সেই মানেই সেট করে যা তার আগে থেকেই আছে; এর জন্য কোনো audit row তৈরি হওয়া **চলবে না**।
+hints:
+  - "trigger-এর কাঠামো: CREATE TRIGGER name AFTER UPDATE OF salary ON employees FOR EACH ROW ... BEGIN ... END;"
+  - "trigger-এর ভেতরে OLD.salary হলো update-এর আগের মান, আর NEW.salary হলো পরের মান।"
+  - "BEGIN-এর আগে WHEN NEW.salary <> OLD.salary যোগ করুন, আর লিখুন INSERT INTO salary_audit(employee_id, old_salary, new_salary) VALUES (NEW.id, OLD.salary, NEW.salary);"
+explanation: |
+  `FOR EACH ROW`-এর কারণে trigger-টি update হওয়া প্রতিটি row-এর জন্য একবার করে fire করে, তাই প্রথম `UPDATE` (দুটি row)
+  দুটি audit row লেখে। `UPDATE OF salary` এটিকে সীমাবদ্ধ রাখে শুধু সেই statement-গুলোতে যেগুলো salary কলাম সেট করে, আর
+  `WHEN NEW.salary <> OLD.salary` বাদ দেয় Kaniz-এর মতো no-op update-গুলো (78000 -> 78000)। Oracle সংস্করণ দেখতে প্রায়
+  একই রকম: `AFTER UPDATE OF salary ON employees FOR EACH ROW WHEN (NEW.salary <> OLD.salary)`, আর body-র ভেতরে কোলনসহ
+  `:NEW` / `:OLD`। বাস্তব সিস্টেমে পরিবর্তনটি কে করেছে এবং কখন করেছে তা-ও জমা রাখা হয় (`SYSTIMESTAMP`,
+  `SYS_CONTEXT('USERENV','SESSION_USER')`)।

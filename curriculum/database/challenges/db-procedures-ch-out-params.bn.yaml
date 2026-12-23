@@ -1,0 +1,20 @@
+title: IN, OUT ও IN OUT parameter
+objective: IN, OUT ও IN OUT parameter কীভাবে একটি PL/SQL procedure-এর ভেতরে ও বাইরে মান আনা-নেওয়া করে তা অনুসরণ করা।
+instructions: |
+  procedure-টি এবং যে anonymous ব্লক সেটিকে call করে, দুটিই trace করুন (Oracle 19c, `SET SERVEROUTPUT ON`)।
+question: ব্লকটি কী প্রিন্ট করে?
+options:
+  - "999 1000"
+  - "1000 7000"
+  - "6000 7000"
+  - "1000 6000"
+hints:
+  - "একটি OUT parameter procedure-এর কাছ থেকে নতুন মান পায়; caller-এর পুরোনো মান (999) ব্যবহার হয় না।"
+  - "IN OUT বর্তমান মানটি ভেতরে নিয়ে যায় এবং update হওয়া মানটি আবার বাইরে নিয়ে আসে - প্রতিটি call-এ এটি জমতে থাকে।"
+  - "প্রথম call: bonus 5000, total 6000। দ্বিতীয় call: bonus 1000, total ...?"
+explanation: |
+  প্রথম call: `p_bonus` = 50000 * 10 / 100 = 5000 এবং `p_total` = 1000 + 5000 = 6000, দুটিই caller-এর কাছে কপি হয়ে ফিরে
+  আসে। দ্বিতীয় call: `p_bonus` = 20000 * 5 / 100 = 1000 (OUT মানটি 5000-এর জায়গা নেয়) এবং `p_total` = 6000 + 1000 =
+  7000। আউটপুট হলো `1000 7000`। `IN` parameter procedure-এর ভেতরে read-only (এতে মান assign করলে compile error হয়),
+  `OUT` procedure-এর ভেতরে শুরু হয় NULL হিসেবে, আর `IN OUT` caller-এর ভেরিয়েবলটি পড়েও, লেখেও। JDBC থেকে OUT মান পড়তে
+  হয় `CallableStatement.registerOutParameter` দিয়ে।

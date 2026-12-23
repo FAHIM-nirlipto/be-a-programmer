@@ -330,7 +330,7 @@ def main():
 
     # challenges
     challenges = {}
-    for cf in sorted(CUR.glob("*/challenges/*.yaml")):
+    for cf in sorted(p for p in CUR.glob("*/challenges/*.yaml") if not p.name.endswith(".bn.yaml")):
         c = load_yaml(cf)
         if not c:
             continue
@@ -424,7 +424,7 @@ def main():
 
     # projects
     projects = {}
-    for pf in sorted(CUR.glob("*/projects/*.yaml")):
+    for pf in sorted(p for p in CUR.glob("*/projects/*.yaml") if not p.name.endswith(".bn.yaml")):
         p = load_yaml(pf)
         if not p:
             continue
@@ -446,7 +446,7 @@ def main():
                 warn(w, f"implementation path {impl['path']} does not exist (yet)")
 
     # interview
-    for qf in sorted((CUR / "interview").glob("*.yaml")):
+    for qf in sorted(p for p in (CUR / "interview").glob("*.yaml") if not p.name.endswith(".bn.yaml")):
         q = load_yaml(qf)
         if not q:
             continue
@@ -463,7 +463,7 @@ def main():
             warn(w, "fewer than 10 questions")
 
     # resources
-    for rf in sorted((CUR / "resources").glob("**/*.md")):
+    for rf in sorted(p for p in (CUR / "resources").glob("**/*.md") if not p.name.endswith(".bn.md")):
         meta, body = front_matter(rf)
         if meta is None:
             continue

@@ -1,0 +1,68 @@
+title: Python Django ডেভেলপার
+tagline: সবকিছু সাথে নিয়ে আসা ওয়েব ডেভেলপমেন্ট - প্রথম view থেকে প্রোডাকশন API পর্যন্ত।
+description: >
+  কনটেন্ট সাইট, অভ্যন্তরীণ টুল, marketplace আর API - সবখানেই Django চলে। আপনি শিখবেন request/response চক্র, ORM,
+  migration, form, authentication, admin, class-based view, JWT সহ Django REST Framework, performance, caching,
+  background job, টেস্টিং, security আর deployment। ব্যবহৃত ভার্সন: **Django 5.2 LTS / 6.x**,
+  **Django REST Framework 3.16**, **Python 3.12+**।
+outcomes:
+  - model, form, template ও authentication সহ server-rendered Django সাইট বানানো।
+  - DRF serializer, viewset, permission, filtering ও pagination দিয়ে REST API বানানো।
+  - query optimise করা, cache করা, background job চালানো এবং নিরাপদে deploy করা।
+readiness:
+  - আপনি একটি ফাঁকা ফোল্ডার থেকে login, permission ও টেস্ট সহ CRUD ওয়েব অ্যাপ বানাতে পারেন।
+  - migration কী তা আপনি ব্যাখ্যা করতে পারেন এবং migration conflict ঠিক করতে পারেন।
+  - আপনি select_related / prefetch_related দিয়ে N+1 query খুঁজে বের করে ঠিক করতে পারেন।
+portfolio:
+  - authentication ও টেস্ট সহ একটি Django সাইট (Blog বা Student Management)।
+  - JWT, permission, filtering, pagination ও API docs সহ একটি DRF API।
+stages:
+  - id: dj-web
+    title: ওয়েবের মৌলিক ধারণা
+    modules:
+      - { id: dj-web-fundamentals, title: ওয়েব ডেভেলপমেন্টের ভিত্তি }
+      - { id: dj-http, title: HTTP রিকোয়েস্ট ও রেসপন্স }
+  - id: dj-core
+    title: Django-র মূল অংশ
+    modules:
+      - { id: dj-intro, title: Django পরিচিতি }
+      - { id: dj-project-structure, title: Django প্রজেক্টের কাঠামো }
+      - { id: dj-urls, title: URL রাউটিং }
+      - { id: dj-views, title: ভিউ }
+      - { id: dj-templates, title: টেমপ্লেট }
+      - { id: dj-models, title: মডেল }
+      - { id: dj-orm, title: ORM দিয়ে ডেটা }
+      - { id: dj-migrations, title: মাইগ্রেশন }
+      - { id: dj-forms, title: ফর্ম }
+      - { id: dj-authentication, title: অথেনটিকেশন }
+      - { id: dj-authorization, title: অথরাইজেশন }
+      - { id: dj-middleware, title: মিডলওয়্যার }
+      - { id: dj-static, title: স্ট্যাটিক ফাইল }
+      - { id: dj-media, title: মিডিয়া আপলোড }
+      - { id: dj-admin, title: Django অ্যাডমিন }
+      - { id: dj-cbv, title: ক্লাস-বেসড ভিউ }
+  - id: dj-rest
+    title: Django REST Framework দিয়ে API
+    modules:
+      - { id: dj-drf, title: Django REST Framework পরিচিতি }
+      - { id: dj-serializers, title: সিরিয়ালাইজার }
+      - { id: dj-viewsets, title: ভিউসেট }
+      - { id: dj-permissions, title: API পারমিশন }
+      - { id: dj-jwt, title: JWT অথেনটিকেশন }
+      - { id: dj-filtering, title: ফিল্টারিং }
+      - { id: dj-pagination, title: পেজিনেশন }
+      - { id: dj-search, title: সার্চ }
+  - id: dj-production
+    title: প্রোডাকশন Django
+    modules:
+      - { id: dj-db-optimization, title: ডেটাবেস অপটিমাইজেশন }
+      - { id: dj-signals, title: সিগন্যাল }
+      - { id: dj-caching, title: ক্যাশিং }
+      - { id: dj-background-jobs, title: ব্যাকগ্রাউন্ড জব }
+      - { id: dj-celery, title: Celery-র মৌলিক ধারণা }
+      - { id: dj-redis, title: Redis-এর ব্যবহার }
+      - { id: dj-testing, title: Django টেস্টিং }
+      - { id: dj-security, title: সিকিউরিটি }
+      - { id: dj-deployment, title: ডিপ্লয়মেন্ট }
+      - { id: dj-docker, title: Docker ও কনটেইনার }
+      - { id: dj-production-config, title: প্রোডাকশন কনফিগারেশন }

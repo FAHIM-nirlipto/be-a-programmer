@@ -1,0 +1,24 @@
+title: "ROLLBACK ও SAVEPOINT দিয়ে বিপজ্জনক cleanup ফিরিয়ে আনুন"
+objective: savepoint ব্যবহার করে transaction-এর একটি অংশ রেখে দেওয়া এবং ভুল করে চালানো DELETE rollback করা।
+instructions: |
+  HR-এর একটি script একটি transaction-এর ভেতরে চলে:
+
+  1. এটি **Quality Assurance** department (id 3)-এর প্রত্যেক কর্মীর বেতন **10 %** বাড়ায়
+     (`salary = salary * 110 / 100`)। এই অংশটি সঠিক এবং রেখে দিতে হবে।
+  2. তারপর শেষ হয়ে যাওয়া প্রজেক্টগুলোর assignment মুছে ফেলে - কিন্তু ভুল করে script-টি `assignments`-এর **সব** সারি মুছে দেয়।
+
+  transaction-টি এমনভাবে লিখুন যাতে বেতন বৃদ্ধিটি commit হয় আর ভুল delete-টি বাতিল হয়: বেতন বাড়ানোর পর একটি `SAVEPOINT`
+  দিন, (ভুল) `DELETE FROM assignments;` চালান, **savepoint পর্যন্ত** rollback করুন, তারপর commit করুন।
+
+  শেষে এই কুয়েরিটি দিন, যা অবশ্যই সর্বশেষ statement হবে:
+  `SELECT e.first_name, e.salary, (SELECT COUNT(*) FROM assignments) AS assignments FROM employees e WHERE
+  e.department_id = 3 ORDER BY e.id;`
+hints:
+  - "`SAVEPOINT name;` খোলা transaction-এর ভেতরে একটি বিন্দু চিহ্নিত করে।"
+  - "`ROLLBACK TO name;` ওই বিন্দুর পরের সবকিছু বাতিল করে, কিন্তু transaction (এবং আগের UPDATE) খোলা রাখে।"
+  - শুধু `ROLLBACK;` দিলে বেতন বৃদ্ধিও বাতিল হয়ে যেত - HR সেটা চায় না।
+explanation: |
+  `SAVEPOINT before_cleanup` বেতন বাড়ানোর পরের অবস্থাটি ধরে রাখে। `ROLLBACK TO before_cleanup` শুধু `DELETE`-টি বাতিল করে,
+  তাই 15টি assignment-ই ফিরে আসে, আর বেতন বৃদ্ধি টিকে থাকে ও `COMMIT`-এ স্থায়ী হয়: Imtiaz-এর বেতন 120000 থেকে 132000 এবং
+  Kaniz-এর 78000 থেকে 85800 হয়। JDBC-তে একই হাতিয়ারটি হলো `Savepoint sp = con.setSavepoint(); ... con.rollback(sp);`।
+  Spring nested transaction-এর (`Propagation.NESTED`) মাধ্যমে savepoint সুবিধা দেয়।

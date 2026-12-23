@@ -1,0 +1,28 @@
+title: "শহরভিত্তিক ছাত্রছাত্রীর রিপোর্ট"
+objective: sorted map আর downstream collector-সহ groupingBy ব্যবহার করে একটি গ্রুপ করা রিপোর্ট বানানো।
+instructions: |
+  ভর্তি অফিস জানতে চায় ছাত্রছাত্রীরা কোথা থেকে আসে।
+
+  * ইনপুট (stdin): প্রতি লাইনে একজন ছাত্র `name,city,grade` হিসেবে (grade হলো 6-12 এর একটি পূর্ণসংখ্যা)। ফাঁকা লাইন
+    উপেক্ষা করা হয়।
+  * আউটপুট: প্রতি শহরে একটি লাইন, **শহরের নাম বর্ণানুক্রমে sort করা**, এই আকারে:
+    `city: count [name1, name2, ...]`, যেখানে নামগুলোও বর্ণানুক্রমে sort করা।
+  * তারপর শেষ লাইন `largest: <city>`, যেখানে সবচেয়ে বেশি ছাত্রের শহর (সমান হলে বর্ণানুক্রমে প্রথম শহর)। কোনো ছাত্র না
+    থাকলে কেবল `no students` প্রিন্ট করুন।
+
+  উদাহরণ: `Mim,Dhaka,10`, `Rahim,Chattogram,10`, `Ayesha,Dhaka,9` লাইনগুলো দেয়
+
+  ```text
+  Chattogram: 1 [Rahim]
+  Dhaka: 2 [Ayesha, Mim]
+  largest: Dhaka
+  ```
+hints:
+  - "`Collectors.groupingBy(Student::city, TreeMap::new, ...)` আপনাকে শহরগুলো বর্ণানুক্রমে দেয়।"
+  - "downstream collector হিসেবে `Collectors.mapping(Student::name, Collectors.toList())` ব্যবহার করুন, তারপর প্রিন্টের আগে প্রতিটি লিস্ট sort করুন (অথবা `Collectors.toCollection(TreeSet::new)` ব্যবহার করুন)।"
+  - সবচেয়ে বড় শহরের জন্য map entry-গুলো stream করে লিস্টের size-এর comparator দিয়ে `max` ব্যবহার করুন; map যেহেতু sorted আর সমান হলে প্রথম শহরটি চাই, তাই size তুলনা করুন এবং কঠোরভাবে বড় গ্রুপ পেলেই কেবল বদলান - অথবা size অনুযায়ী বড় থেকে ছোট, তারপর key অনুযায়ী sort করুন।
+explanation: |
+  `groupingBy(key, mapFactory, downstream)` হলো SQL-এর `GROUP BY`-এর stream সংস্করণ। `TreeMap::new` factory শহরগুলো sort
+  করে; `mapping(Student::name, toCollection(TreeSet::new))` কেবল নামগুলো রেখে sort করে (`TreeSet` হুবহু একই নামও বাদ দিয়ে
+  দিত - duplicate রাখতে হলে sorted `List` ব্যবহার করুন)। সবচেয়ে বড় শহরের জন্য entry-গুলো size বড় থেকে ছোট আর তারপর key
+  ছোট থেকে বড় অনুযায়ী sort করলে সমান হওয়ার নিয়মটি স্পষ্ট থাকে, `max` কোন element ফেরত দেবে তার উপর নির্ভর করতে হয় না।

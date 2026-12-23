@@ -47,6 +47,25 @@ quiz:
     options: ["42", "\"email\"", "(3, 4)", "[3, 4]"]
     answer: 3
     explanation: Keys must be hashable. Lists are mutable and therefore unhashable.
+  - type: output
+    question: What does this print?
+    code: |
+      d = {"a": 1}
+      d["b"] = 2
+      d["a"] = 10
+      d.pop("c", None)
+      print(d, len(d))
+    answer: "{'a': 10, 'b': 2} 2"
+    explanation: "Assigning to the existing key a replaces its value but keeps its original position; b is added at the end. pop with a default does nothing for the missing key c, so two entries remain."
+  - type: choice
+    question: "Why does `user.get(\"address\", {}).get(\"city\", \"unknown\")` pass `{}` as the first default?"
+    options:
+      - "Because get() requires a default argument"
+      - "So that the second .get() is called on an empty dict instead of None when there is no address"
+      - "To add an empty address to the user dict"
+      - "Because {} is faster than None"
+    answer: 1
+    explanation: "Without the default, a missing address gives None, and None.get(...) raises AttributeError. With {} the chain keeps working and the second get returns \"unknown\". get() never changes the dict."
 exercise:
   prompt: >
     Increase the price of "tea" by 10 and add a new product "coffee" costing 120, then print the dict:
@@ -174,6 +193,61 @@ print(user.get("phone", {}).get("mobile", "no phone"))
 8. Nested dicts are read with chained brackets. Chained `get` calls with `{}` defaults read optional nested data
    without crashing.
 
+## Another worked example
+
+The first example edited one product record. A dict is just as often a **table of running numbers** that many
+small events update. Here a shop's stock is changed by deliveries and sales, sold-out products are removed
+safely, and the result is reported in sorted order.
+
+```python
+stock = {"tea": 12, "rice": 0, "oil": 5}
+deliveries = [("rice", 20), ("sugar", 15), ("tea", 8)]
+sales = [("tea", 5), ("oil", 5), ("milk", 1)]
+
+for item, qty in deliveries:
+    if item in stock:
+        stock[item] += qty
+    else:
+        stock[item] = qty            # first time we see this product
+
+for item, qty in sales:
+    if stock.get(item, 0) >= qty:
+        stock[item] -= qty
+    else:
+        print("cannot sell", qty, item)
+
+# remove sold-out products: loop over a COPY of the keys
+for item in list(stock):
+    if stock[item] == 0:
+        del stock[item]
+print(stock)
+
+for item in sorted(stock):
+    print(f"{item:<6}{stock[item]:>3}")
+lowest = min(stock, key=stock.get)
+print("reorder first:", lowest, "| total units:", sum(stock.values()))
+
+# dict() from pairs, and |= to apply overrides in place
+settings = dict([("theme", "light"), ("page_size", 20)])
+settings |= {"theme": "dark", "lang": "bn"}
+print(settings, len(settings))
+```
+
+What is new here:
+
+* **Update-or-insert.** `stock[item] += qty` only works for a key that already exists, so the `in` check decides
+  between updating and creating. `sugar` is new and is added at the end.
+* `stock.get(item, 0) >= qty` treats an unknown product as "zero in stock", so `milk` does not raise `KeyError`;
+  the program prints `cannot sell 1 milk` instead.
+* **Deleting while looping.** `for item in list(stock)` walks over a copy of the keys, so `del stock[item]` is
+  safe. `oil` dropped to 0 and is removed: `{'tea': 15, 'rice': 20, 'sugar': 15}`.
+* `sorted(stock)` gives the keys alphabetically - the dict itself stays in insertion order. The table prints
+  `rice   20`, `sugar  15`, `tea    15`.
+* `min(stock, key=stock.get)` returns the **key** with the smallest value. `tea` and `sugar` both have 15, and
+  the first one in the dict wins: `reorder first: tea | total units: 50`.
+* `dict(list_of_pairs)` builds a dict from `(key, value)` tuples, and `|=` merges into the existing dict:
+  `{'theme': 'dark', 'page_size': 20, 'lang': 'bn'} 3`. The replaced key `theme` keeps its first position.
+
 ## Common mistakes
 
 * **`KeyError` from `d[key]`** when the key might be missing. Use `get`, `in`, or the patterns in the next lesson.
@@ -190,6 +264,23 @@ for k in scores:
     if scores[k] == 0:
         del scores[k]      # RuntimeError: dictionary changed size during iteration
 ```
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, and compare with the expected result.
+
+1. **Safe lookup.** Create `capitals = {"Japan": "Tokyo", "Nepal": "Kathmandu"}` and print the capital of
+   `"Japan"` and of `"Mars"` in one `print`, using `"unknown"` when the country is missing.
+   *Expected:* `Tokyo unknown`.
+2. **Filter while looping.** For `prices = {"tea": 50, "biscuit": 30, "coffee": 120}` loop over `items()` and
+   print the name and price of every product that costs more than 40. *Expected:* two lines, `tea 50` and
+   `coffee 120`.
+3. **Merge without damage.** Combine `defaults = {"lang": "en", "theme": "light"}` with
+   `user = {"theme": "dark"}` into a new dict in which the user's values win, and check that neither original
+   changed. *Expected:* `{'lang': 'en', 'theme': 'dark'}`.
+
+When a lookup fails, print `list(d.keys())` first - most `KeyError`s are a spelling or upper/lower-case
+difference that you can see immediately.
 
 ## Mini assignment
 

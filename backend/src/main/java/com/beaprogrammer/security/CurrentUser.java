@@ -21,7 +21,8 @@ public final class CurrentUser {
     }
 
     public static AuthUser require() {
-        return get().orElseThrow(() -> ApiException.unauthorized("Authentication is required."));
+        return get().orElseThrow(() -> ApiException.unauthorized(
+                com.beaprogrammer.curriculum.Lang.pick("Authentication is required.", "এর জন্য লগইন করা প্রয়োজন।")));
     }
 
     public static Long id() {

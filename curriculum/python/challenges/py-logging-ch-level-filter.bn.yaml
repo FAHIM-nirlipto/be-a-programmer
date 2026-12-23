@@ -1,0 +1,29 @@
+title: logging মডিউল দিয়ে ইভেন্টগুলো আবার চালান
+objective: threshold ও format-সহ logging কনফিগার করা, নামযুক্ত logger ব্যবহার করা এবং কোনো level চালু আছে কি না যাচাই করা।
+instructions: |
+  একটি operations টিম পুরনো সিস্টেম থেকে ইভেন্ট export করে, এবং চায় সেগুলো পাইথনের `logging` মডিউলের মধ্য দিয়ে
+  কনফিগারযোগ্য threshold-সহ আবার চালানো হোক।
+
+  * ইনপুট লাইন 1: threshold level-এর নাম, ছোট-বড় হাতের অক্ষর যা-ই হোক (`DEBUG`, `info`, `Warning`, ...)।
+  * পরের প্রতিটি লাইন: `LEVEL LOGGER-NAME MESSAGE...` (message-এ স্পেস ও `%` থাকতে পারে)।
+  * `%(levelname)s [%(name)s] %(message)s` format ও দেওয়া threshold-সহ logging **stdout-এ** কনফিগার করুন, তারপর
+    প্রতিটি ইভেন্ট তার নামের logger দিয়ে তার level-এ log করুন।
+  * কোনো ইভেন্টের level অচেনা হলে (যেমন `NOTICE`) তার বদলে `parser` logger দিয়ে ERROR level-এ
+    `unknown level 'NOTICE'` log করুন। এটি ইভেন্ট হিসেবে গোনা হবে না।
+  * শেষে `shown=<events at or above the threshold> hidden=<events below it>` `print` করুন (log নয়)।
+
+  উদাহরণ ইনপুট `WARNING` / `INFO app started` / `WARNING db slow query` / `ERROR api timeout` দিলে প্রিন্ট হয়
+  `WARNING [db] slow query`, `ERROR [api] timeout`, `shown=2 hidden=1`।
+hints:
+  - |-
+    logging.basicConfig(stream=sys.stdout, level=threshold, format=...) 'WARNING'-এর মতো level-নামের স্ট্রিং গ্রহণ করে।
+  - |-
+    logging.getLevelNamesMapping() (3.11+) নাম থেকে সংখ্যার ম্যাপ দেয় - বৈধ level চিনতে এটি ব্যবহার করুন। প্রতিটি লাইন line.split(" ", 2) দিয়ে ভাগ করুন।
+  - |-
+    logger.isEnabledFor(level) বলে দেয় record-টি দেখানো হবে কি না, তাই এটি দিয়ে shown/hidden গুনতে পারেন। logger.log(level, "%s", message) দিয়ে log করুন, যাতে message-এর ভেতরের % নিরাপদ থাকে।
+explanation: |
+  `basicConfig(stream=sys.stdout, ...)` root logger-এ একটি stream handler লাগায়; প্রতিটি নামযুক্ত logger তার record সেখানে
+  propagate করে, আর `%(name)s` দেখায় কোন logger প্রতিটি লাইন তৈরি করেছে। `logger.log(level, "%s", message)` ব্যবহার করলে
+  message-টি ডেটা হিসেবে গণ্য হয়, তাই `95%` %-formatting ভাঙতে পারে না। `isEnabledFor` সেই প্রশ্নই করে যা logging মডিউল
+  ভেতরে ভেতরে করে, ফলে counter আর বাস্তবে প্রিন্ট হওয়া জিনিস মিলে থাকে। লক্ষ করুন, এখানে `print` আর logging একই stream-এ
+  লেখে, তাই সারাংশ লাইনটি সব log লাইনের পরে দেখা যায়।

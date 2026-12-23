@@ -56,6 +56,25 @@ quiz:
     options: ["Sequence", "Decision", "Repetition (a loop)", "Input"]
     answer: 2
     explanation: The same action repeats while a condition is still true - that is repetition, also called a loop.
+  - type: output
+    question: Trace this counting algorithm by hand. What does it print?
+    code: |
+      count = 0
+      for n in [3, 8, 5, 10]:
+          if n > 4:
+              count = count + 1
+      print(count)
+    answer: "3"
+    explanation: The decision is asked four times. 3 > 4 is no; 8, 5 and 10 are yes, so count goes 0 -> 1 -> 2 -> 3 and is printed once after the loop.
+  - type: choice
+    question: "A \"find the largest number\" algorithm starts with `biggest = 0` instead of the first number of the list. For which list does it give a WRONG answer?"
+    options:
+      - "[3, 9, 4]"
+      - "[0, 0, 0]"
+      - "[-5, -2, -8]"
+      - "[7]"
+    answer: 2
+    explanation: No negative number is greater than 0, so biggest never changes and the algorithm reports 0 - a number that is not even in the list. A correct algorithm must work for every valid input, not only for the ones you tried.
 ---
 
 ## Why it matters
@@ -182,6 +201,52 @@ Professional developers do this on paper all the time. Here is the trace for the
 
 Notice the second `45`: it is not *greater than* 45, so nothing changes. That is fine - the answer is still right.
 
+## Another worked example
+
+"Find the largest" remembers one value. Many real problems need to **count** things and to remember **where**
+something happened. A teacher has the marks of a class test and wants to know three things: how many students
+passed (40 or more), which student was the first to fail, and whether more than half of the class passed.
+
+In plain words first: *start a counter at zero; go through the marks in order and keep track of the position; if
+a mark is 40 or more add one to the counter, otherwise - if no fail was noted yet - note this position; at the end
+report the counter and the position, and compare the counter with half of the class.*
+
+```python
+marks = [55, 32, 78, 40, 91, 28, 64]
+pass_mark = 40
+
+passed = 0                    # a counter starts at zero
+first_fail = 0                # 0 means "no failed mark found yet"
+position = 0
+for m in marks:               # repetition: every mark, in order
+    position = position + 1
+    if m >= pass_mark:        # decision 1: count this mark or not
+        passed = passed + 1
+    else:
+        if first_fail == 0:   # decision 2: remember only the FIRST fail
+            first_fail = position
+
+print("Passed:", passed, "of", position)
+print("First failed mark is at position", first_fail)
+if passed * 2 > position:     # a decision after the loop, on the final result
+    print("More than half of the class passed")
+else:
+    print("Half of the class or more must repeat the test")
+```
+
+What is new here:
+
+* **A counter.** `passed` starts at 0 and grows by one each time the decision says yes. Trace it: 55 yes (1),
+  32 no, 78 yes (2), 40 yes (3), 91 yes (4), 28 no, 64 yes (5).
+* **The boundary case.** The mark `40` passes because the step says `>=` ("40 or more"), not `>`. Deciding what
+  happens *exactly at* the limit is part of making a step unambiguous.
+* **Remembering the first occurrence.** A decision inside a decision: `first_fail` is filled in only while it is
+  still 0, so the later fail at position 6 does not overwrite position 2.
+* **A decision after the repetition.** The last `if` uses the finished results. `passed * 2 > position` means
+  "more than half" without any division: 10 > 7 is true.
+* The output is `Passed: 5 of 7`, then `First failed mark is at position 2`, then
+  `More than half of the class passed`.
+
 ## Common mistakes
 
 * **Starting with the wrong value.** Many beginners write `biggest = 0`. That works for `[3, 9, 4]` but returns
@@ -196,6 +261,22 @@ Notice the second `45`: it is not *greater than* 45, so nothing changes. That is
   job instead of a guessing game.
 * **Testing only the happy case.** Try your algorithm on an empty list, a list of one item, negative numbers and
   duplicates.
+
+## Try it yourself
+
+Three short drills. Do the first one on paper; for the other two write the steps in plain words first, then check
+them in the Playground if you like.
+
+1. **Trace it.** Trace the "find the largest" algorithm by hand on `[5, 9, 2, 9, 11]`. How many times does
+   `biggest` change after its starting value? *Expected:* 2 times (to 9, then to 11); the result is `11`.
+2. **Count the even numbers.** Write numbered steps that count how many numbers in a list are even, and trace
+   them on `[4, 7, 10, 3, 8]`. *Expected:* `3`.
+3. **Halving.** A sorted list has 1,000 names and every look lets you throw away half of what is left (round up
+   when the number is odd). How many looks until only one name remains? *Expected:* 10
+   (1000, 500, 250, 125, 63, 32, 16, 8, 4, 2, 1).
+
+If a result differs, draw the trace table with one row per step - the row where your table and your expectation
+disagree is exactly where the mistake is.
 
 ## Mini assignment
 

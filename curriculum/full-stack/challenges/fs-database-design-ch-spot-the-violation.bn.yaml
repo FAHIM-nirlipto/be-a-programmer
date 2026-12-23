@@ -1,0 +1,32 @@
+title: "ডিজাইন রিভিউ: normalization-এর সমস্যাটি খুঁজুন"
+objective: প্রস্তাবিত একটি schema-তে কোন column 3NF ভাঙছে তা শনাক্ত করা, এবং আসল duplication-কে ইচ্ছাকৃত snapshot থেকে আলাদা করা।
+instructions: |
+  আপনি একটি HR ফিচার যোগ করার pull request রিভিউ করছেন। প্রস্তাবিত টেবিলগুলো হলো:
+
+  ```text
+  departments(id PK, name UNIQUE, location)
+  employees(id PK, email UNIQUE, full_name, department_id FK -> departments.id,
+            department_location, hire_date, salary)
+  payslips(id PK, employee_id FK -> employees.id, month, gross_salary, department_name_at_payment)
+  ```
+
+  `gross_salary` ও `department_name_at_payment` হলো ওই মাসের payslip-এ যা ছাপা হয়েছিল, এবং পরে কখনোই বদলানো চলবে না।
+question: লেখককে কোন column-টি সরিয়ে ফেলতে বলবেন, এবং কেন?
+options:
+  - "payslips.gross_salary - বেতন তো employees-এ আগে থেকেই রাখা আছে"
+  - "employees.department_location - এটি employee-র উপর নয়, department_id-র (একটি non-key column) উপর নির্ভর করে, তাই 3NF ভাঙে এবং একসময় departments.location থেকে আলাদা হয়ে যাবে"
+  - "employees.email - id-র বদলে email-ই primary key হওয়া উচিত"
+  - "payslips.department_name_at_payment - নামের যেকোনো কপিই normalization লঙ্ঘন"
+hints:
+  - "প্রতিটি column সম্পর্কে জিজ্ঞেস করুন: এটি কি row-টির নিজের key-কে (employee, payslip) বর্ণনা করে, নাকি row-টি যাকে শুধু নির্দেশ করে এমন অন্য কিছুকে?"
+  - payslips-এর দুটি column দেখতে duplicate মনে হয়, কিন্তু নির্দেশনায় বলা আছে সেগুলো ওই মাসে যা ছাপা হয়েছিল তা ধরে রাখে। সেটি কি আজকের মানের মতোই একই তথ্য?
+  - department_location পাওয়া যায় department_id ধরে departments-এ গেলেই। department স্থান বদলালে কয়টি row বদলাতে হবে?
+explanation: |
+  `employees.department_location` একটি **transitive dependency**: employee -> department_id -> location। এটি employee-কে নয়,
+  department-কে বর্ণনা করে, তাই এর জায়গা শুধু `departments`-এ (যেখানে এটি আগে থেকেই আছে)। কপি রাখলে, Data টিম যখন চট্টগ্রাম থেকে
+  ঢাকায় সরে যাবে, তখন প্রতিটি employee row আপডেট করতে হবে, আর আজ হোক কাল হোক কোনো একটি বাদ পড়বেই - update anomaly। বরং join করে
+  পড়ুন।
+
+  payslip-এর দুটি column দেখতে duplicate হলেও আসলে **snapshot**: *পরিশোধের সময়কার* বেতন ও department-এর নাম। এগুলো যদি বর্তমান
+  মানের দিকে নির্দেশ করত, তাহলে বেতন বাড়লে পুরোনো payslip নীরবে বদলে যেত - আইনি ও হিসাবরক্ষণের বড় সমস্যা। Normalization একই তথ্যের
+  কপি সরায়; ঐতিহাসিক মান একটি আলাদা তথ্য। আর `email` ঠিকভাবেই primary key না হয়ে `UNIQUE` column, কারণ email বদলায়।

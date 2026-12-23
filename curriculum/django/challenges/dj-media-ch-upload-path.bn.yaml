@@ -1,0 +1,28 @@
+title: "ইভেন্ট পোস্টারের জন্য একটি নিরাপদ upload_to ফাংশন"
+objective: ইউজারের upload করা ফাইলের জন্য নিরাপদ ও অনুমানযোগ্য storage path তৈরি করা এবং অবাঞ্ছিত ফাইল টাইপ বাতিল করা।
+instructions: |
+  Django-তে `ImageField(upload_to=poster_upload_to)` আপনার ফাংশনটিকে `poster_upload_to(instance, filename)` আকারে কল করে
+  এবং ফেরত আসা path-এ `MEDIA_ROOT`-এর ভেতরে ফাইলটি রাখে। `filename` আসে ইউজারের ব্রাউজার থেকে, তাই এতে স্পেস, অদ্ভুত অক্ষর,
+  এমনকি `../`-এর কারসাজিও থাকতে পারে।
+
+  path তৈরির logic লিখুন। প্রতিটি upload-এর জন্য `posters/<event-slug>/<year>/<name>.<ext>` বানান, যেখানে:
+
+  1. কেবল **base name** ব্যবহার হবে: শেষ `/` বা `\` পর্যন্ত সবকিছু ফেলে দিন (Windows-এর ব্রাউজার পুরো path পাঠাতে পারে)।
+  2. base name-কে **শেষ** ডটে ভেঙে name ও extension আলাদা করুন। ডট না থাকলে extension নেই।
+  3. extension lowercase করা হবে এবং সেটি `jpg`, `jpeg`, `png`, `webp`-এর একটি হতে হবে। না হলে প্রিন্ট করুন
+     `REJECTED: unsupported extension .<ext>`, অথবা extension না থাকলে `REJECTED: unsupported extension (none)`।
+  4. name lowercase করা হবে, `a-z` ও `0-9` ছাড়া অন্য অক্ষরের প্রতিটি টানা অংশ একটিমাত্র `-` হয়ে যাবে, শুরু ও শেষের `-`
+     সরানো হবে, সর্বোচ্চ 40 অক্ষরে কাটা হবে এবং শেষের `-` আবার সরানো হবে। কিছুই না থাকলে `poster` ব্যবহার করুন।
+
+  **ইনপুট:** `slug|year|filename` আকারের লাইন। **আউটপুট:** প্রতি লাইনে path অথবা বাতিলের বার্তা।
+hints:
+  - "base name-এর জন্য `\\`-কে `/` দিয়ে বদলে `filename.split(\"/\")[-1]` নিন। তারপর `rpartition(\".\")` শেষ ডটে ভাগ করে।"
+  - "`re.sub(r\"[^a-z0-9]+\", \"-\", name.lower())` প্রতিটি অনিরাপদ টানা অংশকে একটি hyphen বানিয়ে দেয়; এরপর `.strip(\"-\")` দিন।"
+  - "`name[:40].rstrip(\"-\")` দিয়ে কাটুন, তারপর ফল ফাঁকা হলে `\"poster\"` ধরে নিন।"
+explanation: |
+  client-এর দেওয়া filename কখনো বিশ্বাস করবেন না। কেবল base name নিলে `../` path traversal এবং Windows-এর পুরো path দুটোই
+  অকেজো হয়ে যায়; name normalise করলে URL পরিষ্কার থাকে এবং shell বা URL-এর বিশেষ অক্ষরের সাথে সংঘাত হয় না; extension-এর
+  allow-list block-list-এর চেয়ে সরল ও নিরাপদ। আসল Django-তে storage backend আরও কিছু সুরক্ষা যোগ করে -
+  `Storage.get_available_name()` বিদ্যমান ফাইল overwrite না করে একটি random suffix জুড়ে দেয়, আর `ImageField` Pillow দিয়ে
+  যাচাই করে যে ভেতরের জিনিসটি সত্যিই ছবি - কিন্তু আপনার ফর্মে extension ও size যাচাই করা তবুও আপনারই দায়িত্ব। ইভেন্ট ও বছর
+  অনুযায়ী ভাগ করে রাখলে কোনো একটি ফোল্ডার লাখ লাখ ফাইলে ভরে যায় না।

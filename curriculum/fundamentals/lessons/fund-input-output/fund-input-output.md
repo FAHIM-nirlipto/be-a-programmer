@@ -48,6 +48,21 @@ quiz:
       print("...")
     answer: "Loading..."
     explanation: end="" stops print from adding a newline, so the second print continues on the same line.
+  - type: output
+    question: What does this print?
+    code: |
+      print(f"{7:03}|{'ab':>4}|{2.5:.1f}")
+    answer: "007|  ab|2.5"
+    explanation: "`:03` pads the number with zeros to width 3, `:>4` right-aligns the text in 4 characters (two spaces first), and `:.1f` keeps one decimal."
+  - type: choice
+    question: "A challenge expects the output `12` for the input 6. Your program is `n = int(input(\"Enter n: \"))` followed by `print(n * 2)`. Why does the grader reject it?"
+    options:
+      - "int() cannot convert the text 6"
+      - "The prompt text is also written to stdout, so the output is `Enter n: 12` instead of `12`"
+      - "print() adds a newline, and graders do not accept newlines"
+      - "n * 2 gives 66 because n is text"
+    answer: 1
+    explanation: Everything your program writes to stdout is compared, including the prompt of input(). Use a plain input() so that only the result is printed.
 exercise:
   prompt: >
     The program receives a name on the first line and a birth year on the second line. Print exactly
@@ -176,6 +191,63 @@ int age = Integer.parseInt(in.nextLine());
 System.out.printf("%-12s|%4d|%10.2f%n", "Notebook", 3, 136.5);   // same column layout
 ```
 
+## Another worked example
+
+The first example formatted single lines. Here the whole journey is in one program: one raw line of text (stored
+in a variable so the example can run without a keyboard) is taken apart, converted, calculated with, and printed
+as a small invoice whose columns line up. That is exactly the shape of most challenge solutions.
+
+```python
+# one line exactly as input() would return it: item, quantity, unit price
+line = "Notebook 30 45.50"
+item, qty_text, price_text = line.split()
+qty = int(qty_text)
+price = float(price_text)
+
+# a line with another separator: split on the comma instead of on spaces
+day, month, year = map(int, "9,3,2025".split(","))
+
+subtotal = qty * price
+vat = subtotal * 0.05
+total = subtotal + vat
+invoice_no = 42
+
+print(f"{'INVOICE':^28}")
+print("-" * 28)
+print(f"No: {invoice_no:05}   Date: {day:02}/{month:02}/{year}")
+print(f"{item:<12}{qty:>4}{subtotal:>12.2f}")
+print(f"{'VAT 5%':<12}{'':>4}{vat:>12.2f}")
+print(f"{'TOTAL':<12}{'':>4}{total:>12,.2f}")
+print("-" * 28)
+print("Thank you", "come again", sep=" | ", end="!\n")
+print(f"{qty=} {price=}")
+```
+
+What is new here:
+
+* **Mixed types on one line.** `map(int, ...)` only works when every piece is a whole number. Here the pieces are a
+  word, an int and a float, so we unpack three strings first and convert each one separately.
+* **`split(",")` takes a separator.** Without an argument `split()` cuts at whitespace; with `","` it cuts at
+  commas, which is how dates and CSV-style lines are read.
+* **More format codes.** `{'INVOICE':^28}` centres text in 28 characters, `{invoice_no:05}` pads with zeros
+  (`00042`), `{day:02}` turns `9` into `09`, and `{total:>12,.2f}` combines width, a thousands separator and two
+  decimals. A fixed width per column (12 + 4 + 12 = 28) is what keeps the table straight.
+* **`sep` and `end` together.** The last-but-one line prints `Thank you | come again!` - `sep` goes between the
+  values and `end` replaces the newline.
+* **`{qty=}` is a debugging shortcut.** It prints the name and the value: `qty=30 price=45.5`. The complete output:
+
+```text
+          INVOICE
+----------------------------
+No: 00042   Date: 09/03/2025
+Notebook      30     1365.00
+VAT 5%                 68.25
+TOTAL               1,433.25
+----------------------------
+Thank you | come again!
+qty=30 price=45.5
+```
+
 ## Common mistakes
 
 * **Doing maths on raw input.** `input() + 1` raises `TypeError` because the input is text. Convert first.
@@ -189,6 +261,20 @@ System.out.printf("%-12s|%4d|%10.2f%n", "Notebook", 3, 136.5);   // same column 
   when printing, otherwise rounding errors pile up.
 * **Reading past the end of input.** Calling `input()` when no line is left raises `EOFError`. Read exactly as
   many lines as the task describes.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, and compare with the expected result.
+
+1. **Two date styles.** Store `year = 2024`, `month = 11` and `day = 19`. Using only `print` and `sep`, print the
+   date once with dashes and once with slashes, day first. *Expected:* `2024-11-19` and `19/11/2024`.
+2. **Money format.** With `price = 1234.5`, print the price with a thousands separator and two decimals.
+   *Expected:* `Price: 1,234.50 BDT`.
+3. **A line of input.** Pretend `line = "12 5"` came from `input()`. Split it, convert both pieces and print the
+   division with two decimals. *Expected:* `12 / 5 = 2.40`.
+
+If your output looks right but a grader still rejects it, compare character by character: a missing space, an
+extra space or a different number of decimals is almost always the reason.
 
 ## Mini assignment
 

@@ -1,0 +1,26 @@
+title: "কোড পড়া: এই DRF view কী ফেরত দেয়?"
+objective: একটি Django REST Framework view ও serializer পড়ে অনুমান করা যে validation, সেভ করা আর status code কীভাবে একে অপরের সাথে কাজ করে।
+instructions: |
+  একজন সহকর্মী course তৈরির জন্য এই endpoint-টি লিখেছেন। মন দিয়ে পড়ুন, তারপর প্রশ্নটির উত্তর দিন। এটি রান করার দরকার নেই
+  (রান করতে একটি Django প্রজেক্ট লাগে)।
+question: |
+  একজন ক্লায়েন্ট `{"code": "CS301", "title": "Algorithms", "credits": 9, "id": 500}` JSON body সহ `POST` পাঠাল।
+  কী ঘটবে?
+options:
+  - "id 500 ও credits 9 সহ একটি course সেভ হবে, আর রেসপন্স হবে 201"
+  - "is_valid একটি ValidationError raise করবে; DRF সেটিকে এমন একটি 400 রেসপন্সে রূপ দেবে যার body-তে credits-এর সাথে error বার্তাটি থাকবে, আর কিছুই সেভ হবে না"
+  - "view 201 ফেরত দেবে কিন্তু body ফাঁকা থাকবে, কারণ save() কল হয়েছে"
+  - "id ফিল্ডটি read-only হওয়ায় Django 500 দিয়ে ক্র্যাশ করবে"
+hints:
+  - view-এর তিনটি লাইনের ক্রম অনুসরণ করুন। কোনো ফিল্ড অবৈধ হলে raise_exception=True কী করে?
+  - "validate_<field> মেথডগুলো is_valid() চলার সময় রান হয়। কোন মানটি ব্যর্থ হয়? আর ক্লায়েন্ট তবু একটি read-only ফিল্ড পাঠিয়ে দিলে DRF সেটি নিয়ে কী করে?"
+  - 'DRF-এর exception handler serializers.ValidationError-কে {"credits": ["must be between 1 and 6"]} ধরনের একটি 400 রেসপন্সে রূপ দেয়। read-only id সোজা উপেক্ষা করা হয়, কখনোই error হয় না।'
+explanation: |
+  `is_valid(raise_exception=True)` ফিল্ড validation চালায়, যার মধ্যে `validate_credits`-ও আছে। `9` যেহেতু 1-6 সীমার বাইরে, তাই
+  এটি `ValidationError` raise করে। DRF-এর exception handler (ফ্রেমওয়ার্কের কেন্দ্রীয় error mapping, Spring-এর
+  `@RestControllerAdvice`-এর মতো) সেটিকে **400 Bad Request**-এ রূপ দেয়, যার body হয় যেমন
+  `{"credits": ["must be between 1 and 6"]}`। এর পরের লাইনগুলো আর চলেই না, তাই **কিছুই সেভ হয় না**।
+
+  রিকোয়েস্টের `id`-টি কোনো error নয়: `read_only_fields` serializer-কে বলে দেয় ইনপুটে এটি উপেক্ষা করতে, ফলে ক্লায়েন্ট কখনোই
+  নিজের primary key নিজে বেছে নিতে পারে না। `credits` বৈধ হলে `save()` ডেটাবেসের তৈরি করা id দিয়ে row-টি তৈরি করত এবং সেই id
+  সহ 201 রেসপন্স যেত - Spring-এ এর সমতুল্য হলো এমন একটি `@Valid` request DTO যাতে `id` ফিল্ডই নেই।

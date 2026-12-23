@@ -1,0 +1,89 @@
+title: Student Management API-র জন্য API test suite
+summary: >
+  অ্যাকাডেমির Student Management API contract-এর একটি automated API test suite (pytest + requests) - authentication,
+  authorisation, validation, boundary, paging contract ও ডেটার সামঞ্জস্য - যা HTML ও JUnit রিপোর্ট সহ দুই backend
+  implementation-এর বিরুদ্ধেই CI-তে চলে।
+scenario: |
+  একটি স্কুলের IT টিম একই Student Management API-র দুটি implementation রক্ষণাবেক্ষণ করে (Spring Boot ও Django, দেখুন
+  `starter-projects/API_CONTRACT.md`)। প্রতি release-এ কেউ Postman-এ হাতে কয়েকটি endpoint পরীক্ষা করেন, তবুও জিনিস ভাঙে:
+  একবার সাধারণ ব্যবহারকারী শিক্ষার্থী মুছতে পারত, আর paging ভুল মোট সংখ্যা ফেরত দিত। আপনাকে এমন একটি automated suite
+  বানাতে নিয়োগ দেওয়া হয়েছে, যা প্রমাণ করে দুই backend-ই contract মানে এবং যা প্রতিটি pull request-এ চলে।
+functional:
+  - "docs/test-plan.md-তে test plan - scope, পদ্ধতি, ঝুঁকি, entry/exit criteria, contract-এর সাথে traceability"
+  - "Authentication টেস্ট - register, login, ভুল password, অনুপস্থিত/আবোলতাবোল/মেয়াদোত্তীর্ণ token (401)"
+  - "Authorisation টেস্ট - USER role প্রতিটি write endpoint-এ 403 পায়; ADMIN সফল হয়"
+  - "শিক্ষার্থীর validation ও boundary টেস্ট (নাম 1/50/51 অক্ষর, grade 0/1/12/13, ইমেইল format, ভবিষ্যতের জন্মতারিখ)"
+  - "Conflict টেস্ট - ডুপ্লিকেট ইমেইল (409), দুবার enrolment (409)"
+  - "Paging contract টেস্ট - আকৃতি, type, content size, totalPages-এর সামঞ্জস্য, sort ও search আচরণ"
+  - "CRUD সামঞ্জস্য - create, read, update, delete, তারপর 404"
+  - "Error-shape contract - প্রতিটি error-এ status, error, message, path আছে (এবং validation-এর জন্য fieldErrors)"
+nonFunctional:
+  - "প্রতিটি টেস্ট unique মান দিয়ে নিজের ডেটা তৈরি করে এবং শেষে পরিষ্কার করে"
+  - "suite 2 মিনিটের কম সময়ে চলে; টেস্টগুলো এলোমেলো ক্রমে ও parallel-ভাবে চলতে পারে (pytest-xdist)"
+  - "base URL ও credential environment variable থেকে আসে; repository-তে কোনো secret নেই"
+  - "একই suite দুই backend-এই পাস করে (অথবা contract থেকে প্রতিটি বিচ্যুতি বাগ হিসেবে document করে)"
+  - "রিপোর্ট - JUnit XML ও pytest-html, CI artifact হিসেবে আপলোড"
+architecture: |
+  ```text
+   tests/
+   ├── conftest.py          base URL from env, session-scoped admin/user tokens, api client fixture,
+   │                         factory fixtures (new_student, new_course) with cleanup
+   ├── clients/api.py       thin wrapper around requests: auth headers, timeouts, JSON helpers
+   ├── schemas/             expected shapes (dicts or JSON Schema) for Student, Page, Error
+   ├── test_auth.py
+   ├── test_students_crud.py
+   ├── test_students_validation.py   (parametrised EP/BVA tables)
+   ├── test_paging_contract.py
+   └── test_enrollments.py
+   docs/test-plan.md, docs/bugs/*.md
+
+   GitHub Actions: matrix [springboot, django] -> start backend (docker compose) -> pytest -n auto -> upload reports
+  ```
+api:
+  - description: admin ও user fixture-এর জন্য token নেওয়া
+  - description: Paging ও search contract
+  - description: Validation, boundary, ডুপ্লিকেটে 409, USER-এর জন্য 403
+  - description: পূর্ণ update ও validation
+  - description: 204, তারপর 404
+  - description: Enrolment এবং পুনরাবৃত্তিতে 409
+tasks:
+  - "API contract পড়ুন এবং traceability টেবিল সহ test plan লিখুন"
+  - "প্রতিটি input field-এর জন্য EP/BVA দিয়ে test case ডিজাইন করুন"
+  - "token fixture ও cleanup সহ data factory দিয়ে conftest.py বানান"
+  - "auth, authorisation, validation, conflict, paging ও CRUD টেস্ট ইমপ্লিমেন্ট করুন"
+  - "সব টেস্টের ভাগাভাগি করা error-shape ও type check যোগ করুন"
+  - "দুই backend-এর বিরুদ্ধে চালান; বিচ্যুতিগুলোর জন্য বাগ রিপোর্ট লিখুন"
+  - "backend matrix ও report artifact সহ CI workflow যোগ করুন"
+milestones:
+  - id: m1
+    title: Test plan ও ডিজাইন
+    description: পরিকল্পনা, ঝুঁকি ও ডিজাইন করা test case।
+    acceptance:
+      - "contract-এর প্রতিটি endpoint অন্তত একটি test case-এর সাথে যুক্ত"
+      - "প্রতিটি input field-এর documented partition ও boundary আছে"
+  - id: m2
+    title: মূল অটোমেশন
+    description: Auth, CRUD ও validation টেস্ট লোকালি চলে।
+    acceptance:
+      - "টেস্টগুলো এলোমেলো ক্রমে (pytest-randomly) এবং -n auto সহ পাস করে"
+      - "কোনো টেস্ট এমন ডেটার উপর নির্ভর করে না যা সে নিজে তৈরি করেনি"
+  - id: m3
+    title: Contract ও negative coverage
+    description: Paging, error-এর আকৃতি, 401/403/404/409।
+    acceptance:
+      - "প্রতিটি write endpoint token ছাড়া, USER token ও ADMIN token দিয়ে টেস্ট করা"
+      - "খালি ফলাফল সহ কয়েকটি page size-এ paging-এর invariant assert করা"
+  - id: m4
+    title: CI ও রিপোর্টিং
+    description: suite দুই backend-এর বিরুদ্ধে GitHub Actions-এ চলে।
+    acceptance:
+      - "দুই backend-এর matrix সহ workflow প্রতিটি pull request-এ চলে"
+      - "প্রতিটি run থেকে HTML ও JUnit রিপোর্ট ডাউনলোড করা যায়"
+      - "README-তে CI badge ও ফলাফলের সারাংশ দেখানো"
+reviewChecklist:
+  - "টেস্টগুলো স্বাধীন, parallel-safe এবং নিজেদের ডেটা পরিষ্কার করে"
+  - "401, 403, 404 ও 409 সুনির্দিষ্টভাবে assert করা"
+  - "boundary টেবিলে পাঠযোগ্য id সহ parametrisation"
+  - "assertion শুধু status code নয়, body-র আকৃতি ও type-ও যাচাই করে"
+  - "কোনো secret commit করা হয়নি; configuration environment variable দিয়ে"
+  - "CI দুই backend-এর বিরুদ্ধে চলে এবং রিপোর্ট প্রকাশ করে"

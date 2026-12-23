@@ -1,0 +1,27 @@
+title: একটি venue মুছে ফেললে আসলে কী ঘটে?
+objective: foreign key-র একটি শৃঙ্খল জুড়ে on_delete-এর বিভিন্ন পছন্দের ফল আগে থেকে অনুমান করা।
+instructions: |
+  Campus Events-এর model-গুলো পড়ুন। "Main Hall" venue-তে 2টি ইভেন্ট হয়, আর সেই ইভেন্টগুলোতে মোট 30টি registration
+  আছে। একজন administrator `python manage.py shell`-এ রান করলেন:
+
+  ```python norun
+  >>> Venue.objects.get(name="Main Hall").delete()
+  ```
+question: কী ঘটে?
+options:
+  - "venue, তার 2টি ইভেন্ট ও সেগুলোর 30টি registration মুছে যায় (33টি row)"
+  - "শুধু venue-টি মুছে যায়; 2টি ইভেন্টে এমন একটি venue_id থেকে যায় যা আর কোনো কিছুকেই নির্দেশ করে না"
+  - "django.db.models.ProtectedError raise হয় এবং কিছুই মোছে না, কারণ Event.venue PROTECT ব্যবহার করে"
+  - "venue-টি মুছে যায় এবং ইভেন্টগুলোর venue field NULL হয়ে যায়"
+hints:
+  - যে ForeignKey-টি Venue-র *দিকে* নির্দেশ করে সেটি খুঁজুন। কোনো venue-কে reference করা row-গুলোর কী হবে, তা ঠিক করে এরই on_delete।
+  - Registration.event-এর CASCADE তখনই কাজে আসত, যদি ইভেন্টগুলো নিজেরাই মুছে যেত।
+  - reference করা row থাকা অবস্থায় PROTECT মুছতে দেয় না, আর Django কোনো কিছু মোছার আগেই এটি যাচাই করে।
+explanation: |
+  `on_delete` সেট করা হয় ForeignKey-তে এবং এটি বলে দেয়, যে row-টির দিকে নির্দেশ করা হচ্ছে সেটি মুছে গেলে *এই* row-টির
+  কী হবে। `Event.venue` `PROTECT` ব্যবহার করে, তাই Django আগে সম্পর্কিত ইভেন্টগুলো জড়ো করে, সেগুলো দেখতে পায়, এবং কোনো
+  DELETE চালানোর আগেই `ProtectedError` raise করে ("Cannot delete some instances of model 'Venue' because they are
+  referenced through protected foreign keys: 'Event.venue'")। venue-টি সরাতে চাইলে আপনাকে আগে তার ইভেন্টগুলো অন্যত্র
+  সরাতে বা মুছে ফেলতে হবে। এটি যদি `CASCADE` হতো, তবে venue মুছলে দুটি ইভেন্টই মুছে যেত, আর `Registration.event`
+  (CASCADE)-এর মাধ্যমে 30টি registration-এর সবগুলোও। `SET_NULL`-এর জন্য field-টিতে `null=True` থাকা লাগত। Django-র
+  collector থাকায় option 2 কখনোই ঘটে না - ঝুলে থাকা id ঠেকানোর জন্যই তো `on_delete`-এর অস্তিত্ব।

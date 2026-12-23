@@ -1,0 +1,24 @@
+title: "যে সেল প্রাইস কখনোই প্রয়োগ হয় না"
+objective: যে মেথডের override করার কথা ছিল কিন্তু করে না তা ধরা, এবং @Override দিয়ে compiler-কে সেটি ধরতে দেওয়া।
+instructions: |
+  একটি দোকান প্রাইস লেবেল প্রিন্ট করে। সেলে থাকা প্রোডাক্টগুলো `Product`-কে extend করে এবং ডিসকাউন্টের পরের দাম দেখানোর
+  কথা, কিন্তু প্রতিটি লেবেলে পুরো দাম দেখা যাচ্ছে - কাস্টমাররা অভিযোগ করছেন। বাগটি খুঁজে ঠিক করুন। সেই সাথে প্যারেন্টের
+  মেথড override করে এমন প্রতিটি মেথডে `@Override` যোগ করুন, যাতে এমনটি আর কখনো চুপচাপ ঘটতে না পারে।
+
+  * ইনপুট (stdin): `n`, তারপর `n` টি লাইন। একটি লাইন হয় `name price` (সাধারণ প্রোডাক্ট), নয়তো `name price percent`
+    (সেলের প্রোডাক্ট, পূর্ণসংখ্যার discount percentage-সহ)।
+  * প্রতিটি প্রোডাক্টের আউটপুট: `<name>: <final price with 2 decimals>`, আর সেলের প্রোডাক্টের শেষে ` (-<percent>%)`।
+
+  উদাহরণ - ইনপুট `2` / `Pen 40` / `Bag 1500 20` প্রিন্ট করে `Pen: 40.00` আর `Bag: 1200.00 (-20%)`।
+
+  Check: আপনার সমাধানে `@Override` থাকতেই হবে।
+hints:
+  - label()-এর ডিসকাউন্টের লাইনটি প্রিন্ট হচ্ছে, অর্থাৎ SaleProduct.label() চলছে। দাম পেতে প্যারেন্টের label() কোন মেথডটি কল করে?
+  - Product আর SaleProduct-এর মেথডের নাম অক্ষরে অক্ষরে মিলিয়ে দেখুন। Java case-sensitive।
+  - finalprice() একেবারে নতুন একটি মেথড, override নয়। এর নাম বদলে finalPrice() করুন এবং এর উপরে (label()-এর উপরেও) @Override দিন।
+explanation: |
+  `SaleProduct` ডিক্লেয়ার করেছিল `finalprice()` (ছোট হাতের p)। Java case-sensitive হওয়ায় সেটি একটি **নতুন** মেথড,
+  `finalPrice()`-এর override নয়। `Product.label()` কল করে `finalPrice()`, dynamic dispatch `SaleProduct`-এ কোনো override
+  পায় না, ফলে প্যারেন্টের পুরো দামই ব্যবহার হয়। কিছু ক্র্যাশ করেনি, compile-ও ব্যর্থ হয়নি - সবচেয়ে খারাপ ধরনের বাগ।
+  ভুল বানানের মেথডটিতে `@Override` থাকলে compiler সাথে সাথেই জানাত `method does not override or implement a method
+  from a supertype`। এই কারণেই পেশাদার কোডে প্রতিটি override করা মেথডে `@Override` দেওয়া হয়।

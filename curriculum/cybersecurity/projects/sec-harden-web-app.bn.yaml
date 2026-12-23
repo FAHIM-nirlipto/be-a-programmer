@@ -1,0 +1,106 @@
+title: "Break-and-Fix - একটি ছোট Vulnerable ওয়েব অ্যাপ Hardening"
+summary: |
+  বাস্তবসম্মত সিকিউরিটি বাগসহ ইচ্ছাকৃতভাবে একটি ছোট ওয়েব অ্যাপ্লিকেশন লিখুন, একজন application security ইঞ্জিনিয়ারের
+  মতো সেটি রিভিউ করুন, প্রতিটি সমস্যা এমন টেস্টসহ ঠিক করুন যা সমাধানটি প্রমাণ করে, এবং আগে/পরের একটি সিকিউরিটি রিভিউ
+  প্রকাশ করুন। সবকিছু চলে আপনার নিজের মেশিনের localhost-এ।
+scenario: |
+  একটি ছাত্র ক্লাব একটি ছোট্ট "notes" ওয়েব অ্যাপ চায়: সদস্যরা log in করবেন, নোট লিখবেন, ফাইল সংযুক্ত করবেন এবং অন্য
+  সদস্যের সাথে নোট শেয়ার করবেন; একজন admin ব্যবহারকারীদের তালিকা দেখতে পারবেন। একজন স্বেচ্ছাসেবক এক সপ্তাহান্তে প্রথম
+  সংস্করণটি বানিয়ে ফেলেছেন - সেটি কাজ করে, কিন্তু কেউ এর সিকিউরিটি যাচাই করেনি। আপনি দুটি ভূমিকাই পালন করবেন। প্রথমে
+  আপনি নিজেই সেই "weekend version" লিখবেন, ইচ্ছা করেই, আসল কোডে যেমন ভুল থাকে তেমন ভুলসহ (নিচের তালিকা থেকে সেগুলো
+  বেছে নিন এবং একটি গোপন answer key রাখুন)। তারপর টুপি বদলান: কোডটি রিভিউ করুন, localhost-এ নিজের অ্যাপের বিরুদ্ধে
+  প্রতিটি দুর্বলতা নিশ্চিত করুন, ঠিকভাবে সমাধান করুন, regression টেস্ট যোগ করুন, এবং ক্লাবটি যে সিকিউরিটি রিভিউ পেত
+  সেটি লিখুন।
+
+  অ্যাপটি অবশ্যই শুধু 127.0.0.1-এ listen করবে, এবং vulnerable অবস্থায় এটি কখনোই internet-এ deploy করা যাবে না।
+  শুধু আপনার নিজের অ্যাপ ও ডেটা ব্যবহার করুন। লিখিত অনুমতি ছাড়া অন্য কারও সাইট টেস্ট করা বেআইনি।
+functional:
+  - "Version 1 (vulnerable, tag v1-vulnerable): login, notes CRUD, ফাইল upload/download, share-with-user, admin user list - Flask বা Django এবং SQLite দিয়ে তৈরি"
+  - "বিভিন্ন শ্রেণি থেকে অন্তত আটটি দুর্বলতা বসান, যেমন: string formatting দিয়ে বানানো SQL, নোটের title-এ stored XSS, state পরিবর্তনকারী form-এ CSRF সুরক্ষার অভাব, IDOR (log in করা যেকোনো user id দিয়ে যেকোনো নোট পড়তে পারে), ফাইল download-এ path traversal, plain বা দ্রুত hash করা পাসওয়ার্ড, stack trace-সহ বিস্তারিত error page, settings-এ hard-code করা secret, security header-এর অভাব, login-এ rate limiting না থাকা"
+  - "একটি রিভিউ ডকুমেন্ট, যেখানে প্রতিটি finding-এর title, অবস্থান (ফাইল ও লাইন), CWE id, CVSS v3.1 vector ও score, আপনার localhost অ্যাপ থেকে পাওয়া প্রমাণ, impact এবং সমাধান থাকবে"
+  - "Version 2 (hardened, tag v2-hardened): প্রতিটি finding মূল কারণ থেকে ঠিক করা - parameterised query, output encoding ও একটি Content Security Policy, CSRF token ও SameSite cookie, object-level authorisation check, নিরাপদ path handling, ধীরগতির password hash (Argon2id, scrypt বা bcrypt), সাধারণ error page, environment variable থেকে secret, rate limiting"
+  - "প্রতিটি finding-এর জন্য একটি regression টেস্ট, যা v1-এ fail করে এবং v2-তে pass করে"
+  - "CI-তে একটি automated check: dependency audit (pip-audit) এবং একটি static analysis tool (যেমন Bandit বা Semgrep), যার ফলাফল রিভিউয়ের সাথে সংযুক্ত থাকবে"
+nonFunctional:
+  - "অ্যাপটি 127.0.0.1-এ bind করে; README-তে সতর্কবার্তা থাকবে যে v1 ইচ্ছাকৃতভাবে vulnerable এবং কখনো deploy করা যাবে না"
+  - "যেখানে সম্ভব, হাতে বানানো filter-এর বদলে সমাধানে framework-এর ফিচার ব্যবহার করা হবে (ORM, auto-escaping template, built-in CSRF middleware)"
+  - "টেস্টে ব্যবহৃত payload স্ট্রিং (যেমন ' OR '1'='1 বা <script>) শুধু test suite ও রিভিউতে থাকবে, সবসময় সমাধানের পাশেই"
+  - "কোনো আসল ব্যক্তিগত ডেটা নয় - বানানো user দিয়ে ডেটাবেস seed করুন"
+  - "সিকিউরিটি বিশেষজ্ঞ নন এমন developer-ও যেন রিভিউটি পড়তে পারেন: আগে সহজ ভাষা, তারপর কারিগরি বিবরণ"
+architecture: |
+  ```text
+     browser (localhost) ──HTTP──> [ app ]  127.0.0.1:8000
+                                     │
+           ┌─────────────────────────┼──────────────────────────┐
+           │ auth (login, sessions)  │ notes (CRUD, share)       │ files (upload/download)
+           └────────────┬────────────┴──────────────┬───────────┘
+                        │ data access                │ storage
+                   [ SQLite db ]               [ uploads/ folder ]
+
+   Trust boundaries to review:  browser -> app (all input),  app -> db (queries),
+                                app -> filesystem (paths),    app -> browser (output encoding, headers)
+  ```
+
+  ```text
+   notes-app/
+   ├── app/            routes, templates, models
+   ├── tests/
+   │   ├── test_functional.py
+   │   └── test_security.py     one test per finding: fails on v1, passes on v2
+   ├── docs/
+   │   ├── threat-model.md      data-flow diagram + STRIDE notes
+   │   └── security-review.md   before/after review (the main deliverable)
+   └── .github/workflows/ci.yml tests + pip-audit + static analysis
+  ```
+api:
+  - description: username ও password দিয়ে log in করা
+  - description: একটি নোট দেখা (সমাধানের পর শুধু মালিক বা যাদের সাথে শেয়ার করা হয়েছে)
+  - description: একটি নোট তৈরি করা (সমাধানের পর CSRF-সুরক্ষিত)
+  - description: অন্য user-এর সাথে একটি নোট শেয়ার করা
+  - description: একটি attachment download করা (সমাধানের পর path traversal নেই)
+  - description: শুধু admin-এর জন্য user list
+tasks:
+  - সবার আগে threat model লিখুন - data-flow diagram, trust boundary, STRIDE নোট
+  - বসানো দুর্বলতাগুলোসহ v1 বানান এবং একটি গোপন answer key রাখুন; সেটিকে v1-vulnerable tag দিন
+  - কোডটি এমনভাবে রিভিউ করুন যেন আগে কখনো দেখেননি; নিজের localhost অ্যাপের বিরুদ্ধে প্রতিটি দুর্বলতা নিশ্চিত করুন
+  - প্রতিটি finding-কে একটি CVSS v3.1 vector দিয়ে স্কোর করুন এবং প্রমাণ লিপিবদ্ধ করুন
+  - প্রতিটি finding-এর জন্য একটি fail করা regression টেস্ট লিখুন
+  - finding-গুলো মূল কারণ থেকে ঠিক করুন এবং টেস্টগুলো pass করান; v2-hardened tag দিন
+  - CI-তে pip-audit ও static analysis যোগ করুন এবং তাদের ফলাফল triage করুন
+  - আগে/পরের সিকিউরিটি রিভিউ লিখুন এবং answer key-র সাথে মিলিয়ে দেখুন - যা কিছু বাদ পড়েছে তা নোট করুন
+milestones:
+  - id: m1
+    title: Threat model ও vulnerable baseline
+    description: weekend version এবং তার ডিজাইন রিভিউ।
+    acceptance:
+      - trust boundary ও STRIDE নোটসহ একটি data-flow diagram commit করা আছে
+      - v1 127.0.0.1-এ চলে এবং তাতে বিভিন্ন শ্রেণির অন্তত আটটি বসানো দুর্বলতা আছে
+      - README সতর্ক করে যে v1 ইচ্ছাকৃতভাবে vulnerable
+  - id: m2
+    title: রিভিউ ও প্রমাণ
+    description: পেশাদার রিভিউয়ের মতো করে নথিভুক্ত finding।
+    acceptance:
+      - প্রতিটি finding-এ title, অবস্থান, CWE, CVSS vector ও score, প্রমাণ, impact ও সমাধান আছে
+      - finding-গুলো ঝুঁকি অনুযায়ী সাজানো, ওপরে একটি ছোট executive summary সহ
+  - id: m3
+    title: Regression টেস্টসহ সমাধান
+    description: টেস্ট দিয়ে প্রমাণিত, মূল কারণের সমাধান।
+    acceptance:
+      - প্রতিটি finding-এর একটি টেস্ট আছে যা v1-vulnerable-এ fail করে এবং v2-hardened-এ pass করে
+      - সমাধানে জোড়াতালির blacklist নয়, framework-এর security ফিচার ব্যবহার করা হয়েছে
+      - পাসওয়ার্ডে Argon2id, scrypt বা bcrypt; secret আসে environment থেকে
+  - id: m4
+    title: Automation ও চূড়ান্ত রিপোর্ট
+    description: CI security check এবং আগে/পরের রিভিউ।
+    acceptance:
+      - প্রতিটি push-এ CI টেস্ট, pip-audit ও একটি static analyser চালায়
+      - রিভিউতে প্রতিটি finding-এর আগে/পরের অবস্থা দেখানো হয়েছে এবং residual risk সৎভাবে তালিকাভুক্ত করা হয়েছে
+      - answer key-র সাথে তুলনায় রিভিউতে বাদ পড়া প্রতিটি দুর্বলতার ব্যাখ্যা আছে
+reviewChecklist:
+  - vulnerable সংস্করণটি স্পষ্টভাবে চিহ্নিত, শুধু localhost-এ চলে এবং কখনো deploy করা হয়নি
+  - finding-গুলো বিভিন্ন শ্রেণির, এবং প্রতিটিতে CWE, CVSS vector, প্রমাণ ও সমাধান আছে
+  - প্রতিটি সমাধান মূল কারণে হাত দেয় এবং তার একটি regression টেস্ট আছে
+  - repository-তে কোনো secret বা আসল ব্যক্তিগত ডেটা নেই
+  - CI dependency ও static analysis check চালায়
+  - সিকিউরিটি বিশেষজ্ঞ নন এমন developer-ও রিভিউটি বুঝতে পারেন
+  - residual risk ও বাদ পড়া finding সৎভাবে জানানো হয়েছে

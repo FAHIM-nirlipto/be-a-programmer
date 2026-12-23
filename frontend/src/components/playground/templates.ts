@@ -1,4 +1,5 @@
 import type { Language } from "@/lib/types";
+import type { MessageKey } from "@/lib/i18n";
 
 export const PLAY_LANGUAGES: { id: Language; label: string }[] = [
   { id: "python", label: "Python" },
@@ -11,10 +12,11 @@ export const PLAY_LANGUAGES: { id: Language; label: string }[] = [
   { id: "php", label: "PHP" },
 ];
 
-export const DATASETS = [
-  { id: "school", label: "School", description: "departments, teachers, students, courses, enrollments" },
-  { id: "shop", label: "Shop", description: "categories, products, customers, orders, order_items, payments" },
-  { id: "hr", label: "HR", description: "departments, jobs, employees, projects, assignments" },
+/** `label` is the English name; render `labelKey` with `t()` so it follows the UI language. */
+export const DATASETS: { id: string; label: string; labelKey: MessageKey; description: string }[] = [
+  { id: "school", label: "School", labelKey: "practice.dataset.school", description: "departments, teachers, students, courses, enrollments" },
+  { id: "shop", label: "Shop", labelKey: "practice.dataset.shop", description: "categories, products, customers, orders, order_items, payments" },
+  { id: "hr", label: "HR", labelKey: "practice.dataset.hr", description: "departments, jobs, employees, projects, assignments" },
 ];
 
 export const TEMPLATES: Record<Language, string> = {
@@ -137,6 +139,18 @@ export const INSTALL_HINT: Record<Language, string> = {
   cpp: "C++ runs in Docker mode (EXECUTION_MODE=docker). Locally it needs g++ and RUNNER_ALLOW_NATIVE=true, because native programs are not sandboxed.",
   go: "Go runs in Docker mode (EXECUTION_MODE=docker). Locally it needs Go 1.21+ and RUNNER_ALLOW_NATIVE=true, because native programs are not sandboxed.",
   php: "Install PHP 8+ so the `php` command works (or use Docker mode), then re-detect runtimes.",
+};
+
+/** Translation keys of INSTALL_HINT; render with `t()`. */
+export const INSTALL_HINT_KEY: Record<Language, MessageKey> = {
+  python: "practice.install.python",
+  java: "practice.install.java",
+  javascript: "practice.install.javascript",
+  sql: "practice.install.sql",
+  c: "practice.install.c",
+  cpp: "practice.install.cpp",
+  go: "practice.install.go",
+  php: "practice.install.php",
 };
 
 /** Monaco ships a document formatter only for some languages. */

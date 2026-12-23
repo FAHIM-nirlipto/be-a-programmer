@@ -1,0 +1,28 @@
+title: "CI সার্ভারে ./gradlew: Permission denied"
+objective: Gradle Wrapper কী, কী কী commit করতে হয়, এবং Linux-এ script-টির কেন executable bit দরকার তা বোঝা।
+instructions: |
+  মিতু Windows-এ একটি Gradle প্রজেক্ট তৈরি করে `build.gradle.kts`, `settings.gradle.kts`, `src/`, `gradlew`, `gradlew.bat`
+  এবং `gradle/wrapper/` ফোল্ডার commit করেছেন। তাঁর ল্যাপটপে `.\gradlew.bat build` দিয়ে build ঠিকঠাক হয়। কিন্তু Linux-এর CI
+  pipeline সঙ্গে সঙ্গেই ফেল করছে:
+
+  ```text
+  $ ./gradlew build
+  /bin/sh: 1: ./gradlew: Permission denied
+  Error: Process completed with exit code 126.
+  ```
+question: সবচেয়ে ভালো সমাধান কোনটি?
+options:
+  - "CI মেশিনে global-ভাবে Gradle ইনস্টল করে wrapper-এর বদলে gradle build চালান"
+  - "Git থেকে gradlew ও gradlew.bat মুছে ফেলুন; wrapper কখনো commit করা উচিত নয়"
+  - "Windows থেকে commit হওয়ায় ফাইলটি তার executable permission হারিয়েছে। git update-index --chmod=+x gradlew চালান (অথবা Linux/macOS-এ chmod +x gradlew করে commit করুন), যাতে প্রতিটি checkout এটি চালাতে পারে"
+  - "CI job-টি root হিসেবে sudo ./gradlew build দিয়ে চালান"
+hints:
+  - exit code 126 মানে "ফাইল পাওয়া গেছে, কিন্তু চালানোর অনুমতি নেই"।
+  - Linux-এ কোনো ফাইল চালানো যাবে কি না তা থাকে তার permission bit-এ - আর Git সেই bit-ও সংরক্ষণ করে।
+explanation: |
+  Linux শুধু সেই script-ই চালায় যার **executable bit** সেট করা আছে। Windows-এর file system-এ এমন কোনো bit নেই, তাই Windows
+  থেকে যোগ করা `gradlew` প্রায়ই Git-এ `100755`-এর বদলে `100644` mode-এ সংরক্ষিত হয়। `git update-index --chmod=+x gradlew`
+  repository-তে mode-টি বদলে দেয় (`git ls-files -s gradlew` দিয়ে যাচাই করুন), এবং commit করার পর Linux ও macOS-এর প্রতিটি
+  checkout এটি চালাতে পারে। wrapper রাখাটাই আসল উদ্দেশ্য: `gradlew` আর `gradle/wrapper/gradle-wrapper.properties` মিলে
+  Gradle-এর নির্দিষ্ট version বেঁধে দেয়, ফলে CI ও প্রতিটি ডেভেলপার Gradle ইনস্টল না করেই একই ভাবে build করে। root হিসেবে
+  চালালে অনুপস্থিত bit-টি যোগ হতো না, আর অভ্যাসটাও এমনিতেই খারাপ।

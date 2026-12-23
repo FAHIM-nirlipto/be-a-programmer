@@ -1,0 +1,25 @@
+title: যে ব্যাংক অ্যাকাউন্ট নিজের balance পাহারা দেয়
+objective: state-কে encapsulate করে ও ব্যবসায়িক নিয়ম মানায় এমন মেথড বাস্তবায়ন করা, তারপর ইনপুট দিয়ে অবজেক্টটি চালানো।
+instructions: |
+  `BankAccount` ক্লাসটি সম্পূর্ণ করুন। প্রোগ্রামের বাকি অংশ (আগেই লেখা আছে) stdin থেকে প্রতি লাইনে একটি করে কমান্ড পড়ে
+  এবং আপনার মেথডগুলো কল করে।
+
+  নিয়মগুলো:
+
+  * `deposit(amount)` - amount অবশ্যই 0-এর বেশি হতে হবে, নাহলে `ValueError("invalid amount")` raise করুন।
+  * `withdraw(amount)` - amount অবশ্যই 0-এর বেশি হতে হবে (`ValueError("invalid amount")`) এবং balance-এর বেশি হওয়া চলবে
+    না (`ValueError("insufficient funds")`)। প্রত্যাখ্যাত কোনো উত্তোলনে balance বদলাবে না।
+  * `balance` - বর্তমান balance return করে।
+  * অ্যাকাউন্টটি কয়টি transaction **সফল** হয়েছে তাও গোনে; `transactions()` সেই সংখ্যা return করে।
+
+  কমান্ড: `deposit N`, `withdraw N`, `balance`, `count`। N একটি পূর্ণসংখ্যা (ঋণাত্মক বা শূন্যও হতে পারে)।
+  driver কোডটি `ok`, `refused: <message>`, `balance N` অথবা `count N` প্রিন্ট করে।
+hints:
+  - আগে অবৈধ কেসগুলো যাচাই করুন এবং নির্দেশনার বার্তাটি হুবহু দিয়ে ValueError raise করুন।
+  - সব যাচাই পাস করার পরেই কেবল self._balance আর self._transactions বদলান।
+  - "withdraw-এর ক্ষেত্রে আগে amount <= 0 যাচাই করুন, তারপর amount > self._balance।"
+explanation: |
+  প্রতিটি মেথড আগে যাচাই করে এবং সবার শেষে state বদলায়, তাই প্রত্যাখ্যাত কোনো অপারেশনে অবজেক্টটি হুবহু আগের মতোই থাকে -
+  এই "আগে যাচাই, তারপর কাজ" ক্রমটিই balance-কে বিশ্বাসযোগ্য রাখে। প্রিন্ট না করে `ValueError` raise করায় সমস্যাটি কীভাবে
+  জানানো হবে তা ঠিক করে *caller* (এখানে: `refused: ...`), ফলে একই ক্লাস কোনো ওয়েবসাইট বা API-এর পেছনেও আবার ব্যবহার করা
+  যায়। ঠিক balance-এর সমান টাকা তোলা অনুমোদিত, কারণ নিয়মটি হলো "balance-এর বেশি নয়"।

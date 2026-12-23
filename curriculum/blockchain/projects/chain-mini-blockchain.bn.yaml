@@ -1,0 +1,127 @@
+title: পাইথনে Mini Blockchain
+summary: |
+  standard library পাইথনে লেখা ছোট কিন্তু পূর্ণাঙ্গ একটি blockchain - একটি toy signature scheme-সহ signed transfer,
+  Merkle root ও light-client proof-সহ block, proof of work, পূর্ণ validation, এবং এমন একটি fork-choice rule যা
+  reorganisation সামলে টিকে থাকে। এটি একটি process-এর ভেতরে কয়েকটি node-এর simulation হিসেবে চলে এবং শেখার জন্য তৈরি,
+  আসল কোনো মূল্যের জন্য কখনোই নয়।
+scenario: |
+  একজন কম্পিউটার সায়েন্সের শিক্ষক তাঁর ক্লাসকে দেখাতে চান একটি blockchain-এর ভেতরে কী ঘটে। বিদ্যমান node-গুলো পড়ার
+  পক্ষে অনেক বড়, আর স্লাইড বড্ড বিমূর্ত। তিনি আপনার কাছে এমন একটি প্রোগ্রাম চান যা শিক্ষার্থীরা অফলাইনে চালাতে,
+  এক সন্ধ্যায় পড়ে ফেলতে এবং ইচ্ছা করে ভাঙতে পারে: পুরনো একটি transfer বদলানো, একই order দুবার পাঠানো, দুটি প্রতিযোগী
+  branch তৈরি করা। প্রতিটি পরীক্ষার পর প্রোগ্রামটিকে এক স্পষ্ট লাইনে বলতে হবে কোন নিয়মটি ভাঙল।
+
+  তাঁর একটি কড়া শর্ত আছে। প্রোগ্রামটিকে স্পষ্টভাবে বলতে হবে যে এর cryptography ও coin দুটোই খেলনা, যাতে কোনো
+  শিক্ষার্থী এটি আসল কোনো কাজে ব্যবহার না করে।
+functional:
+  - toy signature scheme দিয়ে account তৈরি; যে স্ক্রিন বা ফাইল এটি ব্যবহার করে সবগুলোতে লেখা থাকবে "TOY - not secure"
+  - chain id, sender, receiver, amount, fee ও nonce-সহ transfer তৈরি, sign ও verify করা
+  - অপেক্ষমাণ transfer-এর একটি pool রাখা এবং পরের block-এ কোনগুলো যাবে তা বাছা (সবচেয়ে বেশি fee আগে, nonce-এর ক্রম বজায়)
+  - একটি header (height, previous hash, Merkle root, time, difficulty, nonce, miner) ও একটি body নিয়ে block বানানো
+  - ছোট, সমন্বয়যোগ্য proof-of-work difficulty দিয়ে block mine করা এবং miner-কে নির্দিষ্ট reward ও fee দেওয়া
+  - একটি transfer-এর Merkle proof তৈরি করা এবং শুধু block header দিয়ে তা verify করা
+  - একটি পূর্ণ block validate করা এবং প্রথম ভাঙা নিয়মটি নামসহ জানানো, যেমন bad-signature বা bad-merkle-root
+  - সবচেয়ে বেশি জমা work-সহ valid branch অনুসরণ করা এবং state ও pool-সহ reorganisation সামলানো
+  - replay চেষ্টা, পুরনো block বদল, fork এবং light-client check-এর demo কমান্ড দেওয়া
+nonFunctional:
+  - Python 3.12 বা তার পরের সংস্করণ, শুধু standard library, কোনো network বা server নয়
+  - প্রতিটি রান পুনরাবৃত্তিযোগ্য - সময় ও randomness বাইরে থেকে দেওয়া হয়, তাই টেস্টে সবসময় একই hash আসে
+  - পরিমাণ পূর্ণসংখ্যা; টাকা বা work হিসাবের কোডে কোনো floating-point গণিত নেই
+  - সাধারণ একটি ল্যাপটপে 200 transfer-এর একটি block 2 সেকেন্ডের কম সময়ে validate হয়
+  - invalid কোনো block বা transfer কখনো একটি node-এর state বদলায় না, আংশিকভাবেও না
+  - README ও প্রোগ্রামের আউটপুট জানায় যে এটি শেখানোর tool, যার কোনো নিরাপত্তা বা আর্থিক মূল্য নেই
+architecture: |
+  কয়েকটি `Node` অবজেক্ট একটি process-এর ভেতরে থাকে। কোন node কখন কোন block পাবে তা টেস্ট বা demo ঠিক করে। এতে fork তৈরি
+  করা সহজ হয় এবং সবসময় পুনরাবৃত্তিযোগ্য থাকে।
+
+  ```text
+    wallet.py                 pool.py                     miner.py
+    toy keys, sign()  ----->  waiting transfers  ----->   build block, search nonce
+         |                        ^                            |
+         |                        | returned after a reorg     v
+         |                    +---+----------------------------------------+
+         |                    |                node.py                     |
+         +--- verify() -----> |  validate(block) -> state after the block  |
+                              |  blocks by hash, total work by hash        |
+                              |  fork choice: valid + most work + first    |
+                              +---+----------------------------+-----------+
+                                  |                            |
+                             merkle.py                     codec.py
+                             root, proof, verify           one fixed byte form for hashing
+
+    light client:  block headers  +  Merkle proof  ->  "included, with N blocks on top"
+  ```
+
+  **গুরুত্বপূর্ণ সিদ্ধান্তগুলো**
+
+  * **প্রতি block-এ state।** প্রতিটি block-এর পরের balance ও next nonce সংরক্ষণ করুন, block hash ধরে। এতে block undo
+    করার চেয়ে বেশি মেমরি লাগে, কিন্তু তখন reorganisation মানে শুধু "আরেকটি tip বেছে নেওয়া"। এই আকারে state কপি করা
+    কোনো সমস্যা নয়।
+  * **একটিই codec।** যা কিছু hash বা sign করা হয় তার সবই একটি ফাংশনের ভেতর দিয়ে যায়, যেখানে field-এর ক্রম নির্দিষ্ট
+    এবং field-গুলোর মাঝের সীমানা স্পষ্ট। একই ডেটা দুইভাবে encode করা গেলে তার দুটি id তৈরি হতো।
+  * **Domain separation।** Merkle leaf-গুলো `0x00` prefix দিয়ে, আর ভেতরের node-গুলো `0x01` দিয়ে hash করা হয়। একা থাকা
+    শেষ node অপরিবর্তিত অবস্থায় ওপরে উঠে যায়। সর্বত্র SHA-256 ব্যবহার করা হয়; Ethereum নিজে ব্যবহার করে Keccak-256, যা
+    একটি ভিন্ন ফাংশন।
+  * **interface-এর পেছনে toy signature।** শুধু `wallet.py` scheme-টি জানে (যেমন key নিয়ে লেসনের মতো একটি ছোট Schnorr
+    scheme)। পরে এটিকে রিভিউ করা কোনো library দিয়ে বদলাতে অন্য কোনো ফাইল পাল্টাতে হয় না।
+api:
+  - description: "দুটি account তৈরি করা, একটি transfer sign করা, mine করা এবং balance প্রিন্ট করা"
+  - description: "একই signed transfer দুবার পাঠানো এবং bad-nonce বার্তা দেখানো"
+  - description: "পুরনো একটি transfer বদলানো এবং প্রথম যে নিয়মটি fail করে তা দেখানো"
+  - description: "শুধু একটি header ও একটি Merkle proof দিয়ে একটি transfer যাচাই করা"
+  - description: "দুটি branch বানানো এবং ধাপে ধাপে reorganisation দেখানো"
+tasks:
+  - codec.py এবং এমন টেস্ট লিখুন যা দেখায় যে ভিন্ন ডেটা থেকে কখনো একই byte আসে না
+  - ফাইলের শুরুতে স্পষ্ট সতর্কবার্তাসহ toy signature module লিখুন
+  - transfer এবং একটি transfer-এর state পরিবর্তন side effect ছাড়া একটি ফাংশন হিসেবে বাস্তবায়ন করুন
+  - 1 থেকে 33 টি transfer-এর জন্য Merkle root, proof তৈরি ও proof verification বাস্তবায়ন করুন
+  - inject করা clock দিয়ে header, proof of work ও block তৈরি বাস্তবায়ন করুন
+  - validate(block) কে নামযুক্ত নিয়মের একটি ক্রমবদ্ধ তালিকা হিসেবে বাস্তবায়ন করুন
+  - মোট work, fork choice, reorganisation এবং transfer-গুলোকে pool-এ ফেরত পাঠানো বাস্তবায়ন করুন
+  - পাঁচটি demo এবং প্রজেক্টের সীমাবদ্ধতাসহ একটি README লিখুন
+  - একটি ছোট threat note লিখুন - এই chain কোন কোন জিনিস থেকে সুরক্ষা দেয় না
+milestones:
+  - id: m1
+    title: Signed transfer ও state
+    description: কোনো block ছাড়াই একটি transfer তৈরি, sign, যাচাই এবং একটি state-এ প্রয়োগ করা যায়।
+    acceptance:
+      - signed transfer-এর যেকোনো field বদলালে verification fail করে (প্রতিটি field-এর একটি টেস্ট)
+      - একই transfer দুবার প্রয়োগ করলে bad-nonce দিয়ে, আর অন্য chain id-র transfer wrong-chain দিয়ে প্রত্যাখ্যাত হয়
+      - শূন্য বা ঋণাত্মক amount, ঋণাত্মক fee, এবং balance-এর বেশি amount ও fee-র যোগফল প্রত্যাখ্যাত হয়
+      - নিজের কাছে transfer করলে মোট অর্থের পরিমাণ বদলায় না
+      - toy cryptography-র ফাইলগুলোর শুরুতে লেখা আছে যে সেগুলো নিরাপদ নয় এবং আসল ব্যবহারের জন্য নয়
+  - id: m2
+    title: Block ও Merkle proof
+    description: transfer-গুলো block-এ সাজানো হয়, এবং একটি light client একটি transfer যাচাই করতে পারে।
+    acceptance:
+      - 1, 2, 3, 4, 5, 8 ও 33 টি transfer-এর block-এ প্রতিটি transfer-এর proof verify হয়
+      - বদলানো transfer, একটি ভুল দিকসহ proof এবং একটি ধাপ বাদ পড়া proof, সবই fail করে
+      - শেষ আইটেম পুনরাবৃত্ত একটি তালিকাসহ, দুটি ভিন্ন transfer তালিকার root ভিন্ন হয়
+      - light-client ফাংশন শুধু একটি header, একটি transfer ও একটি proof পায়, কখনো পুরো block নয়
+  - id: m3
+    title: Mining ও validation
+    description: node-গুলো proof of work দিয়ে block বানায় এবং শুধু সব নিয়ম মানা block গ্রহণ করে।
+    acceptance:
+      - প্রতিটি validation rule-এর একটি নাম এবং অন্তত একটি টেস্ট আছে, যার block শুধু ঐ নিয়মটিই ভাঙে
+      - কোনো নিয়ম ভাঙা প্রথম transfer পুরো block-কে invalid করে, এবং node-এর state অপরিবর্তিত থাকে
+      - যে miner নিজেকে reward ও fee-র যোগফলের চেয়ে এক একক বেশি দেয়, সে bad-reward দিয়ে প্রত্যাখ্যাত হয়
+      - যে block-এর hash difficulty পূরণ করে না, তার transfer যাচাইয়ের আগেই সেটি প্রত্যাখ্যাত হয়
+      - সব balance-এর যোগফল সবসময় শুরুর পরিমাণ ও অনুসৃত branch-এর reward-এর যোগফলের সমান
+  - id: m4
+    title: Fork ও reorganisation
+    description: ভিন্ন ক্রমে block দেখা node-গুলো শেষ পর্যন্ত একমত হয়।
+    acceptance:
+      - বেশি মোট work-সহ ছোট branch কম work-এর লম্বা branch-কে হারিয়ে দেয়
+      - work সমান হলে একটি node প্রথমে দেখা branch-এই থাকে
+      - reorganisation-এর পর balance ও nonce হুবহু নতুন branch-এর মতো
+      - শুধু পুরনো branch-এ থাকা valid transfer pool-এ ফেরে; নতুন branch-এ আগে থেকেই থাকা transfer ফেরে না
+      - তিনটি node একই block ভিন্ন ক্রমে পেলেও, একটি branch-এ সবচেয়ে বেশি work থাকলে একই tip-এ শেষ করে
+      - demo কতগুলো block সরানো ও যোগ হলো তা প্রিন্ট করে, যাতে শিক্ষার্থীরা বোঝে কেন একটি confirmation যথেষ্ট নাও হতে পারে
+reviewChecklist:
+  - README, signature module ও প্রোগ্রামের আউটপুটে toy সতর্কবার্তা দৃশ্যমান
+  - hash ও sign করা সব ডেটা field-এর মাঝে স্পষ্ট সীমানাসহ একটিই codec দিয়ে যায়
+  - টাকা ও work-এ শুধু পূর্ণসংখ্যা ব্যবহার করা হয়
+  - validation-এর কোনো side effect নেই; invalid block node-কে অপরিবর্তিত রাখে
+  - fork choice block-এর সংখ্যা নয়, valid branch-এর মোট work তুলনা করে
+  - Merkle leaf ও ভেতরের node ভিন্ন prefix ব্যবহার করে, এবং বিজোড় সংখ্যা টেস্ট করা আছে
+  - সময় ও randomness বাইরে থেকে দেওয়ায় টেস্টগুলো পুনরাবৃত্তিযোগ্য
+  - README সীমাবদ্ধতাগুলো ব্যাখ্যা করে এবং coin-এর কোনো মূল্য আছে বলে ইঙ্গিত দেয় না

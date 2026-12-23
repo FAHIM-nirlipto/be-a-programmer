@@ -1,0 +1,40 @@
+title: comma দিয়ে আলাদা করা tags column-এর বদলে join table বানান
+objective: join table দিয়ে many-to-many সম্পর্ক মডেল করা, key দিয়ে তা বাধ্যতামূলক করা, এবং LEFT JOIN ও conditional aggregation দিয়ে রিপোর্ট তৈরি করা।
+instructions: |
+  দোকানটি product-এ tag দিতে চায় ("gift", "clearance"...)। একজন junior ডেভেলপার tag-গুলো comma দিয়ে আলাদা করা একটি text
+  column-এ রেখেছেন (starter দেখুন)। এতে 1NF ভাঙে: `LIKE '%gift%'` index করা যায় না, foreign key ব্যবহার করা যায় না, আর ভবিষ্যতের
+  "gift-card"-এর মতো কোনো tag-এর সাথেও মিলে যাবে। নতুন করে ডিজাইন করুন।
+
+  1. `tags` তৈরি করুন, যাতে থাকবে `id` (integer primary key) ও `name` (text, required, unique)।
+  2. `product_tags` তৈরি করুন, যাতে থাকবে `product_id` ও `tag_id` - দুটিই required foreign key - এবং একটি composite primary key।
+  3. এই ডেটা insert করুন:
+
+     | tag id | name | product (id অনুযায়ী) |
+     |---|---|---|
+     | 1 | `gift` | 11, 13, 14 |
+     | 2 | `student-favourite` | 1, 2, 3, 8, 9, 11 |
+     | 3 | `clearance` | 3, 10, 15 |
+     | 4 | `new-arrival` | এখনো কোনোটি নেই |
+
+  4. শেষে **একটি** কুয়েরি লিখুন, যা প্রতিটি tag-এর জন্য (যেগুলোর কোনো product নেই সেগুলোসহ) ফেরত দেবে:
+     * `tag` - tag-এর নাম
+     * `tagged` - কয়টি product-এ tag-টি আছে
+     * `available` - সেই product-গুলোর কয়টি active (`active = 1`) **এবং** stock-এ আছে (`stock > 0`)
+
+     `tag` অনুযায়ী সাজান।
+
+  শুধু আপনার শেষ `SELECT`-এর ফলাফলই মূল্যায়ন করা হবে।
+hints:
+  - "tags column-টি আদৌ লাগবে না। শুরু করুন CREATE TABLE tags (...) এবং CREATE TABLE product_tags (... PRIMARY KEY (product_id, tag_id)) দিয়ে।"
+  - "রিপোর্টটি tags থেকে শুরু হয়ে product_tags এবং তারপর products-কে LEFT JOIN করে, তাই new-arrival শূন্য row নিয়েও টিকে থাকে। COUNT(pt.product_id) শুধু আসল link গোনে।"
+  - "available-এর জন্য SUM(CASE WHEN p.active = 1 AND p.stock > 0 THEN 1 ELSE 0 END), সাথে GROUP BY t.id, t.name এবং ORDER BY t.name ব্যবহার করুন।"
+explanation: |
+  একটি product-এর অনেক tag থাকতে পারে, আবার একটি tag অনেক product-এ থাকতে পারে, তাই এই সম্পর্কের নিজস্ব টেবিল দরকার।
+  `product_tags` প্রতিটি link-এর জন্য একটি row রাখে; এর composite primary key একই tag দুইবার লাগানো আটকায়, আর foreign key
+  (এই playground-এ কার্যকর) অস্তিত্বহীন product-এর tag প্রত্যাখ্যান করে। text column-এর মতো নয়, join table দুই দিক থেকেই index করা
+  যায়, আর tag-এর নাম বদলাতে একটিমাত্র `UPDATE tags` যথেষ্ট।
+
+  রিপোর্টটি `tags` থেকে শুরু হয়ে `LEFT JOIN` ব্যবহার করে, যাতে এখনো কোনো product না থাকা `new-arrival`-ও `0` সহ দেখা যায়।
+  `COUNT(pt.product_id)` ওই tag-এর জন্য তৈরি হওয়া NULL উপেক্ষা করে, অথচ `COUNT(*)` ভুলভাবে 1 গুনত। `SUM`-এর ভেতরের `CASE`
+  হলো conditional aggregation: এটি শুধু সেই link করা product গোনে যেগুলো active ও stock-এ আছে, আর তাই `clearance`-এ 3টি tagged
+  দেখালেও available 0।

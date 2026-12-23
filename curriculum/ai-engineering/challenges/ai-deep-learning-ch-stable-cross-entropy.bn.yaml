@@ -1,0 +1,29 @@
+title: এমন softmax ও cross-entropy যা কখনো overflow করে না
+objective: log-sum-exp কৌশল ব্যবহার করে কাঁচা logit থেকে সংখ্যাগতভাবে স্থিতিশীল softmax এবং batch cross-entropy ইমপ্লিমেন্ট করা।
+instructions: |
+  PyTorch-এর `nn.CrossEntropyLoss` একটি batch-এর জন্য যা করে সেটিই ইমপ্লিমেন্ট করুন: কাঁচা logit থেকে হিসাব করা
+  softmax probability এবং গড় cross-entropy loss। এটিকে `1000` বা `-1000`-এর মতো logit-এও কাজ করতে হবে, যেখানে
+  সাদামাটা `math.exp` থেকে `OverflowError` হয় অথবা সাদামাটা `math.log(0.0)` থেকে `ValueError` হয়।
+
+  **ইনপুট (stdin):** প্রতি লাইনে একটি sample: স্পেস দিয়ে আলাদা করা logit-গুলো, তারপর `|`, তারপর সঠিক ক্লাসের index
+  (0 থেকে গোনা)। উদাহরণ: `2.0 1.0 0.1 | 0`। ফাঁকা লাইন বাদ দিন। অন্তত একটি sample থাকবে।
+
+  **আউটপুট:**
+
+  * প্রতিটি sample-এর জন্য: `probs: <each probability with 4 decimals, separated by spaces>  loss: <loss with 4 decimals>`
+    (`loss`-এর আগে দুটি স্পেস)।
+  * শেষ লাইন: `mean loss: <average loss over all samples, 4 decimals>`
+
+  একটি sample-এর loss হলো `-log(softmax(logits)[target])`। এটি কোনো probability-র log **না নিয়ে** হিসাব করুন:
+  `log_sum_exp(logits) - logits[target]` ব্যবহার করুন, যেখানে `log_sum_exp(z) = max(z) + log(sum(exp(zi - max(z))))`।
+hints:
+  - "starter কোডটি ছোট logit-এ কাজ করে। `1000 1001 1002 | 2` দিয়ে চেষ্টা করুন এবং error-টি পড়ুন - কোন call-টি ব্যর্থ হচ্ছে?"
+  - যেকোনো ধ্রুবক c-এর জন্য softmax(z) আর softmax(z - c) সমান। c = max(z) বেছে নিন, তাহলে সবচেয়ে বড় exponent হবে exp(0) = 1।
+  - "m = max(z) ধরে log_sum_exp(z) = m + log(sum(exp(zi - m))) লিখুন; loss হলো log_sum_exp(logits) - logits[target], কোনো probability-র log নেওয়ার দরকারই নেই।"
+explanation: |
+  সব logit থেকে তাদের সর্বোচ্চ মানটি বিয়োগ করলে softmax বদলায় না, কিন্তু প্রতিটি exponent সর্বোচ্চ `exp(0) = 1`-এই
+  আটকে থাকে, তাই কিছুই overflow করে না। loss-এর বেলায় কখনো `log(probability)` হিসাব করবেন না: সঠিক ক্লাসের
+  probability যখন underflow হয়ে `0.0` হয়ে যায়, তখন `log` ব্যর্থ হয়, অথচ প্রকৃত loss (hidden টেস্টে 1000) দিব্যি
+  প্রকাশ করা যায়। `log_sum_exp(z) - z[target]` বীজগণিতের দিক থেকে হুবহু একই, এবং দুই দিকেই স্থিতিশীল। ঠিক এ কারণেই
+  framework-গুলো **logit** চায় এবং log-softmax-কে loss-এর সাথে জুড়ে দেয় (`nn.CrossEntropyLoss`, Keras-এ
+  `from_logits=True`), আপনাকে আগে softmax প্রয়োগ করতে দেয় না।

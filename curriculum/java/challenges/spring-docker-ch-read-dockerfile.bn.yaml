@@ -1,0 +1,23 @@
+title: একটি multi-stage Dockerfile পড়ুন
+objective: multi-stage build-এর final image-এ কী থাকে, পরিবর্তনে layer caching কেমন আচরণ করে, আর EXPOSE ও USER আসলে কী করে তা ব্যাখ্যা করা।
+instructions: |
+  এটি Maven Wrapper দিয়ে build করা একটি Spring Boot 3.5 / Java 21 service-এর Dockerfile। পড়ুন এবং যে বক্তব্যটি পুরোপুরি
+  সঠিক সেটি বেছে নিন।
+question: কোন বক্তব্যটি সঠিক?
+options:
+  - "final image-এ JDK, Maven cache আর source code থাকে, কারণ build stage-এ copy করা সবকিছুই থেকে যায়"
+  - "EXPOSE 8080 host-এ port-টি publish করে, তাই http://localhost:8080 খোলার জন্য docker run image-ই যথেষ্ট"
+  - "final image-এ থাকে কেবল JRE base, নতুন user আর app.jar। কোনো controller এডিট করলে build stage আবার চলে COPY src src থেকে (dependency-গুলো cache-এই থাকে), আর JVM চলে non-root user app হিসেবে"
+  - "pom.xml বদলালে কেবল শেষ RUN instruction-টি আবার চলে; dependency layer পুনরায় ব্যবহার হয়"
+hints:
+  - দ্বিতীয় FROM-এ multi-stage build একটি নতুন image শুরু করে। তাতে কী copy করা হয়?
+  - Docker একটি layer পুনরায় ব্যবহার করে কেবল তখনই, যখন সেই instruction ও তার আগের সবকিছু অপরিবর্তিত থাকে। controller-এর পরিবর্তন কোন COPY-কে প্রভাবিত করে?
+  - EXPOSE হলো documentation; port publish হয় docker run -p অথবা compose-এর ports key দিয়ে।
+explanation: |
+  দ্বিতীয় `FROM` JRE base থেকে একটি পরিষ্কার image শুরু করে। কেবল `COPY --from=build` দিয়ে স্পষ্টভাবে যা copy করা হয় - অর্থাৎ
+  jar-টি - সেটুকুই সাথে আসে, তাই JDK, `~/.m2` আর source ফাইলগুলো ফেলে দেওয়া build stage-এই পড়ে থাকে, ফলে final image ছোট
+  হয় এবং attack surface কমে। `pom.xml` আর wrapper `src`-এর **আগে** copy করা হয় বলে pom না বদলানো পর্যন্ত ব্যয়বহুল
+  `dependency:go-offline` layer-টি পুনরায় ব্যবহার হয়; কোড বদলালে cache বাতিল হয় কেবল `COPY src src` থেকে পরের অংশে।
+  `pom.xml` বদলালে তার layer এবং তার পরের প্রতিটি layer বাতিল হয়, ডাউনলোডের layer-সহ। `USER app` JVM-কে root অধিকার ছাড়া
+  চালায়। `EXPOSE` শুধু port-টি document করে: host থেকে পৌঁছাতে তবুও `docker run -p 8080:8080` (বা compose-এ `ports:`)
+  লাগবে।

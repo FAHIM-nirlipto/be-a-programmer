@@ -1,0 +1,29 @@
+title: "pom.xml পড়ুন - মূল কোড compile হচ্ছে না কেন?"
+objective: pom.xml-এর dependency scope পড়ে প্রতিটি dependency কোন classpath-এ থাকবে তা অনুমান করা।
+instructions: |
+  একটি ছোট service-এর `pom.xml` এরকম (শুধু প্রাসঙ্গিক অংশটুকু দেখানো হলো)। এক ডেভেলপার `src/main/java`-তে দুটি ক্লাস যোগ
+  করেছেন: `DbCheck.java`, যেটি `import org.postgresql.PGProperty;` করে, এবং `QuickTest.java`, যেটি
+  `import org.junit.jupiter.api.Test;` করে। এখন `mvn compile` ফেল করছে এভাবে:
+
+  ```text
+  [ERROR] /src/main/java/com/example/DbCheck.java:[3,22] package org.postgresql does not exist
+  [ERROR] /src/main/java/com/example/QuickTest.java:[3,29] package org.junit.jupiter.api does not exist
+  ```
+question: কোন ব্যাখ্যাটি সঠিক?
+options:
+  - "version-গুলো ভুল; maven.compiler.release-এর সাথে যে version মেলে Maven শুধু সেই dependency-ই download করে"
+  - "runtime scope-এর postgresql থাকে runtime ও test classpath-এ, কিন্তু src/main/java-র compile classpath-এ নয়; আর test scope-এর JUnit দেখতে পায় শুধু src/test/java। QuickTest-কে src/test/java-তে সরান, এবং হয় DbCheck-কে driver-এর ক্লাস থেকে মুক্ত রাখুন (JDBC interface ব্যবহার করুন), নয়তো postgresql-কে default compile scope-এ নিন"
+  - "দুটি dependency-ই local repository-তে নেই; mvn install চালালে error ঠিক হয়ে যাবে"
+  - "Jackson-এর কোনো scope দেওয়া নেই, তাই সেটিও মূল কোডের কাছে অদৃশ্য; প্রতিটি dependency-তে স্পষ্ট করে <scope>compile</scope> লাগে"
+hints:
+  - Jackson-এ কোনো <scope> নেই। default scope কোনটি, আর কোন কোড সেটি দেখতে পায়?
+  - scope এই প্রশ্নের উত্তর দেয় - "এই jar কোন classpath-এ থাকবে?" - compile, runtime নাকি test।
+  - JDBC driver সাধারণত শুধু প্রোগ্রাম চলার সময় লাগে; কোড কথা বলে java.sql-এর interface-গুলোর সাথে।
+explanation: |
+  প্রতিটি scope একটি dependency-কে আলাদা আলাদা classpath-এর সেটে রাখে। default **compile** scope (Jackson) সব জায়গা থেকে
+  দেখা যায়। **runtime** (PostgreSQL driver) application ও তার টেস্ট চলার সময় পাওয়া যায়, কিন্তু `src/main/java` compile
+  করার সময় নয় - ইচ্ছাকৃতভাবেই, কারণ ভালো কোড `java.sql`-এর interface ব্যবহার করে আর driver লোড হয় run time-এ। **test**
+  (JUnit) শুধু `src/test/java`-র জন্য এবং কখনো application-এর সাথে ship হয় না, তাই মূল source ফোল্ডারে রাখা test class
+  compile হতে পারে না। সমাধান হলো টেস্টকে টেস্টের জায়গায় রাখা এবং driver-এর নিজস্ব ক্লাসগুলোকে মূল কোড থেকে দূরে রাখা
+  (আর যদি সত্যিই `PGProperty` দরকার হয়, তবে compile scope ব্যবহার করা)। `mvn dependency:tree` চালালে প্রতিটি dependency তার
+  scope-সহ দেখা যায়।

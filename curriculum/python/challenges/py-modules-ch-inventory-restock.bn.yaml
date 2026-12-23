@@ -1,0 +1,30 @@
+title: "ফিচার বানান: restock রিপোর্ট"
+objective: দুটি module জুড়ে একটি ফিচার যোগ করা - library module-এ একটি নতুন ফাংশন এবং সেটি ব্যবহার করে একটি নতুন কমান্ড।
+instructions: |
+  পাড়ার একটি দোকান দুটি ফাইলের একটি ছোট্ট inventory টুল চালায়:
+
+  * `inventory.py` - "library": যেসব ফাংশন একটি stock dict (`product name -> quantity`) পরিবর্তন করে।
+  * `main.py` - command-line front end: stdin থেকে কমান্ড পড়ে library-কে কল করে।
+
+  আগে থেকে থাকা কমান্ড: `add <name> <qty>`, `remove <name> <qty>`, `show`। অচেনা কমান্ডে প্রিন্ট হয়
+  `unknown command: <line>`।
+
+  **আপনার ফিচার:** দোকানের মালিক একটি restock রিপোর্ট চান।
+
+  1. `inventory.py`-তে `low_stock(stock, threshold)` যোগ করুন, যা `threshold`-এর **চেয়ে কম** (strictly below) quantity-র
+     প্রতিটি প্রোডাক্টের `(name, quantity)` tuple-এর একটি লিস্ট **রিটার্ন করে** - quantity অনুযায়ী sort করা (কম আগে),
+     তারপর নাম অনুযায়ী। এটি কিছুই প্রিন্ট করবে না।
+  2. `main.py`-তে `restock <threshold>` কমান্ডটি যোগ করুন:
+     * `low_stock` আইটেম রিটার্ন করলে `Restock needed:` প্রিন্ট করুন, তারপর প্রতি আইটেমে একটি লাইন: `- <name> (<qty>)`
+     * না হলে প্রিন্ট করুন `All items at or above <threshold>`
+
+  logic রাখুন `inventory.py`-তে আর প্রিন্ট করা `main.py`-তে - এই বিভাজনটাই দুটি module রাখার আসল উদ্দেশ্য।
+hints:
+  - "শুরু করুন inventory.py থেকে: stock.items()-এর উপর if clause সহ একটি list comprehension কম থাকা আইটেমগুলো জড়ো করে।"
+  - "sorted(items, key=lambda item: (item[1], item[0])) আগে quantity, তারপর নাম অনুযায়ী sort করে। main.py-তে low_stock import করতে ভুলবেন না।"
+  - "main.py-তে wildcard case-এর আগে একটি case [\"restock\", threshold]: যোগ করুন, int() দিয়ে threshold রূপান্তর করুন, low_stock কল করে ফলটি প্রিন্ট করুন।"
+explanation: |
+  ফিচারটি দায়িত্ব অনুযায়ী ভাগ করা। `inventory.py`-র `low_stock` একটি pure function: comprehension দিয়ে ছেঁকে একটি sort করা
+  লিস্ট রিটার্ন করে, তাই এটি টেস্ট করা সহজ এবং পরে কোনো web page-ও ব্যবহার করতে পারবে। `main.py` কেবল কমান্ড parse করে,
+  ফাংশনটি কল করে আর আউটপুট ফরম্যাট করে। tuple sort key `(quantity, name)` সমান মানের ক্ষেত্রেও ক্রম নির্দিষ্ট রাখে, আর
+  `<` (`<=` নয়) "strictly below" শর্তটি বাস্তবায়ন করে।

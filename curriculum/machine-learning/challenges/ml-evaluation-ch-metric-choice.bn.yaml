@@ -1,0 +1,26 @@
+title: "SMS spam filter-এর জন্য metric বেছে নিন"
+objective: false positive ও false negative-এর ব্যবসায়িক ক্ষতি থেকে একটি evaluation metric বেছে নেওয়া।
+instructions: |
+  একটি ফোন কোম্পানি তার classifier যেসব মেসেজকে spam বলে চিহ্নিত করবে, সেগুলো এমন একটি লুকানো ফোল্ডারে সরিয়ে দেবে যা
+  প্রায় কেউই খোলে না। গ্রাহকেরা support-কে দুটি কথা জানিয়েছেন:
+
+  * "আমার inbox-এ কয়েকটা spam মেসেজ থাকা বিরক্তিকর, তবে চলে।"
+  * "আমার ব্যাংক বা সন্তানের স্কুল থেকে আসা কোনো মেসেজ উধাও হয়ে গেলে আমি অন্য কোম্পানিতে চলে যাব।"
+
+  প্রায় 15% মেসেজ spam। দলটি একটি validation set-এ তিনটি মডেল তুলনা করছে এবং optimise করার জন্য অবশ্যই **একটি প্রধান
+  metric** বেছে নিতে হবে (অন্য metric-গুলো যুক্তিসঙ্গত থাকবে এই শর্তে)।
+question: এই পরিস্থিতির জন্য কোন প্রধান metric সবচেয়ে উপযুক্ত?
+options:
+  - "Accuracy, কারণ এটি confusion matrix-এর চারটি cell-কেই সংক্ষেপে প্রকাশ করে"
+  - "spam class-এর recall, যাতে যত বেশি সম্ভব spam সরানো যায়"
+  - "spam class-এর precision, যাতে spam বলে চিহ্নিত মেসেজ প্রায় সবসময়ই সত্যিকারের spam হয়"
+  - "R², কারণ এটি explained variance মাপে"
+hints:
+  - গ্রাহকেরা কোন ভুলটিকে অগ্রহণযোগ্য বলছেন - spam class-এর false positive, নাকি false negative?
+  - এখানে false positive মানে একটি আসল মেসেজকে spam বলে predict করা। কোন metric-এর হরে false positive থাকে?
+explanation: |
+  একটি আসল মেসেজ হারানো (spam class-এর জন্য **false positive**) হলো ব্যয়বহুল ভুল, তাই আপনি চান মডেলের spam prediction-গুলো
+  বিশ্বাসযোগ্য হোক: **precision = TP / (TP + FP)**। বাস্তবে আপনি decision threshold বাড়াতে থাকবেন যতক্ষণ না precision 0.99-এর
+  মতো একটি লক্ষ্যে পৌঁছায়, তারপর সেই স্তরে recall সর্বোচ্চ করবেন - সম্ভবত scikit-learn-এর `precision_recall_curve` দিয়ে।
+  recall-কে অগ্রাধিকার দিলে বেশি spam সরত, কিন্তু বেশি আসল মেসেজও লুকিয়ে যেত - যেমন ক্যানসার screening-এর জন্য সেটি সঠিক
+  পছন্দ, এখানে নয়। accuracy-তে 85% ham সংখ্যাগরিষ্ঠতার প্রভাবই প্রধান, আর R² হলো regression-এর metric।

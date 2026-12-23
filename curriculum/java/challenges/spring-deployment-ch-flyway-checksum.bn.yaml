@@ -1,0 +1,25 @@
+title: "Flyway: migration checksum mismatch"
+objective: apply হয়ে যাওয়া migration এডিট করলে Flyway কেন চালু হতে অস্বীকার করে তা বোঝা, এবং নিরাপদ উপায়ে সেটি ঠিক করা।
+instructions: |
+  Library API-র নতুন সংস্করণ staging-এ deploy হয়ে startup-এই ক্র্যাশ করছে। `git log` বলছে, গতকাল কেউ
+  `V2__create_loan.sql`-এ একটি column যোগ করেছেন - যে ফাইলটি গত সপ্তাহেই staging-এ apply হয়ে গিয়েছিল।
+question: টিমের কী করা উচিত?
+options:
+  - "flyway_schema_history টেবিলটি মুছে দিন, যাতে Flyway সব migration আবার চালায়"
+  - "V2__create_loan.sql-কে ঠিক সেই content-এ ফিরিয়ে আনুন যা apply হয়েছিল, আর নতুন column-টি একটি নতুন migration V4__add_loan_renewal_count.sql-এ রাখুন"
+  - "production-এ spring.flyway.validate-on-migrate=false সেট করুন, যাতে error-টি চলে যায়"
+  - "spring.jpa.hibernate.ddl-auto=update-এ চলে যান, যাতে Hibernate নিজেই column-টি যোগ করে"
+hints:
+  - Flyway প্রতিটি apply করা migration-এর checksum flyway_schema_history-তে রাখে। checksum ভিন্ন হলে সে কী বোঝে?
+  - apply করা migration হলো ইতিহাস। যে ডেটাবেস পুরনো সংস্করণটি ইতিমধ্যে চালিয়েছে, সেখানে ইতিহাস বদলাবেন কীভাবে?
+explanation: |
+  Flyway প্রতিটি apply করা script আর তার checksum মনে রাখে। startup-এ সে classpath-এর ফাইলগুলোর checksum আবার হিসাব করে;
+  না মিললে তার মানে দাঁড়ায় "আমি যে script চালিয়েছিলাম আর আপনি যেটি দেখাচ্ছেন সেটি এক নয়", এবং staging-এর schema আর ফাইল
+  থেকে হুবহু পুনরায় তৈরি করা যায় না। Flyway আন্দাজ না করে থেমে যায় - ঠিক যা আপনি চান।
+
+  নিয়মটি হলো: **কোনো shared জায়গায় apply হওয়ার পর migration কখনো এডিট করবেন না।** V2 revert করুন এবং
+  `ALTER TABLE loan ADD COLUMN renewal_count INT NOT NULL DEFAULT 0;` সহ `V4__add_loan_renewal_count.sql` যোগ করুন। তাহলে
+  প্রতিটি environment একইভাবে সামনে এগোবে। `flyway repair` কেবল সেই বিরল ক্ষেত্রের জন্য, যখন আপনি নিশ্চিত যে এডিটটি নিছক
+  সাজসজ্জার (comment, whitespace)। history টেবিল মুছলে Flyway বিদ্যমান টেবিলগুলো আবার তৈরি করতে যায়, validation বন্ধ করলে
+  আসল drift চাপা পড়ে, আর production-এ `ddl-auto=update` দিলে schema পরিবর্তনের উপর নিয়ন্ত্রণ হারান - এর বদলে Flyway-এর
+  পাশাপাশি `ddl-auto=validate` ব্যবহার করুন।

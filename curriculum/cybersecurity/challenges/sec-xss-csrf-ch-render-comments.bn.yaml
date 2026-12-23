@@ -1,0 +1,32 @@
+title: যে comment তালিকা আধাআধি escape করে
+objective: stored XSS ঠেকাতে প্রতিটি context-এর (text ও quote দেওয়া attribute) প্রতিটি মানে HTML output encoding প্রয়োগ করা।
+instructions: |
+  আপনার blog এই ছোট ফাংশনটি দিয়ে comment তালিকা render করে। একজন সহকর্মী comment-এর text-এর জন্য আগেই `html.escape`
+  যোগ করেছেন - কিন্তু নিজের security review করতে গিয়ে আপনি লক্ষ্য করলেন, লেখকের নাম দুই জায়গায় ব্যবহৃত হয়েছে অথচ
+  কখনোই encode করা হয়নি, আর text escape করা হয়েছে `quote=False` দিয়ে।
+
+  প্রোগ্রামটি নিরাপদ করুন: **ইউজারের প্রতিটি মান `html.escape`-এর default setting দিয়ে encode করুন** (যা quote-ও
+  encode করে)।
+
+  * ইনপুট: প্রতি লাইনে একটি comment, `author|text` আকারে (**প্রথম** `|`-এ ভাগ করুন)। `|` ছাড়া কোনো লাইন হলো
+    `anonymous`-এর comment, যার text পুরো লাইনটি। স্পেস ছেঁটে ফেলার পর ফাঁকা থাকা লাইন বাদ দিন।
+  * আউটপুট: `<ul>`, তারপর প্রতিটি comment-এর জন্য একটি `<li title="AUTHOR"><b>AUTHOR</b>: TEXT</li>`, তারপর `</ul>`।
+
+  HTML কাঠামো বদলাবেন না - শুধু মানগুলো যেভাবে বসানো হয় সেটি বদলান।
+hints:
+  - "`render`-এর f-string-টি দেখুন: এটি ইউজারের কয়টি মান বসাচ্ছে, আর তার কয়টি `html.escape`-এর মধ্য দিয়ে যাচ্ছে?"
+  - "লেখকের নাম একটি quote দেওয়া attribute-এর ভেতরে আছে। কোন অক্ষরটি একটি মানকে `title=\"...\"` থেকে বের হয়ে যেতে দেয়?"
+  - "একবার escape করুন, দুবার ব্যবহার করুন: `safe_author = html.escape(author)` এবং `safe_text = html.escape(text)` (default quote=True), তারপর এগুলো f-string-এ বসান।"
+explanation: |
+  starter কোডটি তিনটি insertion-এর মধ্যে মাত্র একটিকে সুরক্ষা দিয়েছিল। লেখকের নাম কাঁচা অবস্থায় quote দেওয়া attribute ও
+  element-এর body দুই জায়গাতেই যেত, তাই `<script>...`-এর মতো একটি নাম (একবার সংরক্ষিত, প্রত্যেক দর্শককে দেখানো) কিংবা
+  `x" onmouseover="..."` (যা `title` attribute বন্ধ করে একটি event handler জুড়ে দেয়) **stored XSS** হয়ে যেত।
+
+  default `quote=True` সহ `html.escape(value)` `&`, `<`, `>`, `"` এবং `'` encode করে, ফলে মানটি tag-এর মাঝের text হিসেবে
+  এবং *quote দেওয়া* attribute-এর ভেতরে দুই জায়গাতেই নিরাপদ হয়। সব জায়গায় একই encoding ব্যবহার করলে কোড সরল থাকে আর ভুল
+  mode বেছে নেওয়ার ঝুঁকি থাকে না। খেয়াল করুন, `&`-ও encode করতে হয় (`&amp;`), নাহলে ইউজারের টাইপ করা `&lt;`-এর মতো লেখা
+  `<` হিসেবে দেখাত।
+
+  সব context-এর জন্য HTML escaping যথেষ্ট নয় - `<script>`, `style`, event handler বা `href` URL-এর ভেতরের মানের জন্য
+  অন্য নিয়ম লাগে (লেসনের `safe_link` দেখুন)। আসল প্রজেক্টে auto-escaping template engine-কে এই কাজ করতে দিন এবং ইউজারের
+  content-কে "safe" বলে চিহ্নিত করা এড়িয়ে চলুন।

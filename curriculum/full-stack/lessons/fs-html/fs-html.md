@@ -42,6 +42,23 @@ quiz:
     options: ["type=\"text\"", "type=\"email\"", "type=\"string\"", "type=\"mail\""]
     answer: 1
     explanation: type="email" shows an email keyboard on phones and lets the browser check the format before submitting.
+  - type: output
+    question: What does this print?
+    code: |
+      const title = 'Tom & "Jerry"';
+      const safe = title.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
+      console.log(`<img alt="${safe}">`);
+    answer: '<img alt="Tom &amp; &quot;Jerry&quot;">'
+    explanation: The & is escaped first, then the double quotes. Without &quot; the first quote inside the text would end the alt attribute early and break the tag.
+  - type: choice
+    question: A "Delete" control removes a row from a list on the page without going to another URL. Which element is the right one?
+    options:
+      - "<a href=\"#\">Delete</a>"
+      - "<div onclick=\"remove()\">Delete</div>"
+      - "<button type=\"button\">Delete</button>"
+      - "<span class=\"btn\">Delete</span>"
+    answer: 2
+    explanation: An action that does not navigate is a button. A button is focusable with Tab, works with Enter and Space, and is announced as a button; a link is for going to another URL, and div/span have no meaning at all.
 exercise:
   prompt: >
     Complete `field(id, labelText, type)` so it returns an accessible form field: a label linked to an input with
@@ -188,6 +205,54 @@ console.log(html);
 8. In the JavaScript, `escapeHtml` replaces `&` first (otherwise you would double-escape the entities you just
    created), then the other special characters. The malicious comment is shown as harmless text.
 
+## Another worked example
+
+The first example was a page with headings and a form. Real pages also show **tabular data** - a timetable, a
+price list, an order history. This time we generate an accessible `<table>` from an array of objects, the way a
+server or a script does when it builds a page from data. It runs in Node:
+
+```javascript
+function escapeHtml(text) {
+  return String(text)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+const routes = [
+  { no: 7, from: "Mirpur", to: "Motijheel", note: "AC & non-AC" },
+  { no: 27, from: "Uttara", to: "Azimpur", note: "" },
+];
+
+function routeTable(caption, rows) {
+  const head = ["Route", "From", "To", "Note"]
+    .map(h => `<th scope="col">${h}</th>`).join("");
+  const body = rows.map(r =>
+    `<tr><th scope="row">${r.no}</th><td>${escapeHtml(r.from)}</td>` +
+    `<td>${escapeHtml(r.to)}</td><td>${escapeHtml(r.note) || "-"}</td></tr>`
+  ).join("\n");
+  return `<table>\n<caption>${escapeHtml(caption)}</caption>\n` +
+    `<thead><tr>${head}</tr></thead>\n<tbody>\n${body}\n</tbody>\n</table>`;
+}
+
+console.log(routeTable("Buses from my stop", routes));
+```
+
+What is new here:
+
+* A table is for **data**, never for page layout. `<caption>` is the table's title, `<thead>` and `<tbody>` separate
+  the header row from the data rows.
+* `<th scope="col">` marks a column header and `<th scope="row">` a row header. A screen reader can then read a
+  cell as "Route 27, To: Azimpur" instead of a bare "Azimpur".
+* `String(text)` lets `escapeHtml` accept numbers too, and every value that comes from the data goes through it.
+  The note `AC & non-AC` is printed as `AC &amp; non-AC`, which the browser shows as `AC & non-AC`.
+* An empty cell is confusing, so `escapeHtml(r.note) || "-"` prints a dash when the note is an empty string (an
+  empty string is falsy in JavaScript).
+* The output starts with `<table>` and `<caption>Buses from my stop</caption>`, and the two data rows are
+  `<tr><th scope="row">7</th><td>Mirpur</td><td>Motijheel</td><td>AC &amp; non-AC</td></tr>` and
+  `<tr><th scope="row">27</th><td>Uttara</td><td>Azimpur</td><td>-</td></tr>`.
+
 ## Common mistakes
 
 * **Div soup.** Pages built only from `<div>` and `<span>` work visually but are invisible structure to search
@@ -201,6 +266,22 @@ console.log(html);
   framework that escapes by default, or escape it yourself.
 * **Trusting browser validation.** `required` and `type="email"` are for user experience; the server must still
   validate everything.
+
+## Try it yourself
+
+Three short drills. Copy `escapeHtml` from the worked example above into the Playground, write each function, run
+it and compare with the expected result.
+
+1. **Escape a sentence.** Print `escapeHtml("5 < 6 & 7 > 2")`. *Expected:* `5 &lt; 6 &amp; 7 &gt; 2`.
+2. **A safe link.** Write `link(href, text)` that returns an `<a>` element and escapes **both** values. Print
+   `link("/projects?a=1&b=2", "My <best> work")`. *Expected:*
+   `<a href="/projects?a=1&amp;b=2">My &lt;best&gt; work</a>`.
+3. **A labelled dropdown.** Write `selectField(id, label, options)` that returns a `<label>` linked to a `<select>`
+   with one `<option>` per item. Print `selectField("city", "City", ["Dhaka", "Khulna"])`. *Expected:*
+   `<label for="city">City</label><select id="city" name="city"><option>Dhaka</option><option>Khulna</option></select>`.
+
+If your output differs by a single character, compare it with the expected line piece by piece - in HTML a missing
+quote or a wrong `for`/`id` pair is exactly the kind of bug that breaks a form silently.
 
 ## Mini assignment
 

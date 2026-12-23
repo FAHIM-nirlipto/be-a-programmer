@@ -48,6 +48,23 @@ quiz:
       - "An empty result"
     answer: 2
     explanation: Without a condition every row is combined with every row (a CROSS JOIN). This is rarely what you want.
+  - type: output
+    question: In the shop dataset there are 10 customers and 16 orders. What number does this return?
+    code: |
+      SELECT COUNT(*)
+      FROM customers cu
+      LEFT JOIN orders o ON o.customer_id = cu.id;
+    answer: "17"
+    explanation: Nine customers have orders, which gives one row per order - 16 rows. Jamil Ahmed has no order, and the LEFT JOIN keeps him once with NULLs in the order columns. 16 + 1 = 17.
+  - type: choice
+    question: The shop has 16 orders, but orders o JOIN order_items oi ON oi.order_id = o.id returns 26 rows. Why?
+    options:
+      - "The join condition is wrong, so it produced a Cartesian product"
+      - "An order appears once for every order line it has, and several orders have more than one line"
+      - "INNER JOIN adds a NULL row for every order that has no lines"
+      - "SQLite counts every row of both tables"
+    answer: 1
+    explanation: A join returns one row per matching PAIR. An order with three lines matches three order_items rows, so it shows up three times. The result has as many rows as there are order lines - 26 - not as many as there are orders.
 ---
 
 ## Why it matters
@@ -154,6 +171,48 @@ ORDER BY o.id;
 6. The third query shows `NULL` method and amount for orders 4, 9, 15 and 16 - cancelled or brand new orders that
    were never paid. An inner join would have hidden them.
 
+## Another worked example
+
+The sales team asks two questions that both contain the word "every". First: "show **every** customer from
+Chattogram and Barishal with their orders". Second: "for **every** order of the first quarter of 2025, show the
+card payment if there is one". In both, the rows without a partner are exactly the rows the team wants to see.
+
+```sql dataset=shop
+-- 1) Every customer of two cities with their orders (customers come first: they are the left table)
+SELECT cu.name,
+       cu.city,
+       o.id     AS order_id,
+       o.status
+FROM customers cu
+LEFT JOIN orders o ON o.customer_id = cu.id
+WHERE cu.city IN ('Chattogram', 'Barishal')
+ORDER BY cu.name, o.id;
+
+-- 2) Every order placed before April 2025, with its CARD payment if it has one
+SELECT o.id,
+       o.status,
+       pay.method,
+       pay.amount
+FROM orders o
+LEFT JOIN payments pay ON pay.order_id = o.id
+                      AND pay.method = 'CARD'
+WHERE o.ordered_at < '2025-04-01'
+ORDER BY o.id;
+```
+
+What is new here:
+
+* **The table you must not lose goes on the left.** In query 1 that is `customers`, not `orders`. The result has
+  four rows: Bristy Saha twice (orders 2 and 11), Ishrat Jahan once (order 12) and Jamil Ahmed once with `NULL`
+  in `order_id` and `status` - he has never ordered. An inner join would return only three rows.
+* **A one-to-many join repeats the "one" side.** Bristy Saha is one customer, but she appears once per order.
+* **A `WHERE` filter on the *left* table is harmless.** `cu.city IN (...)` and `o.ordered_at < '2025-04-01'` only
+  look at columns that are never filled with `NULL` by the join, so no unmatched row is lost.
+* **A filter on the *right* table belongs in `ON`.** Query 2 returns all seven first-quarter orders: 1, 3 and 7
+  show `CARD` with 1340.0, 5200.0 and 3500.0; orders 2, 4, 5 and 6 show `NULL` (paid another way or not at all).
+  Move `pay.method = 'CARD'` into `WHERE` and only three rows are left - the outer join has silently become an
+  inner join.
+
 ## Common mistakes
 
 * **Forgetting the ON condition** (or joining on the wrong columns). You get a Cartesian product or nonsense pairs.
@@ -165,6 +224,24 @@ ORDER BY o.id;
   `COUNT(*)` counts lines, not orders. Use `COUNT(DISTINCT o.id)` - more in the Aggregations module.
 * **Ambiguous column names.** `SELECT id FROM orders JOIN payments ...` fails because both tables have `id`.
 * **Choosing INNER when the business question says "all".** "List *all* courses and their teachers" means LEFT.
+
+## Try it yourself
+
+Three short drills on the `school` dataset. Write each query in the SQL playground, run it, and compare with the
+expected result.
+
+1. **Two tables.** List every teacher's full name with the name of their department, sorted by teacher name.
+   *Expected:* 8 rows; the first is `Arif Hossain | Arts`, the last is `Tanvir Hasan | Science`.
+2. **Keep the unmatched row.** Show the code of every course of the Computing department (`department_id = 4`)
+   with its teacher's full name - including a course that has no teacher yet. *Expected:* 3 rows -
+   `CS101 | Imran Kabir`, `CS201 | Farhana Yasmin`, `CS202 | NULL`.
+3. **Three tables.** For term `2025-T2`, show the first name, the course title and the score of every enrolled
+   student who lives in Dhaka, sorted by first name. *Expected:* 5 rows - Anika (Web Development, 85), Ayesha
+   (English Writing, 81), Farzana (Introduction to Programming, `NULL`), Mim (Web Development, `NULL`), Nusrat
+   (Drawing, 85).
+
+Before you run a join, say out loud how many rows you expect. If the real number is different, you have just
+found either a missing match or a repeated row - and you found it before your users did.
 
 ## Mini assignment
 

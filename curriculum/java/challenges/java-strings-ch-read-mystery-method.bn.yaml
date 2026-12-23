@@ -1,0 +1,21 @@
+title: "কোড পড়া: এই মেথডটি কী করে?"
+objective: অচেনা String-প্রসেসিং কোড পড়া এবং তার আচরণ নিখুঁতভাবে বর্ণনা করা।
+instructions: |
+  আপনি একটি টিমে যোগ দিয়ে কোড বেসে documentation ছাড়া এই helper-টি পেলেন। মন দিয়ে পড়ুন (মনে মনে কয়েকটি ইনপুট দিয়ে
+  দেখুন, যেমন `"aaaaabbb"`, `"aaabccdd"` আর `""`) এবং সবচেয়ে নিখুঁত বর্ণনাটি বেছে নিন।
+question: কোন বর্ণনাটি সঠিক?
+options:
+  - "এটি গোনে প্রতিটি অক্ষর String-এর যেকোনো জায়গায় মোট কতবার আছে, যেমন \"abab\" হয়ে যায় \"a2b2\"।"
+  - "এটি পরপর আসা একই character-এর run সংকুচিত করে, যেমন \"aaaaabbb\" হয় \"a5b3\", তবে সংকুচিত রূপটি ছোট না হলে মূল String-ই return করে।"
+  - "এটি duplicate character সরিয়ে দেয়, যেমন \"aaaaabbb\" হয়ে যায় \"ab\"।"
+  - "এটি সবসময় সংকুচিত রূপটি return করে, যেমন \"abc\" হয়ে যায় \"a1b1c1\"।"
+hints:
+  - "\"aaaaabbb\" ধাপে ধাপে অনুসরণ করুন। out-এ কখন কিছু append হয় - প্রতিটি character-এ, নাকি শুধু character বদলালে?"
+  - "\"abab\"-এ পাশাপাশি দুটি সমান character নেই। এর run-length রূপ কেমন হতো, আর সেটি কি ইনপুটের চেয়ে ছোট?"
+  - শেষ লাইনটি খুব মন দিয়ে পড়ুন - মেথডটি দুটি String-এর যেকোনো একটি return করতে পারে।
+explanation: |
+  এটি **run-length encoding**। `current` ও `count` পরপর একই character-এর run-এর হিসাব রাখে; character বদলালেই শেষ হওয়া
+  run-টি character + count হিসেবে append হয়, আর শেষ run-টি append হয় লুপের পরে। `"aaabccdd"` → `a3b1c2d2` (8টি
+  character - ইনপুটের সমান length, তাই আসলে মূল `"aaabccdd"`-ই return হয়!), অথচ `"aaaaabbb"` → `a5b3`, যা ছোট, তাই
+  সেটিই return হয়। Option A ভুল, কারণ শুধু *পরপর* পুনরাবৃত্তি গোনা হয় (`"abab"` হতো `a1b1a1b1`)। Option D শেষের length
+  তুলনাটি উপেক্ষা করে। return statement মন দিয়ে পড়াই এখানে আসল কথা: helper-গুলোতে প্রায়ই এমন শর্ত লুকিয়ে থাকে।

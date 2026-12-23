@@ -56,6 +56,32 @@ quiz:
       - "There is no difference"
     answer: 0
     explanation: setUpTestData runs once inside a class-level transaction; Django restores the data for every test, which makes large suites much faster.
+  - type: output
+    question: unittest runs the tests of a class in alphabetical order. What does this print?
+    code: |
+      import unittest
+      class T(unittest.TestCase):
+          def setUp(self):
+              self.cart = []
+          def test_a_add(self):
+              self.cart.append("ticket")
+              print("a", len(self.cart))
+          def test_b_empty(self):
+              print("b", len(self.cart))
+      unittest.defaultTestLoader.loadTestsFromTestCase(T).run(unittest.TestResult())
+    answer: |
+      a 1
+      b 0
+    explanation: setUp runs before every test and builds a fresh cart, so the ticket added in test_a_add is gone when test_b_empty runs. That isolation is what lets tests run in any order.
+  - type: choice
+    question: A test for "a student cannot delete an event" only asserts that the response status is 403. What important check is missing?
+    options:
+      - "That the response time is below 100 ms"
+      - "That the event still exists in the database - a view could return 403 and still have deleted the row"
+      - "That the student has a valid e-mail address"
+      - "Nothing; the status code proves the behaviour"
+    answer: 1
+    explanation: A status code is only what the API says; the effect is what it did. Good API tests assert both, for example Event.objects.filter(pk=...).exists() after the forbidden delete.
 exercise:
   prompt: >
     The three unit tests describe the seat rules of the Campus Events API. One test fails because `seats_left`
@@ -244,6 +270,62 @@ def test_anonymous_cannot_create_event():
 8. The pytest example asserts 401 because the project uses JWT authentication - with session-only auth it would be
    403 (see API Permissions).
 
+## Another worked example
+
+The API tests above need Django and a database. The rule behind the `register` endpoint, however, can be tested as
+plain Python - and that is where two more tools shine: a **mock** that stands in for the e-mail service, and
+`subTest`, which checks a whole table of cases in one test. This block runs as it is.
+
+```python
+import unittest
+from unittest.mock import Mock
+
+
+def register(event, student, mailer):
+    if student in event["students"]:
+        return 200                      # already registered: nothing to do
+    if len(event["students"]) >= event["capacity"]:
+        return 409                      # full
+    event["students"].append(student)
+    mailer.send(to=student, subject=f"Registered for {event['title']}")
+    return 201
+
+
+class RegisterTests(unittest.TestCase):
+    def setUp(self):
+        self.event = {"title": "Robotics Fair", "capacity": 2, "students": []}
+        self.mailer = Mock()            # stands in for the real e-mail service
+
+    def test_first_registration_sends_one_email(self):
+        self.assertEqual(register(self.event, "rina", self.mailer), 201)
+        self.mailer.send.assert_called_once_with(to="rina", subject="Registered for Robotics Fair")
+
+    def test_status_codes_for_each_case(self):
+        cases = [("rina", 201), ("rina", 200), ("tom", 201), ("mita", 409)]
+        for student, expected in cases:
+            with self.subTest(student=student, expected=expected):
+                self.assertEqual(register(self.event, student, self.mailer), expected)
+        self.assertEqual(self.mailer.send.call_count, 2)
+
+
+result = unittest.TestResult()
+unittest.defaultTestLoader.loadTestsFromTestCase(RegisterTests).run(result)
+print(f"tests run={result.testsRun} failures={len(result.failures)} errors={len(result.errors)}")
+```
+
+What is new here:
+
+* `Mock()` accepts any call and remembers it. The function receives the mailer as a parameter (**dependency
+  injection**), so the test can pass a fake one and no real e-mail is ever sent.
+* `assert_called_once_with(...)` checks the *side effect*: exactly one call, with exactly these arguments. It fails
+  for zero calls, two calls or a wrong subject.
+* `subTest` turns one test method into a table of cases - new, repeated, another student, full event. If one row
+  fails, the report names that row (`student='mita', expected=409`) and the other rows are still checked.
+* The last assertion counts e-mails across the whole table: four attempts, but only the two `201` answers may send
+  one. The duplicate and the rejected registration must stay silent.
+* `setUp` gives every test a new event and a new mock, so the e-mail counted in the first test does not leak into
+  the second. Output: `tests run=2 failures=0 errors=0`.
+
 ## Common mistakes
 
 * **Testing only the happy path.** Most production bugs live in 400/401/403/404 paths and edge cases.
@@ -252,6 +334,24 @@ def test_anonymous_cannot_create_event():
 * **Calling real external services** (SMTP, payment APIs) - mock them with `unittest.mock.patch` or use test backends.
 * **Using `time.sleep` or the real clock** - freeze or inject time instead.
 * **Chasing 100% coverage** with assertion-free tests. Coverage shows what is *not* tested; it does not prove quality.
+
+## Try it yourself
+
+Three short drills in plain `unittest`, so they run in the Playground without Django. Finish each script with the
+three lines from the example above that run the class and print the `tests run=...` summary.
+
+1. **Three tests for one rule.** Write `is_full(capacity, registered)` that returns `True` when no seat is left,
+   and a `TestCase` with three tests: below capacity, exactly at capacity, above capacity.
+   *Expected:* `tests run=3 failures=0 errors=0`.
+2. **Watch a test catch a bug.** In `is_full`, change `>=` to `>` on purpose and run the same tests again.
+   *Expected:* `tests run=3 failures=1 errors=0` - the "exactly at capacity" test is the one that fails. Then put
+   the `>=` back.
+3. **Count the calls on a mock.** Write `notify(mailer, students)` that calls `mailer.send(to=student)` once for
+   every **different** student. Call it with a `Mock()` and `["rina", "tom", "rina"]`, then print
+   `mailer.send.call_count`. *Expected:* `2`.
+
+Read the failure in drill 2 carefully before you fix it: a test you have never seen fail is a test you cannot fully
+trust.
 
 ## Mini assignment
 

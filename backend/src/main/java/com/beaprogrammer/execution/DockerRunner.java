@@ -2,6 +2,7 @@ package com.beaprogrammer.execution;
 
 import com.beaprogrammer.config.AppProperties;
 import com.beaprogrammer.curriculum.CurriculumService;
+import com.beaprogrammer.curriculum.Lang;
 import com.beaprogrammer.curriculum.model.Curriculum.SourceFile;
 import com.beaprogrammer.execution.ExecutionModels.BatchResult;
 import com.beaprogrammer.execution.ExecutionModels.Job;
@@ -99,9 +100,11 @@ public class DockerRunner implements CodeRunner {
                                     "GOPROXY=off", "CGO_ENABLED=0"));
                 }
                 case "php" -> new BatchResult(null, runAll(docker.getPhpImage(), ws, "php -d display_errors=stderr main.php", job), name());
-                default -> new BatchResult(null, List.of(RunResult.of(Status.UNAVAILABLE, "Unsupported language")), name());            };
+                default -> new BatchResult(null, List.of(RunResult.of(Status.UNAVAILABLE,
+                        Lang.pick("Unsupported language", "এই ল্যাঙ্গুয়েজ সাপোর্ট করা হয় না"))), name());            };
         } catch (IOException e) {
-            return new BatchResult(null, List.of(RunResult.of(Status.UNAVAILABLE, "Could not prepare the workspace")), name());
+            return new BatchResult(null, List.of(RunResult.of(Status.UNAVAILABLE,
+                    Lang.pick("Could not prepare the workspace", "ওয়ার্কস্পেস প্রস্তুত করা যায়নি"))), name());
         }
     }
 

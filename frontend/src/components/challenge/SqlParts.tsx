@@ -4,6 +4,7 @@ import { http } from "@/lib/api";
 import type { RunResponse, SqlReport } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Spinner } from "@/components/ui/misc";
+import { useT } from "@/lib/i18n";
 
 /** Reads the dataset's tables with a real query (the runner's SQLite copy), so the hint always matches the data. */
 const SCHEMA_QUERY =
@@ -46,16 +47,17 @@ export function useSqlSchema(dataset?: string | null) {
 
 /** Schema hint for a SQL dataset (school / shop / hr). */
 export function SqlSchema({ dataset, className }: { dataset: string; className?: string }) {
+  const t = useT();
   const schema = useSqlSchema(dataset);
   return (
     <div className={cn("rounded-xl border border-border bg-surface p-3.5", className)}>
       <p className="mb-2 flex items-center gap-2 text-sm font-semibold">
-        <Database className="size-4 text-cyan" /> Dataset <code className="rounded bg-surface-2 px-1.5 font-mono text-xs">{dataset}</code>
+        <Database className="size-4 text-cyan" /> {t("practice.sql.dataset")} <code className="rounded bg-surface-2 px-1.5 font-mono text-xs">{dataset}</code>
       </p>
       {schema.isLoading ? (
         <Spinner className="py-2" />
       ) : schema.data && schema.data.tables.length > 0 ? (
-        <ul className="space-y-1.5" aria-label={`Tables in ${dataset}`}>
+        <ul className="space-y-1.5" aria-label={t("practice.sql.tablesIn", { dataset })}>
           {schema.data.tables.map((t) => (
             <li key={t.name} className="text-[13px] leading-5">
               <span className="inline-flex items-center gap-1 font-mono font-semibold text-accent-strong">
@@ -69,8 +71,8 @@ export function SqlSchema({ dataset, className }: { dataset: string; className?:
       ) : (
         <p className="text-[13px] text-muted">
           {schema.data?.status === "UNAVAILABLE"
-            ? "The SQL runtime is not available, so the schema cannot be read."
-            : "Could not read the table list. Try `SELECT name FROM sqlite_master WHERE type='table'` in the editor."}
+            ? t("practice.sql.runtimeUnavailable")
+            : t("practice.sql.schemaFailed")}
         </p>
       )}
     </div>
@@ -79,9 +81,10 @@ export function SqlSchema({ dataset, className }: { dataset: string; className?:
 
 /** Result of a graded SQL submission: the learner's real rows and how they compare to what was expected. */
 export function SqlReportView({ report }: { report: SqlReport }) {
+  const t = useT();
   const a = report.actual;
   return (
-    <section aria-label="SQL result" className="space-y-3" data-testid="sql-report">
+    <section aria-label={t("practice.sql.resultAria")} className="space-y-3" data-testid="sql-report">
       <div className={cn("flex flex-wrap items-center gap-3 rounded-xl border p-3.5", report.passed ? "border-success/40 bg-success-soft" : "border-danger/40 bg-danger-soft")}>
         {report.passed ? <CheckCircle2 className="size-5 text-success" /> : <XCircle className="size-5 text-danger" />}
         <p className={cn("min-w-0 flex-1 font-semibold", report.passed ? "text-success" : "text-danger")}>{report.message}</p>
@@ -89,11 +92,11 @@ export function SqlReportView({ report }: { report: SqlReport }) {
       </div>
       <div className="flex flex-wrap gap-4 text-sm">
         <span>
-          Expected: <b>{report.expectedRows}</b> rows × <b>{report.expectedColumns}</b> columns
+          {t("practice.sql.expected")} <b>{report.expectedRows}</b> {t("practice.sql.rows")} × <b>{report.expectedColumns}</b> {t("practice.sql.columns")}
         </span>
         {a && !a.error && (
           <span className="text-muted">
-            Yours: <b className="text-fg">{a.rows.length}</b> rows × <b className="text-fg">{a.columns.length}</b> columns
+            {t("practice.sql.yours")} <b className="text-fg">{a.rows.length}</b> {t("practice.sql.rows")} × <b className="text-fg">{a.columns.length}</b> {t("practice.sql.columns")}
           </span>
         )}
       </div>

@@ -50,6 +50,31 @@ quiz:
       print(lines)
     answer: "['a', 'b', 'c']"
     explanation: Iterating a file yields lines including the newline character; rstrip("\n") removes it.
+  - type: output
+    question: What does this print?
+    code: |
+      from pathlib import Path
+      p = Path("log.txt")
+      p.write_text("one\n", encoding="utf-8")
+      with open(p, "a", encoding="utf-8") as f:
+          f.write("two\n")
+      print(len(p.read_text(encoding="utf-8").splitlines()))
+      with open(p, "w", encoding="utf-8") as f:
+          f.write("three\n")
+      print(p.read_text(encoding="utf-8").splitlines())
+    answer: |
+      2
+      ['three']
+    explanation: "\"a\" keeps the first line and adds a second one, so there are 2 lines. Opening with \"w\" then erases both before writing, so only 'three' is left."
+  - type: choice
+    question: "The script `/home/rina/project/tools/run.py` contains `open(\"data.txt\")`. You start it from `/home/rina` with `python project/tools/run.py`. Which file does Python try to open?"
+    options:
+      - "/home/rina/project/tools/data.txt - next to the script"
+      - "/home/rina/data.txt - in the current working directory"
+      - "/home/rina/project/data.txt - in the project root"
+      - "It searches all three folders and takes the first match"
+    answer: 1
+    explanation: A relative path is resolved against the current working directory - the folder you started the program from - not against the script's folder. Use Path(__file__).parent / "data.txt" for a file that lives next to the script.
 exercise:
   prompt: >
     Write the three tasks to `tasks.txt` (one per line), then read the file back and print the number of lines in
@@ -197,6 +222,63 @@ print("exists?", entry.exists(), "| suffix:", entry.suffix, "| parent:", entry.p
 8. Reading a non-existent file raises `FileNotFoundError`, which we handle with a friendly message.
 9. Path properties: `exists()`, `suffix` (`.txt`) and `parent` (the `diary` folder).
 
+## Another worked example
+
+The diary example wrote a few fixed lines. A more typical job is a small shop that appends every order to a log
+file inside a year/month folder, reads the log back to build totals, and writes a report that must **never**
+overwrite an existing one. This uses nested folders, the `"a"` mode in a loop, parsing each line, and the `"x"` mode.
+
+```python
+from pathlib import Path
+
+base = Path("shop_data")
+month = base / "2026" / "11"
+month.mkdir(parents=True, exist_ok=True)       # creates shop_data/2026/11 in one go
+
+log = month / "orders.log"
+log.write_text("", encoding="utf-8")           # start every run with an empty log
+
+for order_id, amount in [("A101", 450), ("A102", 1200), ("A103", 80)]:
+    with open(log, "a", encoding="utf-8") as f:
+        f.write(f"{order_id},{amount}\n")
+
+total = 0
+big_orders = []
+with open(log, encoding="utf-8") as f:
+    for line in f:
+        order_id, amount = line.strip().split(",")
+        total += int(amount)
+        if int(amount) >= 400:
+            big_orders.append(order_id)
+print("total:", total, "| big orders:", big_orders)
+
+report = base / "report.txt"
+report.unlink(missing_ok=True)                 # remove the report of an earlier run
+for attempt in (1, 2):
+    try:
+        with open(report, "x", encoding="utf-8") as f:
+            f.write(f"total={total}\n")
+        print("attempt", attempt, "- report created")
+    except FileExistsError:
+        print("attempt", attempt, "- report exists, not overwritten")
+
+print(log.relative_to(base).as_posix(), "|", log.parent.name, "|", log.read_bytes()[:5])
+```
+
+What is new here:
+
+* `mkdir(parents=True, exist_ok=True)` creates the missing parent folders too. Without `parents=True` the call
+  fails with `FileNotFoundError`, because `shop_data/2026` does not exist yet.
+* Each order opens the log with `"a"`, writes one line and closes it again - exactly how a real program logs events
+  that arrive one at a time. Nothing that was written before is lost.
+* Everything read from a file is text: `line.strip().split(",")` gives two strings, so `int(amount)` is needed before
+  adding. The first output line is `total: 1730 | big orders: ['A101', 'A102']`.
+* Mode `"x"` succeeds only when the file does not exist. The second attempt raises `FileExistsError`, so the program
+  prints `attempt 1 - report created` and then `attempt 2 - report exists, not overwritten`. `unlink(missing_ok=True)`
+  deletes a leftover report first, and does not complain when there is none.
+* The last line prints `2026/11/orders.log | 11 | b'A101,'`: `relative_to` cuts off the base folder, `as_posix()`
+  shows `/` on every operating system, and `read_bytes()` returns raw **bytes** (note the `b'...'`) instead of text.
+
 ## Common mistakes
 
 * **Opening with `"w"` when you meant `"a"`.** The old content is gone instantly. Use `"x"` when you must never
@@ -208,6 +290,22 @@ print("exists?", entry.exists(), "| suffix:", entry.suffix, "| parent:", entry.p
 * **Assuming the working directory is the script's folder.** Use `Path(__file__).parent / "data.txt"` for files
   that live next to the script.
 * **`f.read()` on a 5 GB log file.** Iterate line by line instead.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, and compare with the expected result.
+
+1. **Write and count.** Write the three lines `red`, `green`, `blue` to `colors.txt` with `write_text`, read the file
+   back and print how many lines it has. *Expected:* `3`.
+2. **Append in a loop.** Create `steps.txt` containing the line `start` with mode `"w"`. Then, in a loop, open it
+   with `"a"` three times and add `step 1`, `step 2`, `step 3`. Read the file and print the number of lines and the
+   last line. *Expected:* `4` and `step 3`.
+3. **Find and guard.** Create a folder `box` with the files `a.txt`, `b.txt` and `c.md` (any content). Print the
+   names of only the `.txt` files in sorted order, then try to read `box/missing.txt` and print `not found` instead
+   of crashing. *Expected:* `a.txt`, `b.txt`, `not found`.
+
+If a result differs, print `path.read_text(encoding="utf-8")` right after writing and look at what is really in the
+file - most file bugs are a wrong mode or a missing `"\n"`.
 
 ## Mini assignment
 

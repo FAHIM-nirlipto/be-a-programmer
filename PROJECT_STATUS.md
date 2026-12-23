@@ -25,7 +25,7 @@ Backend http://localhost:8095 (Swagger `/swagger-ui.html`) · Frontend http://lo
 
 | Area | Evidence |
 |---|---|
-| Curriculum | **12 tracks, 356 lessons, 588 challenges, 54 projects, 333 interview questions, 11 Bangla lessons**. `python scripts/validate_curriculum.py --run` → **0 errors, 0 warnings**: every exercise solution, challenge solution (against every test, and every starter fails at least one), predict-output answer and runnable example was executed. |
+| Curriculum | **12 tracks, 356 lessons, 588 challenges, 54 projects, 333 interview questions**; Bangla: everything except lessons, plus 60 of 356 lessons. `python scripts/validate_curriculum.py --run` → **0 errors, 0 warnings**: every exercise solution, challenge solution (against every test, and every starter fails at least one), predict-output answer and runnable example was executed. |
 | Coverage | Foundations 32/32 modules, Java 60/60, Python 38/38, Django 37/37, Database 20/20, ML 29/29, AI 19/19, Full Stack 16/16, QA 16/16, Cyber Security 22/22, AI Agent Developer 18/18, Blockchain Developer 18/18. All 325 modules have lessons; no module is *Planned* any more (the last 26 were written 2026-12-03, see `docs/CURRICULUM_COVERAGE.md`). ML/AI library code (scikit-learn, PyTorch, TensorFlow, Hugging Face, MLflow) is `norun` because the sandbox runs stdlib Python only; their exercises and challenges model the ideas in plain Python. |
 | Backend tests | `mvn test`: **37/37 pass**. Covers the curriculum loader on the real content (0 issues), auth, the full learner journey, sandbox security per language, competency rules, achievement rules, the mentor including an Ollama adapter against a fake server. |
 | Frontend tests | `npm test`: **40/40 pass**. `npx tsc -b` is clean and `vite build` succeeds. |
@@ -49,8 +49,7 @@ Backend http://localhost:8095 (Swagger `/swagger-ui.html`) · Frontend http://lo
 - **Facts to re-check:** Ethereum gas numbers after the Glamsterdam upgrade (listed as tentatively January 2027), the MCP
   revision (lesson describes 2026-07-28), and the Bangladesh Bank circular in `chain-careers-law` (valid one year from
   2026-10-29).
-- **Bangla:** UI navigation and 11 lessons are translated. New page texts are English-only. Bangla lessons use
-  translated section headings.
+- **Bangla:** the interface, server messages, tracks, challenges, projects, interview banks and library resources are translated. Lessons are in progress: 60 of 356 have a Bangla version (the rest show in English), and four of those (`fund-developer-life`, `fund-first-program`, `fund-functions`, `fund-how-software-works`) still lack a Bangla quiz or exercise. The translations have not had a human review. Check with `python scripts/validate_translations.py`.
 - **Reminders:** only fire while a browser tab is open (there is no push server, by design).
 - **Leftover test accounts:** test accounts created during the page checks remain in the local database. Delete
   `backend/data/` for a clean start.
@@ -62,7 +61,7 @@ Backend http://localhost:8095 (Swagger `/swagger-ui.html`) · Frontend http://lo
    were checked on 2026-12-23 and are correct: Keras 3 `EarlyStopping` restores the best weights in `on_train_end`
    even when training was not stopped early (keras `src/callbacks/early_stopping.py`, master), and transformers v5
    keeps PyTorch as the only core backend (TensorFlow/Flax support dropped; huggingface.co/blog/transformers-v5).
-2. Translate more lessons and the new UI strings into Bangla (`src/lib/i18n.ts` + `*.bn.md`).
+2. Finish the lessons: enrich the English text and add `*.bn.md` for the remaining 296 (`docs/BANGLA_TRANSLATION_BRIEF.md`).
 3. Run Docker mode and the compose file on a machine with Docker; run with a real Ollama model.
 4. ~~Add C/C++/Go/PHP runner adapters~~ Done 2026-12-23 (`execution-engine/README.md`): Docker mode for all four; local
    PHP with guards; local C/C++/Go only with `RUNNER_ALLOW_NATIVE=true`. Not yet run against real compilers or images

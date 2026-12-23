@@ -1,0 +1,29 @@
+title: একটি payment পেজের জন্য session cookie ও header বেছে নিন
+objective: cookie flag, CSP এবং CSRF token মিলিয়ে একটি যুক্তিসঙ্গত ব্রাউজার-সিকিউরিটি configuration তৈরি করা।
+instructions: |
+  আপনি আপনার কোম্পানির নিজস্ব bill-payment web app-এর login session আরও মজবুত করছেন (শুধু HTTPS-এ, একটিমাত্র domain-এ
+  চলে, অন্য কোনো সাইটের এটি embed করার দরকার নেই)। app-টি cookie দিয়ে শনাক্ত করা server-side session ব্যবহার করে, আর
+  payment form-টি একটি সাধারণ POST।
+question: কোন configuration-টি সবচেয়ে ভালো পছন্দ?
+options:
+  - "Set-Cookie: session=<id>; Path=/ - এবং backup হিসেবে session id localStorage-এ রাখুন যাতে JavaScript সেটি পড়তে পারে"
+  - "Set-Cookie: session=<id>; HttpOnly; Secure; SameSite=Lax; Path=/ - সাথে payment form-এ একটি CSRF token এবং script-src 'self' ও frame-ancestors 'none' সহ একটি Content-Security-Policy"
+  - "Set-Cookie: session=<id>; SameSite=None - আর সহজে link দেওয়ার জন্য GET /pay?to=...&amount=... দিয়ে payment গ্রহণ করুন"
+  - "Set-Cookie: session=<id>; Secure - সাইটটি HTTPS ব্যবহার করে বলে CSRF token অপ্রয়োজনীয়"
+hints:
+  - "তিন ধরনের attacker-এর কথা ভাবুন: inject করা JavaScript, form submit করা ভিন্ন একটি ওয়েবসাইট, আর network-এ আড়ি পাতা কেউ। কোন flag কাকে থামায়?"
+  - "HTTPS সংযোগটিকে রক্ষা করে, কিন্তু victim-এর ব্রাউজার বৈধ cookie সহ যে cross-site form submit করে তার বিরুদ্ধে কিছুই করে না।"
+  - "state বদলায় এমন কাজ কখনো GET রিকোয়েস্ট হওয়া উচিত নয়, আর JavaScript পড়তে পারে এমন session id-ই হলো XSS-এর ঠিক চাওয়া জিনিস।"
+explanation: |
+  Option 2 প্রতিরক্ষাগুলোকে স্তরে স্তরে সাজায়:
+
+  * `HttpOnly` - inject করা JavaScript session cookie পড়তে পারে না।
+  * `Secure` - cookie শুধু HTTPS-এর উপর দিয়ে পাঠানো হয়।
+  * `SameSite=Lax` - ব্রাউজার cross-site POST রিকোয়েস্টের সাথে cookie পাঠায় না, যা বেশিরভাগ CSRF আটকে দেয়।
+    (`Strict` আরও কড়া, তবে ইউজার অন্য সাইটের link ধরে এলেও cookie বাদ দেয়।)
+  * form-এর একটি **CSRF token** SameSite কার্যকর না হলেও সুরক্ষা দেয় (পুরোনো ব্রাউজার, same-site subdomain)।
+  * **CSP** `script-src 'self'` inline ও বাইরের script আটকায়; `frame-ancestors 'none'` clickjacking থামায়।
+
+  Option 1 যেকোনো XSS payload-এর হাতে session তুলে দেয়। Option 3 স্পষ্টভাবে cross-site cookie-র অনুমতি দেয় এবং একটি
+  সাধারণ link বা ছবি দিয়েই payment চালু করা সম্ভব করে - পাঠ্যবইয়ের মতো একটি CSRF ফাঁক। Option 4 transport security-কে
+  রিকোয়েস্টের authenticity-র সাথে গুলিয়ে ফেলে: কোন *পেজ* রিকোয়েস্টটি ঘটাল, HTTPS তা বলে দেয় না।

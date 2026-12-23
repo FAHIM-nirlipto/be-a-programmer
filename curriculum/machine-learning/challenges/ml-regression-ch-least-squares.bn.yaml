@@ -1,0 +1,29 @@
+title: least squares দিয়ে একটি রেখা fit করুন
+objective: closed-form least-squares সূত্র দিয়ে simple linear regression implement করা এবং একটি prediction করা।
+instructions: |
+  **stdin**-এ training point থাকে, প্রতি লাইনে একটি `x y` জোড়া, তারপর **শেষ লাইনে একটিমাত্র সংখ্যা**: যে `x`-এর জন্য prediction
+  করতে হবে।
+
+  least squares দিয়ে `y = intercept + slope * x` fit করুন:
+
+  * `slope = Σ (x - x̄)(y - ȳ) / Σ (x - x̄)²`
+  * `intercept = ȳ - slope * x̄`
+
+  তিন দশমিক ঘরে তিনটি লাইন প্রিন্ট করুন:
+
+  ```text
+  slope 2.000
+  intercept 0.000
+  prediction 8.000
+  ```
+
+  সব training `x` মান সমান হলে কোনো রেখা fit করা যায় না - শুধু `cannot fit` প্রিন্ট করুন।
+hints:
+  - starter কেবল প্রথম ও শেষ point দিয়ে রেখা টানে। least squares-কে অবশ্যই সব point ব্যবহার করতে হবে।
+  - আগে x ও y-এর mean হিসাব করুন, তারপর slope সূত্রের দুটি sum।
+  - হর Σ (x - x̄)² যদি 0 হয়, "cannot fit" প্রিন্ট করে থামুন।
+explanation: |
+  least squares এমন রেখা বেছে নেয় যা **সব** point থেকে উল্লম্ব দূরত্বের বর্গের যোগফলকে সর্বনিম্ন করে। slope হলো x ও y-এর
+  covariance ভাগ x-এর variance, আর fit করা রেখাটি সবসময় mean-এর বিন্দু `(x̄, ȳ)` দিয়ে যায়। সব x একই হলে x-এর variance শূন্য
+  হয় এবং অসংখ্য রেখা সমান খারাপভাবে fit করে - সূত্রটি তখন শূন্য দিয়ে ভাগ করত, তাই প্রোগ্রাম কাজটি করতে অস্বীকার করে।
+  scikit-learn-এর `LinearRegression` একসাথে অনেক feature-এর জন্য একই সমস্যা সমাধান করে।

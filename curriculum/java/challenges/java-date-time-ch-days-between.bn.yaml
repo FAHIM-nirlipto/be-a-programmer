@@ -1,0 +1,20 @@
+title: "লাইব্রেরির জরিমানা ক্যালকুলেটর"
+objective: DateTimeFormatter দিয়ে তারিখ পার্স করা এবং leap year ও মাসের শেষ দিনসহ ChronoUnit দিয়ে দিন গোনা।
+instructions: |
+  স্কুল লাইব্রেরি **14 দিনের** জন্য বই ধার দেয়। দেরির প্রতিটি দিনের জন্য খরচ **5 টাকা**।
+
+  * ইনপুট (stdin): প্রতি লাইনে একটি ধার `borrowed returned`, তারিখ `dd/MM/yyyy` ফরম্যাটে, যেমন
+    `25/01/2024 15/02/2024`। ফাঁকা লাইন উপেক্ষা করা হয়।
+  * প্রতিটি ধারের জন্য প্রিন্ট করুন `due <due date in ISO format> late <days> fine <taka>`।
+    বইটি due date-এ বা তার আগে ফেরত এলে `late` হলো `0` আর `fine` হলো `0`।
+  * `returned` যদি `borrowed`-এর আগে হয়, সেই লাইনের জন্য `invalid` প্রিন্ট করুন।
+hints:
+  - |-
+    `DateTimeFormatter.ofPattern("dd/MM/yyyy")`-সহ `LocalDate.parse(text, formatter)` তারিখগুলো পড়ে।
+  - due date হলো `borrowed.plusDays(14)`। invalid ক্ষেত্রের জন্য আগে `returned.isBefore(borrowed)` যাচাই করুন।
+  - "আগে ফেরত দিলে `ChronoUnit.DAYS.between(due, returned)` ঋণাত্মক হয় - `Math.max(0, ...)` ব্যবহার করুন।"
+explanation: |
+  `LocalDate` মাসের দৈর্ঘ্য আর leap year আপনার হয়ে সামলায়: 25 জানুয়ারি 2024 + 14 দিন হলো 8 ফেব্রুয়ারি, আর 2024 সালের
+  29 ফেব্রুয়ারি দেরির দিনগুলোতে নিজে থেকেই গোনা হয়। `ChronoUnit.DAYS.between(a, b)` `a` (সহ) থেকে `b` (বাদে) পর্যন্ত
+  গোনে, যা ঠিক "due date-এর পরের দিনসংখ্যা"। হাতে লেখা দিন/মাসের পাটিগণিত দিয়ে এটি করাই off-by-one আর leap year বাগের
+  চিরচেনা উৎস।

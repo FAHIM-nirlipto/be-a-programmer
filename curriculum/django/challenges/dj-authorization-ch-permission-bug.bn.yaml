@@ -1,0 +1,28 @@
+title: "ফুটো থাকা permission চেকগুলো ঠিক করুন"
+objective: Django-র permission নিয়ম (active ইউজার, superuser, app_label.codename) এবং object-স্তরের মালিকানা যাচাই প্রয়োগ করা।
+instructions: |
+  Campus Events টিম তাদের permission চেকগুলোর সাধারণ পাইথন সংস্করণ লিখেছে, যাতে নিয়মগুলোর unit test করা যায়। একটি security
+  review-তে দেখা গেল কোডটি **Django-র আচরণ অনুসরণ করে না**। কাঙ্ক্ষিত নিয়মগুলো হলো:
+
+  * `has_perm(user, perm)` কাজ করবে `ModelBackend` সহ `User.has_perm()`-এর মতো: **inactive** ইউজারের কোনো permission-ই
+    নেই (superuser হলেও); active superuser-এর সব permission আছে; বাকি সবার লাগবে হুবহু সেই permission স্ট্রিং, যা সব সময়
+    `"<app_label>.<codename>"` আকারের, যেমন `"events.change_event"`।
+  * `can_edit(user, event)`: একজন **active** ইউজার নিজের আয়োজিত ইভেন্ট এডিট করতে পারেন, অথবা `events.change_event`
+    থাকলে যেকোনো ইভেন্ট। staff হওয়ার (`is_staff`) মানে কেবল "admin-এ login করতে পারেন" - এর বাইরে এটি কিছুই দেয় না।
+  * `can_delete(user, event)`: কেবল `events.delete_event` থাকলে। আয়োজকরা নিজেদের ইভেন্ট delete করতে পারেন না।
+
+  **ইনপুট:** `<username> <edit|delete> <event-slug>` আকারের লাইন। অচেনা username মানে anonymous ভিজিটর।
+  **আউটপুট:** প্রতি লাইনে `ALLOW` অথবা `DENY`। সব বাগ খুঁজে ঠিক করুন; ডেটা বদলাবেন না।
+hints:
+  - inactive superuser `oldadmin`-কে হাতে হাতে পরীক্ষা করুন। has_perm-এ is_active আর is_superuser কোন ক্রমে যাচাই করা উচিত?
+  - is_staff কোনো permission নয়। আর can_delete-এ যে permission স্ট্রিংটি পাঠানো হচ্ছে সেটি ভালো করে দেখুন।
+  - আয়োজকের নিয়মেও ইউজারকে active হতে হবে - `ghost` robot-race-এর আয়োজক, কিন্তু তার অ্যাকাউন্ট নিষ্ক্রিয়।
+explanation: |
+  এখানে তিনটি বাস্তব ভুল লুকিয়ে ছিল। (1) inactive ইউজারের জন্য `ModelBackend` কোনো permission ফেরত দেয় না, আর
+  `User.has_perm()` কেবল তাদের জন্যই সরাসরি True দেয় যারা একই সাথে active *এবং* superuser - তাই active কিনা সেই চেক আগে
+  আসতে হবে। (2) `is_staff` কেবল admin site-এ প্রবেশাধিকার নিয়ন্ত্রণ করে; একে "সবকিছু করতে পারে" ধরে নিলে চুপিসারে প্রতিটি
+  staff অ্যাকাউন্টের হাতে ক্ষমতা চলে যায়। (3) permission স্ট্রিংয়ে app label থাকতেই হবে: Django-তে
+  `user.has_perm("delete_event")` সব সময় False, আর কোনো error raise হয় না বলে বাগটি নজরে আসে না। আসল view-তে আপনি
+  `@permission_required("events.delete_event", raise_exception=True)`-এর সাথে view-এর ভেতরে
+  `event.organizer == request.user`-এর মতো object-স্তরের চেক যোগ করবেন (অথবা প্রতি-object permission-এর জন্য
+  django-guardian / django-rules-এর মতো library ব্যবহার করবেন)।

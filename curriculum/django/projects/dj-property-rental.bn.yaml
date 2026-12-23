@@ -1,0 +1,95 @@
+title: বাসা ভাড়া বুকিং প্ল্যাটফর্ম API
+summary: >
+  Airbnb-ধাঁচের একটি booking API: host ছবি ও availability সহ property তালিকাভুক্ত করেন, guest এলাকা, তারিখ, দাম ও
+  সুযোগ-সুবিধা দিয়ে খোঁজেন, double-booking ছাড়া book করেন, (simulated) deposit দেন এবং থাকার পর review দেন। জোর দেওয়া
+  হয়েছে concurrency-র মধ্যে ডেটার অখণ্ডতা, জটিল filtering, caching, background job ও deploy-যোগ্য Docker সেটআপে।
+scenario: |
+  কক্সবাজারের একটি ছোট পর্যটন কোম্পানি ব্যক্তিমালিকদের হয়ে 120টি গেস্ট হাউস ও অ্যাপার্টমেন্ট পরিচালনা করে। বুকিং আসে ফোন
+  আর Facebook মেসেজে, আর গত মৌসুমে দুবার দুটি পরিবার একই রাতে একই অ্যাপার্টমেন্টে এসে হাজির হয়েছিল। কোম্পানি একটি নতুন
+  ওয়েবসাইট ও মোবাইল অ্যাপের জন্য API চায়, যেখানে মালিকেরা listing ও calendar সামলাবেন, আর guest সাথে সাথে book করবেন -
+  এই আস্থা নিয়ে যে নিশ্চিত হওয়া বুকিং সত্যিই তাঁর।
+functional:
+  - "host ঠিকানা, শহর, coordinate, রাতপ্রতি দাম, সর্বোচ্চ অতিথি, সুযোগ-সুবিধা ও সর্বোচ্চ 10টি ছবি সহ property তৈরি করেন"
+  - "host তারিখ block করেন ও মৌসুমি দাম ঠিক করেন"
+  - "guest শহর, তারিখের সীমা (কেবল প্রতিটি রাতে available property), অতিথি, দামের সীমা ও সুযোগ-সুবিধা দিয়ে খোঁজেন; দাম বা rating অনুযায়ী সাজান"
+  - "guest-এর বুকিং 15 মিনিট pending থাকে, simulated payment নিশ্চিত করা পর্যন্ত; টাকা না দিলে নিজে থেকেই মেয়াদ শেষ হয়"
+  - "একই property-তে সময় মিলে যাওয়া বুকিং অসম্ভব, একসাথে অনেক request এলেও"
+  - "guest property-র cancellation policy অনুযায়ী বাতিল করেন (check-in-এর 48 ঘণ্টা আগে পর্যন্ত পুরো refund)"
+  - "সম্পন্ন প্রতিটি থাকার পর guest একবার review দেন; rating একত্র করা হয়"
+  - "host মাসভিত্তিক occupancy ও আয়ের সারাংশ দেখেন"
+nonFunctional:
+  - "বুকিং তৈরি atomic: select_for_update বা PostgreSQL exclusion constraint দিয়ে double-booking আটকানো"
+  - "টাকা DecimalField হিসেবে রাখা; দাম কেবল server-এ হিসাব হয়"
+  - "search ফলাফল প্রতি normalised query-তে 60 সেকেন্ড cache করা এবং availability বদলালে invalidate"
+  - "মেয়াদ শেষ হওয়া pending বুকিং বাতিল ও reminder e-mail Celery task হিসেবে চলে (beat schedule)"
+  - "docker compose দিয়ে চলে (web, worker, beat, PostgreSQL, Redis); production settings-এ check --deploy পরিষ্কার"
+  - "test suite-এ double-booking-এর একটি concurrency টেস্ট আছে"
+architecture: |
+  ```text
+  clients --HTTPS--> nginx --> Gunicorn --> Django/DRF
+                                     apps: accounts, properties, bookings, reviews, payments(simulated)
+                                     |-- PostgreSQL (bookings with daterange + exclusion constraint)
+                                     |-- Redis (cache for search, Celery broker)
+                       Celery worker: expire_pending_bookings, send_checkin_reminder, recalc_rating
+                       Celery beat:   every minute -> expire_pending_bookings ; daily 09:00 -> reminders
+  ```
+  বুকিংয়ের ধারা: `POST /api/bookings/` -> `transaction.atomic()` -> property row lock করা (`select_for_update`) ->
+  overlap যাচাই -> `expires_at = now + 15 min` সহ `pending` বুকিং তৈরি -> payment reference সহ 201 ফেরত।
+  `POST /api/bookings/{id}/pay/` সেটি নিশ্চিত করে; টাকা না দেওয়া বুকিংয়ের মেয়াদ beat task শেষ করে দেয়।
+api:
+  - description: খালি (available) property খোঁজা
+  - description: host একটি listing তৈরি করেন
+  - description: ছবি আপলোড
+  - description: host তারিখ block করেন
+  - description: "pending বুকিং তৈরি; তারিখ আগেই নেওয়া থাকলে 409"
+  - description: simulated payment দিয়ে নিশ্চিত করা
+  - description: refund নিয়ম অনুযায়ী বাতিল
+  - description: সম্পন্ন থাকার পর একটি review
+  - description: host-এর occupancy ও আয়
+tasks:
+  - "constraint সহ property, amenity, blocked date, booking ও review মডেল করুন"
+  - "availability query (সক্রিয় বুকিংয়ের সাথে overlap নেই, blocked দিন নেই) ও search FilterSet লিখুন"
+  - "atomic বুকিং তৈরি বাস্তবায়ন করুন এবং threaded টেস্ট দিয়ে প্রমাণ করুন"
+  - "মেয়াদ শেষ করা ও reminder-এর জন্য Celery task ও beat schedule যোগ করুন"
+  - "versioned key দিয়ে search ফলাফল cache করুন এবং বুকিং/blocked-date বদলালে invalidate করুন"
+  - "compose দিয়ে Docker-এ তুলুন এবং production settings লিখুন"
+milestones:
+  - id: m1
+    title: Listing ও search
+    description: host listing সামলান; guest availability দিয়ে খোঁজেন।
+    acceptance:
+      - "search কেবল সেই property দেয় যা পুরো সীমার প্রতিটি রাতে খালি ও blocked নয়"
+      - "filter, ordering ও pagination একসাথে কাজ করে; list endpoint-এর query সংখ্যা স্থির"
+  - id: m2
+    title: নিরাপদ বুকিং
+    description: কোনো অবস্থাতেই double-booking নয়।
+    acceptance:
+      - "overlap হওয়া বুকিং 409 দেয়"
+      - "একই তারিখে দুটি সমসাময়িক বুকিং request পাঠানো টেস্টে ঠিক একটি বুকিং তৈরি হয়"
+      - "মৌসুমি দাম সহ মোট দাম server-এ Decimal দিয়ে হিসাব হয়"
+  - id: m3
+    title: Payment, মেয়াদ ও বাতিল
+    description: background job সহ বুকিংয়ের জীবনচক্র।
+    acceptance:
+      - "টাকা না দেওয়া বুকিং beat-এ সূচি করা task দিয়ে 15 মিনিট পর expired হয়"
+      - "বাতিলের refund policy মেনে হয় এবং রেকর্ড রাখা হয়"
+  - id: m4
+    title: Review, caching ও রিপোর্ট
+    description: rating, দ্রুততর search ও host-এর জন্য তথ্য।
+    acceptance:
+      - "সম্পন্ন প্রতি বুকিংয়ে একটি review; rating-এর aggregate task দিয়ে হালনাগাদ হয়"
+      - "search response cache করা হয় এবং availability বদলালে invalidate হয়"
+      - "host summary প্রতি মাসের occupancy শতাংশ ও আয় ফেরত দেয়"
+  - id: m5
+    title: প্রোডাকশন প্রস্তুতি
+    description: container-এ তোলা ও ডকুমেন্ট করা।
+    acceptance:
+      - "docker compose up web, worker, beat, db ও redis চালু করে"
+      - "check --deploy পরিষ্কার; secret আসে environment থেকে"
+      - "README architecture, বুকিংয়ের concurrency কৌশল ও টেস্ট চালানোর নিয়ম ডকুমেন্ট করে"
+reviewChecklist:
+  - "double-booking শুধু পাইথনে নয়, ডেটাবেসেই আটকানো"
+  - "টাকার হিসাবে Decimal; client দাম পাঠাতে পারে না"
+  - "Celery task idempotent এবং id নেয়"
+  - "cache key-তে প্রতিটি search parameter আছে এবং সঠিকভাবে invalidate হয়"
+  - "টেস্টে concurrency, permission ও policy-র edge case আছে"

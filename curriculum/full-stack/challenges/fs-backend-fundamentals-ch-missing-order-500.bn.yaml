@@ -1,0 +1,55 @@
+title: "ডিবাগিং মিশন: যে order নেই তার জন্য 404-এর বদলে 500 আসছে"
+objective: অপ্রত্যাশিত একটি 500-কে controller, service ও repository layer ধরে অনুসরণ করা এবং যে layer চুক্তি ভেঙেছে সেটি ঠিক করা।
+scenario: |
+  একটি ছোট অনলাইন বইয়ের দোকানের মোবাইল টিম একটি বাগ রিপোর্ট করেছে। কোনো গ্রাহক যখন এমন একটি order-এর পুরোনো লিংক
+  খোলেন যা কখনো তৈরিই হয়নি (যেমন `/api/orders/99`), অ্যাপ দেখায় "Something went wrong, please try again later", আর
+  on-call ডেভেলপারের কাছে একটি server error-এর জন্য page চলে যায়। অ্যাপটি এমনভাবে বানানো যে API **404** দিলে সে একটি
+  সুন্দর "Order not found" পেজ দেখায়, কিন্তু API দিচ্ছে **500**।
+
+  backend ডেভেলপার ইতিমধ্যে নিশ্চিত করেছেন যে routing কাজ করছে এবং order 1 ও 2 ঠিকঠাক লোড হচ্ছে।
+  ব্যর্থ হওয়া রিকোয়েস্টটির production log নিচে দেখানো হয়েছে।
+
+  `GET /api/orders/1`, `GET /api/orders/99`-এর জন্য প্রত্যাশিত রেসপন্স:
+
+  ```text
+  200 {"id":1,"customer":"Arif","itemCount":2,"total":1390}
+  404 {"error":"order 99 not found"}
+  ```
+hypotheses:
+  - text: "service ধরে নেয় repository সবসময়ই order খুঁজে পায়। যে id নেই তার জন্য repository undefined return করে, service সেটির ওপর `.items` পড়তে যায়, আর তাতে তৈরি হওয়া TypeError গিয়ে পড়ে controller-এর সাধারণ 500 branch-এ।"
+  - text: "route-এর regex `/api/orders/99`-এর সাথে মেলে না, তাই রিকোয়েস্টটি service পর্যন্ত পৌঁছায়ই না।"
+    why: "route না মিললে controller থেকে `404 {\"error\":\"route not found\"}` আসে। stack trace দেখাচ্ছে execution একেবারে getSummary-র ভেতর পর্যন্ত গিয়েছিল, অর্থাৎ routing কাজ করেছে।"
+  - text: controller-এর catch block-টি ভুল - প্রতিটি exception-এর জন্যই এর 404 return করা উচিত।
+    why: "তাতে আসল বাগগুলো ঢাকা পড়ে যেত - ডেটাবেস বন্ধ হয়ে গেলেও সেটি \"not found\"-এর মতো দেখাত। catch block শুধু NotFoundError-কে 404-এ map করে ঠিক কাজটিই করছে; সমস্যা হলো, কেউ কখনো NotFoundError throw-ই করে না।"
+  - text: repository-র Map-এ স্ট্রিং key ব্যবহার করা হয়েছে, তাই lookup সবসময়ই ব্যর্থ হয়।
+    why: order 1 ও 2 ঠিকঠাক লোড হয়, অর্থাৎ সংখ্যা দিয়ে lookup কাজ করে। ব্যর্থ হয় শুধু সেই id-গুলো, যেগুলো সত্যিই নেই।
+instructions: |
+  1. log পড়ুন: কোন **layer** error throw করেছে, আর কোন মানটি `undefined` ছিল?
+  2. সবচেয়ে সম্ভাব্য হাইপোথিসিসটি বেছে নিন।
+  3. বাগটি সঠিক layer-এ ঠিক করুন, controller-এর error mapping যেমন আছে তেমনই রেখে। আউটপুটের ফরম্যাট বদলাবেন না।
+
+  * ইনপুট (stdin): প্রতি লাইনে একটি রিকোয়েস্ট, যেমন `GET /api/orders/2`।
+  * আউটপুট: প্রতিটি রিকোয়েস্টের জন্য একটি লাইন - status code, একটি স্পেস, এবং JSON body।
+  * যে order নেই তার জন্য অবশ্যই `404 {"error":"order <id> not found"}` আসতে হবে।
+hints:
+  - "সবার উপরের frame-টি হলো service-এর getSummary। বার্তা বলছে, কোড যখন .items পড়তে গিয়েছিল তখন কিছু একটা undefined ছিল - কোন ভেরিয়েবলে সেই মানটি আছে?"
+  - "যে key নেই তার জন্য Map.get undefined return করে। NotFoundError-কে কীভাবে 404 বানাতে হয় তা controller আগে থেকেই জানে - কিন্তু সেটি throw করার দায়িত্ব কার?"
+  - "service-এ orderRepository.findById(id) কল করার ঠিক পরেই order না পাওয়ার ব্যাপারটি চেক করুন এবং throw new NotFoundError(`order ${id} not found`) করুন।"
+rootCause: |
+  layer-গুলোর মধ্যে একটি অলিখিত চুক্তি ছিল: *service "not found" জানাবে `NotFoundError` throw করে, আর controller
+  সেটিকে 404-এ map করবে।* service তার ভাগের কাজটুকু করেনি। যে id নেই তার জন্য `orderRepository.findById` `undefined`
+  return করে (`Map.get` এভাবেই আচরণ করে - অনেক ORM-ও তা-ই করে, `null` অথবা একটি ফাঁকা `Optional` return করে), আর
+  service সেই ফলাফল যাচাই না করেই ব্যবহার করেছে। `undefined.items` পড়তে গিয়ে একটি `TypeError` throw হয়েছে, যেটিকে
+  controller যথার্থভাবেই একটি অপ্রত্যাশিত ব্যর্থতা হিসেবে ধরেছে: 500, সাথে একটি error log যা কারও ঘুম ভাঙিয়েছে।
+
+  সমাধান: `getSummary`-তে repository-র ফলাফলটি চেক করুন এবং সেটিতে হাত দেওয়ার আগেই
+  ``throw new NotFoundError(`order ${id} not found`)`` করুন। controller-এ কোনো পরিবর্তনই লাগে না।
+
+  পরের বারের জন্য শিক্ষা: id দিয়ে repository-তে করা প্রতিটি lookup-এর দুটি সম্ভাব্য ফলাফল থাকে - দুটোই সামলান। Spring
+  Data-র `findById(...).orElseThrow(...)` আর Django-র `get_object_or_404(...)` আছেই ঠিক এই জন্য, যাতে এটি ভুলে যাওয়ার
+  সুযোগই না থাকে। আর যেটি আসলে client-এর ভুল, তার জন্য client যখন 500 দেখে, তখন এমন একটি exception খুঁজুন যেটিকে
+  কখনো অর্থবহ কোনো exception-এ রূপান্তর করা হয়নি।
+explanation: |
+  log উপর থেকে পড়লেই তা সরাসরি service-এর `getSummary` এবং যে মানটি `undefined` ছিল তার দিকে নির্দেশ করে।
+  service-এ domain exception throw করলে layer-গুলোর মধ্যকার চুক্তিটি আবার ঠিক হয়ে যায়, ফলে আগে থেকে থাকা error
+  handler-ই সেই 404 তৈরি করে যা মোবাইল অ্যাপ আশা করে - আর সত্যিকারের ব্যর্থতাগুলো থেকে আগের মতোই 500 আসে।

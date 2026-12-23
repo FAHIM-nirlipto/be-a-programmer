@@ -1,0 +1,82 @@
+title: ব্যক্তিগত পোর্টফোলিও ওয়েবসাইট
+summary: >
+  আপনার প্রজেক্ট, দক্ষতা ও একটি contact form সহ দ্রুত, accessible, responsive ব্যক্তিগত ওয়েবসাইট - সাধারণ HTML, CSS
+  ও অল্প জাভাস্ক্রিপ্ট দিয়ে বানানো এবং সবার জন্য deploy করা। প্রতিটি full stack পোর্টফোলিওর প্রথম যে জিনিসটি দরকার।
+scenario: |
+  আপনি junior developer পদে আবেদন করছেন। Recruiter-রা প্রতিটি প্রার্থীর পেছনে এক মিনিটেরও কম সময় দেন, প্রায়ই ফোনে।
+  আপনার এমন একটি link দরকার যা দেখায় আপনি কে, কী বানিয়েছেন (screenshot ও repository link সহ), কী পারেন, আর কীভাবে
+  যোগাযোগ করা যায় - এবং যা নিজেই প্রমাণ করে যে আপনি পরিষ্কার, accessible front-end কোড লিখতে পারেন।
+functional:
+  - "নাম, role, এক অনুচ্ছেদের পরিচিতি ও call-to-action বাটন সহ Home section"
+  - "অন্তত তিনটি প্রজেক্ট card সহ Projects section (screenshot, বর্ণনা, ব্যবহৃত প্রযুক্তি, live ও code link)"
+  - "ক্ষেত্র অনুযায়ী সাজানো Skills section (frontend, backend, tools)"
+  - "নাম, ইমেইল ও বার্তা সহ contact form, ব্রাউজারে validate করা, form service বা mailto link-এ পাঠানো"
+  - "light ও dark theme toggle, যা localStorage-এ পছন্দ মনে রাখে"
+  - "ডাউনলোড করা যায় এমন CV (PDF)"
+nonFunctional:
+  - "320px থেকে 1920px প্রস্থ পর্যন্ত responsive, কোনো horizontal scrolling নেই"
+  - "performance, accessibility, best practices ও SEO-তে অন্তত 90 Lighthouse score"
+  - "Semantic HTML, keyboard দিয়ে ব্যবহারযোগ্য, দৃশ্যমান focus style, প্রতিটি অর্থবহ ছবিতে alt text"
+  - "কোনো framework লাগবে না; মোট জাভাস্ক্রিপ্ট 10 KB-র কম"
+  - "HTTPS-এ deploy করা (GitHub Pages, Netlify বা অনুরূপ)"
+architecture: |
+  একটি static site - কোনো সার্ভার কোড লাগে না।
+
+  ```text
+   portfolio/
+   ├── index.html          semantic sections: header/nav, main (#about, #projects, #skills, #contact), footer
+   ├── css/
+   │   ├── tokens.css      custom properties: colours (light + dark), spacing, radius, fonts
+   │   └── main.css        layout (Grid/Flexbox), components, media queries (mobile-first)
+   ├── js/
+   │   └── main.js         theme toggle, form validation messages, current year in footer
+   ├── img/                optimised images (WebP + fallback), several sizes for srcset
+   └── cv.pdf
+            |
+     git push --> GitHub --> GitHub Pages / Netlify (HTTPS)
+  ```
+api:
+  - description: Contact form-এর submission একটি form service সামলায়, অথবা তার জায়গায় mailto link থাকে
+tasks:
+  - "আগে content লিখুন (পরিচিতি, তিনটি প্রজেক্টের বর্ণনা, দক্ষতা) একটি টেক্সট ফাইলে"
+  - "semantic HTML কাঠামো বানান এবং heading outline যাচাই করুন"
+  - "dark theme সহ CSS custom property হিসেবে design token সংজ্ঞায়িত করুন"
+  - "mobile-first style করুন, তারপর যেখানে layout ভেঙে যায় সেখানে breakpoint যোগ করুন"
+  - "theme toggle ও accessible form validation message যোগ করুন"
+  - "ছবি optimise করুন (WebP, size, lazy loading) এবং Lighthouse চালান"
+  - "deploy করুন এবং live URL আপনার GitHub profile ও CV-তে যোগ করুন"
+milestones:
+  - id: m1
+    title: Content ও কাঠামো
+    description: কোনো styling ছাড়াই semantic HTML-এ সব content।
+    acceptance:
+      - "CSS বন্ধ থাকলেও পেজটি বোঝা ও navigate করা যায়"
+      - "ঠিক একটি h1 আছে এবং কোনো heading level বাদ পড়েনি"
+      - "form-এর প্রতিটি field-এর একটি label আছে"
+  - id: m2
+    title: Responsive design
+    description: স্পষ্ট visual identity সহ mobile-first style।
+    acceptance:
+      - "320px, 768px ও 1440px-এ কোনো horizontal scrolling নেই"
+      - "প্রজেক্ট card এক কলাম থেকে তিন কলামে পুনর্বিন্যস্ত হয়"
+      - "টেক্সটের contrast WCAG AA পাস করে (body text-এ 4.5:1)"
+  - id: m3
+    title: Interactivity ও polish
+    description: Theme toggle, validation ও performance।
+    acceptance:
+      - "পেজ reload করলেও theme-এর পছন্দ থেকে যায়"
+      - "শুধু keyboard দিয়েই পুরো সাইট ব্যবহার করা যায়"
+      - "চারটি category-তেই Lighthouse score 90+"
+  - id: m4
+    title: Deploy করা
+    description: সাইটটি HTTPS-এ live।
+    acceptance:
+      - "public URL ফোনে HTTPS-এ লোড হয়"
+      - "repository-র README live সাইটের link দেয় এবং ব্যবহৃত কৌশলগুলোর তালিকা দেয়"
+reviewChecklist:
+  - "div-এর জঙ্গল নয়, semantic element ব্যবহার করা হয়েছে"
+  - "token সহ mobile-first CSS; overflow ঘটায় এমন কোনো fixed width নেই"
+  - "সব জায়গায় keyboard navigation ও focus style কাজ করে"
+  - "ছবিতে অর্থবহ alt text ও responsive size আছে"
+  - "সব category-তে Lighthouse 90+"
+  - "HTTPS-এ deploy করা এবং README থেকে link দেওয়া"

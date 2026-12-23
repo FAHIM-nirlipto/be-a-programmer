@@ -12,6 +12,7 @@ import { useRunCode, useRuntimes } from "@/components/code/useRun";
 import { TestReport } from "@/components/challenge/TestReport";
 import { Markdown } from "@/components/Markdown";
 import { useMentor } from "@/stores/mentor";
+import { useT } from "@/lib/i18n";
 
 /**
  * The lesson's hands-on exercise. Run executes the code for real; Check runs it against the expected output on the
@@ -28,6 +29,7 @@ export function LessonExercise({
   passed: boolean;
   onResult: (r: ExerciseResult) => void;
 }) {
+  const t = useT();
   const [code, setCode] = useState(exercise.starter);
   const [showHint, setShowHint] = useState(false);
   const [solution, setSolution] = useState<string | null>(null);
@@ -66,7 +68,7 @@ export function LessonExercise({
     onSuccess: (r) => {
       setCheck(r);
       onResult(r);
-      const failed = r.report.tests.find((t) => !t.passed);
+      const failed = r.report.tests.find((x) => !x.passed);
       patch({ error: r.report.compileOutput || failed?.error || null, lastRunOutput: failed?.actual ?? null });
     },
     onError: (e) => toast.error(errorMessage(e)),
@@ -76,7 +78,7 @@ export function LessonExercise({
     mutationFn: () => http.get<{ solution: string }>(`/lessons/${lessonId}/exercise/solution`),
     onSuccess: (r) => setSolution(r.solution),
     onError: (e) =>
-      toast.error(e instanceof ApiError && e.status === 403 ? "The solution unlocks after you pass or make 3 attempts." : errorMessage(e)),
+      toast.error(e instanceof ApiError && e.status === 403 ? t("learn.exercise.solutionLocked") : errorMessage(e)),
   });
 
   const solutionAvailable = check?.solutionAvailable ?? passed;
@@ -88,25 +90,25 @@ export function LessonExercise({
         <Badge tone="info">{exercise.language}</Badge>
         {isPassed && (
           <Badge tone="success">
-            <CheckCircle2 /> Exercise passed
+            <CheckCircle2 /> {t("learn.exercise.passed")}
           </Badge>
         )}
       </div>
       <Markdown>{exercise.prompt}</Markdown>
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="min-w-0">
-          <CodeEditor value={code} onChange={setCode} language={exercise.language} height={300} onRun={doRun} ariaLabel="Exercise code editor" />
+          <CodeEditor value={code} onChange={setCode} language={exercise.language} height={300} onRun={doRun} ariaLabel={t("learn.exercise.editorLabel")} />
         </div>
         <div className="min-w-0 space-y-3">
           <div>
-            <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-muted">Expected output</p>
+            <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-muted">{t("learn.exercise.expectedOutput")}</p>
             <pre className="max-h-40 overflow-auto whitespace-pre-wrap rounded-xl border border-border bg-code-bg p-3 font-mono text-[13px] leading-6 text-lime">
               {exercise.expectedOutput}
             </pre>
           </div>
           {exercise.input && (
             <div>
-              <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-muted">Input given to your program</p>
+              <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-muted">{t("learn.exercise.inputGiven")}</p>
               <pre className="max-h-28 overflow-auto whitespace-pre-wrap rounded-xl border border-border bg-surface-2 p-3 font-mono text-[13px]">{exercise.input}</pre>
             </div>
           )}
@@ -115,15 +117,15 @@ export function LessonExercise({
       </div>
       {runtime && !runtime.available && (
         <p role="alert" className="rounded-xl bg-warning-soft p-3 text-sm text-warning">
-          {exercise.language} is not installed on this server: {runtime.detail}
+          {t("learn.exercise.notInstalled", { language: exercise.language, detail: runtime.detail })}
         </p>
       )}
       <div className="flex flex-wrap gap-2">
         <Button variant="secondary" onClick={doRun} loading={run.isPending}>
-          <Play /> Run
+          <Play /> {t("learn.exercise.run")}
         </Button>
         <Button variant="accent" onClick={() => checkMut.mutate()} loading={checkMut.isPending}>
-          <ClipboardCheck /> Check my answer
+          <ClipboardCheck /> {t("learn.exercise.check")}
         </Button>
         <Button
           variant="ghost"
@@ -133,16 +135,16 @@ export function LessonExercise({
             run.reset();
           }}
         >
-          <RotateCcw /> Reset
+          <RotateCcw /> {t("learn.exercise.reset")}
         </Button>
         {exercise.hint && (
           <Button variant="ghost" onClick={() => setShowHint((v) => !v)} aria-expanded={showHint}>
-            <Lightbulb /> {showHint ? "Hide hint" : "Hint"}
+            <Lightbulb /> {showHint ? t("learn.exercise.hideHint") : t("learn.exercise.hint")}
           </Button>
         )}
         {solutionAvailable && !solution && (
           <Button variant="ghost" onClick={() => solutionMut.mutate()} loading={solutionMut.isPending}>
-            <KeyRound /> Show solution
+            <KeyRound /> {t("learn.exercise.showSolution")}
           </Button>
         )}
       </div>
@@ -154,14 +156,14 @@ export function LessonExercise({
       )}
       {check && <TestReport report={check.report} />}
       {check && !check.report.passed && !check.solutionAvailable && (
-        <p className="text-sm text-muted">Keep going - the model solution unlocks after 3 attempts. Read the expected vs. your output carefully, character by character.</p>
+        <p className="text-sm text-muted">{t("learn.exercise.keepGoing")}</p>
       )}
       {solution && (
         <div>
-          <p className="mb-1 text-sm font-semibold">Model solution</p>
-          <CodeEditor value={solution} language={exercise.language} readOnly height={220} ariaLabel="Model solution" />
+          <p className="mb-1 text-sm font-semibold">{t("learn.exercise.modelSolution")}</p>
+          <CodeEditor value={solution} language={exercise.language} readOnly height={220} ariaLabel={t("learn.exercise.modelSolution")} />
           <Button size="sm" variant="link" className="mt-1 px-0" onClick={() => setCode(solution)}>
-            Load into my editor
+            {t("learn.exercise.loadIntoEditor")}
           </Button>
         </div>
       )}

@@ -46,6 +46,25 @@ quiz:
       - "Because of pagination"
     answer: 1
     explanation: Joining a to-many relation multiplies rows. SearchFilter detects to-many lookups and applies distinct(), which has a cost on big tables.
+  - type: output
+    question: The first list imitates "title" (icontains), the second "^title" (istartswith). What does this print?
+    code: |
+      titles = ["Robotics Fair", "Career Fair", "Microbots Demo", "Robot Wars"]
+      term = "robot"
+      contains = [t for t in titles if term in t.lower()]
+      starts = [t for t in titles if t.lower().startswith(term)]
+      print(len(contains), len(starts))
+    answer: "3 2"
+    explanation: The term robot appears inside Robotics Fair, Microbots Demo and Robot Wars, but only Robotics Fair and Robot Wars start with it. The ^ prefix gives fewer, more precise hits.
+  - type: choice
+    question: 'search_fields = ["title", "=category"] and an event has category "arts". A user sends ?search=art and the word is not in the title. Why is the event not found?'
+    options:
+      - "Because = makes the category lookup iexact, so the term must equal the whole value 'arts'"
+      - "Because SearchFilter is case-sensitive"
+      - "Because a search term must have at least four letters"
+      - "Because = fields are ignored unless the term is quoted"
+    answer: 0
+    explanation: The = prefix switches that field from icontains to iexact. 'art' is only a part of 'arts', so the category does not match; the user must type the full code or you must drop the prefix.
 exercise:
   prompt: >
     This search function should behave like DRF's SearchFilter: split the query into words and keep an event when
@@ -215,6 +234,60 @@ for title, venue in events:
 7. `icontains` becomes `LIKE '%term%'` (or `ILIKE` on PostgreSQL), which **cannot use a normal B-tree index**. On a
    few thousand rows that is fine; on millions it is a full table scan.
 
+## Another worked example
+
+The Run block above used `icontains` on every field. Real `search_fields` mix prefixes, and the client usually
+sorts the result as well. This model of `search_fields = ["^title", "=category", "venue__name"]` plus
+`?ordering=` shows how a different lookup per field changes which events are found.
+
+```python
+EVENTS = [
+    ("Robotics Fair", "tech", "Main Hall"),
+    ("Robot Wars Final", "tech", "Sports Arena"),
+    ("Career Fair", "career", "Main Hall"),
+    ("Tech Talk: Microbots", "tech", "Library Hall"),
+    ("Poetry Night", "arts", "Library Hall"),
+]
+# the same idea as search_fields = ["^title", "=category", "venue__name"]
+LOOKUPS = [
+    (0, lambda value, term: value.startswith(term)),    # ^  istartswith
+    (1, lambda value, term: value == term),             # =  iexact
+    (2, lambda value, term: term in value),             #    icontains
+]
+SORT_KEYS = {"title": 0, "category": 1, "venue": 2}
+
+
+def search(query, ordering="title"):
+    terms = query.lower().split()
+    hits = [row for row in EVENTS
+            if all(any(test(row[i].lower(), t) for i, test in LOOKUPS) for t in terms)]
+    reverse = ordering.startswith("-")
+    hits.sort(key=lambda row: row[SORT_KEYS[ordering.lstrip("-")]], reverse=reverse)
+    return [row[0] for row in hits]
+
+
+print(search("robot"))
+print(search("tech"))
+print(search("tech hall", ordering="-title"))
+print(search("fair"))
+print(search("art"))
+```
+
+What is new here:
+
+* Each field has **its own test**, exactly like a prefix in `search_fields`. `search("robot")` prints
+  `['Robot Wars Final', 'Robotics Fair']`: "Tech Talk: Microbots" contains "robot" but does not *start* with it,
+  so `^title` rejects it.
+* `search("tech")` prints `['Robot Wars Final', 'Robotics Fair', 'Tech Talk: Microbots']`. The first two match
+  through `=category` (the category is exactly `tech`), the third matches twice - one hit in any field is enough.
+* Terms are still ANDed: `search("tech hall", ordering="-title")` keeps only tech events in a venue whose name
+  contains "hall" and prints `['Tech Talk: Microbots', 'Robotics Fair']`. The leading `-` reverses the sort,
+  the same convention `OrderingFilter` uses for `?ordering=-title`.
+* Stricter lookups can surprise users. `search("fair")` prints `[]` because no title starts with "fair", and
+  `search("art")` prints `[]` because `=category` needs the whole value `arts`. Choose prefixes by how people
+  really type, not by what looks tidy.
+* Search narrows, ordering only sorts: the two steps are separate, which is why DRF ships them as two backends.
+
 ## Common mistakes
 
 * **Expecting OR between words.** "robotics poetry" returns events containing both words, usually nothing.
@@ -225,6 +298,23 @@ for title, venue in events:
 * **Forgetting `filter_backends` order/contents** when overriding: listing only `SearchFilter` silently disables your
   filters.
 * **No ordering for search results**, which combined with pagination gives unstable pages.
+
+## Try it yourself
+
+Three short drills in plain Python. Write each one in the Playground, run it, and compare with the expected
+result.
+
+1. **One word, every field.** In the Run block of the code example, change the query from `"main, FAIR"` to
+   `"hall"`. *Expected:* all three lines end with `True`, because every venue name contains "hall".
+2. **Predict, then run.** With the `search` function of the worked example, predict the result of
+   `search("main")` before running it. *Expected:* `['Career Fair', 'Robotics Fair']` - "main" is found only in
+   the venue name, and the default ordering is by title.
+3. **OR instead of AND.** Add a function `search_any(query)` to the worked example that keeps an event when
+   **at least one** term matches (replace the outer `all` with `any`). Compare `search("poetry career")` with
+   `search_any("poetry career")`. *Expected:* `[]` and `['Career Fair', 'Poetry Night']`.
+
+When a result surprises you, check one term against one field at a time, the way the librarian checks each card.
+That is also the fastest way to debug a real `?search=` request.
 
 ## Mini assignment
 

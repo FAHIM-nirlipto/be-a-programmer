@@ -1,0 +1,25 @@
+title: "startup লগ পড়ুন - DataSource নেই"
+objective: classpath-এর dependency দেখে auto-configuration কীভাবে সাড়া দেয় তা বোঝা এবং failure analyzer-এর message পড়া।
+instructions: |
+  entity নিয়ে কাজ শুরু করতে এক সহকর্মী Library API-র `pom.xml`-এ `spring-boot-starter-data-jpa` যোগ করলেন। এর পরের
+  `mvn spring-boot:run` থেকে নিচের আউটপুটটি এলো। তাঁর `application.yml`-এ আছে শুধু `spring.application.name: library`।
+question: সবচেয়ে সঠিক ব্যাখ্যা ও সমাধান কোনটি?
+options:
+  - "port 8080 আগে থেকেই ব্যবহৃত হচ্ছে; server.port বদলান"
+  - "JPA starter-এর কারণে Boot একটি DataSource auto-configure করতে গেছে, কিন্তু কোনো URL বা embedded database driver নেই; spring.datasource.url যোগ করুন (সাথে PostgreSQL-এর মতো একটি driver) অথবা development-এর জন্য H2 যোগ করুন"
+  - "application চালু হওয়ার আগে Spring Data JPA-র অন্তত একটি @Entity ক্লাস দরকার"
+  - "Spring Boot 3.5 আর HikariCP সমর্থন করে না; অন্য connection pool ব্যবহার করুন"
+hints:
+  - banner আর INFO লাইনগুলো বাদ দিন। Description ও Reason block দেখুন - কোন bean ব্যর্থ হয়েছে?
+  - auto-configuration, classpath-এ যা আছে তা দেখে সাড়া দেয়। কোন নতুন dependency JDBC আর connection pool টেনে এনেছে?
+explanation: |
+  auto-configuration মানে "classpath-এ যদি এটি থাকে আর আপনি নিজে configure না করেন, তবে আমি সাজিয়ে দেব"।
+  `spring-boot-starter-data-jpa` নিয়ে আসে Hibernate, Spring Data ও HikariCP, তাই Boot একটি `DataSource` তৈরির চেষ্টা করে।
+  সে জন্য তার হয় `spring.datasource.url` (এবং classpath-এ একটি JDBC driver), নয়তো H2-এর মতো একটি embedded database দরকার,
+  যা সে কোনো setting ছাড়াই configure করতে পারে। এখানে কোনোটিই নেই, তাই failure analyzer শুধু stack trace না দিয়ে এই সহজপাঠ্য
+  message-টি প্রিন্ট করে।
+
+  সাধারণ সমাধান: local development-এর জন্য `com.h2database:h2` (runtime scope) যোগ করুন, অথবা PostgreSQL driver যোগ করে
+  `spring.datasource.url`, `username` ও `password` সেট করুন - আদর্শভাবে `application-dev.yml`-এর মতো একটি profile-এ; লগের শেষের
+  "activate a profile" ইঙ্গিতটি ঠিক এ নিয়েই। Tomcat ঠিকঠাক initialise হয়েছে, তাই সমস্যা port-এ নয়, আর শুধু চালু হওয়ার জন্য
+  app-এর কোনো entity লাগে না।

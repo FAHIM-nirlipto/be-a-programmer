@@ -1,0 +1,54 @@
+title: একটি spreadsheet export normalize করুন আর anomaly ধরুন
+objective: একটি denormalized export-কে key অনুযায়ী customer, product, order ও order line-এ ভাগ করা, এবং চওড়া ফরম্যাটে যে update anomaly ঢুকতে পেরেছিল তা শনাক্ত করা।
+instructions: |
+  একটি ছোট দোকান তাদের অর্ডার একটি spreadsheet-এ রাখত, এখন তারা আসল ডেটাবেস চায়। আপনি export-টি stdin-এ CSV আকারে পাবেন।
+  প্রথম লাইনটি সবসময় header:
+
+  ```text
+  order_id,order_date,customer_email,customer_name,sku,product_name,unit_price,quantity
+  ```
+
+  পরের প্রতিটি অ-ফাঁকা লাইন একটি করে order line। মানগুলোর ভেতরে কখনো comma থাকে না; প্রতিটি মানের আশেপাশের স্পেস ছেঁটে দিন।
+  ঠিক যেভাবে একটি 3NF schema ভাগ করত, সেভাবে **key** অনুযায়ী ডেটা ভাগ করুন:
+
+  | entity | key (normalised) | attribute |
+  |---|---|---|
+  | customer | `customer_email` lower-case করে | `customer_name` |
+  | product | `sku` upper-case করে | `product_name` |
+  | order | `order_id` (একটি পূর্ণসংখ্যা) | `order_date`, customer-এর email |
+  | order line | (`order_id`, `sku`) | `quantity`, `unit_price` |
+
+  নিয়ম:
+
+  * কোনো key-র উল্লেখ আছে এমন **প্রথম** row-টিই তার attribute ঠিক করে দেয়। পরের কোনো row যদি একই key-র কোনো attribute-এর
+    জন্য **ভিন্ন** মান দেয়, সেটি একটি anomaly: তা রিপোর্ট করুন (নিচে দেখুন) এবং প্রথম মানটিই রাখুন।
+  * `unit_price` হলো order line-এর (ওই মুহূর্তে যে দাম দেওয়া হয়েছিল)। ভিন্ন ভিন্ন order-এ একই SKU-র ভিন্ন দাম **conflict নয়**।
+  * একই (`order_id`, `sku`) সহ দ্বিতীয় কোনো row বিদ্যমান line-এর সাথে মিশে যাবে: তার quantity যোগ করুন, প্রথম unit price রাখুন।
+  * কোনো row order conflict ঘটালেও, তার customer ও product নতুন হলে সেগুলো তৈরি হবেই।
+
+  **আউটপুট**
+
+  1. `customers=<n> products=<n> orders=<n> lines=<n>`
+  2. প্রতিটি order-এর জন্য এক লাইন, `order_id` অনুযায়ী ছোট থেকে বড় (সংখ্যা হিসেবে):
+     `order <id> on <date> by <email>: <k> line(s), total <total>`, যেখানে `total` হলো quantity x unit price-এর যোগফল,
+     ঠিক দুই দশমিক ঘরসহ।
+  3. তারপর conflict-গুলো, যে ক্রমে পাওয়া গেছে সেই ক্রমে। একটি row-এর ভেতরে আগে customer name, তারপর product name, তারপর
+     order date, তারপর order customer যাচাই করুন। প্রতিটি key ও attribute-এর জন্য প্রতিটি আলাদা বিরোধী মান একবার করে রিপোর্ট হবে:
+     * `CONFLICT customer <email> name: '<first>' vs '<other>'`
+     * `CONFLICT product <sku> name: '<first>' vs '<other>'`
+     * `CONFLICT order <id> date: '<first>' vs '<other>'`
+     * `CONFLICT order <id> customer: '<first email>' vs '<other email>'`
+hints:
+  - প্রতিটি entity-র জন্য একটি করে dict রাখুন, key হবে normalise করা key (email.lower(), sku.upper(), int(order_id), (order_id, sku))। তাহলে "key-টি কি নতুন?" প্রশ্নটি হয়ে যায় একটি সাধারণ `in` পরীক্ষা।
+  - "কোনো key আগে থেকেই থাকলে সংরক্ষিত attribute-এর সাথে নতুনটি মিলিয়ে দেখুন। আগে রিপোর্ট করা (entity, key, attribute, value)-এর একটি set রাখুন যাতে প্রতিটি আলাদা বিরোধী মান একবারই প্রিন্ট হয় - conflict-গুলো একটি list-এ জমা করে শেষে প্রিন্ট করুন।"
+  - "টাকার হিসাবে নিখুঁত arithmetic লাগে: from decimal import Decimal, line total = Decimal(price) * quantity, আর ফরম্যাট করুন f'{total:.2f}' দিয়ে। পূর্ণসংখ্যার key-র উপর sorted(orders) দিয়ে order সাজান।"
+explanation: |
+  Normalization মানে "একটি তথ্য, এক জায়গায়, তার key দিয়ে খুঁজে পাওয়া যায়"। প্রতিটি entity-র key অনুযায়ী row-গুলো একত্র করলে বারবার
+  লেখা customer ও product-এর ডেটা গুটিয়ে প্রত্যেকের একটি করে record হয়ে যায় - spreadsheet থেকে `customers`, `products`, `orders`
+  ও `order_lines` টেবিলে যাওয়া মানে ঠিক এটাই।
+
+  conflict-গুলো হলো সেই **update anomaly** যা চওড়া ফরম্যাট ঢুকতে দিয়েছিল: কেউ এক row-এ লিখেছে "Dipu B.", আরেকটিতে "Dipu Barua",
+  আর spreadsheet খুশিমনে দুটোই রেখে দিয়েছে। normalize করা schema-তে নামটি একবারই থাকে, তাই এই শ্রেণির বাগ ঘটতেই পারে না। কোনটি
+  conflict *নয়* তা খেয়াল করুন: একই SKU-র ভিন্ন `unit_price`। সেটি কেনার মুহূর্তের দাম - order line সম্পর্কিত একটি তথ্য - তাই তার
+  জায়গা সেখানেই, `products`-এ নয়। একই (`order_id`, `sku`)-এর row মিশিয়ে দেওয়া order-lines টেবিলের composite primary key-রই
+  প্রতিফলন, আর `Decimal` টাকার হিসাব নিখুঁত রাখে (`0.10 x 3` হয় `0.30`, `0.30000000000000004` নয়)।

@@ -1,0 +1,330 @@
+title: QA and Automation Engineer ইন্টারভিউ
+questions:
+  - id: qa-iq-1
+    question: error, defect আর failure-এর মধ্যে পার্থক্য কী?
+    keyPoints:
+      - "error = মানুষের ভুল"
+      - "defect = প্রোডাক্টের ভেতরের ত্রুটি"
+      - "failure = চোখে পড়া ভুল আচরণ"
+      - "সব defect থেকে failure হয় না"
+    answer: |
+      error হলো মানুষের করা ভুল, যেমন কোনো requirement ভুল বোঝা। এই ভুল থেকে একটি defect (বাগ) ঢুকে যেতে পারে - অর্থাৎ
+      কোড, configuration বা ডকুমেন্টের ভেতরের একটি ত্রুটি। ত্রুটিপূর্ণ অংশটি যখন নির্দিষ্ট কিছু শর্তে execute হয়, তখন সিস্টেম
+      ভুল আচরণ করে - চোখে পড়া সেই বিচ্যুতিটিই হলো failure। কিছু defect কখনোই failure ঘটায় না, কারণ কোডের ওই path-এ কখনো
+      পৌঁছানোই হয় না; testing প্রোডাক্টটি চালিয়ে failure বের করে আনে, আর debugging সেই defect-টি খুঁজে বের করে।
+  - id: qa-iq-2
+    question: verification আর validation-এর পার্থক্য ব্যাখ্যা করুন।
+    keyPoints:
+      - "verification: ঠিকভাবে বানানো হচ্ছে কি না, specification-এর সাথে মিলিয়ে"
+      - "validation: ঠিক প্রোডাক্টটি বানানো হচ্ছে কি না, ইউজারের প্রয়োজনের সাথে মিলিয়ে"
+      - "review বনাম acceptance testing"
+    answer: |
+      verification-এর প্রশ্ন হলো "আমরা কি প্রোডাক্টটি ঠিকভাবে বানাচ্ছি?" - অর্থাৎ work product-টি কি তার specification
+      মেনে চলছে? code review, requirement review এবং বেশিরভাগ system test হলো verification। validation-এর প্রশ্ন হলো
+      "আমরা কি ঠিক প্রোডাক্টটিই বানাচ্ছি?" - অর্থাৎ ইউজারদের নিজস্ব পরিবেশে এটি কি তাদের আসল প্রয়োজন মেটাচ্ছে? user
+      acceptance testing এবং beta feedback হলো validation। specification নিজেই ভুল হলে একটি প্রোডাক্ট verification-এ পাস
+      করেও validation-এ ফেল করতে পারে।
+  - id: qa-iq-3
+    question: "একটি ফিল্ড 1 থেকে 100 পর্যন্ত integer গ্রহণ করে। equivalence partitioning এবং boundary value analysis ব্যবহার করে টেস্ট ইনপুটগুলো ডিজাইন করুন।"
+    keyPoints:
+      - "partition: <1, 1-100, >100, non-integer, খালি"
+      - "BVA: 0, 1, 100, 101 (three-value হলে সাথে 2, 99)"
+      - "expected result আসে requirement থেকে"
+    answer: |
+      partition-গুলো: range-এর নিচে (যেমন -5), valid range (যেমন 50), range-এর ওপরে (যেমন 150), সাথে non-numeric (abc),
+      decimal (5.5) এবং খালি ইনপুট। two-value boundary value: 0, 1, 100, 101; three-value BVA-তে এর সাথে 2 আর 99 যোগ হয়।
+      প্রতিটি case-এর expected result আসে requirement থেকে (গ্রহণ করা হবে, অথবা একটি নির্দিষ্ট validation message)। এতে
+      হাজার হাজার case-এর বদলে মোটামুটি দশটি case দাঁড়ায়, আর সেগুলো ঠিক সেই জায়গাগুলোকে লক্ষ্য করে যেখানে off-by-one
+      defect লুকিয়ে থাকে।
+  - id: qa-iq-4
+    question: কখন আপনি decision table ব্যবহার করবেন, আর কখন state transition testing?
+    keyPoints:
+      - "decision table: condition-এর combination -> action"
+      - "discount-এর মতো business rule"
+      - "state transition: আচরণ নির্ভর করে বর্তমান state ও event-এর ওপর"
+      - "valid ও invalid transition"
+    answer: |
+      decision table মানায় এমন নিয়মের ক্ষেত্রে, যেখানে কয়েকটি condition মিলে একটি ফলাফল ঠিক করে - যেমন এমন একটি discount
+      যা membership, order-এর পরিমাণ আর coupon-এর ওপর নির্ভর করে। প্রতিটি কলাম হলো condition-গুলোর একটি combination এবং
+      তার expected action; এতে বাদ পড়া বা পরস্পরবিরোধী নিয়মগুলো ধরা পড়ে। state transition testing মানায় এমন সিস্টেমে,
+      যার আচরণ তার বর্তমান state-এর ওপর নির্ভর করে - যেমন একটি order NEW -> PAID -> SHIPPED -> DELIVERED ধাপে এগোয়, অথবা
+      তিনবার ব্যর্থ login-এর পর একটি account lock হয়ে যায়। এখানে প্রতিটি valid transition টেস্ট করতে হয়, সাথে invalid
+      গুলোও (cancel হওয়া order ship করার চেষ্টা অবশ্যই প্রত্যাখ্যাত হতে হবে)।
+  - id: qa-iq-5
+    question: severity আর priority-র পার্থক্য কী? high priority কিন্তু low severity - এমন একটি উদাহরণ দিন।
+    keyPoints:
+      - "severity = প্রভাব"
+      - "priority = জরুরি ভাব/ব্যবসার দিক থেকে ক্রম"
+      - "আলাদা আলাদা role ঠিক করে"
+      - "logo-র বানান ভুলের উদাহরণ"
+    answer: |
+      severity হলো সিস্টেমের ওপর একটি defect-এর technical প্রভাব; priority হলো business কত দ্রুত সেটি ঠিক করাতে চায়।
+      দুটো একে অপরের থেকে স্বাধীন: হোম পেজে কোম্পানির নামের বানান ভুল থাকলে তার severity কম (কিছুই ভাঙে না), কিন্তু
+      priority বেশি (প্রত্যেক ভিজিটর সেটি দেখে)। খুব কম ব্যবহৃত একটি admin export-এ crash হলে তার severity বেশি হতে পারে,
+      কিন্তু কয়েক সপ্তাহ কারও সেটি দরকার না পড়লে priority কম। সাধারণত QA severity প্রস্তাব করে; priority ঠিক করে product
+      owner।
+  - id: qa-iq-6
+    question: একটি ভালো bug report-এ কী কী থাকে?
+    keyPoints:
+      - "সুনির্দিষ্ট title"
+      - "environment ও build"
+      - "precondition এবং নম্বর দেওয়া ন্যূনতম ধাপ"
+      - "expected বনাম actual"
+      - "প্রমাণ"
+      - "severity/priority"
+      - "এক report-এ একটি বাগ"
+    answer: |
+      একটি সুনির্দিষ্ট title (কোন area, কোন action, কোন condition, কী ভুল ফলাফল); environment ও build; precondition ও
+      test data; একটি জানা state থেকে শুরু করে নম্বর দেওয়া ন্যূনতম ধাপ; requirement অনুযায়ী expected result এবং actual
+      result; কতবার ঘটে (frequency); screenshot, recording, console ও network log-এর মতো প্রমাণ; এবং একটি severity। এটি
+      একটিমাত্র defect রিপোর্ট করে, নিরপেক্ষ ভাষা ব্যবহার করে, এবং জমা দেওয়ার আগেই সমস্যাটি isolate করা থাকে (কোন কোন
+      ব্রাউজার, ইউজার বা ডেটা আক্রান্ত)।
+  - id: qa-iq-7
+    question: software testing life cycle (STLC) বর্ণনা করুন।
+    keyPoints:
+      - "requirement analysis"
+      - "test planning"
+      - "test design"
+      - "environment setup"
+      - "execution"
+      - "closure"
+      - "entry/exit criteria"
+    answer: |
+      requirement analysis (requirement বোঝা ও তা নিয়ে প্রশ্ন তোলা, testable item ও risk চিহ্নিত করা); test planning
+      (scope, approach, resource, schedule, entry ও exit criteria); test case design (technique, data, traceability);
+      environment setup (সার্ভার, ডেটা, smoke check); execution (চালানো, log রাখা, defect রিপোর্ট ও retest করা,
+      regression); এবং closure (summary report, metrics, lessons learned)। Agile-এ এগুলো প্রতিটি sprint-এর ভেতরেই
+      ধারাবাহিকভাবে ও হালকা আকারে ঘটে।
+  - id: qa-iq-8
+    question: smoke, sanity আর regression testing-এর মধ্যে পার্থক্য কী?
+    keyPoints:
+      - "smoke: build টেস্ট করার যোগ্য কি না, বিস্তৃত কিন্তু অগভীর"
+      - "sanity: নির্দিষ্ট একটি fix/area-র সংকীর্ণ যাচাই"
+      - "regression: পরিবর্তনের পরও আগের feature-গুলো কাজ করছে"
+    answer: |
+      smoke testing হলো একটি দ্রুত, বিস্তৃত কিন্তু অগভীর যাচাই - নতুন build-টি আদৌ টেস্ট করার মতো স্থিতিশীল কি না: অ্যাপ
+      চালু হয়, login কাজ করে, মূল পেজগুলো লোড হয়। sanity testing হলো ছোট কোনো পরিবর্তন বা fix-এর পর একটি সংকীর্ণ যাচাই,
+      যা নিশ্চিত করে যে ওই নির্দিষ্ট area-টি যুক্তিসংগতভাবে আচরণ করছে। regression testing পরিবর্তনের পর বিদ্যমান
+      functionality আবার যাচাই করে, যাতে নিশ্চিত হওয়া যায় আগে যা কাজ করত তার কিছুই এখন ভেঙে যায়নি; automation-এর মূল
+      লক্ষ্যই এটি।
+  - id: qa-iq-9
+    question: testing pyramid ব্যাখ্যা করুন। সবকিছু UI দিয়েই automate করা হয় না কেন?
+    keyPoints:
+      - "অনেক unit, তার চেয়ে কম integration/API, অল্প কিছু UI"
+      - "UI test ধীর ও ভঙ্গুর"
+      - "pyramid-এর নিচের দিকে feedback দ্রুত"
+      - "গুরুত্বপূর্ণ journey-র জন্য UI test"
+    answer: |
+      pyramid-এর পরামর্শ হলো: অনেকগুলো দ্রুত unit test, তার চেয়ে ছোট একটি স্তরে integration ও API test, আর অল্প কিছু
+      end-to-end UI test। UI test ধীর, layout বদলালেই ভেঙে পড়ে এবং flaky হওয়ার প্রবণতা বেশি; আর ফেল করলে কারণ খুঁজে বের
+      করাও কঠিন। বেশিরভাগ business logic unit বা API স্তরে আরও দ্রুত এবং আরও নির্ভুলভাবে যাচাই করা যায়; ফলে UI test রেখে
+      দেওয়া হয় গুরুত্বপূর্ণ user journey এবং পুরো stack-এর integration যাচাইয়ের জন্য।
+  - id: qa-iq-10
+    question: POST /api/students endpoint-এর জন্য আপনি কী কী টেস্ট করবেন?
+    keyPoints:
+      - "201 + body + Location"
+      - "validation-এ field error-সহ 400"
+      - "boundary"
+      - "token না থাকলে 401, ভুল role হলে 403"
+      - "duplicate হলে 409"
+      - "GET-এর সাথে সামঞ্জস্য"
+      - "error-এর গঠন ও type"
+    answer: |
+      Positive: valid payload দিলে 201 এবং তৈরি হওয়া student ফেরত আসে (id বসানো হয়েছে, ফিল্ডগুলো হুবহু ফিরে এসেছে), আর
+      রেকর্ডটি GET দিয়ে পাওয়া যায়। Negative: required ফিল্ড বাদ পড়া, invalid email, ভুল type - এগুলোতে field error-সহ 400
+      আসে। Boundary: নামের দৈর্ঘ্য 1/50/51, grade 0/1/12/13, জন্মতারিখ আজ/আগামীকাল। Security: token নেই বা invalid token
+      -> 401, সাধারণ ইউজার -> 403। Conflict: duplicate email -> 409। এছাড়া response time যাচাই করুন, error body যে
+      contract মেনে চলে এবং stack trace ফাঁস করে না তা দেখুন, আর ব্যর্থ রিকোয়েস্টের পর যে কিছুই সংরক্ষিত হয়নি তাও নিশ্চিত
+      করুন।
+  - id: qa-iq-11
+    question: 401 আর 403-এর পার্থক্য কী?
+    keyPoints:
+      - "401: authenticated নয় / credential invalid"
+      - "403: authenticated, কিন্তু অনুমতি নেই"
+      - "দুটোই টেস্ট করুন"
+    answer: |
+      401 Unauthorized মানে রিকোয়েস্টে valid authentication নেই - token নেই, token-এর মেয়াদ শেষ, অথবা credential ভুল।
+      403 Forbidden মানে সার্ভার জানে আপনি কে, কিন্তু আপনার role বা ownership এই কাজটি করার অনুমতি দেয় না। একটি test
+      suite-এ দুটোই যাচাই করা উচিত: একটি anonymous রিকোয়েস্ট, এবং প্রয়োজনীয় role ছাড়া একজন logged-in ইউজার।
+  - id: qa-iq-12
+    question: users টেবিলে duplicate email এবং email ছাড়া ইউজার খুঁজে বের করার SQL লিখুন।
+    keyPoints:
+      - "GROUP BY email HAVING COUNT(*) > 1"
+      - "IS NULL, = NULL নয়"
+      - "ফলাফল খালি মানে পাস"
+    answer: |
+      ```sql
+      SELECT email, COUNT(*) AS copies
+      FROM users
+      WHERE email IS NOT NULL
+      GROUP BY email
+      HAVING COUNT(*) > 1;
+
+      SELECT id, name FROM users WHERE email IS NULL;
+      ```
+      `HAVING` aggregation-এর পরে group-গুলোকে filter করে। অনুপস্থিত মানের জন্য অবশ্যই `IS NULL` ব্যবহার করতে হবে;
+      `email = NULL` কখনোই true হয় না এবং নীরবে কিছুই রিটার্ন করে না। data-quality check হিসেবে প্রথম কুয়েরির ফলাফল খালি
+      আসা মানেই পাস।
+  - id: qa-iq-13
+    question: orphan রেকর্ড কীভাবে খুঁজে বের করবেন - যেমন এমন order item যার order আর নেই?
+    keyPoints:
+      - "parent-এর সাথে LEFT JOIN"
+      - "WHERE parent.id IS NULL"
+      - "অথবা NOT EXISTS"
+      - "inner join orphan-গুলোকে আড়াল করে"
+    answer: |
+      ```sql
+      SELECT oi.*
+      FROM order_items oi
+      LEFT JOIN orders o ON o.id = oi.order_id
+      WHERE o.id IS NULL;
+      ```
+      LEFT JOIN প্রতিটি item রেখে দেয়; যেখানে মিলে যাওয়া কোনো order নেই, সেখানে order-এর কলামগুলো NULL হয়। inner join
+      করলে ঠিক সেই row-গুলোই আড়াল হয়ে যেত, যেগুলো আপনি খুঁজছেন। একই কাজ
+      `WHERE NOT EXISTS (SELECT 1 FROM orders o WHERE o.id = oi.order_id)` দিয়েও লেখা যায়।
+  - id: qa-iq-14
+    question: Page Object Model কী এবং এটি কোন কোন সমস্যার সমাধান করে?
+    keyPoints:
+      - "প্রতিটি page/component-এর জন্য একটি ক্লাস"
+      - "locator ও action এক জায়গায়"
+      - "টেস্ট পড়তে scenario-র মতো লাগে"
+      - "UI বদলালে এক জায়গায় ঠিক করলেই হয়"
+      - "উদ্দেশ্য আড়াল করে এমন assertion এড়ানো"
+    answer: |
+      Page Object Model প্রতিটি page বা component-কে একটি ক্লাস হিসেবে উপস্থাপন করে; ক্লাসটি নিজের locator-গুলোর মালিক
+      এবং অর্থবহ action প্রকাশ করে (`login(user, pass)`, `searchFor(term)`)। টেস্টগুলো সেই মেথডগুলো call করে আর assertion
+      নিজেদের কাছে রাখে, ফলে সেগুলো পড়তে user scenario-র মতো লাগে। UI বদলালে প্রতিটি টেস্টের বদলে শুধু page object-টি
+      আপডেট করতে হয়, এতে duplication ও maintenance দুটোই কমে। ভালো page object ডেটা অথবা অন্য page object রিটার্ন করে এবং
+      টেস্টের গুরুত্বপূর্ণ check-গুলোকে নিজের ভেতরে লুকিয়ে ফেলে না।
+  - id: qa-iq-15
+    question: একটি UI test এলোমেলোভাবে মোটামুটি দশবারে একবার ফেল করে। আপনি কীভাবে তদন্ত করবেন এবং ঠিক করবেন?
+    keyPoints:
+      - "বারবার চালিয়ে reproduce করা"
+      - "trace/screenshot/log পড়া"
+      - "সাধারণ কারণ: timing, shared data, ক্রমের ওপর নির্ভরতা, environment"
+      - "sleep-এর বদলে condition wait"
+      - "ঠিক করার সময় quarantine; অন্ধভাবে retry নয়"
+    answer: |
+      প্রথমে বারবার চালিয়ে এটি reproduce করুন (`--repeat-each`, একটি লুপ, অথবা CI history) এবং প্রমাণ জোগাড় করুন - ফেল
+      করা run-গুলোর trace, screenshot, network ও application log। সাধারণ কারণগুলো: fixed sleep অথবা asynchronous আপডেটের
+      জন্য wait না থাকা, একাধিক টেস্টের একই ডেটা বা account ভাগাভাগি করা, টেস্টের ক্রমের ওপর নির্ভরতা, সময় ও time-zone
+      নিয়ে ধরে নেওয়া অনুমান, অস্থিতিশীল test environment বা third-party service। মূল কারণটি ঠিক করুন - যেমন sleep-এর
+      বদলে retry করে এমন assertion বসান, প্রতিটি টেস্টের জন্য unique ডেটা তৈরি করুন, অস্থিতিশীল external service-গুলো mock
+      করুন। ঠিক করার সময়টুকুতে টেস্টটিকে retry-র আড়ালে লুকিয়ে না রেখে একটি ticket-সহ দৃশ্যমান, non-blocking job-এ
+      quarantine করে রাখুন।
+  - id: qa-iq-16
+    question: implicit wait, explicit wait আর Playwright-এর auto-waiting-এর মধ্যে পার্থক্য কী?
+    keyPoints:
+      - "Selenium implicit wait সব element lookup-এ globally প্রযোজ্য"
+      - "explicit wait: condition পূরণ না হওয়া পর্যন্ত WebDriverWait"
+      - "implicit আর explicit মেশাবেন না"
+      - "Playwright-এর action auto-wait করে, web-first assertion retry করে"
+      - "কখনোই Thread.sleep নয়"
+    answer: |
+      Selenium-এ implicit wait প্রতিটি element lookup-কে একটি global timeout পর্যন্ত poll করায়; explicit wait
+      (expected condition-সহ `WebDriverWait`) একটি নির্দিষ্ট condition-এর জন্য অপেক্ষা করে, যেমন clickable হওয়া বা কোনো
+      text আসা। দুটো মিশিয়ে ফেললে timeout অনিশ্চিত হয়ে পড়ে, তাই টিমগুলো সাধারণত explicit wait-ই পছন্দ করে। Playwright
+      প্রতিটি action-এর আগে নিজে থেকেই actionability check করে, আর এর `expect(locator)` assertion-গুলো condition সত্য না
+      হওয়া পর্যন্ত retry করে। যেকোনো tool-এই fixed sleep ভুল সমাধান - অ্যাপ দ্রুত হলে এগুলো অকারণে সময় নষ্ট করে, আর অ্যাপ
+      ধীর হলে flaky হয়ে যায়।
+  - id: qa-iq-17
+    question: এমন একটি pytest টেস্ট লিখুন, যা একটি discount ফাংশনকে তার সবগুলো boundary-তে যাচাই করে।
+    keyPoints:
+      - "parametrize"
+      - "প্রতিটি সীমার ওপরে ও আশেপাশে boundary value"
+      - "পড়তে সহজ id"
+      - "invalid ইনপুটের জন্য pytest.raises"
+    answer: |
+      ```python
+      import pytest
+      from pricing import discount_percent
+
+      @pytest.mark.parametrize("score, expected", [
+          (0, 0), (59, 0), (60, 10), (79, 10), (80, 25), (100, 25),
+      ], ids=["min", "below-60", "at-60", "at-79", "at-80", "max"])
+      def test_discount_boundaries(score, expected):
+          assert discount_percent(score) == expected
+
+      @pytest.mark.parametrize("score", [-1, 101])
+      def test_invalid_scores(score):
+          with pytest.raises(ValueError):
+              discount_percent(score)
+      ```
+      parametrisation boundary-র টেবিলটিকে পড়তে সহজ, আলাদা আলাদা test result-এ পরিণত করে; invalid মানগুলো
+      `pytest.raises` দিয়ে cover করা হয়েছে।
+  - id: qa-iq-18
+    question: pytest fixture ব্যাখ্যা করুন - scope, yield এবং conftest.py।
+    keyPoints:
+      - "parameter-এর নাম দিয়ে dependency injection"
+      - "yield setup আর teardown-কে আলাদা করে"
+      - "scope: function/module/session"
+      - "conftest.py-তে shared fixture"
+      - "mutable session fixture ঝুঁকিপূর্ণ"
+    answer: |
+      fixture হলো `@pytest.fixture` দিয়ে decorate করা একটি ফাংশন; টেস্ট সেটিকে parameter হিসেবে নাম উল্লেখ করে পেয়ে যায়।
+      `yield`-এর আগের কোড হলো setup, yield করা মানটি টেস্টকে দেওয়া হয়, আর `yield`-এর পরের কোড হলো teardown - টেস্ট ফেল
+      করলেও এটি চলে। scope ঠিক করে fixture কতক্ষণ বেঁচে থাকবে: `function` (default) প্রতিটি টেস্টের জন্য নতুন মান দেয়, আর
+      `module` বা `session` ব্যবহার হয় login token-এর মতো ব্যয়বহুল resource-এর জন্য। `conftest.py`-তে define করা
+      fixture ওই ডিরেক্টরির সব টেস্টের জন্য উপলব্ধ থাকে। session-scoped fixture থেকে এমন mutable অবজেক্ট দেওয়া উচিত নয়,
+      যা টেস্টগুলো বদলে ফেলে।
+  - id: qa-iq-19
+    question: JUnit 5-এ @BeforeEach, @BeforeAll এবং @ParameterizedTest কী করে?
+    keyPoints:
+      - "@BeforeEach প্রতিটি টেস্টের আগে"
+      - "@BeforeAll একবার, static"
+      - "@CsvSource-এর মতো source-সহ @ParameterizedTest"
+      - "assertEquals-এ expected আগে"
+    answer: |
+      `@BeforeEach` প্রতিটি test method-এর আগে চলে; সাধারণত এতে নতুন অবজেক্ট তৈরি করা হয়, যাতে টেস্টগুলো একে অপরের থেকে
+      isolated থাকে। `@BeforeAll` ক্লাসের সব টেস্টের আগে একবার চলে এবং default অবস্থায় এটিকে static হতে হয় - ব্যয়বহুল
+      shared setup-এর জন্য এটি ব্যবহার হয়। একটি `@ParameterizedTest` একই test method-কে `@CsvSource`, `@ValueSource` বা
+      `@MethodSource`-এর মতো কোনো source থেকে পাওয়া কয়েক সেট argument দিয়ে চালায়, যা boundary table-এর জন্য আদর্শ। মনে
+      রাখুন: `assertEquals(expected, actual)`।
+  - id: qa-iq-20
+    question: 2,000 unit test, 300 API test এবং 120 UI test আছে এমন একটি প্রোডাক্টের জন্য একটি CI strategy ডিজাইন করুন।
+    keyPoints:
+      - "PR: unit + API + UI smoke"
+      - "nightly: পূর্ণ UI regression, cross-browser"
+      - "parallel/sharding"
+      - "disposable environment"
+      - "report ও artifact"
+      - "flaky quarantine"
+      - "quality gate ও branch protection"
+    answer: |
+      প্রতিটি pull request-এ: lint, unit test এবং API suite (parallel করে, একটি docker-compose environment-এর বিপরীতে),
+      সাথে 10-15টি টেস্টের একটি UI smoke subset - সব মিলিয়ে সম্ভব হলে 10-15 মিনিটের মধ্যে - আর branch protection এমনভাবে
+      রাখা যে এগুলো পাস করতেই হবে। merge-এর পর staging-এ deploy করে contract test এবং আরও বিস্তৃত API test চালানো হয়।
+      Nightly: পুরো 120টি UI test, একাধিক machine ও ব্রাউজারে shard করে। release-এর আগে: exit criteria-র বিপরীতে
+      regression এবং exploratory testing। প্রতিটি job JUnit XML ও HTML report, trace এবং screenshot upload করে। flaky
+      টেস্টগুলো history থেকে শনাক্ত করা হয় এবং ticket-সহ একটি non-blocking job-এ quarantine করা হয়; merge ও release-এর
+      সিদ্ধান্ত নেয় quality gate (কোনো failure নেই, নতুন কোনো critical finding নেই)।
+  - id: qa-iq-21
+    question: এমন একটি ঘটনার কথা বলুন, যখন কোনো কিছু বাগ কি না তা নিয়ে একজন developer-এর সাথে আপনার মতভেদ হয়েছিল।
+    keyPoints:
+      - "requirement বা ইউজারের ওপর প্রভাবের কথা উল্লেখ"
+      - "মতামত নয়, প্রমাণ"
+      - "অস্পষ্ট হলে product owner-কে যুক্ত করা"
+      - "সম্মানজনক সহযোগিতা"
+      - "ফলাফল ও শিক্ষা"
+    answer: |
+      একটি জোরালো উত্তরে একটি বাস্তব ঘটনা বর্ণনা করা হয়: আপনি কী দেখেছিলেন, কেন আপনার মনে হয়েছিল এটি একটি defect (কোনো
+      requirement, কোনো acceptance criterion, অথবা ইউজারের ওপর স্পষ্ট প্রভাব), এবং কীভাবে আপনি শান্তভাবে প্রমাণ তুলে
+      ধরেছিলেন - ধাপগুলো, ডেটা, একটি recording। requirement অস্পষ্ট হলে আপনি তর্ক না করে product owner-কে যুক্ত
+      করেছিলেন, এবং ফলাফলটি নথিভুক্ত হয়েছিল (ঠিক করা হয়েছে, অথবা requirement স্পষ্ট করে intended behaviour হিসেবে
+      ডকুমেন্ট করা হয়েছে)। ইন্টারভিউয়াররা দেখতে চান নিরপেক্ষতা, সহকর্মীদের প্রতি সম্মান এবং ইউজারের দিকে মনোযোগ - "জিতে
+      যাওয়া"-র দিকে নয়।
+  - id: qa-iq-22
+    question: exploratory testing কী এবং কখন এটি scripted testing-এর চেয়ে বেশি মূল্যবান?
+    keyPoints:
+      - "একই সাথে শেখা, ডিজাইন ও execution"
+      - "charter ও time box"
+      - "অপ্রত্যাশিত সমস্যা খুঁজে পায়"
+      - "নতুন feature, অস্পষ্ট requirement"
+      - "নোট ও প্রমাণ"
+    answer: |
+      exploratory testing হলো একই সাথে শেখা, test design এবং execution - যা কোনো script নয়, বরং একটি charter দিয়ে
+      পরিচালিত হয় ("60 মিনিট ধরে অস্বাভাবিক সব ঠিকানা দিয়ে checkout explore করুন")। tester যা দেখেন, তা থেকেই ঠিক করেন
+      পরের টেস্টটি কী হবে। এটি সবচেয়ে বেশি কাজে লাগে নতুন বা পরিবর্তিত feature, অস্পষ্ট requirement, usability এবং risk
+      খুঁজে বের করার ক্ষেত্রে - অর্থাৎ সেই সমস্যাগুলো খুঁজতে, যেগুলোর জন্য script লেখার কথা কারও মাথায়ই আসেনি। এটি
+      automation-এর পরিপূরক; automation সবচেয়ে ভালো পারে জানা check-গুলো বারবার চালাতে। ভালো session-গুলো time-box করা
+      থাকে এবং নোট, বাগ ও follow-up আইডিয়া দিয়ে ডকুমেন্ট করা হয়।

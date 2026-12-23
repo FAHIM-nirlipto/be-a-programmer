@@ -1,0 +1,58 @@
+title: একটি CVSS v3.1 base score calculator তৈরি করুন
+objective: Scope Changed ও Roundup নিয়মসহ CVSS v3.1-এর অফিসিয়াল base score সমীকরণগুলো বাস্তবায়ন করা এবং ত্রুটিপূর্ণ vector প্রত্যাখ্যান করা।
+instructions: |
+  advisory আপনাকে একটি vector স্ট্রিং দেয়, কিন্তু আপনার ticketing সিস্টেমের দরকার সংখ্যাটি এবং severity। calculator-টি
+  নিজেই লিখুন, যাতে বুঝতে পারেন সংখ্যাটি কোথা থেকে আসে।
+
+  **ইনপুট (stdin)**: প্রতি লাইনে একটি CVSS v3.1 vector, ফাঁকা লাইন উপেক্ষা করা হয়। একটি vector `CVSS:3.1/` prefix
+  দিয়ে শুরু হতে পারে। আটটি base metric যেকোনো ক্রমে থাকতে পারে, প্রতিটি ঠিক একবার করে:
+
+  ```text
+  CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H
+  AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N
+  ```
+
+  **আউটপুট**: প্রতিটি vector-এর জন্য একটি লাইন: দশমিকের পর এক ঘরসহ score এবং severity, যেমন `9.8 CRITICAL`। যে
+  vector-এ কোনো metric নেই, দুবার আছে বা অজানা, অথবা কোনো মান অজানা, তার জন্য `INVALID` প্রিন্ট করুন (অন্য যেকোনো
+  prefix-ও invalid)।
+
+  **Weight**
+
+  | Metric | মান |
+  |---|---|
+  | AV | N 0.85, A 0.62, L 0.55, P 0.2 |
+  | AC | L 0.77, H 0.44 |
+  | PR | N 0.85, L 0.62, H 0.27 - তবে **S:C** হলে: L 0.68, H 0.5 |
+  | UI | N 0.85, R 0.62 |
+  | C, I, A | H 0.56, L 0.22, N 0 |
+
+  **সমীকরণ**
+
+  * `ISS = 1 - (1 - C) x (1 - I) x (1 - A)`
+  * Scope Unchanged: `Impact = 6.42 x ISS`
+  * Scope Changed: `Impact = 7.52 x (ISS - 0.029) - 3.25 x (ISS - 0.02)^15`
+  * `Exploitability = 8.22 x AV x AC x PR x UI`
+  * `Impact <= 0` হলে score হয় `0.0`। নইলে Unchanged: `Roundup(min(Impact + Exploitability, 10))`;
+    Changed: `Roundup(min(1.08 x (Impact + Exploitability), 10))`।
+  * `Roundup(x)`: ধরুন `n = round(x * 100000)`; `n % 10000 == 0` হলে ফলাফল `n / 100000`, নইলে
+    `(floor(n / 10000) + 1) / 10`।
+
+  **Severity**: 0.0 NONE, 0.1-3.9 LOW, 4.0-6.9 MEDIUM, 7.0-8.9 HIGH, 9.0-10.0 CRITICAL।
+hints:
+  - "vector-কে '/' ধরে ভাগ করুন, শুরুতে 'CVSS:3.1' অংশ থাকলে বাদ দিন, তারপর প্রতিটি অংশকে ':' ধরে ভাগ করে একটি dict-এ রাখুন। vector তখনই বৈধ, যখন dict-এ ঠিক এই আটটি key - AV, AC, PR, UI, S, C, I, A - জানা মানসহ আছে এবং কোনো key দুবার আসেনি।"
+  - "weight-গুলো nested dict-এ রাখুন, যেমন WEIGHTS['AV']['N'] = 0.85। PR-এর weight বেছে নিন scope জানার পরে (AFTER): Scope Changed-এ ব্যবহার হয় L 0.68 ও H 0.5।"
+  - "float-এর গোলমাল এড়াতে Roundup-কে integer-এর উপর কাজ করতে হবে: n = round(x * 100000); return n / 100000 if n % 10000 == 0 else (math.floor(n / 10000) + 1) / 10। ফলাফল format করুন f'{score:.1f}' দিয়ে।"
+explanation: |
+  সমাধানটি CVSS v3.1 specification-কে ধাপে ধাপে অনুসরণ করে। parsing একটি dict তৈরি করে এবং যা হুবহু বৈধ মানসহ
+  আটটি base metric নয়, তার সবই প্রত্যাখ্যান করে - যে scoring tool নীরবে একটি অনুপস্থিত metric আন্দাজ করে নেয়, সেটি
+  এমন সংখ্যা তৈরি করত যার পক্ষে কেউ দাঁড়াতে পারে না।
+
+  Scope সবার আগে পড়া হয়, কারণ এটি দুটি জিনিস বদলে দেয়: PR-এর weight (যে attacker vulnerable component ভেঙে বেরিয়ে
+  আসতে পারে, সে কম-privilege-এর একটি অ্যাকাউন্ট থেকেও বেশি কিছু আদায় করে) এবং impact-এর সমীকরণ, যার দ্বিতীয় পদ
+  `3.25 x (ISS - 0.02)^15` কেবল তখনই গুরুত্ব পায় যখন impact খুব বেশি। শেষের 1.08 গুণক এবং `min(..., 10)` সীমাটিই
+  ব্যাখ্যা করে, পূর্ণ impact-সহ `S:C` কেন ঠিক 10.0 দেয়।
+
+  `Roundup` কাজ করে 100000 দিয়ে গুণ করা একটি integer-এর উপর, specification-এর appendix যেমনটি সুপারিশ করে; ফলে
+  `4.000000000001`-এর মতো একটি float-কে 4.1-এ লাফ দেওয়ার বদলে 4.0 হিসেবেই ধরা হয়। কোনো calculator-এর উপর ভরসা করার
+  আগে সব সময় জানা vector (9.8, 8.8, 7.8, 6.1, 10.0) দিয়ে সেটি যাচাই করে নিন - আর মনে রাখবেন, CVSS v4.0 ভিন্ন,
+  table-ভিত্তিক একটি পদ্ধতি ব্যবহার করে।

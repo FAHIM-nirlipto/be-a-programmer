@@ -45,6 +45,31 @@ quiz:
       System.out.println(compare("3.9.10", "3.9.9"));
     answer: "1"
     explanation: Parts are compared as numbers, not text - 10 is greater than 9, even though "10" < "9" as strings.
+  - type: output
+    question: "Is Maven 3.10.0 newer than 3.9.0? What does this print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              String a = "3.10.0", b = "3.9.0";
+              System.out.println(a.compareTo(b) > 0);
+              int x = Integer.parseInt(a.split("\\.")[1]);
+              int y = Integer.parseInt(b.split("\\.")[1]);
+              System.out.println(x > y);
+          }
+      }
+    answer: |
+      false
+      true
+    explanation: As text, "3.10.0" sorts before "3.9.0" because the character '1' is smaller than '9', so the first line is false. Compared as numbers, 10 is greater than 9 - which is how version numbers must be compared.
+  - type: choice
+    question: "All tests pass, but the packaged application fails at start-up with `No suitable driver found`. The JDBC driver is declared with `<scope>test</scope>`. Why did the tests not catch it?"
+    options:
+      - "Maven skips tests that need a database"
+      - "A test-scoped dependency is on the test classpath but is left out of the packaged application"
+      - "The driver was downloaded to the wrong folder in ~/.m2"
+      - "Surefire only runs tests whose names end with IT"
+    answer: 1
+    explanation: Scope decides which classpaths a library is on. test scope makes the driver available while tests run, so they pass, but it is not on the runtime classpath of the application. A JDBC driver belongs in runtime scope.
 exercise:
   prompt: >
     Maven picks dependency versions by comparing version strings. Input: two versions on one line, e.g.
@@ -245,6 +270,68 @@ mvn spring-boot:run            # run a Spring Boot app
 7. `./mvnw` downloads the Maven version recorded in `.mvn/wrapper/maven-wrapper.properties` (for example 3.9.9),
    so a new teammate needs only a JDK.
 
+## Another worked example
+
+The first POM had two direct dependencies and no conflicts. Real projects are not so polite. A `report-service`
+uses two internal libraries, and at runtime it crashes with `NoSuchMethodError` inside Jackson. The cause is a
+**version conflict** between transitive dependencies; `mvn dependency:tree -Dverbose` shows it, and two small POM
+sections fix it.
+
+```xml norun
+<!-- mvn dependency:tree -Dverbose   (shortened)
+     com.school:report-service:jar:1.0.0-SNAPSHOT
+     +- com.school:pdf-export:jar:2.1.0:compile
+     |  \- com.fasterxml.jackson.core:jackson-databind:jar:2.13.5:compile
+     \- com.school:api-client:jar:4.0.0:compile
+        \- com.school:http-core:jar:1.8.0:compile
+           \- (com.fasterxml.jackson.core:jackson-databind:jar:2.18.2:compile - omitted for conflict with 2.13.5)
+-->
+<dependencyManagement>
+    <dependencies>
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+            <version>2.18.2</version>
+        </dependency>
+    </dependencies>
+</dependencyManagement>
+
+<dependencies>
+    <dependency>
+        <groupId>com.school</groupId>
+        <artifactId>pdf-export</artifactId>
+        <version>2.1.0</version>
+    </dependency>
+    <dependency>
+        <groupId>com.school</groupId>
+        <artifactId>api-client</artifactId>
+        <version>4.0.0</version>
+        <exclusions>
+            <exclusion>
+                <groupId>commons-logging</groupId>
+                <artifactId>commons-logging</artifactId>
+            </exclusion>
+        </exclusions>
+    </dependency>
+</dependencies>
+```
+
+What is new here:
+
+* Maven resolves a conflict with **"nearest wins"**, not "newest wins". `jackson-databind` 2.13.5 is two steps
+  from the project, 2.18.2 is three steps away, so the *older* one is chosen and `http-core` calls a method that
+  does not exist in it - hence `NoSuchMethodError`.
+* The tree marks the loser with `omitted for conflict with 2.13.5`. That phrase is the thing to search for when a
+  build behaves strangely.
+* `<dependencyManagement>` does **not** add a dependency. It only says "whenever this library appears, directly
+  or transitively, use this version". This is the same mechanism the Spring Boot parent uses for hundreds of
+  libraries.
+* `<exclusions>` removes one transitive dependency of one library - here an old logging jar that `api-client`
+  drags in and the project does not want.
+* After the change, the same command prints
+  `com.fasterxml.jackson.core:jackson-databind:jar:2.18.2:compile (version managed from 2.13.5)` under
+  `pdf-export`, and the `commons-logging` line is gone.
+
 ## Common mistakes
 
 * **Committing `target/`.** It is generated output; add it to `.gitignore`.
@@ -255,6 +342,23 @@ mvn spring-boot:run            # run a Spring Boot app
 * **Version conflicts.** `NoSuchMethodError` at runtime often means two versions of a library were on the path and
   the wrong one won. Read `mvn dependency:tree` and pin the version or add an `<exclusion>`.
 * **Using a global Maven of a random version.** Prefer the wrapper so everybody builds the same way.
+
+## Try it yourself
+
+Three short drills. Answer them on paper first, then check against the lesson (or a real project if you have
+Maven installed).
+
+1. **Name the artifact.** For the `pom.xml` in the code example, write the full coordinates in the form
+   `groupId:artifactId:version` and the name of the file that `mvn package` creates.
+   *Expected:* `com.school:student-registry:1.0.0-SNAPSHOT` and `target/student-registry-1.0.0-SNAPSHOT.jar`.
+2. **Pick the scope.** Choose a scope for each library: Mockito, the PostgreSQL JDBC driver, `jackson-databind`
+   used in your service classes, and the Servlet API when the app is deployed to an external Tomcat.
+   *Expected:* `test`, `runtime`, `compile`, `provided`.
+3. **Order the versions.** Sort `3.9.9`, `3.10.0`, `3.9` and `3.9.10` from oldest to newest, comparing them the
+   way the exercise's comparator does. *Expected:* `3.9`, `3.9.9`, `3.9.10`, `3.10.0`.
+
+If an answer differs, go back to the rule behind it - coordinates, scopes or numeric comparison - rather than
+memorising the result; the same three rules explain most Maven surprises.
 
 ## Mini assignment
 

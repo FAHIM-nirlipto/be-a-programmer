@@ -1,0 +1,56 @@
+title: খেলনা একটি BPE tokenizer train করুন
+objective: ছোট একটি corpus থেকে byte-pair-encoding-এর merge শেখা, শব্দের frequency অনুযায়ী pair গুনে।
+instructions: |
+  একটি (character-স্তরের) BPE tokenizer-এর training loop ইমপ্লিমেন্ট করুন।
+
+  **ইনপুট (stdin)**
+
+  * লাইন 1: `k` - কতগুলো merge শিখতে হবে।
+  * লাইন 2: corpus - স্পেস দিয়ে আলাদা করা শব্দ। শব্দ একাধিকবার আসতে পারে; বারবার আসা শব্দ প্রতিবারই গোনা হয়।
+
+  **অ্যালগরিদম**
+
+  1. প্রতিটি স্বতন্ত্র শব্দকে একটি একটি character-এ ভেঙে শুরু করুন।
+  2. প্রতিটি merge ধাপে প্রতিটি শব্দের ভেতরের token-গুলোর প্রতিটি **পাশাপাশি pair** গুনুন, corpus-এ শব্দটি যতবার আছে
+     সেই অনুযায়ী ওজন দিয়ে। একে অপরের উপর পড়া অবস্থানগুলোও সবই গোনা হয় (`aaa`-তে `a a` pair-টি দুবার আছে)।
+  3. যে pair-এর count সবচেয়ে বেশি সেটি বেছে নিন। **টাই হলে**: পাইথনের tuple `(left, right)` হিসেবে তুলনা করলে যে
+     pair-টি সবচেয়ে ছোট, সেটি নিন।
+  4. `merge <step>: <left> + <right> -> <joined> (<count>)` প্রিন্ট করুন এবং প্রতিটি শব্দে ওই pair-টি বদলে দিন - বাঁ
+     থেকে ডানে scan করে, overlap ছাড়া (`a a a` হয়ে যায় `aa a`)।
+  5. কোনো শব্দেই যদি দুই বা তার বেশি token বাকি না থাকে, তবে `no more pairs` প্রিন্ট করে আগেভাগেই থেমে যান।
+
+  সবশেষে প্রতিটি স্বতন্ত্র শব্দ, প্রথম যে ক্রমে এসেছে সেই ক্রমে, `<word>: <tokens separated by spaces>` আকারে প্রিন্ট করুন।
+
+  উদাহরণ ইনপুট:
+
+  ```text
+  3
+  low low low lower lowest newer newer
+  ```
+
+  প্রত্যাশিত আউটপুট:
+
+  ```text
+  merge 1: l + o -> lo (5)
+  merge 2: lo + w -> low (5)
+  merge 3: e + r -> er (3)
+  low: low
+  lower: low er
+  lowest: low e s t
+  newer: n e w er
+  ```
+
+  (merge 2-এর পরে `e r` (3) এবং `n e`, `e w`, `w e` pair-গুলোর সবাই প্রতিযোগিতায় থাকে; সবচেয়ে বেশি count `e r`-এর।)
+hints:
+  - "প্রতিটি ধাপে pair-এর একটি Counter বানান: প্রতিটি শব্দের জন্য zip(tokens, tokens[1:]) তার পাশাপাশি pair-গুলো দেয়; প্রতিটির জন্য freq[word] যোগ করুন।"
+  - "best_count = max(pairs.values()); জয়ী pair হলো min(p for p, c in pairs.items() if c == best_count)। Counter ফাঁকা হলে বুঝবেন আর কোনো pair নেই।"
+  - "merge করতে token-এর লিস্টে একটি index i নিয়ে এগোন: tokens[i] ও tokens[i + 1] মিলে pair-টি হলে জোড়া লাগানো token-টি append করুন এবং i-কে 2 ঘর এগিয়ে দিন, নইলে tokens[i] append করে 1 ঘর এগোন।"
+explanation: |
+  BPE training একটি greedy লুপ: পুরো corpus জুড়ে পাশাপাশি pair গুনুন, সবচেয়ে বেশি আসা pair-টিকে জুড়ে নতুন একটি token
+  বানান, আবার একই কাজ করুন। শব্দের frequency দিয়ে ওজন দেওয়ার কারণেই `low`-এর মতো বহুল ব্যবহৃত শব্দ একটিমাত্র token-এ
+  গুটিয়ে আসে, আর বিরল শব্দগুলো পুনর্ব্যবহারযোগ্য টুকরোয় ভাঙা অবস্থায় থেকে যায়। টাই ভাঙার একটি নির্দিষ্ট নিয়ম
+  training-কে deterministic করে - আসল tokenizer-এরও এমন একটি নিয়ম লাগে, নইলে একই ডেটার উপর দুটি training রান থেকে
+  আলাদা vocabulary বেরোতে পারত। overlap ছাড়া বাঁ থেকে ডানে merge করাটা পুনরাবৃত্ত অক্ষরের বেলায় গুরুত্বপূর্ণ:
+  `a a a a` হয়ে যায় `aa aa`, যা পরে আবার merge হয়ে `aaaa` হতে পারে। production-এর tokenizer-গুলো (GPT-2, Llama 3)
+  এটি character-এর বদলে byte-এর উপর চালায়, লেখাকে আগেই স্পেস ও যতিচিহ্ন ধরে ভেঙে নেয়, এবং কয়েক দশ হাজার token-এর
+  একটি লক্ষ্য vocabulary size-এ গিয়ে থামে - কিন্তু মূল লুপটি হুবহু এটিই।

@@ -1,0 +1,39 @@
+title: "ডিবাগিং মিশন: মালিকবিহীন proxy"
+objective: "proxy-র পেছনে constructor-এর মানগুলো কেন পাওয়া যায় না তা আবিষ্কার করা, এবং constructor-এর বদলে সুরক্ষিত initializer বসানো।"
+scenario: |
+  তানভীরের fee contract সাধারণ contract হিসেবে এক মাস ভালোভাবে চলেছে। পরে upgrade করতে পারবেন বলে তিনি একই কোড একটি
+  testnet-এ proxy-র পেছনে নিলেন। deployment সফল হলো, কিন্তু এখন তিনি নিজেও fee বদলাতে পারছেন না, আর যেখানে 10 দেখানোর কথা
+  সেখানে fee দেখাচ্ছে 0।
+hypotheses:
+  - text: "তানভীর ভুল account ব্যবহার করেছেন, তাই owner check তাকে প্রত্যাখ্যান করেছে।"
+    why: "owner দেখাচ্ছে none, তাই কোনো account-ই এই যাচাই পার হতে পারবে না।"
+  - text: "constructor, owner ও fee জমা করেছে implementation-এর নিজের storage-এ, আর proxy-র storage ফাঁকাই থেকে গেছে।"
+  - text: "proxy কোডের একটি পুরোনো সংস্করণে কল forward করছে।"
+    why: "সংস্করণ একটিই, আর \"not owner\" বার্তাটি ঠিক এই কোড থেকেই আসছে।"
+  - text: "তানভীর দেখার আগেই অন্য কোনো ব্যবহারকারী fee reset করে দিয়েছে।"
+    why: "owner না থাকা অবস্থায় setFee সবাইকেই ফিরিয়ে দেয়, তাই কেউ সেটি বদলাতে পারত না।"
+instructions: |
+  মডেলটি এমনভাবে মেরামত করুন যাতে contract-টি proxy-র পেছনে কাজ করে।
+
+  **ইনপুট:** প্রথম লাইন `deploy <owner>`। অন্য কমান্ডগুলো:
+
+  * `owner` ও `fee` প্রিন্ট করে `owner <name>` এবং `fee <n>`।
+  * `setFee <caller> <n>` প্রিন্ট করে `ok` অথবা `revert: not owner`।
+  * `initialize <caller> <new owner>` proxy-র মাধ্যমে ফাংশনটি কল করে।
+  * `direct <caller> <new owner>` proxy ছাড়া সরাসরি implementation-এর `initialize` কল করে।
+  * `upgrade` implementation-কে একই কোডের নতুন একটি instance দিয়ে প্রতিস্থাপন করে এবং `ok` প্রিন্ট করে। ডেটা অবশ্যই থাকতে হবে।
+
+  deployment-এর পর owner হলো প্রথম লাইনের নামটি এবং fee 10। পরবর্তী প্রতিটি `initialize` বা `direct` কল অবশ্যই
+  `revert: already initialized` প্রিন্ট করবে এবং কিছুই বদলাবে না।
+hints:
+  - "deployment-এর ঠিক পরেই proxy.storage আর proxy.logic.own_storage প্রিন্ট করুন। owner কোনটিতে আছে?"
+  - "শুরুর মানগুলো initialize-এ সরিয়ে নিন, এবং যে storage এটি পায় তাতেই একটি flag রেখে এটিকে সুরক্ষিত করুন।"
+  - "proxy তৈরির সময়ই initialize কল করুন। implementation-এর constructor-এ শুধু own_storage-এর flag-টি সেট করুন, যেমন _disableInitializers করে।"
+explanation: |
+  সমাধানের তিনটি অংশ। শুরুর মানগুলো constructor থেকে `initialize`-এ সরে যায়। **proxy-র** storage-এ রাখা একটি flag এটিকে কেবল
+  একবারই চলতে দেয়। implementation তৈরি হওয়ার সময় নিজের কপিটি lock করে ফেলে। Solidity-তে এগুলো হলো `initializer` modifier,
+  proxy-র constructor data-তে `initialize`-এর একটি কল, এবং `_disableInitializers()`।
+rootCause: |
+  constructor চলে যে contract তৈরি হচ্ছে তার context-এ। তানভীরের constructor লিখেছিল implementation-এর storage-এ, কিন্তু proxy
+  কোডটি চালায় নিজের storage-এর উপর, যা তখনো ফাঁকা ছিল: কোনো owner নেই এবং fee 0। অরক্ষিত `initialize` হাতে কল করলে লক্ষণটি
+  চাপা পড়ত কিন্তু আরও খারাপ সমস্যা থেকে যেত, কারণ যেকোনো অচেনা লোক আগে কল করে মালিকানা নিয়ে নিতে পারত।

@@ -1,0 +1,38 @@
+title: "যে config logger Base64 দিয়ে secret 'encrypt' করে"
+objective: নকল encryption হিসেবে ব্যবহৃত Base64-কে চিনতে পারা এবং তার জায়গায় log-এ secret-এর সত্যিকারের redaction বসানো।
+instructions: |
+  চালু হওয়ার সময় আপনার টিমের service তার configuration প্রিন্ট করে, যাতে operator-রা সেটি যাচাই করতে পারেন। এক
+  সহকর্মী "encryption" যোগ করেছেন, যাতে secret-গুলো log-এ দেখা না যায়। review-এর সময় আপনি `base64.b64decode` দিয়ে
+  log-এর একটি লাইন decode করলেন এবং এক সেকেন্ডেই production ডেটাবেসের password পড়ে ফেললেন।
+
+  প্রোগ্রামটি এমনভাবে ঠিক করুন যাতে secret-গুলো encode না হয়ে **redact** হয়।
+
+  * ইনপুট: প্রতি লাইনে একটি করে setting, `name=value` আকারে। value-র নিজের ভেতরেই `=` থাকতে পারে। ফাঁকা লাইন উপেক্ষা
+    করা হয়।
+  * একটি setting তখনই secret, যখন তার name-এ - **case-insensitive** তুলনায় - `password`, `secret`, `token` অথবা
+    `key` থাকে।
+  * আউটপুট: প্রতিটি setting-এর জন্য একটি করে লাইন, ইনপুটের ক্রমে: সাধারণ setting-এর জন্য `name=value` এবং secret-এর
+    জন্য `name=[REDACTED]` (secret-এর দৈর্ঘ্য বা কোনো অংশই প্রকাশ করবেন না)।
+  * setting-গুলোর পরে `<n> secret(s) redacted` প্রিন্ট করুন।
+
+  আউটপুটের format হুবহু বর্ণনা অনুযায়ী রাখুন। বাগ একটির বেশি আছে।
+hints:
+  - "'protected' মানগুলোর একটি base64.b64decode দিয়ে decode করুন। এতে কি কোনো key লাগে? এরপর দেখুন abc== এর মতো একটি value-র ক্ষেত্রে কী ঘটে।"
+  - "তিনটি সমস্যা: Base64 যে-কেউ উল্টে ফেলতে পারে, line.split('=') সেই value-গুলোকে ভেঙে ফেলে যেগুলোতে '=' আছে, আর name-এর চেকটি case-sensitive (DB_PASSWORD ফাঁক গলে বেরিয়ে যায়)।"
+  - "একটি নির্দিষ্ট '[REDACTED]' marker প্রিন্ট করুন, line.split('=', 1) দিয়ে split করুন এবং name.lower()-কে secret শব্দগুলোর সাথে তুলনা করুন।"
+explanation: |
+  Base64 একটি **encoding**: byte থেকে টেক্সটে যাওয়ার একটি প্রকাশ্য, key-বিহীন mapping। log পড়তে পারে এমন যে-কেউ
+  `base64.b64decode` চালিয়ে password ফিরে পেতে পারে, তাই "protected" log লাইনটি আসলে ছিল কয়েকটি বাড়তি ধাপসহ একটি
+  plaintext leak। log বহু জায়গায় কপি হয় (log সার্ভার, support ticket, screenshot), তাই উল্টে ফেলা যায় এমন কোনো রূপেই
+  secret-এর সেখানে পৌঁছানো চলবে না। fix-টি একটি নির্দিষ্ট marker প্রিন্ট করে, যা value বা তার দৈর্ঘ্য - কোনোটিই প্রকাশ
+  করে না।
+
+  বাকি দুটি বাগও security কোডে সমান বাস্তব:
+
+  * `abc==def`-এর মতো value-র জন্য `line.split("=")` `ValueError` raise করে - start-up script ক্র্যাশ করে, অথবা তার
+    চেয়েও খারাপ, কোনো সহকর্মী কাঁচা লাইনটিই log করে এটি "ঠিক" করে দেন। `split("=", 1)` শুধু প্রথম `=`-এ split করে।
+  * name-এর চেকটি case-sensitive ছিল, তাই `DB_PASSWORD` ও `API_KEY` clear text-এ প্রিন্ট হয়ে যেত। security-র
+    allow/deny চেকগুলোর উচিত তুলনা করার আগে ইনপুটকে normalise করে নেওয়া (`name.lower()`)।
+
+  কোনো secret যদি সত্যিই এমনভাবে জমা রাখতে হয় যাতে পরে তা আবার পড়া যায়, তবে সেটি managed key-সহ সত্যিকারের
+  encryption-এর কাজ, Base64-এর নয়।

@@ -1,0 +1,29 @@
+title: foreign key-গুলোতে index দিন
+objective: foreign-key কলামে index তৈরি করা এবং schema catalogue-এ সেগুলো পরীক্ষা করে দেখা।
+instructions: |
+  SQLite (Oracle ও PostgreSQL-এর মতোই) foreign-key কলামে নিজে থেকে index তৈরি **করে না**। শপ যত বড় হচ্ছে, `orders`
+  থেকে `order_items`-এ এবং `products` থেকে `order_items`-এ করা join-গুলো তত ধীর হয়ে যাচ্ছে।
+
+  1. `order_items(product_id)`-এর উপর `idx_order_items_product` নামে একটি index তৈরি করুন।
+  2. `orders(customer_id)`-এর উপর `idx_orders_customer` নামে একটি index তৈরি করুন।
+  3. শেষে এই কুয়েরিটি রাখুন - ওই দুটি টেবিলের জন্য catalogue যে index-গুলো চেনে, এটি সেগুলোর তালিকা দেখায়:
+
+  ```sql
+  SELECT name, tbl_name
+  FROM sqlite_master
+  WHERE type = 'index' AND tbl_name IN ('orders', 'order_items')
+  ORDER BY name;
+  ```
+
+  (`order_items`-এর composite primary key-এর পেছনে যে স্বয়ংক্রিয় index কাজ করে, সেটিও তালিকায় দেখা যাবে।)
+hints:
+  - "সিনট্যাক্সটি হলো CREATE INDEX index_name ON table_name(column_name);"
+  - "প্রতিটি statement শেষ হয় সেমিকোলন দিয়ে; শেষের SELECT-এর আগেই দুটি index তৈরি করে নিন।"
+  - "CREATE INDEX idx_order_items_product ON order_items(product_id);"
+explanation: |
+  `order_items`-এ আগে থেকেই `sqlite_autoindex_order_items_1` আছে, যা তার primary key `(order_id, product_id)`-এর জন্য
+  তৈরি হয়েছে। `order_id` ওই index-এর **সবচেয়ে বাঁ দিকের** কলাম হওয়ায় `order_id` দিয়ে খোঁজা এমনিতেই দ্রুত - কিন্তু
+  শুধু `product_id` দিয়ে খোঁজার সময় ওই index ব্যবহার করা যায় না, আর সে কারণেই নতুন index-টি দরকার। `orders` টেবিলের
+  primary key হলো `INTEGER PRIMARY KEY`, অর্থাৎ খোদ rowid, তাই এর জন্য আলাদা index লাগে না। Oracle-এ locking-এর দিক
+  থেকেও foreign key-তে index দেওয়া গুরুত্বপূর্ণ: child-এর FK-তে index না থাকলে parent-এর একটি row মুছতে গিয়ে পুরো
+  child টেবিলটিই lock হয়ে যেতে পারে।

@@ -1,0 +1,24 @@
+title: ক্লাবের সদস্যপদ রিপোর্ট
+objective: set-এর intersection, difference ও union দিয়ে সদস্যপদ-সংক্রান্ত প্রশ্নের উত্তর দেওয়া।
+instructions: |
+  একটি স্কুলে একটি coding club আর একটি robotics club আছে। প্রধান শিক্ষক একটি ঝটপট রিপোর্ট চান।
+
+  * ইনপুট (stdin): দুটি লাইন। লাইন 1-এ coding club-এর সদস্যদের নাম, লাইন 2-এ robotics club-এর সদস্যদের নাম, স্পেস দিয়ে
+    আলাদা করা। ভুলে কোনো নাম একাধিকবার থাকতে পারে, আর অক্ষরের case ভিন্ন হতে পারে (`Rina` আর `rina` একই শিক্ষার্থী)।
+    কোনো লাইন ফাঁকাও হতে পারে।
+  * আউটপুট: তিনটি লাইন, নামগুলো **lower case**-এ, বর্ণানুক্রমে sort করা এবং একটি করে স্পেস দিয়ে আলাদা করা
+    (কোনো দল খালি হলে কোলনের পরে নামের বদলে `-` প্রিন্ট করুন):
+
+  ```text
+  Both: <students in both clubs>
+  Coding only: <students only in the coding club>
+  Total: <number of distinct students in at least one club>
+  ```
+hints:
+  - আগে normalise করুন - সব নাম lower case করুন - আর ডুপ্লিকেট সরাতে প্রতিটি লাইনকে set বানান।
+  - "& দেয় intersection, - দেয় difference, | দেয় union।"
+  - "\" \".join(sorted(group)) or \"-\" একটি set-কে প্রয়োজনীয় লেখায় রূপ দেয় এবং খালি হওয়ার ক্ষেত্রটিও সামলায়।"
+explanation: |
+  প্রতিটি লাইনকে lower-case করা নামের set বানালে ডুপ্লিকেট সরে যায় এবং `Rina`/`rina` সমান হয়ে যায়। এরপর প্রতিটি প্রশ্নের
+  উত্তর একটি করে অপারেটরে: `coding & robotics`, `coding - robotics` আর `len(coding | robotics)`। set-এর কোনো নির্দিষ্ট ক্রম
+  নেই, তাই আউটপুট যেন নিশ্চিতভাবে একই রকম হয় সেজন্য sort করা হয়।

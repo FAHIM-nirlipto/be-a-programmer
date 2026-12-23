@@ -1,0 +1,324 @@
+title: Programming Foundations ইন্টারভিউ
+questions:
+  - id: fund-iq-1
+    question: compiled আর interpreted ল্যাঙ্গুয়েজের মধ্যে পার্থক্য কী?
+    keyPoints:
+      - "compiler পুরো প্রোগ্রামটি রান হওয়ার আগেই অনুবাদ করে"
+      - "interpreter source-কে মোটামুটি সরাসরি execute করে"
+      - "compiled কোড সাধারণত দ্রুত চালু হয় এবং কিছু error আগেই ধরা পড়ে"
+      - "বাস্তবের অনেক ল্যাঙ্গুয়েজ দুটোই মেশায়, যেমন জাভার bytecode + JIT, CPython-এ পাইথনের bytecode"
+    answer: |
+      একটি **compiler** পুরো প্রোগ্রামটি রান হওয়ার *আগেই* অন্য একটি রূপে (machine code বা bytecode) অনুবাদ করে, এবং সেই
+      ধাপেই type-এর ভুলের মতো error-গুলো জানিয়ে দেয়। একটি **interpreter** source পড়তে পড়তেই execute করে, তাই আপনি একটি
+      ফাইল সাথে সাথেই রান করতে পারেন, কিন্তু কিছু error কেবল তখনই দেখা দেয় যখন সেই লাইনে পৌঁছানো হয়।
+
+      বাস্তবে এই সীমারেখাটি ঝাপসা। জাভাকে `javac` compile করে bytecode বানায়, তারপর JVM runtime-এ সেটি interpret করে এবং
+      hot কোডকে JIT-compile করে machine code বানায়। CPython নীরবে `.py` ফাইলগুলোকে bytecode-এ compile করে এবং সেটিই
+      interpret করে। তাই একটি ভালো উত্তর "একটি সবসময় ভালো" এমন দাবি না করে trade-off-টি বলে - একদিকে আগেভাগে error ধরা
+      পড়া ও গতি, অন্যদিকে দ্রুততর edit-run cycle ও নমনীয়তা।
+
+  - id: fund-iq-2
+    question: algorithm কী? দৈনন্দিন জীবনের একটি উদাহরণ দিন এবং বলুন কী একটি algorithm-কে ভালো করে তোলে।
+    keyPoints:
+      - "সসীম, ক্রমানুসারে সাজানো, দ্ব্যর্থহীন ধাপ"
+      - "ইনপুট ও আউটপুট আছে"
+      - "অবশ্যই শেষ হতে হবে"
+      - "ভালো = সঠিক, edge case সামলায়, যথেষ্ট efficient"
+    answer: |
+      algorithm হলো সুনির্দিষ্ট ধাপের একটি সসীম তালিকা, যা একটি ইনপুটকে কাঙ্ক্ষিত আউটপুটে পরিণত করে। ছাপা ফোন বুকে একটি
+      নাম খুঁজতে মাঝখানটা খোলা, নামটি কোন অর্ধেকে আছে তা ঠিক করা এবং একই কাজ বারবার করা - এটি একটি algorithm
+      (binary search)।
+
+      একটি ভালো algorithm প্রতিটি বৈধ ইনপুটের জন্য **সঠিক** - edge case-সহ (ফাঁকা লিস্ট, একটি item, duplicate), এটি
+      **সবসময় শেষ হয়**, প্রতিটি ধাপ **দ্ব্যর্থহীন**, এবং প্রত্যাশিত ইনপুটের আকারের জন্য এটি **যথেষ্ট efficient**। সহজে
+      পড়া যায় কি না সেটিও গুরুত্বপূর্ণ, কারণ এটি পরে অন্য কেউ maintain করবে।
+
+  - id: fund-iq-3
+    question: ব্রাউজারে একটি URL টাইপ করে Enter চাপলে কী কী ঘটে, ধাপে ধাপে বলুন।
+    keyPoints:
+      - "DNS domain-টিকে একটি IP address-এ resolve করে"
+      - "TCP connection, HTTPS-এর জন্য TLS handshake"
+      - "HTTP রিকোয়েস্ট (method, path, headers)"
+      - "সার্ভার/backend এটি প্রসেস করে, দরকার হলে ডেটাবেসে কুয়েরি করে"
+      - "status code-সহ HTTP রেসপন্স; ব্রাউজার HTML render করে, CSS/JS/image লোড করে"
+    answer: |
+      1. ব্রাউজার URL-টিকে parse করে scheme (`https`), host (`shop.example.com`) ও path (`/cart`)-এ ভাগ করে।
+      2. **DNS**: সে host-টির IP address জানতে চায়, আগে cache-গুলো দেখে নেয় (ব্রাউজার, OS, router, resolver)।
+      3. সে ওই IP-র port 443-এ একটি **TCP** connection খোলে এবং একটি **TLS handshake** করে; সার্ভারের certificate
+         যাচাই করে, যাতে connection-টি encrypted থাকে এবং সার্ভারটি আসল বলে নিশ্চিত হওয়া যায়।
+      4. সে একটি **HTTP রিকোয়েস্ট** পাঠায়: `GET /cart` এবং সাথে `Host`, `Cookie` ও `Accept`-এর মতো header।
+      5. **সার্ভার** (প্রায়ই প্রথমে একটি load balancer, তারপর একটি web server, তারপর application কোড) সেটি সামলায় -
+         session যাচাই করে, একটি **ডেটাবেসে** কুয়েরি করে, HTML বা JSON তৈরি করে।
+      6. সে একটি status code (200, 302, 404...), header ও body-সহ একটি **HTTP রেসপন্স** পাঠায়।
+      7. ব্রাউজার HTML parse করে, তাতে উল্লেখ করা CSS, JavaScript ও image-গুলো চেয়ে পাঠায় (আরও রিকোয়েস্ট), JavaScript
+         রান করে এবং page-টি আঁকে।
+
+      caching-এর কথা এবং পরের প্রতিটি resource যে আরেকটি request/response - এটুকু উল্লেখ করলে বোঝার গভীরতা প্রকাশ পায়।
+
+  - id: fund-iq-4
+    question: API কী, আর একটি REST API সাধারণত কীভাবে কাজ করে?
+    keyPoints:
+      - "software কীভাবে software-এর সাথে কথা বলবে তার চুক্তি"
+      - "implementation আড়াল করে"
+      - "REST: resource হলো URL, HTTP method হলো action"
+      - "JSON body ও status code"
+    answer: |
+      **API** হলো একটি সম্মত চুক্তি, যার মাধ্যমে একটি প্রোগ্রাম আরেকটির ভেতরের খুঁটিনাটি না জেনেই সেটি ব্যবহার করতে পারে -
+      রেস্তোরাঁর মেনুর মতো: আপনি নাম ধরে অর্ডার দেন, রান্নাঘরে ঢুকে পড়েন না।
+
+      একটি **REST API** বিভিন্ন URL-এ *resource* তুলে ধরে, যেমন `/students` ও `/students/7`, এবং HTTP method-গুলোকে
+      ক্রিয়াপদ হিসেবে ব্যবহার করে: পড়তে `GET`, তৈরি করতে `POST`, update করতে `PUT`/`PATCH`, মুছতে `DELETE`। ডেটা সাধারণত
+      **JSON** হিসেবে যাতায়াত করে, আর **status code** বলে দেয় কাজটি কেমন হলো: 200 OK, 201 Created, ভুল ইনপুটের জন্য 400,
+      resource না থাকলে 404, সার্ভার ব্যর্থ হলে 500। প্রতিটি রিকোয়েস্ট সার্ভারের যা যা দরকার তার সবই সাথে নিয়ে আসে
+      (যেমন একটি auth token), ফলে সার্ভার stateless থাকে এবং সহজে scale করা যায়।
+
+  - id: fund-iq-5
+    question: git merge আর git rebase-এর মধ্যে পার্থক্য কী? কখন আপনি rebase এড়িয়ে চলবেন?
+    keyPoints:
+      - "দুটোই এক branch-এর পরিবর্তন অন্য branch-এ নিয়ে আসে"
+      - "merge history যেমন ঘটেছে তেমনই রাখে এবং একটি merge commit যোগ করে"
+      - "rebase commit-গুলোকে একটি নতুন base-এর ওপর আবার বসায়, নতুন commit id তৈরি হয়, history হয় linear"
+      - "অন্যরা যে commit আগেই pull করেছে তা কখনো rebase করবেন না"
+    answer: |
+      দুটোই এক branch-এর পরিবর্তন অন্য branch-এ নিয়ে আসে। **Merge** একটি merge commit দিয়ে দুটি history-কে জুড়ে দেয়;
+      আগের কিছুই নতুন করে লেখা হয় না, তাই shared branch-এ এটি সবসময় নিরাপদ, তবে history জটলা হয়ে যেতে পারে। **Rebase**
+      আপনার commit-গুলো নিয়ে সেগুলোকে target branch-এর ওপরে আবার বসায়, ফলে একটি সোজা, linear history তৈরি হয় - কিন্তু
+      এতে নতুন id-সহ *নতুন* commit তৈরি হয়।
+
+      এ কারণেই অন্যরা যে commit আগেই pull করে ফেলেছে সেগুলো rebase করা এড়িয়ে চলুন (যেমন shared `main` অথবা যে branch-এ
+      একজন সহকর্মী কাজ করছেন); এতে সবাইকে নিজের copy মেরামত করতে হয়। টিমে একটি প্রচলিত অভ্যাস হলো: নিজের local feature
+      branch-টি গুছিয়ে নিতে সর্বশেষ `main`-এর ওপর rebase করুন, তারপর একটি pull request-এর মাধ্যমে merge করুন।
+
+  - id: fund-iq-6
+    question: আপনার একটি merge conflict হলো। আপনি ঠিক কী কী করবেন?
+    keyPoints:
+      - "git status conflict হওয়া ফাইলগুলো দেখায়"
+      - "edit করার আগে দুই পক্ষই বুঝে নিন"
+      - "<<<<<<< ======= >>>>>>> marker-গুলো সরিয়ে ফেলুন"
+      - "টেস্ট চালান, git add, তারপর commit / rebase --continue"
+      - "নিশ্চিত না হলে অন্য লেখককে জিজ্ঞেস করুন; --abort তো আছেই"
+    answer: |
+      প্রথমত আমি শান্ত থাকি - conflict মানে শুধু এটুকুই যে দুটি branch একই লাইনগুলো বদলেছে। কোন কোন ফাইলে conflict তা
+      দেখতে আমি `git status` চালাই, প্রতিটি ফাইল খুলি এবং `<<<<<<<`, `=======` ও `>>>>>>>`-এর মাঝের দুই পক্ষই পড়ি। প্রতিটি
+      পরিবর্তন *কেন* করা হয়েছিল তা আমি বুঝে নিই; না বুঝলে যে সহকর্মী অন্য পক্ষটি লিখেছেন তাঁকে জিজ্ঞেস করি।
+
+      এরপর আমি কোডটিকে সঠিক সম্মিলিত রূপে edit করি, marker-গুলো মুছে ফেলি, build ও টেস্ট চালাই, ফাইলগুলো `git add` করি
+      এবং `git commit` (অথবা `git rebase --continue`) দিয়ে শেষ করি। ব্যাপারটা গোলমেলে হয়ে গেলে `git merge --abort` দিয়ে
+      যেকোনো সময় নতুন করে শুরু করতে পারি। conflict কমিয়ে আনতে: ছোট ছোট pull request এবং ঘন ঘন `main` pull করা।
+
+  - id: fund-iq-7
+    question: HTTP status code 401, 403 ও 404-এর পার্থক্য, এবং সাধারণভাবে 4xx ও 5xx-এর পার্থক্য ব্যাখ্যা করুন।
+    keyPoints:
+      - "4xx = ক্লায়েন্ট ভুল রিকোয়েস্ট পাঠিয়েছে, 5xx = সার্ভার ব্যর্থ হয়েছে"
+      - "401 = authenticated নয়"
+      - "403 = authenticated কিন্তু অনুমতি নেই"
+      - "404 = resource পাওয়া যায়নি"
+    answer: |
+      **4xx** code মানে সমস্যাটি রিকোয়েস্টেই ছিল, তাই একই রিকোয়েস্ট আবার পাঠিয়ে লাভ হবে না; **5xx** code মানে হয়তো বৈধ
+      একটি রিকোয়েস্ট সামলাতে গিয়ে সার্ভার ব্যর্থ হয়েছে, আর তখন দেখার জায়গা হলো সার্ভারের log।
+
+      **401 Unauthorized**-এর আসল অর্থ *unauthenticated*: কোনো বৈধ credential পাঠানো হয়নি, তাই আগে log in করুন।
+      **403 Forbidden** মানে সার্ভার জানে আপনি কে, কিন্তু আপনার permission নেই। **404 Not Found** মানে ওই URL-এ কিছুই
+      নেই - কিছু API আবার 403-এর বদলে 404 রিটার্ন করে, যাতে একটি private resource যে আছে সেটিই প্রকাশ না পায়।
+
+  - id: fund-iq-8
+    question: HTTP আর HTTPS-এর মধ্যে পার্থক্য কী, আর একটি সাধারণ সাইটের জন্যও এটি কেন গুরুত্বপূর্ণ?
+    keyPoints:
+      - "HTTPS = TLS-এর ওপর HTTP"
+      - "confidentiality, integrity, authenticity"
+      - "certificate সার্ভারের পরিচয় প্রমাণ করে"
+      - "login ও cookie রক্ষা করে, public Wi-Fi-তে injection ঠেকায়; নইলে ব্রাউজার সতর্ক করে"
+    answer: |
+      HTTPS হলো সাধারণ HTTP-ই, যা একটি encrypted **TLS** connection-এর ভেতর দিয়ে পাঠানো হয়। এটি তিনটি নিশ্চয়তা দেয়:
+      **confidentiality** (network-এর কেউ traffic পড়তে পারে না), **integrity** (পথে কেউ তা বদলাতে পারে না) এবং
+      **authenticity** (একটি বিশ্বস্ত authority-র sign করা সার্ভারের certificate প্রমাণ করে যে আপনি আসল domain-এর সাথেই
+      কথা বলছেন)।
+
+      একটি "সাধারণ" সাইটেও login form, session cookie অথবা অন্তত এমন page থাকে, যা public Wi-Fi-তে থাকা একজন attacker
+      বদলে দিয়ে ক্ষতিকর script ঢুকিয়ে দিতে পারে। ব্রাউজার plain HTTP page-কে "Not secure" বলে চিহ্নিত করে, অনেক আধুনিক
+      feature-এর জন্য HTTPS লাগে, আর certificate বিনামূল্যেই পাওয়া যায় (যেমন Let's Encrypt), তাই এটি বাদ দেওয়ার কোনো ভালো
+      কারণ নেই।
+
+  - id: fund-iq-9
+    question: একটি application-এর ইউজারদের password কীভাবে সংরক্ষণ করা উচিত?
+    keyPoints:
+      - "কখনোই plain text নয়, কখনোই reversible encryption নয়"
+      - "ধীর, salt-যুক্ত password hash: bcrypt, scrypt, Argon2, PBKDF2"
+      - "salt-এর কারণে একই password-এর hash আলাদা হয় এবং rainbow table অকেজো হয়ে যায়"
+      - "login-এর চেষ্টাটি hash করে তুলনার মাধ্যমে verify করা"
+    answer: |
+      password নিজেকে কখনো সংরক্ষণ করবেন না এবং কখনো reversible encryption ব্যবহার করবেন না। সংরক্ষণ করুন একটি **hash**, যা
+      password-এর জন্যই তৈরি এমন একটি algorithm দিয়ে বানানো - **Argon2id**, **bcrypt**, **scrypt** অথবা **PBKDF2** - এবং
+      প্রতি ইউজারের জন্য একটি আলাদা random **salt**-সহ। salt-এর কারণে একই password-ওয়ালা দুজন ইউজার ভিন্ন hash পায় এবং আগে
+      থেকে হিসাব করে রাখা "rainbow table" অকেজো হয়ে যায়; আর ইচ্ছাকৃত ধীরগতির কারণে কোটি কোটি password অনুমান করে দেখা
+      ব্যয়বহুল হয়ে পড়ে।
+
+      login-এর সময় আপনি জমা দেওয়া password-টিকে সংরক্ষিত salt ও parameter দিয়ে hash করেন এবং ফলাফল দুটি তুলনা করেন।
+      MD5 বা সাদামাটা SHA-256-এর মতো সাধারণ কাজের দ্রুত hash এ কাজের জন্য ভুল হাতিয়ার। বাস্তবে নিজে লেখার বদলে আপনি
+      framework-এর built-in password hasher-ই ব্যবহার করেন (Spring Security-র `PasswordEncoder`, Django-র ডিফল্ট
+      hasher-গুলো)।
+
+  - id: fund-iq-10
+    question: DNS, IP address, port আর localhost কী? এগুলো একে অপরের সাথে কীভাবে সম্পর্কিত?
+    keyPoints:
+      - "IP address একটি network-এ একটি machine-কে চিহ্নিত করে"
+      - "port সেই machine-এর একটি প্রোগ্রামকে চিহ্নিত করে"
+      - "DNS নামকে IP address-এর সাথে মেলায়"
+      - "localhost = 127.0.0.1 = এই কম্পিউটার"
+    answer: |
+      একটি **IP address** একটি network-এ একটি device-কে চিহ্নিত করে, ঠিক একটি ভবনের রাস্তার ঠিকানার মতো। একটি **port**
+      (0-65535) চিহ্নিত করে ওই device-এর কোন প্রোগ্রামটি traffic পাবে, ফ্ল্যাট নম্বরের মতো - একটি web server সাধারণত
+      HTTPS-এর জন্য 443-এ listen করে, আর development-এর সময় একটি Spring Boot app 8080-এ। **DNS** `example.com`-এর মতো
+      মানুষের মনে রাখার উপযোগী নামকে IP address-এ পরিণত করে। **localhost** হলো আপনার নিজের machine-এর নাম
+      (`127.0.0.1`, অথবা IPv6-এ `::1`), তাই `http://localhost:8080` মানে "এই কম্পিউটারের port 8080-এ থাকা প্রোগ্রামটি"।
+
+  - id: fund-iq-11
+    question: আপনার লেখা একটি প্রোগ্রাম এমন একটি error দিয়ে crash করল যা আপনি আগে কখনো দেখেননি। আপনার ডিবাগ করার প্রক্রিয়াটি বর্ণনা করুন।
+    keyPoints:
+      - "পুরো error ও stack trace পড়ুন; নিজের ফাইল/লাইনটি খুঁজে বের করুন"
+      - "সবচেয়ে ছোট ইনপুট দিয়ে নির্ভরযোগ্যভাবে reproduce করুন"
+      - "একটি hypothesis দাঁড় করান, print/debugger দিয়ে তা যাচাই করুন"
+      - "একবারে একটি জিনিস বদলান"
+      - "root cause ঠিক করুন, একটি টেস্ট যোগ করুন"
+    answer: |
+      1. **পুরো error মেসেজটি পড়ি**, শুধু শেষ শব্দটি নয়। exception-এর type বলে *কী* ভুল হয়েছে; stack trace বলে *কোথায়* -
+         আমি প্রথম সেই লাইনটি খুঁজি যা আমার নিজের কোডের দিকে নির্দেশ করে।
+      2. সেটি নির্ভরযোগ্যভাবে **reproduce করি** এবং ইনপুটকে ছোট করতে করতে এমন ক্ষুদ্রতম case-এ নিয়ে আসি যা তখনও fail করে।
+      3. **একটি hypothesis দাঁড় করাই** ("লিস্ট ফাঁকা বলে `total` হলো `None`") এবং একটি print statement, একটি log লাইন অথবা
+         debugger-এ একটি breakpoint দিয়ে **সেটি যাচাই করি** - আসল মানগুলোকে আমার প্রত্যাশার সাথে মিলিয়ে দেখি।
+      4. **একবারে একটি জিনিস বদলাই**, যাতে বুঝতে পারি কোন পরিবর্তনে সমস্যাটি ঠিক হলো।
+      5. ঢালাও একটি `try/except` দিয়ে লক্ষণ চাপা না দিয়ে **root cause** ঠিক করি, তারপর একটি টেস্ট যোগ করি যাতে বাগটি
+         চুপিসারে ফিরে আসতে না পারে। কেবল এর পরেই আমি error-এর লেখাটি অনলাইনে খুঁজি অথবা কোনো সহকর্মীকে জিজ্ঞেস করি -
+         আর জিজ্ঞেস করার সময় আমি ইতিমধ্যে কী কী চেষ্টা করেছি তা জানাই।
+
+  - id: fund-iq-12
+    question: একটি operating system কী করে? Windows ও Linux-এর এমন কয়েকটি পার্থক্য বলুন যা একজন ডেভেলপারের জন্য গুরুত্বপূর্ণ।
+    keyPoints:
+      - "CPU, memory, storage ও device পরিচালনা করে"
+      - "process চালায় এবং সেগুলোকে একে অপরের থেকে আলাদা রাখে"
+      - "ইউজার ও permission, file system"
+      - "পার্থক্য: path separator, case sensitivity, line ending, shell, সার্ভার বেশির ভাগই Linux"
+    answer: |
+      OS প্রোগ্রাম আর hardware-এর মাঝখানে থাকে। এটি CPU-তে **process**-গুলোর schedule ঠিক করে, প্রতিটিকে নিজস্ব memory
+      দেয়, storage-এ ফাইল পরিচালনা করে, driver-এর মাধ্যমে device-এর সাথে কথা বলে এবং **ইউজার ও permission** কার্যকর করে।
+
+      একজন ডেভেলপার যে পার্থক্যগুলো টের পান: Windows-এর path-এ `\` ও drive letter (`C:\`) ব্যবহার হয়, Linux-এ `/` এবং
+      একটিই tree; Linux-এ ফাইলের নাম case-sensitive (`Main.java` আর `main.java` আলাদা ফাইল); line ending আলাদা
+      (CRLF বনাম LF); ডিফল্ট shell আলাদা (PowerShell বনাম bash); আর Linux-এর permission-এ `chmod`-সহ `rwx` ব্যবহার হয়।
+      বেশির ভাগ সার্ভার ও container Linux-এ চলে, তাই Linux terminal-এ স্বচ্ছন্দ হওয়া Windows ইউজারদের জন্যও চাকরির একটি
+      দক্ষতা।
+
+  - id: fund-iq-13
+    question: software development lifecycle বর্ণনা করুন এবং একটি agile টিম - যেমন Scrum ব্যবহার করে এমন টিম - কীভাবে কাজ করে তা বলুন।
+    keyPoints:
+      - "requirements, design, implementation, testing, deployment, maintenance"
+      - "Agile: ছোট iteration, চালু software, feedback"
+      - "Scrum: sprint, backlog, planning, daily stand-up, review, retrospective"
+      - "CI/CD ও code review এই চক্রের ভেতরেই জায়গা পায়"
+    answer: |
+      প্রতিটি product একই কাজগুলোর ভেতর দিয়ে যায়: **requirements** বোঝা, একটি সমাধান **design** করা, সেটি **implement**
+      করা, **testing**, ইউজারদের কাছে **deploy** করা এবং তারপর fix ও পরিবর্তনের মাধ্যমে সেটি **maintain** করা। পুরোনো
+      *waterfall* পদ্ধতিতে এগুলো একবারই করা হয়, একটির পর একটি। **Agile** টিম এর সবগুলোই ছোট ছোট চক্রে করে, যাতে ইউজাররা
+      শুরুতেই চালু software দেখতে পায় এবং feedback অনুযায়ী পরিকল্পনা বদলানো যায়।
+
+      **Scrum**-এ কাজগুলো থাকে অগ্রাধিকার অনুযায়ী সাজানো একটি **product backlog**-এ। প্রতিটি **sprint** (সাধারণত 1-4
+      সপ্তাহ) শুরু হয় **planning** দিয়ে, প্রতিদিন থাকে একটি ছোট **daily stand-up**, আর শেষ হয় একটি **review** (ফলাফলের
+      demo দেখানো) ও একটি **retrospective** (টিমের কাজের ধরন আরও ভালো করা) দিয়ে। প্রতিদিনের কাজে একজন ডেভেলপার একটি
+      ticket বেছে নেন, একটি branch তৈরি করেন, একটি pull request খোলেন, code review পান, আর পরিবর্তনটি merge ও deploy
+      হওয়ার আগে CI টেস্টগুলো চালায়।
+
+  - id: fund-iq-14
+    question: JSON কী? একজন student-কে বর্ণনা করে এমন একটি ছোট JSON document লিখুন, যাতে একটি name, age, একটি "active" flag এবং course-এর একটি লিস্ট থাকে।
+    keyPoints:
+      - "structured ডেটার text format, কোনো ল্যাঙ্গুয়েজের ওপর নির্ভরশীল নয়"
+      - "অবজেক্ট {}, অ্যারে [], double quote-এ স্ট্রিং, সংখ্যা, true/false, null"
+      - "key অবশ্যই double-quoted স্ট্রিং হতে হবে; comment নেই, trailing comma নেই"
+    answer: |
+      JSON (JavaScript Object Notation) হলো structured ডেটার একটি plain-text format, যা প্রায় প্রতিটি ল্যাঙ্গুয়েজই পড়তে ও
+      লিখতে পারে; এ কারণেই বেশির ভাগ web API এটি ব্যবহার করে।
+
+      ```json
+      {
+        "name": "Rina Akter",
+        "age": 21,
+        "active": true,
+        "courses": ["Python Basics", "Git and GitHub"]
+      }
+      ```
+
+      যে নিয়মগুলোতে মানুষ ভুল করে: key ও স্ট্রিং-এ অবশ্যই **double** quote ব্যবহার করতে হবে, boolean হয় ছোট হাতের
+      `true`/`false`, "কোনো মান নেই" বোঝাতে `null`, আর JSON-এ **comment ও trailing comma কোনোটিই চলে না**। পাইথনে
+      `json.loads` এই text-কে একটি `dict`-এ পরিণত করে; `json.dumps` একটি `dict`-কে আবার text-এ পরিণত করে।
+
+  - id: fund-iq-15
+    question: এমন একটি প্রোগ্রাম লিখুন যা standard input থেকে দুটি integer (প্রতি লাইনে একটি) পড়ে এবং তাদের যোগফল প্রিন্ট করে। আপনি কোন কোন edge case টেস্ট করবেন?
+    keyPoints:
+      - "ইনপুট পড়া, text-কে int-এ রূপান্তর করা"
+      - "শুধু ফলাফলটিই প্রিন্ট করা"
+      - "edge case: ঋণাত্মক সংখ্যা, শূন্য, বড় সংখ্যা, বাড়তি space"
+    answer: |
+      ```python
+      a = int(input())
+      b = int(input())
+      print(a + b)
+      ```
+
+      `input()` সবসময় text রিটার্ন করে, তাই যোগ করার আগে `int()` দিয়ে রূপান্তর করতেই হবে - নইলে `"2" + "3"` দেয়
+      `"23"`। যে টেস্টগুলো আমি লিখব: দুটি ধনাত্মক সংখ্যা, ঋণাত্মক সংখ্যা (`-5` ও `3`), শূন্য, খুব বড় সংখ্যা (পাইথনের
+      integer overflow করে না, কিন্তু জাভায় একটি `int` করত, তাই আমি `long`-এর কথা উল্লেখ করব), এবং চারপাশে space থাকা
+      ইনপুট (`int(" 7 ")` কাজ করে, কারণ `int` চারপাশের whitespace উপেক্ষা করে)। `abc`-এর মতো অবৈধ ইনপুট একটি
+      `ValueError` raise করে; সেটি handle করা হবে কি না তা requirements-এর ওপর নির্ভর করে।
+
+  - id: fund-iq-16
+    question: এমন একটি সময়ের কথা বলুন, যখন আপনি একটি সমস্যায় অনেকক্ষণ আটকে ছিলেন। আপনি কী করেছিলেন?
+    keyPoints:
+      - "STAR কাঠামো ব্যবহার করুন: situation, task, action, result"
+      - "ভাগ্য নয়, একটি প্রক্রিয়া দেখান"
+      - "সাহায্য চাওয়ার আগে সময় বেঁধে নিন; ভালোভাবে জিজ্ঞেস করুন"
+      - "আপনি কী শিখলেন"
+    answer: |
+      উত্তরটি **STAR** দিয়ে সাজান: *Situation*, *Task*, *Action*, *Result*। একটি জোরালো উত্তরের উদাহরণ:
+
+      "আমার portfolio প্রজেক্টে login locally কাজ করত, কিন্তু deployment-এর পরে fail করছিল (situation)। দুই দিন পরের একটি
+      demo-র আগে আমাকে কারণটি খুঁজে বের করতে হতো (task)। আমি অনুমান না করে সার্ভারের log আবার পড়লাম, production
+      settings দিয়ে সমস্যাটি reproduce করলাম এবং তিনটি hypothesis লিখে রাখলাম। নিজে এক ঘণ্টা চেষ্টা করার পর আমি একটি
+      developer forum-এ জিজ্ঞেস করলাম - সাথে দিলাম হুবহু error-টি, আমি কী কী চেষ্টা করেছি এবং একটি minimal example
+      (action)। দেখা গেল, secret key-র একটি environment variable দেওয়া ছিল না। আমি সেটি ঠিক করলাম, এমন একটি startup check
+      যোগ করলাম যা variable-টি না থাকলে জোরেশোরে fail করে, এবং README-তে বিষয়টি document করলাম (result)। এখন আমি আটকে
+      থাকার জন্য মোটামুটি এক ঘণ্টা সময় বেঁধে নিই, তারপর জিজ্ঞেস করি - এবং সবসময় প্রমাণসহ জিজ্ঞেস করি।"
+
+      ইন্টারভিউয়াররা শুনতে চান একটি **পদ্ধতি**, না জানার ব্যাপারে সততা, এবং একটি শেখা পাঠ।
+
+  - id: fund-iq-17
+    question: code review-তে সমালোচনামূলক feedback পেলে আপনি তা কীভাবে সামলান?
+    keyPoints:
+      - "feedback কোড নিয়ে, আপনাকে নিয়ে নয়"
+      - "বোঝার জন্য প্রশ্ন করুন"
+      - "মেনে নিন, ঠিক করুন, অথবা যুক্তিসহ আলোচনা করুন"
+      - "ধন্যবাদ দিন; pattern-টি শিখে নিন"
+    answer: |
+      review-এর comment-গুলোকে আমি **কোড** নিয়ে বিনামূল্যের mentoring হিসেবে দেখি, আমার ওপর কোনো রায় হিসেবে নয়। প্রতিটি
+      comment আমি পুরোটা পড়ি, আর কারণটি না বুঝলে জিজ্ঞেস করি ("এখানে set কেন বেশি ভালো, একটু ব্যাখ্যা করবেন?")।
+      reviewer ঠিক বললে আমি সেটি ঠিক করি এবং ধন্যবাদ জানাই; দ্বিমত থাকলে তথ্য দিয়ে আমার যুক্তি ব্যাখ্যা করি - একটি
+      benchmark, একটি requirement, টিমের style guide-এর একটি link - এবং টিমের সিদ্ধান্ত মেনে নিই।
+
+      একটি নির্দিষ্ট উদাহরণ কাজে দেয়: "একজন senior দেখিয়ে দিয়েছিলেন যে আমার ফাংশনটি ফাইলও পড়ছে, আবার total-ও হিসাব
+      করছে। আমি সেটিকে দুটি ফাংশনে ভাগ করি, তাতে সেটি টেস্ট করার উপযোগীও হয়, আর এখন আমি pull request খোলার আগেই এই
+      বিষয়টি দেখে নিই।"
+
+  - id: fund-iq-18
+    question: একজন ডেভেলপার হিসেবে আপনি কীভাবে শেখা চালিয়ে যান, আর একটি নতুন tool কীভাবে দ্রুত শেখেন?
+    keyPoints:
+      - "সেটি দিয়ে ছোট কিছু বানান"
+      - "official docs ও tutorial, তারপর আসল কোড"
+      - "নোট, বিরতি দিয়ে অনুশীলন, অন্যকে শেখানো"
+      - "সাম্প্রতিক একটি নির্দিষ্ট উদাহরণ"
+    answer: |
+      ভালো উত্তর হয় নির্দিষ্ট, "আমি ভিডিও দেখি" ধরনের নয়। যেমন: "Git শেখার সময় আমি প্রথমে official getting-started guide
+      পড়েছিলাম, তারপর নিজেকে বাধ্য করেছিলাম প্রতিটি exercise-এ সেটি ব্যবহার করতে - ছোট ছোট commit, প্রতিটি feature-এর
+      জন্য branch, একা কাজ করলেও একটি pull request। যে command-গুলো আমাকে দুবার খুঁজে দেখতে হয়েছে সেগুলোর ছোট নোট রাখি
+      এবং প্রতি সপ্তাহে একবার দেখে নিই। কিছু একটা চালু করতে পারলে আমি সেটি একজন বন্ধুকে বুঝিয়ে বলি অথবা একটি ছোট README
+      লিখি, কারণ ব্যাখ্যা করতে গেলেই ধরা পড়ে আমি এখনো কী বুঝিনি।"
+
+      ইন্টারভিউয়াররা শুনতে চান যে আপনি **বানিয়ে বানিয়ে** শেখেন, primary source ব্যবহার করেন এবং সাম্প্রতিক একটি উদাহরণ
+      দেখাতে পারেন।

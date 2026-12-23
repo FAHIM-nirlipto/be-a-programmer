@@ -1,0 +1,47 @@
+title: "track করা experiment থেকে সেরা deploy-যোগ্য run বেছে নিন"
+objective: run-এর status এবং latency ও model size-এর মতো production constraint মেনে একটি target metric অনুযায়ী সেরা experiment run বাছাই করা।
+instructions: |
+  আপনার দল experiment tracker-এ কয়েক ডজন training run log করেছে। "সেরা" run মানে শুধু সর্বোচ্চ score-ওয়ালাটি নয়: সেটিকে
+  সফলভাবে শেষ হতে হবে এবং production-এর budget-এ আঁটতে হবে। বাছাইয়ের যুক্তিটি লিখুন
+  (parsing starter কোডে করা আছে)।
+
+  **ইনপুট (stdin)**
+
+  ```text
+  target f1 max                      # metric to optimise and direction: max or min
+  limit latency_ms 50                # zero or more limits: metric must be present and <= value
+  run r1 status=FINISHED f1=0.81 latency_ms=42 size_mb=80
+  run r2 status=FAILED f1=0.90 latency_ms=20
+  ```
+
+  **নিয়মগুলো** - প্রতিটি run ইনপুটের ক্রমে যাচাই করুন; যে নিয়মটি প্রথমে ব্যর্থ হয় সেটিই skip-এর কারণ:
+
+  1. `status` `FINISHED` নয় -> `skip <id>: status <status>` (run-এর কোনো status না থাকলে `unknown` ব্যবহার করুন)
+  2. target metric নেই -> `skip <id>: missing <metric>`
+  3. ইনপুটের ক্রমে প্রতিটি limit-এর জন্য: metric নেই -> `skip <id>: missing <metric>`; মান limit-এর চেয়ে বড় ->
+     `skip <id>: <metric> <যেমন লেখা আছে সেই মান> > <limit>` (limit প্রিন্ট করুন `:g` দিয়ে, যেমন `50`)
+
+  metric-এর মান **সংখ্যা হিসেবে** তুলনা করুন। যোগ্য run-গুলোর মধ্যে target মান সর্বোচ্চটি (`max`) বা সর্বনিম্নটি (`min`) বেছে নিন;
+  টাই হলে যেটি **আগে** আছে সেটি রাখুন।
+
+  **আউটপুট**: skip লাইনগুলো, তারপর `eligible <k> of <n>`, তারপর `best <id> <metric>=<যেমন লেখা আছে সেই মান>` অথবা
+  `best: none`।
+hints:
+  - সমস্যাটি দুই ভাগ করুন - প্রথমে run-গুলোকে "যোগ্য" ও "বাদ (কারণসহ)"-এ filter করুন, তারপর শুধু যোগ্যগুলোর মধ্য থেকে বেছে নিন।
+  - "`skip_reason(fields)` লিখুন যা একটি string বা `None` রিটার্ন করে - প্রথমে status, তারপর target metric, তারপর প্রতিটি limit যাচাই করে। তুলনার আগে `float()` দিয়ে রূপান্তর করুন - text হিসেবে `'9' > '50'` True।"
+  - "বাছাইয়ের জন্য প্রথম যোগ্য run দিয়ে শুরু করুন এবং পরের কোনো run *কঠোরভাবে* ভালো হলেই কেবল বদলান (max-এর জন্য `>`, min-এর জন্য `<`)। এতে টাই হলে প্রথমটিই থাকে।"
+explanation: |
+  `mlflow.search_runs(filter_string="attributes.status = 'FINISHED' and metrics.latency_ms <= 50",
+  order_by=["metrics.f1 DESC"])` আপনার জন্য এটিই করে - তবে নিজে লিখলে গুরুত্বপূর্ণ নিয়মগুলো স্পষ্ট হয়:
+
+  * **ব্যর্থ, kill করা বা এখনো চলমান run** মারা যাওয়ার আগে হয়তো দারুণ একটি মধ্যবর্তী metric log করেছে। সেগুলো সম্পূর্ণ মডেল নয়
+    এবং কখনো promote করা চলবে না।
+  * **score-এর আগে constraint।** যে মডেল 2 point ভালো কিন্তু latency budget-এর চেয়ে দ্বিগুণ ধীর, সেটি "সেরা" নয়, সেটি
+    deploy-যোগ্যই নয়। constraint-এর metric না থাকা ব্যর্থতা হিসেবে গণ্য - কেউ model size না মাপলে আপনি দাবি করতে পারেন না যে
+    সেটি আঁটে।
+  * **string নয়, সংখ্যা**: `"0.95e0"` আর `"0.880"` কেবল `float()`-এর পরেই সঠিকভাবে তুলনা হয়।
+  * **deterministic টাই**: প্রথম run-টি রাখলে ফলাফল পুনরাবৃত্তিযোগ্য হয়। বাস্তবে দলগুলো দ্বিতীয় একটি মানদণ্ডে (কম latency, সরলতর
+    মডেল) টাই ভাঙে - কিন্তু সবসময় স্পষ্টভাবে।
+
+  skip-এর কারণ প্রিন্ট করলে একটি নীরব filter পরিণত হয় audit trail-এ: reviewer ঠিক দেখতে পান সর্বোচ্চ score-এর run-টি কেন বাছা
+  হয়নি।

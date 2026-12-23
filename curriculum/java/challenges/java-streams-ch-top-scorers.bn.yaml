@@ -1,0 +1,23 @@
+title: "stream দিয়ে honour roll"
+objective: একটি stream pipeline-এ filter, দুই স্তরের Comparator-সহ sorted, limit আর joining একত্রে ব্যবহার করা।
+instructions: |
+  প্রধান শিক্ষক একটি honour roll চান: **কমপক্ষে 80** পাওয়া সেরা **তিনজন** ছাত্র।
+
+  * ইনপুট (stdin): প্রতি লাইনে একজন ছাত্র `name score` হিসেবে (নাম এক শব্দের, score হলো 0-100 এর পূর্ণসংখ্যা)।
+    ফাঁকা লাইন উপেক্ষা করা হয়।
+  * আউটপুট: এক লাইনে সর্বোচ্চ তিনটি এন্ট্রি `name(score)`, `, ` দিয়ে জোড়া, সেরা আগে। দুজনের score সমান হলে নাম অনুযায়ী
+    বর্ণানুক্রমে সাজান।
+  * কেউ 80 বা তার বেশি না পেলে `nobody` প্রিন্ট করুন।
+
+  stream pipeline ব্যবহার করুন - `filter`, `sorted`, `limit`, `map` আর `Collectors.joining`।
+hints:
+  - "`students.stream().filter(s -> s.score() >= 80)` দিয়ে শুরু করুন।"
+  - "`Comparator.comparingInt(Student::score).reversed().thenComparing(Student::name)` দিয়ে sort করুন, তারপর `limit(3)`।"
+  - |-
+    `.map(s -> s.name() + "(" + s.score() + ")").collect(Collectors.joining(", "))` দিয়ে শেষ করুন, আর ফলাফল ফাঁকা হলে `nobody` প্রিন্ট করুন।
+explanation: |
+  pipeline-টি requirement-এর মতোই পড়া যায়: কমপক্ষে 80 পাওয়াদের রাখুন (`filter`), সেরা আগে আর সমান হলে নাম অনুযায়ী
+  (`reversed().thenComparing(...)`-সহ `sorted`), তিনজন নিন (`limit`), ফরম্যাট করুন (`map`) আর জুড়ে দিন (`joining`)।
+  লক্ষ্য করুন, `.reversed()` তার *আগে* তৈরি হওয়া সবকিছুর উপর খাটে, তাই এটি `comparingInt(Student::score)`-এর ঠিক পরে আর
+  `thenComparing`-এর আগে বসে। ফাঁকা stream-এর জন্য `joining` ফাঁকা স্ট্রিং ফেরত দেয়, তাই একটি `isEmpty()` check-ই `nobody`
+  এনে দেয়।

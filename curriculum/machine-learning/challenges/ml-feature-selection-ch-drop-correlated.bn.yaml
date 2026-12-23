@@ -1,0 +1,45 @@
+title: "অতিরিক্ত correlated feature বাদ দিন"
+objective: feature-গুলোর মধ্যে Pearson correlation হিসাব করা এবং আগে রাখা কোনো feature-এর নকল feature-গুলো greedy পদ্ধতিতে বাদ দেওয়া।
+instructions: |
+  অপ্রয়োজনীয় (redundant) feature (m2 ও sqft-এ ক্ষেত্রফল, C ও F-এ তাপমাত্রা) কোনো নতুন তথ্য যোগ করে না এবং linear মডেলকে
+  অস্থিতিশীল করে। একটি greedy correlation filter লিখুন।
+
+  **stdin**:
+
+  1. threshold, যেমন `0.9`
+  2. feature-এর নামগুলো, স্পেস দিয়ে আলাদা করা
+  3. দুই বা তার বেশি row সংখ্যা, প্রতি লাইনে একটি row
+
+  column `a` ও `b`-এর Pearson correlation:
+  `r = Σ(a - mean_a)(b - mean_b) / sqrt(Σ(a - mean_a)² * Σ(b - mean_b)²)`।
+  কোনো একটি column constant হলে correlation অসংজ্ঞায়িত - সেটিকে `0` ধরুন।
+
+  feature-গুলো **ইনপুটের ক্রমে** একটি একটি করে দেখুন। কোনো feature **বাদ যায়** যদি **ইতিমধ্যে রাখা কোনো feature-এর সাথে**
+  `|r| > threshold` হয়; রাখা feature-গুলোর সাথে ইনপুটের ক্রমে তুলনা করুন এবং যেটি প্রথম সীমা ছাড়ায় সেটি report করুন। অন্যথায়
+  feature-টি রাখা হয়। (বাদ যাওয়া feature পরের কোনো তুলনায় কখনো ব্যবহার হয় না।)
+
+  প্রতিটি বাদ যাওয়া feature-এর জন্য `drop NAME (r=R with OTHER)` প্রিন্ট করুন, যেখানে `R` তিন দশমিক ঘর পর্যন্ত (চিহ্ন রাখুন),
+  তারপর `kept: a, b, c`।
+
+  ```text
+  drop area_sqft (r=1.000 with area_m2)
+  drop rooms (r=0.968 with area_m2)
+  kept: area_m2, age
+  ```
+hints:
+  - pearson দিয়ে শুরু করুন। দুটি গড় হিসাব করুন, তারপর তিনটি যোগফল - cross product-গুলো আর দুটি sum of squares। ভাগ করার আগে sum of squares শূন্য কি না যাচাই করুন।
+  - শক্তিশালী negative correlation শক্তিশালী positive correlation-এর মতোই redundant, তাই abs(r)-কে threshold-এর সাথে তুলনা করুন।
+  - "সব feature-এর উপর j দিয়ে লুপ চালান; ভেতরে k দিয়ে শুধু kept লিস্টের উপর লুপ চালান। প্রথম যে k-তে abs(pearson(columns[k], columns[j])) > threshold হয়, সেখানে drop লাইনটি প্রিন্ট করে যাচাই থামান; কোনোটি না মিললে j-কে kept-এ যোগ করুন।"
+explanation: |
+  filter-টি প্রতিটি অতি-correlated দলের প্রথম feature-টি রেখে বাকিগুলো বাদ দেয়, কারণ প্রায়-নকল কোনো feature নতুন তথ্য যোগ
+  করে না। বাস্তবে তিনটি খুঁটিনাটি গুরুত্বপূর্ণ:
+
+  * **absolute value ব্যবহার করুন।** r = -1.0-ওয়ালা feature হলো নিখুঁত আয়নার প্রতিবিম্ব - সমানভাবেই redundant।
+  * **greedy-র ক্রম গুরুত্বপূর্ণ।** chain টেস্টগুলোতে B-এর সাথে A ও C দুটোরই correlation আছে, কিন্তু A ও C পরস্পর সম্পর্কহীন।
+    A আগে এলে B বাদ যায় এবং C টিকে থাকে; B আগে এলে A ও C দুটোই যায়। যে feature আপনি বেশি পছন্দ করেন (সংগ্রহ করা সস্তা,
+    ব্যাখ্যা করা সহজ) সেগুলো আগে রাখুন।
+  * **constant column**-এর কোনো সংজ্ঞায়িত correlation নেই (pandas আর NumPy NaN রিটার্ন করে)। এই filter সেগুলো রেখে দেয়;
+    pipeline-এর আরও আগের ধাপে একটি variance threshold দিয়ে সেগুলো সরানো উচিত।
+
+  এই filter কখনো target দেখে না, তাই এটি label-এর তথ্য leak করতে পারে না। বাস্তব কোডে pandas দিয়ে এটি ছোট করে লেখা যায়:
+  `df.corr().abs()`, তারপর upper triangle ধরে এগোনো - তবে greedy নিয়মটি কী হবে তা আপনাকেই ঠিক করতে হবে।

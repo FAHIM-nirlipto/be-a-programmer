@@ -54,6 +54,27 @@ quiz:
       - "Functions use less memory than loops"
     answer: 1
     explanation: Functions remove duplication, make code readable through good names, and give you small units you can test.
+  - type: output
+    question: What does this print?
+    code: |
+      def double(n):
+          return n * 2
+
+      def add_one(n):
+          return n + 1
+
+      print(double(add_one(4)), add_one(double(4)))
+    answer: "10 9"
+    explanation: "The inner call runs first and its return value becomes the argument of the outer call. double(add_one(4)) is double(5) = 10; add_one(double(4)) is add_one(8) = 9. This only works because both functions return their result instead of printing it."
+  - type: choice
+    question: "A function contains the line `total = 5` and nothing else uses that name. After calling the function, the main program runs `print(total)`. What happens?"
+    options:
+      - "It prints 5"
+      - "It prints None"
+      - "NameError - total is a local variable that exists only while the function call is running"
+      - "It prints 0, the default value of a number"
+    answer: 2
+    explanation: "Variables created inside a function are local: each call gets its own, and they disappear when the call ends. The only way to get a value out of a function is to return it and store the result, e.g. total = compute()."
 exercise:
   prompt: >
     Write the body of `area_of_rectangle(width, height)` so that it **returns** the area. The program then prints
@@ -200,6 +221,63 @@ avg 79.0, min 61, max 95
 Return the arithmetic mean of numbers. Returns 0.0 for an empty list.
 ```
 
+## Another worked example
+
+The first example calculated statistics. This one is a small checkout: one function answers a yes/no question, one
+picks a rate with early returns, and one combines them and hands back **three** values. Notice that not a single
+function prints - the main program at the bottom decides what to show.
+
+```python
+def is_valid_username(name: str) -> bool:
+    """Return True if name has 3 to 12 characters, letters and digits only."""
+    return 3 <= len(name) <= 12 and name.isalnum()
+
+
+def discount_rate(total: float) -> float:
+    """Return the discount rate that belongs to an order total."""
+    if total >= 5000:
+        return 0.10
+    if total >= 2000:
+        return 0.05
+    return 0.0
+
+
+def checkout(prices: list[int]) -> tuple[int, float, float]:
+    """Return (subtotal, discount, amount to pay) for a list of prices."""
+    subtotal = sum(prices)
+    discount = subtotal * discount_rate(subtotal)
+    return subtotal, discount, subtotal - discount
+
+
+for name in ["rina99", "x", "karim khan"]:
+    print(name, "->", is_valid_username(name))
+
+subtotal, discount, to_pay = checkout([1200, 850, 400])
+print(f"subtotal {subtotal}, discount {discount:.2f}, pay {to_pay:.2f}")
+
+_, _, small_order = checkout([300])
+print(small_order)
+
+result = checkout([3000, 2500])
+print(type(result).__name__, len(result), result[2])
+```
+
+What is new here:
+
+* **A predicate function.** `is_valid_username` returns the result of a comparison directly - the expression is
+  already `True` or `False`, so there is no need for `if ...: return True else: return False`. Functions that answer
+  a yes/no question are conventionally named `is_...` or `has_...`. The loop prints `rina99 -> True`, `x -> False`
+  (too short) and `karim khan -> False` (a space is not a letter or digit).
+* **Early returns instead of `elif`.** In `discount_rate` every branch returns, so plain `if` statements are enough:
+  when a `return` runs, the lines below it are never reached. The final `return 0.0` is the "none of the above"
+  case, so **every** path returns a number - no accidental `None`.
+* **A function built from another function.** `checkout` calls `discount_rate` and returns three values at once.
+  The call `checkout([1200, 850, 400])` prints `subtotal 2450, discount 122.50, pay 2327.50`.
+* **Ignoring values you do not need.** `_, _, small_order = ...` unpacks all three but keeps only the last; `_` is
+  the conventional name for "not interested". It prints `300.0` (300 minus a discount of `0.0` is a float).
+* **The returned pack is a real tuple.** You do not have to unpack it: `result` is one object of type `tuple` with 3
+  items, and `result[2]` reads the third. The last line prints `tuple 3 4950.0`.
+
 ## Common mistakes
 
 * **Printing instead of returning.** `x = func()` is then `None`, and the next calculation fails with
@@ -220,6 +298,21 @@ def sign(n):
         return "negative"
     # n == 0 falls off the end and returns None!
 ```
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, and compare with the expected result.
+
+1. **Square.** Write `square(n)` that **returns** `n * n`, then run `print(square(7) + square(2))`. *Expected:*
+   `53`. (If you get a `TypeError` about `NoneType`, your function prints instead of returning.)
+2. **A predicate in a loop.** Write `is_even(n)` that returns `True` or `False`. Use it in a loop to count the even
+   numbers in `[3, 8, 10, 15, 22]` and print the count. *Expected:* `3`.
+3. **Two results.** Write `split_bill(total, people)` that returns two values: the whole-taka share per person
+   (`//`) and the taka left over (`%`). Unpack the result of `split_bill(1000, 3)` into two names and print them.
+   *Expected:* `333 1`.
+
+After each drill, check that the function itself contains no `print` - calculating and showing are two separate
+jobs.
 
 ## Mini assignment
 

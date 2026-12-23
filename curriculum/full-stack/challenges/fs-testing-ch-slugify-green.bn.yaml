@@ -1,0 +1,34 @@
+title: লাল slug টেস্টগুলো সবুজ করুন
+objective: একটি test suite-কে specification হিসেবে পড়া এবং edge case-সহ প্রতিটি কেস পূরণ করে এমন একটি ফাংশন লেখা।
+instructions: |
+  আপনার ব্লগ প্ল্যাটফর্ম post-এর title থেকে `/posts/hello-world`-এর মতো URL তৈরি করে। এক সহকর্মী আগে টেস্ট লিখেছেন
+  (test-driven development) আর implementation আপনার জন্য রেখে গেছেন। তার pytest ফাইলটিই specification:
+
+  ```python norun
+  def test_lowercase_and_dashes():      assert slugify("Hello World") == "hello-world"
+  def test_symbols_become_one_dash():   assert slugify("C++ & Java: 2026 Guide!") == "c-java-2026-guide"
+  def test_trims_dashes():              assert slugify("  --Ready, set, go--  ") == "ready-set-go"
+  def test_empty_title():               assert slugify("") == "untitled"
+  def test_max_length_40():             assert len(slugify("a" * 100)) == 40
+  ```
+
+  সঠিক নিয়মগুলো:
+
+  1. title-টিকে lowercase করুন।
+  2. শুধু ASCII letter `a-z` ও অঙ্ক `0-9` থাকবে। অন্য অক্ষরের (স্পেস, যতিচিহ্ন, accent-ওয়ালা letter...) প্রতিটি একটানা
+     অংশ একটিমাত্র `-` হয়ে যাবে।
+  3. শুরু ও শেষ থেকে `-` সরান।
+  4. slug 40 অক্ষরের বেশি হলে প্রথম 40টি রাখুন, তারপর শেষে থেকে যাওয়া যেকোনো `-` সরান।
+  5. কিছুই অবশিষ্ট না থাকলে slug হবে `untitled`।
+
+  **ইনপুট (stdin):** প্রতি লাইনে একটি title (লাইন ফাঁকাও হতে পারে)। **আউটপুট:** প্রতিটি title-এর slug, প্রতি লাইনে একটি।
+hints:
+  - নিয়মগুলো যে ক্রমে দেওয়া সেই ক্রমেই সামলান - প্রতিটি নিয়ম আগের ধাপের স্ট্রিংয়ের উপর ছোট একটি পদক্ষেপ।
+  - "negated character class-ওয়ালা একটি regular expression 'বাকি সবকিছু'-র একটানা অংশ ধরে: re.sub(r'[^a-z0-9]+', '-', text)।"
+  - "substitution-এর পরে .strip('-'), তারপর slicing [:40] এবং .rstrip('-'), আর সবশেষে `or 'untitled'` ব্যবহার করুন।"
+explanation: |
+  টেস্টগুলোই ছিল specification: প্রতিটি একটি করে নিয়ম বেঁধে দিয়েছে, আর hidden টেস্টগুলো সেই প্রান্তগুলো খোঁচায় যা happy-path
+  implementation ধরতে পারে না - ব্যবহারযোগ্য কিছু নেই এমন title, accent-ওয়ালা letter (পাইথনের `str.isalnum()` `é` রেখে দিত,
+  স্পষ্ট `[a-z0-9]` class রাখে না), আর কাটার পর ঝুলে থাকা dash। নিয়মগুলো pipeline হিসেবে প্রয়োগ করলে - lowercase, একটানা অংশ বদলানো,
+  strip, কাটা, আবার strip, fallback - প্রতিটি নিয়ম দৃশ্যমান ও সহজে টেস্টযোগ্য থাকে। আসল slug library আরও এক ধাপ এগিয়ে অক্ষর সরানোর
+  আগে transliterate করে (`é` থেকে `e`)।

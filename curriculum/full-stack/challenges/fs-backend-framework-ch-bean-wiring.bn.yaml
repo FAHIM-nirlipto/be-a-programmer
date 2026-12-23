@@ -1,0 +1,39 @@
+title: নিজেই Spring container হোন - bean-গুলো wire করুন
+objective: IoC container কীভাবে constructor dependency resolve করে, সঠিক ক্রমে singleton তৈরি করে এবং অনুপস্থিত বা circular dependency পেলে সঙ্গে সঙ্গে ব্যর্থ হয়, তার একটি মডেল তৈরি করা।
+instructions: |
+  startup-এর সময় Spring প্রতিটি bean definition পড়ে, প্রতিটি bean তার নির্ভরশীল bean-গুলো তৈরি হওয়ার **পরে** তৈরি করে,
+  প্রতিটি bean **ঠিক একবার** তৈরি করে (singleton scope), আর কোনো dependency অনুপস্থিত থাকলে বা dependency-গুলো মিলে cycle
+  তৈরি করলে চালু হতেই অস্বীকার করে। সাধারণ Java-তে সেই অ্যালগরিদমটি লিখুন।
+
+  **ইনপুট (stdin)** - প্রতি লাইনে একটি bean definition: `<name>: <dep1>, <dep2>, ...`। যে bean-এর কোনো dependency নেই তার
+  colon-এর পরে কিছুই থাকে না। ফাঁকা লাইন এবং নামের আশেপাশের স্পেস উপেক্ষা করুন। কোনো dependency দুইবার লেখা থাকতে পারে; তবু
+  সেটি একবারই তৈরি হবে।
+
+  **অ্যালগরিদম**
+
+  * bean-গুলো **ঘোষণার ক্রম** অনুযায়ী ধরে ধরে এগোন। এখনো তৈরি হয়নি এমন কোনো bean তৈরি করতে, আগে তার প্রতিটি dependency
+    যে ক্রমে লেখা আছে সেই ক্রমে তৈরি করুন (depth-first), তারপর bean-টি নিজে তৈরি করুন।
+  * কোনো dependency যদি কোথাও ঘোষণা করা না থাকে, startup ব্যর্থ হবে এই বার্তা দিয়ে:
+    `NoSuchBeanDefinitionException: no bean named '<dep>' (required by '<bean>')`।
+  * কোনো bean যদি **তৈরি হতে থাকা অবস্থাতেই** (অর্থাৎ সেটি বর্তমান creation path-এ আছে) দরকার পড়ে, startup ব্যর্থ হবে
+    `BeanCurrentlyInCreationException: ` এবং তার পরে cycle-টি দিয়ে, যা ওই bean থেকে শুরু হয়ে আবার সেখানেই শেষ হবে এবং
+    ` -> ` দিয়ে জোড়া থাকবে, যেমন `a -> b -> c -> a`।
+
+  **আউটপুট**
+
+  * সফল হলে: তৈরির ক্রম অনুযায়ী প্রতিটি bean-এর জন্য `create <name>`, তারপর `context started with <count> beans`।
+  * ব্যর্থ হলে: প্রথম যে সমস্যাটি পাওয়া যায় তার error লাইনটি **শুধু** (আধা-তৈরি context Spring ফেলে দেয়)।
+hints:
+  - একটি recursive create(name) মেথড লিখুন। কোনো bean প্রিন্ট বা রেকর্ড করার আগে তার প্রতিটি dependency-র জন্য create() কল করুন। ইতিমধ্যে তৈরি হওয়া bean-গুলোর একটি Set রাখুন যাতে প্রতিটি একবারই তৈরি হয়।
+  - "তৈরি হওয়া নামগুলো সঙ্গে সঙ্গে প্রিন্ট না করে একটি List-এ জমা করুন, যাতে startup ব্যর্থ হলে শুধু error লাইনটি প্রিন্ট করতে পারেন। বার্তা বহনকারী একটি custom RuntimeException থাকলে গভীর recursion থেকে বের হয়ে আসা সহজ হয়।"
+  - "বর্তমান creation path একটি List<String>-এ রাখুন: dependency তৈরি করার আগে নামটি যোগ করুন, পরে সরিয়ে দিন। create(name) যদি দেখে নামটি ওই লিস্টে আগে থেকেই আছে, তাহলে cycle হলো path.subList(path.indexOf(name), path.size()) এবং তার সাথে name।"
+explanation: |
+  এটি একটি **depth-first topological sort** - Spring-এর `DefaultListableBeanFactory` singleton আগে থেকে তৈরি করার সময় ঠিক এই
+  ধারণাটিই ব্যবহার করে। কোনো bean তখনই তৈরি করা যায় যখন তার সব constructor argument হাতে আছে, তাই dependency আগে তৈরি হয়;
+  `created` set থেকেই singleton আচরণটি আসে (প্রতিটি bean একবার, তারপর পুনর্ব্যবহার)।
+
+  "বর্তমানে তৈরি হচ্ছে" লিস্টটি দিয়েই cycle ধরা পড়ে: `orderService` তৈরি করতে গিয়ে যদি শেষ পর্যন্ত আবার `orderService`-ই
+  লাগে, তাহলে কাজ করে এমন কোনো ক্রম নেই, কারণ constructor injection-এর জন্য একটি সম্পূর্ণ তৈরি অবজেক্ট দরকার। Spring Boot
+  (2.6 থেকে) ডিফল্টভাবে এমন cycle প্রত্যাখ্যান করে, আর সৎ সমাধান হলো আরও ভালো ডিজাইন - সাধারণত সাধারণ লজিকটুকু তৃতীয় একটি
+  bean-এ আলাদা করা। কোনো রিকোয়েস্ট সার্ভ করার আগেই startup-এ ব্যর্থ হওয়া ইচ্ছাকৃত একটি বৈশিষ্ট্য: wiring-এর ভুল আপনি ধরেন
+  deploy করার সময়, প্রথম গ্রাহক ভাঙা endpoint-এ পৌঁছানোর সময় নয়।

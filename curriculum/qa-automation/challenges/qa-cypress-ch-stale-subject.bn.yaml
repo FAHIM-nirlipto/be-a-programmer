@@ -1,0 +1,51 @@
+title: "ডিবাগিং মিশন: যে retry কখনো আবার query করেনি"
+objective: পুরনো (stale) মান বারবার যাচাই করা retry লুপ চেনা, এবং এমনভাবে ঠিক করা যাতে assertion-এর সাথে query-টিও retry হয়।
+scenario: |
+  তানভীরের টিম Cypress-ধাঁচের assertion-গুলোকে একটি ছোট helper library-তে মুড়ে রাখে, যাতে একই logic একটি fake clock দিয়ে
+  unit test করা যায়। `shouldHaveLength(query, expected)`-এর আচরণ হওয়ার কথা
+  `cy.get('[data-cy=student-row]').should('have.length', 20)`-এর মতো: পেজে প্রত্যাশিত সংখ্যক সারি না দেখা পর্যন্ত প্রতি
+  100 ms-এ retry করতে থাকা, অথবা 4000 ms পরে fail করা।
+
+  CI-তে "student list" টেস্টটি প্রায় অর্ধেক সময় fail করে। failure-এর স্ক্রিনশটে পরিষ্কার দেখা যায় পেজে 20টি সারি আছে, অথচ
+  error দাবি করছে একটিও ছিল না। লোকালে দ্রুত ল্যাপটপে এটি সবসময় পাস করে। কেউ ইতিমধ্যে assertion-এর আগে `cy.wait(5000)`
+  যোগ করার প্রস্তাবও দিয়েছেন।
+hypotheses:
+  - text: helper-টি লুপের আগে পেজে একবার query করে, তারপর সেই একই পুরনো মান বারবার যাচাই করতে থাকে - query আবার না চালিয়ে শুধু assertion retry করছে।
+  - text: CI-তে student API-র জন্য 4000 ms খুবই কম।
+    why: সারিগুলো প্রায় 1.3 s পরেই চলে আসে, 4 s timeout-এর অনেক আগে - আর failure-এর মুহূর্তে তোলা স্ক্রিনশটে 20টি সারিই দেখা যায়। যে যাচাই আর কখনো তাকায়ই না, তাকে বেশি সময় দিয়ে লাভ নেই।
+  - text: data-cy selector-টি ভুল, তাই query কিছুই খুঁজে পায় না।
+    why: লোকালে পেজ সাথে সাথে লোড হয় এবং টেস্ট পাস করে, অর্থাৎ selector সারিগুলো ঠিকই খুঁজে পায়। ভুল selector হলে সব জায়গাতেই fail করত।
+  - text: টেস্টে assertion-এর আগে cy.wait(5000) দরকার।
+    why: fixed sleep একমাত্র query-টিকে দেরিতে ঘটিয়ে উপসর্গটি লুকাবে, প্রতি টেস্টে 5 s খরচ করে, আর যেদিন API 6 s নেবে সেদিন তবুও fail করবে।
+instructions: |
+  1. error message-টি পড়ুন: assertion কোন মান দেখেছিল, আর সেটি কি স্ক্রিনশটের সাথে মেলে?
+  2. সবচেয়ে সম্ভাব্য হাইপোথিসিসটি বেছে নিন।
+  3. সবচেয়ে ছোট সঠিক পরিবর্তনটি দিয়ে `shouldHaveLength` ঠিক করুন। আউটপুট ফরম্যাট বা সময়ের নিয়ম বদলাবেন না।
+
+  **মডেল:** সময় simulate করা হয়। `loadsAt` ms পর্যন্ত পেজে `0`টি সারি দেখায়, তারপর `count`টি। helper 0 ms-এ যাচাই করে,
+  তারপর প্রতি 100 ms-এ (কখনো 4000 ms deadline পেরিয়ে নয়)। error message-এ অবশ্যই **সর্বশেষ** যাচাইয়ে দেখা মানটি থাকতে
+  হবে।
+
+  **ইনপুট (stdin):** `loadsAt count expected`।
+  **আউটপুট:** `PASS after <t>ms`, অথবা
+  `AssertionError: Timed out retrying after 4000ms: expected <n> rows to equal <expected>` লাইনটি।
+hints:
+  - error বলছে 0টি সারি, অথচ স্ক্রিনশটে 20টি। helper-এ ঠিক কখন পেজের কাছে সারির সংখ্যা জানতে চাওয়া হয়?
+  - "query() ঠিক একবারই call হয়। তারপর ঘড়ি এগিয়ে চলে, আর লুপ সেই একই সংখ্যাকে বারবার expectedLength-এর সাথে তুলনা করে।"
+  - query()-র call-টি লুপের ভেতরে নিয়ে আসুন (প্রতি iteration-এর প্রথম লাইন হিসেবে let actual = query()), যাতে প্রতিটি retry পেজের দিকে আবার তাকায়।
+rootCause: |
+  `shouldHaveLength` লুপের আগে `query()` একবার call করে ফলাফলটি একটি `const`-এ রেখেছিল। তারপর লুপটি timeout পর্যন্ত সেই
+  জমে থাকা মানকে প্রত্যাশিত length-এর সাথে তুলনা করে "retry" করত - পেজের দিকে আর কখনো তাকানো হয়নি। দ্রুত ল্যাপটপে 0 ms-এই
+  সারিগুলো হাজির থাকত, তাই সেই একটিমাত্র snapshot ঘটনাচক্রে সঠিক হতো; CI-তে API উত্তর দেওয়ার আগেই snapshot নেওয়া হতো,
+  তাই পরে পেজে 20টি সারি দেখা গেলেও টেস্ট fail করত। এ কারণেই স্ক্রিনশটে 20 থাকলেও error বলছিল 0।
+
+  সমাধান: প্রতিটি চেষ্টায় query আবার চালান (লুপের ভেতরের প্রথম statement হিসেবে `const actual = query();`)। Cypress-এর
+  retry-ability ঠিক এভাবেই কাজ করে: একটি `.should()` প্রতিটি assertion চেষ্টার আগে **পুরো query chain** আবার চালায়। একই
+  বাগ আসল spec-এও দেখা যায়, যখন কেউ একটি মান ধরে রেখে পরে তার উপর assert করেন -
+  `cy.get('[data-cy=student-row]').then($rows => expect($rows).to.have.length(20))` একবারই যাচাই করে, আর
+  `const rows = Cypress.$('[data-cy=student-row]')` হলো একবারের synchronous snapshot। `.should('have.length', 20)` ব্যবহার
+  করুন, যাতে query ও assertion একসাথে retry হয়।
+explanation: |
+  retry তখনই কাজে আসে, যখন প্রতিটি চেষ্টা সিস্টেমকে নতুন করে পর্যবেক্ষণ করে। query-টিকে লুপের ভেতরে নিলে helper পেজ দ্রুত হলে
+  দ্রুত (0 ms), ধীর হলে ধৈর্যশীল (1300 ms) এবং fail করার সময় সৎ: "wrong count" টেস্টটি এখন প্রথম মুহূর্তের পুরনো 0 নয়,
+  বরং পেজে আসলে যে 19টি সারি দেখাচ্ছে সেটিই report করে।

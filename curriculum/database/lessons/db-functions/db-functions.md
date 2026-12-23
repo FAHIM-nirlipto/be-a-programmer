@@ -53,6 +53,21 @@ quiz:
       SELECT round(2.567, 1), abs(-3), 17 % 5;
     answer: "2.6 | 3 | 2"
     explanation: round to one decimal gives 2.6, abs(-3) is 3, and % is the remainder (17 = 3*5 + 2). Oracle writes the last one as MOD(17, 5).
+  - type: output
+    question: What does this SQLite query return?
+    code: |
+      SELECT coalesce(NULL, 'n/a'), nullif(5, 5) IS NULL, date('2025-12-25', '+10 days');
+    answer: "n/a | 1 | 2026-01-04"
+    explanation: coalesce returns its first non-NULL argument. nullif(5, 5) is NULL because both values are equal, so IS NULL is true (1 in SQLite). Adding 10 days to 25 December crosses into the next year.
+  - type: choice
+    question: A report over 1 million orders calls a PL/SQL function get_customer_name(customer_id) in its SELECT list, and the function runs its own SELECT on customers. The report is slow. What is the best fix?
+    options:
+      - "Declare the function DETERMINISTIC so Oracle caches everything"
+      - "Join orders to customers in the query instead of calling the function for every row"
+      - "Add an index on orders(customer_id)"
+      - "Rename the function to a shorter name"
+    answer: 1
+    explanation: The function means up to a million context switches and a million small queries. A join lets the database fetch all the names in one pass. DETERMINISTIC would be a lie here, because the function reads a table that can change.
 exercise:
   prompt: >
     Register a Python function `band(salary)` with `create_function` so SQL can call it. It returns `senior` for
@@ -249,6 +264,53 @@ Practise the Oracle parts on Oracle Database Free (`docker run -p 1521:1521 -e O
    stores dates, not years. Rewriting the condition as a range on the raw column fixes it without a new index.
 7. `create_function(..., deterministic=True)` tells SQLite the same thing `DETERMINISTIC` tells Oracle.
 
+## Another worked example
+
+HR wants a probation list: everyone hired since 2024, with a short display name, the department (some people are not
+assigned yet), the date their six-month probation ends and how far up their job's salary band they are. The first
+example only formatted values; this one also has to survive a `NULL`, do date arithmetic and make a decision per
+row. The second half shows the SQLite version of a function-based index.
+
+```sql dataset=hr
+SELECT e.first_name || ' ' || substr(e.last_name, 1, 1) || '.'      AS short_name,
+       coalesce(d.name, 'Unassigned')                              AS department,
+       replace(e.email, '@corp.example', '')                       AS login,
+       date(e.hire_date, '+6 months')                              AS probation_ends,
+       CASE WHEN date(e.hire_date, '+6 months') > '2025-09-01'
+            THEN 'on probation' ELSE 'confirmed' END               AS status,
+       round(100.0 * e.salary / j.max_salary, 1)                   AS pct_of_band
+FROM employees e
+JOIN jobs j ON j.id = e.job_id
+LEFT JOIN departments d ON d.id = e.department_id
+WHERE e.hire_date >= '2024-01-01'
+ORDER BY e.hire_date;
+
+-- an expression index makes a function in WHERE searchable again
+EXPLAIN QUERY PLAN
+SELECT first_name FROM employees WHERE lower(email) = 'rakib@corp.example';
+
+CREATE INDEX ix_emp_email_lower ON employees (lower(email));
+
+EXPLAIN QUERY PLAN
+SELECT first_name FROM employees WHERE lower(email) = 'rakib@corp.example';
+```
+
+What is new here:
+
+* `coalesce(d.name, 'Unassigned')` handles the `NULL` that the `LEFT JOIN` produces for Pavel, who has no
+  department yet. Without it his department cell would be empty. Oracle programmers often write `NVL` for the same
+  job.
+* `date(e.hire_date, '+6 months')` is date arithmetic (Oracle: `ADD_MONTHS(hire_date, 6)`), and the `CASE` around it
+  turns the computed date into a word. Functions can feed other expressions as often as you like.
+* The result has exactly three rows, oldest hire first: `Sharmin N.` (Engineering, ends `2024-12-03`, `confirmed`,
+  61.1), `Oishee C.` (Support, ends `2025-08-17`, `confirmed`, 47.5) and `Pavel M.` (`Unassigned`, ends
+  `2026-02-01`, `on probation`, 50).
+* The `WHERE` clause compares the raw `hire_date` column with a constant, so an index on `hire_date` stays usable.
+  The functions live in the `SELECT` list, where they cost nothing extra.
+* The first plan says `SCAN employees`. After `CREATE INDEX ... (lower(email))` the same query reports
+  `SEARCH employees USING INDEX ix_emp_email_lower (<expr>=?)`: the index now stores the lower-case value, so the
+  function no longer hides anything.
+
 ## Common mistakes
 
 * **Functions on indexed columns in `WHERE`.** `WHERE TRUNC(created_at) = DATE '2025-03-01'` scans. Write `created_at
@@ -261,6 +323,21 @@ Practise the Oracle parts on Oracle Database Free (`docker run -p 1521:1521 -e O
   `ORA-14551` if it tries.
 * **Assuming function names are portable.** `instr`, `substr`, `length` exist in both; `strftime`, `NVL`,
   `MONTHS_BETWEEN` do not.
+
+## Try it yourself
+
+Three short drills on the `hr` dataset. Write each query in the SQL Playground, run it, and compare with the
+expected result.
+
+1. **Initials.** Show the initials of the employee with `id = 1` by combining the first letter of `first_name` and
+   the first letter of `last_name`. *Expected:* `ZH`.
+2. **Hired in 2022, index-friendly.** Count the employees hired in 2022 **without** wrapping `hire_date` in a
+   function - use a range with `>=` and `<`. *Expected:* `2`.
+3. **Company age in days.** Use `julianday`, `min` and `max` to show the number of whole days between the earliest
+   and the latest `hire_date`. *Expected:* `4230`.
+
+If a result differs, select the inner function on its own first (`SELECT julianday(min(hire_date)) ...`) and build
+the expression outwards one function at a time.
 
 ## Mini assignment
 

@@ -1,0 +1,24 @@
+title: "DAO কুয়েরি: payment ছাড়া খোলা অর্ডার"
+objective: একটি "payment reminder" job-এর জন্য JDBC DAO যে LEFT JOIN + IS NULL কুয়েরি চালাবে সেটি লেখা।
+instructions: |
+  finance টিমের রাতের job (`PaymentReminderDao.findUnpaidOrders()`)-কে এমন প্রতিটি অর্ডার খুঁজে বের করতে হবে যার **কোনো
+  payment সারি নেই** এবং যা **cancelled নয়**, যাতে ক্রেতাদের টাকা পরিশোধের কথা মনে করিয়ে দেওয়া যায়।
+
+  `order_id`, `customer_name`, `status` এবং `order_total` কলাম ফেরত দিন, যেখানে `order_total` হলো অর্ডারের আইটেমগুলোর
+  `quantity * unit_price`-এর যোগফল। `order_id` অনুযায়ী সাজান।
+
+  টেবিলগুলো (dataset `shop`): `orders(id, customer_id, ordered_at, status)`, `customers(id, name, ...)`,
+  `order_items(order_id, product_id, quantity, unit_price)`, `payments(id, order_id, method, amount, paid_at)`।
+
+  জাভায় এই কুয়েরিটি একটি `PreparedStatement`-এর ভেতরে থাকত; ব্যবহারকারীর কাছ থেকে আসা যেকোনো মান (যেমন একটি status filter)
+  হতো একটি `?` parameter।
+hints:
+  - "`LEFT JOIN payments p ON p.order_id = o.id ... WHERE p.id IS NULL` দিয়ে payment ছাড়া অর্ডারগুলো খুঁজুন।"
+  - "`o.status <> 'CANCELLED'` যোগ করুন এবং নামের জন্য `customers` join করুন।"
+  - মোট হিসাবের জন্য `JOIN order_items` ও `SUM(oi.quantity * oi.unit_price)` লাগবে, অর্ডারের কলামগুলোর উপর `GROUP BY`-সহ।
+explanation: |
+  `LEFT JOIN payments` প্রতিটি অর্ডার রেখে দেয় এবং কোনো payment না থাকলে payment-এর কলামগুলোতে `NULL` বসায়, তাই
+  `WHERE p.id IS NULL` দিলে ঠিক পরিশোধ না হওয়াগুলোই থাকে (একে *anti-join* বলে; `NOT EXISTS (SELECT 1 FROM payments ...)`
+  এর সমতুল্য এবং প্রায়ই বেশি পরিষ্কার বিকল্প)। cancelled অর্ডার 4 ও 15-এরও কোনো payment নেই, এ জন্যই status filter-টি
+  জরুরি। বাকি থাকে অর্ডার 9 ও 16। DAO-তে আপনি প্রতিটি সারিকে
+  `UnpaidOrder(long orderId, String customerName, String status, double total)`-এর মতো একটি record-এ map করতেন।

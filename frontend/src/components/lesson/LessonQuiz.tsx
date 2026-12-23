@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/card";
 import { Markdown } from "@/components/Markdown";
 import { cn } from "@/lib/utils";
+import { useT } from "@/lib/i18n";
 
 type Answer = number | string;
 
@@ -27,6 +28,7 @@ export function LessonQuiz({
   attempts: number;
   onResult: (r: QuizResult) => void;
 }) {
+  const t = useT();
   const [answers, setAnswers] = useState<Record<number, Answer>>({});
   const [result, setResult] = useState<QuizResult | null>(null);
   const submit = useMutation({
@@ -51,9 +53,9 @@ export function LessonQuiz({
     <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
         <span>
-          {questions.length} questions · pass mark <b className="text-fg">{passMark}%</b>
+          {t("learn.quiz.meta", { count: questions.length })} <b className="text-fg">{passMark}%</b>
         </span>
-        {attempts > 0 && <Badge tone={bestScore >= passMark ? "success" : "neutral"}>Best so far: {Math.round(bestScore)}%</Badge>}
+        {attempts > 0 && <Badge tone={bestScore >= passMark ? "success" : "neutral"}>{t("learn.quiz.bestSoFar", { score: Math.round(bestScore) })}</Badge>}
       </div>
       <ol className="space-y-4">
         {questions.map((q, n) => {
@@ -72,7 +74,7 @@ export function LessonQuiz({
                 <legend className="flex w-full items-start gap-2 font-medium">
                   <span className="font-mono text-sm text-muted">{n + 1}.</span>
                   <span className="min-w-0 flex-1">{q.question}</span>
-                  {r && (r.correct ? <CheckCircle2 className="size-5 shrink-0 text-success" aria-label="Correct" /> : <XCircle className="size-5 shrink-0 text-danger" aria-label="Incorrect" />)}
+                  {r && (r.correct ? <CheckCircle2 className="size-5 shrink-0 text-success" aria-label={t("learn.quiz.correct")} /> : <XCircle className="size-5 shrink-0 text-danger" aria-label={t("learn.quiz.incorrect")} />)}
                 </legend>
                 {q.code && (
                   <pre className="mt-3 overflow-x-auto rounded-xl bg-code-bg p-3 font-mono text-[13px] leading-6 text-slate-100">{q.code}</pre>
@@ -107,7 +109,7 @@ export function LessonQuiz({
                 ) : (
                   <div className="mt-3">
                     <label htmlFor={name} className="mb-1.5 block text-sm text-muted">
-                      Type the exact output (one line per printed line)
+                      {t("learn.quiz.typeOutput")}
                     </label>
                     <textarea
                       id={name}
@@ -123,12 +125,12 @@ export function LessonQuiz({
                 <div className="mt-3 rounded-xl bg-surface-2 p-3 text-sm">
                   {!r.correct && r.correctAnswer && (
                     <p className="mb-1">
-                      Correct answer: <code className="rounded bg-surface px-1.5 font-mono">{r.correctAnswer}</code>
+                      {t("learn.quiz.correctAnswer")} <code className="rounded bg-surface px-1.5 font-mono">{r.correctAnswer}</code>
                     </p>
                   )}
                   {!r.correct && r.correctIndex != null && q.options?.[r.correctIndex] && (
                     <p className="mb-1">
-                      Correct answer: <b>{q.options[r.correctIndex]}</b>
+                      {t("learn.quiz.correctAnswer")} <b>{q.options[r.correctIndex]}</b>
                     </p>
                   )}
                   {r.explanation && <Markdown className="text-sm [&_p]:text-[14px]">{r.explanation}</Markdown>}
@@ -147,7 +149,9 @@ export function LessonQuiz({
           <span className="font-display text-3xl font-bold">{Math.round(result.score)}%</span>
           <div className="min-w-0 flex-1">
             <p className="font-semibold">
-              {result.correct} of {result.total} correct · {result.passed ? "Passed" : `Need ${passMark}% to pass`}
+              {result.passed
+                ? t("learn.quiz.summaryPassed", { correct: result.correct, total: result.total })
+                : t("learn.quiz.summaryFailed", { correct: result.correct, total: result.total, pass: passMark })}
             </p>
             {result.nextStep && <p className="text-sm text-fg/80">{result.nextStep}</p>}
           </div>
@@ -158,16 +162,16 @@ export function LessonQuiz({
               setAnswers({});
             }}
           >
-            <RotateCcw /> {result.passed ? "Try again" : "Retry quiz"}
+            <RotateCcw /> {result.passed ? t("learn.quiz.tryAgain") : t("learn.quiz.retry")}
           </Button>
         </div>
       ) : (
         <div className="flex flex-wrap items-center gap-3">
           <Button variant="accent" onClick={() => submit.mutate()} loading={submit.isPending} disabled={answered === 0}>
-            <Send /> Submit answers
+            <Send /> {t("learn.quiz.submit")}
           </Button>
           <span className="text-sm text-muted">
-            {answered}/{questions.length} answered
+            {t("learn.quiz.answered", { answered, total: questions.length })}
           </span>
         </div>
       )}

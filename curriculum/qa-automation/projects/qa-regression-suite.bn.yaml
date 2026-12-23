@@ -1,0 +1,74 @@
+title: Test management সহ ঝুঁকি-ভিত্তিক regression suite
+summary: >
+  একটি বাস্তব web application-এর documented, ঝুঁকি-ভিত্তিক regression suite - test plan, traceability সহ ডিজাইন করা
+  test case, হাতে চালানোর regression checklist, automated smoke অংশ, বাগ রিপোর্ট ও test summary report। বিশ্লেষণ
+  থেকে closure পর্যন্ত পুরো STLC দেখায়।
+scenario: |
+  একটি স্থানীয় অনলাইন বইয়ের দোকান প্রতি দুই সপ্তাহে নতুন version release করে। তাদের কোনো লিখিত টেস্ট নেই: প্রতি release-এর
+  আগে কেউ এক ঘণ্টা "এদিক-ওদিক ক্লিক" করেন, আর গত মাসে একটি ভাঙা coupon field-এর কারণে তাদের এক সপ্তাহান্তের বিক্রি হাতছাড়া
+  হয়েছে। তারা চায় আপনি এমন একটি regression suite বানান যা প্রতি release-এ চালানো যায়, সবচেয়ে গুরুত্বপূর্ণ অংশটি automate
+  করেন, এবং তাদের একটি পরিষ্কার go/no-go রিপোর্ট দেন।
+functional:
+  - "টেস্টিংয়ের অগ্রাধিকার ঠিক করতে feature-গুলোর ঝুঁকি বিশ্লেষণ (likelihood x impact)"
+  - "scope, পদ্ধতি, environment, entry/exit criteria ও সময়সূচি সহ test plan"
+  - "EP, BVA, decision table ও state transition দিয়ে ডিজাইন করা 60+ test case, প্রতিটি একটি requirement-এর সাথে traced"
+  - "pytest/Playwright বা Selenium দিয়ে automate করা smoke অংশ (10-15টি case)"
+  - "ফলাফল রেকর্ড, বাগ রিপোর্ট ও retest সহ একবার পূর্ণ regression execution"
+  - "metric ও release সুপারিশ সহ test summary report"
+nonFunctional:
+  - "অ্যাপটি কখনো দেখেননি এমন কেউও test case চালাতে পারেন"
+  - "প্রতিটি requirement হয় cover করা, নয়তো স্পষ্টভাবে out of scope"
+  - "বাগ রিপোর্ট টিমের template মানে এবং প্রমাণ যুক্ত করে"
+  - "automated smoke অংশ CI-তে 5 মিনিটের কম সময়ে চলে"
+architecture: |
+  ```text
+   docs/
+   ├── risk-analysis.md        feature x likelihood x impact -> priority
+   ├── test-plan.md            scope, approach, entry/exit criteria
+   ├── test-cases.csv          id, requirement, priority, technique, steps, data, expected
+   ├── traceability.md         requirement -> test cases -> latest result
+   ├── bugs/BUG-*.md           bug reports with evidence
+   └── test-summary.md         metrics + go/no-go recommendation
+   automation/
+   └── smoke/                  automated P1 cases + CI workflow
+  ```
+api:
+  - description: suite-এর লক্ষ্য web UI; API কল শুধু smoke test-এর setup-এর জন্য
+tasks:
+  - "অ্যাপ্লিকেশনটি ঘুরে দেখুন এবং এর feature ও requirement-এর তালিকা করুন"
+  - "ঝুঁকি বিশ্লেষণ করুন এবং অগ্রাধিকারে একমত হন"
+  - "পরিমাপযোগ্য entry ও exit criteria সহ test plan লিখুন"
+  - "test case ও traceability matrix ডিজাইন করুন"
+  - "P1 smoke অংশ automate করে CI-তে যোগ করুন"
+  - "পূর্ণ regression চালান, বাগ রিপোর্ট করুন, সমাধান retest করুন"
+  - "test summary report ও সুপারিশ লিখুন"
+milestones:
+  - id: m1
+    title: বিশ্লেষণ ও পরিকল্পনা
+    description: ঝুঁকি বিশ্লেষণ ও test plan।
+    acceptance:
+      - "প্রতিটি feature-এর একটি risk score ও অগ্রাধিকার আছে"
+      - "exit criteria পরিমাপযোগ্য (সংখ্যা, \"মোটামুটি ভালো\" নয়)"
+  - id: m2
+    title: Test ডিজাইন
+    description: ডিজাইন করা, traceable test case।
+    acceptance:
+      - "অন্তত 60টি case; প্রতিটিতে technique ও requirement উল্লেখ আছে"
+      - "traceability matrix-এ কারণ ছাড়া কোনো uncovered requirement নেই"
+  - id: m3
+    title: Smoke অটোমেশন
+    description: CI-তে automate করা P1 অংশ।
+    acceptance:
+      - "smoke suite CI-তে 5 মিনিটের কম সময়ে green হয়"
+  - id: m4
+    title: Execution ও closure
+    description: পূর্ণ run, বাগ, সারাংশ।
+    acceptance:
+      - "প্রতিটি case-এর ফলাফল রেকর্ড করা; প্রতিটি FAIL একটি বাগ রিপোর্টে link করা"
+      - "summary report exit criteria দিয়ে যৌক্তিক করা স্পষ্ট go/no-go সুপারিশ দেয়"
+reviewChecklist:
+  - "অগ্রাধিকার ঝুঁকি বিশ্লেষণ অনুসরণ করে"
+  - "test case স্পষ্ট technique ও requirement থেকে আসা expected result ব্যবহার করে"
+  - "traceability-তে কোনো নীরব ফাঁক নেই"
+  - "বাগ রিপোর্ট প্রমাণ সহ পুনরুৎপাদনযোগ্য"
+  - "summary report সৎভাবে exit criteria প্রয়োগ করে"

@@ -1,0 +1,293 @@
+title: Blockchain Developer ইন্টারভিউ
+questions:
+  - id: chain-iq-1
+    question: একজন client তাঁদের stock-এর রেকর্ড একটি blockchain-এ রাখতে চান। এটি ভালো সিদ্ধান্ত কি না, আপনি কীভাবে ঠিক করবেন?
+    keyPoints:
+      - "কয়েকটি পক্ষ লেখে এবং কোনো একক operator-কে বিশ্বাস করে না"
+      - "ডিফল্ট হলো সাধারণ ডেটাবেস"
+      - "ডেটা public এবং মোছা যায় না"
+      - "বাইরের ডেটার জন্য তবুও বিশ্বাস লাগে"
+    answer: |
+      আমি একটি সাধারণ ডেটাবেস দিয়ে শুরু করি, কারণ সেটি সস্তা, দ্রুত এবং সংশোধন করা সহজ। blockchain তখনই আকর্ষণীয় হয়ে
+      ওঠে, যখন **কয়েকটি স্বাধীন পক্ষকে** shared রেকর্ডে লিখতে হয়, operator হিসেবে **কোনো একক পক্ষকে** মেনে নেওয়া হয় না,
+      এবং নিয়মগুলো কোড দিয়ে যাচাই করা যায়।
+
+      একটি কোম্পানির stock-এর ক্ষেত্রে এর কোনোটিই সত্য নয়। আমি এটাও উল্লেখ করব যে public chain-এর ডেটা মোছা যায় না, আর
+      একটি বাক্স সত্যিই তাকে আছে কি না তা chain যাচাই করতে পারে না। client যদি এমন প্রমাণ চান যে রেকর্ডগুলো বদলানো
+      হয়নি, তাহলে signed log অথবা নিয়মিত একটি hash প্রকাশ করাই হয়তো যথেষ্ট।
+  - id: chain-iq-2
+    question: একটি transaction submitted, included ও finalised হওয়ার মধ্যে পার্থক্য কী?
+    keyPoints:
+      - "hash মানে submitted"
+      - "status-সহ receipt মানে included"
+      - "included হলেও reorg হতে পারে অথবা সেটি revert হয়ে থাকতে পারে"
+      - "finalised উল্টানো খুবই কঠিন"
+    answer: |
+      **Submitted** মানে একটি node transaction-টি গ্রহণ করেছে এবং আমাদের হাতে একটি hash আছে। সেটি এখনো replace হয়ে যেতে
+      পারে অথবা কখনোই include না হতে পারে। **Included** মানে সেটি একটি block-এ আছে এবং তার একটি receipt আছে। receipt-এর
+      status হতে পারে success অথবা reverted, তাই শুধু include হওয়া মানেই সফলতা নয়। সবচেয়ে নতুন block-গুলো আবার একটি
+      reorg-এ বদলেও যেতে পারে। **Finalised** মানে network-এর consensus ওই block-কে নিষ্পন্ন বলে ধরে নিয়েছে, আর সেটি
+      উল্টানো হবে অত্যন্ত ব্যয়বহুল।
+
+      একটি frontend দ্রুতই "included" দেখাতে পারে, কিন্তু যে কাজ ফিরিয়ে নেওয়া যায় না - যেমন পণ্য পাঠানো - তার জন্য
+      finality-র অপেক্ষা করা উচিত।
+  - id: chain-iq-3
+    question: কখন আপনি ERC-20, ERC-721 অথবা ERC-1155 বেছে নেবেন?
+    keyPoints:
+      - "ERC-20 হুবহু একই রকম unit"
+      - "ERC-721 unique id, যার একজনই owner"
+      - "ERC-1155 অনেক id, সাথে balance ও batch transfer"
+    answer: |
+      **ERC-20** মানানসই হুবহু একই রকম unit-এর জন্য, যেমন point বা vote। **ERC-721** মানানসই এমন item-এর জন্য যার
+      প্রতিটিই unique এবং যার ঠিক একজন owner থাকে, যেমন নম্বর দেওয়া আসন। **ERC-1155** একটি contract-এই অনেক ধরনের token
+      রাখে, প্রতি id-র জন্য একটি balance ও batch transfer-সহ, তাই এটি গেম বা বিভিন্ন ধরনের ticket-এর জন্য মানানসই।
+
+      প্রতিটি ক্ষেত্রেই আমি একটি audit করা library-র pin করা release ব্যবহার করব এবং শুধু আমাদের নিজস্ব নিয়মগুলো যোগ করব।
+  - id: chain-iq-4
+    question: approve আর transferFrom কীভাবে কাজ করে এবং unlimited approval-এর ঝুঁকি কী, ব্যাখ্যা করুন।
+    keyPoints:
+      - "owner একজন spender-এর জন্য allowance ঠিক করে"
+      - "spender সেই পরিমাণ পর্যন্ত টেনে নিতে পারে"
+      - "unlimited approval বর্তমান ও ভবিষ্যতের সব token-কে ঝুঁকিতে ফেলে"
+      - "হুবহু পরিমাণ, revoke, permit"
+    answer: |
+      owner `approve(spender, amount)` call করে, যা token contract-এ একটি allowance লিখে রাখে। পরে spender
+      `transferFrom(owner, to, amount)` call করে। token তখন allowance ও balance যাচাই করে, token-গুলো সরায় এবং allowance
+      কমিয়ে দেয়।
+
+      unlimited approval থাকলে spender-এর একটি বাগ অথবা চুরি হওয়া একটি admin key owner-এর পুরো balance-কেই ঝুঁকিতে ফেলে,
+      পরে যে token আসবে সেগুলোসহ। আমি হুবহু দরকারি পরিমাণটুকুই চাই, ইউজারদের revoke করার সুযোগ দিই, এবং যেসব token-এ
+      পরিবর্তনের আগে allowance শূন্য থাকতে হয় সেগুলো সামলাই - যেমন `SafeERC20.forceApprove` দিয়ে।
+  - id: chain-iq-5
+    question: reentrancy কী, আর আপনি এটি কীভাবে ঠেকান?
+    keyPoints:
+      - "external call নিয়ন্ত্রণ অন্য কোডের হাতে তুলে দেয়"
+      - "state তখনো update হয়নি"
+      - "checks-effects-interactions"
+      - "দ্বিতীয় স্তর হিসেবে guard"
+      - "cross-function ও read-only রূপ"
+    answer: |
+      আমার contract যখন অন্য একটি address-কে call করে, তখন আমার ফাংশন আবার এগোনোর আগেই সেই কোডটি চলে। আমার state যদি
+      তখনো update না হয়ে থাকে, তাহলে সে ফিরে call করে পুরোনো state ব্যবহার করতে পারে - যেমন একই credit কয়েকবার withdraw
+      করতে।
+
+      মূল প্রতিরক্ষা হলো **checks, effects, interactions**: আগে যাচাই, তারপর state update, তারপর বাইরে call। দ্বিতীয় স্তর
+      হিসেবে আমি একটি reentrancy guard যোগ করি। একই state ব্যবহার করে এমন **অন্য** ফাংশনগুলোর দিকেও আমি নজর দিই, আর সেই
+      সব contract-এর দিকেও যারা call চলাকালে আমার মানগুলো পড়ে - কারণ একটি ফাংশনের ওপর guard থাকলে সেগুলো সুরক্ষিত হয়
+      না।
+  - id: chain-iq-6
+    question: unit, fuzz, invariant ও fork টেস্টের মধ্যে পার্থক্য কী? একটি vault-এর জন্য প্রতিটির একটি করে উদাহরণ দিন।
+    keyPoints:
+      - "unit = একটি উদাহরণ"
+      - "fuzz = নানা ইনপুটের ওপর একটি property"
+      - "invariant = call-এর নানা sequence-এর ওপর একটি property"
+      - "fork = pin করা block-এ আসল contract"
+    answer: |
+      * **Unit**: 3 deposit করলে balance হয় 3, আর 4 withdraw করতে গেলে প্রত্যাশিত error দিয়ে revert হয়।
+      * **Fuzz**: যুক্তিসংগত পরিসরের যেকোনো amount-এর জন্য deposit-এর পরে withdraw করলে একই amount ফেরত আসে।
+      * **Invariant**: call-এর যেকোনো sequence-এর পরেও vault-এর কাছে অন্তত ততটুকু থাকে যতটুকু তার দেনা।
+      * **Fork**: pin করা একটি block-এ chain-এর একটি copy-তে vault-টি আসল token contract-এর সাথে কাজ করে।
+
+      invariant টেস্টের জন্য সীমাবদ্ধ ইনপুট-সহ একটি handler লাগে। কতগুলো call revert হচ্ছে তা আমি দেখে নিই, কারণ যে
+      campaign-এ প্রায় সবকিছুই revert হয় তা তেমন কিছু প্রমাণ করে না।
+  - id: chain-iq-7
+    question: একটি upgradeable proxy কীভাবে কাজ করে, আর কী কী ভুল হতে পারে?
+    keyPoints:
+      - "delegatecall proxy-র storage ব্যবহার করে"
+      - "layout অবশ্যই compatible থাকতে হবে"
+      - "constructor-এর বদলে initializer"
+      - "_authorizeUpgrade সুরক্ষিত রাখা"
+      - "governance-এর ঝুঁকি"
+    answer: |
+      proxy address ও storage ধরে রাখে। সে `delegatecall` ব্যবহার করে implementation-এর কোডটি নিজের storage-এর ওপর চালায়।
+      upgrade মানে implementation-এর address বদলে দেওয়া।
+
+      সচরাচর যে সমস্যাগুলো হয়: **storage layout বদলে যাওয়া**, যাতে ভেরিয়েবলগুলো একে অপরের মান পড়ে ফেলে; **constructor-এ
+      দেওয়া মান**, যা কখনো proxy পর্যন্ত পৌঁছায় না; একটি **খোলা initializer**, যা কোনো অপরিচিত লোক আগে call করে ফেলে; এবং
+      upgrade ফাংশনে **check না থাকা**। UUPS-এর ক্ষেত্রে, যে নতুন version-এ upgrade-এর কোড নেই তা upgrade-এর পথ চিরতরে
+      বন্ধও করে দিতে পারে।
+
+      এরপর আছে মানুষের দিক থেকে ঝুঁকি: যে upgrade করতে পারে, সবকিছুর নিয়ন্ত্রণ তারই হাতে। আমি একটি multisig ও একটি
+      timelock ব্যবহার করব, এবং ইউজারদের তা জানিয়ে দেব।
+  - id: chain-iq-8
+    question: একটি price feed আপনি কীভাবে নিরাপদে ব্যবহার করেন?
+    keyPoints:
+      - "answer অবশ্যই ধনাত্মক হতে হবে"
+      - "updatedAt-কে সর্বোচ্চ বয়সের সাথে মিলিয়ে দেখা"
+      - "decimals পড়ে নেওয়া"
+      - "ব্যর্থতার জন্য পরিকল্পনা"
+      - "কখনোই একটি pool-এর spot price নয়"
+    answer: |
+      আমি যাচাই করি যে answer শূন্যের চেয়ে বড়, এই feed-এর document করা update নিয়ম অনুযায়ী `updatedAt` যথেষ্ট সাম্প্রতিক,
+      এবং feed-এর নিজস্ব `decimals()` দিয়েই scale করি। বড় অঙ্কের ক্ষেত্রে আমি দ্বিতীয় একটি source-এর সাথে মিলিয়ে দেখি
+      অথবা পরিবর্তনের মাত্রা সীমিত রাখি।
+
+      price প্রত্যাখ্যাত হলে কী ঘটবে, সেটিও আমি ঠিক করে রাখি। নতুন করে ঋণ নেওয়া বন্ধ হওয়া উচিত, কিন্তু ইউজাররা যেন তখনো
+      repay করতে পারে। আমি কখনোই একটিমাত্র pool-এর চলতি price ব্যবহার করি না, কারণ সেটি একটি transaction-এর ভেতরেই
+      নাড়িয়ে দেওয়া যায়।
+  - id: chain-iq-9
+    question: শুধু integer ব্যবহার করে 0.3% fee ও slippage protection-সহ একটি constant-product swap implement করুন।
+    keyPoints:
+      - "fee ধরা হয় ইনপুটের ওপর"
+      - "ভাগ করার আগে গুণ"
+      - "pool-এর পক্ষে নিচের দিকে round"
+      - "ইউজারের দেওয়া ন্যূনতম আউটপুট"
+      - "ব্যর্থ হলে state-এ কোনো পরিবর্তন নয়"
+    answer: |
+      `paid = amountIn * 997` ধরলে আউটপুট হয় `paid * reserveOut // (reserveIn * 1000 + paid)`। integer division নিচের
+      দিকে round করে, তাই rounding-এর কারণে pool-এর কখনো লোকসান হয় না। reserve বদলানোর **আগেই** আমি যাচাই করি amount শূন্য
+      কি না, আউটপুট শূন্য কি না, এবং আউটপুট ইউজারের ন্যূনতমের নিচে কি না।
+
+      টেস্ট হিসেবে আমি এই invariant-টি ব্যবহার করব যে `x * y` কখনো কমে না, এবং খুব ছোট ও খুব বড় amount দিয়ে তা চালাব।
+  - id: chain-iq-10
+    question: একটি dApp-এর transaction button-এর state logic লিখুন। আপনার কোন কোন state দরকার?
+    keyPoints:
+      - "idle, signing, rejected, pending, included, confirmed, failed, cancelled"
+      - "event-কে state-এর সাথে মিলিয়ে যাচাই করা"
+      - "hash মেলানো"
+      - "receipt-এর status"
+    answer: |
+      আমি এটিকে একটি state machine হিসেবে সাজাই: idle, wallet-এর অপেক্ষায়, rejected, hash-সহ pending, replaced বা
+      cancelled, confirmation-এর সংখ্যাসহ included, confirmed এবং failed। প্রতিটি event কেবল সেই সব state-এই গ্রহণ করা হয়
+      যেখানে তার অর্থ আছে, ফলে double click থেকে দ্বিতীয় একটি payment শুরু হতে পারে না।
+
+      receipt-কে চলতি hash-এর সাথে মিলতে হবে, কারণ ইউজার হয়তো transaction-টির গতি বাড়িয়ে দিয়েছে। যে receipt-এর status
+      reverted, সেটি একটি ব্যর্থতা - transaction-টি block-এ থাকা সত্ত্বেও।
+  - id: chain-iq-11
+    question: আপনার indexer contract-এর balanceOf-এর চেয়ে বেশি balance দেখাচ্ছে। আপনি কীভাবে তদন্ত করবেন?
+    keyPoints:
+      - "contract-এর state-ই source of truth"
+      - "প্রথম যে block-এ অমিল, সেটি খুঁজে বের করা"
+      - "rollback ছাড়া reorg"
+      - "restart-এর পরে দুবার প্রসেস হওয়া"
+      - "বাদ পড়া event-এর ধরন"
+    answer: |
+      contract-ই source of truth, তাই পুরোনো block number-গুলোতে তুলনা করে আমি প্রথম সেই block-টি খুঁজি যেখানে দুটির মধ্যে
+      অমিল দেখা দেয় (পুরোনো state-এর জন্য এতে একটি archive node লাগে)। এরপর সংরক্ষিত block hash-কে ওই number-এর জন্য
+      chain-এর hash-এর সাথে মিলিয়ে দেখি। দুটি আলাদা হলে একটি **reorg** undo করা হয়নি।
+
+      hash মিলে গেলে আমি খুঁজি restart-এর পরে কোনো event দুবার গোনা হয়েছে কি না, এবং এমন কোনো পরিবর্তন আছে কি না যা আমি
+      index করি না, যেমন burn। সমাধান হলো parent hash সংরক্ষণ করা, parent না মেলা পর্যন্ত block undo করে যাওয়া, block
+      hash ও log index মিলিয়ে unique key হিসেবে ব্যবহার করা, এবং ডেটা ও position একই ডেটাবেস transaction-এ সংরক্ষণ করা।
+      সবশেষে আমি `balanceOf`-এর সাথে মিলিয়ে দেখার একটি নিয়মিত check যোগ করি।
+  - id: chain-iq-12
+    question: একটি contract-কে proxy-র পেছনে সরানোর পর owner হয়ে গেছে zero address এবং প্রতিটি admin call revert হচ্ছে। কী ঘটেছে?
+    keyPoints:
+      - "constructor লিখেছে implementation-এর storage-এ"
+      - "proxy-র storage ফাঁকা"
+      - "একবারই চলে এমন initializer ব্যবহার করুন"
+      - "deployment transaction-এই initialise করুন"
+      - "implementation-কে lock করুন"
+    answer: |
+      constructor চলেছে implementation-এর context-এ, তাই owner সংরক্ষিত হয়েছে implementation-এর storage-এ। proxy কোডটি
+      চালায় তার নিজের storage-এর ওপর, যা ফাঁকা।
+
+      আমি setup-টিকে `initializer` modifier-সহ একটি `initialize` ফাংশনে সরিয়ে নেব, সেটি proxy-র constructor data-তেই call
+      করব যাতে কেউ আগে সেখানে পৌঁছাতে না পারে, এবং implementation-এর constructor-এ `_disableInitializers()` call করব। field
+      declaration-এ দেওয়া মানগুলোরও একই সমস্যা, সেগুলোকেও সরাতে হবে। একটি টেস্টের উচিত proxy-র মাধ্যমে deploy করা, কারণ
+      শুধু contract-টির ওপর চালানো টেস্ট তখনও পাস করে যেত।
+  - id: chain-iq-13
+    question: ইউজাররা বলছে, তারা যে amount টাইপ করেছিল তার চেয়ে সামান্য ভিন্ন amount পাচ্ছে। অ্যাপটি parseFloat ব্যবহার করে। বাগটি ও তার সমাধান ব্যাখ্যা করুন।
+    keyPoints:
+      - "binary float নিখুঁত নয়"
+      - "18 decimals safe integer range ছাড়িয়ে যায়"
+      - "text ও BigInt"
+      - "কড়া validation"
+    answer: |
+      জাভাস্ক্রিপ্টের number হলো binary ভগ্নাংশ, যাতে প্রায় 15 থেকে 17টি significant decimal digit থাকে। 4.35-এর মতো একটি
+      মান নিখুঁতভাবে রাখা যায় না, আর 18-decimal-এর বেশির ভাগ amount safe integer range-এর ওপরে, তাই rounding-এ base unit
+      বদলে যায়। `parseFloat` আবার `12abc`-এর মতো text-ও মেনে নেয়।
+
+      আমি text-টিকে একটি কড়া pattern দিয়ে যাচাই করব, দশমিকের পরে অতিরিক্ত ঘর থাকলে প্রত্যাখ্যান করব, এবং `parseUnits`
+      দিয়ে একটি BigInt-এ রূপান্তর করব। দেখানোর জন্য আমি `formatUnits` ব্যবহার করি। টেস্টে 4.35, একটি base unit এবং খুব বড়
+      একটি amount থাকা উচিত।
+  - id: chain-iq-14
+    question: একটি বিশ্ববিদ্যালয়ের event-এর জন্য এমন একটি ticket system ডিজাইন করুন যেখানে ticket-গুলো token। কী on-chain-এ যাবে আর কী যাবে না?
+    keyPoints:
+      - "আগে জিজ্ঞেস করুন chain আদৌ দরকার কি না"
+      - "ticket-এর জন্য ERC-721 অথবা ERC-1155"
+      - "on-chain-এ কোনো ব্যক্তিগত ডেটা নয়"
+      - "reorg handling-সহ indexer"
+      - "এমন check-in যা key-র নিয়ন্ত্রণ প্রমাণ করে"
+      - "recovery ও admin-এর ক্ষমতা"
+    answer: |
+      প্রথমেই আমি জিজ্ঞেস করি, কে কাকে বিশ্বাস করে না। বিশ্ববিদ্যালয়ই যদি সবকিছু চালায়, তাহলে একটি সাধারণ ডেটাবেসই ভালো।
+      ধরে নিই, কয়েকটি club system-টি ভাগাভাগি করে ব্যবহার করে এবং এমন transfer চায় যা তারা সবাই যাচাই করতে পারে।
+
+      **On-chain**: একটি ticket contract (নম্বর দেওয়া আসনের জন্য ERC-721, ticket-এর ধরনের জন্য ERC-1155), supply limit,
+      transfer-এর নিয়ম এবং check-in status। **Off-chain**: নাম, email address এবং ব্যক্তিগত যেকোনো কিছু, কারণ chain-এর
+      ডেটা public ও স্থায়ী।
+
+      একটি backend event-গুলো index করে, reorg undo করে এবং website-টি serve করে। গেটে দর্শনার্থী address-এর নিয়ন্ত্রণ
+      প্রমাণ করতে একটি নতুন random মেসেজ sign করেন; একটি screenshot যথেষ্ট নয়। আমি ঠিক করে দেব key হারালে recovery কীভাবে
+      হবে, কে pause বা cancel করতে পারবে, এবং প্রবেশপথে network ধীর হলে কী হবে। admin-এর অধিকার যায় একটি multisig-এর
+      হাতে, আর test plan-এ থাকে double check-in এবং check-in-এর পরে transfer।
+  - id: chain-iq-15
+    question: আপনার টিমকে optimistic rollup, ZK rollup ও sidechain-এর মধ্যে একটি বেছে নিতে হবে। আপনি কী কী তুলনা করবেন?
+    keyPoints:
+      - "সঠিকতা কে প্রমাণ করে"
+      - "ডেটা কোথায় থাকে"
+      - "withdrawal-এর সময়"
+      - "upgrade key ও sequencer"
+      - "tool ও opcode compatibility"
+      - "তারিখসহ বর্তমান অবস্থা যাচাই করা"
+    answer: |
+      * **সঠিকতা**: optimistic rollup-এ সময়মতো একজন সৎ challenger লাগে, ZK rollup-এ লাগে একটি বৈধ proof, আর sidechain-এ
+        তার নিজের validator-দের সৎ হতে হয়।
+      * **ডেটা**: ইউজাররা কি L1 থেকে state আবার গড়ে নিতে পারে, নাকি তারা একটি committee-র ওপর নির্ভরশীল?
+      * **Exit**: optimistic rollup থেকে স্বাভাবিক পথে প্রায় সাত দিন, ZK rollup-এ proof গৃহীত হওয়ার পরে, আর sidechain-এ
+        কেবল bridge-এর ওপর আস্থা রেখে।
+      * **নিয়ন্ত্রণ**: কে upgrade করতে পারে, কত দ্রুত, আর ইউজাররা কি L1-এর মাধ্যমে একটি transaction জোর করে ঢোকাতে পারে?
+      * **ব্যবহারিক দিক**: EVM compatibility, tool, explorer, fee এবং downtime-এর ইতিহাস।
+
+      আমি উত্তরগুলো source ও তারিখসহ লিখে রাখব, কারণ এই প্রজেক্টগুলো বদলায়, এবং ঝুঁকিতে থাকা মূল্যের ভিত্তিতে বেছে নেব।
+      কম মূল্যের একটি গেম যে মাত্রার আস্থা মেনে নিতে পারে, একটি সঞ্চয়ের product তা পারে না।
+  - id: chain-iq-16
+    question: একজন manager আগামীকালই launch করতে চান, কিন্তু গত রাতে invariant টেস্টটি একবার fail করেছে। আপনি কী করবেন?
+    keyPoints:
+      - "সংরক্ষিত sequence দিয়ে reproduce করা"
+      - "ব্যাখ্যা না পাওয়া পর্যন্ত সেটিকে আসল ধরে নেওয়া"
+      - "ব্যবসার ভাষায় স্পষ্ট ঝুঁকি"
+      - "বিকল্প প্রস্তাব করা"
+      - "সিদ্ধান্ত লিখিতভাবে"
+    answer: |
+      ব্যাখ্যা করতে না পারা পর্যন্ত আমি failure-টিকে আসল বলেই ধরে নিই। আমি সংরক্ষিত failing sequence-টি আবার চালাব, সেটিকে
+      একটি unit টেস্টে পরিণত করব এবং বের করব ভুলটি contract-এ নাকি টেস্টে।
+
+      আমি manager-কে আগেভাগেই জানাব, ব্যবসার ভাষায়: "স্বাভাবিক call-এর এমন একটি sequence আছে, যার পরে contract-এর দেনা
+      তার হাতে থাকা পরিমাণের চেয়ে বেশি হয়ে যায়"। এরপর আমি বিকল্প প্রস্তাব করি, যেমন দেরি করা, testnet-এ launch করা,
+      অথবা ক্ষতিগ্রস্ত ফাংশনটি বাদ দিয়ে release করা। contract বদলানো কঠিন, তাই দেরি করাই সাধারণত সস্তা পড়ে। এরপরও কেউ
+      launch করার সিদ্ধান্ত নিলে আমি সেই সিদ্ধান্ত লিখিতভাবে চাই, এবং system-টিকে tested বলি না।
+  - id: chain-iq-17
+    question: একটি public contract পড়তে গিয়ে আপনি এমন একটি বাগ লক্ষ করলেন যাতে ইউজারদের টাকা খোয়া যেতে পারে। আপনি কী করবেন বর্ণনা করুন।
+    keyPoints:
+      - "exploit করবেন না, উদ্ধারের জন্যও না"
+      - "security policy বা bounty খুঁজুন"
+      - "local model-এ প্রমাণসহ private রিপোর্ট"
+      - "fix-এর আগে প্রকাশ্যে কোনো বিস্তারিত নয়"
+      - "রেকর্ড রাখুন"
+    answer: |
+      আমি এটি live contract-এ চেষ্টা করে দেখি না, এমনকি fund "উদ্ধার" করার জন্যও না, কারণ আমার সে অনুমতি নেই। আমি একটি
+      local copy-তে বিষয়টি নিশ্চিত করি, এবং প্রভাব, শর্ত ও প্রস্তাবিত fix-সহ একটি ছোট রিপোর্ট লিখি।
+
+      এরপর আমি প্রজেক্টটির security policy বা bug bounty খুঁজি এবং সেই private channel দিয়েই রিপোর্টটি পাঠাই। তারিখ ও
+      মেসেজগুলোর রেকর্ড আমি রেখে দিই। কোনো channel না থাকলে আমি একটি অভিজ্ঞ security সংস্থা অথবা একজন আইনজীবীর কাছে জানতে
+      চাই কীভাবে এগোনো উচিত। ইউজাররা যতক্ষণ ঝুঁকিতে আছে ততক্ষণ আমি প্রকাশ্যে বিস্তারিত পোস্ট করব না, আর তাদের জানানোর
+      শর্ত হিসেবে টাকাও চাইব না।
+  - id: chain-iq-18
+    question: একজন client আপনাকে একটি trading service বানাতে বলছেন এবং বলছেন স্থানীয় নিয়মকানুন কোনো ব্যাপার নয়। আপনি কী উত্তর দেবেন?
+    keyPoints:
+      - "regulator-এর বর্তমান text খুঁজে বের করা"
+      - "document ও তারিখ উল্লেখ করা"
+      - "কাজের আগে আইনি পরামর্শ"
+      - "না বলতে প্রস্তুত থাকা"
+      - "আইনসম্মত বিকল্প প্রস্তাব করা"
+    answer: |
+      আমি বলি যে নিয়মগুলো আমার কাছে গুরুত্বপূর্ণ, কারণ আমি যা বানাই তার দায় আমার ওপরও আসতে পারে। আমি regulator-এর বর্তমান
+      text খুঁজে দেখি। যেমন বাংলাদেশে Bangladesh Bank-এর 15 September 2022-এর FE Circular No. 24 virtual asset-এর exchange,
+      transfer বা trading-এ সহায়তা করার অনুমতি দেয় না, আর তাদের 29 October 2026-এর circular বলছে যে এই নিষেধাজ্ঞা বহাল
+      আছে।
+
+      একজন যোগ্য আইনজীবীর লিখিত পরামর্শ ছাড়া আমি কাজ শুরু করব না, আর পরামর্শ নেতিবাচক হলে আমি না বলে দেব। আমি অন্য কিছু
+      প্রস্তাব করতে পারি, যেমন virtual asset ছাড়া একটি system, অথবা একটি local chain-এ প্রশিক্ষণের জন্য একটি version।
+      নতুন কোনো document এসেছে কি না সেটিও আমি দেখে নিই, কারণ নিয়ম বদলাতে পারে।

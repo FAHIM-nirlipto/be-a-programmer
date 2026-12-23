@@ -50,6 +50,28 @@ quiz:
     options: ["Overriding", "Overloading", "Recursion", "Shadowing"]
     answer: 1
     explanation: Same name, different parameter lists in the same class is overloading. Java picks the version whose parameters match the arguments.
+  - type: output
+    question: What does this print?
+    code: |
+      static int twice(int n) {
+          return n * 2;
+      }
+      static int twice(int a, int b) {
+          return twice(a) + twice(b);
+      }
+      // in main:
+      System.out.println(twice(twice(3), 4));
+    answer: "20"
+    explanation: The inner call twice(3) has one argument, so the first version runs and returns 6. The outer call then has two arguments (6, 4), so the second version runs - twice(6) + twice(4) = 12 + 8 = 20.
+  - type: choice
+    question: "`static void printTotal(int a, int b)` prints the sum of its arguments. Why does `int t = printTotal(2, 3);` not compile?"
+    options:
+      - "A method can be called only once"
+      - "A void method gives nothing back, so there is no value to store in t"
+      - "The arguments 2 and 3 must be stored in variables first"
+      - "printTotal needs the keyword return in front of the call"
+    answer: 1
+    explanation: Printing a value is not the same as returning it. A void method hands nothing back to the caller, so it cannot be used inside an expression. To reuse the sum, declare the method as int and return a + b.
 exercise:
   prompt: >
     Complete the method `max3` so that it returns the largest of its three arguments. `main` calls it with 4, 19
@@ -226,6 +248,67 @@ public class Main {
    two-parameter overload (`12.0`).
 6. `tryToChange(original)` receives a copy of `5`, sets its own copy to 999, and returns. `original` is unchanged.
 
+## Another worked example
+
+The first example was a set of independent little methods. Real code looks more like this one: a courier company
+charges 60 taka inside Dhaka and 120 taka outside for the first kilogram, plus 20 taka for every extra kilogram
+(or part of one). The methods here **call each other**, reject bad input early, and one overload supplies a
+default value for the other.
+
+```java
+public class Main {
+
+    static int deliveryFee(double weightKg, boolean insideDhaka) {
+        if (weightKg <= 0) {
+            return -1;                                   // guard clause: invalid input, leave early
+        }
+        int fee = 120;
+        if (insideDhaka) {
+            fee = 60;
+        }
+        if (weightKg > 1) {
+            fee += (int) Math.ceil(weightKg - 1) * 20;   // 20 taka for each extra kg (or part of one)
+        }
+        return fee;
+    }
+
+    static int deliveryFee(double weightKg) {            // overload: "inside Dhaka" is the default
+        return deliveryFee(weightKg, true);
+    }
+
+    static String describe(double weightKg, boolean insideDhaka) {
+        int fee = deliveryFee(weightKg, insideDhaka);
+        if (fee < 0) {
+            return "invalid weight";
+        }
+        return weightKg + " kg -> " + fee + " taka";
+    }
+
+    public static void main(String[] args) {
+        System.out.println(describe(0.5, true));
+        System.out.println(describe(2.3, false));
+        System.out.println(describe(-4, true));
+        System.out.println("Default area: " + deliveryFee(3.0));
+    }
+}
+```
+
+What is new here:
+
+* **A guard clause.** `deliveryFee` checks for impossible input first and leaves with `return -1;` straight away.
+  A method may have several `return` statements; the first one that is reached ends the method, so the rest of the
+  body only ever sees valid weights.
+* **One overload calls the other.** `deliveryFee(3.0)` just forwards to `deliveryFee(3.0, true)`. The pricing rule
+  is written once, and the short version only fills in the default. Java has no default parameter values - this is
+  how you get the same effect.
+* **A method that builds on another method.** `describe` does not know how the fee is calculated; it only calls
+  `deliveryFee`, looks at the result and returns a `String`. Nothing is printed inside the helper methods - only
+  `main` prints - so every method can be reused and tested.
+* **Tracing `describe(2.3, false)`:** the fee starts at 120; the extra weight is 1.3 kg, `Math.ceil` rounds it up
+  to 2.0, and 2 × 20 = 40 is added: 160.
+* The output is `0.5 kg -> 60 taka`, `2.3 kg -> 160 taka`, `invalid weight` and `Default area: 100` (60 for the
+  first kilogram plus 2 × 20).
+
 ## Common mistakes
 
 * **Forgetting `return`.** A non-void method must return a value on *every* path, or you get
@@ -239,6 +322,23 @@ public class Main {
   Good methods are short and do one thing.
 * **Unclear names.** `doIt`, `calc2` and `process` tell the reader nothing. Use verbs that describe the result:
   `calculateDiscount`, `isValidEmail`.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground as a `static` method in `Main`, call it from `main`, and
+compare with the expected result.
+
+1. **Cube.** Write `static int cube(int n)` that returns `n * n * n`, then print `cube(3) + cube(2)`.
+   *Expected:* `35`.
+2. **A yes/no method inside a loop.** Write `static boolean isDivisible(int n, int by)` that is true when `n` can
+   be divided by `by` without a remainder. In `main`, loop from 1 to 30 and count the numbers that are divisible
+   by 3 **or** by 5. *Expected:* `14`.
+3. **A method with a loop and an edge case.** Write `static int power(int base, int exponent)` that multiplies
+   `base` by itself `exponent` times with a loop (no `Math.pow`). Print `power(2, 10)` and `power(5, 0)`.
+   *Expected:* `1024` and `1`.
+
+If a result is wrong, print the parameters on the first line of the method - most method bugs are a wrong
+argument, or a `return` that sits inside the loop and ends the method too early.
 
 ## Mini assignment
 

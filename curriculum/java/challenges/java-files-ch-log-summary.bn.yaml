@@ -1,0 +1,43 @@
+title: "log ফাইলের summariser ঠিক করুন"
+objective: try-with-resources-এ BufferedReader দিয়ে লাইন ধরে টেক্সট ফাইল প্রসেস করা এবং ফাঁকা ও বিকৃত লাইন সামলে নেওয়া।
+instructions: |
+  অপারেশনস টিম একটি অ্যাপ্লিকেশন log-এর দ্রুত সারাংশ চায়। production-এ কোডটি পড়ে
+  `Files.newBufferedReader(Path.of("app.log"), StandardCharsets.UTF_8)`; sandbox-এ একই লাইনগুলো আসে **stdin**-এ, ঠিক
+  একই রকম `BufferedReader`-এ মোড়ানো।
+
+  একটি log লাইন দেখতে এমন (date, time, level, message - message-এ স্পেস থাকতে পারে):
+
+  ```text
+  2026-03-01 10:15:02 ERROR PaymentService - Card declined for order 881
+  ```
+
+  নিয়ম:
+
+  * ফাঁকা লাইন নীরবে উপেক্ষা করা হয়।
+  * **বৈধ** লাইনে স্পেস দিয়ে আলাদা করা অন্তত চারটি অংশ থাকে এবং তার level হলো `INFO`, `WARN` বা `ERROR`।
+  * ফাঁকা নয় এমন বাকি প্রতিটি লাইন (খুব ছোট, অথবা `DEBUG`-এর মতো অজানা level) **skipped** হিসেবে গোনা হয়।
+
+  ঠিক এভাবে প্রিন্ট করুন:
+
+  ```text
+  INFO 3
+  WARN 1
+  ERROR 2
+  skipped 1
+  first error: PaymentService - Card declined for order 881
+  ```
+
+  `first error:` প্রথম ERROR লাইনের পুরো message দেখায়, আর কোনো error না থাকলে `none`।
+  starter কোডটি compile হয়, কিন্তু ফাঁকা লাইনে ক্র্যাশ করে আর কিছুই গোনে না। এটি ঠিক করুন।
+hints:
+  - নিখুঁত লাইনেও প্রতিটি count 0 থাকে। starter কীভাবে level-কে "INFO"-র সাথে তুলনা করছে? split() থেকে আসা স্ট্রিংগুলো নতুন অবজেক্ট।
+  - ফাঁকা লাইনে parts.length হয় 1, তাই parts[2] ছোড়ে ArrayIndexOutOfBoundsException। index করার আগে isBlank() আর parts.length যাচাই করুন।
+  - |-
+    split(" ") message-কে শব্দে শব্দে কেটে ফেলে; line.trim().split("\\s+", 4) level-এর পরের সবকিছু চতুর্থ অংশ হিসেবে রাখে। reader-টি try (...) { }-এ রাখুন যাতে সব সময় বন্ধ হয়।
+explanation: |
+  starter-এ ফাইল প্রসেসিংয়ের তিনটি ক্লাসিক বাগ লুকিয়ে ছিল। `level == "INFO"` **reference** তুলনা করে, আর `split` থেকে
+  আসা স্ট্রিংগুলো নতুন অবজেক্ট, তাই কিছুই কখনো গোনা হয়নি - টেক্সট তুলনা করুন `equals` দিয়ে (বা স্ট্রিংয়ের উপর `switch`)।
+  বাস্তব ফাইলে ফাঁকা ও কাটা লাইন থাকে, তাই index করার **আগে** `isBlank()` আর অংশের সংখ্যা যাচাই করতে হবে, নাহলে একটি
+  খারাপ লাইন পুরো রিপোর্ট মেরে ফেলে। limit 4 দিয়ে split করলে স্পেসসহ message অখণ্ড থাকে। সবশেষে, reader এখন
+  **try-with-resources**-এ আছে: বাস্তব ফাইলে মাঝপথে exception এলে নাহলে file handle খোলা থেকে যেত (আর Windows-এ ফাইলটি
+  লক হয়ে থাকত)। লাইন ধরে পড়লে কয়েক গিগাবাইটের log-এও মেমোরি ব্যবহার সমান থাকে।

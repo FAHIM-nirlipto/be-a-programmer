@@ -65,6 +65,25 @@ quiz:
       - "connect()"
     answer: 1
     explanation: "Parameters after a bare * are keyword-only, so timeout must be passed by name. host is required."
+  - type: output
+    question: What does this print?
+    code: |
+      def describe(name, *tags, sep="/"):
+          return name + ":" + sep.join(tags)
+
+      parts = ["new", "sale"]
+      print(describe("shirt", *parts, sep="+"))
+    answer: "shirt:new+sale"
+    explanation: "*parts spreads the list into two positional arguments, so the call is describe(\"shirt\", \"new\", \"sale\", sep=\"+\"). name takes \"shirt\", *tags collects (\"new\", \"sale\"), and sep is passed by keyword and replaces the default \"/\"."
+  - type: choice
+    question: "At module level there is `total = 0`. A function is defined as `def add(n): total += n` and then `add(5)` is called. What happens?"
+    options:
+      - "The global total becomes 5"
+      - "UnboundLocalError - the assignment makes total local to add, and it is read before it has a value"
+      - "NameError - functions cannot see global variables at all"
+      - "Nothing happens and the function returns None"
+    answer: 1
+    explanation: "total += n is an assignment, so Python treats total as a local variable for the whole function. The += must first read that local, which has no value yet. Functions CAN read globals; the clean fix is to pass the value in and return the new one: total = add(total, 5)."
 exercise:
   prompt: >
     Complete `make_greeting` so that `greeting` defaults to `"Hello"` and `punctuation` is a keyword-only argument
@@ -225,6 +244,60 @@ print("good:", append_good(2))
 5. `append_bad(1)` then `append_bad(2)` prints `bad: [1, 2]` - the same default list was reused.
 6. `append_good` creates a fresh list on every call that omits `items`, so it prints `good: [2]`.
 
+## Another worked example
+
+The first example showed each feature on its own. Here they work together in a small invoice calculator: one
+function with a default and a keyword-only option, a second one that accepts any number of order lines and
+**forwards** each line to the first, and a third that shows what a local name does to a global of the same name.
+
+```python
+TAX = 0.05                                # global: the functions below may read it
+
+
+def line_total(price, qty=1, *, discount=0.0):
+    return price * qty * (1 - discount)
+
+
+def invoice(customer, *lines, currency="BDT", **notes):
+    subtotal = sum(line_total(*line) for line in lines)
+    total = subtotal * (1 + TAX)
+    text = f"{customer}: {total:.2f} {currency}"
+    for key, value in notes.items():
+        text += f" [{key}={value}]"
+    return text
+
+
+def with_vat(amount):
+    TAX = 0.15                            # a NEW local name: hides the global in here only
+    return round(amount * (1 + TAX), 2)
+
+
+print(line_total(250))
+print(line_total(250, 4, discount=0.1))
+print(invoice("Rina", (100, 2), (50,)))
+print(invoice("Karim", (80, 5), currency="USD", gift=True, door="B2"))
+
+order = {"currency": "EUR", "note": "fragile"}
+print(invoice("Mitu", (40, 3), **order))
+print(with_vat(100), TAX)
+```
+
+What is new here:
+
+* **A default and a keyword-only parameter in one signature.** `line_total(250)` uses `qty=1` and `discount=0.0`
+  and prints `250.0`. In `line_total(250, 4, discount=0.1)` the discount must be named, so nobody can confuse it
+  with the quantity; it prints `900.0`.
+* **Forwarding with `*`.** Each order line is a tuple such as `(100, 2)` or `(50,)`. `line_total(*line)` spreads it
+  into positional arguments, so a one-item line simply falls back on the default `qty`. Rina's invoice is
+  (200 + 50) x 1.05 and prints `Rina: 262.50 BDT`.
+* **`**notes` collects whatever is left.** In Karim's call `currency` has its own parameter, so only `gift` and
+  `door` land in `notes`, in the order they were written: `Karim: 420.00 USD [gift=True] [door=B2]`.
+* **`**order` is split the same way.** The key `currency` matches a real parameter, the unknown key `note` goes
+  into `notes`: `Mitu: 126.00 EUR [note=fragile]`.
+* **Reading a global versus assigning the same name.** `invoice` only *reads* `TAX`, so it finds the global one
+  (the G in LEGB). `with_vat` *assigns* `TAX`, which creates a separate local variable for that call. The last line
+  prints `115.0 0.05` - the global was never changed.
+
 ## Common mistakes
 
 * **Mutable defaults** (`[]`, `{}`, `set()`) - use `None` and create the object inside.
@@ -235,6 +308,24 @@ print("good:", append_good(2))
 * **Overusing `global`.** Functions that change globals are hard to test and reason about. Return a new value.
 * **Swallowing typos with `**kwargs`.** A function that accepts `**kwargs` and ignores unknown keys hides misspelled
   argument names. Only accept `**kwargs` when you really forward them.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, and compare with the expected result.
+
+1. **A default value.** Write `greet(name, greeting="Hi")` that returns a text such as `Hi, Ana`. Print
+   `greet("Ana")` and `greet("Bo", greeting="Welcome")`. *Expected:* `Hi, Ana` and `Welcome, Bo`.
+2. **Any number of arguments.** Write `average(*nums)` that returns the mean of its arguments, and `0` when it is
+   called with no arguments at all (do not divide by zero). *Expected:* `average(4, 8, 9)` gives `7.0` and
+   `average()` gives `0`.
+3. **Everything together.** Write `build_url(host, *paths, secure=True, **params)`. It starts with `https://` (or
+   `http://` when `secure=False`), adds `/` plus each path, and - only if there are params - a `?` followed by
+   `key=value` pairs joined with `&`. *Expected:* `build_url("shop.test", "items", "42", page=2, sort="price")` gives
+   `https://shop.test/items/42?page=2&sort=price`, and `build_url("shop.test", secure=False)` gives
+   `http://shop.test`.
+
+When a call fails with a `TypeError`, read the message slowly: it names the exact parameter that is missing, given
+twice or unexpected - and that tells you which rule of this lesson you broke.
 
 ## Mini assignment
 

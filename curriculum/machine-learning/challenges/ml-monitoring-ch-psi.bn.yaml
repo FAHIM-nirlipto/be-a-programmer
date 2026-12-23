@@ -1,0 +1,45 @@
+title: "bin করা count থেকে Population Stability Index"
+objective: একটি reference window ও একটি live window-র মধ্যে PSI হিসাব করা, ফাঁকা bin নিরাপদে সামলানো এবং score-টিকে একটি রায়ে রূপান্তর করা।
+instructions: |
+  monitoring job ইতিমধ্যে training ডেটা থেকে স্থির করা edge দিয়ে একটি feature bin করেছে। আপনি প্রতি bin-এ row-এর সংখ্যা পাবেন
+  এবং **Population Stability Index** হিসাব করতে হবে।
+
+  **ইনপুট (stdin)**: স্পেস দিয়ে আলাদা করা অঋণাত্মক পূর্ণসংখ্যার দুটি লাইন।
+
+  * লাইন 1: **reference** window-তে (training ডেটা) প্রতি bin-এর count
+  * লাইন 2: **live** window-তে প্রতি bin-এর count
+
+  **নিয়মগুলো**
+
+  * দুই লাইনে bin-এর সংখ্যা আলাদা হলে `error: bin counts differ` প্রিন্ট করুন, আর কিছু নয়।
+  * অন্যথায়, কোনো একটি window-র মোট row 0 হলে `error: empty window` প্রিন্ট করুন, আর কিছু নয়।
+  * একটি bin-এর share = তার count ভাগ window-র মোট। share-গুলোকে অন্তত `0.0001`-এ তুলে নিয়ে contribution হিসাব করুন
+    (যাতে ফাঁকা bin থেকে `log(0)` তৈরি না হয়):
+    `contribution = (cur - ref) * ln(cur / ref)`।
+  * PSI = contribution-গুলোর যোগফল। রায়: `0.1`-এর নিচে -> `stable`, `0.25`-এর নিচে -> `moderate shift`, অন্যথায়
+    `major shift`।
+
+  **আউটপুট**: প্রতি bin-এ একটি লাইন, যেখানে **raw** share দেখানো হবে (0.0001 floor-এর আগেরটি), তারপর মোট:
+
+  ```text
+  bin 1: ref=0.120 cur=0.060 contribution=0.0416
+  ...
+  PSI 0.1478 -> moderate shift
+  ```
+
+  share-এ 3 দশমিক ঘর; contribution ও PSI-তে 4 দশমিক ঘর।
+hints:
+  - window দুটির আকার আলাদা হলে (1,000 row বনাম 2,000 row) count সরাসরি তুলনা করা যায় না। আগে দুটোকেই share-এ রূপান্তর করুন।
+  - প্রতিটি share-এর দুটি সংস্করণ রাখুন - প্রিন্টের জন্য raw মানটি এবং সূত্রের জন্য `max(share, EPS)`।
+  - "`for i, (r, c) in enumerate(zip(ref, cur), 1)` দিয়ে লুপ চালান, প্রতিটি contribution একটি চলমান total-এ যোগ করুন, এবং `if total < 0.1 ... elif total < 0.25 ... else ...` দিয়ে রায় বেছে নিন।"
+explanation: |
+  PSI তুলনা করে **share**, count নয়, তাই 2,000 row-এর একটি live window-কে 1,000 row-এর reference-এর সাথে তুলনা করা যায়।
+  প্রতিটি bin-এর contribution `(cur - ref) * ln(cur / ref)` শূন্য বা ধনাত্মক: `cur > ref` হলে দুটি উৎপাদকই ধনাত্মক,
+  `cur < ref` হলে দুটোই ঋণাত্মক। তাই বিপরীতমুখী shift কখনো একে অন্যকে কাটাকাটি করে না।
+
+  0.0001-এর floor-টি গুরুত্বপূর্ণ: তা না হলে কোনো window-তে ফাঁকা থাকা bin থেকে `ln(0)` (ক্র্যাশ) বা শূন্য দিয়ে ভাগ হতো। floor
+  থাকলেও ফাঁকা bin একটি বড় contribution দেয় - সেটাই ঠিক, কারণ যে মানের range-এ আগে গ্রাহকদের এক-চতুর্থাংশ ছিল আর এখন কেউ নেই,
+  সেটি একটি নাটকীয় পরিবর্তন।
+
+  0.1 / 0.25 threshold দুটি credit scoring-এর একটি প্রচলিত rule of thumb, কোনো আইন নয়। বাস্তব দলগুলো feature অনুযায়ী এগুলো tune
+  করে, live window-তে ন্যূনতম সংখ্যক row দাবি করে, এবং প্রায়ই training ডেটা থেকে 10টি quantile bin ব্যবহার করে।

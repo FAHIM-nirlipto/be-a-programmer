@@ -1,0 +1,16 @@
+title: কোন payment method-গুলো গুরুত্বপূর্ণ?
+objective: একটি টেবিলকে গ্রুপ করে count, sum এবং মোটের মধ্যে অংশ হিসাব করা।
+instructions: |
+  দোকানটিকে প্রতিটি card ও bKash payment-এ একটি fee দিতে হয়, তাই তারা জানতে চায় টাকা কোন পথে আসে।
+
+  `payments` থেকে প্রতিটি `method`-এর জন্য ফেরত দিন: `payments` (সংখ্যা), `amount` (যোগফল) ও `share_pct` - প্রাপ্ত মোট
+  টাকার মধ্যে ওই method-এর শতকরা অংশ, দশমিকের পর 1 ঘর পর্যন্ত round করা। `amount` অনুযায়ী বড় থেকে ছোট ক্রমে সাজান।
+hints:
+  - "GROUP BY ছাড়া একটি aggregate কুয়েরি পুরো টেবিলের জন্য একটিমাত্র row ফেরত দেয়।"
+  - "GROUP BY method। অংশ বের করতে সর্বমোট যোগফলটি লাগবে: একটি scalar sub-query দিয়ে কাজ হয়ে যায়।"
+  - "ROUND(100.0 * SUM(amount) / (SELECT SUM(amount) FROM payments), 1) AS share_pct"
+explanation: |
+  `GROUP BY method` প্রতিটি payment method-এর জন্য একটি করে bucket তৈরি করে। সর্বমোট যোগফলটি আসে একটি scalar sub-query
+  থেকে, যা পুরো statement-এর জন্য একবারই চলে। `100.0` দিয়ে গুণ করলে (`100` দিয়ে নয়) সেই ডেটাবেসগুলোতেও দশমিক হিসাব
+  নিশ্চিত হয়, যেখানে integer division হলে ভগ্নাংশ কাটা পড়ত। একটি window function-ও একই মোট দেয়:
+  `SUM(SUM(amount)) OVER ()`।

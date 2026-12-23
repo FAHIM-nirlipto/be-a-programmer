@@ -1,0 +1,20 @@
+title: "আউটপুট অনুমান করুন: middleware পেঁয়াজের খোসা ছাড়ানো"
+objective: Django কীভাবে middleware chain তৈরি করে এবং view-এর আগে ও পরে কোড কোন ক্রমে চলে তা অনুসরণ করা।
+instructions: |
+  এই প্রোগ্রামটি `MIDDLEWARE` লিস্ট থেকে **ঠিক Django যেভাবে করে** সেভাবেই একটি handler chain তৈরি করে: শুরুতে থাকে view,
+  তারপর লিস্টটি উল্টো দিক থেকে ঘুরে প্রতিটি middleware factory দিয়ে সেটিকে মুড়িয়ে ফেলা হয়। প্রতিটি factory চালু হওয়ার সময়
+  একবার চলে (middleware-এর `__init__`-এর মতো), আর ভেতরের ফাংশনটি প্রতিটি request-এ একবার করে চলে (`__call__`-এর মতো)।
+
+  কোডটি **না চালিয়ে** মন দিয়ে পড়ুন এবং সম্পূর্ণ আউটপুট টাইপ করুন।
+hints:
+  - setup লাইনগুলো প্রিন্ট হয় chain তৈরি হওয়ার সময় - আর chain তৈরি হয় শেষ middleware থেকে প্রথমটির দিকে।
+  - "request-এর সময় সবচেয়ে বাইরের মোড়কটি হলো যেটি সবার শেষে তৈরি হয়েছে: logging। request লিস্ট ধরে নিচের দিকে যায়, response উপরের দিকে ফিরে আসে।"
+  - "/wp-admin/...-এর ক্ষেত্রে blocklist আগেভাগেই return করে। ভেতরের কোন স্তরগুলো ওই request দেখতেই পায় না?"
+explanation: |
+  Django view-কে প্রথমে **শেষ** middleware দিয়ে মুড়িয়ে chain তৈরি করে, তাই চালু হওয়ার message-গুলো লিস্টের উল্টো ক্রমে আসে
+  (`timing`, `blocklist`, `logging`)। request এলে সবচেয়ে বাইরের স্তরটি - `MIDDLEWARE`-এর **প্রথম** এন্ট্রি - আগে চলে, তারপর
+  একে একে পরেরগুলো, তারপর view; response ফিরে আসে বিপরীত ক্রমে, সে কারণেই `logging out` প্রিন্ট হওয়ার আগেই `+checked` যোগ
+  হয়। যে middleware `get_response` কল না করেই response ফেরত দেয় সেটি chain-টিকে short-circuit করে: `/wp-admin/login.php`-এর
+  ক্ষেত্রে `timing` বা view কোনোটিই চলেনি, কিন্তু বাইরের `logging` স্তর তবুও `403` দেখতে পেয়েছে। এ কারণেই `MIDDLEWARE`-এ
+  ক্রম গুরুত্বপূর্ণ, যেমন `SessionMiddleware`-কে অবশ্যই `AuthenticationMiddleware`-এর আগে থাকতে হবে, কারণ পরেরটি session
+  পড়ে।

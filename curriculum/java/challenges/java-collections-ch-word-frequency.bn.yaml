@@ -1,0 +1,37 @@
+title: "সেরা তিনটি শব্দ"
+objective: Map দিয়ে উপস্থিতি গোনা এবং একাধিক key অনুযায়ী entry-গুলো sort করা।
+instructions: |
+  সাপোর্ট টিম জানতে চায় কাস্টমাররা অভিযোগে কোন শব্দগুলো সবচেয়ে বেশি ব্যবহার করেন।
+
+  * ইনপুট (stdin): এক বা একাধিক লাইনে যেকোনো পরিমাণ লেখা।
+  * শব্দগুলোকে case-insensitive ধরুন এবং অক্ষর নয় এমন সবকিছুতে ভাগ করুন (`[^a-zA-Z]+`)।
+  * আউটপুট: সবচেয়ে বেশি আসা **তিনটি** শব্দ, প্রতি লাইনে একটি, `word count` আকারে।
+    count অনুযায়ী sort করুন (বেশি আগে); count সমান হলে বর্ণানুক্রমে।
+    ভিন্ন শব্দ তিনটির কম থাকলে কম লাইন প্রিন্ট করুন।
+  * একটিও শব্দ না থাকলে `no words` প্রিন্ট করুন।
+
+  উদাহরণ ইনপুট:
+
+  ```text
+  Late delivery. Delivery was late again!
+  Box damaged, delivery late.
+  ```
+
+  আউটপুট:
+
+  ```text
+  delivery 3
+  late 3
+  again 1
+  ```
+hints:
+  - লেখাটি lower-case করুন, `split("[^a-zA-Z]+")` দিয়ে ভাগ করুন এবং ফাঁকা স্ট্রিং বাদ দিন - split শুরুতে একটি ফাঁকা স্ট্রিং তৈরি করতে পারে।
+  - |-
+    `counts.merge(word, 1, Integer::sum)` এক লাইনেই গোনে। তারপর `new ArrayList<>(counts.entrySet())` sort করুন।
+  - |-
+    Comparator: `Map.Entry.<String, Integer>comparingByValue().reversed().thenComparing(Map.Entry.comparingByKey())`, তারপর প্রথম `Math.min(3, list.size())` টি entry প্রিন্ট করুন।
+explanation: |
+  `merge`-সহ `HashMap<String, Integer>` গড়ে O(1) সময়ে প্রতিটি শব্দ গোনে। Map value অনুযায়ী sorted থাকে না, তাই আমরা
+  entry-গুলো একটি লিস্টে কপি করে দুই স্তরের comparator দিয়ে sort করি: count বড় থেকে ছোট, তারপর শব্দ ছোট থেকে বড় যাতে
+  সমান হলেও ফল নির্দিষ্ট থাকে। লেখা punctuation দিয়ে শুরু হলে `[^a-zA-Z]+`-এ split করলে প্রথম token ফাঁকা হতে পারে, তাই
+  ফাঁকা স্ট্রিং বাদ দেওয়া হয় - "শুধু সংখ্যা" ক্ষেত্রে `no words` প্রিন্ট হওয়ার কারণও এটিই।

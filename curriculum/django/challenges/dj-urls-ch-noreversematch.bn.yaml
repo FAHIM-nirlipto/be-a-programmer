@@ -1,0 +1,35 @@
+title: "event list পেজে NoReverseMatch"
+objective: একটি NoReverseMatch error পড়া এবং সেটিকে URL name, namespace ও argument-এর সাথে মেলানো।
+instructions: |
+  একটি refactor-এর পর `/events/` খুললেই ক্র্যাশ করছে, সাথে এই বার্তা:
+
+  ```text
+  django.urls.exceptions.NoReverseMatch: Reverse for 'detail' not found. 'detail' is not a valid view
+  function or pattern name.
+  ```
+
+  traceback দেখাচ্ছে `events/templates/events/event_list.html`-এর এই লাইনটি:
+
+  ```html
+  <a href="{% url 'detail' event.slug %}">{{ event.title }}</a>
+  ```
+
+  নিচের URL configuration-টি পড়ুন।
+question: ভুলটি কোথায়, আর টেমপ্লেটের লাইনটি কেমন হওয়া উচিত?
+options:
+  - "প্যাটার্নটির দরকার int, slug নয়: {% url 'detail' event.id %}"
+  - "events/urls.py-তে app_name = \"events\" সেট করা আছে বলে নামটি events namespace-এর ভেতরে থাকে: {% url 'events:detail' event.slug %}"
+  - "টেমপ্লেটে url name ব্যবহার করা যায় না; লিংকটি hard-code করে লিখুন <a href=\"/events/{{ event.slug }}/\">"
+  - "campus/urls.py-তে include()-কে namespace=\"detail\" দিতে হবে, তাহলে {% url 'detail' %} কোনো argument ছাড়াই কাজ করবে"
+hints:
+  - error বলছে *নামটিই* আদৌ খুঁজে পাওয়া যায়নি - argument ভুল ছিল, এমন কথা বলছে না।
+  - events/urls.py-তে এমন একটি লাইন খুঁজুন যা ওই ফাইলের প্রতিটি নামকে কীভাবে উল্লেখ করতে হবে সেটাই বদলে দেয়।
+  - "app_name সেট করা থাকলে reverse করতে \"namespace:name\" আকারটি লাগে।"
+explanation: |
+  `app_name = "events"` `events/urls.py`-এর প্রতিটি নামকে `events` application namespace-এ রেখে দেয়, তাই পুরো নামটি
+  হলো `events:detail`। namespace ব্যবহার করা ভালো অভ্যাস - দুটি অ্যাপেরই একটি করে `detail` URL থাকতে পারে, কোনো সংঘর্ষ
+  ছাড়াই। বার্তাটির দুটি রূপ চিনে রাখুন: *"'detail' is not a valid view function or pattern name"* মানে নামটি (বা
+  namespace) ভুল; *"Reverse for 'events:detail' with arguments '('',)' not found. 1 pattern(s) tried:
+  ['events/(?P<slug>[-a-zA-Z0-9_]+)/\\Z']"* মানে নামটি আছে, কিন্তু argument-টি converter-এর সাথে খাপ খায়নি -
+  সাধারণত এমন কোনো ইভেন্ট যার slug ফাঁকা। URL hard-code করলে কাজ চলে ঠিকই, যতদিন না কেউ অ্যাপটিকে অন্য prefix-এ সরিয়ে
+  নেয় - আর `{% url %}` ও `reverse()` আপনাকে ঠিক এই বিপদ থেকেই রক্ষা করে।

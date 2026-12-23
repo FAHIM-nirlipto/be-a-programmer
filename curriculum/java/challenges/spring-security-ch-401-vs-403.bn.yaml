@@ -1,0 +1,45 @@
+title: 401 নাকি 403?
+objective: রিকোয়েস্ট আর security rule পড়ে authentication ফেইলিউর (401) আর authorization ফেইলিউর (403) আলাদা করতে পারা।
+instructions: |
+  Library API এভাবে configure করা আছে:
+
+  ```java
+  http
+      .csrf(AbstractHttpConfigurer::disable)
+      .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+      .authorizeHttpRequests(auth -> auth
+          .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
+          .requestMatchers(HttpMethod.GET, "/api/books/**").authenticated()
+          .requestMatchers("/api/books/**").hasRole("ADMIN")
+          .anyRequest().authenticated())
+      .exceptionHandling(e -> e.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
+      .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
+  ```
+
+  চারটি রিকোয়েস্ট এলো। যে option-টিতে সঠিক status code-গুলো পরপর সাজানো আছে সেটি বেছে নিন।
+question: |
+  1. `GET /api/books`, সাথে **কোনো** Authorization header নেই
+  2. `DELETE /api/books/5`, **karim**-এর একটি বৈধ token সহ (authorities: `ROLE_USER`)
+  3. `GET /api/books/5`, এমন একটি token সহ যার signature-এ কারচুপি করা হয়েছে
+  4. `DELETE /api/books/5`, **nusrat**-এর একটি বৈধ token সহ (authorities: `ROLE_ADMIN`), book 5 আছে
+options:
+  - "401, 403, 401, 2xx"
+  - "403, 403, 403, 2xx"
+  - "401, 401, 403, 2xx"
+  - "401, 403, 403, 403"
+hints:
+  - "401 Unauthorized-এর আসল অর্থ 'unauthenticated - আপনি কে আমি জানি না'। 403 Forbidden-এর অর্থ 'আপনি কে আমি জানি, কিন্তু এই কাজটি আপনি করতে পারবেন না'।"
+  - কারচুপি করা token দিয়ে কোনো পরিচয় প্রমাণ হয় না। দুটি code-এর কোনটি এখানে খাটে?
+explanation: |
+  1. কোনো credential-ই নেই -> কেউ authenticated নয় -> **401** (উত্তরটি দেয় authentication entry point)।
+  2. Karim authenticated, কিন্তু `hasRole("ADMIN")` খোঁজে `ROLE_ADMIN`, যা তার নেই -> **403**।
+  3. নষ্ট signature-এর token কাউকেই authenticate করে না; সঠিকভাবে লেখা JWT filter সেটি বাতিল করে এবং রিকোয়েস্টটিকে
+     anonymous ধরা হয় -> **401**। (এখানে 403 ফেরত দেওয়া হাতে লেখা filter-এর একটি পরিচিত বাগ।)
+  4. Nusrat authenticated এবং তার `ROLE_ADMIN` আছে -> রিকোয়েস্ট controller পর্যন্ত পৌঁছায় -> 204 No Content।
+
+  ক্রমটি মনে রাখুন: Spring Security আগে ঠিক করে আপনি **কে** (authentication), তারপর সিদ্ধান্ত নেয় আপনি **কী** করতে পারবেন
+  (authorization)। প্রথম ধাপে ফেইল করলে 401, দ্বিতীয় ধাপে 403।
+
+  `exceptionHandling(...)` লাইনটি কেন গুরুত্বপূর্ণ: stateless JWT setup-এ যখন `httpBasic()` বা `formLogin()` কোনোটিই থাকে
+  না, তখন Spring Security 6-এর হাতে কোনো mechanism-specific entry point থাকে না এবং সে `Http403ForbiddenEntryPoint`-এ ফিরে
+  যায় - ফলে anonymous রিকোয়েস্ট 403 পেত। `HttpStatusEntryPoint(UNAUTHORIZED)` register করলে সঠিক 401 ফিরে আসে।

@@ -1,0 +1,23 @@
+title: mutating table error
+objective: Oracle-এর mutating-table error চিনতে পারা এবং এমন ডিজাইন বেছে নেওয়া যা এটি এড়ায়।
+instructions: |
+  Oracle 19c-তে একজন ডেভেলপার এই নিয়মটি কার্যকর করতে চান: "কোনো employee তার department-এর গড় salary-র তিন গুণের বেশি
+  আয় করতে পারবে না"। তিনি এই trigger-টি লিখেছেন। প্রথম `UPDATE employees SET salary = ... WHERE id = 5`-ই ব্যর্থ হয় এই
+  error দিয়ে: `ORA-04091: table HR.EMPLOYEES is mutating, trigger/function may not see it`।
+question: এটি ব্যর্থ হয় কেন, আর যুক্তিসংগত সমাধান কী?
+options:
+  - "BEFORE trigger error তুলতে পারে না; এটিকে AFTER করে দিন।"
+  - "যে টেবিলটি পরিবর্তিত হচ্ছে, row-level trigger সেটিকে query করতে পারে না, কারণ টেবিলটি তখন বদলের মাঝপথে; একটি compound trigger ব্যবহার করুন (প্রতি row-তে id জমা করুন, যাচাই করুন AFTER STATEMENT-এ) অথবা নিয়মটিকে সেই application/procedure-এ সরিয়ে নিন যেটি salary পরিবর্তন করে।"
+  - "trigger-টির PRAGMA AUTONOMOUS_TRANSACTION দরকার; ORA-04091-এর জন্য এটিই সবসময় সঠিক সমাধান।"
+  - "Oracle WHERE clause-এ :NEW অনুমোদন করে না; এর বদলে :OLD ব্যবহার করুন।"
+hints:
+  - "error message-এ সেই টেবিলটির নামই আছে যার উপর trigger-টি সংজ্ঞায়িত। trigger-টি ওই টেবিল নিয়ে কী করছে?"
+  - "একাধিক row-এর একটি UPDATE চলার সময় গড়ের মধ্যে এমন কিছু row থাকতে পারে যা ইতিমধ্যে বদলে গেছে, আর কিছু যা এখনো বদলায়নি।"
+  - "পুরো statement শেষ হয়ে গেলে Oracle আপনাকে টেবিলটি নিরাপদে পড়তে দেয় - সেটি কোন timing point?"
+explanation: |
+  একটি `FOR EACH ROW` trigger চলে তখন, যখন statement-টি তখনো `employees` বদলাচ্ছে; ওই একই টেবিল পড়লে আধা-update হওয়া
+  একটি অবস্থা দেখা যেত, তাই Oracle **ORA-04091 (mutating table)** তোলে। প্রচলিত সমাধান: একটি **compound trigger**, যা
+  row section-এ প্রভাবিত department-গুলো মনে রাখে এবং `AFTER STATEMENT`-এ যাচাই করে, অথবা নিয়মটি সেই procedure/service-এ
+  কার্যকর করা যেটি salary বদলায়। `PRAGMA AUTONOMOUS_TRANSACTION` error-টিকে চুপ করিয়ে দেয় ঠিকই, কিন্তু পড়ে পুরোনো,
+  commit হওয়া ডেটা এবং বর্তমান statement-এর পরিবর্তনগুলো উপেক্ষা করে - ভুল ফলাফল পাওয়ার এক ক্লাসিক রাস্তা। SQLite-এ
+  mutating-table বলে কোনো নিয়ম নেই, আর port করার সময় SQLite trigger যে ভিন্ন আচরণ করে তার এটি একটি কারণ।

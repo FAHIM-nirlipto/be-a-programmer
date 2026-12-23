@@ -1,0 +1,37 @@
+title: anomaly-টির নাম বলুন
+objective: lost-update anomaly চিনতে পারা এবং isolation-এর যে উপায়গুলো এটি ঠেকায় সেগুলো জানা।
+instructions: |
+  দুজন ক্যাশিয়ার একই মুহূর্তে Mechanical Keyboard-এর শেষ ইউনিটগুলো বিক্রি করছেন। অ্যাপ্লিকেশনের প্রতিটি session
+  Oracle-এর ডিফল্ট **READ COMMITTED** isolation-এ এগুলো চালায়:
+
+  ```text
+  time  session A                               session B
+  ----  --------------------------------------  --------------------------------------
+  t1    SELECT stock FROM products WHERE id=5;
+        -- reads 12
+  t2                                            SELECT stock FROM products WHERE id=5;
+                                                -- reads 12
+  t3    UPDATE products SET stock = 11
+        WHERE id = 5;  COMMIT;
+  t4                                            UPDATE products SET stock = 11
+                                                WHERE id = 5;  COMMIT;
+  ```
+
+  দুটি কিবোর্ড বিক্রি হয়েছে, অথচ stock এখন দেখাচ্ছে 11।
+question: কী ঘটেছে, আর কোন সমাধানটি সঠিক?
+options:
+  - "এটি একটি dirty read; READ UNCOMMITTED-এ চলে গেলে ঠিক হয়ে যাবে।"
+  - "এটি একটি lost update; হিসাব করার আগে SELECT ... FOR UPDATE দিয়ে, অথবা একটি atomic UPDATE products SET stock = stock - 1 WHERE id = 5 AND stock > 0 দিয়ে এটি ঠিক করুন।"
+  - "এটি একটি phantom read; products.id-এর উপর index যোগ করলে ঠিক হয়ে যাবে।"
+  - "কোনো সমস্যাই নেই; READ COMMITTED নিশ্চয়তা দেয় যে চূড়ান্ত মান 10 হবে।"
+hints:
+  - "কোনো session কি এমন ডেটা পড়েছে যা কখনো commit-ই হয়নি? না পড়ে থাকলে এটি dirty read নয়।"
+  - "Session B পুরোনো একটি read থেকে হিসাব করা মান দিয়ে A-এর পরিবর্তনটি overwrite করে দিয়েছে।"
+  - "হয় ভাবার সময়টুকু row-টি lock করে রাখুন, নয়তো এক statement-এই ডেটাবেসকে হিসাবটি করতে দিন।"
+explanation: |
+  দুটি session-ই 12 পড়েছে, অ্যাপ্লিকেশনে হিসাব করে 11 বের করেছে এবং সেটিই আবার লিখে দিয়েছে: B-এর লেখাটি নিঃশব্দে
+  A-এর লেখার জায়গা নিয়ে নিয়েছে। এটিই **lost update**। `READ COMMITTED` শুধু এটুকু কথা দেয় যে আপনি কখনো commit না
+  হওয়া ডেটা দেখবেন না; এই read-modify-write race এটি ঠেকায় না। সমাধানগুলো: `SELECT ... FOR UPDATE` দিয়ে row-টি lock
+  করা (pessimistic), পরিবর্তনটি SQL-এর ভেতরেই atomic-ভাবে করা (`SET stock = stock - 1 ... AND stock > 0`), একটি version
+  কলাম দিয়ে optimistic locking ব্যবহার করা, অথবা `SERIALIZABLE`-এ চালিয়ে serialization error হলে আবার চেষ্টা করা
+  (Oracle তখন `ORA-08177` দেয়)। Oracle-এ READ UNCOMMITTED বলে কিছু নেই-ই।

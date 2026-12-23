@@ -1,5 +1,6 @@
 package com.beaprogrammer.execution;
 
+import com.beaprogrammer.curriculum.Lang;
 import com.beaprogrammer.execution.ExecutionModels.RunResult;
 import com.beaprogrammer.execution.ExecutionModels.Status;
 
@@ -40,7 +41,8 @@ final class ProcessExecutor {
         try {
             p = pb.start();
         } catch (IOException ex) {
-            return RunResult.of(Status.UNAVAILABLE, "Could not start the program: " + ex.getMessage());
+            return RunResult.of(Status.UNAVAILABLE, Lang.pick("Could not start the program: " + ex.getMessage(),
+                    "প্রোগ্রামটি চালু করা যায়নি: " + ex.getMessage()));
         }
         AtomicBoolean overflow = new AtomicBoolean(false);
         Capture out = new Capture(p.getInputStream(), maxOutputBytes, overflow, p);
@@ -74,12 +76,16 @@ final class ProcessExecutor {
         String stdout = out.text();
         String stderr = err.text();
         if (overflow.get()) {
-            return new RunResult(Status.OUTPUT_LIMIT, stdout, stderr + "\n[Output limit of " + maxOutputBytes
-                    + " bytes exceeded - the program was stopped. Is there an infinite loop that prints?]", null, ms, true);
+            return new RunResult(Status.OUTPUT_LIMIT, stdout, stderr + Lang.pick("\n[Output limit of " + maxOutputBytes
+                            + " bytes exceeded - the program was stopped. Is there an infinite loop that prints?]",
+                    "\n[" + maxOutputBytes + " বাইটের আউটপুট লিমিট পার হয়ে গেছে - প্রোগ্রামটি থামিয়ে দেওয়া হয়েছে। "
+                            + "কোথাও কি এমন ইনফিনিট লুপ আছে যা বারবার প্রিন্ট করছে?]"), null, ms, true);
         }
         if (!finished) {
-            return new RunResult(Status.TIMEOUT, stdout, stderr + "\n[Time limit of " + timeout.toSeconds()
-                    + " s exceeded - the program was stopped. Check for an infinite loop or a missing input.]", null, ms, false);
+            return new RunResult(Status.TIMEOUT, stdout, stderr + Lang.pick("\n[Time limit of " + timeout.toSeconds()
+                            + " s exceeded - the program was stopped. Check for an infinite loop or a missing input.]",
+                    "\n[" + timeout.toSeconds() + " সেকেন্ডের টাইম লিমিট পার হয়ে গেছে - প্রোগ্রামটি থামিয়ে দেওয়া হয়েছে। "
+                            + "কোথাও ইনফিনিট লুপ আছে কি না, অথবা কোনো ইনপুট বাদ পড়েছে কি না দেখুন।]"), null, ms, false);
         }
         int code = p.exitValue();
         return new RunResult(code == 0 ? Status.OK : Status.RUNTIME_ERROR, stdout, stderr, code, ms, false);

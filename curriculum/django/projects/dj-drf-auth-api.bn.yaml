@@ -1,0 +1,102 @@
+title: DRF দিয়ে প্রোডাকশন-মানের Authentication সার্ভিস
+summary: >
+  পুনঃব্যবহারযোগ্য, নিরাপত্তাকেন্দ্রিক একটি authentication API: e-mail verification সহ registration, rotation ও
+  blacklist সহ JWT access/refresh, সব ডিভাইস থেকে logout, password reset, ঐচ্ছিক TOTP two-factor authentication,
+  role/permission পরিচালনা, rate limiting, audit logging ও সম্পূর্ণ deployment। এমন সার্ভিস, যার ওপর একটি আসল দল অন্য
+  সব অ্যাপের জন্য ভরসা করে।
+scenario: |
+  একটি সফটওয়্যার হাউস একই বিশ্ববিদ্যালয়ের জন্য পাঁচটি অ্যাপ বানায় (Campus Events, লাইব্রেরি, হোস্টেল, alumni, পরীক্ষা)।
+  প্রতিটি অ্যাপ login আলাদাভাবে বানিয়েছে, একটি password-reset token রেখেছে সাদা টেক্সটে, আর কোনোটিই চুরি হওয়া session
+  বাতিল করতে পারে না। CTO আপনাকে বলেছেন ডকুমেন্ট করা API, শক্ত security default ও audit trail সহ একটিমাত্র
+  authentication সার্ভিস বানাতে, যা সব অ্যাপ ব্যবহার করবে। চালুর আগে এটিকে বাইরের একটি security review পাস করতে হবে।
+functional:
+  - "e-mail ও password দিয়ে registration; e-mail verification link (signed, একবার ব্যবহারযোগ্য, 24 ঘণ্টায় মেয়াদ শেষ) অ্যাকাউন্ট সক্রিয় করে"
+  - "e-mail ও password দিয়ে login করলে access (10 মিনিট) ও refresh (7 দিন) token আসে; blacklist সহ refresh rotation"
+  - "Logout (বর্তমান refresh token blacklist) এবং সব ডিভাইস থেকে logout"
+  - "signed, একবার ব্যবহারযোগ্য, সময়সীমিত token দিয়ে e-mail-এর মাধ্যমে password reset; password বদলালে সব refresh token বাতিল"
+  - "backup code সহ ঐচ্ছিক TOTP two-factor authentication; login প্রথমে একটি স্বল্পস্থায়ী 2FA challenge token দেয়"
+  - "প্রতি অ্যাপের role ও permission (যেমন events.organizer) token claim হিসেবে থাকে"
+  - "সক্রিয় session/ডিভাইসের তালিকা, যেকোনো একটি বাতিল করার সুযোগ সহ"
+  - "ইউজার lock/unlock ও audit log দেখার admin endpoint"
+nonFunctional:
+  - "password Argon2 (argon2-cffi) দিয়ে hash করা এবং Django-র password validator দিয়ে যাচাই করা"
+  - "login, token refresh, registration ও reset endpoint প্রতি IP ও প্রতি অ্যাকাউন্টে throttle করা; বারবার ব্যর্থ হলে অ্যাকাউন্ট lockout"
+  - "user enumeration নেই: login ও reset-এ অজানা e-mail-এর জন্যও একই response ও একই সময়"
+  - "login সফল/ব্যর্থ, password পরিবর্তন, 2FA পরিবর্তন ও admin কাজের audit log - কোনো secret ছাড়া"
+  - "token আলাদা একটি key (SIGNING_KEY) দিয়ে sign করা, যা rotate করা যায়; clock leeway configure করা"
+  - "OpenAPI documentation; auth মডিউলে 90%+ test coverage; check --deploy পরিষ্কার; HTTPS সহ Docker deployment"
+architecture: |
+  ```text
+  client apps --HTTPS--> nginx --> Gunicorn --> DRF auth service
+                                       accounts:  User (email login, custom user model), EmailVerification
+                                       tokens:    Simple JWT (+ token_blacklist), custom claims (roles, app perms)
+                                       mfa:       TOTP secret (encrypted at rest), BackupCode (hashed)
+                                       security:  throttles, lockout, audit (AuditEvent)
+                                       devices:   OutstandingToken metadata (user agent, IP, last used)
+                         PostgreSQL | Redis (throttling cache, Celery broker) | Celery (e-mails, cleanup of expired tokens)
+  Other apps verify access tokens locally with the public key (RS256) or call /api/auth/token/verify/.
+  ```
+api:
+  - description: "নিষ্ক্রিয় অ্যাকাউন্ট তৈরি; verification e-mail পাঠানো; 201"
+  - description: "signed token দিয়ে সক্রিয় করা; মেয়াদোত্তীর্ণ/ব্যবহৃত হলে 400"
+  - description: "token ফেরত দেয়, অথবা 2FA চালু থাকলে {mfaRequired, challengeToken}"
+  - description: "challenge + TOTP/backup code-এর বিনিময়ে token"
+  - description: refresh token rotate করে; পুরনোটি blacklist হয়
+  - description: দেওয়া refresh token-টি blacklist করে
+  - description: ইউজারের প্রতিটি সক্রিয় refresh token blacklist করে
+  - description: "সবসময় 202; অ্যাকাউন্ট থাকলে তবেই e-mail যায়"
+  - description: একবার ব্যবহারযোগ্য token দিয়ে নতুন password সেট করা
+  - description: ডিভাইস/session-এর তালিকা
+  - description: একটি session বাতিল করা
+  - description: TOTP setup শুরু করা (otpauth URI)
+  - description: "Staff: filter করা, পেজে ভাগ করা audit log"
+tasks:
+  - "প্রথম migration-এর আগেই e-mail-কে USERNAME_FIELD করে একটি custom user model তৈরি করুন"
+  - "rotation, blacklist ও আলাদা signing key সহ Argon2, password validator ও Simple JWT configure করুন"
+  - "django.core.signing বা PasswordResetTokenGenerator দিয়ে verification ও reset token বাস্তবায়ন করুন"
+  - "throttle, lockout ও enumeration-নিরাপদ response বাস্তবায়ন করুন"
+  - "pyotp, encrypted secret ও hashed backup code দিয়ে TOTP বাস্তবায়ন করুন"
+  - "OutstandingToken-এর ওপর session/ডিভাইস ব্যবস্থা বাস্তবায়ন করুন"
+  - "audit log, OpenAPI docs (drf-spectacular), টেস্ট ও deployment লিখুন"
+milestones:
+  - id: m1
+    title: অ্যাকাউন্ট ও verification
+    description: Custom user model, registration ও e-mail verification।
+    acceptance:
+      - "migration 0001 থেকেই e-mail login সহ custom user model আছে"
+      - "যাচাই না হওয়া ইউজার login করতে পারেন না; verification link-এর মেয়াদ শেষ হয় এবং একবারই কাজ করে"
+  - id: m2
+    title: Token ও session
+    description: বাতিল করার ব্যবস্থা সহ JWT-র জীবনচক্র।
+    acceptance:
+      - "refresh rotation আগের token blacklist করে; পুরনো refresh token আবার ব্যবহার করলে প্রত্যাখ্যান হয়"
+      - "logout ও logout-all refresh token বাতিল করে; session তালিকায় ডিভাইস দেখায়"
+      - "custom claim-এ role থাকে; access token 10 মিনিট পর মেয়াদ হারায়"
+  - id: m3
+    title: Password reset ও শক্তিশালীকরণ
+    description: নিরাপদ পুনরুদ্ধার ও brute-force থেকে সুরক্ষা।
+    acceptance:
+      - "জানা ও অজানা e-mail-এ reset-এর response হুবহু এক"
+      - "reset token একবারই ব্যবহারযোগ্য এবং password বদলানোর পর অকার্যকর; সব session বাতিল হয়"
+      - "throttling Retry-After সহ 429 দেয়; বারবার ব্যর্থ হলে অ্যাকাউন্ট সাময়িকভাবে lock হয়"
+  - id: m4
+    title: Two-factor authentication ও audit
+    description: ঐচ্ছিক TOTP এবং সম্পূর্ণ audit trail।
+    acceptance:
+      - "ইউজার TOTP চালু করতে, code বা একবার ব্যবহারযোগ্য backup code দিয়ে login করতে এবং আবার authenticate করে বন্ধ করতে পারেন"
+      - "নিরাপত্তা-সংশ্লিষ্ট প্রতিটি ঘটনা password, token বা secret ছাড়া audit করা হয়"
+  - id: m5
+    title: Security review ও deployment
+    description: বাইরের review-এর জন্য প্রস্তুত।
+    acceptance:
+      - "auth package-এর coverage অন্তত 90%; টেস্ট প্রতিটি ব্যর্থতার পথ কভার করে"
+      - "check --deploy পরিষ্কার; HTTPS, HSTS ও secure header configure করা; secret আসে environment থেকে"
+      - "একটি threat model ডকুমেন্টে asset, বিবেচিত আক্রমণ ও প্রতিকারের তালিকা আছে"
+      - "বিশ্ববিদ্যালয়ের অন্য অ্যাপগুলোর জন্য OpenAPI docs ও একটি client integration guide আছে"
+reviewChecklist:
+  - "কোনো plaintext secret নেই: password Argon2, backup code hash করা, TOTP secret encrypt করা, token log হয় না"
+  - "response থেকে বোঝা যায় না কোনো e-mail নিবন্ধিত কি না"
+  - "প্রতি ধরনের token-এর মেয়াদ ও বাতিল করার ব্যবস্থা আছে"
+  - "e-mail-এর অক্ষর ছোট-বড় করে throttling ও lockout ফাঁকি দেওয়া যায় না"
+  - "সব security ঘটনার audit log entry আছে এবং তাতে কোনো secret নেই"
+  - "threat model ও integration guide সম্পূর্ণ ও নির্ভুল"

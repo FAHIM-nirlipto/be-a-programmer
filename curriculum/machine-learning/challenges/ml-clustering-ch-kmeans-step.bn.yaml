@@ -1,0 +1,28 @@
+title: converge হওয়া পর্যন্ত k-means চালান
+objective: 2-D point-এর উপর k-means-এর assign ও update ধাপ implement করা এবং assignment আর না বদলালে থামা।
+instructions: |
+  **stdin**-এর ফরম্যাট:
+
+  * লাইন 1: `n k` - point-এর সংখ্যা ও cluster-এর সংখ্যা
+  * পরের `n` লাইন: প্রতিটিতে একটি point `x y`
+  * পরের `k` লাইন: প্রাথমিক centroid `x y`
+
+  k-means চালান:
+
+  1. প্রতিটি point-কে সবচেয়ে কাছের centroid-এ **assign** করুন (squared Euclidean distance; সমান হলে কম index-এর centroid
+     বেছে নিন)।
+  2. আগের রাউন্ডের পর কোনো assignment না বদলালে থামুন। (সর্বোচ্চ 100 রাউন্ড।)
+  3. প্রতিটি centroid-কে তার point-গুলোর mean-এ **update** করুন। যে centroid-এর **কোনো** point নেই, সেটি নিজের জায়গায় থাকে।
+
+  প্রতিটি চূড়ান্ত centroid আলাদা লাইনে দুই দশমিক ঘরে (`f"{x:.2f} {y:.2f}"`) প্রিন্ট করুন, তারপর একটি লাইন `labels l1 l2 ...`,
+  যেখানে ইনপুটের ক্রমে প্রতিটি point-এর cluster index থাকবে।
+hints:
+  - assign ধাপটিকে একটি লুপে মুড়িয়ে দিন এবং তুলনার জন্য আগের label-গুলো রেখে দিন।
+  - "update: cluster j-এর জন্য [p for p, lab in zip(points, labels) if lab == j] সংগ্রহ করুন; লিস্টটি ফাঁকা না হলেই কেবল centroid সরান।"
+  - min(range(k), key=...) সমান হলে আগে থেকেই কম index-টি নেয়, কারণ min প্রথম সবচেয়ে ছোট মানটি ধরে রাখে।
+explanation: |
+  k-means দুটি সহজ ধাপ পালা করে চালায়। প্রতিটি point-কে তার সবচেয়ে কাছের centroid-এ assign করলে মোট squared distance (inertia)
+  কেবল কমতেই পারে, আর প্রতিটি centroid-কে তার point-গুলোর mean-এ সরালে সেটি আবার কমে, তাই algorithm-টি থামতে বাধ্য। প্রথম টেস্টে
+  দুটি centroid-ই একই group-এর ভেতর থেকে শুরু করে; একটি update-এর পর দ্বিতীয় centroid দূরের group-এর দিকে টান খায় এবং cluster-গুলো
+  নিজে থেকেই গুছিয়ে যায়। ফাঁকা cluster-এর নিয়মটি শূন্য দিয়ে ভাগ এড়ায় - scikit-learn এর বদলে ফাঁকা cluster-কে অন্য জায়গায়
+  সরিয়ে দেয়, যা হাতে বানানো সংস্করণের সাথে তার ফলাফল সামান্য আলাদা হওয়ার একটি কারণ।

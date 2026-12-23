@@ -49,6 +49,26 @@ quiz:
       - "Hard-coded in settings.py"
     answer: 2
     explanation: Anything in the image is visible to everyone who can pull it (docker history / inspect). Secrets are injected at run time.
+  - type: output
+    question: This mimics how a hostname is resolved inside the web container on the compose network. What does it print?
+    code: |
+      hosts = {"web": "172.18.0.4", "db": "172.18.0.2", "redis": "172.18.0.3"}
+      def resolve(container, name):
+          if name == "localhost":
+              return container
+          return name if name in hosts else "unknown host"
+      print(resolve("web", "localhost"), resolve("web", "db"), resolve("web", "postgres"))
+    answer: "web db unknown host"
+    explanation: Inside a container, localhost is that container itself. Other services are found by their compose service name (db), not by the image name (postgres) - a name that is not a service cannot be resolved.
+  - type: choice
+    question: Students upload event posters. After every "docker compose up --build" the posters are gone, but the database rows that point to them are still there. What is the cause?
+    options:
+      - "PostgreSQL deletes file paths on restart"
+      - "The posters were written to the container's own filesystem, which is thrown away when the container is recreated; the database survives because it is on a named volume"
+      - "collectstatic removes the media folder"
+      - "The .dockerignore file lists media/"
+    answer: 1
+    explanation: A recreated container starts from the image again, so files written into its writable layer are lost. Mount a volume at the media folder (media:/app/media) or use object storage. The .dockerignore entry only keeps local media out of the build.
 exercise:
   prompt: >
     The simulator prints which Dockerfile steps Docker would rebuild after you edit `events/views.py`. With the current
@@ -261,6 +281,59 @@ docker compose down            # add -v only if you really want to delete the da
    container until PostgreSQL accepts connections. The `worker` reuses the same image with a different command.
 9. Named volumes `pgdata` and `media` survive `docker compose down`; `down -v` deletes them.
 
+## Another worked example
+
+The exercise and the challenge of this lesson model the **layer cache**. The other idea beginners find hard to
+believe is that a container's filesystem is disposable. This small pure-Python model shows what happens to two files
+the web container writes - an uploaded poster and a generated report - when the container is recreated by the next
+deploy.
+
+```python
+IMAGE = {"/app/manage.py": "code v1", "/app/staticfiles/app.css": "css v1"}
+VOLUMES = {"media": {}}          # named volumes live outside any container
+
+
+class Container:
+    def __init__(self, image, mounts):
+        self.files = dict(image)             # a fresh copy of the image layers
+        self.mounts = mounts                 # {path prefix: volume name}
+
+    def write(self, path, content):
+        for prefix, volume in self.mounts.items():
+            if path.startswith(prefix):
+                VOLUMES[volume][path] = content
+                return
+        self.files[path] = content           # writable layer: dies with the container
+
+    def exists(self, path):
+        return path in self.files or any(path in v for v in VOLUMES.values())
+
+
+web = Container(IMAGE, {"/app/media/": "media"})
+web.write("/app/media/poster.png", "uploaded poster")
+web.write("/app/tmp/report.csv", "generated report")
+print("before:", web.exists("/app/media/poster.png"), web.exists("/app/tmp/report.csv"))
+
+# docker compose up --build  ->  the old container is removed, a new one is created
+web = Container(IMAGE, {"/app/media/": "media"})
+print("after: ", web.exists("/app/media/poster.png"), web.exists("/app/tmp/report.csv"))
+print("code still there:", web.exists("/app/manage.py"))
+```
+
+What is new here:
+
+* A container starts as a **fresh copy of the image**. Everything it writes afterwards goes into a thin writable layer
+  that belongs to that one container - `self.files` in the model.
+* A path below a mount point (`/app/media/`, the `media:/app/media` line in `compose.yaml`) is redirected into the
+  **volume**, which lives outside the container - the module-level `VOLUMES` dictionary.
+* While the first container runs, both files exist: `before: True True`. That is exactly why the problem is not
+  noticed during development.
+* After the redeploy the output is `after:  True False`: the poster is still there because it is in the volume, the
+  report in `/app/tmp/` is gone with the old container. `code still there: True` - code comes from the image, so it
+  is always back.
+* The rule to take away: **image = code, volume = data**. Anything a user would miss after a redeploy (uploads,
+  database files) must live in a volume or in an external service, never in the container's own filesystem.
+
 ## Common mistakes
 
 * **`COPY . .` before `pip install`** - every code edit reinstalls all dependencies (see the challenge).
@@ -270,6 +343,27 @@ docker compose down            # add -v only if you really want to delete the da
   release step or a one-off job.
 * **Writing uploads into the container filesystem** - they vanish on redeploy; use a volume or object storage.
 * **Huge images** from full `python:3.12` bases, build tools left in the final image, or no `.dockerignore`.
+
+## Try it yourself
+
+Three short drills. The first two are small Python programs for the Playground; the third needs only the
+`compose.yaml` above and a piece of paper.
+
+1. **A dependency change.** Take the fixed `STEPS` list from the exercise (five steps) and set
+   `changed = {"requirements.txt"}`. Before running it, predict the result. *Expected:* `FROM` is `CACHED`, the other
+   four steps are `REBUILD`, and the last line is `rebuilt 4 of 5 steps` - a new dependency costs a full install, and
+   that is correct.
+2. **Start order.** Store `depends = {"db": [], "redis": [], "web": ["db", "redis"], "worker": ["db", "redis"],
+   "nginx": ["web"]}`. Write a function `start(service)` that first starts everything the service depends on, then
+   appends the service to a `started` list (never twice). Call it for `"nginx"` and then `"worker"` and print the
+   list joined with spaces. *Expected:* `db redis web nginx worker`.
+3. **Read the compose file.** Without running anything, answer: (a) which hostname and port does the worker use to
+   reach Redis, (b) which services can a browser on the host machine reach directly, (c) what is lost after
+   `docker compose down -v`? *Expected:* (a) `redis:6379`; (b) only `web`, through the published port `8000` -
+   `db` and `redis` publish no ports; (c) the `pgdata` and `media` volumes, so the whole database and every upload.
+
+Whenever a containerised app behaves strangely, ask two questions first: "which container am I in?" (that decides
+what `localhost` means) and "where is this file really stored?" (image, writable layer or volume).
 
 ## Mini assignment
 

@@ -1,0 +1,26 @@
+title: যে error থেকে মডেল শিখতে পারে
+objective: tool-এর argument-গুলো একটি schema-র সাথে মিলিয়ে যাচাই করা এবং প্রতিটি সমস্যা এমনভাবে বুঝিয়ে বলা যাতে পরের call-টি ঠিক হয়।
+instructions: |
+  `create_task` tool-টির schema starter-এ দেওয়া আছে। stdin-এর প্রতিটি লাইন হলো মডেলের পাঠানো argument-এর JSON অবজেক্ট।
+  `problems(args)` এমনভাবে সম্পূর্ণ করুন যাতে এটি message-এর একটি লিস্ট ফেরত দেয়, এই ক্রমে:
+
+  1. প্রতিটি অচেনা argument-এর জন্য, JSON অবজেক্টে যে ক্রমে আছে সেই ক্রমে:
+     `unknown argument '<name>'`, আর `difflib.get_close_matches(name, list(SCHEMA), n=1)` কোনো নাম খুঁজে পেলে এর পরে
+     `, did you mean '<close>'?`।
+  2. এরপর schema-র প্রতিটি parameter-এর জন্য, schema-তে যে ক্রমে আছে সেই ক্রমে:
+     * required কিন্তু দেওয়া হয়নি: `missing '<name>' (<example>)`
+     * দেওয়া হয়েছে কিন্তু পাইথনের type ভুল: `'<name>' must be <kind>, got <JSON value>`। মানটি `json.dumps` দিয়ে প্রিন্ট করুন।
+       `true` আর `false` integer নয়।
+     * type ঠিক আছে, কিন্তু মানটি `enum`-এ নেই: `'<name>' must be one of <a>, <b>, <c>, got <JSON value>`
+     * type ঠিক আছে, কিন্তু মানটি `min` আর `max`-এর বাইরে: `'<name>' must be from <min> to <max>, got <value>`
+
+  মূল প্রোগ্রামটি লেখা শেষ। এটি `ok` প্রিন্ট করে, অথবা `error: ` এবং `; ` দিয়ে জোড়া লাগানো message-গুলো।
+hints:
+  - "get_close_matches একটি লিস্ট ফেরত দেয়, যা ফাঁকাও হতে পারে। লিস্টে কোনো আইটেম থাকলে তবেই পরামর্শটি যোগ করুন।"
+  - "argument না থাকলে বা তার type ভুল হলে এরপর continue ব্যবহার করুন। তাহলে enum আর range-এর check-গুলো শুধু সঠিক type-এর মানই দেখবে।"
+  - "type-এর টেস্টটি হলো: isinstance(value, rule['type']) and not isinstance(value, bool)।"
+explanation: |
+  পরের চেষ্টার জন্য মডেলের যা যা দরকার, প্রতিটি message-এ তা আছে: argument-টি, অনুমোদিত মানগুলো এবং সে যে মানটি
+  পাঠিয়েছিল। `titel`-এর জন্য দেওয়া পরামর্শটি একটি অচেনা নামকে এক ধাপের মেরামতে পরিণত করে। সব সমস্যা একবারেই জানিয়ে
+  দেওয়া হয়, কারণ প্রতিটি বাড়তি round মানে আরেকটি model call। `bool`-এর টেস্টটি দরকার, কারণ পাইথনে `True` একটি `int`।
+  `2.5` সংখ্যাটি কোনো বিশেষ কোড ছাড়াই ব্যর্থ হয়, কারণ সেটি একটি `float`।

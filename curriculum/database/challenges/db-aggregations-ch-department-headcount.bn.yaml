@@ -1,0 +1,16 @@
+title: department-এর জনবল ও বেতন খরচ
+objective: গ্রুপ ফিল্টার করতে GROUP BY-এর সাথে HAVING মিলিয়ে ব্যবহার করা।
+instructions: |
+  CFO সেই department-গুলোর payroll-এর হিসাব চান যেগুলোতে **অন্তত দুজন কর্মী** আছেন।
+
+  `department` (নাম), `headcount`, `total_salary` ও `avg_salary` (`ROUND(..., 0)` দিয়ে পূর্ণসংখ্যায় round করা) ফেরত
+  দিন - `total_salary` অনুযায়ী সবচেয়ে বেশি থেকে সবচেয়ে কম ক্রমে সাজিয়ে।
+hints:
+  - "starter কোডটি 'misuse of aggregate' দিয়ে ব্যর্থ হয়। WHERE কেন COUNT(*) দেখতে পায় না?"
+  - "WHERE গ্রুপ করার আগে row ফিল্টার করে; গ্রুপের উপর কোনো শর্ত থাকলে তার জায়গা HAVING-এ, GROUP BY-এর পরে।"
+  - "WHERE লাইনটি সরিয়ে দিন এবং GROUP BY-এর পরে HAVING COUNT(*) >= 2 যোগ করুন।"
+explanation: |
+  একটি কুয়েরির যৌক্তিক ক্রম হলো `FROM` -> `WHERE` -> `GROUP BY` -> `HAVING` -> `SELECT` -> `ORDER BY`। `WHERE` যখন
+  চলে তখনো গ্রুপগুলোর অস্তিত্বই নেই, তাই সেখানে aggregate ব্যবহার করা যায় না। গ্রুপের ফিল্টার হলো `HAVING`।
+  Executive department-কে (যেখানে শুধু CEO আছেন) বাদ দেয় `HAVING`, আর Pavel-কে, যাঁর কোনো department নেই, বাদ দেয়
+  inner join।

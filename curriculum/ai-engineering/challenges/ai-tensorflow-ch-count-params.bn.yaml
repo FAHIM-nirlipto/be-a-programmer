@@ -1,0 +1,54 @@
+title: model.summary() নিজের হাতে আবার তৈরি করুন
+objective: Keras layer-এর একটি স্তূপের ভেতর দিয়ে আউটপুট shape অনুসরণ করা এবং প্রতিটি layer-এর trainable প্যারামিটার গোনা।
+instructions: |
+  বড় কোনো মডেল train করার আগে তার আকার আপনার জানা থাকা উচিত। এমন একটি প্রোগ্রাম লিখুন, যা ছোট একটি Sequential
+  মডেলের জন্য Keras-এর `model.summary()`-এর কাজটিই করে: প্রতিটি layer-এর আউটপুট shape ও প্যারামিটারের সংখ্যা প্রিন্ট করে।
+
+  **ইনপুট (stdin)**
+
+  * লাইন 1: `input d1 d2 ...` - একটিমাত্র উদাহরণের shape (batch dimension ছাড়া), যেমন `input 784` বা `input 28 28`।
+  * এর পরের লাইনগুলো, প্রতি লাইনে একটি layer:
+    * `dense <units>` - bias-সহ একটি Dense layer
+    * `dense <units> nobias` - `use_bias=False` দিয়ে তৈরি একটি Dense layer
+    * `dropout <rate>` - কোনো প্যারামিটার নেই, shape অপরিবর্তিত
+    * `flatten` - কোনো প্যারামিটার নেই, batch ছাড়া বাকি সব dimension গুণ হয়ে একটি হয়ে যায়
+
+  **নিয়ম (Keras-এর মতোই)**
+
+  * Dense layer শুধু **শেষ** axis-এর উপর কাজ করে: এতে থাকে `last_dim * units`টি weight এবং সাথে `units`টি bias, আর
+    এটি শেষ dimension-টিকে `units` দিয়ে বদলে দেয়। `(None, 5, 16)`-এর মতো shape-এ `dense 8` দিলে হয় `(None, 5, 8)`।
+  * batch dimension দেখানো হয় `None` হিসেবে।
+
+  **আউটপুট**: প্রতিটি layer-এর জন্য একটি লাইন `<kind> <shape> <params>`, যেখানে shape প্রিন্ট হয় পাইথনের tuple-এর মতো,
+  তারপর `Total params: <n>`।
+
+  উদাহরণ ইনপুট:
+
+  ```text
+  input 784
+  dense 128
+  dropout 0.2
+  dense 10
+  ```
+
+  প্রত্যাশিত আউটপুট:
+
+  ```text
+  dense (None, 128) 100480
+  dropout (None, 128) 0
+  dense (None, 10) 1290
+  Total params: 101770
+  ```
+hints:
+  - বর্তমান shape-টি একটি লিস্টে রাখুন এবং প্রতিটি layer-এর পরে সেটি update করুন - পরের layer-এর জন্য আগের আউটপুট shape দরকার।
+  - "Dense layer শুধু shape[-1] দেখে: params = shape[-1] * units, আর bias থাকলে তার সাথে units যোগ; তারপর shape[-1]-কে units দিয়ে বদলে দিন।"
+  - "flatten-এর জন্য shape-এর সব সংখ্যা গুণ করুন এবং shape = [product] বসান। 'nobias' শব্দটি আছে কি না তা len(parts) > 2 দিয়ে যাচাই করুন।"
+explanation: |
+  প্রতিটি Dense layer-এর নিজস্ব একটি `(last_dim, units)` shape-এর weight matrix থাকে এবং, `use_bias=False` না হলে,
+  `units` দৈর্ঘ্যের একটি bias vector থাকে। এ কারণেই প্যারামিটারের সংখ্যা *আগের* layer-এর আউটপুটের উপর নির্ভর করে:
+  প্রোগ্রামটিকে shape-টি সামনে বয়ে নিয়ে যেতে হয়। Dropout ও Flatten-এর কোনো weight-ই নেই - এরা শুধু বদলায় মানগুলো
+  কীভাবে প্রবাহিত হয় বা কীভাবে সাজানো থাকে। 3-D টেস্টটি এমন একটি খুঁটিনাটি দেখায় যা অনেককেই অবাক করে: Keras-এর
+  Dense তার ইনপুট flatten করে না, বরং আগের axis-গুলো বরাবর প্রতিটি অবস্থানে একই weight প্রয়োগ করে, তাই 8 unit-সহ
+  `(None, 5, 16)`-এ খরচ হয় মাত্র `16*8 + 8 = 136`টি প্যারামিটার। শেষ টেস্টটি দেখায়, ছবিকে flatten করে সরাসরি বড় একটি
+  Dense layer-এ পাঠানো কেন ব্যয়বহুল - শুধু প্রথম layer-এই 15 লক্ষের বেশি প্যারামিটার থাকে, আর এটিই convolutional
+  layer-এর পেছনের মূল প্রেরণা।

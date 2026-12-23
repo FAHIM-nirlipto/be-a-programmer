@@ -1,0 +1,33 @@
+title: "পরস্পরবিরোধী migration: দুটি 0003 ফাইল"
+objective: দুটি branch merge করার পরের migration conflict চিনতে পারা এবং নিরাপদে সেটির সমাধান করা।
+instructions: |
+  রিনা তার branch-এ `Event.is_online` যোগ করেছেন; করিম তার branch-এ যোগ করেছেন `Event.ticket_price`। দুজনই
+  `makemigrations` চালিয়েছেন এবং দুটি branch-ই `main`-এ merge হয়েছে। এখন `python manage.py migrate` থেমে যাচ্ছে এই
+  বার্তা দিয়ে:
+
+  ```text
+  CommandError: Conflicting migrations detected; multiple leaf nodes in the migration graph:
+  (0003_event_is_online, 0003_event_ticket_price in events).
+  To fix them run 'python manage.py makemigrations --merge'
+  ```
+
+  migration ফাইল দুটি নিচে দেওয়া হলো।
+question: Django কেন রাজি হচ্ছে না, আর এখানে সঠিক সমাধান কী?
+options:
+  - "একই নম্বরের দুটি ফাইল অবৈধ; একটির নাম বদলে 0004_event_ticket_price.py করুন এবং migrate চালান"
+  - "দুটি migration-ই 0002-এর উপর নির্ভর করে, তাই graph-এ দুটি leaf আছে এবং Django ক্রমটি আন্দাজ করে নেবে না। operation-গুলো ভিন্ন ভিন্ন field-এ হাত দেয়, তাই python manage.py makemigrations --merge চালান, যা দুটির উপরই নির্ভরশীল 0004_merge_... তৈরি করে, তারপর migrate চালান"
+  - "দুটি 0003 ফাইল ও ডেটাবেস মুছে ফেলুন, তারপর আবার makemigrations চালান"
+  - "python manage.py migrate --fake চালান, যাতে Django দুটিকেই applied হিসেবে চিহ্নিত করে"
+hints:
+  - graph-টি এঁকে ফেলুন - প্রতিটি migration একটি node, যেখান থেকে তার dependency-গুলোর দিকে তীর যায়। কয়টি node-এর উপর কেউই নির্ভর করে না?
+  - ফাইলের নামের নম্বরগুলো শুধু মানুষের সুবিধার জন্য; Django migration-গুলোকে সাজায় তাদের dependency ধরে।
+  - একটি merge migration-এ operations লিস্ট ফাঁকা থাকে, আর dependency থাকে দুটি।
+explanation: |
+  migration-গুলো মিলে একটি dependency graph তৈরি করে, নম্বর দেওয়া লিস্ট নয়। দুটি `0003` ফাইলই `0002_registration`-এর
+  উপর নির্ভর করে, তাই "leaf" node আছে দুটি, আর একটিকে অন্যটির আগে চালাতে হবে কি না তা Django-র জানার উপায় নেই। এই দুটি
+  পরিবর্তন যেহেতু একে অপরের থেকে স্বাধীন (আলাদা column), `makemigrations --merge` এখানে নিরাপদ: এটি এমন একটি migration
+  লেখে যার `dependencies` দুটি leaf-এর উপরই, কিন্তু কোনো operation নেই - ফলে graph-এ আবার একটিই leaf থাকে। ফাইলের নাম
+  বদলালে তার `dependencies` বদলায় না, তাই conflict থেকেই যায় (আর আগেই apply হয়ে যাওয়া migration-এর নাম বদলালে অন্য
+  ডেটাবেসগুলো ভেঙে পড়ে)। `--fake` column তৈরি না করেই migration-গুলোকে applied হিসেবে লিখে রাখত - "no such column"
+  error ডেকে আনার পাকা ব্যবস্থা। দুটি branch-ই যদি *একই* field বদলাত, তবে সহকর্মীর সাথে কথা বলে নিয়ে আপনাকে একটি
+  migration হাতে এডিট করতে হতো (অথবা অন্যটির উপরে সেটি নতুন করে তৈরি করতে হতো)।

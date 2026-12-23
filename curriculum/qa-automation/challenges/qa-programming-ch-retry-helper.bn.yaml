@@ -1,0 +1,41 @@
+title: "যে retry helper মিথ্যা বলেছিল"
+objective: একটি পুনর্ব্যবহারযোগ্য retry helper ঠিক করা, যাতে সেটি প্রতিশ্রুত সংখ্যক চেষ্টা করে, শুধু transient error-এ retry করে এবং চূড়ান্ত ব্যর্থতা কখনো লুকায় না।
+instructions: |
+  টিমের `retry(maxAttempts, action)` helper-টি একটি ধীরগতির staging API-র call-গুলোকে মুড়ে রাখে। তিনটি বাগ রিপোর্ট
+  এসেছে:
+
+  * "আমি `maxAttempts` 3 দিয়েছি, কিন্তু লগে সবসময় মাত্র 2টি চেষ্টা দেখায়।"
+  * "API বন্ধ থাকলে আমার টেস্ট সম্পূর্ণ অন্য একটি লাইনে NullPointerException দিয়ে fail করে।"
+  * "ভুল ডেটার একটি রিকোয়েস্ট (400 Bad Request) পাঁচবার retry হয়েছে। এটি কখনো সফল হবে না - এটি আমাদের টেস্ট ডেটার
+    সত্যিকারের বাগ, সাথে সাথে fail করা উচিত।"
+
+  `retry` এমনভাবে ঠিক করুন যাতে:
+
+  1. এটি **সর্বোচ্চ** `maxAttempts` বার চেষ্টা করে (ইনপুটে সবসময় অন্তত 1) এবং প্রথম সফলতায় থেমে যায়;
+  2. `TransientException` (timeout, 503) প্রিন্ট করে retry করা হয়;
+  3. `PermanentException` (400) প্রিন্ট করে সাথে সাথে আবার throw করা হয় - আর কোনো চেষ্টা নয়;
+  4. প্রতিটি চেষ্টা transient error-এ ব্যর্থ হলে এটি throw করে
+     `GaveUpException("gave up (attempts=<maxAttempts>) - <last error message>")`।
+
+  **ইনপুট**: লাইন 1 হলো `maxAttempts`; লাইন 2-এ (ঐচ্ছিক) fake API প্রতিটি call-এ যে ফলাফল ফেরত দেবে তা ক্রমানুসারে:
+  `ok`, `timeout`, `503` বা `400`। তালিকা শেষ হয়ে গেলে call-গুলো time out করে। `callApi` বা `main` বদলাবেন না।
+
+  **আউটপুট**: প্রতিটি চেষ্টার জন্য একটি লাইন (`attempt <n> succeeded: ...` বা `attempt <n> failed: ...`), তারপর `main`-এর
+  প্রিন্ট করা একটি `RESULT:` লাইন।
+hints:
+  - "maxAttempts = 1 আর 3-এর জন্য লুপটি আসলে কতবার চেষ্টা করে, গুনে দেখুন। তারপর ভাবুন: প্রতিটি চেষ্টা ব্যর্থ হলে মেথডটি কী ফেরত দেয়, আর main সেই মান দিয়ে কী করে?"
+  - "attempt <= maxAttempts ব্যবহার করুন। সর্বশেষ TransientException একটি ভেরিয়েবলে মনে রাখুন, আর লুপের পরে null ফেরত না দিয়ে সেটি থেকে তৈরি একটি GaveUpException throw করুন।"
+  - "দুই ধরনের exception আলাদাভাবে ধরুন: catch (PermanentException e) { print; throw e; } এবং catch (TransientException e) { print; last = e; }।"
+explanation: |
+  helper-টিতে তিনটি defect ছিল, প্রতিটি বাগ রিপোর্টের জন্য একটি করে:
+
+  * **Off-by-one**: `attempt < maxAttempts` একটি চেষ্টা কম করে (আর `maxAttempts` 1 হলে শূন্যটি চেষ্টা)।
+  * **ব্যর্থতা গিলে ফেলা**: লুপের পরে `null` ফেরত দিলে আসল error আড়াল হয়ে যায়। টেস্টটি পরে `NullPointerException` দিয়ে
+    ক্র্যাশ করে (এখানে `result.toUpperCase()`-এ), আর রিপোর্টে timeout-এর কোনো উল্লেখই থাকে না। সর্বশেষ error-টিকে cause
+    হিসেবে বহন করা একটি `GaveUpException` throw করলে প্রমাণটি থেকে যায়।
+  * **যা retry করার নয় তা retry করা**: 400 হয় রিকোয়েস্টটির নিজের কারণে। সেটি retry করলে সময় নষ্ট হয়; আরও খারাপ হলো, যে
+    retry helper `AssertionError` বা permanent error-ও ধরে ফেলে, সেটি পরের কোনো চেষ্টায় একটি সত্যিকারের ব্যর্থতাকে pass
+    বানিয়ে দিতে পারে। শুধু সেই error-গুলোই retry করুন যেগুলো transient বলে আপনি জানেন।
+
+  টেস্ট কোডে retry হলো অনির্ভরযোগ্য *environment* (একটি ধীর staging সার্ভার) সামলানোর হাতিয়ার, flaky *টেস্ট*-এর সমাধান
+  কখনোই নয়। এই helper-এর মতো প্রতিটি চেষ্টা সবসময় লগ করুন, যাতে CI রিপোর্টে দেখা যায় কতবার retry দরকার হয়েছে।

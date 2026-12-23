@@ -1,0 +1,19 @@
+title: এই CHECK constraint কি পুরোনো ডেটা ভেঙে দেবে?
+objective: প্রস্তাবিত একটি constraint যোগ করার আগে বিদ্যমান ডেটায় সেটি লঙ্ঘন করবে এমন row খুঁজে দেখা।
+instructions: |
+  একজন ডেভেলপার একটি নিয়মের প্রস্তাব দিলেন: *"একটি order line-এর `unit_price` সবসময় পণ্যটির `price`-এর সমান হতে
+  হবে"*, যা একটি trigger বা constraint দিয়ে enforce করা হবে। কেউ schema বদলানোর আগে আপনি বিদ্যমান ডেটা যাচাই করে নিচ্ছেন।
+
+  যেসব order line-এ `unit_price` পণ্যটির বর্তমান `price` থেকে আলাদা, তার প্রতিটির তালিকা করুন:
+  `order_id`, `sku`, `unit_price`, `price` (বর্তমান list price) ও `difference` (`price - unit_price`)।
+  `order_id` অনুযায়ী সাজান।
+hints:
+  - "starter কোডটি সব line দেখায়। শুধু সেগুলোই রাখুন যেখানে দাম দুটি মেলে না।"
+  - "WHERE oi.unit_price <> p.price"
+  - "select list-এ p.price - oi.unit_price AS difference যোগ করুন।"
+explanation: |
+  পুরোনো তিনটি line বিক্রি হয়েছিল ছাড়ে অথবা আগের কোনো দামে। তাই প্রস্তাবিত নিয়মটি শুধু অসুবিধাজনক নয়, **ভুল**:
+  `unit_price` ইচ্ছা করেই *অর্ডারের সময়কার* দামটি ধরে রাখে, আর সে কারণেই এটি আলাদা একটি column। যে টেবিলে আগে থেকেই
+  নিয়ম লঙ্ঘনকারী row আছে তাতে constraint যোগ করতে গেলে তা ব্যর্থ হয় (Oracle জানায়
+  `ORA-02293: cannot validate ... check constraint violated`, PostgreSQL `ALTER TABLE`-টিই প্রত্যাখ্যান করে)। সবসময়
+  আগে কুয়েরি করে লঙ্ঘনকারীদের খুঁজে নিন - আর জিজ্ঞেস করুন, নিয়মটি আদৌ বাস্তব কি না।

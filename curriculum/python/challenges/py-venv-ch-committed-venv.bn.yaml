@@ -1,0 +1,33 @@
+title: repository-তে একটি .venv ফোল্ডার
+objective: virtual environment-কে Git-এর বাইরে রাখা এবং তার বদলে requirements ফাইল দিয়ে dependency শেয়ার করা।
+instructions: |
+  এক সহকর্মী Windows-এ প্রজেক্টটি তৈরি করে সবকিছু commit করেছেন, virtual environment-সহ:
+
+  ```text
+  $ git ls-files | head
+  .venv/Scripts/activate
+  .venv/Scripts/python.exe
+  .venv/Lib/site-packages/requests/__init__.py
+  ...                                   (4,812 files, 61 MB)
+  app.py
+  ```
+
+  আপনার Mac-এ `source .venv/bin/activate` দিলে `No such file or directory` এসে ব্যর্থ হয়, আর
+  `.venv/Scripts/python.exe` চালালে আসে `cannot execute binary file`।
+question: টিমের কী করা উচিত?
+options:
+  - "Windows-এরটির পাশে macOS-এ তৈরি আরেকটি venv commit করা, যাতে প্রতিটি OS-এর নিজেরটি থাকে"
+  - "git rm -r --cached .venv দিয়ে venv-টি Git থেকে সরানো, .gitignore-এ .venv/ যোগ করা, একটি requirements.txt commit করা (যেমন python -m pip freeze থেকে), এবং প্রত্যেকে নিজের venv তৈরি করে python -m pip install -r requirements.txt চালানো"
+  - "Windows-এর site-packages ফোল্ডারটি macOS-এর system Python-এ কপি করা"
+  - "virtual environment ব্যবহার বন্ধ করে প্রতিটি মেশিনে সবকিছু globally ইনস্টল করা"
+hints:
+  - একটি venv-এ থাকে একটি নির্দিষ্ট অপারেটিং সিস্টেমের interpreter ফাইল ও compiled package, সাথে যে মেশিনে সেটি তৈরি হয়েছে তার absolute path।
+  - কোন ছোট টেক্সট ফাইল environment-টিকে এত ভালোভাবে বর্ণনা করে যে যেকোনো জায়গায় সেটি আবার গড়ে তোলা যায়?
+explanation: |
+  virtual environment হলো একটি **মেশিন-নির্দিষ্ট build artifact**: এতে থাকে একটি interpreter-এর কপি বা link (এখানে
+  Windows-এর `python.exe`), absolute path-সহ স্ক্রিপ্ট, আর একটি প্ল্যাটফর্মের compiled package। একে এক অপারেটিং সিস্টেম
+  থেকে আরেকটিতে - এমনকি এক ফোল্ডার থেকে আরেক ফোল্ডারেও - নির্ভরযোগ্যভাবে সরানো যায় না, আর এটি repository ফাঁপিয়ে তোলে।
+  শেয়ার করা উচিত **রেসিপিটি**: `requirements.txt` (বা `pyproject.toml`-এর dependency)। `git rm -r --cached .venv`
+  ফোল্ডারটি repository থেকে সরায় কিন্তু আপনার local কপি রেখে দেয়, আর `.gitignore`-এ `.venv/` থাকলে সেটি আর ফিরে আসে না।
+  এরপর প্রত্যেক ডেভেলপার `python -m venv .venv` এবং `python -m pip install -r requirements.txt` চালান। সবকিছু globally
+  ইনস্টল করলে সেই conflict-গুলোই ফিরে আসে, যা ঠেকাতেই venv তৈরি হয়েছে।

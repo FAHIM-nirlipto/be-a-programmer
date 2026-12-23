@@ -1,0 +1,78 @@
+title: লেখক ও কমেন্ট সহ ব্লগ প্ল্যাটফর্ম
+summary: >
+  একাধিক লেখকের একটি ব্লগ - সবার জন্য পড়ার পেজ, Markdown ও draft সহ login-করা editor, moderation সহ কমেন্ট,
+  tag, search ও pagination। অনুশীলন হয় authentication, authorisation, নিরাপদ HTML rendering ও SEO।
+scenario: |
+  বাংলাদেশের একটি tech community ছড়ানো-ছিটানো Facebook পোস্টের বদলে নিজেদের ব্লগ চায়। সদস্যরা Markdown-এ tutorial
+  লেখেন, প্রকাশের আগে একজন editor draft review করেন, পাঠকরা কমেন্ট করেন, আর search engine দিয়ে পোস্টগুলো সহজে খুঁজে
+  পাওয়া দরকার। আগের প্ল্যাটফর্মে কমেন্টে spam ও ক্ষতিকর HTML বড় সমস্যা ছিল।
+functional:
+  - "pagination, tag filter ও full-text search সহ প্রকাশিত পোস্টের public তালিকা"
+  - "code highlighting ও table of contents সহ Markdown থেকে render করা পোস্ট পেজ"
+  - "Register ও login; role হলো READER, AUTHOR ও EDITOR"
+  - "লেখকরা live Markdown preview সহ draft তৈরি ও এডিট করেন; editor প্রকাশ বা প্রত্যাখ্যান করেন"
+  - "login করা ব্যবহারকারীদের কমেন্ট, যেগুলোতে link থাকলে moderation-এর জন্য আটকে থাকে"
+  - "URL-এ slug (/posts/learning-react-hooks) এবং Open Graph meta tag"
+nonFunctional:
+  - "সার্ভারে Markdown থেকে HTML render ও sanitise করা (কোনো script injection সম্ভব নয়)"
+  - "প্রতিটি write endpoint-এ সার্ভারেই authorisation প্রয়োগ"
+  - "3G connection profile-এ পোস্ট পেজ 2 সেকেন্ডের কম সময়ে লোড হয়"
+  - "Password bcrypt বা Argon2 দিয়ে hash করা; login-এ rate limit"
+architecture: |
+  ```text
+   React SPA (or server-rendered pages for SEO)
+      |  public pages        |  editor (auth required)
+      v                      v
+   REST API  -- auth (session cookie or JWT) -- role checks
+      |-- posts, tags, comments services
+      |-- markdown -> HTML -> sanitizer
+      v
+   PostgreSQL or SQLite (full-text search: FTS5 / tsvector)
+  ```
+api:
+  - description: প্রকাশিত পোস্ট (public)
+  - description: render করা HTML সহ একটি প্রকাশিত পোস্ট
+  - description: একটি draft তৈরি (AUTHOR)
+  - description: নিজের draft এডিট (AUTHOR)
+  - description: প্রকাশ করা (EDITOR)
+  - description: কমেন্ট যোগ করা (login করা অবস্থায়)
+  - description: কমেন্ট moderate করা (EDITOR)
+tasks:
+  - "user, role, post, tag ও comment model করুন"
+  - "authentication এবং প্রতিটি write endpoint ব্যবহার করে এমন একটি role-check helper ইমপ্লিমেন্ট করুন"
+  - "সার্ভারে Markdown render ও sanitise করুন; ক্ষতিকর ইনপুট দিয়ে টেস্ট করুন"
+  - "pagination, tag ও search সহ public পেজগুলো বানান"
+  - "live preview ও draft/review workflow সহ editor বানান"
+  - "কমেন্ট moderation ও rate limiting যোগ করুন"
+  - "meta tag ও sitemap যোগ করুন এবং performance মাপুন"
+milestones:
+  - id: m1
+    title: সবার জন্য পড়া
+    description: নাম-না-জানা পাঠকের জন্য পোস্ট, tag, search ও pagination।
+    acceptance:
+      - "public-ভাবে শুধু PUBLISHED পোস্ট দেখা যায়"
+      - "title বা body-র শব্দ দিয়ে search করলে পোস্ট পাওয়া যায়"
+  - id: m2
+    title: লেখার workflow
+    description: লেখকরা draft লেখেন; editor প্রকাশ করেন।
+    acceptance:
+      - "একজন AUTHOR পোস্ট প্রকাশ করতে বা অন্য লেখকের পোস্ট এডিট করতে পারেন না (API থেকে 403)"
+      - "draft preview প্রকাশিত rendering-এর সাথে হুবহু মেলে"
+  - id: m3
+    title: নিরাপদ কমেন্ট
+    description: moderation ও sanitisation সহ কমেন্ট।
+    acceptance:
+      - "script tag থাকা কমেন্ট টেক্সট হিসেবে দেখায় এবং কখনো execute হয় না"
+      - "link থাকা কমেন্ট PENDING-এ যায়"
+  - id: m4
+    title: Production মান
+    description: SEO, performance ও টেস্ট।
+    acceptance:
+      - "প্রতিটি পোস্টে title, description ও Open Graph tag আছে"
+      - "API টেস্ট write অপারেশনের প্রতিটি role/endpoint combination cover করে"
+reviewChecklist:
+  - "প্রতিটি write endpoint সার্ভারে role ও ownership যাচাই করে"
+  - "Markdown/HTML sanitise করা হয়; XSS টেস্ট আছে"
+  - "slug unique ও স্থিতিশীল"
+  - "pagination ও search index ব্যবহার করে"
+  - "Password hash করা; login-এ rate limit আছে"

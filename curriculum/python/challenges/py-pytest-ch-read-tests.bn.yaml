@@ -1,0 +1,24 @@
+title: "কোড রিডিং: এই pytest ফাইলটি আসলে কী টেস্ট করে?"
+objective: fixture, parametrize ও pytest.raises পড়া এবং pytest রানটি কীভাবে রিপোর্ট করবে তা অনুমান করা।
+instructions: |
+  এক সহকর্মী একটি shopping cart-এর জন্য নিচের টেস্ট ফাইলসহ pull request খুলেছেন। মন দিয়ে পড়ুন (এখানে এটি রান করা যাবে
+  না - pytest লাগে) এবং প্রশ্নটির উত্তর দিন।
+question: |
+  ধরে নিন `Cart` সঠিকভাবে ইমপ্লিমেন্ট করা আছে (qty 0 যোগ করা যায় এবং তাতে কিছু বদলায় না; ঋণাত্মক qty cart না বদলেই
+  ValueError তোলে)। এই ফাইলের উপর `python -m pytest -q` চালানো নিয়ে কোন বক্তব্যটি সত্য?
+options:
+  - "4টি টেস্ট চলে। parametrize করা কেসগুলো একটি cart শেয়ার করে, তাই দ্বিতীয় কেসটি 30 + 20 দেখে ব্যর্থ হয়।"
+  - "5টি টেস্ট পাস করে। প্রতিটি টেস্ট fixture থেকে নতুন cart পায়; check_discount সংগ্রহ (collect) হয় না, কারণ তার নাম test_ দিয়ে শুরু নয়।"
+  - "check_discount-সহ 6টি টেস্ট পাস করে, কারণ fixture ব্যবহার করা প্রতিটি ফাংশন pytest চালায়।"
+  - "test_negative_qty_rejected ব্যর্থ হয়, কারণ pytest.raises ব্লকের পরের কোড কখনো চলে না।"
+hints:
+  - টেস্ট আইটেমগুলো গুনুন - তিনটি tuple-ওয়ালা একটি parametrize করা ফাংশন তিনটি আইটেম তৈরি করে।
+  - fixture-টি function-scoped (ডিফল্ট), তাই প্রতিটি টেস্ট আইটেমের জন্য এটি আবার চলে এবং তার yield/teardown প্রতিটিকে ঘিরে রাখে।
+  - শেষ ফাংশনটির নাম দেখুন। collection-এর জন্য pytest নামকরণের কোন নিয়ম মানে?
+explanation: |
+  pytest সংগ্রহ করে `test_total` (1), তিনটি parameter set-সহ `test_add_more` (3) এবং `test_negative_qty_rejected` (1):
+  **5টি আইটেম**। `cart` fixture-এর ডিফল্ট **function scope**, তাই প্রতিটি আইটেম দুটি কলমসহ (মোট 20) একেবারে নতুন cart পায়;
+  `yield`-এর পরের `c.clear()` হলো teardown, যা প্রতিটি টেস্টের পরে চলে। এই কারণেই কেসগুলো আলাদা আলাদাভাবে 30, 50 ও 20
+  প্রত্যাশা করে। `pytest.raises` শুধু `cart.add(...)` লাইনটিকে ঘিরে রাখে; `with` ব্লকের পরের assert স্বাভাবিকভাবেই চলে এবং
+  যাচাই করে যে cart বদলায়নি। `check_discount` **কখনো সংগ্রহ হয় না** - pull request-টির একটি নীরব ফাঁক, যা code review-তে
+  তুলে ধরার মতো: নাম বদলে `test_discount` করুন।

@@ -1,0 +1,18 @@
+title: department-এর গড়ের উপরে
+objective: এমন একটি correlated sub-query ব্যবহার করা, যা বাইরের প্রতিটি row-এর জন্য নতুন করে হিসাব হয়।
+instructions: |
+  একটি pay review-এর জন্য সেই কর্মীদের তালিকা করুন যাঁরা **নিজের department-এর গড় বেতনের চেয়ে বেশি** আয় করেন।
+  (পুরো কোম্পানির গড়ের সাথে তুলনা করা অন্যায্য হতো: CEO একাই সেটিকে অনেকখানি উপরে টেনে তোলেন।)
+
+  `first_name`, `last_name`, `department_id`, `salary` ফেরত দিন - প্রথমে `department_id` অনুযায়ী, তারপর `salary` অনুযায়ী
+  বড় থেকে ছোট ক্রমে সাজিয়ে। যেসব কর্মীর কোনো department নেই তাঁদের বাদ দেওয়া হয়।
+hints:
+  - "starter কোডটি সবাইকে পুরো কোম্পানির একটিমাত্র গড়ের সাথে তুলনা করে। আপনার দরকার প্রতিটি department-এর জন্য একটি করে গড়।"
+  - "বাইরের টেবিলটিকে একটি alias (e) দিন এবং sub-query-র ভেতরে সেটি উল্লেখ করুন।"
+  - "WHERE e.salary > (SELECT AVG(x.salary) FROM employees x WHERE x.department_id = e.department_id)"
+explanation: |
+  sub-query-টি বাইরের কুয়েরির `e.department_id` উল্লেখ করে, আর এতেই সেটি **correlated** হয়ে যায়: ধারণাগতভাবে এটি প্রতিটি
+  কর্মীর জন্য আবার চলে এবং সেই কর্মীর department-এর গড় হিসাব করে। Pavel-এর `department_id` NULL, তাই ভেতরের
+  `WHERE x.department_id = NULL` কোনো কিছুর সাথেই মেলে না, গড় হয় NULL এবং তুলনাটি সত্য হয় না - তাঁকে ঠিকভাবেই বাদ
+  দেওয়া হয়। Executive department-এ আছেন শুধু CEO, যিনি নিজের গড়ের উপরে থাকতে পারেন না। একই ফলাফল একটি window function
+  দিয়েও বের করা যায়: `AVG(salary) OVER (PARTITION BY department_id)`।

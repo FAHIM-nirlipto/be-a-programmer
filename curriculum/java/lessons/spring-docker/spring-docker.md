@@ -50,6 +50,23 @@ quiz:
       System.out.println(two[1] + " " + all.length);
     answer: "a=b=c 4"
     explanation: A limit of 2 splits only at the first '=', so values may contain '='. Without a limit you get every piece.
+  - type: output
+    question: "Spring Boot maps environment variables to property names. What does this plain-Java code print?"
+    code: |
+      String env = "SPRING_DATASOURCE_URL";
+      String property = env.toLowerCase().replace('_', '.');
+      System.out.println(property + " " + property.split("\\.").length);
+    answer: "spring.datasource.url 3"
+    explanation: Lower-casing and turning '_' into '.' gives the property name spring.datasource.url, which has three parts. That is why a container can be configured without any file inside the image.
+  - type: choice
+    question: "You changed one line in BookService.java and rebuild the image with the lesson's Dockerfile. Which steps of the build stage run again?"
+    options:
+      - "All of them - Docker always rebuilds every layer"
+      - "Only COPY src src and the ./mvnw package step after it; the dependency download stays cached"
+      - "Only the dependency download"
+      - "None - the old image is reused completely"
+    answer: 1
+    explanation: A layer is reused while its instruction and its input files are unchanged. pom.xml did not change, so the dependency layer is cached; src changed, so that COPY and every step after it are rebuilt.
 exercise:
   prompt: >
     Containers are configured through environment variables, often from an .env file. Parse the .env lines:
@@ -260,6 +277,60 @@ Native Buildpacks - no Dockerfile needed. And for local development, the `spring
 (Boot 3.1+) starts the services in your `compose.yaml` automatically when you run the app from the IDE and wires
 the connection details for you.
 
+## Another worked example
+
+The walkthrough claimed that copying `pom.xml` before `src` keeps the slow dependency download cached. You can
+check that claim without Docker: the rule of the layer cache is small enough to simulate in plain Java. Each step
+lists what it reads from the build context, and one changed file decides which layers are reused.
+
+```java
+import java.util.*;
+
+public class Main {
+    record Step(String instruction, Set<String> reads) {}    // reads = what the step takes from the build context
+
+    static void build(String title, List<Step> steps, String changed) {
+        System.out.println(title);
+        boolean cacheBroken = false;
+        int rebuilt = 0;
+        for (Step s : steps) {
+            if (s.reads().contains(changed)) cacheBroken = true;    // from here on nothing is reused
+            if (cacheBroken) rebuilt++;
+            System.out.println("  " + (cacheBroken ? "REBUILD " : "CACHED  ") + s.instruction());
+        }
+        System.out.println("  -> " + rebuilt + " of " + steps.size() + " layers rebuilt");
+    }
+
+    public static void main(String[] args) {
+        List<Step> good = List.of(
+                new Step("COPY mvnw pom.xml ./", Set.of("pom.xml")),
+                new Step("RUN ./mvnw dependency:go-offline", Set.of()),
+                new Step("COPY src src", Set.of("src")),
+                new Step("RUN ./mvnw package", Set.of()));
+        List<Step> naive = List.of(
+                new Step("COPY . .", Set.of("pom.xml", "src")),
+                new Step("RUN ./mvnw dependency:go-offline", Set.of()),
+                new Step("RUN ./mvnw package", Set.of()));
+        build("good order, src changed:", good, "src");
+        build("naive order, src changed:", naive, "src");
+        build("good order, pom.xml changed:", good, "pom.xml");
+    }
+}
+```
+
+What is new here:
+
+* The cache is a **chain**: once one layer has to be rebuilt, every layer after it is rebuilt too, even a `RUN`
+  step whose own text did not change. That is the single `cacheBroken` flag.
+* With the good order and a change in `src`, the output is two `CACHED` lines, two `REBUILD` lines and
+  `-> 2 of 4 layers rebuilt` - the dependency download is skipped.
+* With the naive `COPY . .` the same code change gives `-> 3 of 3 layers rebuilt`: the first layer already reads
+  `src`, so Maven downloads every dependency again on each build.
+* Changing `pom.xml` breaks the cache at the very first step (`-> 4 of 4 layers rebuilt`). That is correct and
+  wanted: new dependencies must be downloaded.
+* The practical rule follows directly: order a Dockerfile from "changes rarely" at the top to "changes on every
+  commit" at the bottom.
+
 ## Common mistakes
 
 * **`localhost` inside a container.** It points at the container itself. Use the Compose service name.
@@ -268,6 +339,24 @@ the connection details for you.
 * **`latest` tags everywhere.** `postgres:latest` changes under you; pin major versions like `postgres:16-alpine`.
 * **Running as root** because it is the default.
 * **Losing data** with `docker compose down -v`, which deletes named volumes.
+
+## Try it yourself
+
+Three short drills in plain Java - no Docker needed. Write each one in the Playground, run it and compare with the
+expected result.
+
+1. **A change that touches nothing.** In the worked example add the call
+   `build("good order, README changed:", good, "README.md")`. *Expected:* four `CACHED` lines and
+   `-> 0 of 4 layers rebuilt`.
+2. **Property to environment variable.** Turn the property name `spring.datasource.hikari.maximum-pool-size` into
+   the environment variable Spring Boot reads for it: replace every `.` with `_`, remove every `-` and make it
+   upper case. *Expected:* `SPRING_DATASOURCE_HIKARI_MAXIMUMPOOLSIZE`.
+3. **Read the port mappings.** For the Compose `ports` entries `"8080:8080"`, `"5433:5432"` and `"9090"` print
+   `host -> container`. An entry without `:` publishes the container port on a random host port, so print
+   `random` as the host. *Expected:* `8080 -> 8080`, `5433 -> 5432`, `random -> 9090` (one per line).
+
+If a result differs, print the intermediate value after every step of the conversion - the same habit helps when a
+container ignores a setting: print what it really received with `docker compose exec api env`.
 
 ## Mini assignment
 

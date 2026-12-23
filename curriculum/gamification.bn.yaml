@@ -1,0 +1,67 @@
+levels:
+  - title: কৌতূহলী শিক্ষানবিশ
+  - title: কোড অভিযাত্রী
+  - title: লজিক নির্মাতা
+  - title: জুনিয়র কোডার
+  - title: সমস্যা সমাধানকারী
+  - title: প্রশিক্ষণরত ডেভেলপার
+  - title: প্রজেক্ট নির্মাতা
+  - title: পেশাদার মানসিকতা
+achievements:
+  - id: first-program
+    title: প্রথম প্রোগ্রাম
+    description: আপনি এমন কোড লিখেছেন যা হুবহু প্রত্যাশিত আউটপুট দিয়েছে।
+  - id: first-lesson
+    title: প্রথম লেসন আয়ত্ত
+    description: আপনার প্রথম লেসনের কুইজ ও অনুশীলনী পাস করেছেন।
+  - id: first-bug-fixed
+    title: প্রথম বাগ ঠিক করা
+    description: ভাঙা কোডে একটি বাগ খুঁজে বের করে ঠিক করেছেন।
+  - id: debug-detective
+    title: ডিবাগ গোয়েন্দা
+    description: 5টি ডিবাগিং চ্যালেঞ্জ সমাধান করেছেন - আপনি অনুমান করার আগে তদন্ত করেন।
+  - id: challenges-10
+    title: 10টি চ্যালেঞ্জ সম্পন্ন
+    description: দশটি চ্যালেঞ্জ সমাধান হয়েছে। অনুশীলন দক্ষতায় পরিণত হচ্ছে।
+  - id: challenges-50
+    title: হাফ সেঞ্চুরি
+    description: পঞ্চাশটি চ্যালেঞ্জ সমাধান করেছেন।
+  - id: first-db-query
+    title: প্রথম ডেটাবেস কুয়েরি
+    description: আপনার SQL ঠিক সঠিক row-গুলোই ফেরত দিয়েছে।
+  - id: first-api
+    title: প্রথম API
+    description: REST API তৈরি নিয়ে একটি লেসন সম্পন্ন করেছেন।
+  - id: first-test-suite
+    title: প্রথম টেস্ট স্যুট
+    description: automated testing নিয়ে একটি লেসন সম্পন্ন করেছেন।
+  - id: first-deployment
+    title: প্রথম Deployment
+    description: সফটওয়্যার deploy করা নিয়ে একটি লেসন সম্পন্ন করেছেন।
+  - id: first-agent
+    title: Agent নির্মাতা
+    description: agent loop তৈরি নিয়ে লেসনটি সম্পন্ন করেছেন।
+  - id: first-smart-contract
+    title: প্রথম Smart Contract
+    description: Solidity-র মৌলিক বিষয় নিয়ে লেসনটি সম্পন্ন করেছেন।
+  - id: first-milestone
+    title: মাইলফলক অর্জন
+    description: আপনার প্রথম প্রজেক্ট milestone সম্পন্ন করেছেন।
+  - id: first-backend-project
+    title: প্রথম Backend প্রজেক্ট
+    description: একটি backend প্রজেক্টের সব milestone সম্পন্ন করেছেন।
+  - id: explorer-graduate
+    title: প্রোগ্রামিং অভিযাত্রী
+    description: Stage 0 সম্পন্ন করেছেন - প্রোগ্রামিং আসলে কী তা আপনি জানেন।
+  - id: streak-3
+    title: ওয়ার্ম-আপ চলছে
+    description: টানা তিন দিন সত্যিকারের কিছু শিখেছেন।
+  - id: streak-7
+    title: এক সপ্তাহ অটুট
+    description: সাত দিনের শেখার streak।
+  - id: perfectionist
+    title: সতর্ক চিন্তাবিদ
+    description: পূর্ণ নম্বরসহ পাঁচটি কুইজ।
+  - id: interview-ready-ish
+    title: ইন্টারভিউ অনুশীলন
+    description: নিজের ভাষায় 10টি ইন্টারভিউ প্রশ্নের উত্তর দিয়েছেন।

@@ -1,0 +1,37 @@
+title: shape যাচাইসহ matrix গুণ
+objective: stdin-এ দেওয়া দুটি matrix সাধারণ লিস্ট দিয়ে গুণ করা এবং বেমানান shape বাতিল করা।
+instructions: |
+  stdin থেকে দুটি পূর্ণসংখ্যার matrix **A** ও **B** পড়ুন। প্রতিটি matrix শুরু হয় `rows cols` লাইন দিয়ে, তারপর `rows`টি লাইন,
+  প্রতিটিতে স্পেস দিয়ে আলাদা করা `cols`টি পূর্ণসংখ্যা।
+
+  * `A`-তে `n`টি কলাম এবং `B`-তে `n`টি row থাকলে গুণফল `A x B` প্রিন্ট করুন, প্রতি লাইনে একটি row, সংখ্যাগুলো একটি করে স্পেস
+    দিয়ে আলাদা।
+  * নইলে হুবহু `incompatible` প্রিন্ট করুন।
+
+  উদাহরণ ইনপুট (একটি 2x3 matrix গুণ একটি 3x2 matrix):
+
+  ```text
+  2 3
+  1 2 3
+  4 5 6
+  3 2
+  7 8
+  9 10
+  11 12
+  ```
+
+  আউটপুট:
+
+  ```text
+  58 64
+  139 154
+  ```
+hints:
+  - "আগে shape যাচাই করুন: গুণফল তখনই সম্ভব যখন len(A[0]) == len(B)।"
+  - ফলাফলের (i, j) entry হলো A-এর row i আর B-এর column j-এর dot product।
+  - "zip(*B) দিলে B-এর কলামগুলো পাওয়া যায়; তখন ফলাফলের প্রতিটি row হলো [sum(x * y for x, y in zip(row, col)) for col in zip(*B)]।"
+explanation: |
+  matrix গুণ আসলে dot product-এর একটি গ্রিড: `A`-এর row `i` আর `B`-এর column `j`। ভেতরের মাপ দুটি মিললেই কেবল এটি সংজ্ঞায়িত -
+  `(m, n) x (n, p)` থেকে পাওয়া যায় `(m, p)`। column vector গুণ row vector দিলে একটি পূর্ণ টেবিল পাওয়া যায় (outer product),
+  আর row গুণ column দিলে একটিমাত্র সংখ্যা (dot product)। NumPy-এর `A @ B` একই কাজ করে এবং shape না মিললে
+  `ValueError: matmul: ... mismatch` তোলে।

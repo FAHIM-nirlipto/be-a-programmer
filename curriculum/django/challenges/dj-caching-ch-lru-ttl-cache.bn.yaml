@@ -1,0 +1,27 @@
+title: প্রতি key-তে আলাদা TTL-সহ একটি LRU cache
+objective: least-recently-used eviction-এর সাথে মেয়াদ শেষ হওয়ার সময় মিলিয়ে ইমপ্লিমেন্ট করা, যা একটি সিমুলেট করা ঘড়ি দিয়ে চলে।
+instructions: |
+  Campus Events API টেস্টে যে in-memory cache ব্যবহার করে সেটি তৈরি করুন - ধারণক্ষমতা সীমিত (LRU) এবং প্রতি key-তে
+  একটি TTL আছে, Django-র `LocMemCache`-এর মতো।
+
+  **ইনপুট (stdin):** লাইন 1 হলো capacity (>= 1)। এর পরের প্রতিটি লাইন একটি কমান্ড। ঘড়ি শুরু হয় `0` থেকে।
+
+  * `SET <key> <value> <ttl>` - value-টি জমা রাখুন। `ttl` হলো সেকেন্ডের সংখ্যা, অথবা "কখনো মেয়াদ শেষ হয় না" বোঝাতে
+    `none`। `ttl` যদি `0` হয়, তার মানে "জমা রাখবেন না" (আর ওই key-র আগের কোনো value থাকলে সেটিও সরিয়ে দিন)। কোনো key
+    SET করলে সেটি **most recently used** হয়ে যায়।
+  * `GET <key>` - key-টি যদি থাকে এবং তার মেয়াদ শেষ না হয়ে থাকে (`now < expires_at`), তাহলে value প্রিন্ট করুন এবং
+    key-টিকে most recently used হিসেবে চিহ্নিত করুন; নইলে `miss` প্রিন্ট করুন (এবং মেয়াদ শেষ হওয়া entry-টি ফেলে দিন)।
+  * `TICK <seconds>` - ঘড়ি এগিয়ে দিন।
+
+  **Eviction:** কোনো `SET`-এর পর cache-এ যদি `capacity`-র চেয়ে বেশি key থাকে, তাহলে আগে মেয়াদ শেষ হওয়া সব entry
+  সরিয়ে দিন; এরপরও জায়গা না হলে least recently used key-টি সরিয়ে দিন এবং `evicted <key>` প্রিন্ট করুন।
+hints:
+  - collections.OrderedDict insertion-এর ক্রম ধরে রাখে; move_to_end(key) একটি key-কে most recently used হিসেবে চিহ্নিত করে, আর popitem(last=False) least recently used key-টি সরিয়ে দেয়।
+  - "(value, expires_at) জমা রাখুন, যেখানে \"none\"-এর জন্য expires_at = None। expires_at যখন None নয় এবং now >= expires_at, তখন key-টির মেয়াদ শেষ।"
+  - মেয়াদ শেষ হওয়া key-গুলো শুধু তখনই ঝেড়ে ফেলুন যখন কোনো SET-এর পর cache তার capacity ছাড়িয়ে যায়; এরপরও বড় থাকলে যতক্ষণ বড় থাকে ততক্ষণ OrderedDict-এর সামনের দিক থেকে evict করুন।
+explanation: |
+  একটি `OrderedDict` সস্তায় দুটি আচরণই দেয়: key-গুলোর ক্রমই হলো কোনটি কত সম্প্রতি ব্যবহার হয়েছে তার ক্রম, hit বা
+  overwrite-এর সময় `move_to_end` O(1)-এ চলে, আর `popitem(last=False)` least recently used key-টিকে evict করে। মেয়াদ
+  শেষ হওয়া একটি আলাদা বিষয়, যা lazy ভাবে যাচাই করা হয়: `GET`-এর সময় (miss রিটার্ন করে entry-টি ফেলে দেওয়া হয়) এবং
+  eviction-এর আগে (যাতে মৃত key-গুলো জায়গা দখল করে থাকা অবস্থায় কোনো জীবিত key কখনো evict না হয়)। `ttl=0`-কে
+  "জমা রাখবেন না" আর `none`-কে "চিরকাল" হিসেবে ধরা Django-র `timeout=0` ও `timeout=None`-এরই প্রতিফলন।

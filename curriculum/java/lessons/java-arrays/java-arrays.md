@@ -51,6 +51,24 @@ quiz:
       - "System.out.println(arr[]);"
     answer: 1
     explanation: Printing the array directly shows something like [I@1b6d3586 (type and hash). Arrays.toString formats the contents.
+  - type: output
+    question: What does this print?
+    code: |
+      int[] a = {5, 2, 9};
+      int[] b = Arrays.copyOf(a, 4);
+      Arrays.sort(a);
+      System.out.println(a[0] + " " + b[0] + " " + b[3]);
+    answer: "2 5 0"
+    explanation: copyOf makes a separate array of length 4 - the three values plus one default 0. Sorting a afterwards changes only a (2, 5, 9), so a[0] is 2 while the copy still starts with 5 and ends with the padded 0.
+  - type: choice
+    question: "`int[] marks = {70, 80};` then `for (int m : marks) { m = m + 5; }`. What does the array contain after the loop?"
+    options:
+      - "{75, 85} - for-each updates every element"
+      - "{70, 80} - m is a copy of each element, so changing m does not touch the array"
+      - "{75, 80} - only the first element is updated"
+      - "Nothing - the code throws ArrayIndexOutOfBoundsException"
+    answer: 1
+    explanation: In a for-each loop the variable receives a copy of each value. Assigning to it changes only that local copy. To change the elements you need the position - an index loop with marks[i] = marks[i] + 5.
 exercise:
   prompt: >
     Count how many temperatures in the array are above 30 and print `Hot days: 3`. The starter's loop skips the
@@ -231,6 +249,65 @@ public class Main {
 6. `Arrays.copyOf` makes a real copy, so sorting `sorted` leaves `marks` in its original order.
 7. `grid` is a 2D array with 2 rows and 3 columns; `grid[1][2]` is the second row, third column: `6`.
 
+## Another worked example
+
+The first example only **read** from its array. This one changes an array inside a method, uses an array as a set
+of counters, and walks a 2D array with nested loops - three patterns you will meet in almost every program that
+handles marks, votes, stock or a game board.
+
+```java
+import java.util.Arrays;
+
+public class Main {
+
+    static void addBonus(int[] marks, int bonus) {
+        for (int i = 0; i < marks.length; i++) {
+            marks[i] = Math.min(marks[i] + bonus, 100);   // write back into the same array
+        }
+    }
+
+    public static void main(String[] args) {
+        int[] marks = {78, 92, 65, 98, 70};
+        addBonus(marks, 5);
+        System.out.println("After bonus: " + Arrays.toString(marks));
+
+        int[] rolls = {3, 6, 1, 3, 6, 6, 2, 3, 6};
+        int[] count = new int[7];                 // slots 0..6; slot 0 stays unused
+        for (int r : rolls) {
+            count[r]++;                           // the value itself is the index
+        }
+        for (int face = 1; face <= 6; face++) {
+            System.out.println(face + " came up " + count[face] + " time(s)");
+        }
+
+        int[][] sales = {{120, 80, 100}, {90, 60, 150}};
+        for (int row = 0; row < sales.length; row++) {
+            int rowTotal = 0;
+            for (int col = 0; col < sales[row].length; col++) {
+                rowTotal += sales[row][col];
+            }
+            System.out.println("Shop " + (row + 1) + " total: " + rowTotal);
+        }
+    }
+}
+```
+
+What is new here:
+
+* **A method can change the caller's array.** `addBonus` receives a copy of the *reference*, so `marks` inside the
+  method and `marks` in `main` are the same array. That is why a `void` method is enough here - compare it with
+  `tryToChange(int value)` from the methods lesson, which could not change the caller's `int`. It prints
+  `After bonus: [83, 97, 70, 100, 75]`; `Math.min` keeps 98 + 5 from going above 100.
+* **Changing elements needs the index loop.** `marks[i] = ...` writes into slot `i`. A for-each loop would only
+  change its own copy of each value.
+* **A counting array.** `count` has one counter per dice face. `count[r]++` uses the rolled value as the index, so
+  one pass over `rolls` counts everything - no `if` chain. The array has 7 slots so that the faces 1 to 6 can be
+  used directly as indexes. The output is `1 came up 1 time(s)`, `2 came up 1 time(s)`, `3 came up 3 time(s)`,
+  `4 came up 0 time(s)`, `5 came up 0 time(s)` and `6 came up 4 time(s)`.
+* **Nested loops over a 2D array.** The outer loop picks a row, the inner loop walks its columns.
+  `sales[row].length` asks that row for its own length, and `rowTotal` is reset for each row because it is
+  declared inside the outer loop. The last two lines are `Shop 1 total: 300` and `Shop 2 total: 300`.
+
 ## Common mistakes
 
 * **Off-by-one.** `for (int i = 0; i <= arr.length; i++)` reads `arr[arr.length]` on the last round and crashes.
@@ -243,6 +320,22 @@ public class Main {
   `size()`.
 * **Forgetting that an empty array exists.** `new int[0]` is valid; code like `arr[0]` or dividing by
   `arr.length` must handle it.
+
+## Try it yourself
+
+Three short drills. Use `int[] nums = {4, 8, 15, 16, 23, 42};` for all of them, write the code in the Playground
+and compare with the expected result.
+
+1. **First plus last.** Print the sum of the first and the last element. Use `nums.length`, not the number 5.
+   *Expected:* `46`.
+2. **Count the even numbers.** Loop over the array with for-each and count the values that are even.
+   *Expected:* `4`.
+3. **Running totals.** Create a second array of the same length in which every slot holds the sum of all elements
+   up to and including that position, then print it with `Arrays.toString`.
+   *Expected:* `[4, 12, 27, 43, 66, 108]`.
+
+If you get an `ArrayIndexOutOfBoundsException`, read the number in the message - it is the index you asked for -
+and compare it with the length of the array.
 
 ## Mini assignment
 

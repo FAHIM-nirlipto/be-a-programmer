@@ -1,0 +1,23 @@
+title: events পেজের কুয়েরিগুলো গুনে দেখুন
+objective: N+1 কুয়েরি প্যাটার্ন ধরতে পারা এবং select_related / prefetch_related / annotate-এর মধ্যে সঠিকটি বেছে নেওয়া।
+instructions: |
+  events লিস্টটি ধীর। Django Debug Toolbar প্রায় হুবহু একই রকম ডজন ডজন SQL কুয়েরি দেখাচ্ছে। **published ইভেন্ট আছে
+  20টি**। view ও template পড়ুন, ধরে নিন কোনো caching নেই, এবং কুয়েরিগুলো গুনুন।
+question: কয়টি কুয়েরি চলে, আর কোন queryset সেটিকে একটিতে নামিয়ে আনে?
+options:
+  - "1টি কুয়েরি - QuerySet lazy, তাই সবকিছু একসাথেই লোড হয়; কোনো পরিবর্তনের দরকার নেই"
+  - "21টি কুয়েরি; সমাধান Event.objects.prefetch_related(\"venue\")"
+  - "41টি কুয়েরি (ইভেন্টের জন্য 1টি + venue-র জন্য 20টি + 20টি COUNT); Event.objects.filter(is_published=True).select_related(\"venue\").annotate(num_registrations=Count(\"registrations\")) এবং টেমপ্লেটে {{ event.num_registrations }} ব্যবহার করুন"
+  - "40টি কুয়েরি; সমাধান Event.venue-তে db_index=True যোগ করা"
+hints:
+  - laziness প্রথম কুয়েরিটিকে পিছিয়ে দেয়, কিন্তু সম্পর্কিত অবজেক্টগুলোর কুয়েরি একসাথে মিশিয়ে দেয় না। লুপের প্রতি রাউন্ড ধরে গুনুন।
+  - প্রতিটি event.venue id ধরে একটি lookup চালু করে, আর প্রতিটি .registrations.count একটি SELECT COUNT(*) চালায়।
+  - select_related একই SELECT-এর ভেতরে একটি ForeignKey-কে join করে; annotate(Count(...)) গণনাটিও ওই SELECT-এই সেরে ফেলে।
+explanation: |
+  লিস্টটি নিজে 1টি কুয়েরি। লুপের ভেতরে `event.venue` এমন একটি ForeignKey যা এখনো লোড হয়নি, তাই Django প্রতিটি venue
+  আলাদা করে নিয়ে আসে (20টি কুয়েরি), আর `event.registrations.count` প্রতিটি ইভেন্টের জন্য `SELECT COUNT(*)` চালায় (আরও
+  20টি): মোট 41টি - ক্লাসিক **N+1** সমস্যা, এখানে দুইবার। `select_related("venue")` একটি SQL JOIN যোগ করে, ফলে প্রতিটি
+  ইভেন্টের সাথেই তার venue চলে আসে। গণনার জন্য `annotate(num_registrations=Count("registrations"))` ওই একই কুয়েরিতে
+  একটি `COUNT ... GROUP BY` যোগ করে, ফলে সব মিলিয়ে একটিই কুয়েরি থাকে। `prefetch_related` বানানো হয়েছে reverse ও
+  many-to-many relation-এর জন্য (registration-এর পুরো লিস্টগুলো লোড করতে এটি কাজ করত, বাড়তি একটি কুয়েরি খরচ করে), আর
+  `db_index` শুধু প্রতিটি কুয়েরির গতি বাড়ায় - কয়টি কুয়েরি চলবে সেই সংখ্যা কমায় না।

@@ -58,6 +58,35 @@ quiz:
       - "Sorting a big list"
     answer: 1
     explanation: async shines for I/O-bound waiting. CPU-bound work needs processes (multiprocessing, ProcessPoolExecutor) instead.
+  - type: output
+    question: What does this print?
+    code: |
+      import asyncio
+
+      async def step(name, delay, log):
+          await asyncio.sleep(delay)
+          log.append(name)
+
+      async def main():
+          log = []
+          task = asyncio.create_task(step("a", 0.2, log))
+          await step("b", 0.05, log)
+          log.append("c")
+          await task
+          print(log)
+
+      asyncio.run(main())
+    answer: "['b', 'c', 'a']"
+    explanation: create_task only schedules "a"; it starts running in the background at the next await. Meanwhile main awaits "b" (0.05 s), appends "c", and only then waits for the slower "a" (0.2 s) to finish.
+  - type: choice
+    question: "`fetch(url)` takes about 1 second of network waiting. Inside a coroutine you write `for url in urls: results.append(await fetch(url))` for 10 URLs. How long does it take, and why?"
+    options:
+      - "About 1 second - await makes every call concurrent automatically"
+      - "About 10 seconds - each await finishes before the next fetch even starts, so the waits never overlap"
+      - "About 5 seconds - the event loop runs two at a time"
+      - "It raises an error, because await is not allowed inside a for loop"
+    answer: 1
+    explanation: await pauses this coroutine until that one call is done. Nothing else was started, so the code is sequential. Start all the calls first (gather, create_task or a TaskGroup) and then wait for them together.
 exercise:
   prompt: >
     `fetch_price` simulates a slow API. Make `main` fetch all three prices **concurrently** with `asyncio.gather`,
@@ -232,6 +261,78 @@ asyncio.run(main())
 7. Everything happens in **one thread**. A CPU-heavy loop or `time.sleep` inside a coroutine freezes all others;
    push such work out with `await asyncio.to_thread(func, *args)` or a process pool.
 
+## Another worked example
+
+Real APIs fail now and then, and you usually want to show each answer as soon as it arrives instead of waiting for
+the slowest one. This example retries a failing call with a growing pause (**backoff**), reports results in the
+order they **finish**, and moves an ordinary blocking function off the event loop.
+
+```python
+import asyncio
+import time
+
+ATTEMPTS = {"users": 0, "orders": 0, "stock": 0}
+
+
+async def call_api(name: str, delay: float, fail_times: int) -> str:
+    ATTEMPTS[name] += 1
+    await asyncio.sleep(delay)
+    if ATTEMPTS[name] <= fail_times:
+        raise ConnectionError(f"{name} is busy")
+    return f"{name} ok after {ATTEMPTS[name]} attempt(s)"
+
+
+async def with_retry(name: str, delay: float, fail_times: int, tries: int = 3) -> str:
+    for attempt in range(1, tries + 1):
+        try:
+            return await call_api(name, delay, fail_times)
+        except ConnectionError as exc:
+            print(f"  attempt {attempt} failed: {exc}")
+            await asyncio.sleep(0.1 * attempt)       # back off a little longer each time
+    return f"{name} gave up after {tries} attempts"
+
+
+def checksum(text: str) -> int:                      # ordinary blocking function
+    time.sleep(0.05)
+    return sum(text.encode()) % 1000
+
+
+async def main() -> None:
+    jobs = [with_retry("users", 0.05, 0), with_retry("orders", 0.2, 1), with_retry("stock", 0.01, 5)]
+    for finished in asyncio.as_completed(jobs):      # yields in order of completion
+        print(await finished)
+
+    sums = await asyncio.gather(asyncio.to_thread(checksum, "users"), asyncio.to_thread(checksum, "orders"))
+    print("checksums:", sums)
+
+
+asyncio.run(main())
+```
+
+What is new here:
+
+* **Retry with backoff.** `with_retry` awaits the call inside `try`; on a `ConnectionError` it sleeps `0.1`, then
+  `0.2`, then `0.3` seconds before the next attempt. The sleep is `await asyncio.sleep`, so the other two jobs keep
+  running while this one waits. After `tries` failures it returns a clear "gave up" message instead of crashing.
+* **`asyncio.as_completed`** hands back the awaitables in the order they **finish**, unlike `gather`, which keeps
+  argument order. `users` succeeds first, `orders` succeeds on its second attempt, and `stock` (which always fails)
+  finishes last.
+* **`asyncio.to_thread`** runs the blocking `checksum` (it calls `time.sleep`) in a worker thread, so the event loop
+  stays free. The two checksums take about 0.05 s together, not 0.1 s.
+* The retry messages from different jobs are **interleaved** - proof that the three jobs really run concurrently.
+  The exact output is:
+
+```text
+  attempt 1 failed: stock is busy
+users ok after 1 attempt(s)
+  attempt 2 failed: stock is busy
+  attempt 1 failed: orders is busy
+  attempt 3 failed: stock is busy
+orders ok after 2 attempt(s)
+stock gave up after 3 attempts
+checksums: [562, 655]
+```
+
 ## Common mistakes
 
 * **Forgetting `await`**: `result = fetch()` stores a coroutine object, and Python warns
@@ -243,6 +344,22 @@ asyncio.run(main())
 * **Fire-and-forget `create_task`** without keeping a reference or awaiting it: the task can be garbage-collected or
   its exception lost. Use `TaskGroup`.
 * **Using async for CPU-bound work** and expecting a speed-up. asyncio is for waiting, not computing.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, and compare with the expected result.
+
+1. **Finish order vs result order.** Write `async def greet(name, delay)` that sleeps with `asyncio.sleep`, prints
+   `done <name>` and returns the name in upper case. Run `greet("slow", 0.2)` and `greet("fast", 0.1)` with
+   `gather` and print the result list. *Expected:* `done fast`, then `done slow`, then `['SLOW', 'FAST']`.
+2. **A deadline.** Wrap `asyncio.sleep(1)` in `asyncio.wait_for(..., timeout=0.1)`, catch `TimeoutError` and print
+   `too slow`. *Expected:* `too slow` appears after about 0.1 s, not after 1 s.
+3. **Limited concurrency.** Start 6 jobs that each sleep 0.1 s inside `async with sem:` where
+   `sem = asyncio.Semaphore(2)`. Measure the total time with `time.perf_counter()` and print it with one decimal.
+   *Expected:* `0.3` (three batches of two), not `0.1` and not `0.6`.
+
+If a timing surprises you, add a `print` at the start and end of each coroutine - the order of those lines shows
+exactly when the event loop switched.
 
 ## Mini assignment
 

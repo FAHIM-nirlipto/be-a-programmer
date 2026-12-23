@@ -1,0 +1,128 @@
+title: E-commerce ব্যাকএন্ড (catalog, cart, order, inventory)
+summary: >
+  Spring Boot 3.5-এ একটি ছোট অনলাইন দোকানের ব্যাকএন্ড: category ও search সহ product catalogue, shopping cart,
+  এমন checkout যা অর্ডার তৈরি করে এবং oversell ছাড়াই stock reserve করে, webhook সহ একটি payment-provider stub,
+  idempotent অর্ডার তৈরি, অর্ডার status workflow আর admin রিপোর্ট। এখানে জোর দেওয়া হয়েছে concurrency-র মধ্যেও সঠিক থাকায় -
+  @Version দিয়ে optimistic locking, ট্রানজ্যাকশন, idempotency key - এবং পরিচ্ছন্ন modular কাঠামোয়।
+scenario: |
+  Kantha & Co. একটি গ্রামীণ সমবায়ের হাতে বোনা কাপড়ের পণ্য বিক্রি করে, আর এখন অর্ডার নেয় সোশ্যাল মিডিয়ার মেসেজে। গত ঈদের
+  সেলে তারা শেষ একটি স্কার্ফ চারজন ক্রেতার কাছে বিক্রি করে ফেলেছিল, তারপর কয়েকদিন ধরে ক্ষমা চেয়েছে। এবার তারা একটি ওয়েব
+  শপ আর অন্য একটি দলের বানানো মোবাইল অ্যাপ চালু করছে, তাদের দরকার ব্যাকএন্ড: পণ্য দেখা ও কেনার API, এমন stock ব্যবস্থা যা
+  যা নেই তা কখনো বিক্রি করে না, এমন নিরাপদ checkout যা ক্রেতা "Pay"-তে দুবার ট্যাপ করলেও ডুপ্লিকেট অর্ডার বানায় না, আর
+  সমবায় অফিসের জন্য সহজ admin টুল।
+functional:
+  - Product catalogue - SKU, নাম, বিবরণ, দাম, category ও stock সহ পণ্য; টেক্সট, category ও দামের সীমা দিয়ে পেজে ভাগ করা search
+  - ক্রেতার registration ও login (JWT); role CUSTOMER ও ADMIN
+  - প্রতি ক্রেতার shopping cart - item যোগ, পরিমাণ বদলানো, item সরানো, মোট হিসাব দেখা
+  - Checkout cart থেকে অর্ডার তৈরি করে, stock reserve করে এবং payment-provider stub থেকে একটি payment intent ফেরত দেয়
+  - Checkout idempotent - একই Idempotency-Key header দিলে দ্বিতীয় অর্ডার না বানিয়ে একই অর্ডার ফেরত আসে
+  - Payment webhook endpoint অর্ডারকে PAID বা PAYMENT_FAILED করে; ব্যর্থ বা মেয়াদোত্তীর্ণ payment reserve করা stock ছেড়ে দেয়
+  - অর্ডার status workflow PENDING_PAYMENT -> PAID -> SHIPPED -> DELIVERED, সাথে CANCELLED; অবৈধ পরিবর্তন প্রত্যাখ্যান করা হয়
+  - ক্রেতা নিজের অর্ডার দেখেন; admin সব অর্ডার দেখেন, status বদলান ও stock সমন্বয় করেন
+  - Admin রিপোর্ট - একটি তারিখ সীমার প্রতিদিনের আয় ও সবচেয়ে বেশি বিক্রি হওয়া পণ্য
+nonFunctional:
+  - টাকার অঙ্ক NUMERIC/BigDecimal (বা long হিসেবে minor unit) হিসেবে রাখা, কখনো double নয়
+  - "একসাথে অনেক checkout হলেও stock কখনো ঋণাত্মক হয় না - @Version সহ optimistic locking ও retry, সাথে একটি CHECK constraint"
+  - checkout-এর সময় অর্ডারের দাম order line-এ কপি করা হয়, যাতে পরে দাম বদলালেও পুরনো অর্ডার না বদলায়
+  - webhook HMAC signature header দিয়ে যাচাই করা হয় এবং idempotentভাবে প্রক্রিয়া করা হয়
+  - কোনো cyclic dependency ছাড়া modular package কাঠামো (catalog, cart, ordering, inventory, payment), যা ArchUnit দিয়ে যাচাই করা
+  - concurrency টেস্ট প্রমাণ করে যে stock-এ 5টি item থাকা অবস্থায় 20টি সমান্তরাল checkout ঠিক 5টি অর্ডার তৈরি করে
+  - OpenAPI docs, order id সহ structured log, Flyway migration, Testcontainers integration test, Docker Compose সেটআপ
+architecture: |
+  একটি modular monolith: একটি deployable, পাঁচটি module যারা service interface ও domain event-এর মাধ্যমে কথা বলে।
+
+  ```text
+  web/mobile ──> SecurityFilterChain (JWT) ──> controllers per module
+                                                   │
+  ┌──────────┐   ┌────────┐   ┌──────────────────────────┐   ┌────────────┐   ┌──────────┐
+  │ catalog  │<──│  cart  │──>│ ordering (CheckoutService)│──>│ inventory  │   │ payment  │
+  │ products │   │ items  │   │ orders, lines, status    │   │ stock with │   │ provider │
+  │ search   │   └────────┘   │ idempotency keys         │   │ @Version   │   │ stub +   │
+  └──────────┘                └──────────┬───────────────┘   └────────────┘   │ webhooks │
+                                         │ events: OrderPlaced, OrderPaid,    └────┬─────┘
+                                         │         PaymentFailed  <────────────────┘
+                                         v
+                               reporting (read-only queries)
+  PostgreSQL 16 (Flyway) - one schema, tables owned by one module each
+  ```
+api:
+  - description: সবার জন্য উন্মুক্ত, পেজে ভাগ করা product search
+  - description: হাতে থাকা stock সহ পণ্যের বিস্তারিত
+  - description: "ADMIN - একটি পণ্য তৈরি"
+  - description: "ADMIN - হাতে থাকা stock নির্ধারণ (optimistic locking, conflict হলে 409)"
+  - description: বর্তমান ক্রেতার cart, প্রতিটি line-এর মোট ও সর্বমোট সহ
+  - description: "Body { quantity } - item যোগ বা পরিবর্তন; পরিমাণ stock ছাড়িয়ে গেলে 409"
+  - description: একটি item সরানো
+  - description: "Header Idempotency-Key - 201 { orderId, total, paymentIntent }; একই key দিলে একই অর্ডার; stock না থাকলে 409"
+  - description: "HMAC signature header সহ provider callback; PAID বা PAYMENT_FAILED চিহ্নিত করে; duplicate উপেক্ষা করা হয়"
+  - description: ক্রেতার নিজের অর্ডার, পেজে ভাগ করা
+  - description: "line সহ অর্ডার; অন্য ক্রেতার হলে 404"
+  - description: "ADMIN - SHIPPED, DELIVERED বা CANCELLED-এ নেওয়া; অবৈধ পরিবর্তনে 409"
+  - description: "ADMIN - প্রতিদিনের আয় ও শীর্ষ পণ্য"
+tasks:
+  - docs/ ফোল্ডারে module map ও অর্ডার status-এর state diagram লিখুন
+  - Flyway migration ও entity তৈরি করুন, টাকার জন্য BigDecimal এবং stock ও order-এ @Version ব্যবহার করে
+  - paging ও whitelist করা sorting সহ catalogue search বানান
+  - stock মাথায় রেখে পরিমাণ যাচাই সহ cart বাস্তবায়ন করুন
+  - CheckoutService একটিমাত্র ট্রানজ্যাকশনে বাস্তবায়ন করুন - cart পড়া, stock reserve, order ও line তৈরি, cart খালি করা
+  - unique constraint সহ idempotency key যোগ করুন এবং একই key আবার এলে আগের অর্ডার ফেরত দিন
+  - OptimisticLockingFailureException হলে সীমিত সংখ্যকবার checkout retry করুন, তারপর 409 দিন
+  - payment stub ও signed webhook বাস্তবায়ন করুন, idempotent প্রক্রিয়া ও ব্যর্থতায় stock ছেড়ে দেওয়া সহ
+  - অনুমোদিত transition সহ enum হিসেবে status workflow বাস্তবায়ন করুন
+  - ExecutorService ও Testcontainers PostgreSQL দিয়ে একটি concurrency integration test লিখুন
+  - JPQL/SQL aggregate query হিসেবে sales রিপোর্ট যোগ করুন
+  - module সীমার জন্য ArchUnit rule, OpenAPI docs, Docker Compose ও README যোগ করুন
+milestones:
+  - id: m1
+    title: Catalogue ও ডেটা মডেল
+    description: পণ্য, category, stock আর search।
+    acceptance:
+      - migration সব টেবিল constraint সহ তৈরি করে; টাকার কলাম NUMERIC
+      - product search টেক্সট, category ও দামের filter একসাথে paging সহ প্রয়োগ করে
+      - জাভাতে দাম BigDecimal; টাকার কোডে কোথাও double নেই
+  - id: m2
+    title: Cart
+    description: প্রতি ক্রেতার shopping cart।
+    acceptance:
+      - ক্রেতা কেবল নিজের cart দেখতে ও বদলাতে পারেন
+      - হাতে থাকা stock-এর চেয়ে বেশি পরিমাণ 409 দিয়ে প্রত্যাখ্যান করা হয়
+      - মোট হিসাব BigDecimal ও সঠিক rounding দিয়ে করা
+  - id: m3
+    title: Oversell ছাড়া checkout
+    description: optimistic locking সহ ট্রানজ্যাকশনাল অর্ডার তৈরি।
+    acceptance:
+      - 5টি unit-এর ওপর 20টি সমান্তরাল checkout-এর concurrency টেস্টে ঠিক 5টি অর্ডার হয় এবং stock 0 থাকে
+      - order line checkout-এর সময়ের unit price ধরে রাখে
+      - অর্ডার সফলভাবে তৈরি হলে তবেই cart খালি হয়
+  - id: m4
+    title: Idempotency ও payment
+    description: নিরাপদ retry ও signed webhook।
+    acceptance:
+      - একই Idempotency-Key দিয়ে checkout আবার করলে একই order id আসে এবং নতুন কিছু তৈরি হয় না
+      - ভুল signature-এর webhook 401 পায়; duplicate webhook event উপেক্ষা করা হয়
+      - ব্যর্থ payment reserve করা stock ছেড়ে দেয়
+  - id: m5
+    title: অর্ডার workflow ও admin
+    description: status পরিবর্তন, admin টুল ও রিপোর্ট।
+    acceptance:
+      - অবৈধ transition (যেমন DELIVERED -> PAID) 409 দেয়
+      - admin সব অর্ডার দেখতে ও status বদলাতে পারেন; ক্রেতা পারেন না (403)
+      - sales রিপোর্টের মোট হাতে যাচাই করা ডেটার সাথে মেলে
+  - id: m6
+    title: মান ও ডেলিভারি
+    description: architecture rule, টেস্ট, ডকুমেন্ট ও container।
+    acceptance:
+      - ArchUnit টেস্ট module সীমা বাধ্যতামূলক করে
+      - unit, slice ও Testcontainers টেস্ট সহ mvn verify পাস করে
+      - docker compose up demo ডেটা সহ দোকানের ব্যাকএন্ড চালু করে; OpenAPI docs সম্পূর্ণ
+reviewChecklist:
+  - টাকার অঙ্ক শুরু থেকে শেষ পর্যন্ত BigDecimal (বা long minor unit); rounding স্পষ্টভাবে বলা
+  - stock আপডেটে optimistic locking ব্যবহৃত এবং concurrency টেস্ট নির্ভরযোগ্যভাবে পাস করে
+  - checkout একটিমাত্র ট্রানজ্যাকশন এবং প্রতি ক্রেতা ও key অনুযায়ী idempotent
+  - webhook signature constant-time comparison দিয়ে যাচাই করা হয় এবং event deduplicate করা হয়
+  - order line checkout-এর সময়ের দাম সংরক্ষণ করে
+  - status transition এক জায়গায় বাধ্যতামূলক করা
+  - ক্রেতা অন্য ক্রেতার cart বা অর্ডার পড়তে বা বদলাতে পারেন না (টেস্ট করা)
+  - ArchUnit module সীমা বাধ্যতামূলক করে; কোনো module অন্যের repository-তে হাত দেয় না
+  - log-এ order id থাকে, কার্ডের তথ্য বা secret কখনো থাকে না
+  - README সহজ ভাষায় সঠিকতার নিশ্চয়তাগুলো ব্যাখ্যা করে

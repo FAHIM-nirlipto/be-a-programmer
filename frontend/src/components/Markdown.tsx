@@ -6,6 +6,7 @@ import { Link } from "react-router-dom";
 import { Check, Copy, Play, SquareArrowOutUpRight } from "lucide-react";
 import { RunOutput } from "@/components/code/RunOutput";
 import { useRunCode, useRuntimes } from "@/components/code/useRun";
+import { useT } from "@/lib/i18n";
 import type { Language } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { useMentor } from "@/stores/mentor";
@@ -34,6 +35,7 @@ export function playgroundLink(language: string, code: string, dataset?: string 
 }
 
 function CopyButton({ text }: { text: string }) {
+  const t = useT();
   const [done, setDone] = useState(false);
   return (
     <button
@@ -44,15 +46,16 @@ function CopyButton({ text }: { text: string }) {
         setTimeout(() => setDone(false), 1500);
       }}
       className="inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-xs text-slate-400 hover:bg-white/10 hover:text-white"
-      aria-label="Copy code"
+      aria-label={t("shell.md.copyCode")}
     >
-      {done ? <Check className="size-3.5" /> : <Copy className="size-3.5" />} {done ? "Copied" : "Copy"}
+      {done ? <Check className="size-3.5" /> : <Copy className="size-3.5" />} {done ? t("common.copied") : t("common.copy")}
     </button>
   );
 }
 
 /** A fenced code block. Runnable languages get a Run button that executes the snippet for real. */
 function CodeBlock({ language, meta, code, children }: { language: string; meta: string; code: string; children: ReactNode }) {
+  const t = useT();
   const run = useRunCode();
   const runtimes = useRuntimes();
   const patch = useMentor((s) => s.patchContext);
@@ -65,9 +68,9 @@ function CodeBlock({ language, meta, code, children }: { language: string; meta:
     <div className="not-prose group my-5 overflow-hidden rounded-xl border border-border bg-code-bg">
       <div className="flex items-center gap-2 border-b border-white/10 px-3 py-1.5">
         <span className="font-mono text-[11px] uppercase tracking-wider text-slate-400">
-          {language === "text" ? "diagram" : language || "code"}
-          {dataset && <span className="ml-2 normal-case text-cyan">dataset: {dataset}</span>}
-          {norun && RUNNABLE.has(language) && <span className="ml-2 normal-case text-slate-500">· read-only example</span>}
+          {language === "text" ? t("shell.md.diagram") : language || t("shell.md.code")}
+          {dataset && <span className="ml-2 normal-case text-cyan">{t("shell.md.dataset", { name: dataset })}</span>}
+          {norun && RUNNABLE.has(language) && <span className="ml-2 normal-case text-slate-500">{t("shell.md.readOnly")}</span>}
         </span>
         <div className="ml-auto flex items-center gap-1">
           <CopyButton text={code} />
@@ -77,12 +80,12 @@ function CodeBlock({ language, meta, code, children }: { language: string; meta:
                 to={playgroundLink(language, code, dataset)}
                 className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-slate-400 hover:bg-white/10 hover:text-white"
               >
-                <SquareArrowOutUpRight className="size-3.5" /> Playground
+                <SquareArrowOutUpRight className="size-3.5" /> {t("shell.md.playground")}
               </Link>
               <button
                 type="button"
                 disabled={run.isPending || !available}
-                title={available ? "Run this example" : runtimes.data?.runtimes?.[language as Language]?.detail}
+                title={available ? t("shell.md.runExample") : runtimes.data?.runtimes?.[language as Language]?.detail}
                 onClick={() =>
                   run.mutate(
                     { language: language as Language, code, dataset, purpose: "EXAMPLE" },
@@ -94,7 +97,7 @@ function CodeBlock({ language, meta, code, children }: { language: string; meta:
                 }
                 className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-lime/90 px-2.5 py-1 text-xs font-semibold text-black hover:bg-lime disabled:cursor-not-allowed disabled:opacity-40"
               >
-                <Play className="size-3.5" /> Run
+                <Play className="size-3.5" /> {t("common.run")}
               </button>
             </>
           )}

@@ -1,0 +1,29 @@
+title: "সব টাইপের জন্য একটিই max মেথড"
+objective: এমন একটি bounded generic মেথড লেখা যা duplication ছাড়াই Integer, String ও date-এর জন্য কাজ করে।
+instructions: |
+  রিপোর্টিং টিমের কাছে তিনটি copy-paste করা মেথড আছে: `maxInt`, `maxString` আর `maxDate`। সেগুলোর বদলে **একটি** generic
+  মেথড লিখুন:
+
+  ```java
+  static <T extends Comparable<? super T>> Optional<T> maxOf(List<T> items)
+  ```
+
+  এটি সবচেয়ে বড় element ফেরত দেয়, আর ফাঁকা লিস্টের জন্য `Optional.empty()`।
+
+  * ইনপুট (stdin): প্রথম লাইনে টাইপ - `int`, `text` বা `date` (`2025-03-14` এর মতো ISO date)।
+    দ্বিতীয় লাইনে (এটি না-ও থাকতে পারে বা ফাঁকা হতে পারে) স্পেস দিয়ে আলাদা করা সেই টাইপের মানগুলো।
+  * আউটপুট: সর্বোচ্চ মান, আর কোনো মান না থাকলে `empty`।
+
+  `main` আগেই ইনপুট পার্স করে সঠিক `List` বানায়; আপনাকে কেবল `maxOf` লিখে ব্যবহার করতে হবে।
+hints:
+  - "`T extends Comparable<? super T>` bound-টির কারণেই মেথডের ভেতরে `a.compareTo(b)` কল করা যায়।"
+  - লিস্ট ফাঁকা হলে `Optional.empty()` দিয়ে শুরু করুন; নাহলে একটি `best` ভেরিয়েবল রাখুন এবং `item.compareTo(best) > 0` হলেই সেটি বদলান।
+  - "মেথডটি generic করার পর তিনটি branch-এই কল করুন: `maxOf(xs)`, `maxOf(ds)` আর `maxOf(Arrays.asList(tokens))`।"
+explanation: |
+  `<T extends Comparable<? super T>>` একটি upper bound-সহ type parameter ডিক্লেয়ার করে: এমন যেকোনো টাইপ যাকে নিজের ধরনের
+  সাথে তুলনা করা যায়। `? super T` অংশটি গুরুত্বপূর্ণ: `Integer` আর `String` ইমপ্লিমেন্ট করে `Comparable<Integer>` ও
+  `Comparable<String>`, কিন্তু `LocalDate` ইমপ্লিমেন্ট করে `Comparable<ChronoLocalDate>` - নিজেরই একটি supertype। সহজতর
+  `Comparable<T>` bound দিলে date branch-টি compile হতো না। এই bound দিয়ে একটি মেথড তিনটিরই কাজ করে, আর যেসব অবজেক্ট
+  তুলনা করা যায় না তাদের লিস্ট compiler তখনো প্রত্যাখ্যান করে। `Optional<T>` ফেরত দিলে exception ছোড়া বা `null` ফেরত
+  দেওয়ার বদলে ফাঁকা অবস্থাটি স্পষ্ট হয়। JDK-তে একই ধারণার রূপ হলো `Collections.max` (ফাঁকা লিস্টে exception ছোড়ে) আর
+  `stream().max(Comparator.naturalOrder())` (যা `Optional` ফেরত দেয়)।

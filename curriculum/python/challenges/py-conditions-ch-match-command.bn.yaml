@@ -1,0 +1,25 @@
+title: match দিয়ে ছোট্ট একটি কমান্ড interpreter
+objective: literal pattern, capture pattern, বিকল্প (|) এবং wildcard সহ match স্টেটমেন্ট ব্যবহার করা।
+instructions: |
+  আপনি একটি সাধারণ counter অ্যাপের কমান্ড handler বানাচ্ছেন। stdin-এর প্রতিটি লাইন একটি করে কমান্ড; counter শুরু হয়
+  `0` থেকে। `match` স্টেটমেন্টটি এমনভাবে সম্পূর্ণ করুন যাতে:
+
+  | কমান্ড | কী হবে |
+  |---|---|
+  | `add N` | counter-এ পূর্ণসংখ্যা `N` যোগ হবে |
+  | `sub N` | `N` বিয়োগ হবে |
+  | `show` অথবা `print` | `Counter: <value>` প্রিন্ট হবে |
+  | `reset` | counter আবার 0 হবে এবং `Counter reset` প্রিন্ট হবে |
+  | ফাঁকা লাইন | উপেক্ষা করা হবে |
+  | অন্য যেকোনো কিছু | `Unknown command: <the original line>` প্রিন্ট হবে |
+
+  পড়ার লুপ আর `add` case আগে থেকেই লেখা আছে। `# TODO` case-গুলো পূরণ করুন।
+hints:
+  - "line.split() \"sub 4\"-কে [\"sub\", \"4\"] বানিয়ে দেয় - তাই pattern-গুলো হবে লিস্ট।"
+  - "দুটি বিকল্প | দিয়ে একই case ভাগ করতে পারে, যেমন case [\"show\"] | [\"print\"]:"
+  - "ফাঁকা লাইন split করলে খালি লিস্ট হয়, যা case []: pattern-এর সাথে মেলে। এর body হিসেবে pass লিখুন।"
+explanation: |
+  `match` `split()`-এর তৈরি লিস্টটিকে ক্রম অনুযায়ী প্রতিটি pattern-এর সাথে মেলায়। `["sub", number]` ঠিক দুটি শব্দের
+  সাথে মেলে এবং দ্বিতীয়টিকে **capture** করে; `["show"] | ["print"]` দুটি literal pattern-কে এক করে; `[]` ফাঁকা লাইন থেকে
+  পাওয়া খালি লিস্টের সাথে মেলে। pattern দৈর্ঘ্যও যাচাই করে বলে শুধু `add` বা `show now` নির্দিষ্ট case-গুলোর সাথে মেলে
+  না, সোজা wildcard `_`-এ গিয়ে পড়ে।

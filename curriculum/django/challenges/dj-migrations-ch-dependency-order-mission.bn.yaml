@@ -1,0 +1,56 @@
+title: "মিশন: migration runner ফাইলগুলো ভুল ক্রমে apply করছে"
+objective: migration-গুলোকে নাম ধরে নয়, তাদের dependency graph অনুযায়ী সাজানো (একটি topological sort)।
+scenario: |
+  একটি workshop-এর জন্য Campus Events টিম খেলনা গোছের একটি migration runner লিখেছিল, যা একদম নতুন ডেটাবেসে
+  `python manage.py migrate`-এর অনুকরণ করে। প্রজেক্টে যতদিন একটিই অ্যাপ ছিল, এটি কাজ করেছে। এরপর `events` থেকে `venues`
+  অ্যাপটিকে আলাদা করে বের করা হলো, আর এখন নতুন করে setup করতে গেলে একেবারে প্রথম ধাপেই ব্যর্থ হয় - অথচ প্রতিটি migration
+  ফাইলই সঠিক এবং নিজের dependency-গুলো ঠিকঠাক ঘোষণা করেছে।
+
+  runner-টি stdin থেকে প্রতি লাইনে একটি করে migration পড়ে:
+
+  ```text
+  <app>.<name> ; <comma-separated dependencies, or -> ; <operation>
+  ```
+
+  operation হলো `create <table>` এবং `add <table>.<column>`, আর foreign key-র জন্য এর পরে ঐচ্ছিকভাবে
+  `refs <table>[,<table>...]` থাকতে পারে - reference করা টেবিলটিকে আগে থেকেই থাকতে হবে, ঠিক আসল foreign-key
+  constraint-এর মতো।
+
+  আসল Django কখনোই migration-গুলোকে ফাইলের নাম ধরে সাজায় না: এটি প্রতিটি migration-এর `dependencies` থেকে একটি graph
+  তৈরি করে এবং কোনো migration যা কিছুর উপর নির্ভর করে তার সবটুকু apply হওয়ার পরেই কেবল সেটি apply করে। খেলনা runner-টিকে
+  দিয়েও একই কাজ করান।
+hypotheses:
+  - text: "plan() migration-গুলোকে id ধরে বর্ণানুক্রমে সাজায়, তাই events.0001_initial চলে venues.0001_initial-এর আগে, যদিও এটি সেটির উপরই নির্ভর করে।"
+  - text: "events.0001_initial migration ফাইলটিই ভুল; venues_venue-কে এর reference করা উচিত নয়।"
+    why: Event-এর সত্যিই Venue-র দিকে একটি foreign key আছে, আর migration-টি সঠিকভাবেই venues.0001_initial-কে dependency হিসেবে উল্লেখ করেছে। ডেটা ঠিকই আছে।
+  - text: "reference করা যেসব টেবিল নেই, apply()-এর উচিত সেগুলো নিজে থেকেই তৈরি করে নেওয়া।"
+    why: তাতে ক্রমের আসল বাগগুলো চাপা পড়ে যেত এবং ভুল column নিয়ে টেবিল তৈরি হতো। Django কখনোই এমন করে না।
+  - text: "migrate করার আগে ডেটাবেসটি মুছে ফেলতে হবে।"
+    why: এটি এমনিতেই একটি নতুন, ফাঁকা schema - মুছে ফেলার মতো কিছুই নেই।
+instructions: |
+  1. সবচেয়ে সম্ভাব্য মূল কারণটি বেছে নিন।
+  2. `plan(migrations)` এমনভাবে ঠিক করুন যাতে এটি migration-গুলোকে একটি বৈধ dependency ক্রমে ফেরত দেয়। একই সময়ে
+     একাধিক migration প্রস্তুত থাকলে সেগুলো **ইনপুটের ক্রমেই** নিন (লিস্টে প্রথম যেটি প্রস্তুত, সেটিই আগে যাবে)।
+  3. কোনো এক পর্যায়ে যদি migration বাকি থাকে অথচ একটিও প্রস্তুত না থাকে, তবে
+     `CircularDependencyError: <remaining ids in input order, joined by ", ">` প্রিন্ট করুন এবং কিছুই apply করবেন না।
+
+  আউটপুট (আগে থেকেই implement করা): প্রতিটি migration-এর জন্য `Applying <id>... OK`, তারপর প্রতিটি টেবিল
+  `<table>: <columns>` আকারে (যোগ করা কোনো column না থাকলে `-`), তৈরি হওয়ার ক্রমে।
+hints:
+  - "একটি migration তখনই \"প্রস্তুত\", যখন তার deps লিস্টের প্রতিটি id আগেই plan-এ বসানো হয়ে গেছে।"
+  - "লুপ: বাকি থাকা migration-গুলোর মধ্যে প্রথম প্রস্তুতটি খুঁজুন, সেটিকে plan-এ সরান, applied হিসেবে চিহ্নিত করুন, আবার একই কাজ করুন।"
+  - "migration বাকি থাকা অবস্থায় পুরো এক দফা খুঁজেও যদি প্রস্তুত কিছু না মেলে, তবে `raise ValueError(\"CircularDependencyError: \" + ...)` করুন - main() সেটি প্রিন্ট করে দেয়।"
+explanation: |
+  dependency ধরে সাজানো মানে migration graph-এর একটি **topological sort**। এখানে ব্যবহৃত সহজ সংস্করণটি বারবার সেই
+  প্রথম migration-টি তুলে নেয় যার সব dependency পূরণ হয়ে গেছে; কিছু migration বাকি থাকা অবস্থায় একটিও প্রস্তুত না থাকলে
+  বুঝতে হবে graph-এ একটি cycle আছে। Django-র migration loader এই একই কাজ করে `MigrationGraph` দিয়ে - cycle থাকলে
+  `CircularDependencyError` raise করে, আর কোনো dependency এমন migration-এর নাম বললে যার অস্তিত্বই নেই, তখন raise করে
+  `NodeNotFoundError`। `0001`-এর মতো ফাইল নম্বর শুধু মানুষের সুবিধার জন্য একটি রীতি - দুটি অ্যাপেরই একটি করে
+  `0001_initial` থাকতে পারে, আর merge টেস্টটি দেখিয়ে দেয় যে branch-গুলো এসে মিললে একই অ্যাপের ভেতরেও নম্বর দিয়ে বৈধ ক্রম
+  পাওয়া যায় না।
+rootCause: |
+  `plan()` migration-গুলোকে তাদের id স্ট্রিং ধরে সাজাত। বর্ণানুক্রমে `events.0001_initial` আসে `venues.0001_initial`-এর
+  আগে, কিন্তু `events.0001_initial` এমন একটি টেবিল তৈরি করে যাতে `venues_venue`-র দিকে একটি foreign key আছে, তাই একে
+  চলতে হবে দ্বিতীয়তে। প্রতিটি migration-এর `dependencies` লিস্টে সঠিক তথ্য আগে থেকেই ছিল; runner-টি স্রেফ সেটি উপেক্ষা
+  করেছে। sort-এর জায়গায় dependency-চালিত (topological) ক্রম বসালে নতুন setup ঠিক হয়ে যায়, আর সেই সাথে অসম্ভব, চক্রাকার
+  dependency শৃঙ্খলগুলোর অর্ধেকটা apply করে বসার বদলে সেগুলো ধরাও পড়ে।

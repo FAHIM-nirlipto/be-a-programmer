@@ -1,0 +1,27 @@
+title: serializer-এর N+1 খুঁজে বের করে ঠিক করুন
+objective: serializer-এর কারণে তৈরি হওয়া N+1 কুয়েরি শনাক্ত করা এবং যে queryset সেগুলো দূর করে সেটি বেছে নেওয়া।
+instructions: |
+  Campus Events-এর registrations endpoint 50টি আইটেমের একটি page দিতে 2 সেকেন্ড সময় নেয়। কোডটি পড়ুন এবং এমন পরিবর্তনটি
+  বেছে নিন যা **JSON আউটপুট না বদলে** লিস্টটিকে নির্দিষ্ট (constant) সংখ্যক কুয়েরিতে নামিয়ে আনে।
+
+  মডেল: `Registration.event -> Event`, `Registration.student -> User`, `Event.venue -> Venue`,
+  `Registration.answers` হলো `Answer(registration=...)` থেকে আসা একটি reverse FK।
+question: কোন queryset (প্রয়োজন হলে serializer `answer_count`-কে সাধারণ IntegerField হিসেবে পড়বে) N+1 ঠিক করে?
+options:
+  - "Registration.objects.prefetch_related('event', 'student').order_by('-created_at') - আর get_answer_count যেমন আছে তেমনই থাকবে"
+  - "Registration.objects.select_related('event__venue', 'student').annotate(answer_count=Count('answers')).order_by('-created_at') - আর answer_count বদলে IntegerField(read_only=True) করতে হবে"
+  - "Registration.objects.select_related('answers').order_by('-created_at')"
+  - "Registration.objects.all().only('id').order_by('-created_at')"
+hints:
+  - "গুনে দেখুন, serializer প্রতি row-তে কয়টি relation ছোঁয়: event, event.venue, student ও answers।"
+  - এর তিনটি একক মানের (forward foreign key); একটি হলো reverse relation, যার উপর count করা হচ্ছে।
+  - "forward relation-গুলোকে `event__venue` ধরে JOIN করুন, আর answers গোনার কাজটি ডেটাবেসকে একই কুয়েরিতে করতে দিন।"
+explanation: |
+  মূল serializer প্রতিটি registration-এর জন্য সর্বোচ্চ চারটি বাড়তি কুয়েরি চালায়: `event`, `event.venue`, `student` ও
+  `answers.count()` - মোট 1 + 4N কুয়েরি। `select_related("event__venue", "student")` একক মানের তিনটি relation-কেই মূল
+  কুয়েরিতে JOIN করে নেয়, আর `annotate(answer_count=Count("answers"))` `GROUP BY` দিয়ে সংখ্যাটি হিসাব করে, ফলে লিস্টের
+  জন্য লাগে একটিই কুয়েরি (সাথে pagination-এর `COUNT`)।
+
+  Option A-তে এখনো প্রতি row-তে একটি count কুয়েরি চলে (আর যেখানে JOIN সস্তা সেখানে prefetch ব্যবহার করে)। Option C
+  `FieldError` raise করে - `select_related` reverse relation অনুসরণ করতে পারে না। Option D বাকি সব column-কে defer করে
+  দেয়, ফলে প্রতিবার কোনো field পড়তে গেলেই *আরও বেশি* কুয়েরি চলে।

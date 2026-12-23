@@ -1,0 +1,27 @@
+title: "Polymorphic shape - instanceof নিষেধ"
+objective: ছোট একটি class hierarchy মডেল করা এবং dynamic dispatch ব্যবহার করে প্যারেন্ট টাইপের মাধ্যমে মিশ্র অবজেক্ট প্রসেস করা।
+instructions: |
+  একটি ডিজাইন টুলের নানা রকম shape-এর ক্ষেত্রফল দরকার। `Shape` নামে একটি প্যারেন্ট টাইপ (class, abstract class বা
+  interface - আপনার পছন্দ) দিয়ে hierarchy বানান, যাতে `double area()` আর `String name()` থাকবে, সাথে তিনটি subclass:
+
+  | ইনপুট লাইন | Shape | ক্ষেত্রফল |
+  |---|---|---|
+  | `circle r` | Circle | π·r² (`Math.PI` ব্যবহার করুন) |
+  | `rect w h` | Rectangle | w·h |
+  | `tri b h` | Triangle | b·h / 2 |
+
+  * ইনপুট (stdin): `n`, তারপর উপরের মতো `n` টি লাইন (`n >= 1`)।
+  * আউটপুট: প্রতিটি shape-এর জন্য একটি লাইন `<name>: <area with 2 decimals>`, যেখানে name হলো `Circle`, `Rectangle` বা
+    `Triangle`; তারপর `Total: <sum with 2 decimals>`; তারপর `Largest: <name>` (সমান হলে প্রথমটি)।
+
+  যে কোড প্রিন্ট করে, যোগ করে আর সবচেয়ে বড়টি খোঁজে তাকে শুধু `Shape` নিয়েই কাজ করতে হবে - **কোনো `instanceof` নয়,
+  shape-এর নাম দেখে যাচাইও নয়**। কোন ক্লাস তৈরি হবে সে সিদ্ধান্ত নিতে পারবে কেবল ইনপুট পড়ার জায়গাটি।
+hints:
+  - "একটি উপায়: interface Shape { double area(); String name(); } আর class Circle implements Shape { ... }।"
+  - in.next() দিয়ে ধরনটি পড়ুন এবং তার উপর switch দিয়ে সঠিক অবজেক্ট তৈরি করুন - concrete ক্লাসগুলোর কথা জানবে কেবল এই এক জায়গা।
+  - পড়ার পর Shape[]-এর উপর একটি for-each লুপই s.name() ও s.area() প্রিন্ট করতে, total-এ যোগ করতে আর সবচেয়ে বড়টি ট্র্যাক করতে পারে - বাকিটা dynamic dispatch করে দেয়।
+explanation: |
+  প্রতিটি shape নিজের ক্ষেত্রফল নিজেই হিসাব করতে জানে, তাই প্রসেসিং লুপ কেবল প্যারেন্ট টাইপের উপর `s.area()` আর
+  `s.name()` কল করে; JVM রানটাইমে প্রতিটি কল সঠিক subclass-এ পৌঁছে দেয়। concrete ক্লাসগুলোর উল্লেখ আছে কেবল factory
+  switch-এ, যা ইনপুটকে অবজেক্টে রূপ দেয়। পরে `Hexagon` যোগ করা মানে একটি নতুন ক্লাস আর একটি নতুন `case` - প্রিন্ট, যোগ
+  আর "largest"-এর logic কখনো বদলায় না। বাস্তবে open/closed principle ঠিক এটাই।

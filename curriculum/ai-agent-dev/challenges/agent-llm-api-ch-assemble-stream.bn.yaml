@@ -1,0 +1,36 @@
+title: stream হয়ে আসা reply আবার জোড়া লাগান
+objective: streaming event থেকে text আর tool call জোড়া লাগানো, এবং stream মাঝপথে কেটে গেলে তা ধরতে পারা।
+instructions: |
+  stdin-এর প্রতিটি লাইন stream হয়ে আসা একটি reply-এর একটি event, JSON আকারে। event-গুলো Anthropic streaming format-এর
+  একটি সংক্ষিপ্ত রূপ:
+
+  | event | গুরুত্বপূর্ণ ফিল্ড |
+  |---|---|
+  | `message_start` | নেই |
+  | `content_block_start` | `index`, `block`: `{"type": "text"}` অথবা `{"type": "tool_use", "name": ...}` |
+  | `content_block_delta` | `index`, এবং `text` অথবা `partial_json` |
+  | `content_block_stop` | `index` |
+  | `message_delta` | `stop_reason`, `output_tokens` (চলমান মোট সংখ্যা, বৃদ্ধির পরিমাণ নয়) |
+  | `message_stop` | নেই |
+  | `error` | `message` |
+
+  অন্য যেকোনো type-এর event (যেমন `ping`) এবং ফাঁকা লাইন উপেক্ষা করুন। সম্পূর্ণ reply-টি প্রিন্ট করুন:
+
+  * `index` অনুযায়ী সাজানো প্রতিটি block-এর জন্য: `text: <joined text>`, অথবা `tool: <name> <arguments>`, যেখানে argument-গুলো
+    প্রিন্ট হবে `json.dumps(args, sort_keys=True)` দিয়ে। কোনো tool-এর জন্য JSON-এর কোনো টুকরো না এলে তার argument হবে `{}`।
+  * এরপর `stop: <stop_reason>` এবং `output tokens: <last total>`
+
+  দুটি বিশেষ ক্ষেত্রে **পুরো** আউটপুটের জায়গায় মাত্র একটি লাইন বসবে:
+
+  * একটি `error` event এলে: `failed: <message>`
+  * `message_stop` ছাড়াই ইনপুট শেষ হয়ে গেলে: `incomplete stream`
+hints:
+  - আগে সংগ্রহ করুন, প্রিন্ট করুন শেষে। ইনপুট শেষ না হওয়া পর্যন্ত আপনি জানেন না stream-টি সম্পূর্ণ কি না।
+  - "প্রতিটি block-এর টুকরোগুলো index দিয়ে বেছে নেওয়া তার নিজস্ব লিস্টে রাখুন। দুটি block-এর event মিশে আসতে পারে।"
+  - "partial_json-এর টুকরোগুলো জোড়া দিন এবং ফলাফলের উপর একবারই json.loads কল করুন: json.loads(''.join(parts) or '{}')।"
+explanation: |
+  প্রোগ্রামটি সংগ্রহ করা আর ব্যবহার করাকে আলাদা রাখে। tool call-এর বেলায় এটাই সবচেয়ে জরুরি: একটি `delete_file` call-এর
+  অর্ধেকটা কখনোই রান হওয়া চলবে না, তাই `message_stop` না আসা পর্যন্ত কিছুই parse বা প্রিন্ট করা হয় না। argument-গুলো আসে
+  text-এর টুকরো হয়ে, যা যেকোনো জায়গায় কাটা পড়তে পারে, এমনকি একটি key-এর মাঝখানেও, আর শুধু জোড়া লাগানো text-টিই JSON।
+  অচেনা event বাদ দেওয়া হয়, কারণ একটি provider পুরোনো ক্লায়েন্ট না ভেঙেই নতুন type যোগ করতে পারে। token-এর সংখ্যাটি চলমান
+  মোট, তাই শেষ মানটিই সঠিক, আর যোগ করলে ভুল হতো।

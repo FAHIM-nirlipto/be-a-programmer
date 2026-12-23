@@ -1,0 +1,35 @@
+title: ছোট একটি MCP সার্ভার
+objective: Model Context Protocol যেভাবে চায়, সেভাবে JSON-RPC message-এর উত্তর দেওয়া।
+instructions: |
+  MCP-র stdio transport-এর জন্য একটি সার্ভার লিখুন, revision `2026-07-28` (সরলীকৃত)। stdin-এর প্রতিটি লাইন একটি message।
+  প্রতিটি reply-এর জন্য `json.dumps(reply, sort_keys=True)` দিয়ে একটি করে লাইন প্রিন্ট করুন।
+
+  `P` বলতে `io.modelcontextprotocol/` prefix-টি বোঝানো হচ্ছে। এই ক্রমে যাচাই করুন:
+
+  1. লাইনটি বৈধ JSON নয়: error `-32700`, message `Parse error`। এই reply-তে কোনো `id` key **নেই**, কারণ id জানা নেই।
+  2. message-টিতে কোনো `id` key নেই: এটি একটি notification। কিছুই প্রিন্ট করবেন না। (`0` id একটি স্বাভাবিক id।)
+  3. `params._meta`-তে `P` + `protocolVersion` অথবা `P` + `clientCapabilities` নেই (এই ক্রমে যাচাই করুন): error `-32602`,
+     message `Missing _meta field: <key without the prefix>`
+  4. version-টি `2026-07-28` নয়: error `-32022`, message `Unsupported protocol version`, এবং
+     `data`: `{"requested": <version>, "supported": ["2026-07-28"]}`
+  5. `tools/list`: এমন result যাতে আছে `resultType` `"complete"`, `tools` (`TOOLS` লিস্টটি), `ttlMs` `60000` এবং
+     `cacheScope` `"public"`
+  6. `tools/call`: `params.name`-কে `find_book` হতে হবে, নইলে error `-32602`, message `Unknown tool: <name>`। result-এ থাকে
+     `resultType` `"complete"`, `content` `[{"type": "text", "text": ...}]` এবং `isError`:
+     * `arguments.title` নেই অথবা সেটি স্ট্রিং নয়: `isError` true, text `title must be a string`
+     * বইটি অচেনা: `isError` true, text `No book called <title>`
+     * অন্যথায় `isError` false, আর text হিসেবে shelf, যেমন `shelf 4`
+  7. অন্য যেকোনো method: error `-32601`, message `Method not found: <method>`
+
+  প্রতিটি reply-তে থাকে `"jsonrpc": "2.0"` এবং, নিয়ম 1 ছাড়া বাকি সব ক্ষেত্রে, রিকোয়েস্টের `id`, অপরিবর্তিত। ফাঁকা লাইন বাদ দিন।
+hints:
+  - "দুটি helper লিখুন: error(code, message, **extra) এবং text(value, is_error)। তখন প্রতিটি নিয়ম এক লাইনেই হয়ে যায়।"
+  - "নিয়ম 2-এর জন্য 'id' not in message ব্যবহার করুন। message.get('id') দিলে id 0 হারিয়ে ফেলতেন।"
+  - "params, _meta আর arguments না-ও থাকতে পারে। এগুলো পড়ুন params = message.get('params') or {} দিয়ে, আর বাকিগুলোও একইভাবে।"
+explanation: |
+  সার্ভারটির বেশিরভাগ কাজই হলো ব্যর্থতার উত্তর সঠিক জায়গায় দেওয়া। অচেনা method বা tool হলো রিকোয়েস্টের ভুল, তাই সেটি
+  একটি JSON-RPC `error`। বই না পাওয়া বা ভুল argument এমন কিছু যা মডেল নিজেই শুধরে নিতে পারে, তাই সেটি `isError: true`-সহ
+  একটি স্বাভাবিক `result`। notification-এর কোনো reply-ই হয় না, আর ভাঙা লাইনের reply-তে id থাকা সম্ভব নয়।
+
+  এটি শেখার জন্য বানানো একটি সরলীকৃত মডেল। একটি পূর্ণাঙ্গ সার্ভারকে `server/discover`-ও implement করতে হয়, আর তার উচিত
+  নিজের result-গুলোর `_meta`-তে নিজের পরিচয় দেওয়া। বাস্তব কাজের জন্য একটি official SDK ব্যবহার করুন।

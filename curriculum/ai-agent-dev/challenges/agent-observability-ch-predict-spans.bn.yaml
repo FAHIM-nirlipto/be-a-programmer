@@ -1,0 +1,15 @@
+title: span-গুলোর ক্রম অনুমান করুন
+objective: span কখন খোলে ও বন্ধ হয় তা অনুমান করা, exception-এর পরের অবস্থা সহ।
+instructions: |
+  প্রোগ্রামটি পড়ুন এবং সেটি ঠিক যা প্রিন্ট করে, লাইন ধরে ধরে লিখুন। span-গুলো কোন ক্রমে শেষ হয়, আর tool error তোলার পরে
+  কী ঘটে, সেদিকে খেয়াল রাখুন।
+hints:
+  - with statement-এর বাইরের except ব্লকে exception পৌঁছানোর আগেই finally-র কোড চলে।
+  - বাইরের try ব্লকটি error-টি ধরে ফেলে, তাই run span কোনো exception দেখেই না। তার status কী থাকে?
+explanation: |
+  exception উপরের দিকে ওঠার পথেই `finally` tool span-টি বন্ধ করে, তাই observation-এর আগে `end tool error` প্রিন্ট হয়।
+  `raise`-এর পরের লাইনটি কখনো চলে না। বাইরের `except` error-টি `run` span-এর ভেতরেই সামলে নেয়, তাই `run` শেষ হয় `ok`
+  দিয়ে।
+
+  আসল trace দেখতে এমনই হয়: সফল run-এর ভেতরে একটি ব্যর্থ tool। আপনার dashboard যদি কেবল ব্যর্থ run গোনে, তাহলে এই
+  error-গুলো চাপা পড়ে যায়। tool error-ও গুনুন।

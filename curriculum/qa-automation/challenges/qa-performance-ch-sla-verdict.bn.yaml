@@ -1,0 +1,45 @@
+title: "Pass নাকি fail? SLA-র বিপরীতে একটি load test যাচাই করুন"
+objective: raw ফলাফল থেকে throughput, error rate ও শুধু-সফল রিকোয়েস্টের percentile হিসাব করা এবং k6 threshold-এর মতো SLA-কে স্বয়ংক্রিয় রায়ে রূপ দেওয়া।
+instructions: |
+  performance লক্ষ্যমাত্রা পূরণ না হলে CI-এর উচিত নিজে থেকেই রিলিজ আটকে দেওয়া। সেই gate-টি লিখুন।
+
+  **ইনপুট (stdin)**, ফাঁকা লাইন উপেক্ষা করা হয়:
+
+  ```text
+  SLA p95_ms<=800 error_rate_pct<=1 throughput_rps>=5
+  DURATION 10
+  200 120
+  503 35
+  ...
+  ```
+
+  * `SLA` লাইন: এক বা একাধিক নিয়ম `<metric><op><number>`, op হলো `<=`, `>=`, `<` বা `>`।
+  * `DURATION` লাইন: সেকেন্ডে টেস্টের দৈর্ঘ্য।
+  * বাকি প্রতিটি লাইন: একটি রিকোয়েস্টের `<status> <latency_ms>`। সবসময় অন্তত একটি রিকোয়েস্ট থাকে।
+
+  **Metric**
+
+  * **error** হলো এমন রিকোয়েস্ট যার status `0` (কোনো রেসপন্স নেই) অথবা `>= 400`।
+  * `error_rate_pct` = error x 100 / মোট রিকোয়েস্ট। `throughput_rps` = মোট রিকোয়েস্ট / duration।
+  * `p50_ms`, `p90_ms`, `p95_ms`, `p99_ms`, `max_ms` ব্যবহার করে **শুধু সফল রিকোয়েস্টের** latency।
+    percentile-এ nearest rank ব্যবহার হয়: sort করুন, `rank = ceil(p * n / 100)`, ওই 1-ভিত্তিক rank-এর element নিন।
+    কোনো সফল রিকোয়েস্ট না থাকলে এই metric-গুলোর কোনো মান নেই: `n/a` প্রিন্ট করুন এবং check fail করবে।
+  * অন্য যেকোনো metric নাম অজানা: `CHECK <rule>: ERROR (unknown metric)`, এটি ব্যর্থ check হিসেবে গণ্য।
+
+  **আউটপুট**: SLA-র ক্রমে প্রতি নিয়মে একটি লাইন, `CHECK <rule as written>: PASS (actual <value>)` অথবা `FAIL (...)`।
+  latency-র মান পূর্ণসংখ্যা হিসেবে প্রিন্ট হয়; `error_rate_pct` ও `throughput_rps` দুই ঘর দশমিকসহ। threshold-এর সাথে
+  তুলনা করুন নিখুঁত (round না করা) মানটি। শেষ লাইন: `VERDICT: PASS` অথবা
+  `VERDICT: FAIL (<failed> of <total> checks failed)`।
+hints:
+  - "প্রতিটি নিয়ম parse করুন /^([a-z0-9_]+)(<=|>=|<|>)(-?\\d+(?:\\.\\d+)?)$/-এর মতো একটি regular expression দিয়ে, আর প্রিন্ট করার জন্য মূল লেখাটি রেখে দিন।"
+  - "metric ফাংশনগুলোর একটি অবজেক্ট বানান: { error_rate_pct: ..., throughput_rps: ..., p95_ms: ... }। latency হিসাব করুন শুধু সফল রিকোয়েস্ট থেকে, (a, b) => a - b দিয়ে সংখ্যা হিসেবে sort করে।"
+  - "percentile-এর জন্য: লিস্ট ফাঁকা হলে null ফেরত দিন (n/a প্রিন্ট করুন, fail)। অন্যথায় sorted[Math.ceil(p * n / 100) - 1]। শুধু দুটি rate metric-এ toFixed(2) দিয়ে ফরম্যাট করুন।"
+explanation: |
+  k6 threshold বা JMeter/Gatling-এর assertion ধাপ আপনার হয়ে ঠিক এটিই করে: পুরো রানের উপর metric হিসাব করে এমন একটি রায় দেয়
+  যার ভিত্তিতে pipeline ব্যবস্থা নিতে পারে। নিজে লিখলে ওই টুলগুলোর ভেতরে লুকানো সিদ্ধান্তগুলো চোখে পড়ে।
+
+  latency হিসাব হয় শুধু সফল রিকোয়েস্ট থেকে, কারণ ব্যর্থতাগুলো প্রায়ই তাৎক্ষণিক (overload হওয়া gateway থেকে 503) এবং সিস্টেম
+  যখন ধুঁকছে ঠিক তখনই percentile-কে নিচে টেনে নামাত। কিছুই সফল না হলে report করার মতো কোনো latency নেই, তাই check চুপচাপ
+  পাস না করে fail করে। অজানা metric-কেও ব্যর্থতা ধরা হয়: SLA-তে একটি typo (`avg_ms`, `p95ms`) যেন কখনো নীরবে বাদ পড়া check
+  হয়ে না যায়। আর round করা মান নয়, নিখুঁত মান তুলনা করলে 0.004% error rate ভুলবশত `error_rate_pct<=0` নিয়ম পাস করে যেতে
+  পারে না।

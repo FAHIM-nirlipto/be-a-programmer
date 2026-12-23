@@ -1,0 +1,18 @@
+title: প্রতিটি department-এর ভেতরে বেতনের rank
+objective: একটি window function দিয়ে গ্রুপের ভেতরে row-গুলোকে rank করা, সেগুলোকে গুটিয়ে না ফেলে।
+instructions: |
+  বার্ষিক review-এর জন্য প্রত্যেক ম্যানেজার একটি তালিকা পান, যাতে দেখা যায় প্রত্যেকের বেতন **তাঁর নিজের department-এর
+  ভেতরে** কত নম্বরে আছে (1 = ওই department-এ সবচেয়ে বেশি বেতন)। যেসব কর্মীর কোনো department নেই তাঁরা বাদ থাকবেন।
+
+  `department` (নাম), `employee` (`first_name || ' ' || last_name`), `salary`, `dept_rank` ফেরত দিন।
+  `DENSE_RANK` ব্যবহার করুন, যাতে সমান বেতনগুলো একই rank পায়। প্রথমে `department`, তারপর `dept_rank` অনুযায়ী সাজান।
+hints:
+  - "starter কোডটি সবাইকে পুরো কোম্পানির একটিই তালিকায় rank করে। CEO হন #1, আর Executive-এর বাইরের কোনো department-এ কেউ #1 হন না।"
+  - "PARTITION BY প্রতিটি গ্রুপের জন্য নম্বর দেওয়া নতুন করে শুরু করে - GROUP BY-এর মতোই, তবে row-গুলোকে গুটিয়ে না ফেলে।"
+  - "DENSE_RANK() OVER (PARTITION BY e.department_id ORDER BY e.salary DESC)"
+explanation: |
+  একটি window function সম্পর্কিত row-গুলোর একটি "window"-র দিকে তাকিয়ে **প্রতিটি row-এর জন্য** একটি মান হিসাব করে।
+  `PARTITION BY department_id` প্রতিটি department-কে আলাদা একটি window বানায়, আর `ORDER BY salary DESC` ঠিক করে তার
+  ভেতরে rank-এর ক্রম কী হবে। `GROUP BY`-এর সাথে পার্থক্য হলো, এখানে প্রতিটি employee row টিকে থাকে। `ROW_NUMBER` সমান
+  বেতনগুলোকে আলাদা আলাদা নম্বর দিত, `RANK` টাইয়ের পর ফাঁক রেখে দিত (1, 1, 3), আর `DENSE_RANK` তা রাখে না (1, 1, 2)।
+  SQLite 3.25 থেকে window function সমর্থন করে; Oracle ও PostgreSQL-এ এগুলো বহু বছর ধরেই আছে।

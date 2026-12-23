@@ -1,0 +1,22 @@
+title: দুই প্যানেলের একটি figure স্ক্রিপ্ট পড়ুন
+objective: Figure/Axes কোড কী আঁকে, pyplot কল কোন Axes-এ প্রভাব ফেলে এবং কেন savefig অবশ্যই show-এর আগে আসবে তা অনুমান করা।
+instructions: |
+  এক সহকর্মীর রিপোর্ট স্ক্রিপ্টের (matplotlib লাগে, তাই শুধু পড়ার জন্য দেখানো হয়েছে) কাজ হলো পাশাপাশি দুটি chart-সহ
+  `report.png` তৈরি করা। তিনি নিজের ল্যাপটপে চালালে একটি window খোলে; সেটি বন্ধ করার পর দেখা যায় `report.png` একটি ফাঁকা সাদা
+  ছবি। তিনি আরও বলছেন "title-টা ভুল জায়গায় চলে গেছে"। `hours` ও `scores` হলো 40টি সংখ্যার লিস্ট।
+question: কোন বক্তব্যটি সঠিক?
+options:
+  - "plt.subplots(1, 2) উপর-নিচে দুটি chart বানায়, আর plt.title পুরো figure-এর উপরে একটি title বসায়"
+  - "figure-এ পাশাপাশি দুটি Axes আছে। plt.title বর্তমান Axes-এ কাজ করে - সবশেষে তৈরি হওয়া scatter plot-এ - তাই এটি figure-এর বদলে ডান প্যানেলের title দেয়; figure-এর title-এর জন্য fig.suptitle ব্যবহার করুন। plt.show() figure বন্ধ করে দিতে পারে, তাই show-এর আগেই savefig কল করতে হবে (অথবা স্ক্রিপ্ট থেকে show সরিয়ে দিতে হবে)"
+  - "স্ক্রিপ্টটি ব্যর্থ হয়, কারণ hist ও scatter একই figure-এ থাকতে পারে না"
+  - "plt.show()-এর পরে fig.savefig সবসময় কাজ করে, কারণ প্রোগ্রাম শেষ না হওয়া পর্যন্ত figure object থেকে যায়"
+hints:
+  - "plt.subplots(nrows, ncols) - কোন সংখ্যাটি row?"
+  - "plt.title-এর মতো pyplot ফাংশন 'current' Axes-এ কাজ করে। subplots কলের পর কোনটি current?"
+  - non-interactive রানে plt.show() ফিরে এলে খোলা figure-গুলোর কী হয়?
+explanation: |
+  `plt.subplots(1, 2)` একটি `Figure` এবং **এক row-তে** দুটি `Axes`-এর একটি array ফেরত দেয়। object-oriented API-র সাথে pyplot-এর
+  state কল মেশানোর কারণেই title ভুল জায়গায় গেছে: `plt.title` **current Axes**-এর title বসায়, আর সেটি হলো সবশেষে তৈরি হওয়াটি -
+  `axes[1]`, অর্থাৎ scatter plot। পুরো figure-এর title হলো `fig.suptitle(...)`। interactive backend-এ window বন্ধ না হওয়া পর্যন্ত
+  `plt.show()` আটকে থাকে, আর window বন্ধ করলে figure-এর canvas ধ্বংস হয়ে যায়, তাই পরের `savefig` একটি ফাঁকা ছবি লেখে। আগে সেভ
+  করুন, তারপর দেখান - আর সার্ভারে batch স্ক্রিপ্টে সাধারণত `show` কলই করেন না, সেভ করার পর `plt.close(fig)` করেন।

@@ -1,0 +1,39 @@
+title: CSRF token ইস্যু ও যাচাই করুন
+objective: HMAC-SHA256 দিয়ে session-এর সাথে বাঁধা CSRF token বানানো এবং constant time-এ সেগুলো যাচাই করা।
+instructions: |
+  আপনার web app-এর POST form-গুলোর জন্য CSRF সুরক্ষা দরকার। token হলো **session id-র HMAC-SHA256**, যার key একটি
+  server secret, এবং লেখা হয় lower-case hex-এ:
+
+  `token = hmac.new(secret.encode(), session_id.encode(), hashlib.sha256).hexdigest()`
+
+  **ইনপুট (stdin):**
+
+  * লাইন 1: server secret। এটি ফাঁকা হলে (অথবা কোনো ইনপুটই না থাকলে) `ERROR no secret` প্রিন্ট করে থেমে যান - secret
+    ছাড়া app-টির চলতে অস্বীকার করা আবশ্যক।
+  * পরের প্রতিটি লাইন একটি করে command (ফাঁকা লাইন বাদ দিন):
+    * `issue <session_id>` - ওই session-এর token প্রিন্ট করুন।
+    * `check <session_id> <token>` - token-টি ওই session-এর জন্য হুবহু সঠিক হলে `ACCEPT`, নাহলে `REJECT` প্রিন্ট
+      করুন।
+    * token ছাড়া `check <session_id>` - `REJECT` প্রিন্ট করুন (token না থাকা মানে জাল রিকোয়েস্ট)।
+    * অন্য যেকোনো কিছু - `ERROR bad command` প্রিন্ট করুন।
+
+  token তুলনা করুন `hmac.compare_digest` দিয়ে, কখনোই `==` দিয়ে নয়।
+hints:
+  - "একটি helper `make_token(secret, session_id)` লিখুন যা hex HMAC ফেরত দেয়। `issue` ও `check` দুটোই এটি ব্যবহার করবে।"
+  - "প্রতিটি command `line.split()` দিয়ে ভাগ করুন। `issue`-এ ঠিক 2টি অংশ লাগে, `check`-এ 2 বা 3টি - 2টি অংশ হলে token নেই, তাই REJECT।"
+  - "check-এর জন্য: `hmac.compare_digest(make_token(secret, session), submitted)` - দুটোই str, আর ASCII হলে compare_digest তা গ্রহণ করে।"
+explanation: |
+  token-টি একটি HMAC: এমন একটি keyed hash যা কেবল server secret জানা কেউই হিসাব করতে পারে। session id-র সাথে বেঁধে
+  দেওয়ার ফলে এক session-এর চুরি করা বা অনুমান করা token অন্য session-এ অকেজো, আর অন্য সাইটের কোনো পেজ victim-এর
+  session-এর জন্য বৈধ token বানাতে পারে না। আসল form-এ token-টি একটি hidden field-এ থাকে; সার্ভার সেটি আবার হিসাব করে
+  মিলিয়ে দেখে।
+
+  যে খুঁটিনাটিগুলো গুরুত্বপূর্ণ:
+
+  * **Fail closed।** secret নেই মানে সুরক্ষা নেই, তাই প্রোগ্রাম চলতে অস্বীকার করে; token না থাকলে REJECT।
+  * **Constant-time তুলনা।** `hmac.compare_digest` প্রথম অমিল অক্ষরেই থেমে যায় না, তাই response-এর সময় দেখে বোঝা
+    যায় না জাল token-টির কতটুকু সঠিক ছিল।
+  * **হুবহু মিল।** ছেঁটে ফেলা বা অন্য case-এর token বাতিল হয় - security token কখনো "normalise" করবেন না।
+
+  production-এ আপনি secret-টি configuration থেকে লোড করবেন (কখনো commit করবেন না), মাঝে মাঝে rotate করবেন, এবং
+  সাধারণত `SameSite` cookie-র পাশাপাশি আপনার framework-এর built-in CSRF middleware-এর উপর ভরসা করবেন।

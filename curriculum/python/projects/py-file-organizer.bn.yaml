@@ -1,0 +1,84 @@
+title: স্মার্ট ফাইল অর্গানাইজার
+summary: >
+  এমন একটি command-line টুল লিখুন যা অগোছালো ফোল্ডার (যেমন Downloads) গুছিয়ে দেয়: ধরন বা তারিখ অনুযায়ী ফাইল
+  সাব-ফোল্ডারে সরানো, dry-run preview, নামের সংঘাত সামলানো, undo log আর logging সহ। এতে pathlib, shutil, argparse,
+  logging ও নিরাপদ ফাইল অপারেশন অনুশীলন হবে।
+scenario: |
+  আরিফ একজন freelance designer। তাঁর Downloads ফোল্ডারে 4,000 ফাইল: invoice, ক্লায়েন্টের ছবি, installer, ZIP আর
+  এলোমেলো screenshot। প্রতি সপ্তাহে তিনি খুঁজতে খুঁজতে সময় নষ্ট করেন। তিনি এমন একটি টুল চান যা সপ্তাহে একবার চালাবেন:
+  "সবকিছু Images, Documents, Archives-এর মতো ফোল্ডারে সাজিয়ে দাও - আর আগে দেখাও কী করতে যাচ্ছ। কিছু ভেঙে ফেললে আমার
+  তা ফিরিয়ে আনার উপায় চাই।"
+functional:
+  - "ফাইলের extension দেখে একটি লক্ষ্য ফোল্ডারকে category অনুযায়ী সাজানো (Images, Documents, Audio, Video, Archives, Code, Other)।"
+  - বিকল্প mode, যা পরিবর্তনের তারিখ অনুযায়ী YYYY/MM ফোল্ডারে সাজায়।
+  - "--dry-run কোনো ফাইল না ছুঁয়ে পরিকল্পিত move-গুলো প্রিন্ট করে।"
+  - "নামের সংঘাত হলে একটি counter যোগ হয় (report.pdf -> report (1).pdf); কিছুই কখনো overwrite হয় না।"
+  - "hidden ফাইল, টুলের নিজের log ফাইল ও সাব-ফোল্ডার ডিফল্টে বাদ থাকে (--recursive দিলে সাব-ফোল্ডারও ধরা হয়)।"
+  - "প্রতিটি আসল রান একটি undo log (JSON) লেখে এবং --undo কমান্ড ফাইলগুলো ফিরিয়ে আনে।"
+  - category-র নিয়ম একটি JSON বা TOML config ফাইলে পছন্দমতো বদলানো যায়।
+nonFunctional:
+  - "কখনো ফাইল মোছে না; কখনো overwrite করে না; লক্ষ্য ফোল্ডারের বাইরে symlink অনুসরণ করে না।"
+  - "logging ব্যবহার করে (move-এ INFO, বাদ দেওয়া ফাইলে WARNING, ব্যর্থতায় traceback সহ ERROR) এবং --verbose আছে।"
+  - কোন ফাইল কোথায় যাবে সেই পরিকল্পনা একটি pure function, move চালানো থেকে আলাদা, তাই ডিস্ক না ছুঁয়ে টেস্ট করা যায়।
+  - "10,000 ফাইল কয়েক সেকেন্ডে সামলায়।"
+  - "Windows, macOS ও Linux-এর path-এ কাজ করে (শুধু pathlib, স্ট্রিং জোড়া দিয়ে path বানানো নয়)।"
+architecture: |
+  আগে পরিকল্পনা, তারপর কার্যকর করা - একই পরিকল্পনা দিয়ে dry-run, আসল রান আর undo log চলে।
+
+  ```text
+   argparse ──> scanner.py   list files (pathlib.Path.iterdir / rglob)
+                    │
+                    ▼
+               planner.py    file -> destination (pure, uses rules)   <── rules.toml
+                    │  list[Move(src, dst)]
+          ┌─────────┴─────────┐
+          ▼                   ▼
+   --dry-run: print     executor.py  shutil.move + conflict names ──> undo-log JSON
+                                                   │
+                                          --undo reads the log and moves back
+  ```
+tasks:
+  - categorise(path, rules) ফাংশন লিখুন এবং অনেক রকম extension দিয়ে টেস্ট করুন (বড় হাতের অক্ষর, extension ছাড়া, .tar.gz)।
+  - ডিস্ক না ছুঁয়ে Move অবজেক্ট ফেরত দেয় এমন plan_moves(folder, mode) লিখুন।
+  - নামের সংঘাতের জন্য unique_destination(path) helper বাস্তবায়ন করুন এবং tmp_path দিয়ে টেস্ট করুন।
+  - shutil.move, logging ও undo log দিয়ে execute(plan) বাস্তবায়ন করুন।
+  - --undo বাস্তবায়ন করুন এবং একটি temporary ফোল্ডারে পুরো round trip টেস্ট করুন।
+  - argparse অপশন যোগ করুন (--by type|date, --dry-run, --recursive, --config, --verbose, --undo)।
+  - আগে-পরের tree সহ README লিখুন।
+milestones:
+  - id: m1
+    title: শ্রেণিবিভাগ ও পরিকল্পনা
+    description: কিছু না সরিয়েই ঠিক করুন প্রতিটি ফাইল কোথায় যাবে।
+    acceptance:
+      - "categorise() বড় হাতের extension, extension ছাড়া ফাইল ও .tar.gz-এর মতো দ্বৈত extension সামলায়।"
+      - plan_moves() move-এর একটি লিস্ট ফেরত দেয় এবং tmp_path ব্যবহার করা টেস্টে কভার করা।
+      - "--dry-run 'photo.JPG -> Images/photo.JPG' ধাঁচের লাইন প্রিন্ট করে এবং ডিস্কে কিছু বদলায় না।"
+  - id: m2
+    title: নিরাপদে কার্যকর করা
+    description: ডেটা কখনো না হারিয়ে সত্যিই ফাইল সরান।
+    acceptance:
+      - গন্তব্যে একই নাম থাকলে নম্বর দেওয়া suffix যোগ হয়; একটি টেস্ট প্রমাণ করে কিছুই overwrite হয় না।
+      - hidden ফাইল ও log ফাইল WARNING log লাইন দিয়ে বাদ যায়।
+      - কোনো একটি ফাইলে ব্যর্থতা traceback সহ log হয় এবং বাকিগুলো চলতে থাকে।
+  - id: m3
+    title: Undo ও configuration
+    description: ভুল ফিরিয়ে নেওয়ার ব্যবস্থা ও নিয়ম বদলানোর সুযোগ রাখুন।
+    acceptance:
+      - প্রতিটি আসল রান undo log লেখে; একটি টেস্টে --undo সব ফাইল আগের path-এ ফিরিয়ে আনে।
+      - tomllib বা json দিয়ে পড়া config ফাইল থেকে category নিয়ম override করা যায়।
+      - "--by date ফাইলের পরিবর্তনের সময় ব্যবহার করে YYYY/MM ফোল্ডারে সাজায়।"
+  - id: m4
+    title: ঘষামাজা
+    description: ব্যবহারে আরামদায়ক ও ডকুমেন্ট করা করুন।
+    acceptance:
+      - টুলটি "Moved 132 files into 6 folders, skipped 4"-এর মতো একটি সারাংশ প্রিন্ট করে।
+      - README-তে আগে-পরের ফোল্ডার tree, প্রতিটি অপশন ও undo করার নিয়ম আছে।
+      - অন্তত 12টি pytest টেস্ট পাস করে।
+reviewChecklist:
+  - সব path pathlib.Path অবজেক্ট; হাতে স্ট্রিং জোড়া দিয়ে path বানানো হয়নি।
+  - planner pure এবং আসল file system না ছুঁয়ে পুরোপুরি টেস্ট করা।
+  - কোনো code path ইউজারের ফাইল overwrite বা মুছতে পারে না (টেস্ট দিয়ে প্রমাণ করুন)।
+  - logging main-এ একবার configure করা; মডিউলগুলো getLogger(__name__) ব্যবহার করে।
+  - dry-run-এর আউটপুট আসল রান যা করে তার সাথে হুবহু মেলে।
+  - temporary ফোল্ডারের টেস্টে আসল রানের পর undo কাজ করে।
+  - README প্রতিটি অপশন ও নিরাপত্তার নিশ্চয়তাগুলো ডকুমেন্ট করে।

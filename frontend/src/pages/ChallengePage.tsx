@@ -31,7 +31,7 @@ import { CodeEditor } from "@/components/code/CodeEditor";
 import { RunOutput } from "@/components/code/RunOutput";
 import { useRunCode, useRuntimes } from "@/components/code/useRun";
 import { showReward, useProgressInvalidation } from "@/components/reward";
-import { DIFFICULTY_TONE, LANGUAGE_LABEL, humanizeId, typeMeta } from "@/components/challenge/meta";
+import { DIFFICULTY_KEY, DIFFICULTY_TONE, LANGUAGE_LABEL, humanizeId, typeMeta } from "@/components/challenge/meta";
 import { TestReport } from "@/components/challenge/TestReport";
 import { SqlReportView, SqlSchema } from "@/components/challenge/SqlParts";
 import { HelpPanel } from "@/components/challenge/HelpPanel";
@@ -40,6 +40,7 @@ import { HypothesisStep, MissionStepper, ScenarioStep } from "@/components/debug
 import { useMentor } from "@/stores/mentor";
 import { usePrefs } from "@/stores/prefs";
 import { cn } from "@/lib/utils";
+import { useT } from "@/lib/i18n";
 
 const ANSWER_TYPES = new Set(["predict-output", "multiple-choice", "code-reading"]);
 
@@ -56,6 +57,7 @@ function Panel({ title, icon, children, className, id }: { title: string; icon?:
 }
 
 function NextChallenge({ challenge }: { challenge: ChallengeView }) {
+  const t = useT();
   const list = useQuery({
     queryKey: ["challenges", "list", { module: challenge.moduleId }],
     queryFn: () => http.get<ChallengeSummary[]>("/challenges", { module: challenge.moduleId }),
@@ -66,7 +68,7 @@ function NextChallenge({ challenge }: { challenge: ChallengeView }) {
     return (
       <Button asChild variant="accent">
         <Link to={`/challenges?track=${challenge.trackId}&status=unsolved`}>
-          More {challenge.trackId} challenges <ArrowRight />
+          {t("practice.challenge.moreTrack", { track: challenge.trackId })} <ArrowRight />
         </Link>
       </Button>
     );
@@ -76,7 +78,7 @@ function NextChallenge({ challenge }: { challenge: ChallengeView }) {
     <Link to={`/challenges/${next.id}`} className="flex items-center gap-3 rounded-2xl border border-accent/50 bg-accent-soft p-3.5 hover:bg-accent-soft/70" data-testid="next-challenge">
       <Icon className="size-5 shrink-0 text-accent-strong" />
       <span className="min-w-0 flex-1">
-        <span className="block text-xs text-muted">Next challenge in {challenge.moduleTitle}</span>
+        <span className="block text-xs text-muted">{t("practice.challenge.nextIn", { module: challenge.moduleTitle })}</span>
         <span className="block truncate font-semibold">{next.title}</span>
       </span>
       <ArrowRight className="size-4 shrink-0" />
@@ -85,6 +87,7 @@ function NextChallenge({ challenge }: { challenge: ChallengeView }) {
 }
 
 function Workspace({ c }: { c: ChallengeView }) {
+  const t = useT();
   const meta = typeMeta(c.type);
   const isMission = c.type === "debugging-mission";
   const isSql = c.type === "sql";
@@ -184,9 +187,9 @@ function Workspace({ c }: { c: ChallengeView }) {
     <div className="space-y-6">
       {/* Header */}
       <header>
-        <nav aria-label="Breadcrumb" className="mb-3 flex flex-wrap items-center gap-1 text-sm text-muted">
+        <nav aria-label={t("practice.challenge.breadcrumbAria")} className="mb-3 flex flex-wrap items-center gap-1 text-sm text-muted">
           <Link to="/challenges" className="hover:text-fg">
-            Challenges
+            {t("nav.challenges")}
           </Link>
           <ChevronRight className="size-3.5" />
           <Link to={`/challenges?module=${c.moduleId}`} className="hover:text-fg">
@@ -203,28 +206,28 @@ function Workspace({ c }: { c: ChallengeView }) {
           </div>
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <Badge tone="accent">{meta.label}</Badge>
-          <Badge tone={DIFFICULTY_TONE[c.difficulty]}>{c.difficulty}</Badge>
+          <Badge tone="accent">{t(meta.labelKey)}</Badge>
+          <Badge tone={DIFFICULTY_TONE[c.difficulty]}>{DIFFICULTY_KEY[c.difficulty] ? t(DIFFICULTY_KEY[c.difficulty]) : c.difficulty}</Badge>
           <Badge>
-            <Clock /> {c.minutes} min
+            <Clock /> {t("practice.minutes", { n: c.minutes })}
           </Badge>
           {c.language && <Badge tone="info">{LANGUAGE_LABEL[c.language] ?? c.language}</Badge>}
           {c.weekly && (
             <Badge tone="lime">
-              <CalendarClock /> Weekly challenge
+              <CalendarClock /> {t("practice.challenge.weekly")}
             </Badge>
           )}
           {solved ? (
             <Badge tone="success">
-              <CheckCircle2 /> Solved
+              <CheckCircle2 /> {t("practice.solved")}
             </Badge>
           ) : attempts > 0 ? (
             <Badge tone="warning">
-              {attempts} attempt{attempts === 1 ? "" : "s"} · best {Math.round(Math.max(c.progress.bestScore, result?.score ?? 0))}%
+              {t(attempts === 1 ? "practice.challenge.attemptsOne" : "practice.challenge.attemptsOther", { n: attempts, score: Math.round(Math.max(c.progress.bestScore, result?.score ?? 0)) })}
             </Badge>
           ) : null}
         </div>
-        <p className="mt-2 text-[13px] text-muted">{meta.explain}</p>
+        <p className="mt-2 text-[13px] text-muted">{t(meta.explainKey)}</p>
       </header>
 
       {isMission && (
@@ -240,35 +243,35 @@ function Workspace({ c }: { c: ChallengeView }) {
         <div className="min-w-0 space-y-4">
           {isMission && (
             <>
-              <Panel id="m-scenario" title="1 · Read the scenario and the error" icon={<FileCode2 />}>
+              <Panel id="m-scenario" title={t("practice.challenge.step1")} icon={<FileCode2 />}>
                 <ScenarioStep challenge={c} />
                 {!stepsDone[0] && (
                   <Button size="sm" variant="secondary" className="mt-3" onClick={() => setReadScenario(true)}>
-                    I've read the error <ArrowRight />
+                    {t("practice.challenge.readError")} <ArrowRight />
                   </Button>
                 )}
               </Panel>
               {(c.hypotheses?.length ?? 0) > 0 && (
-                <Panel id="m-hypothesis" title="2 · Form a hypothesis" icon={<ListChecks />}>
+                <Panel id="m-hypothesis" title={t("practice.challenge.step2")} icon={<ListChecks />}>
                   <HypothesisStep challenge={c} alreadyCorrect={hypoCorrect} onCorrect={() => setHypoCorrect(true)} />
                 </Panel>
               )}
             </>
           )}
-          <Panel title={isMission ? "Your task" : "Instructions"} icon={<BookOpen />}>
+          <Panel title={isMission ? t("practice.challenge.yourTask") : t("practice.challenge.instructions")} icon={<BookOpen />}>
             <Markdown>{c.instructions}</Markdown>
             {(c.mustContain.length > 0 || c.mustNotContain.length > 0) && (
               <div className="mt-4 rounded-xl bg-surface-2 p-3 text-sm">
-                <p className="mb-1 font-semibold">Code requirements</p>
+                <p className="mb-1 font-semibold">{t("practice.challenge.codeReq")}</p>
                 <ul className="space-y-0.5">
                   {c.mustContain.map((s) => (
                     <li key={`+${s}`}>
-                      ✓ must use <code className="font-mono">{s}</code>
+                      {t("practice.challenge.mustUse")} <code className="font-mono">{s}</code>
                     </li>
                   ))}
                   {c.mustNotContain.map((s) => (
                     <li key={`-${s}`}>
-                      ✗ must not use <code className="font-mono">{s}</code>
+                      {t("practice.challenge.mustNotUse")} <code className="font-mono">{s}</code>
                     </li>
                   ))}
                 </ul>
@@ -277,24 +280,24 @@ function Workspace({ c }: { c: ChallengeView }) {
           </Panel>
           {isSql && c.dataset && <SqlSchema dataset={c.dataset} />}
           {!isAnswer && !isSql && (c.publicTests.length > 0 || c.hiddenTestCount > 0) && (
-            <Panel title="Examples" icon={<ListChecks />}>
+            <Panel title={t("practice.challenge.examples")} icon={<ListChecks />}>
               <ul className="space-y-3">
-                {c.publicTests.map((t, i) => (
+                {c.publicTests.map((pt, i) => (
                   <li key={i} className="space-y-1.5">
                     <div className="flex items-center gap-2">
-                      <span className="text-sm font-medium">{t.name}</span>
-                      <button type="button" className="ml-auto cursor-pointer text-xs font-semibold text-accent-strong hover:underline" onClick={() => setStdin(t.input)}>
-                        Use as input
+                      <span className="text-sm font-medium">{pt.name}</span>
+                      <button type="button" className="ml-auto cursor-pointer text-xs font-semibold text-accent-strong hover:underline" onClick={() => setStdin(pt.input)}>
+                        {t("practice.challenge.useAsInput")}
                       </button>
                     </div>
                     <div className="grid gap-2 sm:grid-cols-2">
                       <pre className="overflow-auto whitespace-pre-wrap rounded-lg bg-surface-2 p-2 font-mono text-[12px]">
-                        <span className="mb-0.5 block font-sans text-[10px] uppercase tracking-wider text-muted">input</span>
-                        {t.input || "(none)"}
+                        <span className="mb-0.5 block font-sans text-[10px] uppercase tracking-wider text-muted">{t("practice.challenge.inputLabel")}</span>
+                        {pt.input || t("practice.challenge.none")}
                       </pre>
                       <pre className="overflow-auto whitespace-pre-wrap rounded-lg bg-surface-2 p-2 font-mono text-[12px]">
-                        <span className="mb-0.5 block font-sans text-[10px] uppercase tracking-wider text-muted">expected output</span>
-                        {t.expected}
+                        <span className="mb-0.5 block font-sans text-[10px] uppercase tracking-wider text-muted">{t("practice.challenge.expectedOutput")}</span>
+                        {pt.expected}
                       </pre>
                     </div>
                   </li>
@@ -302,12 +305,12 @@ function Workspace({ c }: { c: ChallengeView }) {
               </ul>
               {c.hiddenTestCount > 0 && (
                 <p className="mt-3 flex items-center gap-1.5 text-xs text-muted">
-                  <EyeOff className="size-3.5" /> + {c.hiddenTestCount} hidden test{c.hiddenTestCount === 1 ? "" : "s"} check edge cases you cannot see.
+                  <EyeOff className="size-3.5" /> {t(c.hiddenTestCount === 1 ? "practice.challenge.hiddenOne" : "practice.challenge.hiddenOther", { n: c.hiddenTestCount })}
                 </p>
               )}
             </Panel>
           )}
-          <Panel title="Stuck?" icon={<MessageSquareText />}>
+          <Panel title={t("practice.challenge.stuck")} icon={<MessageSquareText />}>
             <HelpPanel
               challenge={c}
               hints={hints}
@@ -329,21 +332,21 @@ function Workspace({ c }: { c: ChallengeView }) {
         {/* Work column */}
         <div className="min-w-0 space-y-4" id="m-code">
           {isAnswer ? (
-            <Panel title={c.type === "predict-output" ? "Read the code - what does it print?" : "Your answer"} icon={<FileCode2 />}>
+            <Panel title={c.type === "predict-output" ? t("practice.challenge.predictTitle") : t("practice.challenge.yourAnswer")} icon={<FileCode2 />}>
               {c.code && (
                 <CodeEditor
                   value={c.code}
                   language={c.language ?? "text"}
                   readOnly
                   height={Math.min(420, Math.max(120, c.code.split("\n").length * 22 + 28))}
-                  ariaLabel="Challenge code (read-only)"
+                  ariaLabel={t("practice.challenge.codeReadOnlyAria")}
                 />
               )}
               {c.question && <Markdown className="mt-4 font-medium">{c.question}</Markdown>}
               {c.type === "predict-output" ? (
                 <div className="mt-4">
                   <label htmlFor="predict-answer" className="mb-1.5 block text-sm font-medium">
-                    Exact output
+                    {t("practice.challenge.exactOutput")}
                   </label>
                   <Textarea
                     id="predict-answer"
@@ -351,12 +354,12 @@ function Workspace({ c }: { c: ChallengeView }) {
                     onChange={(e) => setAnswerText(e.target.value)}
                     rows={4}
                     className="font-mono text-sm"
-                    placeholder="Type every printed line, in order"
+                    placeholder={t("practice.challenge.predictPlaceholder")}
                     disabled={solved && !!result?.passed}
                   />
                 </div>
               ) : (
-                <div role="radiogroup" aria-label="Options" className="mt-4 grid gap-2">
+                <div role="radiogroup" aria-label={t("practice.challenge.optionsAria")} className="mt-4 grid gap-2">
                   {(c.options ?? []).map((o, i) => (
                     <label
                       key={i}
@@ -372,24 +375,24 @@ function Workspace({ c }: { c: ChallengeView }) {
                 </div>
               )}
               <Button className="mt-4" variant="accent" onClick={() => submit.mutate()} loading={submit.isPending} disabled={!canSubmit}>
-                <Send /> Submit answer
+                <Send /> {t("practice.challenge.submitAnswer")}
               </Button>
             </Panel>
           ) : (
             <div className="relative space-y-3">
               {gateEditor && (
                 <div className="rounded-2xl border border-accent/40 bg-accent-soft p-4 text-sm">
-                  <p className="font-semibold">Step 2 first: form a hypothesis</p>
-                  <p className="mt-1 text-fg/80">Professionals don't change code at random. Pick the most likely cause on the left, then fix it here.</p>
+                  <p className="font-semibold">{t("practice.challenge.gateTitle")}</p>
+                  <p className="mt-1 text-fg/80">{t("practice.challenge.gateText")}</p>
                   <Button size="sm" variant="link" className="mt-1 px-0" onClick={() => setSkipGate(true)}>
-                    Skip and open the code anyway
+                    {t("practice.challenge.gateSkip")}
                   </Button>
                 </div>
               )}
               <div className={cn(gateEditor && "pointer-events-none select-none opacity-40 blur-[1px]")} aria-hidden={gateEditor || undefined} {...(gateEditor ? { inert: "" } : {})}>
-                {isMission && <p className="mb-2 text-sm font-semibold">3 · Inspect & fix the code</p>}
+                {isMission && <p className="mb-2 text-sm font-semibold">{t("practice.challenge.step3")}</p>}
                 {files.length > 1 && (
-                  <div role="tablist" aria-label="Files" className="mb-2 flex gap-1 overflow-x-auto">
+                  <div role="tablist" aria-label={t("practice.challenge.filesAria")} className="mb-2 flex gap-1 overflow-x-auto">
                     {files.map((f, i) => (
                       <button
                         key={f.name}
@@ -414,27 +417,27 @@ function Workspace({ c }: { c: ChallengeView }) {
                   language={language}
                   height={400}
                   onRun={doRun}
-                  ariaLabel={`${files[active]?.name ?? "code"} editor`}
+                  ariaLabel={t("practice.challenge.editorAria", { name: files[active]?.name ?? "code" })}
                 />
                 {!isSql && (
                   <div className="mt-3">
                     <label htmlFor="stdin" className="mb-1 block text-xs font-semibold uppercase tracking-wider text-muted">
-                      Custom input (stdin) for Run
+                      {t("practice.challenge.stdinLabel")}
                     </label>
                     <Textarea id="stdin" value={stdin} onChange={(e) => setStdin(e.target.value)} rows={2} className="min-h-0 font-mono text-[13px]" />
                   </div>
                 )}
                 {runtime && !runtime.available && (
                   <p role="alert" className="mt-3 rounded-xl bg-warning-soft p-3 text-sm text-warning">
-                    {LANGUAGE_LABEL[c.language ?? ""] ?? c.language} is not available on this server: {runtime.detail}
+                    {t("practice.challenge.runtimeNA", { language: LANGUAGE_LABEL[c.language ?? ""] ?? c.language ?? "", detail: runtime.detail })}
                   </p>
                 )}
                 <div className="mt-3 flex flex-wrap gap-2" id="m-results">
                   <Button variant="secondary" onClick={doRun} loading={run.isPending}>
-                    <Play /> Run
+                    <Play /> {t("common.run")}
                   </Button>
                   <Button variant="accent" onClick={() => submit.mutate()} loading={submit.isPending}>
-                    <Send /> {isMission ? "4 · Run the tests" : "Submit"}
+                    <Send /> {isMission ? t("practice.challenge.step4") : t("common.submit")}
                   </Button>
                   <Button
                     variant="ghost"
@@ -444,9 +447,9 @@ function Workspace({ c }: { c: ChallengeView }) {
                       run.reset();
                     }}
                   >
-                    <RotateCcw /> Reset
+                    <RotateCcw /> {t("common.reset")}
                   </Button>
-                  <span className="ml-auto self-center text-xs text-muted">Ctrl+Enter runs</span>
+                  <span className="ml-auto self-center text-xs text-muted">{t("practice.challenge.ctrlEnter")}</span>
                 </div>
               </div>
               {(run.isPending || run.data) && <RunOutput result={run.data} running={run.isPending} />}
@@ -454,7 +457,7 @@ function Workspace({ c }: { c: ChallengeView }) {
           )}
 
           {result && (
-            <Panel title="Result" icon={result.passed ? <CheckCircle2 /> : <XCircle />}>
+            <Panel title={t("practice.challenge.result")} icon={result.passed ? <CheckCircle2 /> : <XCircle />}>
               {result.report ? (
                 <TestReport report={result.report} />
               ) : result.sql ? (
@@ -485,18 +488,18 @@ function Workspace({ c }: { c: ChallengeView }) {
         >
           <div className="glow rounded-3xl bg-gradient-brand p-6 text-white">
             <p className="flex items-center gap-3 font-display text-2xl font-bold">
-              <PartyPopper className="size-7" /> {result?.passed ? "Solved! Great work." : "You've solved this challenge"}
+              <PartyPopper className="size-7" /> {result?.passed ? t("practice.challenge.solvedNow") : t("practice.challenge.solvedBefore")}
             </p>
             <p className="mt-1 text-white/85">
-              Score {Math.round(result?.score ?? c.progress.bestScore)}%{c.progress.solutionRevealed ? " · solution was revealed, so XP was reduced" : ""}
+              {t(c.progress.solutionRevealed ? "practice.challenge.scoreRevealed" : "practice.challenge.score", { score: Math.round(result?.score ?? c.progress.bestScore) })}
             </p>
           </div>
           <div className="grid gap-4 lg:grid-cols-2">
             {isMission && rootCause && (
-              <Panel title="5 · Explain the root cause" icon={<MessageSquareText />} className="lg:col-span-2">
+              <Panel title={t("practice.challenge.step5")} icon={<MessageSquareText />} className="lg:col-span-2">
                 <Markdown>{rootCause}</Markdown>
                 <label htmlFor="my-explanation" className="mt-4 block text-sm font-medium">
-                  Now explain it in your own words (a one-sentence incident note)
+                  {t("practice.challenge.ownWords")}
                 </label>
                 <Textarea id="my-explanation" value={myExplanation} onChange={(e) => setMyExplanation(e.target.value)} rows={2} className="mt-1.5" />
                 <Button
@@ -509,21 +512,21 @@ function Workspace({ c }: { c: ChallengeView }) {
                     setMentorOpen(true);
                   }}
                 >
-                  Check my explanation with the mentor
+                  {t("practice.challenge.checkExplanation")}
                 </Button>
               </Panel>
             )}
             {explanation && (
-              <Panel title="Why this works" icon={<BookOpen />}>
+              <Panel title={t("practice.challenge.why")} icon={<BookOpen />}>
                 <Markdown>{explanation}</Markdown>
               </Panel>
             )}
-            <Panel title="Keep going" icon={<ArrowRight />}>
+            <Panel title={t("practice.challenge.keepGoing")} icon={<ArrowRight />}>
               <div className="space-y-3">
                 <NextChallenge challenge={c} />
                 {c.relatedLessons.length > 0 && (
                   <div>
-                    <p className="mb-1 text-sm text-muted">Related lessons</p>
+                    <p className="mb-1 text-sm text-muted">{t("practice.challenge.related")}</p>
                     <ul className="flex flex-wrap gap-2">
                       {c.relatedLessons.map((id) => (
                         <li key={id}>
@@ -542,7 +545,7 @@ function Workspace({ c }: { c: ChallengeView }) {
       )}
       {!solved && c.relatedLessons.length > 0 && (
         <Card className="flex flex-wrap items-center gap-2 p-4 text-sm">
-          <span className="text-muted">Need a refresher?</span>
+          <span className="text-muted">{t("practice.challenge.refresher")}</span>
           {c.relatedLessons.map((id) => (
             <Link key={id} to={`/learn/${id}`} className="font-medium text-accent-strong hover:underline">
               {humanizeId(id)}
@@ -555,6 +558,7 @@ function Workspace({ c }: { c: ChallengeView }) {
 }
 
 export default function ChallengePage() {
+  const t = useT();
   const { challengeId = "" } = useParams();
   const q = useQuery({
     queryKey: ["challenges", "detail", challengeId],
@@ -571,6 +575,6 @@ export default function ChallengePage() {
         </div>
       </div>
     );
-  if (q.isError || !q.data) return <ErrorState message={errorMessage(q.error, "This challenge could not be loaded.")} onRetry={() => void q.refetch()} />;
+  if (q.isError || !q.data) return <ErrorState message={errorMessage(q.error, t("practice.challenge.loadError"))} onRetry={() => void q.refetch()} />;
   return <Workspace key={q.data.id} c={q.data} />;
 }

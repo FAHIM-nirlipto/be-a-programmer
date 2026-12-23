@@ -1,0 +1,30 @@
+title: "production-এ collectstatic ব্যর্থ হচ্ছে"
+objective: STATIC_ROOT না থাকার error নির্ণয় করা এবং DEBUG=False অবস্থায় static ফাইল কীভাবে serve হয় তা জানা।
+instructions: |
+  Campus Events-এর release স্ক্রিপ্টটি static ফাইলের ধাপে এসে থেমে যায়:
+
+  ```text
+  $ python manage.py collectstatic --noinput
+  django.core.exceptions.ImproperlyConfigured: You're using the staticfiles app without having set
+  the STATIC_ROOT setting to a filesystem path.
+  ```
+
+  settings-এ আছে `STATIC_URL = "static/"` ও `STATICFILES_DIRS = [BASE_DIR / "assets"]`, আর
+  `whitenoise.middleware.WhiteNoiseMiddleware` আগে থেকেই `MIDDLEWARE`-এ আছে। একজন সহকর্মী আরও জানালেন, `DEBUG=False`-এ চলা
+  staging সার্ভারে admin-এ কোনো style ছিল না।
+question: সঠিক সমাধান কোনটি?
+options:
+  - "সার্ভারে DEBUG = True করুন, যাতে Django নিজেই static ফাইল serve করে"
+  - "STATIC_ROOT = BASE_DIR / 'staticfiles' যোগ করুন (STATICFILES_DIRS থেকে আলাদা একটি ফোল্ডার), প্রতি release-এ collectstatic চালান, এবং WhiteNoise-কে সেই ফোল্ডারটি serve করতে দিন"
+  - "STATIC_ROOT = BASE_DIR / 'assets' দিন, অর্থাৎ STATICFILES_DIRS-এর একই ফোল্ডার"
+  - "STATIC_URL বদলে /var/www/static-এর মতো একটি absolute path দিন"
+hints:
+  - error-টি ঠিক একটি অনুপস্থিত setting-এর নাম বলছে।
+  - STATIC_URL একটি URL prefix; STATIC_ROOT ডিস্কের একটি ফোল্ডার। collectstatic কোনটিতে ফাইল লেখে?
+  - Django কোনো STATICFILES_DIRS এন্ট্রিকে STATIC_ROOT হিসেবে ব্যবহার করতে দেয় না, আর production-এ DEBUG অবশ্যই False থাকতে হবে।
+explanation: |
+  `collectstatic`-এর একটি গন্তব্য ফোল্ডার - `STATIC_ROOT` - দরকার, যেখানে সে প্রতিটি app-এর static ফাইল এবং
+  `STATICFILES_DIRS` কপি করে রাখে। `DEBUG=False` হলে Django-র development static view বন্ধ থাকে, তাই অন্য কাউকে সেই
+  ফোল্ডারটি serve করতে হয়: WhiteNoise (আগে থেকেই ইনস্টল করা) অথবা nginx। `STATIC_ROOT` কোনো `STATICFILES_DIRS`-এর ফোল্ডার
+  হওয়া চলবে না (সে ক্ষেত্রেও Django `ImproperlyConfigured` error raise করে), `STATIC_URL` কেবল URL prefix, আর production-এ
+  `DEBUG` চালু করলে error page-এর মাধ্যমে সংবেদনশীল তথ্য ফাঁস হয়।

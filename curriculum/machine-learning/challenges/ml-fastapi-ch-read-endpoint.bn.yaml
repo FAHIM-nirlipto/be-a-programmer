@@ -1,0 +1,23 @@
+title: "একটি prediction endpoint review করুন"
+objective: FastAPI-র validation আচরণ অনুমান করা এবং প্রতি request-এ model load করার সমস্যাটি ধরা, যা একটি ML API-কে ধীর করে।
+instructions: |
+  আপনি একটি house-price মডেলের এই FastAPI service-টি review করছেন (এর জন্য FastAPI, Pydantic 2 ও joblib লাগে, তাই এটি শুধু
+  পড়ার জন্য দেখানো হয়েছে)। load test দেখাচ্ছে প্রতিটি request-এ প্রায় **1.8 সেকেন্ড** লাগে, যদিও মডেলটি নিজে 3 ms-এ predict
+  করে। এক client আরও জানতে চান, তারা `{"area_sqft": -50, "city": "Dhaka"}` পাঠালে কী হয়।
+question: কোন বক্তব্যটি সঠিক?
+options:
+  - "ঋণাত্মক area predict() পর্যন্ত পৌঁছায় এবং মডেল ঋণাত্মক দাম রিটার্ন করে; ধীরগতির কারণ pandas"
+  - "predict() চলার আগেই FastAPI ঋণাত্মক area-কে 422 Unprocessable Entity এবং area_sqft-এর নাম উল্লেখ করা একটি detail লিস্ট দিয়ে প্রত্যাখ্যান করে। 1.8 s লাগছে কারণ joblib.load প্রতিটি request-এ ডিস্ক থেকে pipeline পড়ছে - এটি start-up-এ একবার load করুন (module level বা একটি lifespan handler-এ) এবং পুনরায় ব্যবহার করুন"
+  - "request-টি 500 Internal Server Error দিয়ে ব্যর্থ হয়, কারণ Field(gt=0) endpoint-এর ভেতরে ValueError তোলে"
+  - "ঋণাত্মক area-র উত্তরে 400 Bad Request দেওয়া হয়, আর ধীরগতির কারণ /health endpoint"
+hints:
+  - Pydantic body যাচাই করে কখন - আপনার ফাংশন কল হওয়ার আগে, নাকি পরে? body বৈধ JSON কিন্তু ডেটা অবৈধ হলে FastAPI কোন status code দেয়?
+  - মডেল 3 ms-এ predict করে। predict()-এর কোন লাইনটি এমন ব্যয়বহুল কাজ করছে যা request থেকে request-এ কখনো বদলায় না?
+explanation: |
+  FastAPI `predict` কল করার **আগেই** request body-কে `House` model-এর বিপরীতে যাচাই করে। -50-এর জন্য `Field(gt=0)` ব্যর্থ হয়, তাই
+  client পায় **422** ও একটি JSON `detail` লিস্ট, যা `body -> area_sqft`-কে নির্দেশ করে এবং constraint-টি ব্যাখ্যা করে - আপনার
+  কোড কখনো অবৈধ ডেটা দেখেই না। (যে body আদৌ JSON নয়, সেটিও FastAPI থেকে ডিফল্টভাবে 422 পায়; লেসনের হাতে লেখা handler সেই
+  ক্ষেত্রে 400 ব্যবহার করেছিল।) ধীরগতির কারণ endpoint-এর ভেতরের `joblib.load`: প্রতিটি request-এ ডিস্ক থেকে একটি pipeline
+  deserialise করতে prediction-এর চেয়ে অনেক বেশি খরচ হয়। এটি start-up-এ একবার load করে - module level-এ বা একটি `lifespan`
+  ফাংশনে - মেমরিতে রাখলে latency নেমে কয়েক millisecond-এ আসে, আর `/health` (বা একটি readiness check) জানাতে পারে মডেল load
+  হয়েছে কি না।

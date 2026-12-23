@@ -1,0 +1,36 @@
+title: "expected ও actual রেকর্ড মিলিয়ে দেখুন"
+objective: map ও set ব্যবহার করে key ধরে দুটি রেকর্ড লিস্ট তুলনা করা এবং নিখুঁত, স্থিতিশীল reconciliation রিপোর্ট তৈরি করা।
+instructions: |
+  ডেটা migration-এর পর আপনাকে প্রমাণ করতে হবে যে প্রতিটি student account অক্ষত অবস্থায় পৌঁছেছে। একটি reconciliation
+  টেস্ট যে তুলনাটি চালাবে, সেটি লিখুন।
+
+  **ইনপুট (stdin)**: একটি লাইন `EXPECTED`, তারপর expected রেকর্ডগুলো, তারপর একটি লাইন `ACTUAL`, তারপর actual রেকর্ডগুলো।
+  একটি রেকর্ড হলো `id|name|status`। প্রতিটি field trim করুন। ফাঁকা লাইন উপেক্ষা করুন।
+
+  **নিয়ম**
+
+  * `name` হুবহু তুলনা করা হয় (case-sensitive, trim করার পর)। `status` তুলনা করা হয় **case উপেক্ষা করে** - নতুন সিস্টেম
+    এটি upper case-এ রাখে এবং সেটি অনুমোদিত।
+  * expected রেকর্ডগুলো ইনপুটের ক্রমে ঘুরে দেখুন:
+    * id যদি actual-এ না থাকে -> `MISSING <id>`
+    * অন্যথায় ওই id-র **প্রথম** actual রেকর্ডের সাথে তুলনা করুন; ভিন্ন প্রতিটি field-এর জন্য, আগে name তারপর status:
+      `MISMATCH <id> <field>: expected '<expected value>' but was '<actual value>'`
+  * তারপর actual রেকর্ডগুলো ইনপুটের ক্রমে ঘুরে দেখুন:
+    * id যদি expected-এ না থাকে (প্রথমবার দেখা গেলে) -> `UNEXPECTED <id>`
+    * id যদি actual-এ আগেই দেখা গিয়ে থাকে -> `DUPLICATE <id> in actual`
+  * শেষ লাইন: কিছুই report না হলে `RESULT: PASS, records: <number of expected records>`, অন্যথায়
+    `RESULT: FAIL, problems: <number of lines reported>`।
+hints:
+  - "দুটি সিস্টেম আলাদা ক্রমে রেকর্ড ফেরত দিলেই অবস্থান ধরে তুলনা ভেঙে পড়ে। actual রেকর্ডগুলো id-কে key করে একটি Map-এ রাখুন।"
+  - "map.putIfAbsent(id, account) ব্যবহার করুন যাতে প্রথম actual রেকর্ডটিই থাকে, আর duplicate ধরতে actual লিস্ট ঘোরার সময় দেখা id-গুলোর একটি Set<String> রাখুন।"
+  - "name তুলনা করুন equals দিয়ে, status তুলনা করুন equalsIgnoreCase দিয়ে; report করা প্রতিটি লাইন একটি List<String>-এ যোগ করুন, যাতে শেষের সংখ্যাটি সেটির size-ই হয়।"
+explanation: |
+  ডেটা ও API টেস্টিংয়ে reconciliation সবচেয়ে সাধারণ কাজগুলোর একটি: migration, import বা sync-এর পর প্রমাণ করা যে
+  target হুবহু source-এর সাথে মেলে। অবস্থান ধরে তুলনা তখনই কাজ করে যখন দুই পক্ষ একই ক্রম ব্যবহার করে, যার নিশ্চয়তা খুব
+  কমই দেওয়া হয়। `Map` দিয়ে id-কে key করলে তুলনা ক্রম-নিরপেক্ষ ও দ্রুত হয়, আর দেখা id-গুলোর একটি `Set` duplicate ধরিয়ে
+  দেয় - যা migration-এর একটি ঘনঘন দেখা defect, অথচ অবস্থানভিত্তিক তুলনা কখনো তা টেরই পায় না।
+
+  case-এর নিয়মটি একটি পেশাদার অভ্যাস দেখায়: requirement যেটুকুকে গুরুত্বহীন বলে, শুধু সেটুকুই normalise করুন।
+  upper-case status অনুমোদিত, তাই তা case উপেক্ষা করে তুলনা করা হয়; name-এর ক্ষেত্রে তা নয়, তাই `rina akter` বনাম
+  `Rina Akter` report হয়। রিপোর্টের স্থিতিশীল ক্রম (আগে expected-এর ক্রম, তারপর actual-এর ক্রম) CI-তে দুটি রানের diff
+  দেখা সহজ করে।

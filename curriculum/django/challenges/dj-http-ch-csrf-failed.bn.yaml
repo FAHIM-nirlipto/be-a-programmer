@@ -1,0 +1,43 @@
+title: "403 Forbidden: CSRF verification failed"
+objective: Django-র POST ফর্ম CSRF error দিয়ে বাতিল হওয়ার সবচেয়ে পরিচিত কারণটি নির্ণয় করা।
+instructions: |
+  এক সহকর্মী Campus Events-এর detail পেজে একটি "Register" বাটন যোগ করেছেন। development-এ (`DEBUG = True`) সেটিতে
+  ক্লিক করলে এই পেজটি দেখা যায়:
+
+  ```text
+  Forbidden (403)
+  CSRF verification failed. Request aborted.
+
+  Reason given for failure:
+      CSRF token missing.
+  ```
+
+  টেমপ্লেটটি হলো:
+
+  ```html
+  <!-- events/templates/events/event_detail.html -->
+  <form method="post" action="{% url 'events:register' event.slug %}">
+    <button type="submit">Register</button>
+  </form>
+  ```
+
+  `django.middleware.csrf.CsrfViewMiddleware` `MIDDLEWARE`-এ আছে (প্রতিটি নতুন প্রজেক্টে যেমন থাকে) এবং view-টি
+  `render(request, ...)` দিয়ে render করা হয়।
+question: সঠিক সমাধান কোনটি?
+options:
+  - "<form> এলিমেন্টের ভেতরে {% csrf_token %} যোগ করা"
+  - "MIDDLEWARE থেকে CsrfViewMiddleware সরিয়ে ফেলা, যাতে POST রিকোয়েস্ট অনুমতি পায়"
+  - "method=\"post\" বদলে method=\"get\" করা, যাতে কোনো token-ই না লাগে"
+  - "register view-টিতে @csrf_exempt decorator বসানো"
+hints:
+  - "\"Reason given for failure\" লাইনটি পড়ুন - রিকোয়েস্টে ঠিক কী নেই, সেটি ওখানেই বলা আছে।"
+  - token-টিকে submit হওয়া ফর্ম ডেটার ভেতরেই যেতে হবে। কোন template tag সেটিসহ একটি hidden input লিখে দেয়?
+  - বাকি তিনটি option-ই error-টি দূর করে সুরক্ষা বন্ধ করে দিয়ে অথবা GET-এর অপব্যবহার করে।
+explanation: |
+  যে unsafe রিকোয়েস্ট (POST, PUT, PATCH, DELETE) CSRF cookie-র সাথে মিলে যায় এমন token বহন করে না, `CsrfViewMiddleware`
+  সেটিকে বাতিল করে দেয়। `{% csrf_token %}` render করে `<input type="hidden" name="csrfmiddlewaretoken" value="...">`,
+  ফলে token-টি ফর্মের সাথেই submit হয়। middleware সরিয়ে ফেললে বা `@csrf_exempt` ব্যবহার করলে আসল ব্যবহারকারীদের জন্য
+  cross-site request forgery-র বিরুদ্ধে সুরক্ষাটাই বন্ধ হয়ে যায়। GET-এ বদলে ফেলাও ভুল: registration ডেটা বদলায়, অথচ
+  GET রিকোয়েস্টকে হতে হয় safe (কোনো side effect ছাড়া) - লিংক, prefetcher আর image tag থেকেও এগুলো চালু হয়ে যেতে পারে।
+  "Reason given"-এর আরও যেসব বার্তা আপনার সামনে আসবে: *CSRF cookie not set* (পেজটি cookie-সহ render হয়নি, যেমন cache
+  করা HTML) এবং *Origin checking failed* (HTTPS/কোনো proxy-র পেছনে থাকলে; `CSRF_TRUSTED_ORIGINS` ঠিক করুন)।

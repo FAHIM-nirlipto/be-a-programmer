@@ -52,6 +52,34 @@ quiz:
     options: ["@Mock", "@Spy", "@InjectMocks", "@Autowired"]
     answer: 2
     explanation: "@InjectMocks builds the object and passes the mocks in (constructor injection first)."
+  - type: output
+    question: "A lambda can be a tiny hand-written mock. What does this print?"
+    code: |
+      import java.util.*;
+
+      public class Main {
+          interface Mailer { void send(String to); }
+
+          public static void main(String[] args) {
+              List<String> sent = new ArrayList<>();
+              Mailer mailer = to -> sent.add(to);
+              for (String email : List.of("a@x.org", "", "b@x.org")) {
+                  if (!email.isEmpty()) mailer.send(email);
+              }
+              System.out.println(sent.size() + " " + sent.contains(""));
+          }
+      }
+    answer: "2 false"
+    explanation: The lambda records every address it receives. The empty address is filtered out before send is called, so two addresses are recorded and "" is not among them.
+  - type: choice
+    question: "A test of `ReportService` contains twelve `when(...)` lines for the same repository and breaks whenever the service is refactored. What is the best fix?"
+    options:
+      - "Add more verify(...) lines so the test checks every call"
+      - "Mock ReportService itself instead of the repository"
+      - "Replace the mock with a small in-memory fake repository and assert on the result"
+      - "Remove @ExtendWith(MockitoExtension.class) so strict stubs are switched off"
+    answer: 2
+    explanation: Many stubs for one collaborator mean the test re-describes the implementation. A fake that behaves like the real repository lets the test check the outcome, so it survives refactoring.
 exercise:
   prompt: >
     `OrderService.placeOrder` must save the order and send exactly one confirmation email, but only when the amount
@@ -321,6 +349,70 @@ public class Main {
    mailer *records* addresses so the test can inspect them. Output: `saved=1 mails=[rina@example.org]` then
    `rejected: duplicate rina@example.org, mails still 1`.
 
+## Another worked example
+
+The first example checked *what* was saved and sent. This one tests two things it did not: a collaborator that
+**fails**, and **how many times** a collaborator is called. A `PriceService` converts prices to taka using a
+remote `RateClient`; it must cache each rate (the remote call is slow and costs money) and must answer
+`unavailable` instead of crashing when the rate service is down.
+
+```java
+import java.util.*;
+
+interface RateClient { double rateFor(String currency); }
+
+class CountingRateClient implements RateClient {
+    private final Map<String, Double> canned;
+    final List<String> calls = new ArrayList<>();
+    CountingRateClient(Map<String, Double> canned) { this.canned = canned; }
+
+    public double rateFor(String currency) {
+        calls.add(currency);                                   // record the call (the "mock" part)
+        Double rate = canned.get(currency);                    // canned answer (the "stub" part)
+        if (rate == null) throw new IllegalStateException("rate service down for " + currency);
+        return rate;
+    }
+}
+
+class PriceService {
+    private final RateClient client;
+    private final Map<String, Double> cache = new HashMap<>();
+    PriceService(RateClient client) { this.client = client; }
+
+    String inTaka(double amount, String currency) {
+        try {
+            double rate = cache.computeIfAbsent(currency, client::rateFor);
+            return String.format("%.2f", amount * rate);
+        } catch (IllegalStateException e) {
+            return "unavailable";
+        }
+    }
+}
+
+public class Main {
+    public static void main(String[] args) {
+        CountingRateClient client = new CountingRateClient(Map.of("USD", 120.0));
+        PriceService service = new PriceService(client);
+
+        System.out.println(service.inTaka(10, "USD"));
+        System.out.println(service.inTaka(2.5, "USD"));
+        System.out.println(service.inTaka(5, "EUR"));
+        System.out.println("calls=" + client.calls);
+    }
+}
+```
+
+What is new here:
+
+* `CountingRateClient` is a stub and a mock in one class: the `canned` map supplies the answers, the `calls` list
+  records every call. That is exactly what a Mockito mock does for you behind the scenes.
+* The unknown currency makes the double **throw**, which is the hand-written form of
+  `when(client.rateFor("EUR")).thenThrow(new IllegalStateException(...))`. Testing the failure path is the main
+  reason test doubles exist - you cannot ask a real rate service to be down on demand.
+* The second `USD` call is answered from the cache, so `calls` contains `USD` only once. With Mockito you would
+  write `verify(client, times(1)).rateFor("USD");` - `times(n)` checks the *number* of calls.
+* Output: `1200.00`, `300.00`, `unavailable` and finally `calls=[USD, EUR]`.
+
 ## Common mistakes
 
 * **Mocking the class under test.** You mock its *collaborators*, never the thing you are testing.
@@ -333,6 +425,25 @@ public class Main {
   the `@Mock` fields stay `null` and you get a `NullPointerException`.
 * **Mocks everywhere.** A fake (in-memory repository) is often simpler and more realistic than a long list of
   `when` lines. For repositories, Spring's `@DataJpaTest` with a real database can be even better.
+
+## Try it yourself
+
+Three short drills. Start from the runnable fake-based example of this lesson, change it in the Playground and
+compare with the expected result.
+
+1. **Count the saves.** Add a field `int saveCalls` to `FakeUserRepository`, increase it inside `save`, and print
+   it at the end of `main`. *Expected:* `1` - the duplicate registration never reaches `save`.
+2. **A mailer that fails.** Write a `BrokenMailer` whose `sendWelcome` throws
+   `new IllegalStateException("smtp down")`. Register `omar@example.org` with it inside a `try`/`catch`, print the
+   exception message and then `repo.count()`. *Expected:* `smtp down` and then `1` - the user was saved before the
+   mail failed (is that the behaviour you want?).
+3. **Translate to Mockito.** On paper, write the three Mockito lines that replace drill 2: one that makes the mock
+   mailer throw, one that checks `save` was called once, one that checks `sendWelcome` was called with Omar's
+   address. *Expected:* `doThrow(new IllegalStateException("smtp down")).when(mailer).sendWelcome(anyString());`,
+   `verify(repo, times(1)).save(any());` and `verify(mailer).sendWelcome("omar@example.org");`.
+
+If a drill surprises you, print the fake's recorded list after every call - a fake has no secrets, which is
+exactly why it is a good way to learn what a mock does.
 
 ## Mini assignment
 

@@ -45,6 +45,23 @@ quiz:
       - "bit, kilobyte, byte, megabyte"
     answer: 1
     explanation: 8 bits make a byte; then roughly every step is a thousand times larger - KB, MB, GB, TB.
+  - type: output
+    question: An internet connection is advertised as 80 Mbps (megabits per second). What does this program print?
+    code: |
+      speed_mbps = 80
+      bits_in_a_byte = 8
+      print(speed_mbps // bits_in_a_byte)
+    answer: "10"
+    explanation: "Speeds are measured in bits, file sizes in bytes. 80 megabits // 8 = 10 megabytes, so this connection downloads about 10 MB per second."
+  - type: choice
+    question: A laptop has 4 GB of RAM and 400 GB of free storage. With a video editor, a game and forty browser tabs open it becomes very slow. What is the most likely reason?
+    options:
+      - "The storage is almost full"
+      - "The programs in use need more RAM than the laptop has"
+      - "The screen is too small to show all the programs"
+      - "The keyboard cannot send input fast enough"
+    answer: 1
+    explanation: Everything that is running right now must sit in RAM. 400 GB of free storage does not help - the cupboard is empty but the working desk is overcrowded, so the operating system keeps shuffling data and everything slows down.
 exercise:
   prompt: >
     A phone has 64 GB of free storage and each song is 5 MB. The program should print how many whole songs fit,
@@ -183,6 +200,48 @@ Storage is 64 times bigger than RAM
 7. The program ends. The OS frees the RAM it used. Nothing was saved to storage, so the values are gone - just
    like the unsaved document when the power fails.
 
+## Another worked example
+
+Before buying a laptop or starting a big download, developers do quick estimates like these in their head. The
+program below answers three everyday questions with the units from this lesson: how many browser tabs fit in RAM,
+how long a download takes, and how many bits a short word needs.
+
+```python
+# Can this laptop handle the job? Three quick estimates.
+ram_gb = 8
+os_gb = 3          # RAM the operating system and background apps already use
+tab_mb = 150       # RAM one browser tab needs
+
+free_mb = (ram_gb - os_gb) * 1000
+print("Free RAM in MB:", free_mb)
+print("Browser tabs that fit:", free_mb // tab_mb)
+
+# download: the speed is in megaBITS, the file size is in megaBYTES
+speed_mbps = 40
+file_mb = 700
+mb_per_second = speed_mbps / 8
+print("MB per second:", mb_per_second)
+print("Seconds to download:", file_mb / mb_per_second)
+
+# text: one simple letter = one byte = 8 bits
+letters = 5        # the word "Hello"
+print("Bytes:", letters, "bits:", letters * 8)
+```
+
+What is new here:
+
+* **RAM is shared.** The operating system takes its part first, so only `(8 - 3) * 1000 = 5000` MB are left for
+  your programs. The brackets make Python subtract before it multiplies. The first two lines of output are
+  `Free RAM in MB: 5000` and `Browser tabs that fit: 33`.
+* `//` throws the remainder away: 5000 // 150 is 33, because the 34th tab would not fit completely. That is the
+  moment a real computer starts to feel slow.
+* **Convert units before you calculate.** The speed is in megabits, the file in megabytes, so we divide by 8
+  first. A single `/` keeps the decimal part, which is why the program prints `MB per second: 5.0` and
+  `Seconds to download: 140.0` - a little over two minutes for a 700 MB film.
+* The last line connects the table to real data: the five letters of "Hello" take 5 bytes, and it prints
+  `Bytes: 5 bits: 40`.
+* Text after `#` is a comment - a note for the reader that the computer ignores.
+
 ## Common mistakes
 
 * **Confusing memory with storage.** "My phone has 128 GB of memory" usually means *storage*. RAM is the
@@ -195,6 +254,20 @@ Storage is 64 times bigger than RAM
   (MB). A 100 Mbps connection downloads about 12.5 MB per second, because 100 / 8 = 12.5.
 * **Forgetting to save.** Anything that only lives in RAM disappears when the program closes. Programs that must
   remember things must write them to storage (a file or a database).
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, and compare with the expected result.
+
+1. **Bits in a kilobyte.** A short text message is about 1 KB = 1000 bytes. Print how many bits that is.
+   *Expected:* `8000`.
+2. **Videos on a phone.** A phone has 256 GB of storage; the operating system and apps use 56 GB. Each video is
+   2 GB. Print how many whole videos fit in the rest. *Expected:* `100`.
+3. **Download time.** Your connection is 50 Mbps and a game is 1 GB (use 1000 MB). Convert the speed to MB per
+   second first, then print the number of seconds the download takes. *Expected:* `160.0`.
+
+If a result differs, write the unit next to every number (GB, MB, bits, bytes) - the mistake is almost always a
+missing conversion.
 
 ## Mini assignment
 

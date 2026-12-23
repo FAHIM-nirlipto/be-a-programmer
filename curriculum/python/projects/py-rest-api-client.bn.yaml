@@ -1,0 +1,86 @@
+title: সহনশীল REST API ক্লায়েন্ট
+summary: >
+  একটি public REST API-র (যেমন সরকারি ছুটির API) জন্য পুনঃব্যবহারযোগ্য, type দেওয়া একটি পাইথন ক্লায়েন্ট বানান - session,
+  timeout, backoff সহ retry, pagination, caching আর উপরে একটি ছোট CLI সহ। এতে requests, dataclass, type hint, logging,
+  error ডিজাইন এবং নেটওয়ার্ক ছাড়া টেস্ট করা অনুশীলন হবে।
+scenario: |
+  সিলেটের একটি ছোট ট্রাভেল এজেন্সি বিভিন্ন দেশের সরকারি ছুটি মাথায় রেখে ট্যুরের তারিখ ঠিক করে। কর্মীরা এখন ওয়েবসাইট
+  থেকে হাতে তারিখ কপি করেন। ডেভেলপার দল আপনার কাছে এমন একটি পাইথন package চায় যা তারা যেকোনো জায়গায় import করতে
+  পারবে: `client.holidays("BD", 2026)` পরিচ্ছন্ন পাইথন অবজেক্ট ফেরত দেবে, API ধীর বা অল্প সময়ের জন্য বন্ধ থাকলেও
+  সামলে নেবে, একই request বারবার পাঠিয়ে API-কে অতিষ্ঠ করবে না, আর সাথে একটি CLI থাকবে যাতে ডেভেলপার নন এমন কেউ CSV
+  export করতে পারেন।
+functional:
+  - "অন্তত তিনটি endpoint-এর মেথড সহ একটি client ক্লাস (যেমন দেশের তালিকা, দেশ ও বছরের ছুটি, পরবর্তী ছুটি)।"
+  - বাকি কোডের জন্য response-গুলো type দেওয়া dataclass-এ রূপান্তর করা হয় (কাঁচা dict নয়)।
+  - "যেসব list endpoint ফলাফল পেজে ভাগ করে, সেগুলোর স্বয়ংক্রিয় pagination (পেজ ধরে ধরে item দেয় এমন generator)।"
+  - timeout, connection error, 429 ও 5xx response-এ exponential backoff সহ retry - অন্য 4xx-এ কখনো নয়।
+  - "time-to-live সহ ঐচ্ছিক ডিস্ক cache, যাতে বারবার চালালেও একই request আবার না যায়।"
+  - "CLI: `holidays BD 2026 --format table|csv|json` এবং `holidays --next BD`।"
+nonFunctional:
+  - "প্রতিটি request-এ timeout; একটি requests.Session পুনঃব্যবহার করা হয়।"
+  - "HTTP-র খুঁটিনাটি ফাঁস না করে স্পষ্ট custom exception (NotFoundError, RateLimitedError, ApiUnavailableError)।"
+  - "API base URL ও ঐচ্ছিক token আসে environment variable থেকে; repository-তে গোপন কিছু নেই।"
+  - "unit test কখনো নেটওয়ার্কে যায় না: session inject করে নকল করা হয় (অথবা responses লাইব্রেরি ব্যবহার করুন)।"
+  - "mypy --strict দিয়ে type-check এবং ruff দিয়ে lint করা।"
+architecture: |
+  ```text
+   cli.py ──> HolidayClient (client.py)
+                 │  methods return dataclasses
+                 ▼
+            transport: requests.Session + timeout + retry/backoff + cache
+                 │
+                 ▼
+            https://<public API>/...
+
+   models.py      @dataclass(frozen=True) Holiday, Country
+   errors.py      ApiError > NotFoundError | RateLimitedError | ApiUnavailableError
+   cache.py       JSON files keyed by URL + params, with TTL
+  ```
+api:
+  - description: "সমর্থিত দেশের তালিকা (code, name)"
+  - description: একটি দেশ ও বছরের ছুটি
+  - description: একটি দেশের আসন্ন ছুটি
+tasks:
+  - একটি public API বেছে নিন, তার documentation পড়ুন এবং উদাহরণ response tests/fixtures-এ JSON fixture হিসেবে রাখুন।
+  - resource-গুলোর dataclass এবং validation সহ from_json ফাংশন সংজ্ঞায়িত করুন।
+  - inject করা যায় এমন session, base URL ও timeout সহ client লিখুন।
+  - status code থেকে custom exception-এ error অনুবাদ বাস্তবায়ন করুন।
+  - exponential backoff সহ retry বাস্তবায়ন করুন (Retry-After থাকলে মানুন); টেস্টের জন্য sleep ফাংশন inject করা যায় এমন করুন।
+  - TTL cache ও pagination generator বাস্তবায়ন করুন।
+  - table/CSV/JSON আউটপুট সহ CLI বানান এবং README লিখুন।
+milestones:
+  - id: m1
+    title: Type দেওয়া model ও প্রথম call
+    description: JSON-কে নির্ভরযোগ্য পাইথন অবজেক্টে রূপ দিন।
+    acceptance:
+      - ব্যবহৃত প্রতিটি resource-এর dataclass আছে; অবৈধ JSON আকার স্পষ্ট error দেয়।
+      - manual রানে client.holidays("BD", 2026) আসল API-র বিরুদ্ধে কাজ করে।
+      - টেস্ট নেটওয়ার্ক ছাড়াই রেকর্ড করা fixture parse করে।
+  - id: m2
+    title: Error ও সহনশীলতা
+    description: নেটওয়ার্ক বা API গোলমাল করলেও ভালোভাবে আচরণ করুন।
+    acceptance:
+      - 404 NotFoundError, 429 RateLimitedError, 5xx (retry-র পর) ApiUnavailableError দেয়।
+      - retry exponential backoff ব্যবহার করে; নকল sleep দিয়ে টেস্ট প্রমাণ করে 400 retry হয় না আর 503 retry হয়।
+      - প্রতিটি request timeout ব্যবহার করে (একটি টেস্ট assert করে যে timeout argument পাঠানো হয়েছে)।
+  - id: m3
+    title: Cache ও pagination
+    description: দ্রুত ও ভদ্র হোন।
+    acceptance:
+      - TTL-এর মধ্যে দ্বিতীয় হুবহু call কোনো HTTP request করে না (নকল session-এর counter দিয়ে যাচাই)।
+      - pagination সব পেজের সব item lazy ভাবে দেয়।
+  - id: m4
+    title: CLI ও package
+    description: পুরো দলের ব্যবহার উপযোগী করুন।
+    acceptance:
+      - "CLI table, CSV ও JSON আউটপুট দেয় এবং বন্ধুসুলভ error বার্তা দেখায়।"
+      - "প্রজেক্টে console script সহ pyproject.toml আছে এবং pip install -e . দিয়ে ইনস্টল হয়।"
+      - mypy --strict ও ruff check পাস করে; অন্তত 20টি টেস্ট পাস করে।
+reviewChecklist:
+  - প্রতিটি HTTP call-এ timeout আছে এবং একটিমাত্র Session দিয়ে যায়।
+  - শুধু retry-যোগ্য ব্যর্থতা backoff সহ retry হয়; নকল sleep দিয়ে টেস্ট তা প্রমাণ করে।
+  - HTTP-র খুঁটিনাটি client-এর বাইরে যায় না - ব্যবহারকারী কোড দেখে dataclass ও custom exception।
+  - repository-তে কোনো secret বা token নেই; configuration environment variable দিয়ে।
+  - টেস্ট deterministic ও অফলাইন।
+  - mypy --strict ও ruff পাস করে।
+  - README ব্যবহার, configuration ও error ডকুমেন্ট করে।

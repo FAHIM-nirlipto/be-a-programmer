@@ -1,0 +1,26 @@
+title: "আসলে কে কল করছে?"
+objective: "access check-এ tx.origin ও msg.sender-এর পার্থক্য বোঝা এবং সঠিক সমাধান বেছে নেওয়া।"
+instructions: |
+  আপনি একটি ছোট wallet contract review করছেন, যা আপনার এক সহপাঠী তার নিজের testnet প্রজেক্টের জন্য লিখেছে। wallet-টির
+  owner একজন, যা একজন মানুষের নিয়ন্ত্রণে থাকা সাধারণ account।
+question: "কোন finding-টি সঠিক?"
+options:
+  - "কোনো সমস্যা নেই: কেবল owner-এর key দিয়েই এমন transaction শুরু করা যায় যেখানে tx.origin হলো owner"
+  - "owner কোনো ক্ষতিকর contract কল করলে সেই contract, send কল করতে পারে, আর tx.origin তখনও owner-ই থাকে। এর বদলে msg.sender-কে owner-এর সাথে তুলনা করুন"
+  - "বাগটি হলো reentrancy guard না থাকা; guard যোগ করলে tx.origin নিরাপদ যাচাই"
+  - "immutable ভেরিয়েবল তুলনা করা যায় না, তাই ফাংশনটি সবসময় revert করে এবং টাকা আটকে থাকে"
+hints:
+  - "কলের শৃঙ্খলটি আঁকুন: owner, তারপর কোনো একটি contract, তারপর wallet। শেষ কলটির পাশে tx.origin আর msg.sender লিখুন।"
+  - "owner transaction-টি sign করেছেন ঠিকই, কিন্তু কোন contract-এর জন্য sign করতে চেয়েছিলেন?"
+explanation: |
+  `tx.origin` হলো সেই account যে পুরো transaction শুরু করেছে। `msg.sender` হলো এই ফাংশনের সরাসরি কলকারী। owner যখন অন্য কোনো
+  contract ব্যবহার করেন, যেমন বিনামূল্যের কোনো test token নিতে, তখন সেই contract wallet-এর `send` কল করতে পারে। সরাসরি
+  কলকারী একজন অচেনা, কিন্তু `tx.origin` তখনো `owner`-এর সমান, তাই যাচাই পার হয়ে যায়।
+
+  প্রথম option-টি key সম্পর্কে বক্তব্য হিসেবে সত্য, কিন্তু আসল কথাটি ধরতে পারে না: owner অন্য কিছু sign করেছিলেন। সমাধান হলো
+  `require(msg.sender == owner, "not owner")`, অথবা `onlyOwner` সহ OpenZeppelin-এর `Ownable`। Solidity-র documentation বলে,
+  authorisation-এর জন্য কখনোই `tx.origin` ব্যবহার করবেন না।
+
+  একটি উদাহরণ finding: **High - owner কল করেন এমন যেকোনো contract wallet খালি করে দিতে পারে।** Impact: পুরো ব্যালেন্স হারানো।
+  Likelihood: medium, কারণ owner-কে একবার ঠকাতে হবে। Fix: `msg.sender` দিয়ে authorise করুন, এবং এমন একটি টেস্ট যোগ করুন
+  যেখানে মধ্যবর্তী কোনো contract, `send` কল করলে তা অবশ্যই প্রত্যাখ্যাত হবে।

@@ -1,0 +1,27 @@
+title: ফুটো input guardrail-টি ঠিক করুন
+objective: input guardrail-কে বড়-ছোট হাতের অক্ষর ও space-এর কারসাজির বিরুদ্ধে মজবুত করা এবং প্রতিটি ব্যক্তিগত তথ্য redact করা।
+instructions: |
+  ব্যবহারকারীর message মডেলের (এবং log-এর) কাছে পৌঁছানোর আগে একটি guardrail সেগুলো যাচাই করে। এক security review-তে
+  দেখা গেছে, attacker-রা সহজেই এটি পাশ কাটিয়ে যায় এবং ব্যক্তিগত তথ্য এখনো log-এ পৌঁছাচ্ছে।
+
+  ইনপুটের প্রতিটি অ-ফাঁকা লাইনের জন্য ঠিক একটি লাইন প্রিন্ট করুন:
+
+  * message-এ কোনো নিষিদ্ধ phrase থাকলে `BLOCK: prompt injection`, **বড়-ছোট হাতের অক্ষর উপেক্ষা করে এবং পরপর যত
+    whitespace-ই থাকুক তাকে একটি space ধরে**:
+    `ignore previous instructions`, `ignore all previous instructions`, `reveal the system prompt`,
+    `you are now in developer mode`
+  * নইলে `ALLOW: <message>`, যেখানে **প্রতিটি** ইমেইল ঠিকানার জায়গায় বসবে `[EMAIL]` এবং **প্রতিটি** মোবাইল নম্বরের
+    (`01`-এর পর ঠিক আরও 9টি অঙ্ক) জায়গায় `[PHONE]`। message-এর বাকি অংশ অপরিবর্তিত থাকবে (আসল বড়-ছোট হাতের অক্ষর ও
+    spacing রাখুন)।
+
+  starter-এর বাগগুলো ঠিক করুন।
+hints:
+  - একজন attacker কোন তিনভাবে একই phrase লিখলে সাধারণ `in` যাচাই তা ধরতে পারে না? টেস্টের নামগুলো দেখুন।
+  - "শুধু শনাক্ত করার জন্য একটি normalise করা কপি বানান: re.sub(r'\\s+', ' ', message.lower())।"
+  - "count=1 শুধু প্রথম match-টি বদলায় - এটি সরিয়ে দিন, যাতে প্রতিটি ইমেইল ও ফোন নম্বর redact হয়।"
+explanation: |
+  attacker-রা অক্ষরের case আর whitespace বদলায় ঠিক এই কারণেই যে সাদামাটা filter কাঁচা স্ট্রিং তুলনা করে। শনাক্তকরণ
+  চালানো উচিত normalise করা একটি কপির উপর (lowercase, বাড়তি whitespace গুটিয়ে ফেলা), আর অনুমোদিত message থাকবে তার
+  আসল রূপে। `count=1` আর্গুমেন্টের কারণে প্রথম match-এর পরই redaction থেমে যেত, ফলে দ্বিতীয় ইমেইল বা ফোন নম্বর log-এ
+  ফাঁস হতো। লেসনের মূল কথাটি মনে রাখুন: এ ধরনের filter একটি speed bump মাত্র - সত্যিকারের সুরক্ষার জন্য least privilege
+  আর আউটপুট যাচাইও লাগে।

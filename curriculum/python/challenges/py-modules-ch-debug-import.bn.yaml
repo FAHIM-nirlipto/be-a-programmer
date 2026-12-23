@@ -1,0 +1,42 @@
+title: "ডিবাগিং মিশন: যে module খুঁজে পাওয়া যাচ্ছে না"
+objective: ModuleNotFoundError ও ImportError মেসেজ পড়ে module ও ফাংশনের নামের গরমিল ঠিক করা।
+scenario: |
+  একটি ব্লগ টিম তাদের helper কোড `main.py` থেকে আলাদা একটি module-এ সরিয়ে নিয়েছে, যাতে অন্য স্ক্রিপ্টও সেটি ব্যবহার করতে
+  পারে। refactoring-টি করা হয়েছিল শুক্রবার অনেক রাতে। সোমবার publishing স্ক্রিপ্টটি একটি লাইনও প্রিন্ট করার আগেই ক্র্যাশ
+  করছে। ডেভেলপার জোর দিয়ে বলছেন, "ফাইলটা তো ফোল্ডারেই আছে!"। আপনার কাজ: কোনো কোড `main.py`-তে ফিরিয়ে না এনে
+  স্ক্রিপ্টটিকে আবার চালু করা।
+instructions: |
+  `main.py` stdin থেকে ব্লগ পোস্টের শিরোনাম পড়ে (প্রতি লাইনে একটি, ফাঁকা লাইন বাদ) এবং প্রতিটির জন্য
+  `<slug> (<n> words)` প্রিন্ট করে, যেমন `Hello, Python World!`-এর জন্য `hello-python-world (3 words)`।
+
+  helper ফাংশনগুলো আছে `text_utils.py`-তে। প্রোগ্রামটি চালান, error-টি **নিচ থেকে উপরের দিকে** পড়ুন, সবচেয়ে সম্ভাব্য মূল
+  কারণটি বেছে নিন এবং import-গুলো ঠিক করুন। সাবধান: প্রথম error ঠিক করার পর আবার চালান - এর পেছনে আরেকটি import সমস্যা
+  লুকিয়ে আছে। `text_utils.py` ফাইলটির নাম বদলাবেন না।
+hypotheses:
+  - text: "import স্টেটমেন্টে ব্যবহৃত নামটি module ফাইলের সাথে মিলছে না: ফাইলটি text_utils.py, তাই module-এর নাম text_utils।"
+  - text: text_utils module-টি আগে pip দিয়ে ইনস্টল করতে হবে।
+    why: pip PyPI থেকে third-party package ইনস্টল করে। main.py-র একই ফোল্ডারে থাকা আপনার নিজের .py ফাইল সরাসরি import করা যায় - শুধু নামটি মিলতে হবে।
+  - text: যেসব ফাইলের ফাংশনে type hint আছে, পাইথন সেগুলো import করতে পারে না।
+    why: import-এর উপর type hint-এর কোনো প্রভাব নেই। traceback বলছে module-টিই পাওয়া যায়নি।
+  - text: slugify ফাংশনে এমন বাগ আছে যা যতিচিহ্নওয়ালা শিরোনামে ক্র্যাশ করে।
+    why: এখনো কোনো ফাংশনই চলেনি - ক্র্যাশটি ঘটে লাইন 3-এর import স্টেটমেন্টে, কোনো শিরোনাম পড়ার আগেই।
+hints:
+  - "traceback-এর শেষ লাইনটি পড়ুন: পাইথন 'textutils' নামের একটি module খুঁজেছে। প্রজেক্টে কোন কোন ফাইল আছে?"
+  - module-এর নাম হলো .py বাদে হুবহু ফাইলের নাম - underscore সহ।
+  - "module-এর নাম ঠিক করার পর আপনি পাবেন ImportError: cannot import name 'count_words'। text_utils.py খুলে ফাংশনটির আসল নাম দেখুন।"
+rootCause: |
+  `main.py` যা চেয়েছিল আর বাস্তবে যা আছে, তার মধ্যে দুটি গরমিল ছিল:
+
+  1. `from textutils import ...` - ফাইলটি `text_utils.py`, তাই module-এর নাম `text_utils`। পাইথন স্ক্রিপ্টের ফোল্ডারে (এবং
+     `sys.path`-এর বাকি জায়গায়) `textutils.py` বা `textutils/` package খুঁজেছে, কিছু না পেয়ে **ModuleNotFoundError** তুলেছে।
+  2. module পাওয়ার পরেও `count_words` ব্যর্থ হয় **ImportError: cannot import name 'count_words' from 'text_utils'** দিয়ে,
+     কারণ ফাংশনটির নাম `word_count`।
+
+  সমাধান হলো `from text_utils import slugify, word_count` এবং `word_count(title)` কল করা। পার্থক্যটি মনে রাখুন:
+  *ModuleNotFoundError* মানে module-টিই নেই; *ImportError: cannot import name* মানে module পাওয়া গেছে কিন্তু তার ভেতরে ওই
+  নামটি নেই (অথবা circular import-এর কারণে সেটি এখনো define হওয়া শেষ হয়নি)।
+explanation: |
+  module-এর নাম আসে ফাইলের নাম থেকে, তাই যে refactoring ফাইলের নাম বদলায় বা ফাইল ভাগ করে, তাকে প্রতিটি import-ও আপডেট
+  করতে হয়। traceback ব্যর্থ লাইনটি এবং পাইথন ঠিক কোন নাম খুঁজেছিল তা দেখিয়ে দেয় - ডিস্কের ফাইলগুলোর সাথে সেটি মিলিয়ে
+  দেখলেই বেশিরভাগ import error কয়েক সেকেন্ডে সমাধান হয়। একটি import error ঠিক করলে প্রায়ই পরেরটি বেরিয়ে আসে, তাই
+  প্রতিটি সংশোধনের পর আবার চালিয়ে দেখুন।

@@ -1,0 +1,27 @@
+title: ভুলটির ঠিক আগের মুহূর্তে recover করুন
+objective: backup strategy ও failure-এর ধরন বিবেচনা করে এমন recovery পদ্ধতি বেছে নেওয়া যা RPO পূরণ করে।
+instructions: |
+  Oracle 19c-এর একটি production ডেটাবেস **ARCHIVELOG** মোডে চলে। RMAN প্রতি রাতে 01:00-তে
+  `BACKUP DATABASE PLUS ARCHIVELOG;` দিয়ে একটি full backup নেয়, আর archived redo log-গুলোর backup নেওয়া হয় প্রতি
+  30 মিনিটে।
+
+  14:12-তে একজন ডেভেলপার `DELETE FROM payments;` চালিয়ে commit করে দেন। বিষয়টি নজরে আসে 14:40-এ। এর মধ্যে অন্য
+  টেবিলগুলোতে নতুন, বৈধ ডেটা এসেছে। ব্যবসা চায় যত কম সম্ভব ডেটা হারিয়ে payments ফিরে পেতে।
+question: কোন পরিকল্পনাটি সবচেয়ে বিবেচনাপ্রসূত?
+options:
+  - "গত রাতের 01:00-র backup production-এর উপর restore করুন; 13 ঘণ্টার ডেটা হারানো মেনে নেওয়া যায়।"
+  - "Flashback Query / Flashback Table ব্যবহার করে (যদি undo এখনো 14:11 পর্যন্ত থাকে) payments-এর row-গুলো ফিরিয়ে আনুন, অথবা ডেটাবেসের একটি কপি অন্য কোথাও 14:11-এর অবস্থায় restore করুন (point-in-time recovery) এবং row-গুলো কপি করে ফিরিয়ে আনুন - production-এর নতুন ডেটা অক্ষত রেখে।"
+  - "RESTORE ছাড়াই production-এ RECOVER DATABASE চালান; redo ওই delete-টি বাতিল করে দেবে।"
+  - "কিছুই করার নেই, কারণ DELETE-টি commit হয়ে গেছে।"
+hints:
+  - "failure-টি একটি টেবিলের logical ভুল, ডিস্ক হারানো নয়। পুরো ডেটাবেসকেই কি সময়ে পিছিয়ে নিতে হবে?"
+  - "Oracle সাম্প্রতিক পরিবর্তনগুলোর undo রেখে দেয়, আর RMAN archived log যতদূর পর্যন্ত আছে তার যেকোনো SCN/সময়ে ডেটাবেসটি নতুন করে গড়ে তুলতে পারে।"
+  - "14:12-এর পর অন্য টেবিলগুলোতে আসা ভালো ডেটা ফেলে দেওয়া এড়িয়ে চলুন।"
+explanation: |
+  production-কে রাতের backup-এ restore করলে যেকোনো যুক্তিসংগত RPO লঙ্ঘিত হতো এবং ভালো ডেটা নষ্ট হতো। যেহেতু শুধু একটি
+  টেবিলই ক্ষতিগ্রস্ত, তাই নির্দিষ্ট লক্ষ্যের উপায়গুলোই সেরা: `SELECT ... AS OF TIMESTAMP` / `FLASHBACK TABLE payments TO
+  TIMESTAMP ...` (এর জন্য যথেষ্ট undo retention লাগে, আর FLASHBACK TABLE-এর ক্ষেত্রে row movement চালু থাকতে হয়), অথবা
+  **একটি কপির point-in-time recovery** (অন্য host-এ RMAN `RESTORE`/`RECOVER ... UNTIL TIME`, কিংবা 12c+ এ RMAN-এর
+  `RECOVER TABLE`) এবং তারপর row-গুলো কপি করে ফিরিয়ে আনা। Recovery redo প্রয়োগ করে সময়ে *সামনের দিকে* এগোয়, তাই শুধু
+  `RECOVER` দিয়ে commit হওয়া delete বাতিল করা যায় না। যেটিই বেছে নিন, যেদিন দরকার পড়বে তার আগেই সেটি অনুশীলন করে
+  রাখুন।

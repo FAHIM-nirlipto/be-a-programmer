@@ -1,0 +1,63 @@
+title: Machine Learning Engineer
+tagline: ডেটাকে এমন prediction-এ বদলান, যার ওপর ভরসা করা যায় এবং যা ship করা যায়।
+description: >
+  মেশিন লার্নিং হলো ডেটা নিয়ে ইঞ্জিনিয়ারিং। এই track-এ আছে আপনার আসলেই যতটুকু গণিত দরকার ততটুকু, NumPy ও pandas,
+  visualisation, exploratory analysis, feature engineering, scikit-learn মডেল, সৎ evaluation, pipeline, tuning,
+  FastAPI দিয়ে মডেল serve করা এবং MLOps-এর বেসিক। ব্যবহৃত ভার্সন: **Python 3.12+**, **NumPy 2**,
+  **pandas 2/3**, **scikit-learn 1.5+**। ML লেসনগুলোতে কোন package লাগবে তা উল্লেখ করা থাকে; যে কোডে আপনার
+  runner-এ ইনস্টল না থাকা package দরকার, সেটি "run locally" হিসেবে চিহ্নিত।
+outcomes:
+  - একটি dataset পরিষ্কার করা, explore ও visualise করা এবং কী পেলেন তা বুঝিয়ে বলা।
+  - regression, classification ও clustering মডেল train, evaluate ও তুলনা করা।
+  - একটি reproducible scikit-learn pipeline বানানো এবং সেটি API হিসেবে serve করা।
+readiness:
+  - আপনি overfitting, data leakage এবং accuracy কেন ভুল ধারণা দিতে পারে তা ব্যাখ্যা করতে পারেন।
+  - আপনি cross-validation-সহ একটি end-to-end pipeline বানাতে পারেন এবং আপনার metric বাছাইয়ের যুক্তি দিতে পারেন।
+portfolio:
+  - একটি বাস্তব dataset-এর ওপর exploratory data analysis রিপোর্ট।
+  - pipeline, evaluation ও একটি FastAPI endpoint-সহ একটি end-to-end prediction প্রজেক্ট।
+stages:
+  - id: ml-foundations
+    title: ভিত্তি
+    modules:
+      - { id: ml-python-ds, title: ডেটা সায়েন্সের জন্য পাইথন }
+      - { id: ml-math, title: ML-এর জন্য গণিত }
+      - { id: ml-linear-algebra, title: Linear Algebra (রৈখিক বীজগণিত) }
+      - { id: ml-probability, title: Probability (সম্ভাবনা) }
+      - { id: ml-statistics, title: Statistics (পরিসংখ্যান) }
+  - id: ml-data
+    title: ডেটা নিয়ে কাজ
+    modules:
+      - { id: ml-data-cleaning, title: ডেটা পরিষ্কার করা }
+      - { id: ml-numpy, title: NumPy দিয়ে সংখ্যার কাজ }
+      - { id: ml-pandas, title: Pandas দিয়ে ডেটা নিয়ে কাজ }
+      - { id: ml-visualization, title: ডেটা Visualization }
+      - { id: ml-matplotlib, title: Matplotlib দিয়ে চার্ট }
+      - { id: ml-eda, title: Exploratory ডেটা বিশ্লেষণ }
+      - { id: ml-feature-engineering, title: Feature Engineering (feature তৈরি) }
+  - id: ml-models
+    title: মডেল
+    modules:
+      - { id: ml-sklearn, title: Scikit-learn-এর ব্যবহার }
+      - { id: ml-regression, title: Regression (সংখ্যা অনুমান) }
+      - { id: ml-classification, title: Classification (শ্রেণিবিভাগ) }
+      - { id: ml-clustering, title: Clustering (দলে ভাগ করা) }
+      - { id: ml-decision-trees, title: Decision Tree (সিদ্ধান্তের গাছ) }
+      - { id: ml-random-forest, title: Random Forest (অনেক গাছের বন) }
+      - { id: ml-gradient-boosting, title: Gradient Boosting (ধাপে ধাপে উন্নতি) }
+  - id: ml-evaluation
+    title: Evaluation ও Tuning
+    modules:
+      - { id: ml-evaluation, title: মডেল Evaluation }
+      - { id: ml-cross-validation, title: Cross Validation (পালাক্রমে যাচাই) }
+      - { id: ml-overfitting, title: Overfitting ও Underfitting }
+      - { id: ml-feature-selection, title: Feature বাছাই }
+      - { id: ml-pipelines, title: মডেল Pipeline }
+      - { id: ml-tuning, title: Hyperparameter Tuning (সেটিং মেলানো) }
+  - id: ml-production
+    title: Production-এ ML
+    modules:
+      - { id: ml-deployment, title: মডেল Deployment }
+      - { id: ml-fastapi, title: ML API-এর জন্য FastAPI }
+      - { id: ml-monitoring, title: মডেল Monitoring }
+      - { id: ml-mlops, title: MLOps-এর বেসিক }

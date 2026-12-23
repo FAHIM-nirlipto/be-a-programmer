@@ -1,0 +1,30 @@
+title: weighted Gini impurity দিয়ে একটি split-এর score দিন
+objective: যেকোনো সংখ্যক class-এর জন্য Gini impurity এবং একটি split-এর weighted impurity হিসাব করা।
+instructions: |
+  একটি decision tree একটি split বিবেচনা করছে। **stdin**-এ ঠিক দুটি লাইন থাকে:
+
+  1. **বাম** দিকে যাওয়া row-গুলোর class label, স্পেস দিয়ে আলাদা করা;
+  2. **ডান** দিকে যাওয়া row-গুলোর class label।
+
+  label যেকোনো শব্দ বা সংখ্যা হতে পারে (`0`, `1`, `spam`, `cat`...), আর class দুটির বেশিও হতে পারে। কোনো এক পাশে কোনো row না
+  গেলে সেই লাইনটি **ফাঁকা** হতে পারে।
+
+  একটি group-এর Gini impurity = `1 - Σ p²`, তার ভেতরের class-গুলোর উপর (ফাঁকা group-এর impurity 0)।
+  Weighted Gini = `(n_left / n) * gini_left + (n_right / n) * gini_right`।
+
+  তিন দশমিক ঘরে প্রিন্ট করুন:
+
+  ```text
+  left 0.000
+  right 0.320
+  weighted 0.200
+  ```
+hints:
+  - starter ধরে নেয় ঠিক দুটি class আছে, "1" আর অন্য কিছু; ফাঁকা পাশে crash করে, আর গড়টিতে weight দেয় না।
+  - "যেকোনো সংখ্যক class-এর জন্য: sum((labels.count(c) / n) ** 2 for c in set(labels))।"
+  - প্রতিটি পাশকে মোট row-তে তার অংশ অনুযায়ী weight দিন, len(left) / (len(left) + len(right))।
+explanation: |
+  Gini impurity হলো group থেকে (with replacement) এলোমেলোভাবে তোলা দুটি row-এর label ভিন্ন হওয়ার সম্ভাবনা: pure group-এ 0, মিশ্র
+  হলে বেশি। tree সম্ভাব্য split-গুলোকে **weighted** গড় দিয়ে তুলনা করে, যাতে একটি ছোট্ট pure group একটি বড় অগোছালো group-কে
+  আড়াল করতে না পারে। ফাঁকা পাশ কিছুই যোগ করে না, তাই যে "split" সবকিছু এক দিকে পাঠায় তার score parent-এর সমান - কোনো gain নেই -
+  এবং tree কখনো সেটি বেছে নেবে না। scikit-learn-এর `DecisionTreeClassifier(criterion="gini")` ঠিক এই score-ই ব্যবহার করে।

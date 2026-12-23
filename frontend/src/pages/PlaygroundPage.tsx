@@ -16,14 +16,16 @@ import { RunOutput } from "@/components/code/RunOutput";
 import { useRunCode, useRuntimes } from "@/components/code/useRun";
 import { SqlSchema } from "@/components/challenge/SqlParts";
 import { SnippetList } from "@/components/playground/Snippets";
-import { DATASETS, FORMATTABLE, INSTALL_HINT, PLAY_LANGUAGES, TEMPLATES } from "@/components/playground/templates";
+import { DATASETS, FORMATTABLE, INSTALL_HINT_KEY, PLAY_LANGUAGES, TEMPLATES } from "@/components/playground/templates";
 import { useMentor } from "@/stores/mentor";
 import { usePrefs } from "@/stores/prefs";
 import { cn } from "@/lib/utils";
+import { useT } from "@/lib/i18n";
 
 const isLanguage = (v: string | null): v is Language => !!v && PLAY_LANGUAGES.some((l) => l.id === v);
 
 export default function PlaygroundPage() {
+  const t = useT();
   const [params] = useSearchParams();
   const initialLang: Language = isLanguage(params.get("lang")) ? (params.get("lang") as Language) : "python";
   const [lang, setLang] = useState<Language>(initialLang);
@@ -71,7 +73,7 @@ export default function PlaygroundPage() {
     onSuccess: (s) => {
       setCurrent(s);
       setSaveOpen(false);
-      toast.success(`Saved "${s.title}"`);
+      toast.success(t("practice.playground.saved", { title: s.title }));
       void qc.invalidateQueries({ queryKey: ["snippets"] });
     },
     onError: (e) => toast.error(errorMessage(e)),
@@ -92,13 +94,13 @@ export default function PlaygroundPage() {
       const ed = monaco.editor.getEditors().find((e) => editorBox.current?.contains(e.getContainerDomNode()));
       const action = ed?.getAction("editor.action.formatDocument");
       if (!action || !action.isSupported()) {
-        toast.info("No formatter is available for this language in the editor yet.");
+        toast.info(t("practice.playground.noFormatter"));
         return;
       }
       await action.run();
     } catch (e) {
       console.warn("[playground] format failed", e);
-      toast.error("Formatting is not available right now.");
+      toast.error(t("practice.playground.formatFailed"));
     }
   };
 
@@ -116,16 +118,16 @@ export default function PlaygroundPage() {
   return (
     <div className="space-y-5">
       <PageHeader
-        eyebrow="Practice"
-        title="Code Playground"
-        description="Write and run real code - every run executes in a sandboxed process on the server. Nothing is simulated."
+        eyebrow={t("nav.groupPractice")}
+        title={t("nav.playground")}
+        description={t("practice.playground.description")}
         actions={
           <>
             <Button variant="outline" onClick={() => askMentor(`Can you explain what this ${lang} code does, step by step?`)}>
-              <Bot /> Ask mentor about this code
+              <Bot /> {t("practice.playground.askAboutCode")}
             </Button>
             <Button variant="outline" onClick={() => askMentor(`Please review my ${lang} code like a senior developer: correctness, readability, naming, edge cases and one concrete improvement.`)}>
-              <ScanSearch /> Review my code
+              <ScanSearch /> {t("practice.playground.reviewCode")}
             </Button>
           </>
         }
@@ -134,7 +136,7 @@ export default function PlaygroundPage() {
       {/* Language picker */}
       <div className="flex flex-wrap items-center gap-2">
         <Segmented<Language>
-          label="Language"
+          label={t("practice.playground.language")}
           value={lang}
           onChange={(l) => {
             setLang(l);
@@ -145,7 +147,7 @@ export default function PlaygroundPage() {
             label: (
               <span className="inline-flex items-center gap-1.5">
                 {l.label}
-                {runtimes.data && !runtimes.data.runtimes[l.id]?.available && <AlertTriangle className="size-3.5 text-warning" aria-label="not available" />}
+                {runtimes.data && !runtimes.data.runtimes[l.id]?.available && <AlertTriangle className="size-3.5 text-warning" aria-label={t("practice.playground.notAvailableAria")} />}
               </span>
             ),
           }))}
@@ -156,9 +158,9 @@ export default function PlaygroundPage() {
         <div role="alert" className="flex gap-3 rounded-2xl border border-warning/40 bg-warning-soft p-4 text-sm" data-testid="runtime-unavailable">
           <AlertTriangle className="size-5 shrink-0 text-warning" />
           <div>
-            <p className="font-semibold text-warning">{PLAY_LANGUAGES.find((l) => l.id === lang)?.label} is not available on this server</p>
+            <p className="font-semibold text-warning">{t("practice.playground.runtimeTitle", { language: PLAY_LANGUAGES.find((l) => l.id === lang)?.label ?? lang })}</p>
             <p className="mt-1 text-fg/80">{runtime.detail}</p>
-            <p className="mt-1 text-fg/80">{INSTALL_HINT[lang]}</p>
+            <p className="mt-1 text-fg/80">{t(INSTALL_HINT_KEY[lang])}</p>
           </div>
         </div>
       )}
@@ -168,22 +170,22 @@ export default function PlaygroundPage() {
         <div className="min-w-0 space-y-3" ref={editorBox}>
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="accent" onClick={doRun} loading={run.isPending} disabled={unavailable}>
-              <Play /> Run
+              <Play /> {t("common.run")}
             </Button>
             <Button variant="ghost" size="sm" onClick={() => setCode(TEMPLATES[lang])}>
-              <RotateCcw /> Reset
+              <RotateCcw /> {t("common.reset")}
             </Button>
             <Button variant="ghost" size="sm" onClick={copy}>
-              {copied ? <Check /> : <ClipboardCopy />} {copied ? "Copied" : "Copy"}
+              {copied ? <Check /> : <ClipboardCopy />} {copied ? t("common.copied") : t("common.copy")}
             </Button>
             <Button
               variant="ghost"
               size="sm"
               onClick={() => void format()}
               disabled={!FORMATTABLE.has(lang)}
-              title={FORMATTABLE.has(lang) ? "Format document (Shift+Alt+F)" : "The editor has no formatter for this language yet"}
+              title={FORMATTABLE.has(lang) ? t("practice.playground.formatTitle") : t("practice.playground.formatNone")}
             >
-              <Wand2 /> Format
+              <Wand2 /> {t("practice.playground.format")}
             </Button>
             <Button
               variant="ghost"
@@ -193,37 +195,37 @@ export default function PlaygroundPage() {
                 setSaveOpen(true);
               }}
             >
-              <Save /> Save
+              <Save /> {t("common.save")}
             </Button>
-            <span className="ml-auto hidden text-xs text-muted sm:inline">Ctrl+Enter to run</span>
+            <span className="ml-auto hidden text-xs text-muted sm:inline">{t("practice.playground.ctrlEnter")}</span>
           </div>
           {current && (
             <p className="text-xs text-muted">
-              Editing snippet <b className="text-fg">{current.title}</b>
+              {t("practice.playground.editing")} <b className="text-fg">{current.title}</b>
             </p>
           )}
-          <CodeEditor value={code} onChange={setCode} language={lang} height="min(62vh, 560px)" onRun={doRun} ariaLabel={`${lang} playground editor`} />
+          <CodeEditor value={code} onChange={setCode} language={lang} height="min(62vh, 560px)" onRun={doRun} ariaLabel={t("practice.playground.editorAria", { lang })} />
         </div>
 
         {/* Input / output */}
         <div className="min-w-0 space-y-4">
           {lang === "sql" ? (
             <div className="space-y-2">
-              <p className="text-xs font-semibold uppercase tracking-wider text-muted">Dataset</p>
-              <Segmented label="SQL dataset" size="sm" value={dataset} onChange={setDataset} options={DATASETS.map((d) => ({ value: d.id, label: d.label }))} />
+              <p className="text-xs font-semibold uppercase tracking-wider text-muted">{t("practice.sql.dataset")}</p>
+              <Segmented label={t("practice.playground.sqlDatasetAria")} size="sm" value={dataset} onChange={setDataset} options={DATASETS.map((d) => ({ value: d.id, label: t(d.labelKey) }))} />
               <SqlSchema dataset={dataset} />
             </div>
           ) : (
             <div>
               <label htmlFor="pg-stdin" className="mb-1 block text-xs font-semibold uppercase tracking-wider text-muted">
-                Input (stdin)
+                {t("practice.playground.stdin")}
               </label>
               <Textarea
                 id="pg-stdin"
                 value={stdin}
                 onChange={(e) => setStdin(e.target.value)}
                 rows={4}
-                placeholder="Text your program reads with input() / Scanner / stdin"
+                placeholder={t("practice.playground.stdinPlaceholder")}
                 className="font-mono text-[13px]"
                 onKeyDown={(e) => {
                   if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
@@ -235,7 +237,7 @@ export default function PlaygroundPage() {
             </div>
           )}
           <div>
-            <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-muted">Output</p>
+            <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-muted">{t("practice.playground.output")}</p>
             <RunOutput result={result} running={run.isPending} />
             {result && result.status !== "OK" && result.status !== "UNAVAILABLE" && (
               <Button
@@ -244,13 +246,13 @@ export default function PlaygroundPage() {
                 className="mt-1 px-0"
                 onClick={() => askMentor(`My ${lang} code failed with ${result.status}. Help me understand the error and how to investigate it:\n\n\`\`\`\n${errorText ?? ""}\n\`\`\``)}
               >
-                <Bot /> Ask the mentor about this error
+                <Bot /> {t("practice.playground.askError")}
               </Button>
             )}
           </div>
           <div className="rounded-2xl border border-border bg-surface p-3">
             <div className="mb-2 flex items-center justify-between">
-              <p className="text-sm font-semibold">My snippets</p>
+              <p className="text-sm font-semibold">{t("practice.playground.mySnippets")}</p>
               {current && (
                 <Button
                   variant="ghost"
@@ -261,7 +263,7 @@ export default function PlaygroundPage() {
                     setStdin("");
                   }}
                 >
-                  <FilePlus2 /> New
+                  <FilePlus2 /> {t("practice.playground.new")}
                 </Button>
               )}
             </div>
@@ -273,8 +275,8 @@ export default function PlaygroundPage() {
       <Dialog open={saveOpen} onOpenChange={setSaveOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{current ? "Save snippet" : "Save as a new snippet"}</DialogTitle>
-            <DialogDescription>Snippets are private to you.</DialogDescription>
+            <DialogTitle>{current ? t("practice.playground.saveTitle") : t("practice.playground.saveNewTitle")}</DialogTitle>
+            <DialogDescription>{t("practice.playground.private")}</DialogDescription>
           </DialogHeader>
           <form
             className={cn("space-y-4 px-5 pb-5")}
@@ -285,18 +287,18 @@ export default function PlaygroundPage() {
           >
             <div className="space-y-1.5">
               <label htmlFor="snippet-title" className="text-sm font-medium">
-                Title
+                {t("practice.playground.titleLabel")}
               </label>
-              <Input id="snippet-title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} autoFocus placeholder="e.g. FizzBuzz with a while loop" />
+              <Input id="snippet-title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} autoFocus placeholder={t("practice.playground.titlePlaceholder")} />
             </div>
             <div className="flex flex-wrap justify-end gap-2">
               {current && (
                 <Button type="button" variant="outline" disabled={!title.trim()} loading={save.isPending} onClick={() => save.mutate(true)}>
-                  Save as new
+                  {t("practice.playground.saveAsNew")}
                 </Button>
               )}
               <Button type="submit" variant="accent" disabled={!title.trim()} loading={save.isPending}>
-                {current ? "Update" : "Save"}
+                {current ? t("practice.playground.update") : t("common.save")}
               </Button>
             </div>
           </form>

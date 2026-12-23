@@ -1,4 +1,6 @@
+import { tr } from "@/lib/i18n";
 import { useAuth } from "@/stores/auth";
+import { usePrefs } from "@/stores/prefs";
 
 export class ApiError extends Error {
   status: number;
@@ -15,10 +17,10 @@ export class ApiError extends Error {
 }
 
 /** Human-friendly message for any thrown error (field errors are joined in when present). */
-export function errorMessage(err: unknown, fallback = "Something went wrong. Please try again."): string {
+export function errorMessage(err: unknown, fallback = tr("shell.error.generic")): string {
   if (err instanceof ApiError) {
-    if (err.status === 0) return "Can't reach the Be A Programmer server. Is the backend running? (scripts/start)";
-    if (err.status === 429) return err.message || "Too many requests. Please wait a few seconds.";
+    if (err.status === 0) return tr("shell.error.unreachable");
+    if (err.status === 429) return err.message || tr("shell.error.tooMany");
     if (err.status >= 500) return fallback;
     const fields = Object.entries(err.fields);
     if (fields.length > 0) return fields.map(([k, v]) => `${humanize(k)} ${v}`).join(". ");
@@ -55,7 +57,8 @@ interface RequestOptions {
 
 /** Calls the backend. Throws {@link ApiError}; a 401 signs the learner out. */
 export async function api<T>(path: string, opts: RequestOptions = {}): Promise<T> {
-  const headers: Record<string, string> = { Accept: "application/json" };
+  // X-Lang tells the server which language to answer in (lessons, challenges, projects, interview questions...)
+  const headers: Record<string, string> = { Accept: "application/json", "X-Lang": usePrefs.getState().lang };
   if (opts.body !== undefined) headers["Content-Type"] = "application/json";
   const token = useAuth.getState().token;
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -69,7 +72,7 @@ export async function api<T>(path: string, opts: RequestOptions = {}): Promise<T
     });
   } catch (e) {
     if ((e as Error).name === "AbortError") throw e;
-    throw new ApiError(0, "NETWORK", "Network error");
+    throw new ApiError(0, "NETWORK", tr("shell.error.network"));
   }
   if (!res.ok) {
     let body: { error?: { code?: string; message?: string; fields?: Record<string, string> } } = {};
@@ -90,8 +93,10 @@ export async function api<T>(path: string, opts: RequestOptions = {}): Promise<T
 /** Downloads a file from an authenticated endpoint (Markdown exports, README templates...). */
 export async function download(path: string, fallbackName: string) {
   const token = useAuth.getState().token;
-  const res = await fetch(apiUrl(path), { headers: token ? { Authorization: `Bearer ${token}` } : {} });
-  if (!res.ok) throw new ApiError(res.status, "HTTP_" + res.status, "Download failed");
+  const res = await fetch(apiUrl(path), {
+    headers: { "X-Lang": usePrefs.getState().lang, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+  });
+  if (!res.ok) throw new ApiError(res.status, "HTTP_" + res.status, tr("shell.error.download"));
   const blob = await res.blob();
   const name = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1] ?? fallbackName;
   const url = URL.createObjectURL(blob);

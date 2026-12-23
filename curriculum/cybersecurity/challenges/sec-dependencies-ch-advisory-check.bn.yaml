@@ -1,0 +1,51 @@
+title: ইনস্টল করা কোন package-গুলো vulnerable?
+objective: সংখ্যাভিত্তিক সঠিক version তুলনা ব্যবহার করে ইনস্টল করা package-এর version-কে advisory-র version range-এর সাথে মিলিয়ে দেখা।
+instructions: |
+  ছোট্ট একটি dependency scanner তৈরি করুন। টেস্টে থাকা package-এর নাম ও advisory-গুলো কাল্পনিক, প্রশিক্ষণের জন্য
+  বানানো ডেটা।
+
+  **ইনপুটে (stdin)** দুটি অংশ আছে, প্রতিটি শুরু হয় একটি header লাইন দিয়ে:
+
+  ```text
+  [installed]
+  <package> <version>
+  ...
+  [advisories]
+  <advisory-id> <package> <affected-range> <fixed-version>
+  ...
+  ```
+
+  * version হলো ডট দিয়ে আলাদা করা 1 থেকে 4টি পূর্ণসংখ্যা। যে অংশ নেই তা 0 ধরা হয়, তাই `2.1` আর `2.1.0` সমান।
+  * affected range হলো কমা দিয়ে জোড়া এক বা একাধিক শর্ত, যার সবগুলোই সত্য হতে হবে (AND)। operator-গুলো:
+    `>=`, `>`, `<=`, `<`, `==`। উদাহরণ: `>=1.0,<1.4.2`।
+  * package-এর নামে বড়-ছোট হাতের অক্ষরের পার্থক্য ধরা হয় না (case-insensitive)। ফাঁকা লাইন বাদ দিন।
+
+  **আউটপুট:** ইনস্টল করা যে package-গুলো (ইনপুটের ক্রমে) অন্তত একটি advisory-র সাথে মিলে যায়, তাদের প্রতিটির জন্য
+  প্রিন্ট করুন
+
+  `VULNERABLE <package> <version> -> <highest fixed version among its matching advisories> (<ids>)`
+
+  এখানে package-এর নাম হবে `[installed]`-এ যেভাবে লেখা আছে সেভাবেই, আর মিলে যাওয়া advisory id-গুলো থাকবে ইনপুটের
+  ক্রমে, `, ` দিয়ে জোড়া। শেষে `<v> vulnerable of <n> packages` লাইনটি দিন।
+
+  উদাহরণ: ইনস্টল করা `tinyhttp 1.9.0` এবং advisory `ADV-1 tinyhttp >=1.0,<1.10.0 1.10.0` থেকে পাওয়া যায়
+  `VULNERABLE tinyhttp 1.9.0 -> 1.10.0 (ADV-1)` এবং তারপর `1 vulnerable of 1 packages`।
+hints:
+  - "parse_version দিয়ে শুরু করুন: '.' ধরে ভাগ করুন, int-এ রূপান্তর করুন, 4টি অংশ না হওয়া পর্যন্ত শূন্য যোগ করুন, তারপর একটি tuple ফেরত দিন। tuple-গুলো তখন < ও > দিয়ে ঠিকঠাক তুলনা হয়।"
+  - "`matches`-এ spec-কে ',' ধরে ভাগ করুন এবং প্রতিটি শর্ত পরীক্ষা করুন। দুই অক্ষরের operator-গুলো (`>=`, `<=`, `==`) `>` ও `<`-এর আগে যাচাই করুন, নইলে `>=1.0` ভুলভাবে পড়া হবে।"
+  - "ইনস্টল করা প্রতিটি package-এর জন্য সেই advisory-গুলো সংগ্রহ করুন যাদের package-এর নাম এর সমান (`.lower()` দিয়ে তুলনা করুন) এবং যাদের range মিলে যায়। একটিও পাওয়া গেলে: upgrade-এর লক্ষ্য হলো `max(fixed versions, key=parse_version)`।"
+explanation: |
+  scanner-টি আসলে ছোট তিনটি ধারণা:
+
+  1. **সংখ্যাভিত্তিক version।** `parse_version("1.10")` হয়ে যায় `(1, 10, 0, 0)`, তাই `1.10 > 1.9.9` (স্ট্রিং তুলনা
+     উল্টোটা বলে) এবং `0.9 == 0.9.0`।
+  2. **range হলো AND দিয়ে জোড়া শর্ত।** `>2.0.0,<2.0.2` শুধু সেই version-গুলোর সাথে মেলে যেগুলো কঠোরভাবে এই দুটির
+     মাঝখানে। সীমানা গুরুত্বপূর্ণ: `<2.0.0` advisory 2.0.0-কে প্রভাবিত করে *না*, কারণ 2.0.0-ই হলো ঠিক করা release।
+     `>`/`<`-এর আগে `>=`/`<=`/`==` যাচাই করলে operator ভুল পড়ার সুযোগ থাকে না।
+  3. **একাধিক advisory, একটিই upgrade।** কোনো package একাধিক advisory-র আওতায় পড়লে সেগুলোর মধ্যে সর্বোচ্চ fixed
+     version-এ upgrade করলে সবগুলোই বন্ধ হয়ে যায় - এখানে 4.1.5 নয়, 4.3.0।
+
+  আসল scanner-গুলো (pip-audit, npm audit, OSV-Scanner, Dependabot) public ডেটাবেসের বিপরীতে হুবহু এই কাজটিই করে,
+  তবে প্রতিটি ecosystem-এর পূর্ণ version নিয়ম (pre-release, epoch, build metadata) মেনে। vulnerable package খুঁজে
+  পাওয়ার পর একজন পেশাদার এটাও জিজ্ঞেস করেন যে vulnerable কোডটি পর্যন্ত আদৌ পৌঁছানো যায় কি না এবং এটি কতটা গুরুতর -
+  সেটাই vulnerability management, যা এই track-এ পরে আসছে।

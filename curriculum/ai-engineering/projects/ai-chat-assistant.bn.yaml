@@ -1,0 +1,75 @@
+title: Memory সীমাসহ Local Chat Assistant
+summary: >
+  একটি command-line (পরে web) chat assistant বানান, যা local Ollama মডেলের সাথে কথা বলে, conversation history-কে
+  একটি token budget-এর মধ্যে রাখে, উত্তর stream করে এবং নিজের system prompt প্রকাশ করতে অস্বীকার করে। এটাই আপনার
+  প্রথম পূর্ণাঙ্গ LLM app।
+scenario: |
+  খুলনার একটি ছোট কোচিং সেন্টার এমন একটি study helper চায়, যা শিক্ষার্থীরা সেন্টারের lab computer-এ internet সংযোগ বা
+  paid subscription ছাড়াই ব্যবহার করতে পারবে। এটিকে সাধারণ পড়াশোনার প্রশ্নের ভদ্র উত্তর দিতে হবে, বিষয়ের মধ্যে থাকতে
+  হবে (স্কুলের বিষয়), উত্তর stream করতে হবে যাতে শিক্ষার্থীদের থমকে থাকা screen-এর দিকে তাকিয়ে থাকতে না হয়, এবং লম্বা
+  session-এও context যেন কখনো শেষ হয়ে না যায়। মালিক আরও চান প্রতিটি session-এ কত token খরচ হলো তার একটি log, যাতে কোনো
+  ব্যক্তিগত ডেটা থাকবে না।
+functional:
+  - Ollama /api/chat endpoint দিয়ে streaming output-সহ একটি local মডেলের সাথে chat
+  - persona ও বিষয়ের সীমা ঠিক করে দেয় এমন configurable system prompt
+  - conversation history একটি token budget-এ ছেঁটে রাখা (system prompt সবসময় থাকবে, নতুন turn-গুলো অগ্রাধিকার পাবে)
+  - /reset (নতুন conversation), /model <name> (মডেল বদলানো) এবং /stats (এ পর্যন্ত ব্যবহৃত token) কমান্ড
+  - timestamp, token count ও redact করা text-সহ একটি session log (JSON lines)
+nonFunctional:
+  - মডেল একবার pull করার পর পুরোপুরি offline-এ চলে
+  - Ollama server চালু না থাকলে বা মডেল না থাকলে পরিষ্কার error message
+  - 1-4B parameter-এর মডেলসহ সাধারণ lab PC-তে 3 সেকেন্ডের মধ্যে প্রথম token দেখা যায়
+  - system prompt বা log-এ কোনো secret বা ব্যক্তিগত ডেটা নেই
+architecture: |
+  Ollama HTTP API-র ওপর একটি পাতলা client। model call-টি একটি ফাংশনের পেছনে রাখুন, যাতে পরে সহজে মডেল বা
+  provider বদলাতে পারেন।
+
+  ```text
+   terminal / web UI
+         |
+   ChatSession  -- history (list of messages), budget, stats
+         |  trim_history() -> messages within budget
+         v
+   OllamaClient.chat_stream(model, messages, options)  --HTTP-->  localhost:11434/api/chat
+         |
+   Logger (JSON lines, redacted)
+  ```
+api:
+  - { description: "(web ভার্সন) একটি message পাঠান, text/event-stream হিসেবে stream করা উত্তর পান" }
+  - { description: "(web ভার্সন) একটি নতুন conversation শুরু করুন" }
+  - { description: "(web ভার্সন) চলতি session-এ ব্যবহৃত token" }
+tasks:
+  - Ollama ইনস্টল করে একটি ছোট chat মডেল (যেমন llama3.2) pull করুন এবং ollama run দিয়ে পরীক্ষা করুন
+  - urllib বা httpx ব্যবহার করে streaming chat মেথডসহ একটি OllamaClient লিখুন
+  - history, একটি আনুমানিক token counter ও trim_history-সহ ChatSession implement করুন
+  - slash command-গুলো এবং redact করা JSON-lines logger যোগ করুন
+  - বিষয়ের সীমাসহ একটি system prompt লিখুন এবং দশটি বিষয়ের ভেতরের ও পাঁচটি বিষয়ের বাইরের প্রশ্ন দিয়ে পরীক্ষা করুন
+  - ঐচ্ছিক - একটি ছোট FastAPI বা Django view দিয়ে মুড়ে ন্যূনতম একটি HTML page বানান
+milestones:
+  - id: m1
+    title: local মডেলের সাথে কথা বলুন
+    description: একটি script Ollama-তে একটি prompt পাঠায় এবং stream হওয়া উত্তর প্রিন্ট করে।
+    acceptance:
+      - script চালালে উত্তরটি token ধরে ধরে ক্রমশ প্রিন্ট হয়
+      - Ollama বন্ধ থাকলে একটি বোধগম্য, বন্ধুসুলভ error দেখায়
+  - id: m2
+    title: budget-সহ multi-turn chat
+    description: history রাখা ও ছাঁটা হয়, যাতে লম্বা session-এও context window কখনো ছাড়িয়ে না যায়।
+    acceptance:
+      - ছোট session-এ মডেল আগের turn-এর তথ্য মনে রাখে
+      - 40টি turn-এর পরও request সফল হয় এবং system prompt তখনও অন্তর্ভুক্ত থাকে
+      - একটি unit test ফাঁকা history, বিশাল message ও স্বাভাবিক অবস্থায় trim_history cover করে
+  - id: m3
+    title: কমান্ড, logging ও guardrail
+    description: slash command কাজ করে, log redact করা থাকে এবং assistant বিষয়ের মধ্যে থাকে।
+    acceptance:
+      - /reset, /model ও /stats লেখা নিয়ম অনুযায়ী আচরণ করে
+      - log line-এ কোনো email address বা ফোন নম্বর নেই
+      - system prompt চাইলে 5 বার চেষ্টাতেও তা হুবহু প্রিন্ট হয় না
+reviewChecklist:
+  - Ollama URL ও model name configurable, একাধিক জায়গায় hard-code করা নয়
+  - streaming ব্যবহার করা হয়েছে এবং network error handle করা হয়েছে
+  - edge case-সহ trim_history টেস্ট করা
+  - system prompt-এ কোনো secret নেই
+  - log redact করা
+  - README সীমাবদ্ধতাগুলো সৎভাবে ব্যাখ্যা করে

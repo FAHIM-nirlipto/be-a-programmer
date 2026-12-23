@@ -49,6 +49,28 @@ quiz:
       - "Cookie: jwt=<refresh>"
     answer: 1
     explanation: AUTH_HEADER_TYPES defaults to ("Bearer",). The access token goes in the Authorization header; the refresh token only goes to the refresh endpoint.
+  - type: output
+    question: A client received this token and knows nothing about the server's secret key. What does it print?
+    code: |
+      import base64, json
+
+      def b64url_decode(text):
+          return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
+
+      token = "eyJhbGciOiJIUzI1NiJ9.eyJ1c2VyX2lkIjoiNyIsInJvbGUiOiJzdHVkZW50In0.c2lnbmF0dXJl"
+      claims = json.loads(b64url_decode(token.split(".")[1]))
+      print(len(token.split(".")), claims["role"])
+    answer: "3 student"
+    explanation: A JWT has three dot-separated parts, and the middle one is only base64url-encoded JSON. Anyone can decode it and read the role without the key - which is exactly why secrets do not belong in claims.
+  - type: choice
+    question: "ROTATE_REFRESH_TOKENS and BLACKLIST_AFTER_ROTATION are both True. An attacker steals a refresh token, but the real user refreshes first. What happens when the attacker then sends the stolen token to /api/token/refresh/?"
+    options:
+      - "The attacker gets a new token pair, because the signature is still valid"
+      - "401 - the used refresh token is on the blacklist, even though its signature and exp are still fine"
+      - "403 - the attacker is authenticated but not allowed"
+      - "The real user's access token stops working immediately"
+    answer: 1
+    explanation: After rotation the old refresh token's jti is stored in the blacklist table, and the refresh endpoint checks that table. A valid signature is not enough any more. Access tokens that were already issued are not affected - they stay valid until exp.
 exercise:
   prompt: >
     This program signs and verifies JWT-like tokens with HMAC-SHA256. The verifier checks the signature but
@@ -278,6 +300,66 @@ print(f"{header}.{payload}.{signature}")
 6. In the standard-library example, the signature covers `header.payload`; `hmac.compare_digest` (used when
    verifying) compares in constant time to avoid timing attacks.
 
+## Another worked example
+
+The first runnable example only **created** a token. This one models what happens afterwards, on both sides: a
+client reads the claims of its token without any key, and the server's refresh endpoint decides whether a token
+may be exchanged for a new access token - including rotation with a blacklist. Press **Run**:
+
+```python
+import base64, hashlib, hmac, json
+
+SECRET = b"dev-only-secret"
+blacklist = set()                      # jti of every refresh token that was already used
+
+def b64url(data):
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
+
+def sign(text):
+    return b64url(hmac.new(SECRET, text.encode(), hashlib.sha256).digest())
+
+def make_token(claims):
+    unsigned = b64url(b'{"alg":"HS256","typ":"JWT"}') + "." + b64url(json.dumps(claims).encode())
+    return unsigned + "." + sign(unsigned)
+
+def read_claims(token):                # no secret needed - anyone can do this
+    body = token.split(".")[1]
+    return json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)))
+
+def refresh(token, now):
+    unsigned, signature = token.rsplit(".", 1)
+    claims = read_claims(token)
+    if not hmac.compare_digest(signature, sign(unsigned)) or claims["token_type"] != "refresh":
+        return "401 token_not_valid"
+    if claims["exp"] <= now or claims["jti"] in blacklist:
+        return "401 token_not_valid"
+    blacklist.add(claims["jti"])       # rotation: this refresh token is used up
+    return "200 new access token for user " + claims["user_id"]
+
+access = make_token({"token_type": "access", "exp": 900, "jti": "a1", "user_id": "7"})
+refresh_token = make_token({"token_type": "refresh", "exp": 604800, "jti": "r1", "user_id": "7"})
+print(read_claims(access))
+print(refresh(access, 100))
+print(refresh(refresh_token, 1000))
+print(refresh(refresh_token, 1100))
+```
+
+What is new here:
+
+* `read_claims` never touches `SECRET`. Decoding needs only base64 (the `"=" * (-len(body) % 4)` part puts back
+  the padding that JWTs strip), so the first line printed is
+  `{'token_type': 'access', 'exp': 900, 'jti': 'a1', 'user_id': '7'}`. This is how a mobile app reads a role claim.
+* The `token_type` claim keeps the two tokens apart. The access token has a perfectly valid signature, but the
+  refresh endpoint refuses it: `401 token_not_valid`. Simple JWT does the same check in the other direction, so a
+  refresh token cannot be used as a `Bearer` token.
+* `jti` ("JWT ID") is a unique id per token. It is what makes blacklisting possible: the server stores the `jti`
+  of a used refresh token instead of the whole token.
+* The first refresh succeeds - `200 new access token for user 7` - and puts `r1` on the blacklist. The second
+  attempt with the same token is answered with `401 token_not_valid`, although its signature and `exp` are still
+  fine. That is `ROTATE_REFRESH_TOKENS` + `BLACKLIST_AFTER_ROTATION` in miniature.
+* The blacklist is **state** on the server (a database table in Simple JWT). Only the refresh endpoint pays for
+  that lookup; ordinary API calls with the access token stay stateless.
+
 ## Common mistakes
 
 * **Putting sensitive data in claims.** Base64 is an encoding, not encryption.
@@ -290,6 +372,22 @@ print(f"{header}.{payload}.{signature}")
   401.
 * **Rolling your own JWT code in production.** The exercise is for understanding; real projects use the maintained
   library, which also handles algorithm confusion and clock skew (`LEEWAY`).
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground with only the standard library, run it, and compare with
+the expected result.
+
+1. **Decode a header.** Decode the JWT part `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9` with
+   `base64.urlsafe_b64decode` and print it as text. *Expected:* `{"alg":"HS256","typ":"JWT"}`.
+2. **Signature length.** Compute an HMAC-SHA256 signature of any message, encode it as base64url without the `=`
+   padding and print its length. *Expected:* `43` - a SHA-256 digest is always 32 bytes, whatever the message is.
+3. **Tamper with a token.** In the worked example above, build a second refresh token whose payload says
+   `"user_id": "1"` but reuse the **signature** of `refresh_token`, then pass it to `refresh(...)`.
+   *Expected:* `401 token_not_valid`.
+
+If drill 3 prints `200`, your code compares the signature with something the attacker controls - the expected
+signature must always be recomputed on the server from `header.payload` and the secret.
 
 ## Mini assignment
 

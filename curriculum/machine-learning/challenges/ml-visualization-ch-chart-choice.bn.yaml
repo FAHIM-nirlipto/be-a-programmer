@@ -1,0 +1,24 @@
+title: প্রতিটি প্রশ্নের জন্য সঠিক chart বেছে নিন
+objective: বিশ্লেষণের একটি প্রশ্নের সাথে যে chart type তার উত্তর দেয় সেটি মেলানো।
+instructions: |
+  আপনি 2,000টি home delivery-র একটি dataset ঘেঁটে দেখছেন। আপনার ম্যানেজার চারটি প্রশ্ন করলেন:
+
+  1. delivery time-এর distribution কেমন - বেশিরভাগ কি 30 মিনিটের আশেপাশে, আর খুব দেরি হওয়া delivery-র কোনো লম্বা tail আছে কি?
+  2. দূরত্ব বেশি হলে কি delivery time-ও বেশি হয়?
+  3. গত ছয় মাসে প্রতিদিনের delivery সংখ্যা কীভাবে বদলেছে?
+  4. পাঁচটি delivery zone-এ delivery time-এর তুলনা কেমন, তাদের median ও outlier-সহ?
+question: কোন chart-এর সেটটি প্রশ্নগুলোর সবচেয়ে ভালো উত্তর দেয়?
+options:
+  - "1: pie chart  2: bar chart  3: histogram  4: scatter plot"
+  - "1: histogram  2: scatter plot  3: line chart  4: প্রতি zone-এর box plot"
+  - "1: line chart  2: histogram  3: scatter plot  4: pie chart"
+  - "1: box plot  2: line chart  3: mean-এর bar chart  4: সব zone একসাথে নিয়ে histogram"
+hints:
+  - একটি প্রশ্ন একটিমাত্র numeric কলামের আকৃতি নিয়ে, আরেকটি দুটি numeric কলামের সম্পর্ক নিয়ে।
+  - x-axis-এ সময় রেখে বিন্দুগুলো ক্রম অনুযায়ী জুড়ে দিলে সেটি line chart। আর বিভিন্ন group-এর distribution তুলনার জন্যই box plot।
+explanation: |
+  **histogram** একটি numeric ভেরিয়েবলের আকৃতি দেখায় - 30 মিনিটের কাছের চূড়া আর ডান দিকের tail। **scatter plot** দূরত্বকে x-এ
+  আর সময়কে y-তে রাখে, ফলে প্রবণতা (এবং তার noise) দেখা যায়। x-axis-এ তারিখসহ **line chart** সময়ের সাথে পরিবর্তন দেখায়। পাশাপাশি
+  রাখা **box plot** এক ছবিতেই প্রতিটি zone-এর median, spread ও outlier তুলনা করে। নিখুঁত তুলনায় pie chart দুর্বল, mean-এর bar
+  chart spread লুকিয়ে ফেলে, আর সব zone নিয়ে একটিমাত্র histogram সেই group-গুলোকেই মিশিয়ে ফেলে যেগুলো আপনি তুলনা করতে
+  চেয়েছিলেন।

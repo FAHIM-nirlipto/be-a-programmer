@@ -1,0 +1,27 @@
+title: "startup failure পড়ুন - UnsatisfiedDependencyException"
+objective: Spring Boot-এর একটি বাস্তব startup error নিচ থেকে উপরে পড়া এবং component scanning-এর ভুলের সাথে সেটিকে মেলানো।
+instructions: |
+  application-টি চালু হতে চাচ্ছে না। লগের গুরুত্বপূর্ণ অংশ ও সংশ্লিষ্ট ফাইলগুলো নিচে দেওয়া হলো। option দেখার আগেই root cause
+  খুঁজে বের করুন।
+question: IsbnValidator-এ স্পষ্টতই @Component আছে। তবু ওই type-এর কোনো bean নেই কেন?
+options:
+  - "@Component যথেষ্ট নয়; এতে business logic আছে বলে @Service হতে হবে"
+  - "@SpringBootApplication শুধু নিজের package (com.example.library) ও তার sub-package scan করে, আর com.example.shared তার বাইরে"
+  - "BookService-এর constructor-এ অবশ্যই @Autowired দিতে হবে, নইলে Spring কিছুই inject করে না"
+  - "BookController-এর সাথে BookService-এর circular dependency আছে"
+hints:
+  - আসল লাইন হলো শেষ "Caused by" এবং Description block। কোন type পাওয়া যাচ্ছে না, আর সেটি কোন package-এ থাকে?
+  - LibraryApplication-এর package-কে IsbnValidator-এর package-এর সাথে মিলিয়ে দেখুন।
+explanation: |
+  `@SpringBootApplication`-এর ভেতরে `@ComponentScan` আছে, যার base হলো annotate করা ক্লাসের package:
+  `com.example.library` ও তার নিচের সবকিছু। `com.example.shared` একটি **sibling** package, তাই scanner কখনো সেখানে খোঁজে না
+  এবং `@Component` annotation-টি কখনো চোখেই পড়ে না।
+
+  সমাধান: ক্লাসটি `com.example.library.shared`-এ সরান (সবচেয়ে ভালো - সবকিছু application package-এর নিচে রাখুন), অথবা
+  `@SpringBootApplication(scanBasePackages = "com.example")` দিয়ে scan-এর পরিধি বাড়ান, অথবা কোনো `@Configuration` ক্লাসে
+  `@Bean` মেথড দিয়ে সরাসরি declare করুন।
+
+  পড়ার কৌশল: Spring chain-এর প্রতিটি bean-এর জন্য error-টিকে একবার করে মুড়ে দেয় (`bookController` -> `bookService` ->
+  `IsbnValidator`)। সবচেয়ে **গভীর** `Caused by` এবং "APPLICATION FAILED TO START"-এর বর্ণনাই আসল অনুপস্থিত জিনিসটির নাম বলে।
+  scanning-এর ক্ষেত্রে `@Service` আর `@Component`-এ কোনো তফাত নেই, আর Spring 4.3 থেকে একটিমাত্র constructor-এ `@Autowired`
+  লাগে না।

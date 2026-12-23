@@ -62,6 +62,29 @@ quiz:
     options: ["2.7", "3.6", "3.10", "3.13"]
     answer: 2
     explanation: Structural pattern matching (match/case) was added in Python 3.10. This track uses 3.12+, so you can rely on it.
+  - type: output
+    question: What does this print?
+    code: |
+      age = 20
+      has_ticket = False
+      if age >= 18:
+          if has_ticket:
+              print("enter")
+          else:
+              print("buy a ticket")
+      else:
+          print("too young")
+    answer: "buy a ticket"
+    explanation: "The outer condition age >= 18 is true, so Python goes into that block and never looks at the outer else. Inside, has_ticket is False, so the inner else runs. Each else belongs to the if at the same indentation."
+  - type: choice
+    question: "`score = 85`. The code is `if score >= 50: print(\"pass\")` followed by a second, separate `if score >= 80: print(\"distinction\")`. How many lines are printed?"
+    options:
+      - "None"
+      - "One - only the first true branch runs"
+      - "Two - separate if statements are checked independently"
+      - "It is a SyntaxError to write two if statements in a row"
+    answer: 2
+    explanation: "The \"only the first true branch\" rule applies inside one if/elif/else chain. Two separate if statements are two independent decisions, so both conditions are checked and both lines are printed. Use elif when exactly one branch should run."
 exercise:
   prompt: >
     Classify the temperature 18 as `cold` (below 10), `mild` (10 up to and including 25) or `hot` (above 25).
@@ -220,6 +243,66 @@ print("in stock" if stock > 0 else "sold out")
 9. `case []:` matches the empty list produced by splitting an empty string.
 10. The last line is a conditional expression and prints `sold out`.
 
+## Another worked example
+
+The first example had one rule per branch. Real pricing rules are messier: some conditions are combined with
+`and` / `or`, some are checked **on top of** an earlier decision, and bad input must be rejected first. Here a
+cinema works out a ticket price, and a shop reads orders that arrive as nested tuples.
+
+```python
+def ticket_price(age: int, is_student: bool, day: str) -> int:
+    if age < 0:
+        return -1                     # invalid input: reject it before anything else
+    if age < 5:
+        return 0
+    price = 400
+    if 5 <= age <= 12 or age >= 65:
+        price = 200
+    elif is_student and day not in ("Fri", "Sat"):
+        price = 300
+    if day == "Tue":                  # a separate if: applies on top of any price
+        price -= 50
+    return price
+
+
+def describe_order(order: tuple) -> str:
+    match order:
+        case ("pickup", name):
+            return f"{name} collects at the counter"
+        case ("delivery", name, ("Dhaka", area)):
+            return f"Rider to {name} in {area}, Dhaka"
+        case ("delivery", name, (city, _)):
+            return f"Courier to {name} in {city}"
+        case _:
+            return "Cannot read this order"
+
+
+print(ticket_price(3, False, "Mon"), ticket_price(10, False, "Tue"))
+print(ticket_price(20, True, "Wed"), ticket_price(20, True, "Fri"))
+print(ticket_price(70, True, "Tue"), ticket_price(-2, False, "Mon"))
+print(describe_order(("pickup", "Rina")))
+print(describe_order(("delivery", "Karim", ("Dhaka", "Mirpur"))))
+print(describe_order(("delivery", "Mitu", ("Sylhet", "Zindabazar"))))
+print(describe_order(("refund",)))
+```
+
+What is new here:
+
+* **Guard clauses.** The two `if ... return` lines at the top deal with the special cases (invalid age, free entry
+  for small children) and leave. Everything below them can assume a normal, paying visitor.
+* **Chained comparison and combined conditions.** `5 <= age <= 12` reads like maths and means
+  `5 <= age and age <= 12`. `and` binds tighter than `or`, so the first test is "(child) or (senior)". The student
+  rule needs both parts: a student on a Friday pays the full 400.
+* **`elif` versus a second `if`.** The child/senior and student rules are one chain - only one of them may set the
+  price. The Tuesday rule is a *separate* `if`, so it is checked for everybody and stacks with the earlier result:
+  a 70-year-old on Tuesday pays 200 - 50 = 150.
+* **Nested patterns in `match`.** `("delivery", name, ("Dhaka", area))` matches a 3-item tuple whose third item is
+  itself a 2-item tuple starting with `"Dhaka"`. The more specific Dhaka case must come before the general
+  `(city, _)` case, exactly like branch order in an `if` chain. `_` inside a pattern means "something is here, I do
+  not need it".
+* The output is `0 150`, `300 400`, `150 -1`, then `Rina collects at the counter`,
+  `Rider to Karim in Mirpur, Dhaka`, `Courier to Mitu in Sylhet` and `Cannot read this order`.
+
 ## Common mistakes
 
 * **Wrong branch order.** A broad condition early in the chain swallows the specific ones below it.
@@ -230,6 +313,23 @@ print("in stock" if stock > 0 else "sold out")
   `limit` - it captures *anything* into a new name `limit` and always matches. Compare against constants with dotted
   names (`case Color.RED:`) or use a guard.
 * **Forgetting `case _:`.** Without it, an unexpected value silently matches nothing.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, and compare with the expected result.
+
+1. **Sign of a number.** Store a number in `n` and print `positive`, `negative` or `zero` with one
+   `if / elif / else` chain. *Expected:* `negative` for `n = -4` and `zero` for `n = 0`.
+2. **Largest of three.** Without using `max()`, print the largest of `a`, `b` and `c` using `if / elif / else` and
+   `and`. *Expected:* `12` for `a, b, c = 7, 12, 9`, and still `12` for `a, b, c = 12, 12, 3` (equal values must not
+   break your logic).
+3. **A tiny bank command reader.** Split a text such as `"deposit 500"` with `.split()` and `match` the resulting
+   list: `["deposit", amount]` prints `+500`, `["withdraw", amount]` prints `-` followed by the amount,
+   `["balance"]` prints `show balance`, and anything else prints `unknown`. *Expected:* `+500` for `"deposit 500"`,
+   `-200` for `"withdraw 200"` and `unknown` for `"pay"`.
+
+If a result surprises you, read your conditions aloud from top to bottom with the real value and stop at the first
+one that is true - that is the branch Python runs.
 
 ## Mini assignment
 

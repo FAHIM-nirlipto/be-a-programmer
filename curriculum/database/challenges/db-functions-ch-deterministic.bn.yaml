@@ -1,0 +1,28 @@
+title: WHERE clause-এ ফাংশন
+objective: function-based index এবং DETERMINISTIC keyword কখন উপযুক্ত তা ঠিক করতে পারা।
+instructions: |
+  Oracle 19c-তে customer-রা লগইন করার সময় ইমেইল বড়-ছোট যেকোনো হরফে টাইপ করেন। এই কুয়েরিটি
+
+  ```sql
+  SELECT id FROM customers WHERE UPPER(email) = UPPER(:entered_email);
+  ```
+
+  প্রতিটি লগইনে 20 লাখ (2 million) row-এর full table scan করে, অথচ `customers(email)`-এর উপর একটি সাধারণ index আছে।
+  এক সহকর্মী কয়েকটি সমাধানের প্রস্তাব দিয়েছেন।
+question: কোন সমাধানটি সঠিক?
+options:
+  - "একটি function-based index তৈরি করুন: CREATE INDEX ix_customers_email_upper ON customers(UPPER(email)); এবং কুয়েরিটি যেমন আছে তেমনই রাখুন।"
+  - "my_upper(s) নামে একটি PL/SQL function লিখুন যেটি DETERMINISTIC হিসেবে declare করা হয়নি, এবং my_upper(email)-এ index দিন।"
+  - "/*+ INDEX(customers) */ hint যোগ করুন - তাহলে email-এর বিদ্যমান index-টিই UPPER(email)-এর জন্য ব্যবহৃত হবে।"
+  - "email-এর index-টি সরিয়ে ফেলুন; স্ট্রিংয়ের সাথে index কাজ করে না।"
+hints:
+  - "বিদ্যমান index-টি email-এর মানগুলো ঠিক যেভাবে টাইপ করা হয়েছে সেভাবেই জমা রাখে, সেগুলোর upper-case রূপ নয়।"
+  - "Oracle একটি expression-এর ফলাফলকেও index করতে পারে, যদি expression-টি একই ইনপুটের জন্য সবসময় একই আউটপুট দেয়।"
+  - "user-defined function কোনো index-এ ব্যবহার করা যায় শুধু তখনই, যখন সেটি DETERMINISTIC হিসেবে declare করা থাকে।"
+explanation: |
+  `email`-এর উপর সাধারণ একটি index `UPPER(email)` নিয়ে করা প্রশ্নের উত্তর দিতে পারে না; কোনো hint-ও তা বদলাতে পারে না।
+  `UPPER(email)`-এর উপর একটি **function-based index** হিসাব করা মানগুলো জমা রাখে, ফলে predicate-টি হয়ে যায় একটি index
+  range scan। user-defined function এ ধরনের index-এ থাকতে পারে শুধু `DETERMINISTIC` হিসেবে declare করা হলে (একই ইনপুট ->
+  একই আউটপুট, সময়, session বা টেবিলের ডেটার উপর কোনো নির্ভরতা নেই) - আর এ নিয়ে মিথ্যা বললে ভুল ফলাফল আসে। একটি
+  normalised কপি জমা রাখা (unique index সহ virtual column হিসেবে `email_normalized`) সমান ভালো একটি ডিজাইন। SQLite-ও
+  expression-এর উপর index সাপোর্ট করে (`CREATE INDEX ... ON customers(upper(email))`, 3.9 থেকে)।

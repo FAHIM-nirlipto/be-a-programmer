@@ -1,0 +1,31 @@
+title: IsAuthenticatedOrReadOnly + IsOwnerOrReadOnly সিমুলেট করুন
+objective: view স্তরের ও object স্তরের permission যাচাই DRF-এর ক্রমে প্রয়োগ করা এবং সঠিক status code রিটার্ন করা।
+instructions: |
+  Campus Events-এর `EventViewSet`-এর permission যাচাইগুলো সিমুলেট করুন, যেটি JWT authentication-এর সাথে
+  `[IsAuthenticatedOrReadOnly, IsOwnerOrReadOnly]` ব্যবহার করে।
+
+  **ইনপুট (stdin):** প্রতি লাইনে একটি রিকোয়েস্ট: `METHOD user owner`
+
+  * `user` হলো একটি username, অথবা anonymous রিকোয়েস্টের ক্ষেত্রে `-`।
+  * `owner` হলো যে ইভেন্টটি access করা হচ্ছে তার আয়োজক, অথবা রিকোয়েস্টটি **list** URL-এ গেলে `*` (সেখানে নির্দিষ্ট
+    কোনো একটি object নেই, তাই object permission যাচাই হয় না)।
+  * `admin` নামের ব্যবহারকারীটি staff।
+
+  **নিয়মগুলো, DRF-এর ক্রমে:**
+
+  1. safe method হলো `GET`, `HEAD`, `OPTIONS`।
+  2. view স্তর: anonymous ব্যবহারকারীর কাছ থেকে unsafe method এলে -> `401`।
+  3. list URL (`*`): এ ছাড়া বাকি সব ক্ষেত্রে -> `200`।
+  4. object স্তর: safe method -> `200`; owner অথবা `admin` -> `200`; অন্য যে কেউ -> `403`।
+
+  **আউটপুট:** প্রতি লাইনে একটি status code।
+hints:
+  - "SAFE = (\"GET\", \"HEAD\", \"OPTIONS\") এবং anonymous বোঝাতে একটি flag `user == \"-\"` তৈরি করে নিন।"
+  - আগেভাগেই return করুন - object নিয়ে কোনো কিছু দেখার আগেই view স্তরের যাচাই (401) হয়ে যায়।
+  - "list URL-এর যাচাই শেষ হওয়ার পরেই কেবল user-কে owner-এর সাথে তুলনা করবেন; মনে রাখবেন, \"admin\"-এরও অনুমতি আছে।"
+explanation: |
+  DRF আগে প্রতিটি class-এর `has_permission` যাচাই করে; `IsAuthenticatedOrReadOnly` ঠিক সেখানেই anonymous write আটকে
+  দেয়, আর JWT authentication যেহেতু একটি `WWW-Authenticate` header দেয়, তাই response হয় 401। list URL কখনো
+  `get_object()` কল করে না, ফলে সেখানে `has_object_permission`-কে জিজ্ঞেসই করা হয় না - এ কারণেই list-এ কে কী দেখতে
+  পাবে তা `get_queryset()`-এ সামলাতে হয়। detail URL-এর ক্ষেত্রে object যাচাই safe method-কে অনুমতি দেয়, নইলে user-কে
+  owner-এর (অথবা staff-এর) সাথে তুলনা করে; ফলে authenticated কিন্তু অপরিচিত ব্যবহারকারী পায় 403।

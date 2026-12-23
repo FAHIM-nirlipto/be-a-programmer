@@ -8,16 +8,16 @@ import { useMe, useTracks } from "@/lib/queries";
 import { Badge, Card, PageHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState, ProgressBar, Segmented, Skeleton } from "@/components/ui/misc";
-import { useT } from "@/lib/i18n";
+import { useT, type MessageKey } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
-const COMPETENCY: Record<Competency, { label: string; tone: "neutral" | "accent" | "info" | "warning" | "success" | "lime" }> = {
-  NOT_STARTED: { label: "Not started", tone: "neutral" },
-  LEARNING: { label: "Learning", tone: "accent" },
-  PRACTICING: { label: "Practicing", tone: "info" },
-  DEVELOPING: { label: "Developing", tone: "warning" },
-  COMPETENT: { label: "Competent", tone: "success" },
-  ADVANCED: { label: "Advanced", tone: "lime" },
+const COMPETENCY: Record<Competency, { labelKey: MessageKey; tone: "neutral" | "accent" | "info" | "warning" | "success" | "lime" }> = {
+  NOT_STARTED: { labelKey: "learn.competency.notStarted", tone: "neutral" },
+  LEARNING: { labelKey: "learn.competency.learning", tone: "accent" },
+  PRACTICING: { labelKey: "learn.competency.practicing", tone: "info" },
+  DEVELOPING: { labelKey: "learn.competency.developing", tone: "warning" },
+  COMPETENT: { labelKey: "learn.competency.competent", tone: "success" },
+  ADVANCED: { labelKey: "learn.competency.advanced", tone: "lime" },
 };
 
 function HeroLesson({ card, label }: { card: LessonCard; label: string }) {
@@ -43,6 +43,7 @@ function HeroLesson({ card, label }: { card: LessonCard; label: string }) {
 }
 
 function ModuleRow({ skill }: { skill: SkillNode }) {
+  const t = useT();
   const done = skill.lessonCount > 0 && skill.lessonsCompleted >= skill.lessonCount;
   const pct = skill.lessonCount ? (skill.lessonsCompleted / skill.lessonCount) * 100 : 0;
   const c = COMPETENCY[skill.competency];
@@ -59,20 +60,20 @@ function ModuleRow({ skill }: { skill: SkillNode }) {
       <span className="min-w-0 flex-1">
         <span className="flex flex-wrap items-center gap-2">
           <span className="font-medium">{skill.title}</span>
-          {skill.planned ? <Badge>Planned</Badge> : <Badge tone={c.tone}>{c.label}</Badge>}
+          {skill.planned ? <Badge>{t("learn.shared.planned")}</Badge> : <Badge tone={c.tone}>{t(c.labelKey)}</Badge>}
         </span>
         {skill.summary && <span className="mt-0.5 block text-[13px] text-muted">{skill.summary}</span>}
         {!skill.planned && (
           <span className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
             <span className="inline-flex items-center gap-1">
-              <BookOpen className="size-3.5" /> {skill.lessonsCompleted}/{skill.lessonCount} lessons
+              <BookOpen className="size-3.5" /> {t("learn.shared.lessonsCount", { done: skill.lessonsCompleted, total: skill.lessonCount })}
             </span>
             {skill.challengeCount > 0 && (
               <span className="inline-flex items-center gap-1">
-                <Dumbbell className="size-3.5" /> {skill.challengesSolved}/{skill.challengeCount} challenges
+                <Dumbbell className="size-3.5" /> {t("learn.shared.challengesCount", { done: skill.challengesSolved, total: skill.challengeCount })}
               </span>
             )}
-            <ProgressBar value={pct} className="h-1.5 w-24" label={`${skill.title} progress`} />
+            <ProgressBar value={pct} className="h-1.5 w-24" label={t("learn.shared.progressOf", { title: skill.title })} />
           </span>
         )}
       </span>
@@ -83,18 +84,19 @@ function ModuleRow({ skill }: { skill: SkillNode }) {
   if (skill.planned) return <div className={cn(cls, "opacity-70")}>{inner}</div>;
   if (skill.nextLessonId)
     return (
-      <Link to={`/learn/${skill.nextLessonId}`} className={cn(cls, "hover:border-accent/50 hover:bg-surface-2")} aria-label={`${skill.title}: ${done ? "review" : "next lesson"}`}>
+      <Link to={`/learn/${skill.nextLessonId}`} className={cn(cls, "hover:border-accent/50 hover:bg-surface-2")} aria-label={t(done ? "learn.index.ariaReview" : "learn.index.ariaNextLesson", { title: skill.title })}>
         {inner}
       </Link>
     );
   return (
-    <Link to={`/challenges?module=${skill.id}`} className={cn(cls, "hover:bg-surface-2")} aria-label={`${skill.title}: practice`}>
+    <Link to={`/challenges?module=${skill.id}`} className={cn(cls, "hover:bg-surface-2")} aria-label={t("learn.index.ariaPractice", { title: skill.title })}>
       {inner}
     </Link>
   );
 }
 
 function TrackModules({ trackId }: { trackId: string }) {
+  const t = useT();
   const track = useQuery({ queryKey: ["track", trackId], queryFn: () => http.get<TrackDetail>(`/tracks/${trackId}`) });
   if (track.isLoading)
     return (
@@ -114,20 +116,20 @@ function TrackModules({ trackId }: { trackId: string }) {
         <div className="min-w-0 flex-1">
           <p className="font-display text-lg font-semibold">{d.summary.title}</p>
           <p className="text-sm text-muted">
-            {s.lessonsCompleted} of {s.lessonCount} lessons done · {s.skillsCompetent}/{s.skillsTotal} skills competent
+            {t("learn.index.trackSummary", { done: s.lessonsCompleted, total: s.lessonCount, competent: s.skillsCompetent, skills: s.skillsTotal })}
           </p>
-          <ProgressBar value={s.percent} className="mt-2" label={`${d.summary.title} progress`} />
+          <ProgressBar value={s.percent} className="mt-2" label={t("learn.shared.progressOf", { title: d.summary.title })} />
         </div>
         <div className="flex flex-wrap gap-2">
           {d.nextLessonId && (
             <Button asChild variant="accent">
               <Link to={`/learn/${d.nextLessonId}`}>
-                Next lesson <ArrowRight />
+                {t("lesson.next")} <ArrowRight />
               </Link>
             </Button>
           )}
           <Button asChild variant="outline">
-            <Link to={`/roadmaps/${trackId}`}>Roadmap</Link>
+            <Link to={`/roadmaps/${trackId}`}>{t("learn.index.roadmap")}</Link>
           </Button>
         </div>
       </Card>
@@ -170,12 +172,12 @@ export default function LearnIndexPage() {
     <div className="space-y-10">
       <PageHeader
         eyebrow={t("nav.learn")}
-        title="Your lessons"
-        description="Pick up where you left off, or browse every module of your tracks. Each lesson ends with an exercise and a quick knowledge check."
+        title={t("learn.index.title")}
+        description={t("learn.index.description")}
         actions={
           <Button asChild variant="outline">
             <Link to="/roadmaps">
-              <Compass /> All roadmaps
+              <Compass /> {t("learn.shared.allRoadmaps")}
             </Link>
           </Button>
         }
@@ -191,11 +193,11 @@ export default function LearnIndexPage() {
         <Card>
           <EmptyState
             icon={<CheckCircle2 />}
-            title="No pending lesson right now"
-            description="You are up to date with your roadmap. Practise with challenges or start a project."
+            title={t("learn.index.emptyTitle")}
+            description={t("learn.index.emptyDescription")}
             action={
               <Button asChild variant="accent">
-                <Link to="/challenges">Practise with challenges</Link>
+                <Link to="/challenges">{t("learn.index.practise")}</Link>
               </Button>
             }
           />
@@ -205,11 +207,11 @@ export default function LearnIndexPage() {
       <section aria-labelledby="browse">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <h2 id="browse" className="font-display text-xl font-semibold">
-            Browse your tracks
+            {t("learn.index.browse")}
           </h2>
           {myTracks.length > 1 && (
             <Segmented
-              label="Track"
+              label={t("learn.index.track")}
               size="sm"
               value={current}
               onChange={setSelected}

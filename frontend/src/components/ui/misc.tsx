@@ -1,6 +1,7 @@
 import * as React from "react";
 import * as SwitchPrimitive from "@radix-ui/react-switch";
 import * as TabsPrimitive from "@radix-ui/react-tabs";
+import { useT } from "@/lib/i18n";
 import { cn, initials } from "@/lib/utils";
 
 // ---- Avatar (initials only: TQUBE has no photos) ----
@@ -181,12 +182,13 @@ export function EmptyState({
 }
 
 export function ErrorState({ message, onRetry }: { message?: string; onRetry?: () => void }) {
+  const t = useT();
   return (
     <div role="alert" className="flex flex-col items-center gap-3 px-6 py-12 text-center">
-      <p className="text-sm text-muted">{message ?? "We couldn't load this right now."}</p>
+      <p className="text-sm text-muted">{message ?? t("shell.ui.loadError")}</p>
       {onRetry && (
         <button onClick={onRetry} className="cursor-pointer text-sm font-semibold text-accent-strong hover:underline">
-          Try again
+          {t("shell.ui.tryAgain")}
         </button>
       )}
     </div>
@@ -194,8 +196,9 @@ export function ErrorState({ message, onRetry }: { message?: string; onRetry?: (
 }
 
 export function Spinner({ className }: { className?: string }) {
+  const t = useT();
   return (
-    <div role="status" aria-label="Loading" className={cn("flex justify-center py-6", className)}>
+    <div role="status" aria-label={t("shell.ui.loading")} className={cn("flex justify-center py-6", className)}>
       <span className="size-6 animate-spin rounded-full border-2 border-border border-t-accent" />
     </div>
   );

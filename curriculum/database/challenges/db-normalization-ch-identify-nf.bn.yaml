@@ -1,0 +1,22 @@
+title: কোন normal form ভাঙা হয়েছে?
+objective: composite key-এর উপর partial dependency ধরতে পারা এবং সঠিক decomposition বেছে নেওয়া।
+instructions: |
+  একজন জুনিয়র ডেভেলপার স্কুলের ফলাফলের জন্য এই টেবিলটি ডিজাইন করেছেন। কলামের comment-গুলো পড়ুন - কোন তথ্য কোন মান
+  নির্ধারণ করে, সেগুলো তা-ই বলছে।
+question: এই ডিজাইনে সমস্যা কী, আর সমাধানই বা কী?
+options:
+  - "এটি 1NF লঙ্ঘন করে, কারণ primary key-তে তিনটি কলাম আছে; এর বদলে একটিমাত্র surrogate id ব্যবহার করুন।"
+  - "এটি 2NF লঙ্ঘন করে: course_title ও credits নির্ভর করে key-এর শুধু একটি অংশের (course_id) উপর। এগুলোকে একটি courses টেবিলে সরিয়ে নিন এবং এখানে শুধু course_id রাখুন।"
+  - "এটি 3NF লঙ্ঘন করে, কারণ score একটি non-key কলামের উপর নির্ভর করে; score-কে অন্য টেবিলে সরিয়ে নিন।"
+  - "কোনো সমস্যা নেই; প্রতিটি result-এর পাশে title রাখলে রিপোর্ট দ্রুত হয়, তাই এটিই সুপারিশ করা ডিজাইন।"
+hints:
+  - "সব মানই atomic, তাই 1NF ঠিক আছে। দেখুন প্রতিটি non-key কলাম কীসের উপর নির্ভর করে।"
+  - "2NF বলে: কোনো non-key কলাম composite key-এর শুধু একটি অংশের উপর নির্ভর করতে পারবে না।"
+  - "কোনো course-এর নাম বদলালে আপনাকে কতগুলো row update করতে হতো?"
+explanation: |
+  key হলো `(student_id, course_id, term)`, কিন্তু `course_title` ও `credits` নির্ধারিত হয় শুধু `course_id` দিয়েই - এটি
+  একটি **partial dependency**, যা **second normal form** ভেঙে দেয়। এর লক্ষণ হলো update anomaly (একটি course-এর নাম
+  বদলানো মানে অনেকগুলো row বদলানো, আর একটি বাদ পড়লেই পরস্পরবিরোধী তথ্য থেকে যায়), insertion anomaly (কেউ enrol না
+  করা পর্যন্ত নতুন course জমা রাখা যায় না) এবং deletion anomaly (শেষ result-টি মুছলে course-টিই হারিয়ে যায়)। ওই
+  কলামগুলো একটি `courses` টেবিলে সরিয়ে নিলে - school dataset ঠিক এভাবেই ডিজাইন করা - তিনটি সমস্যাই মিটে যায়।
+  রিপোর্টিংয়ের জন্য ইচ্ছাকৃত denormalisation পরে ঠিকই চলতে পারে, তবে সেটি একটি সচেতন trade-off, ডিফল্ট পছন্দ নয়।

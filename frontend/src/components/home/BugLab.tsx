@@ -1,16 +1,18 @@
 import { useState } from "react";
 import { CheckCircle2, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useT, type MessageKey } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
-const GUESSES = [
-  { text: "Python cannot add up a list", why: "Adding works. Read the error again: which operation failed?" },
-  { text: "The list of scores is empty", why: "Right. len([]) is 0, and nothing can be divided by 0.", correct: true },
-  { text: "total should start at 1", why: "That would make every average wrong, and an empty list would still crash." },
+const GUESSES: { text: MessageKey; why: MessageKey; correct?: boolean }[] = [
+  { text: "shell.bugLab.guess1", why: "shell.bugLab.why1" },
+  { text: "shell.bugLab.guess2", why: "shell.bugLab.why2", correct: true },
+  { text: "shell.bugLab.guess3", why: "shell.bugLab.why3" },
 ];
 
 /** A tiny version of the Debugging Lab: read the error, choose a cause, then see the fix. */
 export function BugLab() {
+  const t = useT();
   const [pick, setPick] = useState<number | null>(null);
   const solved = pick !== null && !!GUESSES[pick].correct;
   return (
@@ -20,9 +22,9 @@ export function BugLab() {
         {solved && <span className="block bg-spark/15 text-spark">{"    if not scores:\n        return 0"}</span>}
         <span className={cn("block", !solved && "bg-red-500/20")}>{"    return total / len(scores)"}</span>
       </pre>
-      <p className={cn("mt-3 font-mono text-[13px]", solved ? "text-success" : "text-danger")}>{solved ? "average([]) returns 0" : "ZeroDivisionError: division by zero"}</p>
-      <div className="mt-4 space-y-2" role="group" aria-label="What is the cause?">
-        <p className="text-sm font-semibold">What is the cause?</p>
+      <p className={cn("mt-3 font-mono text-[13px]", solved ? "text-success" : "text-danger")}>{solved ? t("shell.bugLab.fixedResult") : "ZeroDivisionError: division by zero"}</p>
+      <div className="mt-4 space-y-2" role="group" aria-label={t("shell.bugLab.question")}>
+        <p className="text-sm font-semibold">{t("shell.bugLab.question")}</p>
         {GUESSES.map((g, i) => (
           <button
             key={g.text}
@@ -34,15 +36,15 @@ export function BugLab() {
               pick === i ? (g.correct ? "border-success bg-success-soft" : "border-danger/60 bg-danger-soft") : "border-border hover:bg-surface-2",
             )}
           >
-            {g.text}
+            {t(g.text)}
             {pick === i && g.correct && <CheckCircle2 className="size-4 shrink-0 text-success" aria-hidden />}
           </button>
         ))}
       </div>
       <div className="mt-3 flex min-h-10 items-center justify-between gap-3">
-        <p className="text-sm text-muted" aria-live="polite">{pick === null ? "Form a hypothesis before you touch the code." : GUESSES[pick].why}</p>
+        <p className="text-sm text-muted" aria-live="polite">{pick === null ? t("shell.bugLab.prompt") : t(GUESSES[pick].why)}</p>
         {pick !== null && (
-          <Button variant="ghost" size="icon-sm" onClick={() => setPick(null)} aria-label="Start again">
+          <Button variant="ghost" size="icon-sm" onClick={() => setPick(null)} aria-label={t("shell.bugLab.restart")}>
             <RotateCcw />
           </Button>
         )}

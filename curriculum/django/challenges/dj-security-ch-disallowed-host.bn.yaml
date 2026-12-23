@@ -1,0 +1,24 @@
+title: "error-টি পড়ুন: live করার পর DisallowedHost"
+objective: DisallowedHost ও CSRF origin error নির্ণয় করা এবং সঠিক, নিরাপদ settings সমাধান বেছে নেওয়া।
+instructions: |
+  Campus Events site শুক্রবার deploy করা হয়েছে। যে ভিজিটররা `www.campus-events.example.org` টাইপ করছেন তারা
+  **400 Bad Request** পাচ্ছেন, আর `https://admin.campus-events.example.org`-এর React dashboard (session login) ব্যবহারকারী
+  আয়োজকরা কোনো ইভেন্ট সেভ করতে গেলে পাচ্ছেন **403 CSRF verification failed. Origin checking failed**। settings ও log পড়ুন।
+question: কোন পরিবর্তনটি security দুর্বল না করেই দুটি সমস্যার সমাধান করে?
+options:
+  - "ALLOWED_HOSTS = ['*'] দিন এবং event view-গুলোতে @csrf_exempt যোগ করুন"
+  - "DEBUG = True করুন, যাতে Django যেকোনো host গ্রহণ করে এবং error page দেখায়"
+  - "ALLOWED_HOSTS = ['campus-events.example.org', 'www.campus-events.example.org', 'admin.campus-events.example.org'] এবং CSRF_TRUSTED_ORIGINS = ['https://admin.campus-events.example.org']"
+  - "MIDDLEWARE থেকে CsrfViewMiddleware সরিয়ে দিন এবং ALLOWED_HOSTS অপরিবর্তিত রাখুন"
+hints:
+  - log-এর প্রথম লাইনেই স্পষ্ট বলা আছে কোন host-টি নেই। admin subdomain-টিও কি ALLOWED_HOSTS-এ আছে?
+  - Django 4.0 থেকে CSRF_TRUSTED_ORIGINS-এর এন্ট্রিগুলোতে scheme থাকতেই হবে।
+  - যে option কোনো সুরক্ষা সর্বত্র বন্ধ করে দেয়, সেটি জোড়াতালি, সমাধান নয়।
+explanation: |
+  site যতগুলো domain-এ serve হয় তার প্রতিটি `ALLOWED_HOSTS`-এ থাকতে হবে - এখানে `www.` ও `admin.` বাদ পড়েছিল, তাই Django
+  `DisallowedHost` raise করে 400 উত্তর দিয়েছে (`DEBUG=False` অবস্থায়)। CSRF ব্যর্থতার কারণ আলাদা: Django 4.0 থেকে
+  `CSRF_TRUSTED_ORIGINS`-এর এন্ট্রিগুলোকে **scheme সহ** পূর্ণ origin হতে হয়, যেমন
+  `https://admin.campus-events.example.org`; শুধু host কখনো মেলে না। `'*'`, `@csrf_exempt`, middleware সরানো বা `DEBUG`
+  চালু করা - সবগুলোতেই হয়তো "কাজ হবে", কিন্তু site-টি host-header poisoning, CSRF আক্রমণ বা তথ্য ফাঁসের জন্য উন্মুক্ত হয়ে
+  যাবে। (`www.`-এর জন্য production-এ প্রায়ই বেশি পরিচ্ছন্ন সমাধান হলো মূল domain-এ একটি nginx redirect - তবে সে ক্ষেত্রেও
+  host-টিকে Django-র allowed hosts-এ থাকতে হবে, অথবা Django-র কাছে পৌঁছানোর আগেই সামলাতে হবে।)

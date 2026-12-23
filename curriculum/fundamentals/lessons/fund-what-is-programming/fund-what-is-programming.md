@@ -50,6 +50,26 @@ quiz:
       5
       2 + 3
     explanation: Without quotes Python calculates 2 + 3 = 5. With quotes it is just text and is printed exactly as written.
+  - type: output
+    question: What does this print?
+    code: |
+      print("Start")
+      print(10 - 2 * 3)
+      print("End")
+    answer: |
+      Start
+      4
+      End
+    explanation: The three lines run from top to bottom. In the middle line Python multiplies first (2 * 3 = 6) and then subtracts, so it prints 4, not 24.
+  - type: choice
+    question: "A program has three lines: `print(\"One\")`, then `prnt(\"Two\")` (a typo), then `print(\"Three\")`. What happens when you run it?"
+    options:
+      - "Nothing is printed, because Python checks every line for typos before it starts"
+      - "It prints One, then stops with a NameError - Three is never printed"
+      - "It prints One and Three and silently skips the broken line"
+      - "Python guesses that you meant print and prints all three words"
+    answer: 1
+    explanation: Instructions run in order. Line 1 works, line 2 stops the program with an error, and a stopped program never reaches line 3. Python neither skips nor repairs a wrong instruction.
 ---
 
 ## Why it matters
@@ -160,6 +180,43 @@ Notice that nothing about this felt clever. The computer did five tiny jobs in t
 Large programs - games, banking systems, social networks - are the same idea with thousands of instructions
 organised carefully.
 
+## Another worked example
+
+The first program only showed off. This one does a job a real person needs: the receipt of a small tea stall. A
+customer buys 3 cups of tea and 2 biscuits and pays with a 100 taka note. The program does not "know" anything
+about tea - it only prints text and does the calculations we write down, in our order.
+
+```python
+# A receipt for a small tea stall
+print("=== Rahim Tea Stall ===")
+print("3 cups of tea at 15 taka each:")
+print(3 * 15)
+print("2 biscuits at 10 taka each:")
+print(2 * 10)
+print("Total to pay:")
+print(3 * 15 + 2 * 10)
+print("You gave 100 taka. Your change:")
+print(100 - (3 * 15 + 2 * 10))
+print()
+print("Cups sold today:", 40 + 35)
+print("Thank you!")
+```
+
+What is new here:
+
+* The first line starts with `#`. That is a **comment**: a note for human readers. Python ignores it completely,
+  so it prints nothing.
+* In `3 * 15 + 2 * 10` Python multiplies **before** it adds, exactly like school maths: 45 + 20 = `65`. You did
+  not have to tell it the order of the calculation - but you must know that order to predict the result.
+* The brackets in `100 - (3 * 15 + 2 * 10)` say "work this part out first": 100 - 65 = `35`. Without the brackets
+  the program would calculate 100 - 45 + 20 = 75 and hand back too much change. The computer would not notice;
+  the shop owner would.
+* `print()` with nothing inside prints an empty line, and `print("Cups sold today:", 40 + 35)` prints two things on
+  **one** line, separated by a space: `Cups sold today: 75`.
+* The complete output is `=== Rahim Tea Stall ===`, the tea line, `45`, the biscuit line, `20`, `Total to pay:`,
+  `65`, the change line, `35`, an empty line, `Cups sold today: 75` and `Thank you!` - twelve lines for twelve
+  `print` instructions, in exactly the order they were written.
+
 ## Common mistakes
 
 * **Expecting the computer to "know what you mean".** If you write `prnt("Hi")` with a typo, Python does not
@@ -176,6 +233,21 @@ organised carefully.
 ```python norun
 prnt("Hi")   # typo - Python stops with NameError: name 'prnt' is not defined
 ```
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, and compare with the expected result.
+
+1. **Two lines about you.** Write a program with two `print` instructions: the first prints your name, the second
+   prints the city you live in. *Expected:* two lines, your name above your city.
+2. **Minutes in a week.** Print the result of `7 * 24 * 60` - without quotes, so Python calculates it.
+   *Expected:* `10080`.
+3. **Text or calculation?** Write three lines that print `Total for 4 shirts:`, then the result of `250 * 4`, then
+   the text `250 * 4` exactly as you see it here. *Expected:* three lines - `Total for 4 shirts:`, `1000` and
+   `250 * 4`.
+
+If a result differs, read your program one line at a time and say aloud what each line tells the computer to do -
+the mistake is almost always a missing quote or a line in the wrong place.
 
 ## Mini assignment
 

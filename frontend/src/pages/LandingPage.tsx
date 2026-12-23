@@ -9,43 +9,60 @@ import { PATH_GROUPS, inGroup, trackIcon, type PathGroup } from "@/components/ro
 import { Button } from "@/components/ui/button";
 import { ErrorState, Segmented, Skeleton, Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/misc";
 import { errorMessage } from "@/lib/api";
+import { useT, type MessageKey } from "@/lib/i18n";
 import { useTracks } from "@/lib/queries";
 import { usePrefs } from "@/stores/prefs";
 
-const STEPS = [
-  { step: "Learn", text: "A short lesson in plain English, some also in বাংলা. The reason comes before the rule." },
-  { step: "Code", text: "Every lesson ends with something to write or solve. Your Java, Python, JavaScript and SQL really run." },
-  { step: "Break", text: "Read real errors in the Debugging Lab and find the cause before you change a line." },
-  { step: "Build", text: "Projects with requirements, milestones and a review checklist, like work." },
-  { step: "Become", text: "Explain it in interview practice and export a portfolio of what you proved." },
+const STEPS: { id: string; stepKey: MessageKey; textKey: MessageKey }[] = [
+  { id: "Learn", stepKey: "account.motto.learn", textKey: "account.landing.stepLearnText" },
+  { id: "Code", stepKey: "account.motto.code", textKey: "account.landing.stepCodeText" },
+  { id: "Break", stepKey: "account.motto.break", textKey: "account.landing.stepBreakText" },
+  { id: "Build", stepKey: "account.motto.build", textKey: "account.landing.stepBuildText" },
+  { id: "Become", stepKey: "account.motto.become", textKey: "account.landing.stepBecomeText" },
 ];
 
-const NEW_PATHS = [
+const NEW_PATHS: { id: string; icon: typeof Bot; titleKey: MessageKey; textKey: MessageKey; topicKeys: MessageKey[] }[] = [
   {
     id: "ai-agent-dev",
     icon: Bot,
-    title: "AI Agent Developer",
-    text: "Build agents that use tools, remember, ask before risky actions and can be tested. Start with a bare loop, finish with something you can ship.",
-    topics: ["Tools and the agent loop", "Memory, retrieval and MCP", "Evaluation and tracing", "Security and human approval"],
+    titleKey: "account.landing.agentTitle",
+    textKey: "account.landing.agentText",
+    topicKeys: ["account.landing.agentTopic1", "account.landing.agentTopic2", "account.landing.agentTopic3", "account.landing.agentTopic4"],
   },
   {
     id: "blockchain",
     icon: Blocks,
-    title: "Blockchain Developer",
-    text: "Write a small chain yourself, then real Solidity. Learn how contracts fail before you trust one with anything.",
-    topics: ["Hashes, signatures, consensus", "Solidity and token standards", "Foundry, Hardhat and dApps", "Contract security review"],
+    titleKey: "account.landing.chainTitle",
+    textKey: "account.landing.chainText",
+    topicKeys: ["account.landing.chainTopic1", "account.landing.chainTopic2", "account.landing.chainTopic3", "account.landing.chainTopic4"],
   },
 ];
 
+function LangToggle() {
+  const { lang, setLang } = usePrefs();
+  const t = useT();
+  return (
+    <button
+      type="button"
+      onClick={() => setLang(lang === "bn" ? "en" : "bn")}
+      className="h-9 cursor-pointer rounded-lg px-2 text-sm font-medium text-muted hover:bg-surface-2 hover:text-fg"
+      aria-label={lang === "bn" ? t("account.lang.switchToEn") : t("account.lang.switchToBn")}
+    >
+      {lang === "bn" ? "EN" : "বাংলা"}
+    </button>
+  );
+}
+
 function ThemeToggle() {
   const { theme, setTheme } = usePrefs();
+  const t = useT();
   const dark = theme === "dark" || (theme === "system" && document.documentElement.classList.contains("dark"));
   return (
     <button
       type="button"
       onClick={() => setTheme(dark ? "light" : "dark")}
       className="grid size-9 cursor-pointer place-items-center rounded-lg text-muted hover:bg-surface-2 hover:text-fg"
-      aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
+      aria-label={dark ? t("account.theme.toLight") : t("account.theme.toDark")}
     >
       {dark ? <Sun className="size-4" /> : <Moon className="size-4" />}
     </button>
@@ -54,6 +71,7 @@ function ThemeToggle() {
 
 function Paths() {
   const tracks = useTracks();
+  const t = useT();
   const [group, setGroup] = useState<PathGroup>("all");
   if (tracks.isLoading) {
     return (
@@ -66,29 +84,34 @@ function Paths() {
   }
   if (tracks.isError) return <ErrorState message={errorMessage(tracks.error)} onRetry={() => tracks.refetch()} />;
   const all = tracks.data ?? [];
-  const sum = (f: (t: (typeof all)[number]) => number) => all.reduce((n, t) => n + f(t), 0);
+  const sum = (f: (x: (typeof all)[number]) => number) => all.reduce((n, x) => n + f(x), 0);
   return (
     <>
       <p className="max-w-2xl text-lg text-muted">
-        {all.length} paths, {sum((t) => t.lessonCount)} lessons, {sum((t) => t.challengeCount)} challenges and {sum((t) => t.projectCount)} projects. New to
-        programming? Begin with Programming Foundations.
+        {t("account.landing.pathsSummary", {
+          paths: all.length,
+          lessons: sum((x) => x.lessonCount),
+          challenges: sum((x) => x.challengeCount),
+          projects: sum((x) => x.projectCount),
+          foundations: all.find((x) => x.id === "fundamentals")?.title ?? t("account.landing.foundations"),
+        })}
       </p>
-      <Segmented label="Filter career paths" value={group} onChange={setGroup} options={PATH_GROUPS} className="mb-6 mt-6" />
+      <Segmented label={t("account.landing.filterPaths")} value={group} onChange={setGroup} options={PATH_GROUPS} className="mb-6 mt-6" />
       <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {all
-          .filter((t) => inGroup(t.id, group))
-          .map((t) => {
-            const Icon = trackIcon(t.icon);
+          .filter((tr) => inGroup(tr.id, group))
+          .map((tr) => {
+            const Icon = trackIcon(tr.icon);
             return (
-              <li key={t.id} className="flex min-w-0 flex-col rounded-2xl p-5" style={{ backgroundColor: `color-mix(in srgb, ${t.color} 13%, var(--surface))` }}>
-                <Icon className="size-7" style={{ color: `color-mix(in srgb, ${t.color} 72%, var(--fg))` }} aria-hidden />
-                <h3 className="mt-3 text-xl font-bold leading-tight">{t.title}</h3>
-                <p className="mb-5 mt-1.5 text-sm leading-relaxed text-fg/80">{t.tagline}</p>
+              <li key={tr.id} className="flex min-w-0 flex-col rounded-2xl p-5" style={{ backgroundColor: `color-mix(in srgb, ${tr.color} 13%, var(--surface))` }}>
+                <Icon className="size-7" style={{ color: `color-mix(in srgb, ${tr.color} 72%, var(--fg))` }} aria-hidden />
+                <h3 className="mt-3 text-xl font-bold leading-tight">{tr.title}</h3>
+                <p className="mb-5 mt-1.5 text-sm leading-relaxed text-fg/80">{tr.tagline}</p>
                 <p className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-fg/80">
-                  <span>{t.lessonCount} lessons</span>
-                  <span>{t.challengeCount} challenges</span>
+                  <span>{t("account.landing.lessonCount", { n: tr.lessonCount })}</span>
+                  <span>{t("account.landing.challengeCount", { n: tr.challengeCount })}</span>
                   <span className="inline-flex items-center gap-1">
-                    <Clock className="size-3.5" aria-hidden /> about {t.estimatedHours} h
+                    <Clock className="size-3.5" aria-hidden /> {t("account.landing.aboutHours", { n: tr.estimatedHours })}
                   </span>
                 </p>
               </li>
@@ -100,25 +123,26 @@ function Paths() {
 }
 
 function TryIt() {
+  const t = useT();
   return (
     <Tabs defaultValue="chain" className="min-w-0 rounded-3xl border border-border bg-bg p-4 text-fg shadow-2xl sm:p-5">
       <TabsList className="mb-4 flex w-full [&>button]:flex-1 [&>button]:justify-center [&>button]:px-2">
         <TabsTrigger value="chain">
-          <Blocks /> Chain
+          <Blocks /> {t("account.landing.tabChain")}
         </TabsTrigger>
         <TabsTrigger value="agent">
-          <Bot /> Agent
+          <Bot /> {t("account.landing.tabAgent")}
         </TabsTrigger>
         <TabsTrigger value="bug">
-          <Bug /> Bug
+          <Bug /> {t("account.landing.tabBug")}
         </TabsTrigger>
       </TabsList>
       <TabsContent value="chain">
-        <p className="mb-3 text-sm font-semibold">Change any block. Can you hide it?</p>
+        <p className="mb-3 text-sm font-semibold">{t("account.landing.chainPrompt")}</p>
         <ChainLab compact />
       </TabsContent>
       <TabsContent value="agent">
-        <p className="mb-3 text-sm font-semibold">Switch a guard off. What goes wrong?</p>
+        <p className="mb-3 text-sm font-semibold">{t("account.landing.agentPrompt")}</p>
         <AgentLab compact />
       </TabsContent>
       <TabsContent value="bug">
@@ -129,26 +153,30 @@ function TryIt() {
 }
 
 export default function LandingPage() {
+  const t = useT();
+  const tracks = useTracks();
+  const [heroBefore, heroAfter] = t("account.landing.heroTitle").split("{word}");
   return (
     <div className="min-h-dvh overflow-x-clip">
       <header className="sticky top-0 z-30 border-b border-border bg-bg">
         <div className="mx-auto flex h-16 max-w-6xl items-center gap-2 px-4 sm:px-6">
-          <Link to="/" aria-label="Be A Programmer home">
+          <Link to="/" aria-label={t("account.landing.homeAria")}>
             <Logo className="[&>span:last-child]:hidden min-[420px]:[&>span:last-child]:inline" />
           </Link>
-          <nav className="ml-auto flex items-center gap-1 sm:gap-2" aria-label="Site">
+          <nav className="ml-auto flex items-center gap-1 sm:gap-2" aria-label={t("account.landing.navAria")}>
             <a href="#paths" className="hidden rounded-lg px-3 py-2 text-sm font-medium text-muted hover:text-fg md:inline">
-              Career paths
+              {t("account.landing.navPaths")}
             </a>
             <Link to="/coverage" className="hidden rounded-lg px-3 py-2 text-sm font-medium text-muted hover:text-fg md:inline">
-              Coverage
+              {t("account.landing.navCoverage")}
             </Link>
+            <LangToggle />
             <ThemeToggle />
             <Button asChild variant="ghost" size="sm">
-              <Link to="/login">Sign in</Link>
+              <Link to="/login">{t("account.landing.signIn")}</Link>
             </Button>
             <Button asChild variant="accent" size="sm">
-              <Link to="/register">Start free</Link>
+              <Link to="/register">{t("account.landing.startFree")}</Link>
             </Button>
           </nav>
         </div>
@@ -159,22 +187,22 @@ export default function LandingPage() {
           <div className="mx-auto grid max-w-6xl items-center gap-12 px-4 py-14 sm:px-6 sm:py-20 lg:grid-cols-[1.05fr_1fr]">
             <div className="min-w-0">
               <h1 className="font-display text-[2.75rem] font-extrabold leading-[1.02] sm:text-6xl lg:text-[4.5rem]">
-                From zero to <span className="text-spark">professional</span> developer
+                {heroBefore}<span className="text-spark">{t("account.landing.heroTitleWord")}</span>{heroAfter}
               </h1>
               <p className="mt-6 max-w-xl text-lg leading-relaxed text-white/85">
-                A free academy that runs on your own computer. Read a lesson, run the code, fix what breaks, then build something real.
+                {t("account.landing.heroText")}
               </p>
               <div className="mt-8 flex flex-wrap gap-3">
                 <Button asChild size="lg" className="bg-spark text-[#12142a] hover:bg-spark/90">
                   <Link to="/register">
-                    Start free <ArrowRight />
+                    {t("account.landing.startFree")} <ArrowRight />
                   </Link>
                 </Button>
                 <Button asChild size="lg" variant="ghost" className="text-white hover:bg-white/15">
-                  <Link to="/login">Use the demo account</Link>
+                  <Link to="/login">{t("account.landing.useDemo")}</Link>
                 </Button>
               </div>
-              <p className="mt-8 max-w-md text-sm leading-relaxed text-white/75">The panel works. Try it before you sign up.</p>
+              <p className="mt-8 max-w-md text-sm leading-relaxed text-white/75">{t("account.landing.tryHint")}</p>
             </div>
             <TryIt />
           </div>
@@ -182,19 +210,19 @@ export default function LandingPage() {
 
         <section className="mx-auto max-w-6xl px-4 py-20 sm:px-6" aria-labelledby="new-title">
           <h2 id="new-title" className="max-w-2xl text-3xl font-bold sm:text-4xl">
-            Two new paths for software that acts on its own
+            {t("account.landing.newTitle")}
           </h2>
           <div className="mt-10 grid gap-12 md:grid-cols-2 md:gap-0 md:divide-x md:divide-border">
             {NEW_PATHS.map((p) => (
               <article key={p.id} className="min-w-0 md:px-10 md:first:pl-0 md:last:pr-0">
                 <h3 className="flex items-center gap-3 text-2xl font-bold">
-                  <p.icon className="size-7 text-accent-strong" aria-hidden /> {p.title}
+                  <p.icon className="size-7 text-accent-strong" aria-hidden /> {tracks.data?.find((x) => x.id === p.id)?.title ?? t(p.titleKey)}
                 </h3>
-                <p className="mt-3 leading-relaxed text-muted">{p.text}</p>
+                <p className="mt-3 leading-relaxed text-muted">{t(p.textKey)}</p>
                 <ul className="mt-5 divide-y divide-border border-y border-border">
-                  {p.topics.map((x) => (
+                  {p.topicKeys.map((x) => (
                     <li key={x} className="py-2.5 text-[15px] font-medium">
-                      {x}
+                      {t(x)}
                     </li>
                   ))}
                 </ul>
@@ -205,24 +233,23 @@ export default function LandingPage() {
 
         <section id="paths" className="scroll-mt-16 border-t border-border bg-surface/60 py-20">
           <div className="mx-auto max-w-6xl px-4 sm:px-6">
-            <h2 className="mb-3 text-3xl font-bold sm:text-4xl">Choose who you want to become</h2>
+            <h2 className="mb-3 text-3xl font-bold sm:text-4xl">{t("account.landing.pathsTitle")}</h2>
             <Paths />
           </div>
         </section>
 
         <section className="mx-auto grid max-w-6xl gap-10 px-4 py-20 sm:px-6 lg:grid-cols-[1fr_1.4fr]">
           <div>
-            <h2 className="text-3xl font-bold sm:text-4xl">Learn. Code. Break. Build. Become.</h2>
+            <h2 className="text-3xl font-bold sm:text-4xl">{t("account.landing.stepsTitle")}</h2>
             <p className="mt-4 leading-relaxed text-muted">
-              Progress comes from passing quizzes and solving challenges, not from opening pages. Becoming ready for a job takes months, and the planner tells
-              you so.
+              {t("account.landing.stepsText")}
             </p>
           </div>
           <ol className="divide-y divide-border border-y border-border">
             {STEPS.map((p) => (
-              <li key={p.step} className="grid gap-1 py-4 sm:grid-cols-[8rem_1fr] sm:gap-4">
-                <h3 className="text-xl font-bold">{p.step}</h3>
-                <p className="leading-relaxed text-muted">{p.text}</p>
+              <li key={p.id} className="grid gap-1 py-4 sm:grid-cols-[8rem_1fr] sm:gap-4">
+                <h3 className="text-xl font-bold">{t(p.stepKey)}</h3>
+                <p className="leading-relaxed text-muted">{t(p.textKey)}</p>
               </li>
             ))}
           </ol>
@@ -231,12 +258,12 @@ export default function LandingPage() {
         <section className="bg-brand text-white">
           <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-6 px-4 py-14 sm:px-6 md:flex-row md:items-center">
             <div>
-              <h2 className="text-3xl font-bold sm:text-4xl">Write your first program today</h2>
-              <p className="mt-2 max-w-xl text-white/85">Tell us where you are starting and how much time you have. You get a plan and a first lesson.</p>
+              <h2 className="text-3xl font-bold sm:text-4xl">{t("account.landing.ctaTitle")}</h2>
+              <p className="mt-2 max-w-xl text-white/85">{t("account.landing.ctaText")}</p>
             </div>
             <Button asChild size="lg" className="bg-spark text-[#12142a] hover:bg-spark/90">
               <Link to="/register">
-                Start free <ArrowRight />
+                {t("account.landing.startFree")} <ArrowRight />
               </Link>
             </Button>
           </div>
@@ -246,9 +273,9 @@ export default function LandingPage() {
       <footer className="py-8">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 text-sm text-muted sm:px-6">
           <Logo />
-          <p>Your code and progress stay on your machine.</p>
+          <p>{t("account.landing.footerText")}</p>
           <Link to="/coverage" className="hover:text-fg">
-            Content coverage
+            {t("account.landing.footerCoverage")}
           </Link>
         </div>
       </footer>

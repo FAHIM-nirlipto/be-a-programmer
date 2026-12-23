@@ -1,0 +1,31 @@
+title: "paged API response-এর contract যাচাই করুন"
+objective: একটি API contract-কে status, shape, type ও invariant-এর অটোমেটেড যাচাইয়ে রূপ দেওয়া।
+instructions: |
+  `GET /api/students?page=&size=`-এর contract বলছে, সফল রেসপন্স হলো status 200 এবং এই body:
+
+  ```json
+  { "content": [ { "id": 1, "email": "a@x.org", "grade": 9, "...": "..." } ],
+    "page": 0, "size": 20, "totalElements": 57, "totalPages": 3 }
+  ```
+
+  stdin-এর প্রতিটি লাইন একটি রেকর্ড করা রেসপন্স: `STATUS|BODY`। প্রতিটি লাইনের জন্য প্রিন্ট করুন `PASS`, অথবা `FAIL: `
+  এবং তার পরে সমস্যাগুলো `; ` দিয়ে জুড়ে, এই ক্রমে যাচাই করে:
+
+  1. status 200 নয় -> শুধু `expected status 200, got <status>`
+  2. body বৈধ JSON নয় বা অবজেক্ট নয় -> শুধু `body is not a JSON object`
+  3. `content`, `page`, `size`, `totalElements`, `totalPages`-এর কোনোটি অনুপস্থিত -> প্রতিটি অনুপস্থিত key-র জন্য শুধু
+     `missing <key>` (ওই ক্রমেই)
+  4. `len(content) > size` -> `content has <n> items but size is <size>`
+  5. `totalPages` যদি `ceil(totalElements / size)` থেকে ভিন্ন হয় -> `totalPages should be <expected>`
+  6. প্রতিটি student-এর জন্য (0-ভিত্তিক index i), ক্রমানুসারে: `student[i] id is not an integer` (bool গণ্য হবে না),
+     `student[i] invalid email` (`@` নেই), `student[i] grade out of range` (1-12-এর মধ্যে কোনো পূর্ণসংখ্যা নয়)
+hints:
+  - "try/except-এর ভেতরে json.loads দিয়ে parse করুন এবং isinstance(data, dict) যাচাই করুন।"
+  - "প্রত্যাশিত পেজ সংখ্যা: math.ceil(total / size) - আর 0টি element-এর জন্য এটি 0 দেয়।"
+  - "id-র জন্য: isinstance(v, int) and not isinstance(v, bool)। সব সমস্যা একটি লিস্টে জমা করুন, তারপর join করুন।"
+explanation: |
+  contract test এমন সব বিষয় যাচাই করে যেগুলোর উপর প্রতিটি consumer নির্ভর করে - status, shape, type ও invariant -
+  কোনো নির্দিষ্ট ডেটার উপর নির্ভর না করে। invariant-গুলোই সবচেয়ে মজার অংশ: কোনো পেজে কখনো তার size-এর বেশি আইটেম
+  থাকতে পারে না, আর পেজের সংখ্যা অবশ্যই total থেকে মিলতে হবে, নাহলে frontend ফাঁকা বা হারিয়ে যাওয়া পেজ দেখাবে। type
+  কড়াভাবে যাচাই করলে (স্ট্রিং `"1"` বা boolean কোনো integer id নয়) serialisation-এর এমন regression ধরা পড়ে, যা চট করে
+  চোখ বুলালে ফসকে যায়।

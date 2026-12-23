@@ -1,0 +1,17 @@
+title: দ্বিতীয় সর্বোচ্চ বেতন
+objective: ক্লাসিক "N-তম সর্বোচ্চ মান" প্রশ্নটি একটি sub-query দিয়ে সমাধান করা।
+instructions: |
+  সর্বকালের সবচেয়ে বেশি জিজ্ঞেস করা SQL ইন্টারভিউ প্রশ্ন: কোম্পানির **দ্বিতীয় সর্বোচ্চ distinct বেতনটি** `second_highest`
+  নামের একটিমাত্র column হিসেবে ফেরত দিন।
+
+  দুজন যদি একই সর্বোচ্চ বেতন পেতেন, তবুও উত্তর হতো তার পরের *ভিন্ন* মানটি।
+hints:
+  - "MAX(salary) সর্বোচ্চটি দেয়। তার চেয়ে কম বেতনগুলোর মধ্যে সর্বোচ্চ কোনটি?"
+  - "WHERE clause-এ এমন একটি sub-query বসান যা সার্বিক সর্বোচ্চটি খুঁজে বের করে।"
+  - "SELECT MAX(salary) ... WHERE salary < (SELECT MAX(salary) FROM employees)"
+explanation: |
+  ভেতরের কুয়েরিটি সর্বোচ্চ বেতনটি (450000) খুঁজে বের করে। বাইরের কুয়েরিটি তার **নিচের** সবকিছুর মধ্যে সর্বোচ্চটি নেয়, যা
+  280000। এই সংস্করণটি শীর্ষে টাই থাকলেও সঠিকভাবে কাজ করে এবং দ্বিতীয় কোনো মান না থাকলে `NULL` ফেরত দেয় (ফাঁকা ফলাফল
+  নয়)। বিকল্প উপায়: `SELECT DISTINCT salary FROM employees ORDER BY salary DESC LIMIT 1 OFFSET
+  1` (SQLite/PostgreSQL), `OFFSET 1 ROWS FETCH NEXT 1 ROWS ONLY` (Oracle 12c+), অথবা `DENSE_RANK() OVER (ORDER BY
+  salary DESC) = 2`, যেটিকে সহজেই N-তম সর্বোচ্চের জন্য সাধারণ রূপ দেওয়া যায়।

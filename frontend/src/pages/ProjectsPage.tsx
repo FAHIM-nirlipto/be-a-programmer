@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
@@ -6,14 +6,22 @@ import { Clock, FolderKanban, Hammer, Layers, ListChecks, Rocket } from "lucide-
 import { Badge, Card, PageHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState, ProgressBar, Segmented, Select, Skeleton } from "@/components/ui/misc";
-import { LEVELS, LEVEL_TONE, STATUS_LABEL, capitalize } from "@/components/project/levels";
+import { LEVELS, LEVEL_TONE, STATUS_LABEL, levelLabel } from "@/components/project/levels";
 import { errorMessage, http } from "@/lib/api";
+import { useT, type MessageKey } from "@/lib/i18n";
 import { useTracks } from "@/lib/queries";
 import type { ProjectSummary } from "@/lib/types";
 
 type LevelFilter = "all" | (typeof LEVELS)[number];
 
+const INTRO: { icon: ReactNode; titleKey: MessageKey; textKey: MessageKey }[] = [
+  { icon: <Hammer />, titleKey: "projects.list.introBuildTitle", textKey: "projects.list.introBuildText" },
+  { icon: <ListChecks />, titleKey: "projects.list.introMilestonesTitle", textKey: "projects.list.introMilestonesText" },
+  { icon: <Rocket />, titleKey: "projects.list.introPortfolioTitle", textKey: "projects.list.introPortfolioText" },
+];
+
 export default function ProjectsPage() {
+  const t = useT();
   const tracks = useTracks();
   const [track, setTrack] = useState("");
   const [level, setLevel] = useState<LevelFilter>("all");
@@ -28,25 +36,21 @@ export default function ProjectsPage() {
   return (
     <div>
       <PageHeader
-        eyebrow="Practice"
-        title="Projects"
-        description="Real-world briefs with requirements, architecture and milestones. Building is where the knowledge sticks."
+        eyebrow={t("nav.groupPractice")}
+        title={t("nav.projects")}
+        description={t("projects.list.description")}
       />
 
       <Card className="mb-6 bg-gradient-to-br from-accent-soft/60 to-surface">
         <div className="grid gap-4 sm:grid-cols-3">
-          {[
-            { icon: <Hammer />, title: "Learn by building", text: "Each project is a realistic scenario with a client, requirements and constraints - not a toy." },
-            { icon: <ListChecks />, title: "Milestones you self-assess", text: "Tick acceptance criteria honestly as you meet them. Nothing is auto-graded here." },
-            { icon: <Rocket />, title: "Portfolio-ready", text: "Link your repository and README; finished projects appear on your portfolio." },
-          ].map((x) => (
-            <div key={x.title} className="flex gap-3">
+          {INTRO.map((x) => (
+            <div key={x.titleKey} className="flex gap-3">
               <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-surface text-accent-strong [&_svg]:size-5" aria-hidden>
                 {x.icon}
               </span>
               <div className="min-w-0">
-                <p className="text-sm font-semibold">{x.title}</p>
-                <p className="text-[13px] text-muted">{x.text}</p>
+                <p className="text-sm font-semibold">{t(x.titleKey)}</p>
+                <p className="text-[13px] text-muted">{t(x.textKey)}</p>
               </div>
             </div>
           ))}
@@ -55,34 +59,34 @@ export default function ProjectsPage() {
 
       <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center">
         <label className="sr-only" htmlFor="project-track">
-          Track
+          {t("projects.track")}
         </label>
         <Select id="project-track" value={track} onChange={(e) => setTrack(e.target.value)} className="sm:w-64">
-          <option value="">All tracks</option>
-          {tracks.data?.filter((t) => t.projectCount > 0).map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.title}
+          <option value="">{t("projects.allTracks")}</option>
+          {tracks.data?.filter((tk) => tk.projectCount > 0).map((tk) => (
+            <option key={tk.id} value={tk.id}>
+              {tk.title}
             </option>
           ))}
         </Select>
         <div className="min-w-0 overflow-x-auto">
           <Segmented<LevelFilter>
-            label="Level"
+            label={t("projects.list.level")}
             size="sm"
             value={level}
             onChange={setLevel}
-            options={[{ value: "all", label: "All levels" }, ...LEVELS.map((l) => ({ value: l, label: capitalize(l) }))]}
+            options={[{ value: "all", label: t("projects.list.allLevels") }, ...LEVELS.map((l) => ({ value: l, label: levelLabel(l) }))]}
           />
         </div>
       </div>
 
       {active.length > 0 && level === "all" && (
         <p className="mb-4 text-sm text-muted">
-          You have {active.length} project{active.length === 1 ? "" : "s"} in progress -{" "}
+          {t(active.length === 1 ? "projects.list.inProgressOne" : "projects.list.inProgressOther", { n: active.length })}{" "}
           <Link to={`/projects/${active[0]!.id}`} className="font-semibold text-accent-strong hover:underline">
-            continue {active[0]!.title}
+            {t("projects.list.continueLink", { title: active[0]!.title })}
           </Link>
-          .
+          {t("projects.list.inProgressEnd")}
         </p>
       )}
 
@@ -97,8 +101,8 @@ export default function ProjectsPage() {
       {projects.data && list.length === 0 && (
         <EmptyState
           icon={<FolderKanban />}
-          title="No projects match these filters"
-          description="Try another level or track."
+          title={t("projects.list.emptyTitle")}
+          description={t("projects.list.emptyDescription")}
           action={
             <Button
               variant="outline"
@@ -107,7 +111,7 @@ export default function ProjectsPage() {
                 setLevel("all");
               }}
             >
-              Clear filters
+              {t("projects.clearFilters")}
             </Button>
           }
         />
@@ -115,7 +119,7 @@ export default function ProjectsPage() {
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {list.map((p, i) => {
-          const t = trackTitle.get(p.trackId);
+          const tk = trackTitle.get(p.trackId);
           const st = STATUS_LABEL[p.status] ?? STATUS_LABEL.NOT_STARTED!;
           const pct = p.milestoneCount ? (p.milestonesDone / p.milestoneCount) * 100 : 0;
           return (
@@ -131,16 +135,16 @@ export default function ProjectsPage() {
                 className="group flex h-full flex-col rounded-2xl border border-border bg-surface p-5 transition-colors hover:border-accent focus-visible:outline-2 focus-visible:outline-ring"
               >
                 <div className="flex flex-wrap items-center gap-2">
-                  <Badge tone={LEVEL_TONE[p.level] ?? "neutral"}>{capitalize(p.level)}</Badge>
-                  <Badge tone={st.tone}>{st.label}</Badge>
+                  <Badge tone={LEVEL_TONE[p.level] ?? "neutral"}>{levelLabel(p.level)}</Badge>
+                  <Badge tone={st.tone}>{t(st.labelKey)}</Badge>
                   <span className="ml-auto inline-flex items-center gap-1 text-xs text-muted">
-                    <Clock className="size-3.5" aria-hidden /> {p.hours} h
+                    <Clock className="size-3.5" aria-hidden /> {t("projects.hoursShort", { n: p.hours })}
                   </span>
                 </div>
                 <h2 className="mt-3 text-base font-semibold group-hover:text-accent-strong">{p.title}</h2>
-                {t && (
-                  <p className="mt-0.5 text-xs font-medium" style={{ color: t.color }}>
-                    {t.title}
+                {tk && (
+                  <p className="mt-0.5 text-xs font-medium" style={{ color: tk.color }}>
+                    {tk.title}
                   </p>
                 )}
                 <p className="mt-2 line-clamp-3 text-[13px] text-muted">{p.summary}</p>
@@ -150,12 +154,12 @@ export default function ProjectsPage() {
                 </div>
                 <div className="mt-auto pt-4">
                   <div className="mb-1 flex justify-between text-xs text-muted">
-                    <span>Milestones</span>
+                    <span>{t("projects.list.milestones")}</span>
                     <span>
                       {p.milestonesDone}/{p.milestoneCount}
                     </span>
                   </div>
-                  <ProgressBar value={pct} label={`${p.title} milestones`} />
+                  <ProgressBar value={pct} label={t("projects.milestonesOf", { title: p.title })} />
                 </div>
               </Link>
             </motion.div>

@@ -10,11 +10,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { EmptyState, ErrorState, Segmented, Select, Skeleton } from "@/components/ui/misc";
 import { ChallengeCard } from "@/components/challenge/ChallengeCard";
-import { CHALLENGE_TYPES, typeMeta } from "@/components/challenge/meta";
+import { CHALLENGE_TYPES, DIFFICULTY_KEY, typeMeta } from "@/components/challenge/meta";
+import { useT } from "@/lib/i18n";
 
 type Status = "all" | "unsolved" | "solved";
 
 function WeeklyBanner() {
+  const t = useT();
   const weekly = useQuery({ queryKey: ["challenges", "weekly"], queryFn: () => http.get<WeeklyChallenge>("/challenges/weekly") });
   const c = weekly.data?.challenge;
   if (!c) return null;
@@ -27,15 +29,16 @@ function WeeklyBanner() {
           <CalendarClock className="size-6" />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-white/80">Weekly challenge · {weekly.data?.week} · bonus XP</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-white/80">{t("practice.list.weeklyEyebrow", { week: weekly.data?.week ?? "" })}</p>
           <p className="mt-1 font-display text-xl font-bold leading-snug">{c.title}</p>
           <p className="mt-1 line-clamp-2 text-sm text-white/85">{c.objective}</p>
           <p className="mt-2 text-xs text-white/75">
-            {m.label} · {c.difficulty} · {c.minutes} min{c.progress.solved ? " · solved ✓" : ""}
+            {t(m.labelKey)} · {DIFFICULTY_KEY[c.difficulty] ? t(DIFFICULTY_KEY[c.difficulty]) : c.difficulty} · {t("practice.minutes", { n: c.minutes })}
+            {c.progress.solved ? ` · ${t("practice.list.weeklySolved")}` : ""}
           </p>
         </div>
         <Button asChild size="lg" className="bg-white text-[#2a1a7a] hover:bg-white/90">
-          <Link to={`/challenges/${c.id}`}>{c.progress.solved ? "Review" : "Take it on"}</Link>
+          <Link to={`/challenges/${c.id}`}>{c.progress.solved ? t("practice.list.review") : t("practice.list.takeItOn")}</Link>
         </Button>
       </div>
     </div>
@@ -43,12 +46,13 @@ function WeeklyBanner() {
 }
 
 function TypeGuide() {
+  const t = useT();
   const [open, setOpen] = useState(false);
   return (
     <Card className="p-4">
       <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="flex w-full cursor-pointer items-center gap-2 text-left text-sm font-semibold">
-        <HelpCircle className="size-4 text-accent" /> What do the challenge types mean?
-        <span className="ml-auto text-xs font-normal text-muted">{open ? "Hide" : "Show"}</span>
+        <HelpCircle className="size-4 text-accent" /> {t("practice.list.typeGuide")}
+        <span className="ml-auto text-xs font-normal text-muted">{open ? t("practice.list.hide") : t("practice.list.show")}</span>
       </button>
       {open && (
         <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -60,8 +64,8 @@ function TypeGuide() {
                   <Icon className="size-4" />
                 </span>
                 <span className="min-w-0 text-sm">
-                  <span className="font-medium">{m.label}</span>
-                  <span className="block text-muted">{m.explain}</span>
+                  <span className="font-medium">{t(m.labelKey)}</span>
+                  <span className="block text-muted">{t(m.explainKey)}</span>
                 </span>
               </li>
             );
@@ -73,6 +77,7 @@ function TypeGuide() {
 }
 
 export default function ChallengesPage() {
+  const t = useT();
   const [params, setParams] = useSearchParams();
   const tracks = useTracks();
   const track = params.get("track") ?? "";
@@ -115,13 +120,13 @@ export default function ChallengesPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Practice"
-        title="Challenges"
-        description="Real problems graded by actually running your code. Every solve builds evidence for your portfolio."
+        eyebrow={t("nav.groupPractice")}
+        title={t("nav.challenges")}
+        description={t("practice.list.description")}
         actions={
           <Button asChild variant="outline">
             <Link to="/debug-lab">
-              <Sparkles /> Debugging Lab
+              <Sparkles /> {t("nav.debugLab")}
             </Link>
           </Button>
         }
@@ -133,54 +138,54 @@ export default function ChallengesPage() {
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_repeat(2,minmax(0,1fr))]">
         <div className="relative min-w-0 sm:col-span-2 lg:col-span-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" />
-          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search challenges..." aria-label="Search challenges" className="pl-9" />
+          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t("practice.list.searchPlaceholder")} aria-label={t("practice.list.searchAria")} className="pl-9" />
         </div>
-        <Select value={track} onChange={(e) => set("track", e.target.value)} aria-label="Track">
-          <option value="">All tracks</option>
-          {tracks.data?.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.title}
+        <Select value={track} onChange={(e) => set("track", e.target.value)} aria-label={t("practice.list.trackAria")}>
+          <option value="">{t("practice.list.allTracks")}</option>
+          {tracks.data?.map((tk) => (
+            <option key={tk.id} value={tk.id}>
+              {tk.title}
             </option>
           ))}
         </Select>
-        <Select value={type} onChange={(e) => set("type", e.target.value)} aria-label="Challenge type">
-          <option value="">All types</option>
-          <option value="debugging">Debugging (find-bug + missions)</option>
+        <Select value={type} onChange={(e) => set("type", e.target.value)} aria-label={t("practice.list.typeAria")}>
+          <option value="">{t("practice.list.allTypes")}</option>
+          <option value="debugging">{t("practice.list.debuggingOption")}</option>
           {(Object.keys(CHALLENGE_TYPES) as ChallengeType[]).map((k) => (
             <option key={k} value={k}>
-              {CHALLENGE_TYPES[k].label}
+              {t(CHALLENGE_TYPES[k].labelKey)}
             </option>
           ))}
         </Select>
       </div>
       <div className="flex flex-wrap items-center gap-3">
         <Segmented
-          label="Difficulty"
+          label={t("practice.list.difficulty")}
           size="sm"
           value={difficulty || "any"}
           onChange={(v) => set("difficulty", v === "any" ? "" : v)}
           options={[
-            { value: "any", label: "Any level" },
-            { value: "easy", label: "Easy" },
-            { value: "medium", label: "Medium" },
-            { value: "hard", label: "Hard" },
+            { value: "any", label: t("practice.list.anyLevel") },
+            { value: "easy", label: t("practice.list.easy") },
+            { value: "medium", label: t("practice.list.medium") },
+            { value: "hard", label: t("practice.list.hard") },
           ]}
         />
         <Segmented<Status>
-          label="Status"
+          label={t("practice.list.status")}
           size="sm"
           value={status}
           onChange={(v) => set("status", v === "all" ? "" : v)}
           options={[
-            { value: "all", label: "All" },
-            { value: "unsolved", label: "Unsolved" },
-            { value: "solved", label: "Solved" },
+            { value: "all", label: t("practice.all") },
+            { value: "unsolved", label: t("practice.list.unsolved") },
+            { value: "solved", label: t("practice.solved") },
           ]}
         />
         {module && (
           <Badge tone="accent" className="py-1">
-            Module: {moduleTitle}
-            <button type="button" onClick={() => set("module", "")} aria-label="Clear module filter" className="cursor-pointer">
+            {t("practice.list.moduleFilter", { module: moduleTitle })}
+            <button type="button" onClick={() => set("module", "")} aria-label={t("practice.list.clearModuleAria")} className="cursor-pointer">
               <X />
             </button>
           </Badge>
@@ -194,13 +199,13 @@ export default function ChallengesPage() {
               setParams(new URLSearchParams(), { replace: true });
             }}
           >
-            Clear filters
+            {t("practice.list.clearFilters")}
           </Button>
         )}
         {list.data && (
           <span className="ml-auto text-sm text-muted">
             <Trophy className="mr-1 inline size-4 text-lime" />
-            {solvedCount} of {list.data.length} solved
+            {t("practice.list.solvedCount", { solved: solvedCount, total: list.data.length })}
           </span>
         )}
       </div>
@@ -217,11 +222,11 @@ export default function ChallengesPage() {
         <Card>
           <EmptyState
             icon={<Search />}
-            title={status === "unsolved" && (list.data?.length ?? 0) > 0 ? "Everything here is solved - impressive!" : "No challenges match"}
-            description="Try another filter, or practise in the Playground."
+            title={status === "unsolved" && (list.data?.length ?? 0) > 0 ? t("practice.list.emptyAllSolved") : t("practice.list.emptyNoMatch")}
+            description={t("practice.list.emptyDesc")}
             action={
               <Button variant="accent" onClick={() => setParams(new URLSearchParams(), { replace: true })}>
-                Show all challenges
+                {t("practice.list.showAll")}
               </Button>
             }
           />

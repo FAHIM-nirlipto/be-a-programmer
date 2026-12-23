@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { BookOpen, Bug, CheckCircle2, Circle, RotateCcw, Swords, type LucideIcon } from "lucide-react";
+import { useT } from "@/lib/i18n";
 import type { Mission } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -19,6 +20,7 @@ const MISSION_TONE: Record<Mission["kind"], string> = {
 };
 
 export function MissionRow({ m }: { m: Mission }) {
+  const t = useT();
   const Icon = MISSION_ICON[m.kind] ?? BookOpen;
   return (
     <li>
@@ -37,9 +39,9 @@ export function MissionRow({ m }: { m: Mission }) {
           <span className="mt-0.5 block text-xs text-muted">{m.description}</span>
         </span>
         {m.done ? (
-          <CheckCircle2 className="size-5 shrink-0 text-success" aria-label="Done" />
+          <CheckCircle2 className="size-5 shrink-0 text-success" aria-label={t("dashboard.missions.done")} />
         ) : (
-          <Circle className="size-5 shrink-0 text-border group-hover:text-accent" aria-label="Not done yet" />
+          <Circle className="size-5 shrink-0 text-border group-hover:text-accent" aria-label={t("dashboard.missions.notDone")} />
         )}
       </Link>
     </li>

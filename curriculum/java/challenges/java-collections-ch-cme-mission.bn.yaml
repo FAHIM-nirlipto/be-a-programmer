@@ -1,0 +1,56 @@
+title: "ডিবাগিং মিশন: যে cart ছোট হতে রাজি নয়"
+objective: ConcurrentModificationException-এর কারণ নির্ণয় করা এবং লিস্ট থেকে নিরাপদে element সরানো।
+scenario: |
+  দোকানের checkout সার্ভিস মোট দাম দেখানোর আগে কাস্টমারের cart থেকে স্টকে নেই এমন আইটেম সরিয়ে দেয়। ডেমোতে এটি ঠিক কাজ
+  করেছিল, যেখানে স্টকে না থাকা আইটেমটি কাকতালীয়ভাবে সব সময় cart-এর শেষ থেকে দ্বিতীয় ছিল। production-এ কাস্টমার ফুয়াদের
+  checkout পেজে 500 error দেখাচ্ছে আর log-এ নিচের trace-টি আছে।
+
+  ফুয়াদের cart-এ ছিল একটি USB-C hub, স্টকে না থাকা একটি SQL বই, একটি কফি মগ আর একটি hoodie। কোডটি চলার সময় আর কেউ cart-এ
+  হাত দেয় না - thread মাত্র একটি।
+
+  লুপটি কেন ক্র্যাশ করে তা বের করুন এবং সরানোর অংশটি এমনভাবে ঠিক করুন যাতে স্টকে না থাকা প্রতিটি আইটেম সরে যায় আর
+  প্রোগ্রামের বাকি অংশ আগের মতোই কাজ করে।
+hypotheses:
+  - text: for-each লুপ আড়ালে একটি Iterator ব্যবহার করে, আর লুপের ভেতরে cart.remove(...) কল করলে iterator-এর অগোচরে লিস্ট বদলে যায়।
+  - text: একই সময়ে অন্য একটি thread cart পরিবর্তন করছে।
+    why: |-
+      নাম যা-ই হোক, এখানে ConcurrentModificationException একটিমাত্র thread থেকেই আসছে - scenario বলছে কেবল একটি thread চলে। এর মানে "iteration চলাকালে পরিবর্তিত", "দুটি thread দ্বারা পরিবর্তিত" নয়।
+  - text: cart-টি একটি immutable List.of(...), তাই remove করা যায় না।
+    why: immutable লিস্ট হলে UnsupportedOperationException ছুড়ত, আর cart তৈরি হয়েছে new ArrayList<>() দিয়ে।
+  - text: ArrayList একই দামের দুটির বেশি আইটেম রাখতে পারে না।
+    why: লিস্টে যত খুশি duplicate রাখা যায়; সরানোর ব্যাপারে দামের কোনো ভূমিকাই নেই।
+rootCause: |
+  `for (String item : cart)` compile হয়ে একটি `Iterator` লুপে পরিণত হয়। iterator লিস্টের modification count (`modCount`)
+  মনে রাখে। `cart.remove(item)` সরাসরি লিস্ট বদলায়, তাই পরের বার `next()` কল করলে iterator দেখে `modCount` বদলে গেছে,
+  এবং আপনি যাতে কোনো element বাদ না দেন বা দুবার না পান সেজন্য `ConcurrentModificationException` ছোড়ে।
+
+  ডেমোতে কখনো ব্যর্থ হয়নি, কারণ সরানো element-টি যখন *শেষ থেকে দ্বিতীয়*, তখন লিস্ট এমনভাবে ছোট হয় যে `next()` যাচাই
+  করার আগেই `hasNext()` `false` ফেরত দেয়। লুপ নীরবে শেষ হয়ে যায় আর শেষ element-টি কখনো পরীক্ষাই করা হয় না - বাগটি
+  অনুপস্থিত ছিল না, লুকিয়ে ছিল।
+
+  `cart.removeIf(item -> isOutOfStock(item))` দিয়ে ঠিক করুন, অথবা স্পষ্ট `Iterator` আর `it.remove()` দিয়ে, অথবা stream
+  দিয়ে ছেঁকে নতুন একটি লিস্ট বানিয়ে। তিনটি উপায়ই iterator আর লিস্টের মধ্যে সামঞ্জস্য রাখে।
+instructions: |
+  `removeOutOfStock` এমনভাবে ঠিক করুন যাতে এটি কখনো exception না ছোড়ে এবং স্টকে না থাকা **প্রতিটি** আইটেম সরিয়ে দেয়।
+
+  * ইনপুট (stdin): প্রতি লাইনে cart-এর একটি আইটেমের নাম (নামে স্পেস থাকতে পারে)। ফাঁকা লাইন উপেক্ষা করা হয়।
+  * স্টকে না থাকা আইটেমগুলো প্রোগ্রামে নির্দিষ্ট করা আছে: `SQL Pocket Reference`, `Desk Organizer`, `Plant Pot`।
+  * আউটপুট: বাকি আইটেমগুলো মূল ক্রমে প্রতি লাইনে একটি করে, তারপর একটি লাইন `items: <count>`।
+hints:
+  - trace উপর থেকে পড়ুন। `ArrayList$Itr.next` কোন মেথড - আর সেই iterator-টি কে তৈরি করেছে?
+  - List-এর উপর for-each লুপ একটি Iterator ব্যবহার করে। লুপ চলাকালে কেবল সেই iterator-এর মাধ্যমেই লিস্ট বদলাতে পারবেন।
+  - |-
+    `cart.removeIf(Main::isOutOfStock);` পুরো লুপটির জায়গা নিতে পারে।
+explanation: |
+  `removeIf` লিস্টের নিজের iterator দিয়ে iterate করে এবং মিলে যাওয়া element নিরাপদে সরায় (`ArrayList`-এর ক্ষেত্রে এক
+  পাসেই)। স্পষ্ট লুপ দিয়েও হয়:
+
+  ```java
+  Iterator<String> it = cart.iterator();
+  while (it.hasNext()) {
+      if (isOutOfStock(it.next())) it.remove();
+  }
+  ```
+
+  index দিয়ে লুপ চালিয়ে `remove(i)` কল করার "সমাধান" এড়িয়ে চলুন - `i`-ও এক না কমালে `i` অবস্থানে সরে আসা element-টি বাদ
+  পড়ে যায়, আর exception-টি আপনাকে ঠিক এ ধরনের বাগ থেকেই বাঁচাচ্ছিল।

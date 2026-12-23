@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { tr } from "@/lib/i18n";
 import { useMe } from "@/lib/queries";
 import { isoDay } from "./items";
 
@@ -39,7 +40,7 @@ export function useStudyReminder() {
       } catch {
         /* ignore */
       }
-      new Notification("Time to practise", { body: "Your daily study session with Be A Programmer is waiting.", tag: "bap-reminder" });
+      new Notification(tr("grow.planner.notifTitle"), { body: tr("grow.planner.notifBody"), tag: "bap-reminder" });
     };
     check();
     const id = setInterval(check, 30_000);

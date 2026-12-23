@@ -1,0 +1,30 @@
+title: Range, lock file এবং একটি অপ্রত্যাশিত release
+objective: version range, lock file এবং একটি ক্ষতিকর release কীভাবে build পর্যন্ত পৌঁছে যায় তা নিয়ে যুক্তি দিয়ে ভাবা।
+instructions: |
+  আপনার টিমের front-end `package.json`-এ লেখা আছে `"date-helper": "^2.3.1"`। প্রজেক্টে commit করা কোনো lock file
+  **নেই**, আর CI প্রতিটি build-এ `npm install` চালায়।
+
+  সোমবার maintainer-এর অ্যাকাউন্ট compromised হয় এবং version `2.9.0` প্রকাশিত হয় - যার ভেতরে এমন কোড আছে যা
+  environment variable পড়ে বাইরে পাঠিয়ে দেয়। version `3.0.0` বলে কিছু নেই।
+question: কোন বক্তব্যটি সঠিক?
+options:
+  - "কিছুই হবে না: ^2.3.1 মানে হুবহু 2.3.1"
+  - "পরের CI build 2.9.0 ইনস্টল করে ফেলতে পারে, কারণ ^2.3.1 যেকোনো 2.x version >= 2.3.1 অনুমোদন করে। commit করা একটি lock file থাকলে কেউ ইচ্ছা করে আপডেট না করা পর্যন্ত review করা version-টিই থেকে যেত"
+  - "শুধু যে build 3.0.0 ইনস্টল করে সেটিই ক্ষতিগ্রস্ত হতো, কারণ ^ major আপডেট অনুমোদন করে"
+  - "build নিরাপদ, কারণ HTTPS registry থেকে হওয়া download-কে সুরক্ষা দেয়"
+hints:
+  - "caret range-টিকে দুটি শর্ত হিসেবে লিখে ফেলুন: >= কত, আর < কত?"
+  - "lock file না থাকলে অনুমোদিত range-এর ভেতরে `npm install` কোন version বেছে নেবে, তা কীসে ঠিক হয়?"
+  - "1.0.0 ও তার উপরের version-এর ক্ষেত্রে caret minor ও patch আপডেট অনুমোদন করে - কিন্তু নতুন major version কখনোই নয়।"
+explanation: |
+  `^2.3.1` মানে `>=2.3.1, <3.0.0`, তাই 2.9.0 এই range-এর ভেতরেই পড়ে। lock file না থাকলে `npm install` build-এর
+  সময় মিলে যাওয়া সবচেয়ে নতুন version-টি বেছে নেয়, আর ক্ষতিকর release-টি সোজা CI-তে ঢুকে পড়ে - যেখানে secret-গুলো
+  প্রায়ই environment variable হিসেবে পাওয়া যায়।
+
+  commit করা একটি `package-lock.json` থাকলে (এবং `npm ci` দিয়ে ইনস্টল করলে, যা হুবহু lock file অনুযায়ী ইনস্টল করে
+  এবং সেটি `package.json`-এর সাথে না মিললে fail করে) review করা version ও তার integrity hash-ই থেকে যেত। তখন
+  2.9.0-তে আপডেটটিকে আসতে হতো একটি pull request-এর মধ্য দিয়ে, যেখানে একজন reviewer, একটি স্বয়ংক্রিয় scanner অথবা
+  নিছক কয়েক দিনের বিলম্বই community-কে খারাপ release-টি ধরে ফেলে সরিয়ে নেওয়ার সময় দেয়। HTTPS (option 4) শুধু এটুকু
+  প্রমাণ করে যে registry যা দিয়েছে আপনি সেটাই পেয়েছেন - এখানে registry বিশ্বস্তভাবে attacker-এর release-টিই দিয়েছে।
+  আরও কিছু স্তর: build-এর ধাপগুলো কোন কোন secret পড়তে পারবে তা সীমিত করুন, এবং একটি SBOM তৈরি করুন যাতে কোন কোন
+  product-এ খারাপ version-টি গেছে তা দ্রুত যাচাই করতে পারেন।

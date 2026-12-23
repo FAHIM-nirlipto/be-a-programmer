@@ -1,0 +1,902 @@
+title: Database Developer / DBA ইন্টারভিউ
+questions:
+  - id: database-iq-1
+    question: primary key, unique key আর foreign key-এর মধ্যে পার্থক্য কী?
+    keyPoints:
+      - "primary key একটি row-কে চিহ্নিত করে, NOT NULL + unique, প্রতি টেবিলে একটি"
+      - "unique key একটি টেবিলে কয়েকটি থাকতে পারে এবং (সাধারণত) NULL রাখা যায়"
+      - "foreign key অন্য টেবিলের একটি key-কে reference করে"
+      - "foreign key referential integrity নিশ্চিত করে"
+    answer: |
+      * **primary key** হলো সেই কলাম (বা কলামগুলো), যা প্রতিটি row-কে চিহ্নিত করে। এটি unique এবং কখনোই NULL নয়, আর
+        একটি টেবিলে সর্বোচ্চ একটিই থাকে। বেশিরভাগ engine এর জন্য নিজে থেকেই একটি index তৈরি করে।
+      * **unique key** (unique constraint)-ও duplicate হতে দেয় না, তবে একটি টেবিলে এটি কয়েকটি থাকতে পারে, আর
+        কলামগুলোতে সাধারণত NULL রাখা যায়। SQLite, PostgreSQL এবং Oracle - সবাই single-column unique key-তে একাধিক NULL
+        রাখতে দেয়, কারণ NULL আরেকটি NULL-এর সমান নয়।
+      * **foreign key** বলে "এই মানটি অবশ্যই ওই অন্য টেবিলে key হিসেবে থাকতে হবে", যেমন
+        `orders.customer_id REFERENCES customers(id)`। এটি orphan row তৈরি হওয়া আটকায়। SQLite-এ এই check চালু হয় কেবল
+        `PRAGMA foreign_keys = ON` দেওয়ার পরে।
+
+      ভালো উত্তরে natural key (email) এবং surrogate key (generated id)-এর কথাও আসে, আর কোনটি কখন মানানসই তাও বলা হয়।
+
+  - id: database-iq-2
+    question: ছোট একটি উদাহরণ দিয়ে 1NF, 2NF এবং 3NF ব্যাখ্যা করুন।
+    keyPoints:
+      - "1NF: atomic মান, কোনো repeating group নেই"
+      - "2NF: composite key-এর একটি অংশের ওপর partial dependency নেই"
+      - "3NF: non-key কলামগুলোর মধ্যে transitive dependency নেই"
+      - "লক্ষ্য হলো প্রতিটি তথ্য একবারই রাখা, যাতে anomaly না হয়"
+    answer: |
+      normalisation redundancy দূর করে, যাতে প্রতিটি তথ্য ঠিক একটি জায়গাতেই সংরক্ষিত থাকে।
+
+      * **1NF**: প্রতিটি cell-এ একটিই মান থাকে এবং কোনো repeating group থাকে না। একটি `phones` কলামে
+        `"0171..., 0181..."` রাখলে 1NF ভাঙে। phone-গুলোকে তাদের নিজস্ব টেবিলে সরিয়ে নিন।
+      * **2NF**: টেবিলটি 1NF-এ আছে এবং কোনো non-key কলাম composite key-এর শুধু *একটি অংশের* ওপর নির্ভর করে না।
+        `enrollments(student_id, course_id, course_title, score)`-এ `course_title` শুধু `course_id`-এর ওপর নির্ভর করে,
+        তাই এর জায়গা `courses` টেবিলে।
+      * **3NF**: টেবিলটি 2NF-এ আছে এবং কোনো non-key কলাম অন্য কোনো non-key কলামের ওপর নির্ভর করে না।
+        `employees(id, dept_id, dept_name)`-এ `dept_name` নির্ভর করে `dept_id`-এর ওপর, employee-র ওপর নয়, তাই এটি চলে
+        যায় `departments` টেবিলে।
+
+      মনে রাখার একটি সহজ উপায়: প্রতিটি কলাম নির্ভর করে "the key, the whole key and nothing but the key"-এর ওপর।
+      normalisation না করলে update, insert এবং delete anomaly দেখা দেয়।
+
+  - id: database-iq-3
+    question: কখন আপনি ইচ্ছা করেই একটি schema denormalise করবেন?
+    keyPoints:
+      - "read-heavy reporting"
+      - "আগে মেপে পাওয়া performance সমস্যা"
+      - "summary table / materialised view"
+      - "মূল্য হলো কপিগুলোকে sync-এ রাখা"
+      - "OLTP বনাম OLAP"
+    answer: |
+      denormalise তখনই করুন, যখন আপনি **মেপে দেখেছেন** যে একটি read সমস্যা আছে যা index আর ভালো কুয়েরি দিয়ে সমাধান করা
+      যাচ্ছে না, এবং ডেটা যতবার বদলায় তার চেয়ে অনেক বেশিবার পড়া হয়। সাধারণ ক্ষেত্রগুলো:
+
+      * reporting বা analytics schema (star schema, যেখানে fact table-গুলো চওড়া dimension table-এর সাথে join হয়),
+      * summary table বা materialised view, যেমন প্রতিটি product-এর দৈনিক বিক্রি,
+      * একটি cached counter, যেমন `customers` টেবিলে `orders_count`।
+
+      এর মূল্য হলো একই তথ্য এখন দুই জায়গায় থাকে, আর trigger, job অথবা application code দিয়ে সেগুলোকে sync-এ রাখতে হয়।
+      সবচেয়ে নিরাপদ পদ্ধতি হলো normalised টেবিলগুলোকে source of truth হিসেবে রাখা এবং সেখান থেকেই denormalised কপিটি
+      তৈরি করা, যাতে যেকোনো সময় সেটি নতুন করে বানিয়ে নেওয়া যায়।
+
+  - id: database-iq-4
+    question: INNER, LEFT, RIGHT এবং FULL OUTER join ব্যাখ্যা করুন। কখন LEFT JOIN আবশ্যক?
+    keyPoints:
+      - "inner শুধু মিলে যাওয়া জোড়াগুলো রাখে"
+      - "left বাঁ দিকের সব row রাখে, ডান দিকে NULL"
+      - "full দুই দিকেরই না-মেলা row রাখে"
+      - "সঙ্গী optional হলে LEFT ব্যবহার করুন"
+      - "ডান টেবিলের ওপর WHERE একটি left join-কে inner join বানিয়ে দিতে পারে"
+    answer: |
+      * **INNER JOIN** শুধু সেই জোড়াগুলো রিটার্ন করে, যেগুলো `ON` condition-এর সাথে মেলে।
+      * **LEFT JOIN** বাঁ দিকের টেবিলের প্রতিটি row রিটার্ন করে। যেখানে কোনো মিল নেই, সেখানে ডান দিকের কলামগুলো NULL হয়।
+      * **RIGHT JOIN** এর ঠিক উল্টো প্রতিচ্ছবি। বেশিরভাগ টিম এটিকে LEFT JOIN হিসেবে নতুন করে লেখে, যাতে সব কুয়েরি একইভাবে
+        পড়া যায়।
+      * **FULL OUTER JOIN** দুই দিকেরই না-মেলা row রেখে দেয়। SQLite 3.39 version থেকে RIGHT এবং FULL join সাপোর্ট
+        করে।
+
+      সঙ্গী যখনই optional, তখনই LEFT JOIN ব্যবহার করুন - যেমন এমন একটি course, যার এখনো কোনো teacher নেই।
+
+      একটি প্রচলিত ফাঁদ হলো `LEFT JOIN orders o ... WHERE o.status = 'PAID'`। WHERE তখন NULL row-গুলো ফেলে দেয়, ফলে
+      কুয়েরিটি নীরবে একটি inner join হয়ে যায়। এ ধরনের condition `ON` clause-এ রাখুন, অথবা আগে একটি sub-query-তে
+      aggregate করে নিন।
+
+  - id: database-iq-5
+    question: comparison, aggregate এবং NOT IN-এ NULL কেমন আচরণ করে?
+    keyPoints:
+      - "three-valued logic"
+      - "= NULL হলো unknown, IS NULL ব্যবহার করুন"
+      - "aggregate NULL বাদ দেয়, COUNT(*) দেয় না"
+      - "NULL-সহ NOT IN কোনো row রিটার্ন করে না"
+      - "Oracle খালি স্ট্রিংকে NULL হিসেবে ধরে"
+    answer: |
+      NULL মানে "অজানা", তাই SQL three-valued logic ব্যবহার করে: TRUE, FALSE এবং UNKNOWN।
+
+      * `x = NULL` হলো UNKNOWN, কখনোই TRUE নয়। `IS NULL` / `IS NOT NULL` ব্যবহার করুন। `WHERE` শুধু সেই row-গুলো রাখে,
+        যেখানে condition-টি TRUE।
+      * `SUM`, `AVG`, `MIN`, `MAX` এবং `COUNT(col)` NULL বাদ দিয়ে হিসাব করে। `COUNT(*)` প্রতিটি row গোনে।
+      * `x NOT IN (1, 2, NULL)` কখনোই TRUE হতে পারে না, তাই যে `NOT IN (subquery)`-র কলামে একটি NULL আছে, সেটি একটি
+        row-ও রিটার্ন করে না। `NOT EXISTS` ব্যবহার করলে এই সমস্যা হয় না।
+      * Oracle `''`-কে NULL হিসেবে সংরক্ষণ করে, অথচ SQLite ও PostgreSQL এ দুটোকে দুটি আলাদা মান হিসেবে ধরে।
+
+      ```sql
+      SELECT COUNT(*), COUNT(email) FROM students;   -- 20 rows, but fewer emails
+      ```
+
+  - id: database-iq-6
+    question: WHERE আর HAVING-এর পার্থক্য কী?
+    keyPoints:
+      - "WHERE grouping-এর আগে row filter করে"
+      - "HAVING aggregation-এর পরে group filter করে"
+      - "WHERE-এ aggregate ব্যবহার করা যায় না"
+      - "performance-এর জন্য row filter WHERE-এ রাখুন"
+      - "logical processing order"
+    answer: |
+      একটি কুয়েরি logically এই ক্রমে process হয়: FROM -> WHERE -> GROUP BY -> HAVING -> SELECT -> ORDER BY।
+
+      * `WHERE` কোনো group তৈরি হওয়ার আগেই আলাদা আলাদা row filter করে, তাই এতে `COUNT` বা `SUM` ব্যবহার করা যায় না।
+      * `HAVING` aggregate হয়ে যাওয়ার পরে পুরো group-গুলোকে filter করে।
+
+      ```sql
+      SELECT department_id, COUNT(*) AS headcount
+      FROM employees
+      WHERE hire_date >= '2020-01-01'   -- row filter
+      GROUP BY department_id
+      HAVING COUNT(*) >= 2;             -- group filter
+      ```
+
+      যেসব condition-এ aggregate লাগে না, তার সবগুলো `WHERE`-এ রাখুন। তাহলে grouping ধাপে কম row পৌঁছায়।
+
+  - id: database-iq-7
+    question: এমন একটি কুয়েরি লিখুন, যা দ্বিতীয় সর্বোচ্চ distinct salary রিটার্ন করে।
+    keyPoints:
+      - "MAX-এর নিচের MAX"
+      - "DISTINCT + LIMIT/OFFSET"
+      - "DENSE_RANK দিয়ে N-তম পর্যন্ত সাধারণীকরণ"
+      - "tie এবং খালি ফলাফল সামলানো"
+    answer: |
+      ```sql
+      SELECT MAX(salary) AS second_highest
+      FROM employees
+      WHERE salary < (SELECT MAX(salary) FROM employees);
+      ```
+
+      দ্বিতীয় কোনো মান না থাকলে এটি NULL রিটার্ন করে, আর শীর্ষে tie থাকলেও ঠিকভাবে কাজ করে। N-তম সর্বোচ্চের জন্য:
+
+      ```sql
+      SELECT DISTINCT salary FROM (
+        SELECT salary, DENSE_RANK() OVER (ORDER BY salary DESC) AS rnk FROM employees
+      ) WHERE rnk = 2;
+      ```
+
+      `ORDER BY salary DESC LIMIT 1 OFFSET 1` ব্যবহার করলে সাথে `SELECT DISTINCT salary` লিখুন। নইলে শীর্ষে tie থাকলে
+      কুয়েরিটি আবার সর্বোচ্চ salary-টিই রিটার্ন করবে। Oracle-এ লিখতে হয় `OFFSET 1 ROWS FETCH NEXT 1 ROWS ONLY`।
+
+  - id: database-iq-8
+    question: যেসব employee তাদের সরাসরি manager-এর চেয়ে বেশি আয় করে, তাদের খুঁজে বের করুন।
+    keyPoints:
+      - "self join"
+      - "একই টেবিলের দুটি alias"
+      - "inner join সবার ওপরের manager-কে বাদ দেয়"
+      - "e.salary-র সাথে m.salary তুলনা"
+    answer: |
+      manager নিজেও `employees` টেবিলের একটি row, তাই টেবিলটিকে নিজের সাথেই join করতে হয়:
+
+      ```sql
+      SELECT e.first_name, e.salary, m.first_name AS manager, m.salary AS manager_salary
+      FROM employees e
+      JOIN employees m ON m.id = e.manager_id
+      WHERE e.salary > m.salary;
+      ```
+
+      inner join নিজে থেকেই CEO-কে বাদ দিয়ে দেয়, কারণ তার `manager_id` NULL। ইন্টারভিউয়াররা প্রায়ই একটি follow-up
+      প্রশ্ন করেন: "যেসব employee-র কোনো manager নেই"। এর উত্তর দিন `WHERE manager_id IS NULL` দিয়ে, অথবা এমন একটি LEFT
+      JOIN দিয়ে যেখানে `m.id IS NULL`।
+
+  - id: database-iq-9
+    question: যেসব customer কখনো কোনো order দেয়নি, তাদের তালিকা করুন। লেখার দুটি উপায় দেখান।
+    keyPoints:
+      - "anti-join"
+      - "LEFT JOIN ... IS NULL"
+      - "NOT EXISTS"
+      - "NOT IN-এর NULL ফাঁদ"
+    answer: |
+      ```sql
+      -- 1. LEFT JOIN anti-join
+      SELECT c.* FROM customers c
+      LEFT JOIN orders o ON o.customer_id = c.id
+      WHERE o.id IS NULL;
+
+      -- 2. NOT EXISTS
+      SELECT c.* FROM customers c
+      WHERE NOT EXISTS (SELECT 1 FROM orders o WHERE o.customer_id = c.id);
+      ```
+
+      দুটোই ঠিক আছে, আর optimiser সাধারণত দুটোকেই একই anti-join হিসেবে চালায়। তবে কলামটিতে NULL থাকার সম্ভাবনা থাকলে
+      `WHERE id NOT IN (SELECT customer_id FROM orders)` এড়িয়ে চলুন: একটিমাত্র NULL-ই পুরো ফলাফল খালি করে
+      দেয়।
+
+  - id: database-iq-10
+    question: একটি কপি রেখে দিয়ে duplicate row-গুলো কীভাবে খুঁজে বের করবেন এবং delete করবেন?
+    keyPoints:
+      - "খুঁজতে GROUP BY ... HAVING COUNT(*) > 1"
+      - "business key ধরে partition করা ROW_NUMBER"
+      - "সবচেয়ে ছোট id রেখে দেওয়া"
+      - "এরপর একটি unique constraint যোগ করা"
+    answer: |
+      আগে duplicate-গুলো খুঁজে বের করুন:
+
+      ```sql
+      SELECT email, COUNT(*) FROM customers GROUP BY email HAVING COUNT(*) > 1;
+      ```
+
+      তারপর সবচেয়ে ছোট id-র কপিটি ছাড়া বাকি সব কপি delete করুন:
+
+      ```sql
+      DELETE FROM customers
+      WHERE id NOT IN (
+        SELECT MIN(id) FROM customers GROUP BY email
+      );
+      ```
+
+      আরেকটি উপায় হলো `ROW_NUMBER() OVER (PARTITION BY email ORDER BY id)` দিয়ে কপিগুলোকে নম্বর দেওয়া এবং যেসব row-এর
+      নম্বর 1-এর বেশি, সেগুলো delete করা। delete করার আগে একটি backup নিন, অথবা একটি transaction-এর ভেতরে কাজ করুন।
+      সবশেষে `UNIQUE (email)` যোগ করুন, যাতে duplicate আর ফিরে আসতে না পারে। constraint ছাড়া এই পরিষ্কার-অভিযান কেবল
+      সাময়িক।
+
+  - id: database-iq-11
+    question: window function কী এবং GROUP BY থেকে এগুলো কীভাবে আলাদা?
+    keyPoints:
+      - "একটি window-র ওপর প্রতিটি row-এর জন্য হিসাব"
+      - "row-গুলো একত্রে মিশে যায় না"
+      - "PARTITION BY / ORDER BY / frame"
+      - "ROW_NUMBER বনাম RANK বনাম DENSE_RANK"
+      - "running total, LAG/LEAD"
+    answer: |
+      `GROUP BY` প্রতিটি group-কে একটিমাত্র row-তে নামিয়ে আনে। একটি window function সম্পর্কিত কিছু row-এর একটি সেট
+      (window) থেকে **প্রতিটি row-এর জন্য** একটি মান হিসাব করে, আর প্রতিটি row ফলাফলে থেকে যায়।
+
+      ```sql
+      SELECT name, department_id, salary,
+             AVG(salary) OVER (PARTITION BY department_id) AS dept_avg,
+             DENSE_RANK() OVER (PARTITION BY department_id ORDER BY salary DESC) AS dept_rank,
+             SUM(salary) OVER (ORDER BY hire_date) AS running_payroll
+      FROM employees;
+      ```
+
+      * `ROW_NUMBER` মানে tie থাকলেও row-গুলোকে 1, 2, 3 করে নম্বর দেয়।
+      * `RANK` tie-গুলোকে একই নম্বর দেয় এবং ফাঁক রেখে যায় (1, 1, 3)।
+      * `DENSE_RANK` tie-গুলোকে একই নম্বর দেয়, কিন্তু কোনো ফাঁক রাখে না (1, 1, 2)।
+      * `LAG` এবং `LEAD` আগের বা পরের row পড়ে।
+
+      window function-এর হিসাব হয় `WHERE`, `GROUP BY` এবং `HAVING`-এর পরে, তাই এর ওপর filter করতে চাইলে কুয়েরিটিকে একটি
+      sub-query বা CTE-র ভেতরে মুড়ে নিতে হয়।
+
+  - id: database-iq-12
+    question: এমন একটি মাসিক revenue report লিখুন, যা cancel হওয়া order বাদ দেয়।
+    keyPoints:
+      - "মাসের expression ধরে group করা"
+      - "line-গুলো join করার পর COUNT(DISTINCT order id)"
+      - "filter থাকবে WHERE-এ"
+      - "dialect: strftime / TO_CHAR / date_trunc"
+    answer: |
+      ```sql
+      SELECT strftime('%Y-%m', o.ordered_at) AS month,
+             COUNT(DISTINCT o.id)             AS orders,
+             SUM(oi.quantity * oi.unit_price) AS revenue
+      FROM orders o
+      JOIN order_items oi ON oi.order_id = o.id
+      WHERE o.status <> 'CANCELLED'
+      GROUP BY month
+      ORDER BY month;
+      ```
+
+      order line-গুলো join করলে row-এর সংখ্যা বেড়ে যায়, তাই order গুনুন `COUNT(DISTINCT o.id)` দিয়ে। মাস ধরে group করতে
+      Oracle-এ `TO_CHAR(ordered_at, 'YYYY-MM')` এবং PostgreSQL-এ `date_trunc('month', ordered_at)` ব্যবহার করুন।
+
+  - id: database-iq-13
+    question: revenue অনুযায়ী শীর্ষ 3 জন customer রিটার্ন করুন। শুরুতেই business নিয়ে কোন কোন প্রশ্ন করবেন?
+    keyPoints:
+      - "revenue-র সংজ্ঞা ঠিক করা (status, refund, tax)"
+      - "শুধু name নয়, id ধরে group করা"
+      - "tie"
+      - "LIMIT / FETCH FIRST WITH TIES"
+    answer: |
+      প্রথমে পরিষ্কার করে নিন revenue বলতে কী কী ধরা হবে। cancel হওয়া order কি এর মধ্যে পড়ে? refund? shipping আর tax?
+      এরপর:
+
+      ```sql
+      SELECT c.id, c.name, SUM(oi.quantity * oi.unit_price) AS revenue
+      FROM customers c
+      JOIN orders o ON o.customer_id = c.id
+      JOIN order_items oi ON oi.order_id = o.id
+      WHERE o.status <> 'CANCELLED'
+      GROUP BY c.id, c.name
+      ORDER BY revenue DESC
+      LIMIT 3;          -- Oracle 12c+: FETCH FIRST 3 ROWS ONLY (or WITH TIES)
+      ```
+
+      শুধু name নয়, id ধরে group করুন, কারণ দুজন customer-এর একই নাম থাকতে পারে। এটাও জিজ্ঞেস করুন যে তৃতীয় ও চতুর্থ
+      customer-এর মধ্যে tie হলে কী হওয়া উচিত। সেই ক্ষেত্রের জন্য Oracle এবং PostgreSQL `FETCH FIRST 3 ROWS WITH TIES`
+      সাপোর্ট করে।
+
+  - id: database-iq-14
+    question: B-tree index কীভাবে কাজ করে, আর একটি index-এর জন্য কী মূল্য দিতে হয়?
+    keyPoints:
+      - "sorted balanced tree, O(log n) lookup"
+      - "=, range, ORDER BY সাপোর্ট করে"
+      - "INSERT/UPDATE/DELETE ধীর হয়"
+      - "storage"
+      - "low selectivity কলামে খুব কমই লাভ হয়"
+    answer: |
+      একটি B-tree index তার indexed মানগুলোকে একটি balanced tree-তে **sorted** অবস্থায় রাখে। প্রতিটি leaf entry টেবিলের
+      একটি row-এর দিকে নির্দেশ করে (একটি rowid)। লক্ষ লক্ষ row থাকলেও একটি lookup মাত্র কয়েক ধাপে root থেকে leaf পর্যন্ত
+      পৌঁছে যায়, আর leaf-গুলো ক্রমানুসারে পড়া যায়। এ কারণেই একটি index `=`, range condition (`BETWEEN`, `>`,
+      `LIKE 'abc%'`), `ORDER BY` এবং `MIN`/`MAX` - সব ক্ষেত্রেই সাহায্য করে।
+
+      একটি index-এর জন্য যে মূল্য দিতে হয়:
+
+      * প্রতিটি INSERT, প্রতিটি DELETE এবং indexed কলামের প্রতিটি UPDATE-এ index-টিকেও হালনাগাদ রাখতে হয়।
+      * index ডিস্কের জায়গা ও memory নেয়।
+      * optimiser-কে আরও বেশি plan বিবেচনা করতে হয়।
+
+      `gender`-এর মতো low-selectivity কলামে index খুব কমই কাজে আসে, কারণ index-এর মাধ্যমে টেবিলের অর্ধেক পড়া পুরো
+      টেবিল scan করার চেয়ে ধীর। যেসব কলামে আপনি filter, join ও sort করেন সেগুলোতে index দিন, আর যে index কেউ ব্যবহার
+      করে না সেগুলো সরিয়ে ফেলুন।
+
+  - id: database-iq-15
+    question: composite index কী এবং কলামের ক্রম কেন গুরুত্বপূর্ণ? covering index কী?
+    keyPoints:
+      - "leftmost prefix নিয়ম"
+      - "আগে equality কলাম, তারপর range"
+      - "index (a,b) শুধু WHERE b = ? থাকলে কাজে আসে না"
+      - "covering index টেবিলে না গিয়েই কুয়েরির উত্তর দেয়"
+    answer: |
+      একটি composite index row-গুলোকে কয়েকটি কলাম ধরে সাজায়, যেমন `(customer_id, ordered_at)`। এমন একটি phone book-এর
+      কথা ভাবুন, যা প্রথমে surname, তারপর first name ধরে সাজানো: এটি দিয়ে একটি surname, অথবা surname-এর সাথে first name
+      খুঁজে পাওয়া যায়, কিন্তু শুধু first name দিয়ে খোঁজা যায় না। এটিই **leftmost prefix** নিয়ম। index-টি সাহায্য করে
+      `WHERE customer_id = ?` এবং `WHERE customer_id = ? AND ordered_at >= ?`-এ, কিন্তু শুধু `WHERE ordered_at >= ?`-এ
+      নয়। (শেষের এই ক্ষেত্রে Oracle কখনো কখনো একটি *index skip scan* ব্যবহার করতে পারে।)
+
+      equality কলামগুলো আগে রাখুন, আর range বা sort-এর কলামটি সবার শেষে।
+
+      একটি **covering index**-এ কুয়েরির দরকারি প্রতিটি কলামই থাকে, ফলে engine-কে আর টেবিলে যেতেই হয় না।
+      SQLite-এর plan-এ তখন লেখা থাকে `USING COVERING INDEX`, আর Oracle দেখায় `INDEX RANGE SCAN` - সাথে কোনো
+      `TABLE ACCESS BY INDEX ROWID` ধাপ থাকে না।
+
+  - id: database-iq-16
+    question: এমন কিছু পরিস্থিতির কথা বলুন, যেখানে index থাকা সত্ত্বেও কুয়েরি সেটি ব্যবহার করে না।
+    keyPoints:
+      - "indexed কলামের ওপর function"
+      - "শুরুতে wildcard-সহ LIKE"
+      - "implicit type conversion"
+      - "low selectivity / ছোট টেবিল"
+      - "একাধিক কলাম জুড়ে OR"
+      - "পুরোনো statistics"
+    answer: |
+      * **কলামের ওপর function বা expression**: `WHERE upper(email) = ?` অথবা `WHERE substr(hire_date,1,4) = '2023'`।
+        এটিকে একটি range হিসেবে নতুন করে লিখুন (`hire_date >= '2023-01-01' AND hire_date < '2024-01-01'`), অথবা একটি
+        function-based বা expression index তৈরি করুন।
+      * **শুরুতে wildcard**: `LIKE '%son'`।
+      * **implicit conversion**: Oracle-এ একটি `VARCHAR2` কলামকে একটি সংখ্যার সাথে তুলনা করলে কলামটির ওপর `TO_NUMBER`
+        প্রয়োগ হয়।
+      * **low selectivity অথবা ছোট টেবিল**: full scan সত্যিই সস্তা পড়ে।
+      * **composite index-এর ভুল ক্রম**: filter-টি leading কলাম ব্যবহার করছে না।
+      * ভিন্ন ভিন্ন কলাম জুড়ে `OR`, অথবা `NOT` / `<>` condition।
+      * **পুরোনো optimiser statistics**: কতগুলো row ফিরে আসবে তা optimiser ভুল আন্দাজ করে।
+
+      যেসব condition index ব্যবহার করতে পারে, সেগুলোকে বলা হয় *sargable*।
+
+  - id: database-iq-17
+    question: একটি execution plan কীভাবে পড়বেন? SQLite, Oracle এবং PostgreSQL-এর tool-গুলোর তুলনা করুন।
+    keyPoints:
+      - "SCAN বনাম SEARCH"
+      - "EXPLAIN QUERY PLAN"
+      - "EXPLAIN PLAN FOR + DBMS_XPLAN.DISPLAY / DISPLAY_CURSOR"
+      - "EXPLAIN ANALYZE আসল row/সময় দেখায়"
+      - "estimated বনাম actual row"
+    answer: |
+      একটি execution plan দেখায় engine কুয়েরিটি *কীভাবে* চালাবে: প্রতিটি টেবিলের access path (full scan নাকি index),
+      join-এর ক্রম ও method, এবং কোনো sort থাকলে সেটি।
+
+      * **SQLite**: `EXPLAIN QUERY PLAN SELECT ...`। `SCAN t` মানে full scan। `SEARCH t USING INDEX ix (col=?)` একটি
+        index ব্যবহার করে। `USE TEMP B-TREE FOR ORDER BY` মানে একটি বাড়তি sort।
+      * **Oracle**: `EXPLAIN PLAN FOR SELECT ...;` চালান, তারপর estimate দেখতে `SELECT * FROM TABLE(DBMS_XPLAN.DISPLAY);`
+        চালান। বাস্তবে কী চলেছে তা দেখতে `/*+ GATHER_PLAN_STATISTICS */`-সহ
+        `DBMS_XPLAN.DISPLAY_CURSOR(sql_id, NULL, 'ALLSTATS LAST')` ব্যবহার করুন। এখানে আপনি পড়েন operation, rows
+        (cardinality), cost এবং predicate information।
+      * **PostgreSQL**: `EXPLAIN` শুধু estimate দেয়। `EXPLAIN (ANALYZE, BUFFERS)` কুয়েরিটি সত্যিই চালায় এবং actual
+        rows, loops, সময় ও buffer hit দেখায়।
+
+      সবচেয়ে কাজের অভ্যাস হলো **estimated আর actual row** তুলনা করা। বড় ফারাক থাকলে সাধারণত বুঝতে হবে statistics
+      পুরোনো হয়ে গেছে, অথবা এমন একটি predicate আছে যা optimiser estimate করতে পারে না।
+
+  - id: database-iq-18
+    question: ACID বলতে কী বোঝায়?
+    keyPoints:
+      - "Atomicity: সবটা অথবা কিছুই না"
+      - "Consistency: constraint-গুলো বজায় থাকে"
+      - "Isolation: একসাথে চলা transaction একে অপরকে বিঘ্নিত করে না"
+      - "Durability: crash-এর পরও টিকে থাকে (redo/WAL)"
+    answer: |
+      * **Atomicity**: একটি transaction হয় পুরোপুরি ঘটে, নয়তো একেবারেই ঘটে না। debit সফল হয়ে credit ব্যর্থ হলে
+        দুটোই roll back হয়।
+      * **Consistency**: একটি transaction ডেটাবেসকে একটি valid state থেকে আরেকটি valid state-এ নিয়ে যায়। এর পরেও
+        প্রতিটি constraint ও নিয়ম বজায় থাকে।
+      * **Isolation**: একই সময়ে চলা transaction-গুলো একে অপরের আধাআধি শেষ হওয়া কাজ দেখতে পায় না। এটি কতটা কড়া হবে,
+        তা নির্ভর করে isolation level-এর ওপর।
+      * **Durability**: COMMIT একবার রিটার্ন করলে পরিবর্তনটি crash-এর পরও টিকে থাকে। এটি আগে একটি log-এ লেখা হয়:
+        Oracle-এ redo log, PostgreSQL-এ WAL এবং SQLite-এর WAL mode।
+
+  - id: database-iq-19
+    question: isolation level-গুলো এবং প্রতিটি কোন কোন anomaly ঠেকায় তা ব্যাখ্যা করুন। Oracle, PostgreSQL এবং SQLite-এ default কী?
+    keyPoints:
+      - "dirty read, non-repeatable read, phantom, lost update, write skew"
+      - "READ UNCOMMITTED / READ COMMITTED / REPEATABLE READ / SERIALIZABLE"
+      - "Oracle-এর default READ COMMITTED, dirty read কখনোই হয় না (MVCC)"
+      - "PostgreSQL-এর default READ COMMITTED"
+      - "SQLite serializable"
+    answer: |
+      | Level | Dirty read | Non-repeatable read | Phantom |
+      |---|---|---|---|
+      | READ UNCOMMITTED | সম্ভব | সম্ভব | সম্ভব |
+      | READ COMMITTED | না | সম্ভব | সম্ভব |
+      | REPEATABLE READ | না | না | সম্ভব (standard অনুযায়ী) |
+      | SERIALIZABLE | না | না | না |
+
+      * **dirty read** এমন ডেটা দেখে, যা অন্য একটি transaction এখনো commit করেনি।
+      * **non-repeatable read** একই row দুবার পড়ে এবং দুবার ভিন্ন মান পায়।
+      * **phantom** একটি কুয়েরি আবার চালায় এবং নতুন row খুঁজে পায়।
+      * **lost update** বা **write skew** ঘটে যখন দুটি transaction পড়ে, সিদ্ধান্ত নেয় এবং লেখে, আর একটির সিদ্ধান্ত
+        অন্যটিকে overwrite করে ফেলে।
+
+      Default:
+
+      * **Oracle**: READ COMMITTED। multi-versioning-এর কারণে reader কখনো writer-কে block করে না এবং dirty read
+        অসম্ভব। Oracle SERIALIZABLE-ও দেয়।
+      * **PostgreSQL**: READ COMMITTED। এর REPEATABLE READ আসলে snapshot isolation, আর এর SERIALIZABLE (SSI) write
+        skew-ও শনাক্ত করে।
+      * **SQLite**: transaction-গুলো serializable, কারণ এক সময়ে কেবল একজন writer-ই চলে।
+
+  - id: database-iq-20
+    question: ব্যবহারকারীরা মাঝেমধ্যে "deadlock detected" error (ORA-00060 / PostgreSQL 40P01) পাচ্ছেন বলে জানাচ্ছেন। আপনি কীভাবে তদন্ত করবেন এবং ঠিক করবেন?
+    keyPoints:
+      - "দুটি transaction উল্টো ক্রমে resource lock করে"
+      - "ডেটাবেস একটি victim বেছে নিয়ে একটি statement roll back করে"
+      - "trace file / deadlock graph / log পড়া"
+      - "সবখানে একই ক্রমে lock নেওয়া"
+      - "ছোট transaction, FK-তে index"
+      - "retry logic"
+    answer: |
+      deadlock হয় যখন transaction A lock 1 ধরে রেখে lock 2-এর জন্য অপেক্ষা করে, আর transaction B lock 2 ধরে রেখে lock 1-এর
+      জন্য অপেক্ষা করে। ডেটাবেস এই চক্রটি শনাক্ত করে এবং একটি session-কে error দিয়ে সেটি ভেঙে দেয়। Oracle-এ ব্যর্থ
+      statement-টি roll back হয়, আর transaction-এর বাকি অংশ নিয়ে কী করা হবে তা application-কেই ঠিক করতে হয়।
+
+      তদন্ত:
+
+      * **Oracle**: alert log থেকে একটি trace file-এর খোঁজ পাবেন, যেখানে *deadlock graph*, SQL statement-গুলো এবং
+        সংশ্লিষ্ট row-গুলো থাকে।
+      * **PostgreSQL**: server log-এ দুটি statement-ই দেখা যায়। `log_lock_waits = on` সেট করুন।
+
+      সাধারণ সমাধানগুলো:
+
+      * row ও টেবিল **একই ক্রমে** access করুন, যেমন সবসময় ছোট account id-টি আগে update করুন।
+      * transaction ছোট রাখুন, আর lock ধরে রেখে কখনো user input-এর জন্য অপেক্ষা করবেন না।
+      * **foreign key-তে index দিন**। Oracle-এ FK-তে index না থাকলে parent row delete করলে বা তার key update করলে পুরো
+        child টেবিল lock হয়ে যেতে পারে।
+      * যেসব row বদলাবেন, সেগুলো শুরুতেই `SELECT ... FOR UPDATE` দিয়ে lock করে নিন।
+      * application-এ victim-এর জন্য একটি retry রাখুন।
+
+  - id: database-iq-21
+    question: optimistic বনাম pessimistic locking - এগুলো কীভাবে কাজ করে, আর কখন কোনটি বেছে নেবেন?
+    keyPoints:
+      - "pessimistic: SELECT ... FOR UPDATE row lock ধরে রাখে"
+      - "optimistic: version কলাম, UPDATE ... WHERE version = ?"
+      - "affected row যাচাই করুন, তারপর retry বা conflict জানান"
+      - "contention কম / user অনেকক্ষণ ভাবলে optimistic"
+    answer: |
+      **pessimistic** locking-এ যে ডেটা বদলাতে যাচ্ছেন, সেটি পড়ার আগেই lock নিয়ে নেওয়া হয়:
+
+      ```sql
+      SELECT balance FROM accounts WHERE id = 7 FOR UPDATE;   -- other writers wait
+      UPDATE accounts SET balance = balance - 100 WHERE id = 7;
+      COMMIT;
+      ```
+
+      **optimistic** locking পড়ার সময় কোনো lock নেয় না। লেখার সময় সে conflict ধরে ফেলে:
+
+      ```sql
+      UPDATE products SET stock = 9, version = version + 1
+      WHERE id = 3 AND version = 41;   -- 0 rows updated => somebody else changed it
+      ```
+
+      conflict যখন বিরল, অথবা web form-এর মতো যেখানে user মিনিটের পর মিনিট একটি স্ক্রিন খুলে রাখতে পারেন, সেখানে
+      optimistic locking বেছে নিন। JPA-র `@Version` এভাবেই কাজ করে। seat booking বা stock কমানোর মতো ছোট কিন্তু বেশি
+      contention-এর critical section-এ, যেখানে retry করা ব্যয়বহুল, pessimistic locking বেছে নিন।
+
+  - id: database-iq-22
+    question: 50টি order দেখানো একটি পেজ 51টি ডেটাবেস কুয়েরি চালাচ্ছে। কী ঘটছে এবং কীভাবে ঠিক করবেন?
+    keyPoints:
+      - "N+1 query সমস্যা"
+      - "ORM lazy loading"
+      - "join অথবা IN (...) batch ব্যবহার"
+      - "JOIN FETCH / select_related / prefetch_related"
+      - "SQL logging দিয়ে মাপা"
+    answer: |
+      এটি হলো **N+1 problem**। একটি কুয়েরি 50টি order লোড করে, তারপর কোড (প্রায়ই lazy loading করা কোনো ORM) প্রতিটি
+      order-এর customer আনতে আরও একটি করে কুয়েরি চালায়। প্রতিটি কুয়েরি দ্রুত, কিন্তু round-trip-গুলো জমে অনেক সময় নেয়।
+
+      সমাধান:
+
+      * একটি statement-এই সব লোড করুন:
+        `SELECT o.*, c.name FROM orders o JOIN customers c ON c.id = o.customer_id`।
+      * অথবা batch-এ লোড করুন: আগে order-গুলো আনুন, তারপর `SELECT * FROM customers WHERE id IN (?, ?, ...)`।
+      * ORM-এর ভাষায়: JPA-তে `JOIN FETCH` বা entity graph, আর Django-তে `select_related` / `prefetch_related`।
+
+      সমস্যাটি ধরতে SQL logging চালু করুন, অথবা `V$SQL` বা `pg_stat_statements`-এ এমন কোনো statement খুঁজুন যা হাজার হাজার
+      বার execute হচ্ছে।
+
+  - id: database-iq-23
+    question: গভীরের পেজগুলোতে OFFSET pagination কেন ধীর, আর এর বিকল্প কী?
+    keyPoints:
+      - "OFFSET row পড়ে তারপর ফেলে দেয়"
+      - "পেজ নম্বর যত বাড়ে খরচও তত বাড়ে"
+      - "keyset/seek pagination WHERE (sort_key, id) > (?, ?)"
+      - "একটি stable unique ordering ও index দরকার"
+      - "পেজের মাঝে row সরে যাওয়া"
+    answer: |
+      `ORDER BY id LIMIT 20 OFFSET 100000`-কেও 100,000টি row তৈরি করে তারপর ফেলে দিতে হয়, তাই প্রতিটি পেজ আগেরটির চেয়ে
+      ধীর হয়। user পেজ উল্টানোর সময় নতুন row insert হলে পেজগুলোও সরে যায়, ফলে কিছু item আবার দেখা যায় বা বাদ পড়ে।
+
+      **keyset (seek) pagination** বরং মনে রাখে আগের পেজটি কোথায় শেষ হয়েছিল:
+
+      ```sql
+      SELECT id, ordered_at FROM orders
+      WHERE (ordered_at, id) < (?, ?)        -- values from the last row of the previous page
+      ORDER BY ordered_at DESC, id DESC
+      LIMIT 20;
+      ```
+
+      `(ordered_at, id)`-এর ওপর index থাকলে প্রতিটি পেজের খরচ প্রায় সমান হয়। বিনিময়ে যা হারান তা হলো সরাসরি 5000 নম্বর
+      পেজে লাফ দেওয়া যায় না; শুধু পরের বা আগের পেজে যাওয়া যায়। Oracle 12c+ একই pattern `FETCH FIRST 20 ROWS ONLY` দিয়ে
+      সাপোর্ট করে।
+
+  - id: database-iq-24
+    question: Oracle PL/SQL-এ stored procedure আর function-এর মধ্যে পার্থক্য কী?
+    keyPoints:
+      - "function একটি মান রিটার্ন করে, SQL-এ ব্যবহার করা যায়"
+      - "procedure একটি কাজ করে, EXEC/CALL দিয়ে ডাকা হয়"
+      - "OUT parameter"
+      - "SQL-এ ব্যবহৃত function-এর DML করা উচিত নয়"
+      - "package দুটোকেই একসাথে রাখে"
+    answer: |
+      * একটি **function**-কে অবশ্যই কোনো মান `RETURN` করতে হয়। সেখানে side effect না থাকলে একে SQL-এর ভেতরে ডাকা যায়
+        (`SELECT tax(amount) FROM orders`): যে function DML চালায়, তাকে কুয়েরি থেকে ডাকা যায় না। function-based index-এ
+        ব্যবহার করলে pure function-গুলোকে `DETERMINISTIC` হিসেবে চিহ্নিত করুন।
+      * একটি **procedure** কোনো কাজ সম্পন্ন করে, যেমন টাকা স্থানান্তর বা মাস close করা। একে ডাকা হয় `EXEC proc(...)`,
+        `CALL` অথবা অন্য কোনো PL/SQL block থেকে। এটি `OUT` / `IN OUT` parameter দিয়ে ফলাফল ফেরত দেয়, আর `SELECT`-এর ভেতরে
+        একে ব্যবহার করা যায় না।
+
+      বাস্তবে সম্পর্কিত procedure ও function-গুলোকে একটি **package**-এ গুছিয়ে রাখা হয়। package-এর একটি public specification
+      এবং একটি private body থাকে, যা encapsulation দেয়, dependency cascade এড়ায় এবং package-কে session state ধরে রাখতে
+      দেয়।
+
+  - id: database-iq-25
+    question: PL/SQL-এর cursor ব্যাখ্যা করুন। implicit cursor, explicit cursor এবং cursor FOR loop-এর মধ্যে পার্থক্য কী?
+    keyPoints:
+      - "single SQL / SELECT INTO-র জন্য implicit cursor, SQL%ROWCOUNT"
+      - "explicit cursor OPEN FETCH CLOSE"
+      - "cursor FOR loop নিজেই open/fetch/close করে"
+      - "বেশি ডেটার জন্য BULK COLLECT / FORALL"
+      - "row-by-row মানে slow-by-slow"
+    answer: |
+      cursor হলো একটি SQL statement-এর ফলাফলের দিকে নির্দেশ করা একটি pointer।
+
+      * প্রতিটি DML statement এবং প্রতিটি `SELECT ... INTO`-র জন্য একটি **implicit cursor** তৈরি হয়। আপনি এটি যাচাই করেন
+        `SQL%ROWCOUNT` এবং `SQL%FOUND` দিয়ে।
+      * একটি **explicit cursor** প্রথমে declare করা হয়, তারপর `OPEN`, এরপর `%NOTFOUND` না হওয়া পর্যন্ত loop-এ `FETCH`,
+        শেষে `CLOSE`।
+      * একটি **cursor FOR loop** এই সবকিছু আপনার হয়ে করে দেয়:
+
+      ```sql
+      BEGIN
+        FOR r IN (SELECT id, salary FROM employees WHERE department_id = 2) LOOP
+          DBMS_OUTPUT.PUT_LINE(r.id || ' ' || r.salary);
+        END LOOP;
+      END;
+      /
+      ```
+
+      বেশি পরিমাণ ডেটার জন্য `BULK COLLECT ... LIMIT` ও `FORALL`, অথবা একটিমাত্র set-based SQL statement ব্যবহার করুন। loop-এ
+      একটি একটি করে row process করলে প্রতিটি row-তে SQL ও PL/SQL engine-এর মধ্যে switch হয়, যা অনেক ধীর।
+
+  - id: database-iq-26
+    question: "একটি PL/SQL procedure ORA-01403: no data found দিয়ে fail করছে। কেন, এবং কীভাবে এটি handle করা উচিত?"
+    keyPoints:
+      - "SELECT INTO শূন্য row রিটার্ন করেছে"
+      - "একের বেশি হলে TOO_MANY_ROWS"
+      - "EXCEPTION WHEN NO_DATA_FOUND-এ handle করুন"
+      - "সিদ্ধান্ত নিন: default, নাকি RAISE_APPLICATION_ERROR দিয়ে error"
+      - "কখনোই WHEN OTHERS THEN NULL নয়"
+    answer: |
+      `SELECT ... INTO`-কে অবশ্যই ঠিক একটি row রিটার্ন করতে হবে। শূন্য row হলে `NO_DATA_FOUND` (ORA-01403) raise হয়। একের
+      বেশি row হলে raise হয় `TOO_MANY_ROWS` (ORA-01422)।
+
+      ```sql
+      BEGIN
+        SELECT salary INTO v_salary FROM employees WHERE id = p_id;
+      EXCEPTION
+        WHEN NO_DATA_FOUND THEN
+          RAISE_APPLICATION_ERROR(-20001, 'Employee ' || p_id || ' does not exist');
+      END;
+      ```
+
+      একটি row না থাকা business-এর কাছে *কী অর্থ বহন করে*, তা আগে ঠিক করুন। হতে পারে সেটি একটি যুক্তিসঙ্গত default, আবার হতে
+      পারে এমন একটি error যা caller-এর দেখা দরকার। কখনোই `WHEN OTHERS THEN NULL` লিখবেন না: এটি সব error লুকিয়ে ফেলে,
+      এমনকি যেগুলো আপনি ভাবেননি সেগুলোও।
+
+  - id: database-iq-27
+    question: Oracle-এর mutating table error (ORA-04091) কী, আর কীভাবে এটি এড়াবেন?
+    keyPoints:
+      - "row-level trigger নিজেরই টেবিল query/modify করে"
+      - "টেবিলটি তখন বদলের মাঝামাঝি অবস্থায়"
+      - "compound trigger বা statement-level trigger ব্যবহার করুন"
+      - "logic সরিয়ে procedure/constraint-এ নিন"
+      - "trigger-এ business logic রাখা এড়িয়ে চলুন"
+    answer: |
+      `employees`-এর ওপর কোনো **row-level** trigger যদি `SELECT ... FROM employees` চালায় (বা `employees` বদলায়), তাহলে সে
+      এমন একটি টেবিল পড়ছে যা একই statement তখনো বদলে চলেছে। ফলাফল row-গুলো কোন ক্রমে process হচ্ছে তার ওপর নির্ভর করতে
+      পারত, তাই Oracle ORA-04091 দিয়ে তা প্রত্যাখ্যান করে।
+
+      বের হওয়ার উপায়:
+
+      * একটি **compound trigger** (11g+) ব্যবহার করুন। row section-এ প্রভাবিত id-গুলো জমা করুন, তারপর `AFTER STATEMENT`
+        section-এ check চালান, যখন টেবিলটি আবার স্থির।
+      * নিয়মটিকে declarative constraint (CHECK, FK, unique) হিসেবে, অথবা constraint-সহ একটি materialised view হিসেবে
+        প্রকাশ করুন।
+      * যে procedure পরিবর্তনটি করে, logic-টি সেখানে সরিয়ে নিন।
+
+      ইন্টারভিউয়াররা শুনতে পছন্দ করেন যে trigger ছোট রাখা উচিত, যেমন auditing বা default কলাম পূরণ করা। trigger-এ লুকানো জটিল
+      business logic debug করা কঠিন।
+
+  - id: database-iq-28
+    question: bind variable কী, এবং performance ও security দুটোর জন্যই এগুলো কেন গুরুত্বপূর্ণ?
+    keyPoints:
+      - "literal-এর বদলে placeholder"
+      - "একটি shared cursor, soft parse বনাম hard parse"
+      - "shared pool / library cache contention"
+      - "SQL injection ঠেকায়"
+      - "CURSOR_SHARING একটি workaround"
+    answer: |
+      bind variable হলো এমন একটি placeholder, যার মান SQL text থেকে আলাদাভাবে দেওয়া হয়:
+      `WHERE id = :id` (Oracle) অথবা `WHERE id = ?` (JDBC, sqlite3)।
+
+      * **Performance**: Oracle হুবহু SQL text অনুযায়ী parsed statement ও তার plan cache করে রাখে। literal সরাসরি বসালে
+        (`WHERE id = 17`, `WHERE id = 18`, ...) প্রতিটি মান একটি নতুন statement হয়ে যায়, যার জন্য **hard parse** লাগে। এতে
+        CPU খরচ হয় ও shared pool-এ latch পড়ে, আর load বাড়লে তা library cache wait হিসেবে দেখা দেয়। bind variable থাকলে
+        একটিই cursor থাকে, যা একবার parse হয়ে বারবার ব্যবহৃত হয় (soft parse)। `V$SQL`-এ শুধু literal-এ আলাদা অনেকগুলো
+        statement দেখলে সমস্যাটি ধরা যায়।
+      * **Security**: মানটি কখনো SQL হিসেবে parse হয় না, তাই `' OR 1=1 --` একটি নিরীহ স্ট্রিং হয়েই থাকে। SQL injection-এর
+        বিরুদ্ধে এটিই প্রধান প্রতিরক্ষা।
+
+      `CURSOR_SHARING=FORCE` দিলে Oracle নিজে থেকেই literal-এর জায়গায় bind বসায়। এটি জরুরি অবস্থার একটি workaround,
+      design-এর সিদ্ধান্ত নয়।
+
+  - id: database-iq-29
+    question: SQL injection কী? একটি vulnerable উদাহরণ এবং তার সমাধান দেখান।
+    keyPoints:
+      - "user input SQL-এর সাথে concatenate করা"
+      - "attacker query-র গঠন বদলে দেয়"
+      - "parameterised query"
+      - "least privilege ক্ষতি সীমিত রাখে"
+      - "identifier validate/allow-list করা"
+    answer: |
+      SQL injection ঘটে যখন user input সরাসরি SQL text-এর ভেতর বসিয়ে দেওয়া হয় এবং তা কুয়েরিটির কাজই বদলে দেয়।
+
+      ```python
+      # vulnerable
+      db.execute(f"SELECT * FROM users WHERE name = '{name}'")    # name = "x' OR '1'='1"
+      # safe
+      db.execute("SELECT * FROM users WHERE name = ?", (name,))
+      ```
+
+      প্রতিরক্ষা, গুরুত্বের ক্রমে:
+
+      * সবখানে parameterised query বা bind variable ব্যবহার করুন, dynamic SQL বানানো stored procedure-এর ভেতরেও
+        (`EXECUTE IMMEDIATE ... USING`)।
+      * কলামের নামের মতো identifier-গুলো একটি allow-list দিয়ে যাচাই করুন, কারণ এগুলো bind করা যায় না।
+      * কম privilege-এর account দিয়ে connect করুন, যাতে injection সফল হলেও টেবিল drop করা না যায়।
+      * error message সাধারণ (generic) রাখুন।
+
+  - id: database-iq-30
+    question: ডেটাবেসের ক্ষেত্রে least privilege বলতে কী বোঝায়, আর Oracle-এ কীভাবে এটি বাস্তবায়ন করবেন?
+    keyPoints:
+      - "application non-owner user হিসেবে connect করে"
+      - "object privilege দিন, ANY privilege নয়"
+      - "role"
+      - "application-কে DBA নয়"
+      - "আলাদা owner schema locked রাখা"
+      - "auditing"
+    answer: |
+      least privilege মানে প্রতিটি account ঠিক যতটুকু অধিকার দরকার ততটুকুই পাবে, তার বেশি কিছু নয়। Oracle-এ:
+
+      * **schema owner**-কে (যে account টেবিলগুলোর মালিক) lock করে রাখুন, অথবা শুধু deployment-এর জন্য ব্যবহার করুন।
+      * application আলাদা একটি user হিসেবে connect করুক, যার হাতে শুধু role-এর মাধ্যমে দেওয়া object privilege থাকে:
+
+      ```sql
+      CREATE ROLE shop_app_role;
+      GRANT SELECT, INSERT, UPDATE ON shop.orders TO shop_app_role;
+      GRANT EXECUTE ON shop.order_api TO shop_app_role;
+      CREATE USER shop_app IDENTIFIED BY "..." ;
+      GRANT CREATE SESSION, shop_app_role TO shop_app;
+      ```
+
+      * application-কে কখনো `DBA` বা `... ANY TABLE` system privilege দেবেন না।
+      * reporting user-দের read-only access দিন।
+      * Unified Auditing দিয়ে sensitive কাজগুলো audit করুন (`CREATE AUDIT POLICY ...; AUDIT POLICY ...;`)।
+      * নিয়মিত grant-গুলো review করুন।
+
+  - id: database-iq-31
+    question: RPO ও RTO-র সংজ্ঞা দিন এবং ব্যাখ্যা করুন এগুলো কীভাবে backup strategy ঠিক করে দেয়।
+    keyPoints:
+      - "RPO: সর্বোচ্চ গ্রহণযোগ্য data loss (সময়ে)"
+      - "RTO: সর্বোচ্চ গ্রহণযোগ্য downtime"
+      - "archivelog + ঘন ঘন backup RPO কমায়"
+      - "standby / Data Guard RTO কমায়"
+      - "restore পরীক্ষা করুন"
+    answer: |
+      * **RPO (Recovery Point Objective)**: সময়ের হিসাবে business কতটা ডেটা হারানো মেনে নিতে পারে। "RPO 15 মিনিট" মানে
+        failure-এর 15 মিনিটের মধ্যকার অবস্থা পর্যন্ত আপনাকে recover করতে পারতে হবে।
+      * **RTO (Recovery Time Objective)**: restore চলাকালে সিস্টেম কতক্ষণ বন্ধ থাকতে পারে।
+
+      শুধু প্রতি রাতের একটি full backup থাকলে RPO হয় সর্বোচ্চ 24 ঘণ্টা। Oracle-এ RPO ছোট রাখতে **ARCHIVELOG** mode-এ চালান,
+      নিয়মিত RMAN backup নিন এবং archived redo log-গুলো ঘন ঘন backup করুন। তখন point-in-time recovery সম্ভব হয়।
+
+      RTO ছোট রাখতে দরকার দ্রুত restore media, incremental backup, অথবা একটি standby database (Data Guard), যেখানে কয়েক
+      মিনিটে fail over করা যায়।
+
+      সবচেয়ে বড় কথা, যে backup আপনি কখনো restore করে দেখেননি, সেটি কেবল একটি আশা। restore test নিয়মিত সূচিতে রাখুন এবং
+      RTO-র সাথে মিলিয়ে তার সময় মাপুন।
+
+  - id: database-iq-32
+    question: RMAN backup আর Data Pump export-এর তুলনা করুন। কোনটি কখন ব্যবহার করবেন?
+    keyPoints:
+      - "RMAN physical block-level, পুরো DB, archivelog দিয়ে PITR"
+      - "Data Pump logical expdp/impdp, schema/টেবিল"
+      - "Data Pump migration/refresh-এর জন্য, DR-এর জন্য নয়"
+      - "RMAN validate, incremental, compression করে"
+    answer: |
+      * **RMAN** ডেটাবেস file-গুলোর block স্তরে **physical** backup নেয়:
+        `BACKUP DATABASE PLUS ARCHIVELOG;`। disaster recovery-র হাতিয়ার এটিই। এটি পুরো ডেটাবেস বা একক datafile restore
+        করতে পারে, archived log দিয়ে নির্দিষ্ট সময় পর্যন্ত recover করতে পারে, incremental backup নিতে পারে এবং
+        `RESTORE ... VALIDATE` দিয়ে backup যাচাই করতে পারে।
+      * **Data Pump** (`expdp` / `impdp`) schema, টেবিল বা row-এর **logical** export একটি dump file হিসেবে তৈরি করে। test-এ
+        schema কপি করতে, version বা platform-এর মধ্যে migrate করতে, অথবা ঝুঁকিপূর্ণ পরিবর্তনের আগে একটি টেবিল রেখে দিতে এটি
+        ব্যবহার করুন।
+
+      Data Pump "failure-এর পাঁচ মিনিট আগের অবস্থা" পর্যন্ত roll forward করতে পারে না, তাই disaster recovery-তে এটি RMAN-এর
+      বিকল্প নয়। অনেক টিম দুটোই ব্যবহার করে।
+
+  - id: database-iq-33
+    question: গত সপ্তাহে একটি batch job ধীর হয়ে গেছে। Oracle-এ AWR এবং wait event ব্যবহার করে আপনি সমস্যাটিতে কীভাবে এগোবেন?
+    keyPoints:
+      - "আগে মাপুন, সমস্যার সময়সীমা ঠিক করুন"
+      - "AWR report / period তুলনা, ASH, ADDM"
+      - "DB time এবং শীর্ষ wait event"
+      - "elapsed time অনুযায়ী শীর্ষ SQL, plan বদল (plan hash value)"
+      - "Diagnostics Pack licence"
+    answer: |
+      1. **সমস্যাটি সংজ্ঞায়িত করুন।** কোন job, কোন সময়সীমা, আর স্বাভাবিকের চেয়ে কতটা ধীর?
+      2. একটি ভালো run আর একটি খারাপ run-এর **AWR snapshot তুলনা করুন**, AWR report বা AWR Compare Periods report দিয়ে।
+         *DB time*, **top timed event** এবং **SQL ordered by elapsed time** দেখুন। ASH দেখায় মিনিট ধরে ধরে session-গুলো
+         কিসের জন্য অপেক্ষা করছিল, আর ADDM স্বয়ংক্রিয় finding দেয়। এই tool-গুলোর জন্য Diagnostics Pack licence লাগে; তা না
+         থাকলে বিনামূল্যের বিকল্প হলো Statspack।
+      3. **wait-গুলোর অর্থ বুঝুন।**
+         * `db file sequential read`: single-block index read।
+         * `db file scattered read`: multiblock full scan।
+         * `log file sync`: অতিরিক্ত ঘন ঘন commit।
+         * `enq: TX - row lock contention`: session-গুলো একে অপরকে আটকে রাখছে।
+      4. **plan বদলেছে কি না দেখুন।** একই `sql_id`-র জন্য ভিন্ন `plan_hash_value`, যেমন statistics refresh-এর পরে, খুবই
+         সাধারণ ঘটনা। কারণটি ঠিক করুন (statistics, একটি index, SQL নিজেই), অথবা একটি SQL plan baseline দিয়ে plan স্থির করুন।
+      5. পরিবর্তনের পর আবার মেপে **যাচাই করুন**।
+
+  - id: database-iq-34
+    question: replication এবং sharding ব্যাখ্যা করুন। এগুলো কীভাবে সাহায্য করে, আর কী কী সমস্যা নিয়ে আসে?
+    keyPoints:
+      - "replication ডেটা কপি করে: HA ও read scaling"
+      - "sync বনাম async, replication lag"
+      - "sharding write scale-এর জন্য key ধরে ডেটা node-গুলোতে ভাগ করে"
+      - "cross-shard join/transaction কঠিন"
+      - "shard key সাবধানে বাছুন"
+      - "আগে scale up ও optimise করুন"
+    answer: |
+      **replication** একই ডেটার কপি কয়েকটি server-এ রাখে। উদাহরণ: Oracle Data Guard, PostgreSQL streaming replication
+      এবং MySQL replica। এটি high availability দেয় (standby-তে fail over) এবং read-গুলো replica-য় পাঠানোর সুযোগ দেয়।
+
+      * **asynchronous** replication-এ replica পিছিয়ে থাকতে পারে, ফলে user এইমাত্র যা লিখলেন, তা হয়তো দেখতে পাবেন না।
+      * **synchronous** replication এই lag এড়ায়, কিন্তু প্রতিটি commit ধীর করে দেয়।
+
+      **sharding** *ভিন্ন ভিন্ন* row-কে একটি shard key (যেমন `customer_id`) ধরে কয়েকটি server-এ ভাগ করে। এটি write ও
+      storage-কে এক মেশিনের সীমার বাইরে scale করে। মূল্য:
+
+      * shard পেরিয়ে join ও transaction করা কঠিন।
+      * খারাপ key hot shard তৈরি করে।
+      * rebalancing কষ্টকর।
+      * প্রতিটি কুয়েরিকে জানতে হয় ডেটা কোথায় আছে।
+
+      ইন্টারভিউতে বলুন যে আপনি আগে index, query tuning, caching, বড় server আর read replica - এগুলো পুরোপুরি কাজে লাগাবেন,
+      কারণ sharding একটি একমুখী দরজা, সেখান থেকে ফেরা যায় না।
+
+  - id: database-iq-35
+    question: সদস্যদের বই ধার দেয় এমন একটি লাইব্রেরির জন্য টেবিলগুলো design করুন। আপনার সিদ্ধান্তগুলো ধাপে ধাপে বুঝিয়ে বলুন।
+    keyPoints:
+      - "entity: books (title), copies, members, loans"
+      - "তারিখসহ junction হিসেবে loans"
+      - "constraint: FK, CHECK due_date >= loan_date, খোলা loan-এর জন্য partial uniqueness"
+      - "FK ও খোলা loan-এ index"
+      - "history রেখে দেওয়া, overwrite নয়"
+    answer: |
+      noun আর নিয়মগুলো থেকে শুরু করুন: একটি *title*-এর অনেকগুলো বাস্তব *copy* থাকে, একজন *member* একটি copy ধার নেন, আর
+      একটি copy এক সময়ে কেবল একটি খোলা loan-এ থাকতে পারে।
+
+      ```sql
+      CREATE TABLE books   (id INTEGER PRIMARY KEY, isbn TEXT UNIQUE, title TEXT NOT NULL);
+      CREATE TABLE copies  (id INTEGER PRIMARY KEY, book_id INTEGER NOT NULL REFERENCES books(id));
+      CREATE TABLE members (id INTEGER PRIMARY KEY, email TEXT NOT NULL UNIQUE, name TEXT NOT NULL);
+      CREATE TABLE loans (
+        id INTEGER PRIMARY KEY,
+        copy_id INTEGER NOT NULL REFERENCES copies(id),
+        member_id INTEGER NOT NULL REFERENCES members(id),
+        loaned_on TEXT NOT NULL, due_on TEXT NOT NULL, returned_on TEXT,
+        CHECK (due_on >= loaned_on)
+      );
+      CREATE UNIQUE INDEX one_open_loan ON loans(copy_id) WHERE returned_on IS NULL;  -- partial index
+      ```
+
+      loan-গুলো তাদের history ধরে রাখে: বই ফেরত দিলে row delete না করে `returned_on` পূরণ করা হয়। foreign key-গুলোতে index
+      থাকে। partial unique index "প্রতি copy-তে একটিই খোলা loan" নিয়মটি নিশ্চিত করে। Oracle-এ partial index নেই; সাধারণ
+      বিকল্প হলো `CASE WHEN returned_on IS NULL THEN copy_id END`-এর ওপর একটি function-based unique index।
+
+  - id: database-iq-36
+    question: একটি data import "FOREIGN KEY constraint failed" দিয়ে fail করছে। আপনি কী কী যাচাই করবেন?
+    keyPoints:
+      - "parent-এর আগে child row insert"
+      - "parent key নেই বা বানান ভুল"
+      - "আগে parent লোড করুন / topological order"
+      - "parent-গুলো deduplicate করুন"
+      - "পার পাওয়ার জন্য কখনো constraint disable নয়"
+    answer: |
+      child row এমন একটি parent key-কে reference করছে, যা *insert-এর ঠিক সেই মুহূর্তে* নেই। যাচাই করুন:
+
+      * **লোডের ক্রম**: child-এর আগে parent insert হতে হবে। টেবিলগুলো (এবং row-গুলো) dependency ক্রমে সাজান।
+      * **না-মেলা key**: শেষে বাড়তি space, বড়-ছোট হাতের অক্ষরের ভিন্নতা, অথবা অন্য environment থেকে আসা id।
+      * **parent-এ duplicate**: আগে parent লোড করলে এগুলো UNIQUE / PK violation হয়ে দেখা দেয়। এগুলো deduplicate করুন,
+        অথবা `INSERT OR IGNORE` / `ON CONFLICT DO NOTHING` / `MERGE` ব্যবহার করুন।
+
+      constraint disable করলে বা error ধরে উপেক্ষা করলে খারাপ ডেটা লোড হওয়ার বিনিময়ে error-টি উধাও হয়। এটি কোনো সমাধান
+      নয়। খুব বড় লোডের ক্ষেত্রে Oracle একটি constraint disable করে `ENABLE VALIDATE` দিয়ে আবার চালু করতে পারে, যা প্রতিটি
+      row নতুন করে যাচাই করে।
+
+  - id: database-iq-37
+    question: এমন একটি সময়ের কথা বলুন, যখন production ডেটা নিয়ে আপনি ভুল করেছিলেন। কী ঘটেছিল এবং আপনি কী বদলেছিলেন?
+    keyPoints:
+      - "সৎ ও নির্দিষ্ট ঘটনা"
+      - "সাথে সাথে ক্ষতি সীমিত করা ও জানানো"
+      - "recovery (backup, flashback, transaction)"
+      - "দোষারোপ নয়, root cause"
+      - "process বদল: review, transaction, আগে WHERE, least privilege"
+    answer: |
+      ইন্টারভিউয়াররা শুনতে চান সততা, ঠান্ডা মাথায় ক্ষতি সামলানো এবং একটি স্থায়ী উন্নতি। STAR কাঠামো ব্যবহার করুন:
+
+      * **Situation and task**: যেমন, "আমি ভুল environment-এ একটি cleanup UPDATE চালিয়ে ফেলেছিলাম।"
+      * **Action**: আপনি থেমেছিলেন এবং সাথে সাথে টিমকে জানিয়েছিলেন। একটি কুয়েরি দিয়ে ক্ষতির পরিমাণ আন্দাজ করেছিলেন, তারপর
+        backup, Oracle Flashback Query (`AS OF TIMESTAMP`) অথবা audit টেবিল থেকে ডেটা ফিরিয়ে এনেছিলেন।
+      * **Result**: কতটা ডেটা প্রভাবিত হয়েছিল এবং recovery-তে কত সময় লেগেছিল।
+      * **Lesson**: আপনি কী বদলেছিলেন। উদাহরণ: সবসময় `WHERE`-টি আগে `SELECT` হিসেবে চালিয়ে row count মিলিয়ে নেওয়া,
+        manual fix একটি transaction-এর ভেতরে করা এবং `COMMIT`-এর আগে যাচাই করা, default হিসেবে read-only account
+        ব্যবহার, production script-এ peer review, আর SQL client-এ production connection-গুলোকে আলাদা রঙে চিহ্নিত করা।
+
+      কখনো ভুল করেননি - এমন দাবি করবেন না।
+
+  - id: database-iq-38
+    question: একজন developer জোর দিয়ে বলছেন ডেটাবেস ধীর, এবং আপনাকে সবখানে আরও index যোগ করতে বলছেন। আপনি কীভাবে সাড়া দেবেন?
+    keyPoints:
+      - "নির্দিষ্ট ধীর কুয়েরি ও সংখ্যা চান"
+      - "একসাথে plan দেখুন"
+      - "index-এর কারণে write-এ খরচ হয়"
+      - "শেখান, একসাথে কাজ করুন"
+      - "সাফল্যের মাপকাঠিতে একমত হোন"
+    answer: |
+      একে দুই পক্ষের লড়াই নয়, একটি যৌথ সমস্যা হিসেবে নিন:
+
+      1. নির্দিষ্ট ধীর operation-টি কোনটি, কতটা ধীর এবং কতবার চলে, তা জানতে চান।
+      2. SQL-টি সংগ্রহ করুন এবং একসাথে তার execution plan দেখুন।
+      3. বুঝিয়ে বলুন যে প্রতিটি index write ধীর করে ও জায়গা নেয়, তাই প্রমাণিত একটি access path-এর জন্য *সঠিক* index-টিই
+         যোগ করা হয়। সমাধান হতে পারে একটি non-sargable predicate নতুন করে লেখা, অথবা application-এর একটি N+1 pattern ঠিক
+         করা।
+      4. একটি লক্ষ্যে একমত হোন, যেমন "p95 200 ms-এর নিচে", এবং আগে ও পরে মাপুন।
+
+      এতে বোঝা যায় আপনি যোগাযোগ করতে, mentor করতে এবং ডেটা দেখে সিদ্ধান্ত নিতে পারেন।
+

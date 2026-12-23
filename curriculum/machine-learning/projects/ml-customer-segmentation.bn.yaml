@@ -1,0 +1,84 @@
+title: k-means দিয়ে Customer Segmentation
+summary: >
+  unsupervised learning ব্যবহার করে একটি শপিং মলের loyalty programme-এর সদস্যদের অর্থবহ segment-এ ভাগ করুন,
+  প্রমাণের ভিত্তিতে cluster-এর সংখ্যা ঠিক করুন, প্রতিটি segment-এর profile বানিয়ে নাম দিন এবং প্রতিটি segment-এর
+  জন্য একটি করে marketing পদক্ষেপ সুপারিশ করুন।
+scenario: |
+  **City Square Mall**-এর একটি loyalty card আছে, যা হাজার হাজার ক্রেতা ব্যবহার করেন। marketing team সবাইকে একই discount
+  SMS পাঠায় এবং ফল পায় খুবই কম। তারা 180 জন সদস্যের একটি sample export করে দিয়েছে (`datasets/ml/customers.csv`: বয়স,
+  বার্ষিক আয়, spending score, মাসিক ভিজিট ও region) এবং চায় আপনি ক্রেতাদের স্বাভাবিক দলগুলো খুঁজে বের করুন, যাতে প্রতিটি
+  দলের জন্য আলাদা campaign বানানো যায়। এখানে "সঠিক উত্তর" বলে কোনো column নেই - আপনার segment-গুলোকে ডেটা দিয়ে যুক্তিসিদ্ধ
+  করতে হবে এবং এমনভাবে উপস্থাপন করতে হবে, যেন যাঁরা কখনো k-means-এর নাম শোনেননি তাঁরাও বুঝতে পারেন।
+functional:
+  - ডেটা load ও explore করুন - বয়স, আয়, spending score ও ভিজিটের distribution; region অনুযায়ী ক্রেতার সংখ্যা।
+  - clustering-এর feature বেছে নিয়ে scale করুন (অন্তত age, annual_income_k ও spending_score)।
+  - 2টি feature-এর ওপর standard library দিয়ে একবার k-means নিজে থেকে implement করুন এবং scikit-learn-এর KMeans-এর সাথে তুলনা করুন।
+  - elbow curve (k = 2..8-এর inertia) এবং silhouette score দেখে k বেছে নিন।
+  - একাধিক initialisation (n_init) ও নির্দিষ্ট random_state দিয়ে চূড়ান্ত মডেল fit করুন।
+  - প্রতিটি segment-এর profile বানান - আকার, প্রতিটি feature-এর mean, region-এর মিশ্রণ - এবং প্রতিটিকে একটি ছোট বর্ণনামূলক নাম দিন।
+  - segment-গুলো visualise করুন (segment অনুযায়ী রঙ করা আয় বনাম spending score-এর scatter plot, সাথে একটি profile টেবিল)।
+  - প্রতিটি segment-এর জন্য একটি করে সুপারিশকৃত marketing পদক্ষেপ লিখুন।
+nonFunctional:
+  - নির্দিষ্ট seed দিয়ে ফলাফল reproducible।
+  - clustering-এর আগে feature scale করা হয়, এবং কোন scaling কেন নেওয়া হলো তা ব্যাখ্যা করা থাকে।
+  - segment-এর নাম ও পদক্ষেপগুলো technical নন এমন marketing team-ও বুঝতে পারে।
+  - notebook বা script কোনো হাতে করা ধাপ ছাড়াই ওপর থেকে নিচ পর্যন্ত চলে।
+architecture: |
+  ```text
+  datasets/ml/customers.csv
+        |
+        v
+  explore.ipynb ---------> charts in figures/
+        |
+        v
+  segment.py
+    features = [age, annual_income_k, spending_score]
+    StandardScaler -> KMeans(k = 2..8, n_init=10, random_state=42)
+       -> inertia + silhouette table -> choose k
+    final KMeans(k) -> labels -> profiles (groupby segment)
+        |
+        v
+  segments.csv (customer_id, segment, segment_name)   +   report.md
+  ```
+tasks:
+  - "\"pandas>=2.2\" \"scikit-learn>=1.5\" \"matplotlib>=3.9\" ইনস্টল করুন।"
+  - column-গুলো explore করুন; খেয়াল করুন customer_id ও region clustering feature হিসেবে ব্যবহার হয় না (region ব্যবহার হয় profile বানাতে)।
+  - scale করা আয় ও spending score-এর ওপর নিজে থেকে k-means লিখুন এবং sklearn.cluster.KMeans-এর সাথে মিলিয়ে দেখুন।
+  - k = 2..8-এর জন্য inertia ও silhouette হিসাব করুন এবং দুটোরই plot আঁকুন।
+  - k বেছে নিন এবং একটি ছোট অনুচ্ছেদে তার যুক্তি দিন।
+  - groupby-এর mean ও count দিয়ে segment-গুলোর profile বানান; নাম দিন।
+  - segment এবং তাদের centroid-গুলো plot করুন।
+  - segments.csv export করুন এবং সুপারিশগুলো লিখুন।
+milestones:
+  - id: m1
+    title: Explore ও প্রস্তুতি
+    description: ক্রেতাদের বুঝুন এবং distance-ভিত্তিক clustering-এর জন্য feature প্রস্তুত করুন।
+    acceptance:
+      - axis-এ label-সহ বয়স, আয় ও spending score-এর histogram।
+      - scaling কেন দরকার তার ছোট ব্যাখ্যা এবং কোন scaler ব্যবহার করা হয়েছে।
+  - id: m2
+    title: নিজে থেকে এবং scikit-learn দিয়ে clustering
+    description: আগে k-means নিজে implement করুন, তারপর library ব্যবহার করুন।
+    acceptance:
+      - নিজের implementation থামে যখন assignment আর বদলায় না।
+      - একই ডেটা ও একই শুরুর point-এ তার centroid-গুলো KMeans(init=..., n_init=1)-এর সাথে দুই দশমিক পর্যন্ত মেলে।
+  - id: m3
+    title: প্রমাণ দিয়ে k বাছাই
+    description: elbow ও silhouette method ব্যবহার করুন।
+    acceptance:
+      - k = 2..8-এর inertia ও silhouette একটি টেবিল ও একটি চার্টে দেখানো হয়েছে।
+      - বেছে নেওয়া k-এর যুক্তি সংখ্যা এবং ব্যবসায়িক উপযোগিতা - দুটো দিয়েই দেওয়া হয়েছে।
+  - id: m4
+    title: Profile ও পদক্ষেপ
+    description: cluster-গুলোকে এমন segment-এ রূপ দিন, যা marketing team কাজে লাগাতে পারে।
+    acceptance:
+      - প্রতিটি segment-এর আকার, feature mean (আসল unit-এ) এবং একটি নাম আছে।
+      - একটি রঙিন scatter plot-এ segment-গুলো দেখা যায়।
+      - report.md-তে প্রতিটি segment-এর জন্য একটি করে সুনির্দিষ্ট marketing পদক্ষেপ লেখা আছে।
+      - segments.csv প্রতিটি customer_id-কে একটি segment নামের সাথে যুক্ত করে।
+reviewChecklist:
+  - feature-গুলো scale করা এবং clustering feature-গুলো স্পষ্টভাবে তালিকাভুক্ত।
+  - k অনুমানে নয়, elbow ও silhouette দুই প্রমাণ দেখে বেছে নেওয়া।
+  - profile-গুলো scale করা মানে নয়, আসল unit-এ দেখানো।
+  - segment-এর নাম cluster নম্বর নয়, ক্রেতার আচরণ বর্ণনা করে।
+  - seed নির্দিষ্ট এবং ফলাফল আবার তৈরি করা যায়।

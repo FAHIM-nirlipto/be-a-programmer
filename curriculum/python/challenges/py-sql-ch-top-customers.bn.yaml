@@ -1,0 +1,28 @@
+title: sqlite3 দিয়ে সেরা গ্রাহক
+objective: placeholder ব্যবহার করে in-memory SQLite ডেটাবেসে ডেটা লোড করা এবং GROUP BY দিয়ে একটি প্রশ্নের উত্তর দেওয়া।
+instructions: |
+  সেলস টিম মোট খরচ অনুযায়ী সেরা N জন গ্রাহক চায়। অর্ডারগুলো একটি **in-memory SQLite ডেটাবেসে** লোড করুন এবং
+  aggregation-এর কাজটি SQL-কে করতে দিন।
+
+  * ইনপুট লাইন 1: `N`, কতজন গ্রাহক দেখাতে হবে।
+  * পরের লাইনগুলো: `customer,amount` (amount-এ দশমিক থাকতে পারে এবং refund-এর জন্য ঋণাত্মক হতে পারে; গ্রাহকের নামে
+    `O'Brien`-এর মতো apostrophe থাকতে পারে)। ফাঁকা লাইন বাদ দিন।
+  * আউটপুট: সর্বোচ্চ N টি লাইন `name total count`, যেখানে total 2 দশমিক ঘরে এবং count হলো অর্ডারের সংখ্যা; total অনুযায়ী
+    বড় থেকে ছোট, তারপর নাম অনুযায়ী ছোট থেকে বড় ক্রমে সাজানো। কোনো অর্ডার না থাকলে, বা N 0 হলে, `no customers` প্রিন্ট করুন।
+
+  `sqlite3`, একটি `CREATE TABLE`, `?` placeholder-সহ `executemany` (অথবা `execute`) এবং একটি `SELECT ... GROUP BY`
+  ব্যবহার করুন।
+
+  উদাহরণ ইনপুট `2` / `Rina,100` / `Tamim,50` / `Rina,20.5` / `Nadia,80` দিলে প্রিন্ট হয় `Rina 120.50 2` ও `Nadia 80.00 1`।
+hints:
+  - |-
+    f-string দিয়ে লেখা INSERT O'Brien-এ গিয়ে ভেঙে যায়। (name, float(amount)) tuple-এর একটি লিস্ট বানিয়ে VALUES (?, ?) সহ executemany ব্যবহার করুন।
+  - |-
+    SELECT customer, SUM(amount) AS total, COUNT(*) FROM orders GROUP BY customer ORDER BY total DESC, customer LIMIT ?
+  - LIMIT-এর জন্য n-কে parameter হিসেবে পাঠান, আর কুয়েরি কোনো রো রিটার্ন না করার কেসটি সামলাতে ভুলবেন না।
+explanation: |
+  ঠিক এই ধরনের প্রশ্নে SQL খুব পারদর্শী: রো group করা, aggregate করা, সাজানো, limit দেওয়া।
+  `executemany("INSERT ... VALUES (?, ?)", rows)` দিয়ে লোড করলে `O'Brien`-এর মতো নাম অক্ষত থাকে - মানটি কখনো SQL টেক্সটের
+  অংশ হয় না, আর এটিই বাস্তব অ্যাপ্লিকেশনকে SQL injection থেকে রক্ষা করে। `ORDER BY total DESC, customer` টাই-এর ক্ষেত্রে
+  নির্দিষ্ট ক্রম দেয়, আর `LIMIT ?` সংখ্যাটিও parameter হিসেবে নিতে পারে। `rsplit(",", 1)` শুধু শেষ কমায় ভাগ করে, তাই
+  amount সবসময় শেষ ফিল্ডটিই হয়।

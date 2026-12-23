@@ -1,0 +1,62 @@
+title: "ডিবাগিং মিশন: Bearer undefined"
+objective: ভেঙে যাওয়া একটি request chain-এর কারণ নির্ণয় করা এবং login স্ক্রিপ্টকে এমন করা যাতে সেটি নিরাপদে token বের করে ও দ্রুত fail করে।
+scenario: |
+  backend টিম "auth v2" ship করার পর Student Management API-র রাতের Newman job লাল হয়ে গেছে। login রিকোয়েস্টটি এখনো
+  তার status টেস্ট পাস করছে, অথচ এর পরের প্রতিটি রিকোয়েস্ট 401 Unauthorized দিয়ে fail করছে। developer-রা বলছেন, তাঁদের
+  নিজেদের Postman-এ API ঠিকঠাক কাজ করে।
+
+  `--verbose` দিয়ে Newman চালালে আসলে যে header পাঠানো হয়েছে সেটি দেখা যায়:
+  `Authorization: Bearer undefined`।
+
+  auth v2-এর release note বলছে: "login রেসপন্স এখন
+  `{"accessToken": "<jwt>", "tokenType": "Bearer", "expiresIn": 900}`"।
+
+  নিচের প্রোগ্রামটি collection-টিকে simulate করে: stdin-এর প্রথম লাইন হলো রেকর্ড করা login রেসপন্স, বাকি লাইনগুলো তার
+  পরের রিকোয়েস্ট। মাঝের অংশটি হলো login রিকোয়েস্টের post-response স্ক্রিপ্ট।
+hypotheses:
+  - text: login স্ক্রিপ্ট এমন একটি field পড়ছে যা v2 রেসপন্সে আর নেই, তাই সেভ করা token ভেরিয়েবলে থাকে undefined এবং chain-এর প্রতিটি রিকোয়েস্ট "Bearer undefined" পাঠায়।
+  - text: login রিকোয়েস্ট আর পরের রিকোয়েস্টের মাঝখানে token-এর মেয়াদ শেষ হয়ে গেছে।
+    why: expiresIn হলো 900 সেকেন্ড, আর পরের রিকোয়েস্ট চলে কয়েক মিলিসেকেন্ড পরেই। তাছাড়া মেয়াদোত্তীর্ণ token "undefined" শব্দটি হিসেবে প্রিন্ট হতো না।
+  - text: staging environment (-e) ছাড়া Newman চালু করা হয়েছে, তাই রিকোয়েস্টগুলো ভুল সার্ভারে যাচ্ছে।
+    why: লগে দেখা যাচ্ছে রিকোয়েস্টগুলো https://staging.example.org-এ পৌঁছাচ্ছে, অর্থাৎ {{baseUrl}} resolve হয়েছে। environment না থাকলে {{baseUrl}} unresolved থেকে যেত।
+  - text: টেস্ট ইউজারের শিক্ষার্থীদের তালিকা দেখা বা মুছে ফেলার permission নেই।
+    why: authenticated ইউজারের permission না থাকলে 403 Forbidden আসে। 401 মানে সার্ভার credential-ই গ্রহণ করেনি - আর "Bearer undefined" কোনো credential নয়।
+rootCause: |
+  post-response স্ক্রিপ্টটি করেছিল `token = json.token`। auth v2-তে field-টির নাম `accessToken`, তাই `json.token` হলো
+  `undefined`। Postman বিনা আপত্তিতে ভেরিয়েবলে `undefined` রেখে দেয়, আর `{{token}}` তখন প্রতিটি Authorization header-এ
+  "undefined" লেখাটিতে পরিণত হয়। login টেস্টটি শুধু status code যাচাই করত, তাই সমস্যাটি যেখানে ছিল সেখানে কিছুই fail
+  করেনি - ব্যর্থতা ধরা দিল দুটি রিকোয়েস্ট পরে, একটি বিভ্রান্তিকর 401 হিসেবে।
+
+  সমাধানের দুটি অংশ: সঠিক field-টি পড়ুন, এবং **সেভ করার আগে assert করুন**। chain-এ পাঠানো কোনো মান না থাকলে রানটি login
+  ধাপেই থামা উচিত, এমন একটি বার্তাসহ যা আসল সমস্যার নাম বলে - নির্ভরশীল প্রতিটি রিকোয়েস্টকে fail করতে দেওয়া নয়।
+  Postman-এ এর মানে হলো `pm.environment.set`-এর আগে `body.accessToken`-এর উপর একটি `pm.test`।
+instructions: |
+  প্রোগ্রামটি এমনভাবে ঠিক করুন যাতে এটি একটি ভালোভাবে লেখা login স্ক্রিপ্টের মতো আচরণ করে।
+
+  * stdin-এর লাইন 1 হলো login রেসপন্স: `STATUS|BODY` (প্রথম `|`-এ ভাগ করুন)।
+  * বাকি প্রতিটি অফাঁকা লাইন একটি রিকোয়েস্ট, যেমন `GET /api/students` (স্পেস trim করুন)।
+  * status `200` না হলে শুধু `STOP: login failed with status <status>` প্রিন্ট করুন (body parse করবেন না - error পেজ
+    প্রায়ই HTML হয়)।
+  * body বৈধ JSON না হলে, অথবা `accessToken` না থাকলে, স্ট্রিং না হলে বা ফাঁকা হলে শুধু
+    `STOP: no accessToken in login response` প্রিন্ট করুন।
+  * অন্যথায় প্রতিটি রিকোয়েস্টের জন্য প্রিন্ট করুন: `<request> -> Authorization: Bearer <accessToken>`।
+hints:
+  - "স্ক্রিপ্ট যে field পড়ছে তার সাথে auth v2 release note-এর field নামটি মিলিয়ে দেখুন।"
+  - "এই ক্রমে যাচাই করুন: status, তারপর try/catch-এর ভেতরে JSON.parse, তারপর accessToken-এর type ও length। প্রতিটি ব্যর্থতায় একটি STOP লাইন প্রিন্ট হয় এবং প্রোগ্রাম শেষ হয়।"
+  - "guard-টি হলো typeof json?.accessToken === 'string' && json.accessToken.length > 0; শুধু এর পরেই সেটি env.token-এ কপি করুন।"
+explanation: |
+  chain করা API টেস্ট ততটাই নির্ভরযোগ্য, যতটা নির্ভরযোগ্য shared মানটি বের করার ধাপ। `accessToken` পড়লে আজকের ব্যর্থতা
+  ঠিক হয়; আর guard clause-গুলোর কারণে পরের contract পরিবর্তন সঠিক জায়গাতেই জোরেশোরে fail করবে। আসল Postman-এ ঠিক করা
+  স্ক্রিপ্টটি দেখতে এমন:
+
+  ```javascript
+  pm.test("login returns 200", () => pm.response.to.have.status(200));
+  const body = pm.response.json();
+  pm.test("login returns an access token", () => {
+    pm.expect(body.accessToken).to.be.a("string").and.not.empty;
+  });
+  pm.environment.set("token", body.accessToken);
+  ```
+
+  parse করার আগে status যাচাই করাটাও জরুরি: gateway থেকে আসা 502 HTML ফেরত দেয়, আর তার উপর `JSON.parse` এমন একটি error
+  ছোড়ে যা আসল কারণটি আড়াল করে ফেলে।

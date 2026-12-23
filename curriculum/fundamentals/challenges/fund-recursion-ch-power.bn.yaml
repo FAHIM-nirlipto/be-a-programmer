@@ -1,0 +1,25 @@
+title: recursive উপায়ে power
+objective: built-in power অপারেটর ছাড়া, সঠিক base case-সহ একটি recursive ফাংশন লেখা।
+instructions: |
+  `power(base, exp)` ফাংশনটি **recursive ভাবে** বাস্তবায়ন করুন: পূর্ণসংখ্যা `base` (ঋণাত্মক বা শূন্যও হতে পারে) এবং
+  পূর্ণসংখ্যা `exp >= 0`-এর জন্য এটি `base`-এর `exp` তম power return করবে।
+
+  আপনি `**`, `pow()` বা `math.pow` ব্যবহার করতে **পারবেন না** - checks এগুলো বাতিল করে। এই ধারণাটি কাজে লাগান:
+  `base^exp = base × base^(exp-1)`, আর মনে রাখুন, যেকোনো সংখ্যার power 0 হলে ফল 1।
+
+  * ইনপুট (stdin): একটি লাইন `base exp`, যেমন `2 10`
+  * আউটপুট: ফলাফল, যেমন `1024`
+
+  বোনাস (hidden "huge exponent" টেস্টটির জন্য দরকার): সাধারণ "exp বার গুণ করো" ধরনের recursion `exp` টি কল গভীরে যায়, যা
+  `exp` 5000 হলে পাইথনের recursion limit-এর তুলনায় অনেক বেশি গভীর। **fast exponentiation** ব্যবহার করুন: `exp` জোড় হলে
+  `base^exp = (base^(exp/2))²` - অর্ধেকটা একবার হিসাব করে সেটিকে নিজের সাথে গুণ করুন।
+hints:
+  - "Base case - exp 0 হলে 1 return করুন।"
+  - সহজ recursive case হলো base * power(base, exp - 1)। এটি কাজ করে, কিন্তু exp টি কল গভীর হয়।
+  - "exp জোড় হলে half = power(base, exp // 2) একবারই হিসাব করে half * half return করুন; বিজোড় হলে base * power(base, exp - 1) return করুন।"
+explanation: |
+  base case `exp == 0 → 1` recursion থামায় (এবং `0^0 = 1`-ও নির্ধারণ করে, যা প্রোগ্রামিংয়ের প্রচলিত রীতি)। exp জোড় হলে
+  সেটিকে অর্ধেক করার মানে recursion-এর গভীরতা `exp`-এর বদলে প্রায় `2 × log2(exp)`: `exp = 5000`-এ তা 5000-এর বদলে মোটামুটি
+  25 ধাপ, যা পাইথনের default সীমা প্রায় 1000 frame-এর অনেক নিচে থাকে। `half` একবার হিসাব করা অপরিহার্য -
+  `power(base, exp // 2) * power(base, exp // 2)` লিখলে প্রতি ধাপে দুটি কল হতো এবং গতির লাভটা হারিয়ে যেত। পাইথনের int-এর
+  কোনো সীমা নেই, তাই `2^100` একেবারে নিখুঁত আসে।

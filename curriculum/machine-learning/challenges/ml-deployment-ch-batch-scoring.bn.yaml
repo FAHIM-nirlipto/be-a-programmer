@@ -1,0 +1,53 @@
+title: "খারাপ row সামলে টিকে থাকা nightly batch scorer"
+objective: এমন একটি batch inference job বানানো যা নাম দেখে column খুঁজে নেয়, প্রতিটি বৈধ row score করে, এবং ক্র্যাশ না করে খারাপ row-গুলো লাইন নম্বরসহ report করে।
+instructions: |
+  প্রতি রাতে গ্রাহকদের একটি CSV export churn মডেল দিয়ে score করা হয়। বর্তমান স্ক্রিপ্টটি অবস্থান (position) ধরে column পড়ে
+  এবং প্রথম খারাপ row-তেই ক্র্যাশ করে, তাই একটিমাত্র টাইপিং ভুল মানে সকালে কেউ কোনো score পায় না। এটি নতুন করে লিখুন।
+
+  **ইনপুট (stdin)**: একটি CSV ফাইল। লাইন 1 হলো header। field-গুলো কমা দিয়ে আলাদা; header-এর নাম ও মানগুলোর চারপাশের স্পেস
+  ছেঁটে ফেলুন। ফাঁকা লাইন বাদ যায় (তবে লাইন নম্বরে গোনা হয়)।
+
+  **Column**: আবশ্যিক column-গুলো হলো `customer_id`, `tenure_months`, `tickets`, `plan`। এগুলো **যেকোনো ক্রমে** থাকতে পারে,
+  এবং বাড়তি column থাকতে পারে (সেগুলো উপেক্ষা করুন)। header-এ কোনো আবশ্যিক column না থাকলে শুধু
+  `fatal: missing column <name>` প্রিন্ট করে (উপরের ক্রম অনুযায়ী প্রথম অনুপস্থিতটি) থেমে যান।
+
+  **মডেল** (আগেই fit করা):
+  `z = -1.5 + 0.9 * tickets - 0.05 * tenure_months + (-0.4 if plan is premium, else 0)`,
+  `probability = 1 / (1 + e^(-z))`, 3 দশমিক ঘরে প্রিন্ট হবে।
+
+  **Row যাচাই** - একটি row-এর শুধু প্রথম সমস্যাটি report করুন, এই ক্রমে যাচাই করে:
+
+  1. field-এর সংখ্যা header থেকে আলাদা -> `expected <h> fields, got <n>`
+  2. ফাঁকা `customer_id` -> `missing customer_id`
+  3. `customer_id` ফাইলে আগেই **score হয়ে গেছে** -> `duplicate customer_id <id>`
+  4. `tenure_months` শুধু digit দিয়ে তৈরি নয় -> `tenure_months must be a non-negative integer`
+  5. `tickets` শুধু digit দিয়ে তৈরি নয় -> `tickets must be a non-negative integer`
+  6. `plan` `basic` বা `premium` নয় -> `unknown plan <plan>`
+
+  **আউটপুট**:
+
+  ```text
+  customer_id,churn_probability
+  <id>,<probability>            (one line per valid row, in file order)
+  errors:                       (or "errors: none" if there were no bad rows)
+  line <number>: <problem>      (one line per bad row; the header is line 1)
+  scored <valid>, failed <bad>
+  ```
+hints:
+  - কাজটিকে তিন ভাগ করুন - header পড়ে প্রতিটি column কোথায় আছে বের করা, প্রতিটি row যাচাই ও score করতে করতে error জমানো, তারপর শেষে score, error ও summary প্রিন্ট করা।
+  - "`col = {name: header.index(name) for name in REQUIRED}` একবার তৈরি করুন; তাহলে কোনো row-এর tickets হলো `fields[col['tickets']]`। `enumerate(lines[1:], start=2)` আসল লাইন নম্বরগুলো দেয়।"
+  - "`'12'.isdigit()` True, কিন্তু `'-4'.isdigit()` ও `'2.5'.isdigit()` False - ঠিক অঋণাত্মক পূর্ণসংখ্যার যাচাইটিই। duplicate নিয়মের জন্য score হওয়া id-গুলোর একটি set রাখুন, এবং row সব যাচাই পাস করার পরেই কেবল id যোগ করুন।"
+explanation: |
+  একটি batch job-এর ব্যর্থতার নিয়ম API থেকে আলাদা। API একটি request প্রত্যাখ্যান করে; batch job-এ একটি খারাপ row যেন বিশ
+  লাখ ভালো row আটকে না দেয়। ধাঁচটি হলো **যা score করা যায় করুন, যা যায় না আলাদা করে রাখুন, আর report করুন**:
+
+  * column খোঁজা হয় header থেকে **নাম ধরে**। upstream টিম প্রায়ই column-এর ক্রম বদলায় ও নতুন column যোগ করে; অবস্থান ধরে
+    পড়লে নীরবে `tickets` ঢুকে যেত `tenure`-এর weight-এ - error নয়, বরং ভুল score।
+  * কোনো **আবশ্যিক** column না থাকা আলাদা ব্যাপার: তখন কোনো row-ই সঠিকভাবে score করা যায় না, তাই job error-ভর্তি ফাইল তৈরি
+    না করে একটি স্পষ্ট fatal বার্তা দিয়ে থেমে যায়।
+  * প্রতিটি খারাপ row-এর **লাইন নম্বর** ও সুনির্দিষ্ট কারণ রেকর্ড হয়, যাতে ডেটার মালিক উৎসে গিয়ে ঠিক করতে পারেন। বাস্তব
+    job-গুলো এগুলো একটি `errors.csv` বা dead-letter টেবিলে লেখে এবং ব্যর্থতার হার কোনো সীমা পেরোলে alert দেয়।
+  * প্রথম বৈধ উপস্থিতির পরে duplicate ধরা হয়, তাই downstream টেবিলে প্রতি গ্রাহকের একটিই score থাকে।
+
+  production-এ একই job versioned pipeline artifact-টি load করত, বৈধ row-গুলোর একটি DataFrame-এ একবারে `predict_proba` কল করত
+  (row ধরে ধরে করার চেয়ে অনেক দ্রুত), এবং প্রতিটি score-এর সাথে মডেলের version রেকর্ড করত।

@@ -1,0 +1,37 @@
+title: "Variance threshold filter"
+objective: প্রতিটি feature-এর population variance হিসাব করা এবং যেগুলোর variance একটি threshold-এর উপরে কেবল সেগুলো রাখা।
+instructions: |
+  scikit-learn-এর `VarianceThreshold` নতুন করে implement করুন।
+
+  **stdin**:
+
+  1. threshold (একটি সংখ্যা, যেমন `0` বা `0.16`)
+  2. feature-এর নামগুলো, স্পেস দিয়ে আলাদা করা
+  3. এক বা একাধিক row সংখ্যা, প্রতি লাইনে একটি row, প্রতিটি feature-এর জন্য একটি মান
+
+  প্রতিটি feature-এর **population variance** হিসাব করুন (`n` দিয়ে ভাগ করুন, NumPy-র ডিফল্ট
+  `ddof=0`-এর মতো): `mean((v - mean)^2)`। কোনো feature **রাখা** হবে কেবল যদি তার variance threshold-এর চেয়ে **কঠোরভাবে বড়**
+  হয়; অন্যথায় সেটি **বাদ** যাবে।
+
+  ইনপুটের ক্রমে প্রতিটি feature-এর জন্য একটি লাইন প্রিন্ট করুন, তারপর রাখা feature-গুলোর তালিকা:
+
+  ```text
+  rooms variance 0.5000 kept
+  has_lift variance 0.0000 removed
+  floor variance 5.6875 kept
+  kept: rooms, floor
+  ```
+
+  কোনোটিই রাখা না হলে শেষ লাইনটি হবে `kept: none`।
+hints:
+  - starter কোডটি variance-এর বদলে range (max - min) মাপে, > এর বদলে >= ব্যবহার করে, এবং "none" এর বদলে ফাঁকা লিস্ট প্রিন্ট করে।
+  - "variance: প্রথমে column-টির গড়, তারপর সেই গড় থেকে দূরত্বের বর্গগুলোর গড়। len(column) - 1 নয়, len(column) দিয়ে ভাগ করুন।"
+  - "threshold-এর সমান variance-ওয়ালা feature বাদ যায়, তাই শর্তটি হলো variance > threshold। শেষ লাইনের জন্য ', '.join(kept) if kept else 'none' ব্যবহার করুন।"
+explanation: |
+  যে feature প্রায় বদলায়ই না, সেটি মডেলকে row-গুলো আলাদা করতে সাহায্য করতে পারে না, তাই সেটি বাদ দেওয়া একটি সস্তা প্রথম filter,
+  যা কখনো target দেখে না - অর্থাৎ label-এর তথ্য leak করতে পারে না। দুটি বিষয় মনে রাখার মতো। প্রথমত, variance এককের উপর
+  নির্ভর করে: টাকায় লেখা দামের variance মিলিয়নে লেখা একই দামের চেয়ে অনেক বড়, তাই একটিমাত্র threshold কেবল তুলনীয় scale-এর
+  feature-গুলোর জন্যই অর্থবহ (অথবা 0/1 flag-এর জন্য, যেখানে variance হলো `p * (1 - p)` এবং `0.8 * 0.2 = 0.16`-এর মতো একটি
+  threshold সেইসব flag সরিয়ে দেয় যেগুলো 80%-এর বেশি row-তে একই)। দ্বিতীয়ত, scikit-learn-এর `VarianceThreshold` সেই
+  feature-গুলো রাখে যাদের variance threshold-এর চেয়ে **কঠোরভাবে বড়**, এবং কোনো feature না টিকলে error দেয়; এই অনুশীলনে তার
+  বদলে `kept: none` প্রিন্ট হয়।

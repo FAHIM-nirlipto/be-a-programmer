@@ -1,0 +1,24 @@
+title: "বাগ ঠিক করুন: f-string দিয়ে বানানো SQL"
+objective: স্ট্রিং জোড়া দিয়ে বানানো SQL-এর জায়গায় parameterised query বসিয়ে quoting বাগ ও SQL injection দূর করা।
+instructions: |
+  একটি product-search টুল ডেমোতে কাজ করে, কিন্তু `Kid's Bag`-এর মতো প্রোডাক্টে ক্র্যাশ করে, আর একজন security tester
+  দেখিয়েছেন যে একটি বিশেষভাবে সাজানো স্ট্রিং সার্চ করলে **সব** প্রোডাক্ট চলে আসে। দুই ক্ষেত্রেই কারণ একই।
+
+  প্রোগ্রামটি এমনভাবে ঠিক করুন যাতে **কোনো মান কখনো SQL টেক্সটের ভেতরে বসানো না হয়**। INSERT এবং LIKE pattern-এর জন্য
+  `?` placeholder ব্যবহার করুন। ইনপুট/আউটপুট ফরম্যাট একই থাকতে হবে:
+
+  * `add NAME|PRICE` একটি প্রোডাক্ট insert করে এবং `added NAME` প্রিন্ট করে।
+  * `find TEXT` প্রিন্ট করে `found N: name1, name2` (যেসব নামে TEXT আছে, ছোট-বড় হাতের অক্ষর উপেক্ষা করে, যেমনটা ASCII-র
+    জন্য SQLite-এর LIKE করে, নাম অনুযায়ী সাজানো), আর কিছু না মিললে `found 0`।
+hints:
+  - Kid's Bag নামের একটি প্রোডাক্ট দিয়ে চালান। আপনার বানানো SQL স্ট্রিংটি প্রিন্ট করুন - নামের quote চিহ্নটি কোথায় গিয়ে পড়ছে?
+  - |-
+    con.execute("INSERT INTO products VALUES (?, ?)", (name, float(price))) ব্যবহার করুন।
+  - |-
+    LIKE-এর ক্ষেত্রে wildcard যায় parameter-এর মানে, SQL-এ নয়: execute("... WHERE name LIKE ? ...", (f"%{arg}%",))।
+explanation: |
+  f-string ব্যবহার করলে মানটি SQL **কোডের** অংশ হয়ে যায়। `Kid's Bag` স্ট্রিং literal-টি আগেই বন্ধ করে দেয়, ফলে syntax
+  error হয়; সাজানো সার্চ `' OR 1=1 OR name LIKE '` WHERE clause-কে এমন কিছুতে বদলে দেয় যা সবসময় সত্য - পাঠ্যবইয়ের মতো
+  SQL injection। placeholder SQL টেক্সট আর মানগুলো আলাদাভাবে ডেটাবেসে পাঠায়, তাই কোনো মান কখনো কুয়েরির কাঠামো বদলাতে
+  পারে না। লক্ষ করুন, ঠিক করা সংস্করণের `f"%{arg}%"` সমস্যা নয়: এটি **parameter-এর মান** তৈরি করে, SQL নয়। psycopg-র
+  `%s` placeholder-সহ PostgreSQL-এও একই নিয়ম প্রযোজ্য।

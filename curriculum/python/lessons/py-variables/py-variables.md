@@ -45,6 +45,22 @@ quiz:
     options: ["It returns 3", "It returns 4", "It raises ValueError", "It returns 3.5"]
     answer: 2
     explanation: "int() on a string only accepts whole-number text. Use int(float(\"3.5\")) if you really want to truncate."
+  - type: output
+    question: What does this print?
+    code: |
+      count = "3"
+      print(count * 2, int(count) * 2)
+    answer: "33 6"
+    explanation: count is a string, so count * 2 repeats the text and gives "33". int(count) is the number 3, and 3 * 2 is 6.
+  - type: choice
+    question: "You run `a = 5`, then `b = a`, then `a = 10`. What does `print(b)` show, and why?"
+    options:
+      - "10, because b is another name for a"
+      - "5, because b was bound to the value 5 and re-binding a does not touch b"
+      - "None, because a was changed after b was created"
+      - "It raises NameError"
+    answer: 1
+    explanation: "b = a makes b refer to the same value that a refers to at that moment - the object 5. a = 10 only moves the label a to a different object. Names point to values, never to other names."
 exercise:
   prompt: >
     The program should print the total price of 3 notebooks that cost 45.5 each, formatted with two decimals:
@@ -176,6 +192,56 @@ print(a, b)
 9. `2 ** 100` prints a 31-digit number. Python integers never overflow, unlike Java's `int`.
 10. `a, b = b, a` swaps two values in one line - Python builds the right-hand pair first, then unpacks it.
 
+## Another worked example
+
+The first example looked at each type on its own. In real programs the types meet: data typed into a form or read
+from a file arrives as **text**, you convert it, calculate with it, and format the result for a person to read.
+This script builds a small pay slip from three text values.
+
+```python
+# Data typed into a web form always arrives as text
+name = "Karim Ahmed"
+salary_text = "52500"
+bonus_percent_text = "7.5"
+middle_name = None
+
+salary = int(salary_text)
+bonus = salary * float(bonus_percent_text) / 100
+total = salary + bonus
+
+print(f"Employee : {name}")
+print(f"Salary   : {salary:>12,}")
+print(f"Bonus    : {bonus:>12,.2f}")
+print(f"Total    : {total:>12,.2f}")
+print(type(salary).__name__, type(bonus).__name__, type(total).__name__)
+
+# None means "no value was given" - test it with is
+if middle_name is None:
+    print("Middle name: not given")
+
+# a trap: every non-empty string is truthy, even "False"
+is_active_text = "False"
+print(bool(is_active_text), is_active_text == "True")
+
+# floats are approximate - round only when you display them
+print(0.1 + 0.2, f"{0.1 + 0.2:.2f}")
+```
+
+What is new here:
+
+* **Convert once, at the edge.** `salary_text` and `bonus_percent_text` are converted right after they arrive;
+  from then on the program works only with real numbers. `"52500"` becomes an `int`, `"7.5"` needs `float()`.
+* **Mixing `int` and `float` gives `float`.** The type line prints `int float float`: the bonus is `3937.5`, and
+  adding it to the `int` salary makes the total a `float` as well.
+* **Format specs can be combined.** In `{bonus:>12,.2f}` the `>12` right-aligns the value in a field 12 characters
+  wide, `,` adds the thousands separator and `.2f` fixes two decimals. That is why the three amounts line up in a
+  column: `      52,500`, `    3,937.50` and `   56,437.50`.
+* **`is None` in a real check.** `middle_name` was never filled in, so the program prints
+  `Middle name: not given` instead of showing the word `None` to a user.
+* **`bool()` of text is not a parser.** `bool("False")` is `True` because the string is not empty; comparing the
+  text with `== "True"` gives the answer you actually want, so the line prints `True False`. The last line prints
+  `0.30000000000000004 0.30` - the stored float is slightly off, the formatted one is what you show.
+
 ## Common mistakes
 
 * **Treating `input()` text as a number.** `"5" * 3` is `"555"`, not `15`. Convert first.
@@ -191,6 +257,21 @@ print(a, b)
 str = "oops"
 print(str(5))   # TypeError: 'str' object is not callable
 ```
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, and compare with the expected result.
+
+1. **Text to numbers.** Start with `width_text = "4"` and `height_text = "2.5"`. Convert both and print the area
+   of the rectangle with an f-string. *Expected:* `Area: 10.0`.
+2. **A readable amount.** Store `1234567.891` in `amount` and print it with a thousands separator and exactly two
+   decimals. *Expected:* `Amount: 1,234,567.89`.
+3. **Predict the types.** Before running, write down the type name of each of these values: `3 + 4`, `3 + 0.5`,
+   `"3" + "4"`, `3 > 4` and `None`. Then print them all with `type(...).__name__`. *Expected:*
+   `int float str bool NoneType`.
+
+If a result surprises you, print `type(x).__name__` for every variable involved - most beginner bugs in Python are
+a value that has a different type than you assumed.
 
 ## Mini assignment
 

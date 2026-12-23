@@ -1,0 +1,27 @@
+title: একটি pure TaskList component
+objective: component-কে তার props-এর pure function হিসেবে লেখা, সাথে derived মান ও একটি empty state।
+instructions: |
+  React-এ একটি component হওয়া উচিত **তার props-এর pure function**: props এক হলে আউটপুটও এক। ব্রাউজার ছাড়াই সেটি
+  অনুশীলন করুন - আপনার "component" JSX-এর বদলে টেক্সটের কিছু লাইন return করে।
+
+  ইনপুট (stdin):
+
+  * লাইন 1: filter - `all`, `active` অথবা `done`
+  * পরের লাইনগুলো: `title|done` আকারে task, যেখানে done হয় `true` নয়তো `false`
+
+  `TaskList({ tasks, filter })` লিখুন, যা লাইনের একটি অ্যারে return করে; তারপর সেগুলো প্রিন্ট করুন:
+
+  1. একটি শিরোনাম `Tasks (<doneCount>/<total> done)` - গোনা হবে **সব** task ধরে, শুধু যেগুলো দেখা যাচ্ছে সেগুলো নয়।
+  2. দেখা যাচ্ছে এমন প্রতিটি task-এর জন্য একটি লাইন: শেষ হওয়া task-এর জন্য `[x] <title>`, বাকিগুলোর জন্য `[ ] <title>`,
+     ইনপুটের ক্রমে।
+  3. কোনো task-ই দেখানোর মতো না থাকলে তার বদলে `Nothing to show` লাইনটি।
+
+  filter-এর মান অচেনা হলে সেটি `all`-এর মতোই আচরণ করবে।
+hints:
+  - props থেকে দুটি মান বের করুন - visible = tasks.filter(...) এবং doneCount = tasks.filter(t => t.done).length।
+  - "ছোট একটি lookup ব্যবহার করুন: active রাখে !t.done, done রাখে t.done, আর অন্য যেকোনো মান সব task-ই রাখে।"
+  - result অ্যারেটি তৈরি করুন আগে শিরোনাম দিয়ে, তারপর হয় map করা লাইনগুলো নয়তো 'Nothing to show'।
+explanation: |
+  দেখানো লিস্ট আর counter - দুটোই render-এর সময় props থেকে **derive** করা হয়; কিছুই জমা রাখা হয় না বা mutate করা হয়
+  না। এই অভ্যাসটিই React component-কে অনুমানযোগ্য রাখে: শিরোনামটি আলাদা state-এ রাখা হলে সেটি লিস্টের সাথে তাল হারিয়ে
+  ফেলতে পারত। empty state ডিজাইনেরই অংশ, পরে জুড়ে দেওয়া কোনো বিষয় নয় - বাস্তব UI-তে এটি সবসময়ই লাগে।

@@ -62,6 +62,29 @@ quiz:
       - "Never"
     answer: 1
     explanation: Configuration is the application's decision. Libraries just create loggers and log.
+  - type: output
+    question: What does this print (to stdout)?
+    code: |
+      import logging, sys
+      logging.basicConfig(stream=sys.stdout, level=logging.INFO, format="%(name)s:%(levelname)s:%(message)s")
+      logging.getLogger("shop").setLevel(logging.ERROR)
+      cart = logging.getLogger("shop.cart")
+      cart.warning("low stock")
+      cart.error("out of stock: %s", "pen")
+      logging.getLogger("bank").info("ok")
+    answer: |
+      shop.cart:ERROR:out of stock: pen
+      bank:INFO:ok
+    explanation: shop.cart has no level of its own, so it inherits ERROR from its parent "shop" and the warning is dropped. "bank" is not under "shop", so it uses the root level INFO.
+  - type: choice
+    question: The root logger is at DEBUG. A console handler is at INFO and a file handler at WARNING. Where does `log.info("order placed")` end up?
+    options:
+      - "In both the console and the file"
+      - "Only on the console - the file handler's own level rejects it"
+      - "Only in the file"
+      - "Nowhere, because INFO is above DEBUG"
+    answer: 1
+    explanation: A record first passes the logger's level (INFO >= DEBUG, ok) and then each handler filters by its own level. INFO passes the console handler but is below the file handler's WARNING.
 exercise:
   prompt: >
     Configure logging so that messages go to **stdout** with the format `LEVEL:logger-name:message` and only
@@ -235,6 +258,59 @@ def setup_logging(verbose: bool) -> None:
 Python 3.12 note: `logging.getHandlerByName()` and `getHandlerNames()` were added; for bigger apps,
 `logging.config.dictConfig` loads the whole setup from a dict or a YAML/JSON file.
 
+## Another worked example
+
+The first example used one logger and one output. A real application has many modules and usually two
+destinations. Here a shop has a `shop.cart` and a `shop.payments` module, a console that shows INFO and above, and
+an "errors only" destination - an in-memory buffer that stands in for the log file, so you can run this anywhere.
+
+```python
+import io
+import logging
+import sys
+
+root = logging.getLogger()
+root.setLevel(logging.DEBUG)
+
+console = logging.StreamHandler(sys.stdout)
+console.setLevel(logging.INFO)
+console.setFormatter(logging.Formatter("%(levelname)s %(name)s: %(message)s"))
+root.addHandler(console)
+
+buffer = io.StringIO()                           # stands in for an errors-only log file
+errors_only = logging.StreamHandler(buffer)
+errors_only.setLevel(logging.ERROR)
+errors_only.setFormatter(logging.Formatter("%(name)s|%(levelname)s|%(message)s"))
+root.addHandler(errors_only)
+
+cart = logging.getLogger("shop.cart")
+payments = logging.getLogger("shop.payments")
+cart.setLevel(logging.WARNING)                   # turn down one noisy module only
+
+cart.info("added %s", "pen")                     # dropped by the cart logger's own level
+cart.warning("cart of user %d is empty", 7)
+payments.debug("raw response: %s", "{}")         # passes the logger, stopped by both handlers
+payments.info("charging %d taka", 450)
+payments.error("gateway timeout for order %d", 1001)
+
+print("--- kept for the error file ---")
+print(buffer.getvalue().strip())
+```
+
+What is new here:
+
+* No `basicConfig` this time: we build the setup by hand. **Two handlers** hang on the root logger, each with its
+  own level and its own formatter, so the same record can be printed in two different shapes.
+* `shop.cart` and `shop.payments` have no handlers of their own. Their records **propagate** up to the root
+  logger, which is why configuring the root once is enough for every module.
+* `cart.setLevel(logging.WARNING)` silences one noisy module without touching the others: `cart.info` is dropped,
+  while `payments.info` still appears. `payments` has no level of its own, so it inherits DEBUG from the root.
+* A record must pass **two filters**: the logger's level, then each handler's level. `payments.debug` passes the
+  logger but both handlers refuse it, so it appears nowhere.
+* The console prints `WARNING shop.cart: cart of user 7 is empty`, `INFO shop.payments: charging 450 taka` and
+  `ERROR shop.payments: gateway timeout for order 1001`. After the separator line the buffer holds exactly one
+  line, `shop.payments|ERROR|gateway timeout for order 1001` - the only record at ERROR or above.
+
 ## Common mistakes
 
 * **Calling `basicConfig` after something already logged.** The first log call auto-configures the root logger, and
@@ -247,6 +323,24 @@ Python 3.12 note: `logging.getHandlerByName()` and `getHandlerNames()` were adde
   `getLogger(__name__)`.
 * **Everything at INFO.** If every message is INFO, nothing stands out. Reserve WARNING/ERROR for things a human
   should look at.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, and compare with the expected result. In every drill
+send the output to stdout with `stream=sys.stdout`.
+
+1. **The threshold.** Configure `basicConfig` with `level=logging.WARNING` and the format
+   `"%(levelname)s|%(message)s"`. Log the message `"m"` once at each of the five levels.
+   *Expected:* three lines - `WARNING|m`, `ERROR|m`, `CRITICAL|m`.
+2. **Lazy arguments.** With the same configuration, write one `log.warning` call whose template uses `%s`, `%d`
+   and `%.2f` and whose arguments are `"Rina"`, `3` and `149.5`.
+   *Expected:* `WARNING|Rina bought 3 items for 149.50 taka`.
+3. **Keep the traceback.** Wrap `int("abc")` in `try`/`except ValueError` and call
+   `log.exception("bad number %r", "abc")` inside the `except`. *Expected:* the line `ERROR|bad number 'abc'`,
+   then a traceback that ends with `ValueError: invalid literal for int() with base 10: 'abc'`.
+
+If nothing appears at all, check the two usual suspects: the level is higher than your message, or something
+logged before `basicConfig` ran.
 
 ## Mini assignment
 

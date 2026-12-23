@@ -45,6 +45,22 @@ quiz:
       - "It makes the line run faster"
     answer: 1
     explanation: Python uses indentation instead of curly braces to group statements into blocks. Wrong indentation is a real error.
+  - type: output
+    question: What does this print?
+    code: |
+      print("1", "2", sep="+", end="=")
+      print(1 + 2)
+    answer: "1+2=3"
+    explanation: sep="+" joins the two strings as 1+2, end="=" replaces the newline with =, and the second print adds the numbers and continues on the same line with 3.
+  - type: choice
+    question: A script has 10 print lines. Line 7 is misspelled as `Print("seven")`. What happens when you run the file?
+    options:
+      - "Nothing is printed, because Python checks every name before it starts"
+      - "Lines 1 to 6 print normally, then the program stops at line 7 with a NameError"
+      - "Python skips line 7 and prints the other nine lines"
+      - "All ten lines print, followed by a warning"
+    answer: 1
+    explanation: The interpreter runs the file from top to bottom and only discovers the unknown name Print when it reaches line 7. Everything before it has already run; everything after it never runs.
 exercise:
   prompt: >
     Change the program so it prints exactly two lines: `Hello, Python!` on the first line and
@@ -159,6 +175,50 @@ Press **Run** and look carefully at the last two lines.
 7. `print("7" + "3")` joins two **strings** and prints `73`. The quotes completely change the meaning of `+`. You
    will study this properly in the Variables and Operators lessons.
 
+## Another worked example
+
+The first example tried the features of `print()` one by one. This one combines them for a real job: a tea stall
+wants a small receipt on the screen. Everything is done with `print()` alone - no variables yet - so you can see
+how far `sep`, `end` and a few small tricks already take you.
+
+```python
+# A small shop receipt built only with print()
+print("=" * 28)
+print("      DHAKA TEA STALL")
+print("=" * 28)
+
+# sep="" glues the parts together with nothing in between
+print("Order #", 4521, sep="")
+
+# several values with a custom separator between the columns
+print("Tea", 2, 30, sep=" | ")
+print("Biscuit", 4, 40, sep=" | ")
+print("Samosa", 3, 45, sep=" | ")
+
+# print() with no arguments writes an empty line
+print()
+
+# end=" " keeps the next print on the same line
+print("Total:", end=" ")
+print(30 + 40 + 45, "taka")
+
+# \n inside a string starts a new line in the middle of one print
+print("Thank you!\nCome again.")
+```
+
+What is new here:
+
+* `"=" * 28` repeats a string: a string multiplied by a number gives that many copies, here a line of 28 `=`
+  characters. It is the quickest way to draw a border.
+* `sep=""` (an empty string) removes the space completely, so `"Order #"` and `4521` print as `Order #4521`.
+  `sep` can also be longer than one character: `sep=" | "` produces rows such as `Tea | 2 | 30`.
+* `print()` with nothing between the parentheses prints only the newline - an empty line that separates the items
+  from the total.
+* Python calculates `30 + 40 + 45` **before** printing, and because of `end=" "` on the line above, the result
+  appears as `Total: 115 taka` on one line.
+* `\n` is the **newline character**. Inside a string it breaks the line, so the last `print()` produces two lines:
+  `Thank you!` and `Come again.`. The whole receipt is 11 lines long, including the empty one.
+
 ## Common mistakes
 
 * **Forgetting the parentheses.** `print "hi"` was valid in Python 2, which reached end of life in 2020. In Python 3
@@ -174,6 +234,20 @@ Press **Run** and look carefully at the last two lines.
 ```python norun
 Print("This fails")   # NameError: name 'Print' is not defined
 ```
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, and compare with the expected result.
+
+1. **City route.** With a single `print()` call that receives the three strings `"Dhaka"`, `"Chattogram"` and
+   `"Sylhet"`, print them joined by dashes. *Expected:* `Dhaka-Chattogram-Sylhet`.
+2. **Countdown on one line.** Use exactly two `print()` calls: the first prints the numbers `1`, `2`, `3` with
+   `sep` and `end`, the second prints `go!`. *Expected:* one line, `1, 2, 3, go!`.
+3. **Predict, then run.** Write down what `print("5" + "5")`, `print(5 + 5)` and `print("5" * 3)` will show
+   before you run them. *Expected:* `55`, then `10`, then `555`.
+
+If a result differs, compare your output with the expected one character by character - a missing space or an
+extra newline is the most common difference, and `sep` and `end` are where to look.
 
 ## Mini assignment
 

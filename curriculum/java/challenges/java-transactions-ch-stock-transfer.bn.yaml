@@ -1,0 +1,26 @@
+title: "একটি transaction-এর ভেতরে অর্ডার দিন"
+objective: একটি INSERT ও তার উপর নির্ভরশীল UPDATE-গুলোকে এক transaction-এ বাঁধা এবং commit হওয়া ফলাফল যাচাই করা।
+instructions: |
+  ক্রেতা **Eva Rahman** (customer id 5) বর্তমান catalogue মূল্যে **2টি Hoodie** (product id 12) এবং **1টি Coffee Mug**
+  (product id 13) অর্ডার করলেন। এমন একটি transaction লিখুন যা:
+
+  1. তাঁর জন্য অর্ডার **17** তৈরি করে, যার `ordered_at = '2025-09-10 12:00:00'` এবং status `PAID`;
+  2. দুটি order line-ই insert করে, `unit_price` হিসেবে product-এর বর্তমান `price` দিয়ে (subquery দিয়ে পড়ুন - সংখ্যাটি নিজে
+     টাইপ করবেন না);
+  3. অর্ডার করা পরিমাণ অনুযায়ী দুটি product-এরই stock কমায়;
+  4. অর্ডারের মোট টাকার জন্য id **13** দিয়ে একটি `BKASH` payment রেকর্ড করে, `paid_at = '2025-09-10 12:01:00'`;
+  5. commit করে।
+
+  শেষে এমন একটি কুয়েরি দিন যা product 12 ও 13-এর `sku`, `stock` **এবং** payment-এর পরিমাণ ফেরত দেয়, হুবহু এভাবে:
+  `SELECT p.sku, p.stock, (SELECT amount FROM payments WHERE order_id = 17) AS paid FROM products p WHERE p.id IN
+  (12, 13) ORDER BY p.id;`
+hints:
+  - "`INSERT INTO order_items (order_id, product_id, quantity, unit_price) SELECT 17, 12, 2, price FROM products WHERE id = 12;` বর্তমান মূল্যটি কপি করে।"
+  - "SQL-এর ভেতরেই গাণিতিকভাবে stock আপডেট করুন: `UPDATE products SET stock = stock - 2 WHERE id = 12;` - application কোডে কখনো read-modify-write করবেন না।"
+  - "payment-এর পরিমাণ হিসাব করে বের করা যায়: `SELECT 13, 17, 'BKASH', SUM(quantity * unit_price), '2025-09-10 12:01:00' FROM order_items WHERE order_id = 17`।"
+explanation: |
+  চারটি ধাপ হয় একসাথে সফল হয়, নয়তো একসাথে ব্যর্থ: যেমন stock আপডেটটি যদি `CHECK (stock >= 0)` ভাঙত, তবে বাস্তব
+  application `ROLLBACK` করত এবং কোনো অর্ডার, line বা payment থেকে যেত না। `INSERT ... SELECT` দিয়ে `price`-কে `unit_price`-এ
+  কপি করলে অর্ডারের সময়কার মূল্য স্থির হয়ে যায়, আর order line থেকে payment হিসাব করলে এমন কোনো সংখ্যা হাতে টাইপ করতে হয় না যা
+  ডেটা থেকে সরে যেতে পারে। commit-এর পর Hoodie-র stock হয় 28, mug-এর 119, এবং payment 3350 (2 x 1500 + 350)। JDBC-তে এটি
+  `setAutoCommit(false)` ... `commit()`; Spring-এ একটি `@Transactional` service মেথড।

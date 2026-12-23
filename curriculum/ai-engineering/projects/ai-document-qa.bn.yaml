@@ -1,0 +1,74 @@
+title: Citation-সহ Document প্রশ্নোত্তর
+summary: >
+  কয়েকটি document (Markdown, text বা PDF) upload করুন, সহজ ভাষায় প্রশ্ন করুন এবং এমন উত্তর পান, যা ঠিক কোন অংশ থেকে
+  এসেছে তা cite করে - অথবা সৎভাবে বলে "আমি এটি খুঁজে পাইনি"। সাথে থাকছে একটি evaluation set।
+scenario: |
+  গাজীপুরের 300 জনের একটি garment রপ্তানিকারক প্রতিষ্ঠানের HR team প্রতিদিন একই policy প্রশ্নের উত্তর দেয়: ছুটির নিয়ম,
+  overtime অনুমোদন, uniform ভাতা। policy-গুলো ছয়টি document-এ ছড়িয়ে আছে। তারা এমন একটি internal tool চায়, যেখানে
+  কর্মীরা প্রশ্ন করলে ছোট উত্তর পাবেন এবং কোন অনুচ্ছেদ থেকে তা এসেছে সেটিও, যাতে HR ভরসা ও যাচাই করতে পারে। ছুটি বা বেতন
+  নিয়ে ভুল উত্তরের দাম অনেক, তাই tool-টিকে অনুমান না করে "আমি জানি না" বলতে হবে।
+functional:
+  - একটি ফোল্ডারের .md, .txt এবং (ঐচ্ছিকভাবে) .pdf ফাইল source ও heading metadata-সহ chunk-এ ভাগ করে ingest করা
+  - প্রশ্নের সাথে সবচেয়ে প্রাসঙ্গিক chunk retrieve করা (প্রথমে TF-IDF বা BM25, পরে উন্নতি হিসেবে embedding)
+  - citation বাধ্যতামূলক এমন grounded prompt দিয়ে local মডেল থেকে উত্তর তৈরি
+  - click করা যায় বা প্রিন্ট করা citation-সহ (document ও section) উত্তর দেখানো
+  - retrieval প্রাসঙ্গিক কিছু না পেলে "I could not find this in the documents" উত্তর দেওয়া
+  - একটি evaluation কমান্ড, যা এক set প্রশ্ন চালিয়ে exact match, F1 ও hit rate জানায়
+nonFunctional:
+  - কোনো policy দাবি করা প্রতিটি উত্তর-বাক্যে একটি chunk id cite করতে হবে
+  - অপরিবর্তিত ফাইল আবার ingest করলে chunk duplicate হয় না (content hashing)
+  - পুরো pipeline Ollama দিয়ে offline চলে
+  - একটি laptop-এ 100 পাতার ingestion 2 মিনিটের কমে শেষ হয়
+architecture: |
+  ```text
+   docs/*.md|txt|pdf
+        |  ingest.py: load -> clean -> chunk (by heading, then size with overlap) -> hash
+        v
+   chunks.db (SQLite: id, source, heading, text, hash)  [+ vectors if using embeddings]
+        |
+   ask.py question --> retrieve top-k --> build grounded prompt --> Ollama /api/chat --> answer + [citations]
+        |
+   eval.py  eval_set.jsonl --> run ask() per case --> EM / F1 / hit@k report
+  ```
+api:
+  - { description: "(ঐচ্ছিক web ভার্সন) body {question}; ফেরত দেয় {answer, citations[]}" }
+  - { description: "(ঐচ্ছিক) documents ফোল্ডারটি আবার index করে" }
+tasks:
+  - 4-6টি sample policy document সংগ্রহ করুন বা লিখুন (আসল গোপনীয় ডেটা ব্যবহার করবেন না)
+  - heading ও আকার অনুযায়ী overlap-সহ chunking implement করুন এবং chunk-গুলো SQLite-এ রাখুন
+  - TF-IDF retrieval implement করুন এবং 10টি পরীক্ষামূলক প্রশ্নের শীর্ষ chunk-গুলো প্রিন্ট করুন
+  - grounded prompt এবং citation-সহ answer formatter লিখুন
+  - অন্তত 20টি প্রশ্ন নিয়ে eval_set.jsonl লিখুন, যার মধ্যে 3টির উত্তর দেওয়া সম্ভব নয়
+  - eval.py implement করুন এবং README-তে baseline score টুকে রাখুন
+  - embedding (nomic-embed-text) বা hybrid search-এ উন্নীত করুন এবং score তুলনা করুন
+milestones:
+  - id: m1
+    title: Ingestion
+    description: document-গুলো SQLite-এ metadata-সহ chunk হয়ে যায়।
+    acceptance:
+      - প্রতিটি chunk তার source ফাইল ও heading রেকর্ড করে
+      - ingestion দুইবার চালালে row duplicate হয় না
+  - id: m2
+    title: যে retrieval আপনি পরখ করতে পারেন
+    description: একটি debug কমান্ড কোনো প্রশ্নের retrieve হওয়া chunk ও score প্রিন্ট করে।
+    acceptance:
+      - 10টি sample প্রশ্নের অন্তত 8টিতে সঠিক chunk শীর্ষ 3-এর মধ্যে থাকে
+  - id: m3
+    title: Grounded উত্তর
+    description: মডেল retrieve করা context থেকে citation-সহ উত্তর দেয়।
+    acceptance:
+      - উত্তরে একটি সামঞ্জস্যপূর্ণ format-এ chunk citation থাকে
+      - উত্তর দেওয়া সম্ভব নয় এমন প্রশ্নে "could not find" জবাব আসে
+  - id: m4
+    title: Evaluation রিপোর্ট
+    description: score মাপা ও লিপিবদ্ধ করা হয়।
+    acceptance:
+      - eval.py পুরো set-এর EM, F1 ও hit@3 প্রিন্ট করে
+      - আপনার করা একটি উন্নতির আগে/পরের টেবিল README-তে আছে
+reviewChecklist:
+  - chunk-এ source ও heading metadata আছে
+  - generation থেকে আলাদা করে retrieval পরখ করা যায়
+  - prompt citation দাবি করে এবং "আমি জানি না" বলার সুযোগ দেয়
+  - evaluation set-এ উত্তর দেওয়া সম্ভব নয় এমন প্রশ্ন আছে
+  - README-তে score সৎভাবে জানানো হয়েছে
+  - কোনো গোপনীয় আসল document commit করা হয়নি

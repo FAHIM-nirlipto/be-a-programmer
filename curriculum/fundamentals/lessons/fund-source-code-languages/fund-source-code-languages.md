@@ -52,6 +52,27 @@ quiz:
       - "A web browser interprets it"
     answer: 1
     explanation: Java uses both ideas - compile to portable bytecode, then the JVM runs (and further compiles) it on each machine.
+  - type: output
+    question: Every line of this Python program is grammatically correct, but `y` was never created. What is printed before the error stops the program?
+    code: |
+      print("A")
+      x = 5
+      print(x * 2)
+      print(y)
+      print("B")
+    answer: |
+      A
+      10
+    explanation: The grammar check passes, so the interpreter starts running. Lines 1-3 work; line 4 raises a NameError at runtime because y does not exist, and line 5 is never reached.
+  - type: choice
+    question: A Python file has 100 lines. Line 3 is `print("Hello")` and line 60 is missing a closing bracket. What do you see when you run the file?
+    options:
+      - "Hello and everything else up to line 59, then a SyntaxError"
+      - "Only a SyntaxError - not even Hello is printed"
+      - "Hello, then the program skips line 60 and continues"
+      - "Nothing at all, not even an error message"
+    answer: 1
+    explanation: A syntax error is found while the whole file is being translated, before the first line runs. Only runtime errors let the earlier lines produce output.
 ---
 
 ## Why it matters
@@ -185,6 +206,50 @@ Each language was designed with different goals:
 Learning your first language is the hard part. The second one takes a fraction of the time, because variables,
 conditions, loops and functions work almost the same everywhere.
 
+## Another worked example
+
+The Python report was run by an interpreter. Here is the same kind of report written in **Java**, so you can see
+the "compile first, then run" path with your own eyes. On a real machine there are two commands: `javac Main.java`
+translates the file into `Main.class` (bytecode), and `java Main` asks the JVM to run that bytecode. The
+Playground does both steps for you when you press **Run**.
+
+```java
+public class Main {
+    public static void main(String[] args) {
+        // every value has a declared type: int = whole number
+        int price = 120;
+        int quantity = 3;
+        int customers = 4;
+
+        System.out.println("Starting the report");
+
+        int total = price * quantity;
+        System.out.println("Total: " + total);
+
+        int average = total / customers;
+        System.out.println("Average per customer: " + average);
+
+        System.out.println("Report finished");
+    }
+}
+```
+
+What is new here:
+
+* **Different syntax, same idea.** Java wants the code inside a class and a `main` method, a semicolon after
+  every statement, and a **type** such as `int` in front of every new variable. The algorithm - multiply, divide,
+  print - is exactly the one you would write in Python. The output is `Starting the report`, `Total: 360`,
+  `Average per customer: 90` and `Report finished`.
+* **The compiler catches more before the run.** Change line 5 to `int quantity = "three";` and `javac` refuses to
+  produce a program at all: `error: incompatible types: String cannot be converted to int`. Not even
+  `Starting the report` is printed, because nothing was run. Python would only notice a mix-up like this when the
+  line is executed.
+* **Runtime errors still exist in a compiled language.** Set `customers` to `0`: the grammar and the types are
+  fine, so the file compiles. The program prints `Starting the report` and `Total: 360` and then stops with
+  `java.lang.ArithmeticException: / by zero` - the same "halfway" behaviour you saw in Python.
+* **Two artefacts.** `Main.java` is the source code you edit; `Main.class` is the translated bytecode the JVM
+  runs. You can copy that `.class` file to Windows, Linux or macOS and it runs unchanged.
+
 ## Common mistakes
 
 * **Treating a syntax error as a disaster.** It is the cheapest error you will ever get - the tool tells you the
@@ -197,6 +262,21 @@ conditions, loops and functions work almost the same everywhere.
   get comfortable, then add others.
 * **Calling HTML a programming language.** HTML describes the *structure* of a page; it has no loops or
   decisions. It is a *markup* language - still essential, just a different kind of tool.
+
+## Try it yourself
+
+Three short drills. Predict the result first, then check it in the Playground.
+
+1. **Broken grammar.** Write two lines: `print("first")` and below it `print("second"` without the closing
+   bracket. Run it. *Expected:* no `first` on the screen - only a `SyntaxError`.
+2. **Broken at runtime.** Write three lines: `print("first")`, then `print(missing_name)`, then `print("last")`.
+   Run it. *Expected:* `first` is printed, then a `NameError` on line 2; `last` never appears.
+3. **Sort the errors.** Decide for each case whether the mistake is found *before* the run or *during* it:
+   (a) a missing quote in Python, (b) dividing by a number that turns out to be 0, (c) `int age = "ten";` in
+   Java, (d) reading a file that does not exist. *Expected:* (a) before, (b) during, (c) before, (d) during.
+
+If you are unsure which family an error belongs to, look at the output: if nothing from your program was printed,
+the problem was found during translation.
 
 ## Mini assignment
 

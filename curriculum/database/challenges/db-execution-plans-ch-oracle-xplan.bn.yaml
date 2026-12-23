@@ -1,0 +1,22 @@
+title: DBMS_XPLAN-এ অনুমিত বনাম প্রকৃত row
+objective: Oracle plan-এ E-Rows / A-Rows তুলনা ব্যবহার করে ভুল cardinality estimate কোথায় তা খুঁজে বের করা।
+instructions: |
+  Oracle 19c-তে একজন ডেভেলপার ধীর কুয়েরিটি `/*+ GATHER_PLAN_STATISTICS */` hint দিয়ে চালিয়েছেন এবং তারপর
+  `SELECT * FROM TABLE(DBMS_XPLAN.DISPLAY_CURSOR(FORMAT => 'ALLSTATS LAST'));` চালিয়েছেন। সংক্ষিপ্ত করা আউটপুট:
+question: ধীর plan-টির সবচেয়ে সম্ভাব্য মূল কারণ কী?
+options:
+  - "CUSTOMERS_PK index-টি corrupt হয়ে গেছে, কারণ এটি 480K বার ব্যবহৃত হয়েছে।"
+  - "optimizer অনুমান করেছিল STATUS='NEW' সহ 3টি row আসবে, কিন্তু ফিরে এসেছে 480K, তাই সে এমন একটি nested loop বেছে নিয়েছে যা ভেতরের lookup-টি 480K বার চালায়; সম্ভাব্য কারণ হলো ORDERS.STATUS-এর পুরোনো (stale) বা অনুপস্থিত statistics (অথবা histogram ছাড়া skewed ডেটা)।"
+  - "কুয়েরিটি 120টি row ফেরত দিয়েছে, তাই ডেটাবেসটি আসলে খুবই ধীর এবং এর আরও CPU দরকার।"
+  - "full table scan সবসময়ই ভুল; ORDERS-এর প্রতিটি কলামে index যোগ করলেই এটি ঠিক হয়ে যাবে।"
+hints:
+  - "E-Rows (অনুমিত) ও A-Rows (প্রকৃত) কলাম দুটি লাইন ধরে ধরে তুলনা করুন। কোথায় এদের মধ্যে আকাশ-পাতাল তফাত?"
+  - "Starts কলাম বলে একটি operation কতবার চলেছে। ভেতরের দিকটি 480K বার শুরু হবে কেন?"
+  - "বাইরের দিকটি খুব ছোট হলে nested loop দারুণ কাজ করে - optimizer ভেবেছিল সেটি ছোটই হবে।"
+explanation: |
+  লাইন 2-ই অকাট্য প্রমাণ: optimizer আশা করেছিল status NEW সহ **3**টি order (E-Rows), কিন্তু পেয়েছে **480K** (A-Rows)।
+  বাইরের ইনপুটটি খুব ছোট ভেবে সে `NESTED LOOPS` join বেছে নিয়েছে, ফলে লাইন 3-4-এর customer lookup 480K বার শুরু হয়েছে
+  এবং 41 সেকেন্ডের প্রায় পুরোটাই খেয়ে ফেলেছে। সাধারণ কারণগুলো: ডেটা load করার আগে সংগ্রহ করা statistics, অথবা
+  histogram ছাড়া একটি skewed কলাম। আগে estimate-টি ঠিক করুন (উপযুক্ত `METHOD_OPT` সহ
+  `DBMS_STATS.GATHER_TABLE_STATS`), তাহলে optimizer সম্ভবত hash join-এ চলে যাবে। PostgreSQL-এ এই একই তুলনা হলো
+  `EXPLAIN (ANALYZE, BUFFERS)`-এ "rows=" (অনুমিত) বনাম "actual ... rows="।

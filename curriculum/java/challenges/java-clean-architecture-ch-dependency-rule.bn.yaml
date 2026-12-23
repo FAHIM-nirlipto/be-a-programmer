@@ -1,0 +1,34 @@
+title: dependency rule-এর লঙ্ঘন ধরুন
+objective: বাস্তব package import-এর উপর dependency rule প্রয়োগ করা - ভেতরের layer কখনো বাইরের layer import করে না।
+instructions: |
+  Library service-টি hexagonal ধাঁচে সাজানো:
+
+  ```text
+  com.example.library.loan.domain          entities and business rules (innermost)
+  com.example.library.loan.application     use cases + ports (interfaces)
+  com.example.library.loan.adapter.web     REST controllers (outer)
+  com.example.library.loan.adapter.persistence   JPA entities and Spring Data repositories (outer)
+  ```
+
+  চারটি ফাইল তাদের import সহ দেখানো হয়েছে। কোনটি dependency rule ভাঙছে?
+question: কোন ফাইলটি dependency rule লঙ্ঘন করছে?
+options:
+  - "(A) - একটি controller কখনোই application class import করতে পারে না"
+  - "(B) - application layer কোনো Spring annotation ব্যবহার করতে পারবে না"
+  - "(C) - domain একটি persistence adapter class import করছে, ফলে সবচেয়ে ভেতরের layer সবচেয়ে বাইরেরটির উপর নির্ভর করছে"
+  - "(D) - একটি adapter কোনো application port implement করতে পারে না"
+hints:
+  - তীরগুলো আঁকুন - প্রতিটি import হলো import করা ফাইল থেকে import হওয়া ফাইলের দিকে একটি তীর। তীরগুলো কোন দিকে মুখ করতে পারে?
+  - domain হলো কেন্দ্র। JPA বলে কিছু আছে, সেটি কি তার জানা উচিত?
+explanation: |
+  dependency rule বলে, source code-এর dependency-র মুখ থাকে **ভেতরের দিকে**: adapter -> application -> domain। domain
+  framework, ডেটাবেস বা HTTP সম্পর্কে কিছুই জানে না।
+
+  (C) এটি ভাঙছে: `Loan` import করছে `LoanJpaEntity`, তাই ডেটাবেসের একটি column বদলালে এখন business rule ভেঙে যেতে পারে, আর
+  persistence কোড ছাড়া domain compile বা test করা যায় না। mapping-এর জায়গা adapter-এ (`LoanPersistenceAdapter`
+  `LoanJpaEntity` <-> `Loan` রূপান্তর করে)।
+
+  (A) আর (D)-এর তীর ভেতরের দিকে - adapter-এর পুরো উদ্দেশ্যই তা-ই, আর (D)-এর port implement করাই হলো সেই inversion-এর কৌশল।
+  (B)-র application layer-এ `@Service` ও `@Transactional` ব্যবহার একটি বাস্তবমুখী, বহুল স্বীকৃত আপস; গোঁড়ারা
+  annotation-গুলো configuration-এ সরিয়ে নেন, তবে এতে আপনার নিজের layer-গুলোর মধ্যকার তীর লঙ্ঘিত হয় না। ArchUnit-এর মতো
+  tool একটি unit test-এই এই নিয়ম বলবৎ করতে পারে, যাতে এটি আর পিছিয়ে না যায়।

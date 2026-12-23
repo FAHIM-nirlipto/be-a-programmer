@@ -1,0 +1,20 @@
+title: "এই Mockito টেস্টটি ফেল করছে কেন?"
+objective: একটি Mockito টেস্টের stubbing ও verification পড়ে ফেল করা verify-এর কারণ ব্যাখ্যা করা।
+instructions: |
+  নিচের টেস্টটি CI-তে ফেল করছে। service ও টেস্টটি (JUnit 5 + Mockito 5) পড়ুন এবং সঠিক ব্যাখ্যাটি বেছে নিন।
+question: ফেল করার root cause কী?
+options:
+  - "@InjectMocks একটি constructor-এ দুটি mock inject করতে পারে না"
+  - "service lower-case করা ইমেইল দিয়ে খোঁজে, কিন্তু stub-টি শুধু \"Rina@Example.org\"-এর সাথে মেলে; stub না করা কলটি Optional.empty() ফেরত দেয়, তাই কোনো ইমেইল যায় না"
+  - "একই verify কলে eq(...) এবং anyString() মেশানো যায় না"
+  - "service.requestReset(...)-এর আগেই verify কল করতে হয়"
+hints:
+  - stub argument হুবহু মেলায় (equals ব্যবহার করে)। service ঠিক কোন argument দিয়ে findByEmail কল করে?
+  - যে মেথডের return type Optional কিন্তু stub করা হয়নি, Mockito mock তার জন্য কী ফেরত দেয়?
+explanation: |
+  service কল করে `findByEmail("rina@example.org")` (lower-case করে), অথচ stub সেট করা হয়েছে `"Rina@Example.org"`-এর জন্য।
+  argument মেলে না। `MockitoExtension` *strict stubs* ব্যবহার করে, তাই সেই কলেই `PotentialStubbingProblem`
+  ("stubbed with different arguments") দিয়ে ফেল করে। lenient stubbing হলে mock বরং `Optional`-এর default মান -
+  `Optional.empty()` - ফেরত দিত, `ifPresent` কিছুই পাঠাত না, আর `verify(mailer).sendResetLink(...)` জানাত
+  "Wanted but not invoked"। দুই ক্ষেত্রেই root cause একই। matcher মেশানোতে সমস্যা নেই, যদি *প্রতিটি* argument-ই matcher
+  হয়, যেমন এখানে। সমাধান হলো কোড আসলে যে মানটি ব্যবহার করে সেটিই stub করা: `when(users.findByEmail("rina@example.org"))`।

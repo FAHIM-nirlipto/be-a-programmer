@@ -1,0 +1,22 @@
+title: "error-গুলো পড়ুন: is_valid() কী জানায়?"
+objective: DRF-এর validation ধাপগুলোর ক্রম জেনে serializer.errors কী হবে তা আগে থেকে বলা।
+instructions: |
+  নিচের serializer এবং shell session-টি পড়ুন। `Event.title` হলো একটি `CharField(max_length=80)`,
+  `capacity` একটি `PositiveIntegerField`, আর `starts_at`/`ends_at` হলো বাধ্যতামূলক (required) `DateTimeField`।
+question: কী প্রিন্ট হবে (ErrorDetail অবজেক্টগুলো সাধারণ স্ট্রিং হিসেবে দেখানো হয়েছে)?
+options:
+  - "True, তারপর {}"
+  - "False, তারপর {'title': ['This field may not be blank.'], 'capacity': ['Largest hall holds 300.']}"
+  - "False, তারপর {'title': ['This field may not be blank.'], 'capacity': ['Largest hall holds 300.'], 'non_field_errors': ['End must be after start.']}"
+  - "False, তারপর {'non_field_errors': ['End must be after start.']}"
+  - "এটি ValidationError raise করে, কারণ is_valid() ব্যর্থ হলে সবসময় exception raise করে"
+hints:
+  - validation কয়েকটি ধাপে হয়। কোন ধাপটি চলার আগে প্রতিটি field-কে valid হতে হয়?
+  - title ও capacity দুটোই field স্তরে ব্যর্থ হয় (ফাঁকা স্ট্রিং, আর validate_capacity)।
+  - field validation ব্যর্থ হয়েছে বলে object স্তরের validate() আর কল-ই হয় না।
+explanation: |
+  `is_valid()` `False` রিটার্ন করে। `title=""` মডেল থেকে তৈরি হওয়া `CharField`-এ আটকে যায় (ফাঁকা মান অনুমোদিত নয়), আর
+  `validate_capacity` 450-কে বাতিল করে দেয়। object স্তরের `validate()` শুধু তখনই চলে যখন **প্রতিটি** field valid, তাই
+  "End must be after start" error-টি এখনই দেখা যায় না - প্রথম দুটি সমস্যা ঠিক করে পরেরবার চেষ্টা করলে ক্লায়েন্ট সেটি
+  দেখতে পাবে। `is_valid()` কেবল তখনই exception raise করে যখন আপনি `raise_exception=True` দেন; তখন DRF সেই exception-কে
+  একটি 400 response-এ রূপ দেয়, যার body ঠিক এই `errors` dict-টিই।

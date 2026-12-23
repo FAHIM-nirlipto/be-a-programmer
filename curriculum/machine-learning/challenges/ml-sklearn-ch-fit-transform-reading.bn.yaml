@@ -1,0 +1,19 @@
+title: test set-এ fit_transform
+objective: fit_transform ও transform-এর পার্থক্য এবং নতুন ডেটার ক্ষেত্রে তা কেন গুরুত্বপূর্ণ সেটি বোঝা।
+instructions: |
+  এই snippet-টি পড়ুন (scikit-learn লাগে, তাই শুধু পড়ার জন্য দেখানো হয়েছে)। training area হলো 800, 1000 ও 1200 square feet।
+  prediction-এর জন্য 1000 ও 2000 square feet-এর দুটি নতুন ফ্ল্যাট এসেছে।
+question: শেষ লাইনটি কী প্রিন্ট করে, আর সমস্যাটি কী?
+options:
+  - "[0.5 3. ] - সঠিক, নতুন ফ্ল্যাটগুলো training-এর min ও max দিয়ে scale হয়েছে"
+  - "[0. 1.] - scaler-টি দুটি নতুন row দিয়ে আবার fit হয়েছে, তাই 1000 sqft-এর ফ্ল্যাট এখন সবচেয়ে ছোট সম্ভাব্য ফ্ল্যাটের মতো দেখায় এবং তার মানের অর্থ আর training-এর মতো নেই"
+  - "একটি error, কারণ একটি scaler কেবল একবারই fit করা যায়"
+  - "[0.5 1. ] - মানগুলো training range-এ clip হয়ে যায়"
+hints:
+  - fit_transform আগে fit করে (যে ডেটা পায় তা থেকে min ও max শেখে), তারপর সেই ডেটাকেই transform করে।
+  - শুধু X_new-এর min ও max কত?
+explanation: |
+  দ্বিতীয় `fit_transform` training-এর statistic ভুলে গিয়ে `X_new` থেকে নতুন করে শেখে (min 1000, max 2000), তাই 1000 sqft-এর
+  ফ্ল্যাট হয়ে যায় 0.0 আর 2000 sqft-এরটি 1.0। training-এ 1000 sqft মানে ছিল 0.5 - মডেল এখন ভিন্ন scale-এ ইনপুট পাবে এবং তার
+  prediction অর্থহীন হয়ে যাবে। সঠিক কল হলো `scaler.transform(X_new)`, যা `[0.5 3. ]` দেয় (ডিফল্টে clipping নেই)। সহজ নিয়ম:
+  `fit` / `fit_transform` শুধু training ডেটায়; অন্য সব জায়গায় `transform` / `predict`। `Pipeline` আপনার হয়ে এটি নিশ্চিত করে।

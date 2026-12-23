@@ -1,0 +1,25 @@
+title: একটি API রেসপন্স নিরাপদে সামলান
+objective: HTTP status code অনুযায়ী শাখা ভাগ করা, সতর্কভাবে JSON parse করা এবং ডেটার সারাংশ তৈরি করা।
+instructions: |
+  আপনার স্ক্রিপ্ট একটি warehouse API কল করে। HTTP-র অংশটি আগেই হয়ে গেছে; আপনি পাচ্ছেন **status code** আর কাঁচা
+  **body টেক্সট**। এগুলো থেকে একটি রিপোর্ট তৈরি করুন।
+
+  * ইনপুট: লাইন 1 হলো status code; বাকি লাইনগুলো body (ফাঁকা হতে পারে, JSON না-ও হতে পারে)।
+  * **204**: `no content` প্রিন্ট করুন।
+  * **অন্য 2xx**: body-র `{"data": [{"name": "Pen", "price": 15, "stock": 10}, ...]}`-এর মতো JSON হওয়ার কথা।
+    * অবৈধ JSON -> `error: invalid JSON`। বৈধ JSON কিন্তু `data` লিস্ট নেই -> `error: unexpected response shape`।
+    * নইলে `in stock: N` প্রিন্ট করুন (stock > 0 এমন প্রোডাক্ট), তারপর stock-এ থাকা প্রতিটি প্রোডাক্ট `name: price` আকারে
+      2 দশমিক ঘরে, price অনুযায়ী ছোট থেকে বড় ক্রমে, তারপর `total value: X` = price x stock-এর যোগফল, 2 দশমিক ঘরে।
+  * **4xx / 5xx**: `error <status>: <message>` প্রিন্ট করুন, যেখানে message হলো JSON body-র `error` key, না থাকলে তার
+    `message` key, তা-ও না থাকলে `no details` (body JSON না হলেও)। 5xx-এর ক্ষেত্রে শেষে ` (retry later)` জুড়ুন।
+hints:
+  - আগে status যাচাই করুন - 204, তারপর 200-299, তারপর বাকি সব। এই সিদ্ধান্তের পরেই কেবল JSON parse করুন।
+  - json.loads-কে try/except json.JSONDecodeError দিয়ে মুড়ে দিন। error body-র ক্ষেত্রে .get কল করার আগে parse হওয়া মানটি dict কি না তাও নিশ্চিত করুন।
+  - |-
+    সফল রিপোর্টের জন্য p.get("stock", 0) > 0 দিয়ে filter করুন এবং key=lambda p: p["price"] দিয়ে সাজান।
+explanation: |
+  শক্তপোক্ত API client **আগে status code** দেখে সিদ্ধান্ত নেয় এবং তারপরেই body ব্যাখ্যা করে, কারণ error রেসপন্সের আকার
+  প্রায়ই আলাদা হয় - কিংবা অ্যাপ্লিকেশনের বদলে কোনো proxy বা load balancer উত্তর দিলে সেটি আদৌ JSON হয় না।
+  `json.JSONDecodeError` স্পষ্টভাবে ধরা হয় (bare `except` নয়), আর `isinstance` যাচাই ভুল আকারের বৈধ JSON থেকে রক্ষা করে,
+  যেমন যেখানে dict প্রত্যাশিত সেখানে একটি লিস্ট। 4xx আর 5xx আলাদা রাখলে operator বুঝতে পারেন রিকোয়েস্ট ঠিক করতে হবে, নাকি
+  একটু পরে আবার চেষ্টা করলেই চলবে।

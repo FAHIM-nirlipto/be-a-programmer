@@ -1,0 +1,31 @@
+title: "Selenium-এর পাইথন binding দিয়ে একটি login page object"
+objective: এমন একটি Page Object বানানো যা নিজের locator-গুলোর মালিক, টাইপ করার আগে field পরিষ্কার করে এবং পরের পেজটি ফেরত দেয়।
+instructions: |
+  Selenium-এর পাইথন binding দেখতে এরকম: `driver.find_element(By.ID, "email")` একটি element ফেরত দেয়, যার আছে `clear()`,
+  `send_keys(text)`, `click()` ও `.text`। এই প্রোগ্রামটি একই API-র একটি **fake driver** ব্যবহার করে যা একটি login ফর্ম
+  simulate করে, তাই ব্রাউজার ছাড়াই চলে।
+
+  `LoginPage` page object-টি সম্পূর্ণ করুন:
+
+  * `login(email, password)` - email field পরিষ্কার করে পূরণ করুন, password field পরিষ্কার করে পূরণ করুন, submit বাটনে
+    ক্লিক করুন। এরপর `driver.current_url` যদি `/dashboard` হয়, তাহলে `DashboardPage(self.driver)` ফেরত দিন; অন্যথায়
+    `self` ফেরত দিন (এখনো login পেজেই আছেন)।
+  * `error_message()` - error element-এর টেক্সট ফেরত দিন।
+
+  ক্লাসে আগে থেকে ঘোষণা করা locator tuple-গুলো ব্যবহার করুন (`self.driver.find_element(*self.EMAIL)`)। fake driver-এর
+  private field-এ হাত দেবেন না - page object পেজের সাথে কথা বলে কেবল driver-এর মাধ্যমে।
+
+  **ইনপুট (stdin):** প্রতি লাইনে একটি login চেষ্টা, `<email> <password>`; `-` মানে ফাঁকা মান। সব চেষ্টা **একই ব্রাউজার
+  session-এ** চলে: ব্যর্থ login-এ টাইপ করা মানগুলো ফর্মেই থেকে যায় (আসল পেজের মতো), আর সফল login-এর পরে log-out করা হয়।
+  মূল প্রোগ্রাম প্রতিটি চেষ্টার জন্য একটি ফলাফল লাইন প্রিন্ট করে।
+hints:
+  - প্রতিটি field-এ দুটি ধাপ লাগে - find_element(*self.EMAIL) element-টি ফেরত দেয়, তারপর তার উপর clear() ও send_keys() call করুন।
+  - "send_keys field-এ আগে থেকে যা আছে তার পেছনে যোগ করে। ব্যর্থ চেষ্টার পর পুরনো লেখাটি থেকে যায়, তাই clear() ছাড়া আবার চেষ্টা করলে টাইপ হয় 'wrongS3cret!'।"
+  - SUBMIT-এ ক্লিক করার পর কোন page object ফেরত দেবেন তা ঠিক করতে self.driver.current_url-কে "/dashboard"-এর সাথে তুলনা করুন; error_message হলো find_element(*self.ERROR).text ব্যবহার করা এক লাইনের কোড।
+explanation: |
+  page object একটি উদ্দেশ্য-প্রকাশক মেথডের আড়ালে login ফর্মটি *কীভাবে* কাজ করে তা লুকিয়ে রাখে। টেস্ট বলে
+  `LoginPage(driver).login(email, password)` এবং যে পেজে গিয়ে পৌঁছায় সেটিই পায় - সফল হলে `DashboardPage`, ব্যর্থ হলে
+  সেই `LoginPage`-ই - ফলে `login(...).heading()`-এর মতো chain একটি ইউজার জার্নির মতো পড়া যায়। টাইপ করার আগে পরিষ্কার করা
+  জরুরি, কারণ WebDriver-এর `send_keys` পেছনে যোগ করে: লুকানো "retry" টেস্টটি ভুল password-এর পরে সঠিকটি টাইপ করে, আর
+  `clear()` না থাকলে field-এ থাকত `wrongS3cret!`। আসল Selenium-এ এই একই ক্লাসের পার্থক্য শুধু import-এ
+  (`from selenium.webdriver.common.by import By`) এবং সাধারণত error পড়ার আগে একটি `WebDriverWait` যোগ করায়।

@@ -1,0 +1,40 @@
+title: হাতে হাতে out-of-bag accuracy
+objective: প্রতিটি row যে tree-গুলো কখনো দেখেনি শুধু সেগুলো দিয়ে একটি random forest-এর out-of-bag (OOB) prediction ও accuracy হিসাব করা।
+instructions: |
+  random forest-এর প্রতিটি tree একটি **bootstrap sample**-এ train হয় - replacement-সহ তোলা row - তাই প্রায় এক-তৃতীয়াংশ row
+  সেই tree কখনোই দেখে না। সেগুলো তার **out-of-bag (OOB)** row। কোনো row-তে যে tree-গুলো train হয়নি শুধু তাদের ভোট নিলে বিনা খরচে
+  একটি validation score পাওয়া যায়: `RandomForestClassifier(oob_score=True)` ঠিক এটিই রিপোর্ট করে।
+
+  **ইনপুট (stdin):**
+
+  ```text
+  labels 1 0 1 1 0
+  tree 0 0 2 3 3 | 1 1 1 0 0
+  tree 1 1 2 4 4 | 1 0 0 1 1
+  ```
+
+  * `labels` দেয় row 0, 1, 2, ...-এর আসল class (যেকোনো শব্দ, যেমন `1`/`0` বা `cat`/`dog`)।
+  * প্রতিটি `tree` লাইনে থাকে সেই tree-র bootstrap sample (row index, পুনরাবৃত্তি হতে পারে), তারপর `|`, তারপর ক্রম অনুযায়ী
+    **প্রতিটি** row-এর জন্য tree-টির prediction।
+
+  **আউটপুট:** প্রতিটি row `i`-এর জন্য OOB tree হলো সেগুলো, যাদের sample-এ `i` **নেই**।
+
+  * এমন কোনো tree না থাকলে `row i: no oob trees` প্রিন্ট করুন।
+  * নইলে তাদের prediction-এর majority vote নিন (সমান হলে text হিসেবে sort করলে যে label আগে আসে সেটি) এবং
+    `row i: K oob trees -> pred P, true T` প্রিন্ট করুন।
+
+  শেষে প্রিন্ট করুন `oob accuracy A (correct/scored)`, যেখানে A হলো OOB tree ছিল এমন row-গুলোর উপর তিন দশমিক ঘরের মান; কোনো
+  row-এরই না থাকলে `oob accuracy n/a`।
+
+  starter প্রতিটি row-এর জন্য **সব** tree-র ভোট নেয়।
+hints:
+  - tree-গুলো filter করুন - row i-এর জন্য কোনো tree-র prediction তখনই রাখুন যখন i সেই tree-র sample-এ নেই। set ব্যবহার করলে membership যাচাই দ্রুত হয়।
+  - "Counter.most_common সমান হলে label অনুযায়ী নয়, প্রথম আসার ক্রমে বেছে নেয়। সর্বোচ্চ count বের করুন, তারপর যে label-গুলোর সেই count আছে তাদের উপর min() নিন।"
+  - score করা row আলাদা করে গুনুন - যে row-তে OOB tree নেই সেটি হরে থাকবে না - আর কিছুই score না হওয়ার ক্ষেত্রটিও সামলান।
+explanation: |
+  প্রথম টেস্টে starter-এর সব-tree ভোট 5/5 ঠিক পায়, অথচ সৎ OOB estimate হলো 4/5: কোনো tree একটি row-তে train হলে কার্যত সে
+  উত্তরটি দেখে ফেলেছে, তাই তাকে ভোটে রাখলে score নতুন ডেটায় forest-এর আসল পারফরম্যান্সের চেয়ে ভালো দেখায়। প্রতিটি row-এর ভোট
+  যে tree-গুলোর bootstrap sample-এ সেটি পড়েনি কেবল তাদের মধ্যে সীমিত রাখলে training ডেটাই বিনা খরচে validation set হয়ে যায় -
+  যেকোনো একটি tree-র জন্য প্রায় 37% row out-of-bag থাকে, কারণ n বার তোলায় একটি row একবারও না ওঠার সম্ভাবনা (1 - 1/n)^n,
+  মোটামুটি 1/e। একটি deterministic tie নিয়ম ফলাফলকে reproducible রাখে, আর OOB tree-হীন row হর থেকে বাদ যায়, যেমন scikit-learn
+  করে (tree খুব কম হওয়ায় এমন হলে সেটি সতর্ক করে)।

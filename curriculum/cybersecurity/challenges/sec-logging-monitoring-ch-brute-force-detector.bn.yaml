@@ -1,0 +1,58 @@
+title: একটি brute-force login detector তৈরি করুন
+objective: threshold + sliding-window ভিত্তিক একটি detection rule বাস্তবায়ন করা এবং পরের একটি সফল login-কে alert-এর সাথে correlate করা।
+instructions: |
+  আপনার টিম **আপনাদের নিজেদের** টেস্ট সার্ভার থেকে authentication event-গুলো export করেছে। SOC এগুলোর উপর যে
+  detection rule চালাবে, সেটি লিখুন।
+
+  **ইনপুট (stdin)**
+
+  * লাইন 1: সেটিংস, যেমন `threshold=3 window=60` (window সেকেন্ডে)।
+  * বাকি প্রতিটি লাইন: `<ISO timestamp> <ip> <FAIL|OK> <user>`, যেমন
+    `2026-12-23T10:00:05 203.0.113.7 FAIL admin`। লাইনগুলো আগে থেকেই সময়ের ক্রমে সাজানো। ফাঁকা লাইন উপেক্ষা করুন।
+
+  **নিয়ম**
+
+  * কোনো IP তখনই brute-force-এর উৎস, যখন তার অন্তত `threshold` সংখ্যক FAIL event আছে যাদের timestamp সেগুলোর মধ্যে
+    সবচেয়ে নতুনটির চেয়ে বড়জোর `window` সেকেন্ড পুরোনো (সবচেয়ে নতুন বিয়োগ সবচেয়ে পুরোনো `<= window`)।
+  * প্রতি IP-র জন্য **একবারই** alert দিন, যে FAIL event-এ সেটি threshold-এ পৌঁছায় ঠিক সেখানে:
+    `ALERT <ip> <n> failures within <window>s at <timestamp>` যেখানে `<n>` হলো সেই মুহূর্তে window-র ভেতরে থাকা
+    failure-এর সংখ্যা (প্রথমবার fire করার সময় এটি threshold-এর মানই হয়)।
+  * যে IP **আগেই** alert দিয়েছে, তার প্রতিটি OK event প্রিন্ট হবে এভাবে:
+    `CRITICAL <ip> login as <user> succeeded after brute-force alert at <timestamp>`।
+    alert-এর আগের OK স্বাভাবিক ঘটনা এবং কিছুই প্রিন্ট করে না।
+  * লাইনগুলো যে ক্রমে ঘটে সেই ক্রমেই প্রিন্ট করুন। একেবারেই কিছু প্রিন্ট না হয়ে থাকলে `no alerts` প্রিন্ট করুন।
+
+  উদাহরণ ইনপুট:
+
+  ```text
+  threshold=3 window=60
+  2026-12-23T10:00:00 203.0.113.7 FAIL admin
+  2026-12-23T10:00:10 203.0.113.7 FAIL admin
+  2026-12-23T10:00:20 203.0.113.7 FAIL root
+  2026-12-23T10:00:30 203.0.113.7 OK root
+  ```
+
+  প্রত্যাশিত আউটপুট:
+
+  ```text
+  ALERT 203.0.113.7 3 failures within 60s at 2026-12-23T10:00:20
+  CRITICAL 203.0.113.7 login as root succeeded after brute-force alert at 2026-12-23T10:00:30
+  ```
+hints:
+  - "প্রতিটি IP-র জন্য failure-এর সময়গুলোর আলাদা একটি লিস্ট (বা collections.deque) রাখুন, যেমন একটি defaultdict(deque)-এ।"
+  - "নতুন একটি FAIL এলে সেটি append করুন, তারপর যতক্ষণ (newest - oldest).total_seconds() > window ততক্ষণ বাঁ দিক থেকে failure বাদ দিতে থাকুন। যা বাকি থাকে তার দৈর্ঘ্যই window-র ভেতরের সংখ্যা।"
+  - "`alerted` নামে একটি set ব্যবহার করুন: alert দিন কেবল তখনই যখন len(window_list) >= threshold and ip not in alerted। OK লাইনের ক্ষেত্রে CRITICAL প্রিন্ট করুন শুধু যখন ip in alerted।"
+explanation: |
+  rule-টির তিনটি অংশ আছে, যা প্রতিটি বাস্তব detection rule-এই থাকে:
+
+  1. **Group-by key** - failure গোনা হয় প্রতিটি উৎস IP ধরে আলাদাভাবে, যাতে একজন attacker সাধারণ ব্যবহারকারীদের
+     ভিড়ে লুকিয়ে থাকতে না পারে।
+  2. **Sliding window** - প্রতি IP-র একটি `deque` শুধু সেই failure-গুলোই ধরে রাখে যেগুলো সবচেয়ে নতুনটির চেয়ে বড়জোর
+     `window` সেকেন্ড পুরোনো। `popleft()` পুরোনো entry-গুলো সস্তায় সরিয়ে দেয়, ফলে লম্বা log-এর ক্ষেত্রেও memory কম
+     লাগে। window না থাকলে, যে ব্যবহারকারী দিনে একবার ভুল টাইপ করেন তাকেও একসময় attacker বলে মনে হতো।
+  3. **State** - `alerted` set-টির কারণে rule প্রতি IP-তে একবারই fire করে (alert-এর বন্যা হয় না) এবং পরের একটি সফল
+     login-কে আগের alert-এর সাথে correlate করা যায়। "অনেকগুলো failure, তারপর একটি সাফল্য" মানে সম্ভবত একটি অনুমান
+     মিলে গেছে: সেই অ্যাকাউন্টটি তখনই যাচাই করতে হবে, আর এ কারণেই এটি CRITICAL।
+
+  আসল SIEM rule-গুলো (Sigma, Splunk, Elastic) একই ধারণা declarative ভঙ্গিতে প্রকাশ করে, কিন্তু ভেতরের লজিক এই
+  লুপটিই। একবার নিজের হাতে লিখে ফেললে threshold ঠিকঠাক করা এবং false positive ব্যাখ্যা করা অনেক সহজ হয়ে যায়।

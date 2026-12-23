@@ -1,0 +1,23 @@
+title: "কোন repository মেথডটি startup ভেঙে দিচ্ছে?"
+objective: Spring Data যেভাবে derived query-র মেথড নাম parse করে সেভাবে পড়া, এবং PropertyReferenceException চেনা।
+instructions: |
+  application চালু হওয়ার সময় Spring Data JPA মেথডের নাম থেকে কুয়েরি তৈরি করে। নিচের পাঁচটি মেথডের একটির কারণে application
+  ফেল করছে, error-টি নিচে দেখানো হয়েছে। কোনটি সেই মেথড?
+question: কোন বক্তব্যটি সঠিক?
+options:
+  - "(B) ফেল করে, কারণ Spring Data মেথড নামের মধ্যে Book থেকে Author.name-এ যেতে পারে না"
+  - "(D) ফেল করে, কারণ parameter-টির বানান 'tittle'"
+  - "(E) ফেল করে, কারণ Book-এ publishedDate নামে কোনো property নেই - মেথড নামে entity-র field নাম ব্যবহার করতে হয়, parameter-এর নাম কোনো ব্যাপার নয়"
+  - "(C) ফেল করে, কারণ OrderBy-কে Between-এর সাথে মেলানো যায় না"
+hints:
+  - Spring Data মেথডের নাম পড়ে তার প্রতিটি অংশ entity-র field-এর সাথে মেলায়। সে কি কখনো parameter-এর নাম পড়ে?
+  - মেথড নামে ব্যবহৃত প্রতিটি property উপরের মন্তব্যের field তালিকার সাথে মিলিয়ে দেখুন।
+explanation: |
+  Spring Data মেথডের নামকে ভাগ করে একটি subject (`find`, `exists`, `count`...), `By` keyword, এবং `And`/`Or` দিয়ে জোড়া
+  property expression-এ, সাথে `Between`, `ContainingIgnoreCase` ও `OrderBy...Asc`-এর মতো operator। প্রতিটি property entity-তে
+  থাকতে হবে, এবং এটি association পার হতে পারে: `AuthorName` হয় `author.name`, আর `AuthorId` হয় `author.id`। parameter-এর নাম
+  অপ্রাসঙ্গিক - সেগুলো অবস্থান অনুযায়ী bind হয় - তাই (D)-এর `tittle` টাইপোটি দেখতে খারাপ হলেও ক্ষতিকর নয়।
+
+  `Book`-এ আছে `publishedYear`, `publishedDate` নয়, তাই (E) **startup**-এই `PropertyReferenceException` দিয়ে ফেল করে। এটি
+  derived query-র একটি বড় সুবিধা: টাইপো ধরা পড়ে context চালু হওয়ার সময়, কোনো গ্রাহক প্রথমবার endpoint কল করার সময় নয়।
+  নামটি তিনটি শর্ত ছাড়িয়ে গেলে পড়ার সুবিধার জন্য `@Query`-তে চলে যান।

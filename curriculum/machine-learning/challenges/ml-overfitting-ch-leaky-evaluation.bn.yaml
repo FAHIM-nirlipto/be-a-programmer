@@ -1,0 +1,57 @@
+title: "ডিবাগিং মিশন: অবিশ্বাস্য রকম ভালো churn মডেল"
+objective: যে data leakage-এর কারণে test row-গুলো মডেলের কাছে পৌঁছে যায় তা খুঁজে ঠিক করা, যাতে report করা accuracy সৎ হয়।
+instructions: |
+  scenario আর সন্দেহজনক log পড়ুন, সবচেয়ে সম্ভাব্য root cause-টি বেছে নিন, তারপর প্রোগ্রামটি ঠিক করুন।
+
+  * ইনপুট (stdin): একটি পূর্ণসংখ্যা, random seed (যেমন `42`)।
+  * আউটপুট: তিনটি লাইন - `train rows N`, `test rows M`, `test accuracy A` (তিন দশমিক ঘর)।
+
+  ডেটা তৈরি, 75/25 split, 1-nearest-neighbour মডেল এবং আউটপুটের format হুবহু যেমন আছে তেমনই রাখুন। শুধু leak-টিই বদলাতে
+  পারেন - ঠিক করা প্রোগ্রামকে অবশ্যই **সৎ** test accuracy report করতে হবে।
+scenario: |
+  একটি মোবাইল অপারেটরের এক জুনিয়র ডেটা সায়েন্টিস্ট একটি churn predictor বানিয়েছেন: একজন গ্রাহকের মাসিক app visit-এর
+  সংখ্যা ও support ticket-এর সংখ্যা থেকে predict করতে হবে তিনি বাতিল করবেন (1) নাকি থাকবেন (0)। স্ক্রিপ্টটি একটি
+  1-nearest-neighbour মডেল আর 75/25 train/test split ব্যবহার করে, এবং প্রতিবার রানে **98-100% test accuracy** report করে।
+
+  product manager দারুণ খুশি, পরের সপ্তাহেই launch করতে চান। team lead-এর সন্দেহ হচ্ছে: churn-এ noise অনেক - মানুষ এমন
+  কারণেও চলে যায় যা কোনো app log দেখতে পায় না - আর গত মাসের গ্রাহকদের উপর একটি ছোট pilot-এ পাওয়া গেছে মাত্র 80%-এর
+  কাছাকাছি। তিনি চান, কেউ সংখ্যাটি উপস্থাপন করার **আগেই** আপনি খুঁজে বের করুন evaluation এত আশাবাদী কেন।
+
+  প্রোগ্রামটি stdin থেকে একটি random seed পড়ে (একই seed ডেটা ও split দুটোই তৈরি করে) এবং train-এর আকার, test-এর আকার ও
+  test accuracy প্রিন্ট করে। bug-টি ঠিক করুন যাতে accuracy সৎভাবে হিসাব হয়। ডেটা তৈরি, split-এর অনুপাত, মডেলের ধরন বা
+  আউটপুটের format বদলাবেন না।
+hypotheses:
+  - text: test row-গুলো মডেলের কাছে পৌঁছে যাচ্ছে - nearest-neighbour search শুধু ট্রেনিং row-এর বদলে পুরো dataset-এ খোঁজে, তাই প্রতিটি test row দূরত্ব 0-তে নিজেকেই খুঁজে পায়।
+  - text: k = 1 অনেক ছোট বলে মডেলটি underfit করছে।
+    why: k = 1 মডেলকে overfit করায়, underfit নয় - আর শুধু overfitting হলে দেখা যেত উঁচু ট্রেনিং accuracy, উঁচু test accuracy নয়।
+  - text: dataset অনেক ছোট; 10,000 row হলে accuracy নেমে 80% হতো।
+    why: যে evaluation test row-গুলোকে নিজেদের সাথেই তুলনা করে, বেশি ডেটা তা ঠিক করবে না; ডেটার সাথে leak-ও বাড়ে।
+  - text: ডেটা তৈরি আর split-এ একই random seed, ফলে split-টি random নয়।
+    why: একই seed আবার ব্যবহার করলে রানটি reproducible হয়, কিন্তু shuffle তবুও একটি ন্যায্য random split। row-গুলো ঠিকভাবেই train বা test-এ যায় - মডেলটিই শুধু তা অগ্রাহ্য করে।
+  - text: accuracy ভুল metric; F1 ব্যবহার করলে সংখ্যাটি সৎ হতো।
+    why: এখানে class-গুলো মোটামুটি balanced, আর leak হওয়া prediction-এর উপর হিসাব করা যেকোনো metric-ই ফোলানো হবে। আগে leak ঠিক করুন, তারপর metric বেছে নিন।
+hints:
+  - 1-nearest-neighbour মডেল আগে দেখা যেকোনো row-তে 100% score পায়। একটি test row predict করার সময় মডেল কোন কোন row দেখতে পায়?
+  - প্রতিটি ফাংশন parameter দেখুন। প্রতিটি কি সত্যিই তার ফাংশনের ভেতরে ব্যবহার হচ্ছে?
+  - knn_predict train গ্রহণ করে, কিন্তু sort করে অন্য একটি global লিস্ট। কোন লিস্টে test row-গুলোও আছে?
+rootCause: |
+  `knn_predict(point, train)` ট্রেনিং row-গুলো parameter হিসেবে নেয়, কিন্তু কখনো ব্যবহার করে না: এটি sort করে **global**
+  `rows` লিস্ট, যাতে 200টি row-ই আছে - 50টি test row-সহ। প্রতিটি test row-এর nearest neighbour হলো সেই row নিজেই (দূরত্ব 0),
+  তাই "prediction" হলো আসল label-টিই আবার পড়ে ফেলা। কেবল ভিন্ন label-ওয়ালা বিরল কিছু হুবহু duplicate এই নিখুঁত score ভাঙে,
+  এ কারণেই report-এ 98-100% দেখাচ্ছিল।
+
+  এটি **train-test contamination**, data leakage-এর একটি রূপ। সমাধানটি এক শব্দের - `rows`-এ নয়, `train`-এ খুঁজুন:
+
+  ```python
+  by_distance = sorted(train, key=lambda r: ...)
+  ```
+
+  সৎ accuracy seed অনুযায়ী প্রায় 0.72-0.84, যা pilot-এর সাথে মেলে। বাস্তব প্রজেক্টের জন্য শিক্ষা: অস্বাভাবিক ভালো score-কে
+  একটি bug report হিসেবে দেখুন; নিশ্চিত করুন prediction-এর পথের কোনো কিছু test ডেটা ছুঁতে না পারে (ডেটা স্পষ্টভাবে pass করুন,
+  global এড়িয়ে চলুন, preprocessing একটি pipeline-এর ভেতরে রাখুন); এবং train ও test-এর মধ্যে overlap করা বা duplicate row
+  আছে কি না যাচাই করুন।
+explanation: |
+  split-টি নিজে ঠিকই ছিল - 150টি ট্রেনিং row আর 50টি test row। leak ঘটেছে পরে, মডেলের ভেতরে: একটি global ভেরিয়েবল কাঙ্ক্ষিত
+  parameter-এর জায়গা দখল করে নিয়েছিল। nearest-neighbour মডেলে এ ধরনের leak বিশেষভাবে নাটকীয় হয়, কারণ মুখস্থ করা একটি row
+  সবসময় নিজেরই নিখুঁত match। ঠিক করার পরে মডেলটি একটি test row-কে শুধু ট্রেনিং row-গুলোর সাথে তুলনা করে, তাই এর accuracy
+  দেখায় আগে কখনো না দেখা গ্রাহকের ক্ষেত্রে এটি কতটা ভালো generalise করে।

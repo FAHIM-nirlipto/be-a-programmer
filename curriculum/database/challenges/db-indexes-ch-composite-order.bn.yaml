@@ -1,0 +1,33 @@
+title: কোন composite index কাজে লাগবে?
+objective: composite index ডিজাইন করার সময় leftmost-prefix নিয়মটি প্রয়োগ করা।
+instructions: |
+  শপের order history পেজ এই কুয়েরিটি প্রতি মিনিটে হাজার হাজার বার চালায় - লগইন করা প্রতিটি customer-এর জন্য একবার করে:
+
+  ```sql
+  SELECT id, ordered_at, status
+  FROM orders
+  WHERE customer_id = ?
+    AND status <> 'CANCELLED'
+  ORDER BY ordered_at DESC
+  LIMIT 20;
+  ```
+
+  `orders` টেবিলে এখন 50 লাখ (5 million) row আছে, আর প্রতিটি customer-এর order আছে কয়েক ডজন করে।
+question: কোন index-টি এই কুয়েরিকে সবচেয়ে বেশি সাহায্য করে?
+options:
+  - "CREATE INDEX ix1 ON orders(status);"
+  - "CREATE INDEX ix2 ON orders(ordered_at, customer_id);"
+  - "CREATE INDEX ix3 ON orders(customer_id, ordered_at);"
+  - "CREATE INDEX ix4 ON orders(status, ordered_at, customer_id);"
+hints:
+  - "কোন শর্তটি সবচেয়ে বেশি selective - status, নাকি customer_id?"
+  - "একটি B-tree index-এ খোঁজা যায় শুধু তার সামনের দিকের কলাম(গুলো) ধরে: এটাই leftmost-prefix নিয়ম।"
+  - "index যদি আগে customer আর পরে তারিখ অনুযায়ী সাজানো থাকে, তবে একজন customer-এর row-গুলো আগে থেকেই তারিখের ক্রমে থাকে।"
+explanation: |
+  `(customer_id, ordered_at)` থাকলে engine সরাসরি একজন customer-এর entry-গুলোতে চলে যেতে পারে (সামনের কলামে equality)
+  এবং সেগুলো তারিখ অনুযায়ী আগে থেকেই সাজানো অবস্থায় পড়তে পারে, ফলে `ORDER BY ... LIMIT 20`-এর জন্য আলাদা কোনো sort
+  লাগে না এবং আগেভাগেই থেমে যাওয়া যায়। `status <> 'CANCELLED'` প্রায় প্রতিটি row-এর সাথেই মিলে যায়, তাই `status`-এর
+  উপর index এখানে কোনো কাজের নয়। `ix2` ও `ix4` শুরু হয়েছে এমন কলাম দিয়ে যেগুলোকে কুয়েরিটি equality দিয়ে পরীক্ষা করে
+  না, তাই এরা খোঁজার পরিধি একজন customer-এ নামিয়ে আনতে পারে না। তৃতীয় কলাম হিসেবে `status` যোগ করলে
+  (`customer_id, ordered_at, status`) ফিল্টারটি index-এর ভেতরেই যাচাই করা সম্ভব হতে পারত, তবে সবচেয়ে বেশি গুরুত্বপূর্ণ
+  হলো কলামের ক্রম।

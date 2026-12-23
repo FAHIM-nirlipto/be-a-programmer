@@ -1,0 +1,31 @@
+title: একটি local মডেলের কত মেমোরি লাগবে তা অনুমান করুন
+objective: parameter-এর সংখ্যা, quantisation আর KV-cache-এর আকার থেকে মেমোরির এমন একটি estimate তৈরি করা, যা দিয়ে hardware পরিকল্পনা করা যায়।
+instructions: |
+  একটি capacity planner লিখুন। stdin-এর প্রতিটি অ-ফাঁকা লাইন একটি করে মডেল run-এর বর্ণনা:
+
+  ```text
+  <name> <params_billion> <bits_per_weight> <layers> <kv_heads> <head_dim> <context_tokens>
+  ```
+
+  `params_billion` ও `bits_per_weight` দশমিক হতে পারে (Q4_K_M-এর মতো GGUF ফরম্যাট প্রায় 4.8 bit ব্যবহার করে)।
+  বাকি সংখ্যাগুলো পূর্ণসংখ্যা।
+
+  প্রতিটি মডেলের জন্য GB-তে হিসাব করুন, যেখানে **1 GB = 1,000,000,000 bytes**:
+
+  * weights = params x bits / 8
+  * kv cache = 2 x layers x kv_heads x head_dim x context x 2 bytes (key ও value রাখা হয় 16-bit-এ)
+  * total = weights + kv cache + 0.5 GB runtime overhead
+
+  এবং প্রিন্ট করুন `<name>: weights W GB, kv K GB, total T GB`, প্রতিটি সংখ্যা দশমিকের পর 2 ঘর পর্যন্ত।
+
+  কোনো লাইনে ঠিক 7টি field না থাকলে `line <n>: ERROR expected 7 fields` প্রিন্ট করুন (n = ফাঁকা লাইনগুলোসহ গোনা
+  1 থেকে শুরু হওয়া লাইন নম্বর) এবং পরের লাইনে চলে যান।
+hints:
+  - "আগে byte-এ হিসাব করুন, একেবারে শেষে GB-তে রূপান্তর করুন - এতে একক নিয়ে গোলমাল হয় না।"
+  - "params_billion x 1e9 দিলে weight-এর সংখ্যা পাওয়া যায়; byte পেতে bits দিয়ে গুণ করে 8 দিয়ে ভাগ করুন।"
+  - "enumerate(sys.stdin, start=1) ব্যবহার করুন, line.split() ফাঁকা হলে লাইনটি বাদ দিন, আর রূপান্তরের আগে len(parts) != 7 যাচাই করুন।"
+explanation: |
+  weight-এর মেমোরি আসলে একটি একক রূপান্তর: parameter সংখ্যাকে bits দিয়ে গুণ করলে bit পাওয়া যায়, আর 8 দিয়ে ভাগ করলে
+  byte। KV cache নির্ভর করে architecture আর context length-এর উপর, weight quantisation-এর উপর নয়; তাই একই মডেলের 4K আর
+  128K token-এ খুব আলাদা পরিমাণ মেমোরি লাগে - শেষ টেস্টটি এমন একটি 3B মডেল দেখায় যার cache তার weights-এর চেয়ে আট গুণ
+  বড়। সব অঙ্ক byte-এ করে শেষে একবার রূপান্তর করলে একক-সংক্রান্ত বেশিরভাগ ভুল এড়ানো যায়।

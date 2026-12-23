@@ -1,0 +1,106 @@
+title: নিজের Home Lab-এর অনুমোদিত সিকিউরিটি Assessment
+summary: |
+  একটি বিচ্ছিন্ন (isolated) virtual lab বানান, নিজের জন্য scope ও rules of engagement লিখুন, ল্যাবের মেশিনগুলো নিয়ম
+  মেনে assess করুন (recon, scanning, নিশ্চিতকরণ, ইচ্ছাকৃতভাবে vulnerable practice VM-এর নিয়ন্ত্রিত exploitation), এবং
+  executive summary, স্কোর করা finding, প্রমাণ ও remediation পরিকল্পনাসহ একটি পেশাদার penetration test রিপোর্ট দিন -
+  তারপর ঠিক করার পর আবার টেস্ট করুন।
+scenario: |
+  আপনি একটি জুনিয়র security রোলের জন্য প্রস্তুতি নিচ্ছেন এবং প্রমাণ দরকার যে একটি consultancy যেভাবে করে, আপনিও
+  শুরু থেকে শেষ পর্যন্ত একটি assessment চালাতে পারেন। আপনার "client" আপনি নিজেই: ল্যাবের প্রতিটি মেশিন আপনার, তাই
+  টেস্টের অনুমতি আপনি দিতে পারেন - তবুও কাগজপত্র লিখবেন, কারণ কাগজপত্রই কাজের অর্ধেক। ল্যাবে থাকবে আপনার নিজের
+  configure করা কয়েকটি সাধারণ মেশিন (SSH ও web server-সহ একটি Linux server, একটি Windows বা দ্বিতীয় Linux desktop) এবং
+  আক্রমণ করার জন্যই তৈরি এক-দুটি ইচ্ছাকৃতভাবে vulnerable practice VM বা অ্যাপ (যেমন Metasploitable, DVWA বা OWASP
+  Juice Shop)।
+
+  প্রতিটি কাজ ল্যাবের host-only নেটওয়ার্কের ভেতরেই থাকে। এই প্রজেক্টের কোনো কিছুই আপনার বাসার router, অন্যের device,
+  আপনার কর্মস্থল বা বিশ্ববিদ্যালয়ের নেটওয়ার্ক, কিংবা কোনো internet address-এর দিকে তাক করা যাবে না। লিখিত অনুমতি ছাড়া
+  সিস্টেম টেস্ট করা বেআইনি (যেমন US CFAA, UK Computer Misuse Act এবং বাংলাদেশের কার্যকর সাইবার আইনের অধীনে - এর
+  বর্তমান লেখাটি যাচাই করে নিন)।
+functional:
+  - "ল্যাব: একটি hypervisor (VirtualBox, VMware বা Hyper-V) ও একটি host-only/internal network, যেখান থেকে আপনার বাসার LAN বা internet-এ কোনো route নেই; টেস্টের আগে প্রতিটি VM-এর snapshot"
+  - "Rules of engagement ডকুমেন্ট: owner ও অনুমোদন (আপনার স্বাক্ষরসহ), scope-এর ভেতরের সুনির্দিষ্ট IP address, বাদ রাখা জিনিস (আপনার host মেশিন, hypervisor), সময়সীমা, অনুমোদিত ও নিষিদ্ধ কৌশল (denial of service নয়), প্রমাণ সংরক্ষণের নিয়ম এবং একটি rollback পরিকল্পনা"
+  - "Reconnaissance ও asset inventory: scope-এর প্রতিটি host, খোলা port, service ও version একটি টেবিলে লিপিবদ্ধ"
+  - "Vulnerability শনাক্তকরণ: automated scanning এবং সাথে হাতে-কলমে নিশ্চিতকরণ; false positive-গুলো সেভাবেই নথিভুক্ত"
+  - "শুধু ইচ্ছাকৃতভাবে vulnerable practice target-গুলোতে নিয়ন্ত্রিত exploitation, শুধু impact দেখানোর জন্য, যত কম ধাপে সম্ভব"
+  - "আপনার নিজের সাধারণ মেশিনগুলোর configuration রিভিউ: SSH settings, password policy, অপ্রয়োজনীয় service, firewall rule, patch level, ফাইল permission, logging"
+  - "রিপোর্ট: executive summary, scope ও methodology, findings টেবিল, বিস্তারিত finding (title, CVSS v3.1 vector ও score, আক্রান্ত asset, প্রমাণ, impact, সমাধান, reference), remediation roadmap, tool version-সহ appendix"
+  - "Remediation ও retest: নিজের মেশিনে অন্তত high ও critical finding-গুলো ঠিক বা harden করুন, আবার টেস্ট করুন এবং প্রতিটি finding-এর ফলাফল লিপিবদ্ধ করুন"
+  - "Detection check: ল্যাবের মেশিনগুলোর log রিভিউ করুন এবং আপনার কোন কোন টেস্ট কার্যকলাপ log হয়েছে আর কোনগুলো অদৃশ্য থেকে গেছে তা নোট করুন"
+nonFunctional:
+  - "Scope শৃঙ্খলা: প্রতিবার কোনো tool চালানোর আগে একটি scope-check ধাপ (যেমন sec-pentest-method চ্যালেঞ্জের scope guard) চলে"
+  - "পুনরুৎপাদনযোগ্য: কমান্ড, tool version ও timestamp একটি test log-এ লেখা থাকবে, যাতে অন্য কেউ assessment-টি আবার করতে পারে"
+  - "প্রমাণ redact করা থাকবে (রিপোর্টে আসল পাসওয়ার্ড বা key নয়) এবং raw প্রমাণ একটি encrypted ফোল্ডারে রাখা হবে"
+  - "রিপোর্টের প্রথম দুই পাতা অ-কারিগরি পাঠকের বোধগম্য, আর এর পরের অংশ ইঞ্জিনিয়ারদের জন্য সুনির্দিষ্ট"
+  - "রিপোর্টের প্রকাশিত সংস্করণে শুধু ল্যাবের IP address ও বানানো ডেটা থাকবে"
+architecture: |
+  ```text
+     Your physical computer (host) - EXCLUDED from scope
+     ┌──────────────────────────────────────────────────────────────────┐
+     │  Hypervisor                                                      │
+     │   host-only network 192.168.56.0/24  (no NAT, no bridge)         │
+     │   ┌────────────┐   ┌──────────────┐   ┌──────────────────────┐   │
+     │   │ attacker   │   │ linux-srv    │   │ practice VM          │   │
+     │   │ VM (tools) │──>│ SSH, web     │   │ (intentionally       │   │
+     │   │ .56.10     │   │ .56.20       │   │  vulnerable) .56.30  │   │
+     │   └────────────┘   └──────────────┘   └──────────────────────┘   │
+     └──────────────────────────────────────────────────────────────────┘
+  ```
+
+  ```text
+   assessment/
+   ├── 00-roe.md              rules of engagement + authorisation
+   ├── 01-test-log.md         timestamped commands and observations
+   ├── 02-inventory.csv       host, port, service, version
+   ├── 03-findings/F-01.md    one file per finding
+   ├── 04-report.md           the final report (also exported to PDF)
+   └── 05-retest.md           per-finding retest results
+  ```
+tasks:
+  - বিচ্ছিন্ন ল্যাব নেটওয়ার্ক বানান এবং isolation যাচাই করুন (ল্যাবের VM থেকে আপনার LAN বা internet-এ কোনো route নেই)
+  - প্রতিটি VM-এর snapshot নিন
+  - rules of engagement লিখে স্বাক্ষর করুন; scope-এর ভেতরের সুনির্দিষ্ট address ও বাদ রাখা জিনিস তালিকাভুক্ত করুন
+  - reconnaissance করুন এবং asset inventory বানান
+  - scan করুন, তারপর প্রতিটি সম্ভাব্য দুর্বলতা হাতে নিশ্চিত করুন; false positive চিহ্নিত করুন
+  - শুধু ইচ্ছাকৃতভাবে vulnerable practice VM-এ, ন্যূনতম ধাপে impact দেখান
+  - একটি hardening checklist ধরে আপনার সাধারণ ল্যাব মেশিনগুলোর configuration রিভিউ করুন
+  - প্রতিটি finding-কে CVSS v3.1 দিয়ে স্কোর করুন এবং প্রমাণ ও সমাধানসহ লিখে ফেলুন
+  - executive summary, methodology ও remediation roadmap লিখুন
+  - নিজের মেশিনের high ও critical সমস্যাগুলো ঠিক করুন, আবার টেস্ট করুন এবং ফলাফল লিপিবদ্ধ করুন
+  - কোন টেস্ট কার্যকলাপ ধরা পড়েছে তা দেখতে ল্যাবের log রিভিউ করুন
+milestones:
+  - id: m1
+    title: ল্যাব ও rules of engagement
+    description: একটি নিরাপদ, বিচ্ছিন্ন ল্যাব এবং টেস্ট অনুমোদনকারী কাগজপত্র।
+    acceptance:
+      - ল্যাবের নেটওয়ার্ক host-only/internal এবং isolation যাচাই করে লিপিবদ্ধ করা হয়েছে
+      - RoE-তে owner, scope-এর IP, বাদ রাখা জিনিস, সময়সীমা, নিষিদ্ধ কৌশল ও প্রমাণ সংরক্ষণের নিয়ম আছে
+      - প্রতিটি VM-এর টেস্ট-পূর্ব snapshot আছে
+  - id: m2
+    title: অনুসন্ধান ও যাচাই
+    description: inventory এবং নিশ্চিত করা দুর্বলতা।
+    acceptance:
+      - inventory-তে scope-এর প্রতিটি host, port, service ও version আছে
+      - রিপোর্ট করা প্রতিটি দুর্বলতা হাতে নিশ্চিত করা হয়েছে; false positive নথিভুক্ত
+      - test log-এ timestamp এবং ব্যবহৃত হুবহু কমান্ড আছে
+  - id: m3
+    title: রিপোর্ট
+    description: একটি পেশাদার penetration test রিপোর্ট।
+    acceptance:
+      - executive summary এক পাতারও কম জায়গায় সহজ ভাষায় সামগ্রিক ঝুঁকি ব্যাখ্যা করে
+      - প্রতিটি finding-এ title, CVSS v3.1 vector ও score, asset, প্রমাণ, impact ও সমাধান আছে
+      - প্রমাণ redact করা এবং remediation roadmap অগ্রাধিকার অনুযায়ী সাজানো
+  - id: m4
+    title: Remediation, retest ও detection রিভিউ
+    description: আসল engagement-এর মতো চক্রটি সম্পূর্ণ করুন।
+    acceptance:
+      - নিজের মেশিনের high ও critical finding ঠিক বা mitigate করে আবার টেস্ট করা হয়েছে
+      - retest ডকুমেন্টে প্রতিটি finding-এর জন্য fixed / not fixed / accepted লেখা আছে
+      - detection রিভিউতে কোন কার্যকলাপ log-এ এসেছে তার তালিকা এবং একটি detection উন্নতির প্রস্তাব আছে
+reviewChecklist:
+  - প্রথম scan-এর আগেই লিখিত অনুমোদন ও scope ছিল
+  - ল্যাব বিচ্ছিন্ন এবং এর বাইরের কিছু স্পর্শ করা হয়নি
+  - finding-গুলো নিশ্চিত, স্কোর করা, প্রমাণসহ এবং কাজে লাগানোর মতো
+  - exploitation শুধু ইচ্ছাকৃতভাবে vulnerable practice target-এ এবং ন্যূনতম মাত্রায় সীমিত ছিল
+  - রিপোর্টটি manager ও ইঞ্জিনিয়ার দুই পক্ষের জন্যই পড়তে সুবিধাজনক
+  - প্রমাণ redact করা; public সংস্করণে শুধু ল্যাবের ডেটা আছে
+  - সমাধানগুলো আবার টেস্ট করা হয়েছে এবং ফলাফল সৎভাবে লিপিবদ্ধ

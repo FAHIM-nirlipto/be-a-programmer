@@ -1,0 +1,21 @@
+title: যে SELECT INTO কিছুই খুঁজে পায় না
+objective: SELECT INTO শূন্য বা একাধিক row পেলে PL/SQL-এর কোন exception handler চলে তা আগে থেকে বলতে পারা।
+instructions: |
+  hr schema-টি Oracle-এ load করা হয়েছে (hr dataset-এর একই ডেটা)। Department 6 (Support)-এ দুজন employee আছে, আর
+  department 99-এর কোনো অস্তিত্ব নেই। ব্লকটি পড়ে ঠিক করুন এটি কী প্রিন্ট করে।
+question: কী প্রিন্ট হয়?
+options:
+  - "A none, তারপর B Mizan"
+  - "A none, তারপর B many"
+  - "শুধু 'error ORA-01403: no data found'"
+  - "A (ফাঁকা নামসহ), তারপর B many"
+hints:
+  - "SELECT INTO-কে ঠিক একটি row ফেরত দিতে হয়। শূন্য row আর একাধিক row - দুটি ক্ষেত্রে আলাদা আলাদা predefined exception ওঠে।"
+  - "প্রথম SELECT-টি নিজস্ব handler সহ নিজস্ব একটি ভেতরের ব্লকে মোড়ানো - handle করার পর execution চলতে থাকে।"
+  - "Department 6-এ দুজন employee আছে।"
+explanation: |
+  `SELECT ... INTO` **ঠিক একটি** row দাবি করে। department 99-এর জন্য এটি `NO_DATA_FOUND` (ORA-01403) তোলে, যা ভেতরের
+  ব্লক ধরে ফেলে এবং `A none` প্রিন্ট করে; এরপর execution ভেতরের ব্লকের পর থেকে চলতে থাকে। department 6-এর জন্য দুটি row
+  মিলে যায়, তাই `TOO_MANY_ROWS` (ORA-01422) ওঠে এবং বাইরের handler `B many` প্রিন্ট করে। nested ব্লক থাকলে প্রত্যাশিত
+  একটি error সেখানেই সামলে নেওয়া যায়। `WHEN OTHERS` কম ব্যবহার করুন, আর error চুপচাপ গিলে ফেলার জন্য কখনোই নয় - log
+  করুন এবং re-raise করুন।

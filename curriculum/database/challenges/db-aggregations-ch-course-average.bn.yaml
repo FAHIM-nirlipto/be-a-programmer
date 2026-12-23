@@ -1,0 +1,16 @@
+title: ভালো ফলাফলের কোর্সগুলো
+objective: AVG ও COUNT কীভাবে NULL মান সামলায় তা বোঝা এবং HAVING দিয়ে গ্রুপ ফিল্টার করা।
+instructions: |
+  Academic board সেই কোর্সগুলো চায় যেগুলোর **graded score-এর গড় 80 বা তার বেশি**।
+
+  * নম্বর না দেওয়া enrolment-গুলোকে (`score IS NULL`) শূন্য হিসেবে গোনা চলবে না।
+  * `code`, `graded` (graded enrolment-এর সংখ্যা), `avg_score` (দশমিকের পর 1 ঘর পর্যন্ত round করা) ফেরত দিন।
+  * প্রথমে `avg_score` অনুযায়ী বড় থেকে ছোট ক্রমে, তারপর `code` অনুযায়ী সাজান।
+hints:
+  - "COALESCE(score, 0) 'এখনো নম্বর দেওয়া হয়নি'-কে শূন্য বানিয়ে দেয় - কোর্সটির প্রতি এটি কি ন্যায্য?"
+  - "AVG(e.score) এমনিতেই NULL-গুলো উপেক্ষা করে। COUNT(*) row গোনে, COUNT(e.score) গোনে NULL নয় এমন score।"
+  - "SELECT-এ COUNT(e.score), AVG(e.score) ব্যবহার করুন, আর HAVING AVG(e.score) >= 80 দিন।"
+explanation: |
+  Aggregate function-গুলো NULL এড়িয়ে যায়: `AVG(score)` শুধু graded row-গুলোর গড় করে এবং `COUNT(score)` শুধু NULL নয় এমন
+  মানগুলো গোনে, আর `COUNT(*)` গোনে row। `COALESCE` দিয়ে NULL-কে 0 বানালে অর্থটা "অজানা" থেকে বদলে "শূন্য পেয়েছে" হয়ে যায়
+  এবং CS201, CS202 ও CS101-কে অন্যায্যভাবে সীমার নিচে টেনে নামায়। প্রতিটি রিপোর্টে NULL-এর অর্থ কী হবে, তা ভেবেচিন্তে ঠিক করুন।

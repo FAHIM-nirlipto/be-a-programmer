@@ -1,0 +1,30 @@
+title: "রিফ্যাক্টর: nested লুপ থেকে stream রিপোর্ট"
+objective: imperative লুপের বদলে groupingBy আর downstream collector দিয়ে পড়তে সহজ একটি stream pipeline লেখা।
+instructions: |
+  নিচের sales রিপোর্টটি কাজ করে, কিন্তু এটি 40 লাইনের লুপ, অস্থায়ী লিস্ট আর হাতে করা যোগ - আর finance টিমের নতুন দাবি:
+  **কাস্টমারদের বর্ণানুক্রমে দেখাতে হবে** (এখন ইনপুটের ক্রমে আসে)।
+
+  `main` রিফ্যাক্টর করুন যাতে এটি:
+
+  * `new BufferedReader(new InputStreamReader(System.in)).lines()` দিয়ে stdin-এর প্রতিটি লাইন পড়ে - কোথাও কোনো `for` বা
+    `while` লুপ থাকবে না;
+  * কেবল `PAID` status-এর অর্ডার রাখে (case-sensitive) এবং ফাঁকা লাইন উপেক্ষা করে;
+  * প্রতি কাস্টমারে একটি লাইন, **কাস্টমারের নাম অনুযায়ী sort করে**, `customer total` আকারে প্রিন্ট করে, যেখানে `total`
+    হলো সেই কাস্টমারের paid amount-গুলোর যোগফল (পূর্ণসংখ্যা);
+  * কোনো paid অর্ডার না থাকলে `no paid orders` প্রিন্ট করে।
+
+  ইনপুট লাইন দেখতে `orderId customer amount status` এর মতো, যেমন `17 rina 1200 PAID`।
+
+  কাঠামোর জন্য ইঙ্গিত: `groupingBy(Order::customer, TreeMap::new, summingInt(Order::amount))`।
+hints:
+  - "`record Order(String customer, int amount, String status)` যোগ করুন এবং ফাঁকা লাইন বাদ দেওয়ার পর `map(...)` দিয়ে প্রতিটি লাইনকে Order বানান।"
+  - |-
+    `filter(o -> o.status().equals("PAID"))`, তারপর `collect(Collectors.groupingBy(Order::customer, TreeMap::new, Collectors.summingInt(Order::amount)))` একটি sorted Map দেয়।
+  - |-
+    `totals.forEach((c, t) -> System.out.println(c + " " + t));` দিয়ে প্রিন্ট করুন, আর তার আগে ফাঁকা map-এর ক্ষেত্রটি সামলান।
+explanation: |
+  রিফ্যাক্টর করা সংস্করণটি ব্যবসায়িক নিয়মটি সরাসরি বলে: *paid অর্ডার, কাস্টমার অনুযায়ী গ্রুপ, amount যোগ, কাস্টমার
+  sorted*। তিন argument-এর `groupingBy` নেয় key function, একটি **map factory** (`TreeMap::new` বিনা পরিশ্রমেই key-গুলো
+  বর্ণানুক্রমে দেয় - নতুন requirement-এর পুরোটাই এটি) আর একটি **downstream collector** (`summingInt`), যা প্রতিটি গ্রুপ
+  নিয়ে কী করা হবে তা ঠিক করে। আগেরটির তুলনায় এখানে কোনো index ভেরিয়েবল নেই, লুপের ভেতরে লিস্টে `contains` নেই (যা ছিল
+  O(n^2)), আর মিলিয়ে রাখার মতো অস্থায়ী লিস্টও নেই। আচরণটি টেস্ট দিয়ে বেঁধে রাখা আছে, আর সেটিই রিফ্যাক্টরকে নিরাপদ করে।

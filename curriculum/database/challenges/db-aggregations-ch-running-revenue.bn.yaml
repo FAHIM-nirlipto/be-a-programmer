@@ -1,0 +1,19 @@
+title: revenue-র চলমান যোগফল
+objective: একটি aggregate করা কুয়েরির উপরে SUM() OVER (ORDER BY ...) দিয়ে ক্রমযোজিত যোগফল তৈরি করা।
+instructions: |
+  প্রতিষ্ঠাতারা একটি চার্ট চান, যাতে দেখা যায় সারা বছরে revenue কীভাবে **জমতে জমতে বেড়েছে**। শুধু বাতিল হয়নি এমন
+  অর্ডারগুলো ব্যবহার করে:
+
+  * `order_id`, `order_date` (`date(ordered_at)`), `order_total` (অর্ডারটির line-গুলোর যোগফল)
+  * `running_total` - এই অর্ডার এবং এর আগের সব অর্ডারের `order_total`-এর যোগফল
+
+  প্রথমে `order_date`, তারপর `order_id` অনুযায়ী সাজান।
+hints:
+  - "আগে প্রতি অর্ডারে একটি করে row হিসাব করুন (starter কোডটি তা-ই করে), তারপর তার উপরে একটি চলমান যোগফল যোগ করুন।"
+  - "একটি window function একটি aggregate-কে মুড়ে নিতে পারে: SUM(SUM(...)) OVER (...), অথবা starter কোডটিকে একটি CTE-তে বসিয়ে দিন।"
+  - "SUM(order_total) OVER (ORDER BY order_date, order_id) AS running_total"
+explanation: |
+  `SUM(x) OVER (ORDER BY ...)` window-র প্রথম row থেকে বর্তমান row পর্যন্ত যোগ করে - default frame হলো
+  `RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`। window-র `ORDER BY`-তে `order_id` রাখলে ক্রমটি অনন্য হয়; শুধু
+  তারিখ থাকলে একই দিনের দুটি অর্ডার peer হয়ে যেত এবং দুটিতেই দুই অর্ডারের মিলিত যোগফল দেখাত। কাজটিকে একটি CTE-তে ভাগ
+  করে নিলে (আগে aggregate, পরে window) প্রতিটি ধাপ সহজে টেস্ট করা যায়।

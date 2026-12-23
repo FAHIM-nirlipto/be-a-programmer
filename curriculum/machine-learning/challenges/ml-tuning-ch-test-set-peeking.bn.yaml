@@ -1,0 +1,61 @@
+title: "ডিবাগিং মিশন: যে tuning স্ক্রিপ্ট নিজের পরীক্ষার খাতা নিজেই দেখে"
+objective: test set-এর উপর বাছাই করা hyperparameter tuning শনাক্ত করা এবং সৎ train / validation / test workflow ফিরিয়ে আনা।
+instructions: |
+  scenario আর log পড়ুন, সবচেয়ে সম্ভাব্য root cause-টি বেছে নিন, তারপর প্রোগ্রামটি ঠিক করুন।
+
+  * ইনপুট (stdin): একটি পূর্ণসংখ্যা, random seed (যেমন `42`)।
+  * আউটপুট: তিনটি লাইন - `best k K`, `selection score S` (k বেছে নিতে যে score ব্যবহার হয়েছে) এবং `test accuracy T`
+    (দুটোই তিন দশমিক ঘরে)।
+
+  ডেটা 60 / 20 / 20 অনুপাতে `train`, `valid` ও `test`-এ ভাগ করা। মডেল সবসময় শুধু `train`-এর উপর fit করা হয়। candidate-গুলো
+  হলো `k = 1, 3, 5, ..., 15`; score সমান হলে ছোট k জেতে (কঠোর `>` রাখুন)। ডেটা তৈরি, split, k-NN মডেল এবং আউটপুটের format
+  হুবহু যেমন আছে তেমনই রাখুন।
+scenario: |
+  একটি ছোট ঋণদাতা প্রতিষ্ঠান আয়ের score ও ঋণের score থেকে default হওয়ার সম্ভাবনা আছে এমন ঋণের আবেদন চিহ্নিত করতে একটি
+  k-nearest-neighbours মডেল ব্যবহার করে। প্রতি তিন মাসে একটি স্ক্রিপ্ট এটিকে আবার ট্রেন করে, `k` tune করে এবং risk committee-র
+  জন্য accuracy report করে। report করা accuracy সবসময় বেশ সন্তোষজনকভাবে উঁচু থাকে, আর - অদ্ভুতভাবে - report-এর
+  "selection score" ও "test accuracy" প্রতিটি seed-এ ও প্রতিটি কোয়ার্টারে **সবসময় হুবহু একই**।
+
+  committee-র auditor দেখিয়েছেন, বাস্তবে default prediction-এর accuracy ধারাবাহিকভাবে report করা test accuracy-র চেয়ে কম।
+  ডেটা আগে থেকেই train, validation ও test set-এ ভাগ করা, তাই analyst জোর দিয়ে বলছেন evaluation পরিষ্কার। test accuracy কেন
+  সৎ estimate নয় তা খুঁজে বের করুন এবং স্ক্রিপ্টটি ঠিক করুন।
+hypotheses:
+  - text: tuning লুপ প্রতিটি k-কে test set-এর উপর score করে সেরাটি রাখে, তাই report করা test accuracy হলো আটটি test score-এর সর্বোচ্চটি - মডেল বাছাইয়ে test set ব্যবহার হয়েছে, আর validation set কখনো ব্যবহারই হয়নি।
+  - text: মডেলটি test row-গুলোর উপর ট্রেন হয়েছে।
+    why: knn_predict শুধু fit_rows হিসেবে pass করা row-গুলোতে খোঁজে, আর লুপ সবসময় train-ই pass করে। leak-টি score ব্যবহারের ধরনে, মডেল কী মুখস্থ করছে তাতে নয়।
+  - text: k-NN-এর feature scaling দরকার; তা না থাকায় accuracy ফুলে আছে।
+    why: scaling না থাকলে মডেল খারাপ হতে পারে, কিন্তু তাতে দুটি ভিন্ন সংখ্যা হুবহু এক হয়ে যায় না বা report করা score উপরের দিকে biased হয় না।
+  - text: test set খুব ছোট; বেশি row থাকলে দুটি সংখ্যা আলাদা হতো।
+    why: সংখ্যা দুটি গঠনগতভাবেই অভিন্ন - একই score দুবার প্রিন্ট হচ্ছে। বেশি row হলে bias কমত, কিন্তু দূর হতো না।
+  - text: k-এর বিজোড় মান ব্যবহার করায় টাই ভাঙে majority class-এর পক্ষে।
+    why: binary voting-এ বিজোড় k টাই হতে দেয় না। বাছাইয়ের জন্য কোন ডেটা সেট ব্যবহার হচ্ছে তার সাথে এর কোনো সম্পর্ক নেই।
+hints:
+  - selection score আর test accuracy সবসময় সমান হলে সম্ভবত দুটোই একই row-গুলোর উপর হিসাব করা হচ্ছে। লুপ প্রতিটি k-কে কোন row-গুলোতে score করে?
+  - স্ক্রিপ্টটি একটি valid set তৈরি করে। valid কোথায় কোথায় ব্যবহার হয়েছে সব খুঁজে দেখুন।
+  - "লুপের ভেতরে প্রতিটি candidate-কে accuracy(k, train, valid) দিয়ে score করুন; শেষ লাইনটি test-এর উপরই রাখুন যাতে test set ঠিক একবার ব্যবহার হয়।"
+rootCause: |
+  লুপটি প্রতিটি candidate-কে `accuracy(k, train, test)` দিয়ে যাচাই করে সর্বোচ্চটি রাখে। অর্থাৎ test set ব্যবহার হয়েছে `k`
+  **বেছে নিতে**, আর report করা "test accuracy" হলো স্রেফ আটটি test score-এর সেরাটি - selection score-এর সাথে একই সংখ্যা, এ
+  কারণেই লাইন দুটি সবসময় মিলে যেত। কয়েকটি noisy score থেকে সর্বোচ্চটি বেছে নিলে তা উপরের দিকে biased হয়: বিজয়ীর সুবিধার
+  কিছুটা এই নির্দিষ্ট 20টি test row-তে ভাগ্যের ফল, আর সেই ভাগ্য নতুন আবেদনকারীদের ক্ষেত্রে সাথে যায় না। এদিকে `valid` split
+  তৈরি হয়েছে কিন্তু কখনো ব্যবহার হয়নি।
+
+  সমাধান হলো validation set দিয়ে বাছাই করা এবং test set-কে একবারের চূড়ান্ত পরিমাপের জন্য রেখে দেওয়া:
+
+  ```python
+  for k in [1, 3, 5, 7, 9, 11, 13, 15]:
+      score = accuracy(k, train, valid)      # choose with validation data
+      ...
+  print(f"test accuracy {accuracy(best_k, train, test):.3f}")   # judge once with test data
+  ```
+
+  ঠিক করার পরে selection score ও test accuracy আলাদা হয়, কখনো অনেকখানি (প্রতিটিতে 20টি row খুবই অল্প ডেটা), আর test-এর
+  সংখ্যাটি বেছে নেওয়া মডেলের একটি সৎ estimate। scikit-learn-এ এই গঠনটি হলো `GridSearchCV(...).fit(X_train, y_train)` - যা
+  training ডেটার ভেতরেই cross-validation দিয়ে tune করে - এবং তারপর একটিমাত্র `search.score(X_test, y_test)`।
+explanation: |
+  যে ডেটা কোনো সিদ্ধান্তকে প্রভাবিত করে, সেটি আর সেই সিদ্ধান্ত থেকে স্বাধীন থাকে না। test accuracy দেখে `k` বাছলে test set
+  হয়ে যায় দ্বিতীয় একটি validation set, আর report করা সংখ্যাটি হয় আশাবাদী - grid search-এর `best_score_` সামান্য আশাবাদী
+  হওয়ার কারণও একই। লক্ষ করুন, seed বদলালে সৎ সংখ্যাগুলো কতটা লাফায়: 20-row-এর validation ও test set-এ একটি মাত্র prediction
+  accuracy 5 point বদলে দেয়। বাস্তবে আপনি বাছাইয়ের জন্য test বাদে বাকি 80টি row-এর উপর cross-validation করতেন, যা একটি 20-row
+  validation set-এর চেয়ে কম noisy, এবং প্রায়ই চূড়ান্ত test-এর আগে বেছে নেওয়া মডেলটিকে train + validation-এর উপর আবার fit
+  করতেন।

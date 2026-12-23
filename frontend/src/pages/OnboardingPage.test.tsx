@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import OnboardingPage from "./OnboardingPage";
+import { translate } from "@/lib/i18n";
 import { useAuth } from "@/stores/auth";
 import { usePrefs } from "@/stores/prefs";
 
@@ -123,8 +124,10 @@ describe("OnboardingPage", () => {
     await u.click(screen.getByRole("radio", { name: /yes/i }));
     await u.click(screen.getByRole("button", { name: /build my plan/i }));
 
-    expect(await screen.findByText("Excellent.")).toBeInTheDocument();
-    expect(screen.getByText("We will start from zero and guide you step by step.")).toBeInTheDocument();
+    // The learner picked বাংলা, so from here on the interface is in Bangla
+    // (English: "Excellent." / "We will start from zero and guide you step by step." / "Start my first lesson").
+    expect(await screen.findByText(translate("bn", "account.onboarding.doneTitle"))).toBeInTheDocument();
+    expect(screen.getByText(translate("bn", "account.onboarding.doneText"))).toBeInTheDocument();
     expect(await screen.findByText("4.6")).toBeInTheDocument();
 
     const put = calls.find((c) => c.method === "PUT" && c.url.endsWith("/api/me/profile"));
@@ -141,7 +144,7 @@ describe("OnboardingPage", () => {
     });
     expect(usePrefs.getState().lang).toBe("bn");
 
-    await u.click(screen.getByRole("button", { name: /start my first lesson/i }));
+    await u.click(screen.getByRole("button", { name: new RegExp(translate("bn", "account.onboarding.startFirstLesson")) }));
     expect(await screen.findByText("LESSON PAGE")).toBeInTheDocument();
   }, 30_000);
 });

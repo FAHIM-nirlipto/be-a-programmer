@@ -1,0 +1,50 @@
+title: fix-এর তালিকায় অগ্রাধিকার ঠিক করুন এবং সময় পেরিয়ে যাওয়া SLA চিহ্নিত করুন
+objective: CVSS, EPSS, CISA KEV ও exposure মিলিয়ে একটি priority নির্ধারণ করা, remediation-এর due date হিসাব করা এবং overdue finding-গুলো রিপোর্ট করা।
+instructions: |
+  আপনার টিমের vulnerability policy প্রতিটি finding-কে remediation-এর সময়সীমা (SLA)-সহ একটি priority-তে পরিণত করে।
+  security lead প্রতি সোমবার যে রিপোর্টটি পড়েন, সেটি লিখুন।
+
+  **ইনপুট (stdin)**, ফাঁকা লাইন উপেক্ষা করা হয়। প্রথম লাইনটি হলো `TODAY <yyyy-mm-dd>`। বাকি প্রতিটি লাইন একটি finding:
+
+  ```text
+  <id> <cvss> <epss> <kev> <exposure> <found>
+  VULN-101 9.8 0.92 yes internet 2026-02-10
+  ```
+
+  `cvss` হলো 0.0-10.0-এর মধ্যে একটি সংখ্যা, `epss` 0-1-এর মধ্যে একটি সম্ভাবনা, `kev` হলো `yes` অথবা `no` (CISA KEV-এ
+  তালিকাভুক্ত কি না), `exposure` হলো `internet` অথবা `internal`, আর `found` হলো খুঁজে পাওয়ার তারিখ।
+
+  **Policy** - প্রথম যে নিয়মটি মিলে যায় সেটিই জেতে:
+
+  | Priority | নিয়ম | যত দিনের মধ্যে fix |
+  |---|---|---|
+  | P1 | KEV-এ আছে, **অথবা** `internet` asset-এ CVSS >= 9.0 | 7 দিন |
+  | P2 | CVSS >= 7.0, **অথবা** EPSS >= 0.10 | 30 দিন |
+  | P3 | CVSS >= 4.0 | 90 দিন |
+  | P4 | বাকি সবকিছু | 180 দিন |
+
+  `due = found + days`। TODAY যখন due date-এর **পরে**, তখনই একটি finding overdue (আজই due হলে সেটি এখনো on track)।
+
+  **আউটপুট**: প্রতিটি finding-এর জন্য একটি লাইন, প্রথমে priority, তারপর due date, তারপর id (টেক্সট হিসেবে তুলনা করে)
+  অনুযায়ী সাজানো:
+
+  ```text
+  P1 VULN-101 due 2026-02-17 OVERDUE by 12 days
+  P2 VULN-102 due 2026-03-03 on track
+  ```
+
+  সংখ্যাটি 1 হলে `days`-এর বদলে `day` ব্যবহার করুন। শেষ লাইনটি হলো `OVERDUE <n> of <total>`।
+hints:
+  - "priority(cvss, epss, kev, exposure) নামে একটি ফাংশন লিখুন, যাতে চারটি নিয়ম টেবিলের ক্রমে থাকে এবং একটি মিলে যাওয়ামাত্র return করে। আগে cvss ও epss-কে float() দিয়ে রূপান্তর করে নিন - স্ট্রিং তুলনা করলে ভুল উত্তর আসে।"
+  - "তারিখের জন্য datetime.date.fromisoformat() এবং সময়সীমার জন্য timedelta(days=...) ব্যবহার করুন। (priority, due, id) tuple জমা করে সেগুলো sort করুন - tuple sort হয় element ধরে ধরে, আর টেক্সট হিসেবে 'P1' < 'P2'।"
+  - "(today - due).days হলো কত দিন দেরি হয়েছে সেই সংখ্যা; শুধু > 0 মান মানেই OVERDUE। প্রিন্ট করার সময়ই সেগুলো গুনে রাখুন, তারপর summary লাইনটি প্রিন্ট করুন।"
+explanation: |
+  পরিণত টিমগুলো যেভাবে অগ্রাধিকার ঠিক করে, policy-টি তারই প্রতিফলন: **আগে যেগুলোর exploitation হচ্ছে বলে জানা**
+  (CISA KEV), তারপর attacker পৌঁছাতে পারে এমন asset-এর critical severity, তারপর high severity অথবা exploitation-এর
+  উঁচু পূর্বাভাসিত সম্ভাবনা (EPSS), তারপর বাকিগুলো। নিয়মগুলোকে সাথে সাথে return করা `if` statement-এর একটি ক্রমবদ্ধ
+  তালিকা হিসেবে লিখলে "first match wins" ব্যাপারটি স্পষ্ট হয় এবং audit করাও সহজ হয়।
+
+  তারিখগুলো সত্যিকারের `date` অবজেক্ট, তাই মাসের দৈর্ঘ্য ও leap year (2028-02-29) আপনার হয়ে সামলে নেওয়া হয়, আর দুটি
+  তারিখ বিয়োগ করলে একটি `timedelta` পাওয়া যায় যার `.days`-ই হলো দেরির পরিমাণ। `(priority, due, id)` tuple sort করলে
+  ঠিক সেই ক্রমটিই পাওয়া যায় যা টিমের দরকার: সবচেয়ে জরুরি এবং সবচেয়ে বেশি overdue-গুলো সবার উপরে। এ রকম একটি রিপোর্ট -
+  সাথে যাচাই করা closure - এটাই auditor-রা দেখতে চান, যখন তাঁরা পরীক্ষা করেন আপনার SLA-গুলো সত্যিই মানা হয় কি না।

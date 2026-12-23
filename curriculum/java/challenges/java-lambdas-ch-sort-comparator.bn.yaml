@@ -1,0 +1,22 @@
+title: "প্রোডাক্ট ক্যাটালগ sort করুন"
+objective: lambda আর method reference দিয়ে multi-key Comparator বানানো এবং রানটাইমে সেটি বেছে নেওয়া।
+instructions: |
+  দোকানের প্রোডাক্ট পেজে একটি "Sort by" drop-down আছে। method reference দিয়ে বানানো `Comparator` ব্যবহার করে সেটি
+  ইমপ্লিমেন্ট করুন।
+
+  * ইনপুট (stdin): প্রথম লাইনে sort mode - `price`, `name` বা `stock`। পরের প্রতিটি ফাঁকা নয় এমন লাইন একটি প্রোডাক্ট
+    `name;price;stock` (price আর stock পূর্ণসংখ্যা; নামে স্পেস থাকতে পারে)।
+  * sort-এর নিয়ম:
+    * `price` - সস্তা আগে; দাম সমান হলে নাম A-Z।
+    * `name` - নাম A-Z, বড়/ছোট হাতের অক্ষর উপেক্ষা করে।
+    * `stock` - বেশি stock আগে; stock সমান হলে দাম অনুযায়ী, সস্তা আগে।
+  * আউটপুট: sorted ক্রমে প্রোডাক্টের নাম, প্রতি লাইনে একটি।
+hints:
+  - "`Comparator.comparingInt(Product::price)` দাম অনুযায়ী sort করে; `.thenComparing(Product::name)` সমান হলে মীমাংসা করে।"
+  - "case-insensitive নামের জন্য: `Comparator.comparing(Product::name, String.CASE_INSENSITIVE_ORDER)`।"
+  - "stock-এর জন্য: `Comparator.comparingInt(Product::stock).reversed().thenComparingInt(Product::price)` - `reversed()` অবশ্যই `thenComparing...`-এর আগে আসবে।"
+explanation: |
+  `Comparator.comparing...` factory মেথডগুলো একটি *key extractor* (`Product::price` এর মতো method reference) নেয় এবং
+  আপনার হয়ে তুলনাটি বানিয়ে দেয় - overflow হতে পারে এমন বিয়োগের কৌশল লাগে না। `thenComparing` দিয়ে chain করলে
+  tie-breaker যোগ হয়, আর `reversed()` এ পর্যন্ত বানানো সবকিছু উল্টে দেয়, তাই এটি stock key-এর ঠিক পরেই বসে। মেথড থেকে
+  `Comparator` ফেরত দেওয়া হলো রানটাইমে আচরণ বেছে নেওয়ার lambda উপায়: caller কেবল `sort(comparatorFor(mode))` কল করে।

@@ -1,0 +1,22 @@
+title: গ্রাহকের নামসহ অর্ডারের মোট মূল্য
+objective: তিনটি টেবিল join করা এবং line item-গুলোকে aggregate করে অর্ডারের মোট মূল্য বের করা।
+instructions: |
+  Customer support টিম প্রতিটি অর্ডারের একটি চটজলদি তালিকা চায় - কে অর্ডারটি দিয়েছেন এবং সেটির মূল্য কত ছিল, তা-সহ।
+
+  প্রতিটি অর্ডারের জন্য একটি করে row ফেরত দিন, যাতে থাকবে:
+
+  * `order_id`
+  * `customer` - গ্রাহকের `name`
+  * `status`
+  * `total` - অর্ডারের line-গুলোর `quantity * unit_price`-এর যোগফল
+
+  `order_id` অনুযায়ী সাজান। বাতিল হওয়া অর্ডারগুলোও রাখুন (support টিমের সেগুলো দেখা দরকার)।
+hints:
+  - "গ্রাহকের নাম থাকে customers-এ, টাকার হিসাব থাকে order_items-এ। দুটিকেই orders-এর সাথে join করতে হবে।"
+  - "customers-কে join করুন ON customers.id = orders.customer_id দিয়ে, আর order_items-কে ON order_items.order_id = orders.id দিয়ে।"
+  - "একটি অর্ডারে একাধিক line থাকে বলে GROUP BY o.id, c.name, o.status করুন এবং SUM(oi.quantity * oi.unit_price) ব্যবহার করুন।"
+explanation: |
+  `order_items` join করলে row-এর সংখ্যা বেড়ে যায়: তিনটি line-এর একটি অর্ডার তিনবার দেখা দেয়। `GROUP BY` সেগুলোকে আবার
+  গুটিয়ে প্রতি অর্ডারে একটি row বানায়, আর `SUM` line-গুলোর মূল্য যোগ করে। আমরা `order_items`-এর `unit_price` ব্যবহার করি,
+  বর্তমান `products.price` নয়, কারণ কেনার সময়ের দামটিই গ্রাহক আসলে পরিশোধ করেছেন - দাম পরে বদলে যায়। এখানে inner join-ই
+  সঠিক, কারণ প্রতিটি অর্ডারের একজন গ্রাহক এবং অন্তত একটি line আছে।

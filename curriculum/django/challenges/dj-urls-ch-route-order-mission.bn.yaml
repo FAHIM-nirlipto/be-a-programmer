@@ -1,0 +1,50 @@
+title: "মিশন: Create Event পেজে দেখাচ্ছে 'Event not found'"
+objective: URL প্যাটার্নের ক্রমজনিত এমন একটি বাগ খুঁজে ঠিক করা, যেখানে একটি generic প্যাটার্ন একটি নির্দিষ্ট প্যাটার্নকে গিলে ফেলে।
+scenario: |
+  Campus Events-এ সবে দুটি নতুন পেজ এসেছে: `/events/new/`-এ **Create event** এবং `/events/archive/`-এ
+  **Past events**। production-এ **Create event**-এ ক্লিক করলে একটি 404 পেজ আসে, যাতে লেখা *"Event not found"*।
+  error tracker জানাচ্ছে, 404-টি raise করেছে `event_detail`, `slug='new'` নিয়ে। view-গুলোতে কেউ হাতই দেয়নি।
+
+  Django ছাড়াই সমস্যাটি আবার ঘটিয়ে দেখার জন্য এক সহকর্মী URL-এর লিস্টটি ছোট একটি router স্ক্রিপ্টে কপি করেছেন (নিচে)।
+  এটি stdin থেকে প্রতি লাইনে একটি করে path পড়ে এবং প্রিন্ট করে কোন view সেটি সামলাবে, সাথে ধরা পড়া argument-গুলো।
+  স্ক্রিপ্টটি এমনভাবে ঠিক করুন যাতে প্রতিটি path সঠিক view-তে পৌঁছায়, **routing engine (`resolve`) না বদলে** - বাগটি
+  আছে ডেটায়।
+
+  প্রত্যাশিত আচরণ:
+
+  ```text
+  /events/            -> event_list {}
+  /events/new/        -> event_create {}
+  /events/archive/    -> event_archive {}
+  /events/ai-meetup/  -> event_detail {'slug': 'ai-meetup'}
+  ```
+hypotheses:
+  - text: "প্যাটার্নগুলো উপর থেকে নিচে চেষ্টা করা হয় এবং প্রথম যেটি match করে সেটিই জেতে; generic <slug:slug> প্যাটার্নটি new/ ও archive/-এর আগে রাখা আছে, আর 'new' একটি বৈধ slug।"
+  - text: "slug converter-টি নষ্ট, 'new' শব্দটির সাথে এর match করার কথা নয়।"
+    why: "'new' অক্ষর দিয়েই তৈরি, তাই এটি পুরোপুরি বৈধ একটি slug। converter ঠিক তা-ই করছে যা তার করার কথা।"
+  - text: "ব্যবহারকারী লগ ইন করা নেই বলে event_create view-টি Http404 raise করে।"
+    why: log দেখাচ্ছে রিকোয়েস্টটি সামলাচ্ছে event_detail; event_create কখনো কলই হয় না।
+  - text: "শেষের slash-টি নেই, তাই APPEND_SLASH ভুল পেজে redirect করে দেয়।"
+    why: রিকোয়েস্টের path আগে থেকেই slash দিয়ে শেষ হয়েছে, আর রেসপন্সটি 404, 301 redirect নয়।
+instructions: |
+  1. যে হাইপোথিসিসটি error output-কে সবচেয়ে ভালোভাবে ব্যাখ্যা করে সেটি বেছে নিন।
+  2. `URLPATTERNS` এমনভাবে ঠিক করুন যাতে প্রতিটি path সঠিক view-তে পৌঁছায়। প্রতিটি প্যাটার্ন রেখে দিন; বদলাতে পারে শুধু
+     সেগুলোর বিন্যাস।
+  3. ইনপুট: প্রতি লাইনে একটি করে path। আউটপুট: প্রতি লাইনে `<view> <kwargs>` অথবা `404`।
+hints:
+  - /events/new/-কে হাতে হাতে লিস্টের ভেতর দিয়ে চালিয়ে দেখুন, একবারে একটি করে প্যাটার্ন। কোন প্যাটার্নটি সবার আগে match করে?
+  - "Django কখনো \"সবচেয়ে ভালো\" match খোঁজে না - খোঁজে শুধু প্রথমটি। নির্দিষ্ট, স্থির path-গুলোকে আগে আসতে হবে।"
+  - ("events/new/", ...) ও ("events/archive/", ...)-কে <slug:slug> প্যাটার্নগুলোর উপরে নিয়ে যান।
+explanation: |
+  Django-র URL resolver `urlpatterns`-এর ভেতর দিয়ে ক্রমানুসারে এগোয় এবং পুরো path-এর সাথে match করা প্রথম প্যাটার্নেই
+  থেমে যায়। `new` ও `archive` বৈধ slug, তাই স্থির প্যাটার্নগুলো চেষ্টা করার সুযোগ পাওয়ার আগেই `<slug:slug>/` সেগুলো
+  ধরে ফেলেছে। যেসব parameter-যুক্ত path স্থির path-কে গিলে ফেলতে পারে, স্থির path-গুলোকে সেগুলোর আগে রাখুন। একটি ভালো
+  অভ্যাস: converter-সহ কোনো প্যাটার্ন যোগ করার সময় নিজেকে জিজ্ঞেস করুন, "বিদ্যমান কোন কোন স্থির URL-এর সাথেও এটি match
+  করতে পারে?" - এবং এমন একটি টেস্ট লিখুন যা `reverse("events:create")`-কে `event_create` view-তে resolve করে।
+rootCause: |
+  `events/urls.py`-তে `path("<slug:slug>/", views.event_detail, name="detail")` রাখা ছিল `path("new/", ...)` ও
+  `path("archive/", ...)`-এর আগে। resolver-এ যে প্রথমে match করে সে-ই জেতে (first-match-wins), আর `new` একটি বৈধ
+  slug, তাই `/events/new/`-এর প্রতিটি রিকোয়েস্ট চলে যাচ্ছিল `event_detail`-এর হাতে, আর সেটি তখন
+  `get_object_or_404(Event, slug="new")` কল করে Http404 raise করছিল। প্যাটার্নগুলোর ক্রম বদলে দিলেই (স্থির path আগে)
+  এটি ঠিক হয়ে যায়। `assert resolve("/events/new/").func is views.event_create`-এর মতো একটি টেস্ট থাকলে CI-তেই এটি ধরা
+  পড়ে যেত।

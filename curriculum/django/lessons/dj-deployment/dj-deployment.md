@@ -49,6 +49,30 @@ quiz:
       - "uvicorn config.wsgi:application"
     answer: 1
     explanation: The ASGI entry point is config.asgi:application. Gunicorn manages processes and the Uvicorn worker class (package uvicorn-worker) speaks ASGI. Plain "uvicorn config.asgi:application --workers 4" also works.
+  - type: output
+    question: This mimics a release script that stops at the first failing step. What does it print?
+    code: |
+      steps = ["migrate", "collectstatic", "check", "restart"]
+      done = []
+      for step in steps:
+          if step == "check":
+              print("stop at", step)
+              break
+          done.append(step)
+      print(done)
+    answer: |
+      stop at check
+      ['migrate', 'collectstatic']
+    explanation: The loop breaks when the check step fails, so restart is never reached. A release script must stop at the first failure - the old version keeps running instead of a half-prepared new one.
+  - type: choice
+    question: After a deploy the site shows "502 Bad Gateway", but the nginx process is running normally. What is the most likely cause?
+    options:
+      - "The browser cache is full"
+      - "nginx cannot get an answer from Gunicorn - it crashed on start, listens on another port, or a worker timed out"
+      - "collectstatic was not run"
+      - "The TLS certificate has expired"
+    answer: 1
+    explanation: 502 is nginx saying "the server behind me did not answer properly". Look at the Gunicorn log and its bind address first. Missing static files give unstyled pages or 404s, and an expired certificate gives a browser warning - not a 502.
 exercise:
   prompt: >
     This helper generates the Gunicorn command for servers with different CPU counts. It uses `2 * cores` workers and
@@ -228,6 +252,58 @@ sudo systemctl restart campus-gunicorn     # and restart Celery workers too
    schema or missing assets. A process manager (systemd, supervisor, or the container platform) restarts crashed
    processes.
 
+## Another worked example
+
+Step 3 of the walkthrough said that manifest storage gives files hashed names. That idea is easier to trust once you
+have seen it work, so here is a small pure-Python model of what `collectstatic` and the `{% static %}` template tag do
+with `CompressedManifestStaticFilesStorage`. Two releases are compared: in the second one only the CSS file changed.
+
+```python
+import hashlib
+
+def hashed_name(path, content):
+    digest = hashlib.md5(content.encode()).hexdigest()[:8]
+    stem, ext = path.rsplit(".", 1)
+    return f"{stem}.{digest}.{ext}"
+
+def collectstatic(sources):
+    """Mimics manifest storage: returns {original name: hashed name}."""
+    return {path: hashed_name(path, content) for path, content in sources.items()}
+
+def static(manifest, path):
+    if path not in manifest:
+        raise ValueError(f"Missing staticfiles manifest entry for '{path}'")
+    return "/static/" + manifest[path]
+
+release_1 = {"css/app.css": "body { color: black; }", "js/app.js": "console.log('v1');"}
+release_2 = {"css/app.css": "body { color: navy; }", "js/app.js": "console.log('v1');"}
+
+m1 = collectstatic(release_1)
+m2 = collectstatic(release_2)
+for path in release_1:
+    changed = "changed" if m1[path] != m2[path] else "same URL, still cached"
+    print(static(m1, path), "->", static(m2, path), f"({changed})")
+
+try:
+    static(m2, "css/ap.css")
+except ValueError as error:
+    print("error:", error)
+```
+
+What is new here:
+
+* The hash is calculated from the file's **content**, not from the date or a version number. The CSS changed, so its
+  URL changed: `/static/css/app.945f4436.css -> /static/css/app.1e1324ee.css (changed)`. Browsers see a new URL
+  and download the new file immediately - no "please press Ctrl+F5" after a deploy.
+* The JavaScript file is identical in both releases, so it keeps its name:
+  `/static/js/app.3f8c4101.js -> /static/js/app.3f8c4101.js (same URL, still cached)`. That is why WhiteNoise can
+  safely tell browsers to cache hashed files for a year.
+* The **manifest** is the dictionary that maps the name you write in a template (`css/app.css`) to the hashed name on
+  disk. Django writes it to `staticfiles.json` inside `STATIC_ROOT` during `collectstatic`.
+* A typo in a template is caught loudly. The last line prints
+  `error: Missing staticfiles manifest entry for 'css/ap.css'` - the same message real Django raises, and the reason
+  a forgotten `collectstatic` shows up as a 500 error instead of a silently unstyled page.
+
 ## Common mistakes
 
 * **Unstyled admin after `DEBUG=False`** - Django stops serving static files itself; you forgot WhiteNoise/nginx or
@@ -240,6 +316,26 @@ sudo systemctl restart campus-gunicorn     # and restart Celery workers too
 * **Forgetting `migrate`** before starting the new version - `ProgrammingError: column ... does not exist`.
 * **Serving media with WhiteNoise** - it only handles static files known at startup; uploads need nginx or object
   storage.
+
+## Try it yourself
+
+Three short drills. The first two are small Python programs for the Playground; the third is a reading exercise on
+the configuration files above.
+
+1. **Workers for a small server.** Write `workers(cores, memory_mb)` that returns the smaller of `2 * cores + 1` and
+   `memory_mb // 150` (assume one worker needs about 150 MB). Print the result for `(2, 2048)`, `(4, 1024)` and
+   `(1, 512)`. *Expected:* `5 6 3` - on the second server memory, not CPU, is the limit.
+2. **A release that stops.** Put the five release commands (`install`, `migrate`, `collectstatic`, `check`,
+   `restart`) in a list and a set `failing = {"collectstatic"}`. Loop over the steps, print `ok: <step>` for each
+   successful one, and on the first failing step print `FAILED: <step> - release aborted` and stop. *Expected:* three
+   lines - `ok: install`, `ok: migrate`, `FAILED: collectstatic - release aborted` - and no `restart`.
+3. **Follow one request.** Using the nginx configuration above, write down what happens to
+   `http://campus-events.example.org/media/posters/fair.png` from the browser to the file on disk. *Expected:* the
+   port-80 server answers `301` to the `https://` URL; the port-443 server matches `location /media/` and nginx itself
+   reads `/srv/campus/media/posters/fair.png` - Gunicorn and Django never see the request.
+
+When a deployment misbehaves, walk the same path as the request - browser, nginx, Gunicorn, Django - and check the log
+of each layer in that order. The first layer that has no record of the request is where the problem sits.
 
 ## Mini assignment
 

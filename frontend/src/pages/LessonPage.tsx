@@ -31,6 +31,7 @@ import { LessonQuiz } from "@/components/lesson/LessonQuiz";
 import { Outline, ReadingProgress, useSectionOutline } from "@/components/lesson/Outline";
 import { useBookmark } from "@/components/lesson/useBookmark";
 import { DIFFICULTY_TONE, typeMeta } from "@/components/challenge/meta";
+import { levelLabel } from "@/components/roadmap/meta";
 import { useT } from "@/lib/i18n";
 import { usePrefs, type Lang } from "@/stores/prefs";
 import { useMentor } from "@/stores/mentor";
@@ -93,7 +94,7 @@ export default function LessonPage() {
 
   if (lesson.isLoading) return <LessonSkeleton />;
   if (lesson.isError || !l)
-    return <ErrorState message={errorMessage(lesson.error, "This lesson could not be loaded.")} onRetry={() => void lesson.refetch()} />;
+    return <ErrorState message={errorMessage(lesson.error, t("learn.lesson.loadError"))} onRetry={() => void lesson.refetch()} />;
 
   const completed = l.progress.status === "COMPLETED" || justCompleted;
 
@@ -111,11 +112,11 @@ export default function LessonPage() {
     ...(l.exercise ? [{ id: "exercise", text: t("lesson.exercise") }] : []),
     ...(l.quiz.length ? [{ id: "quiz", text: t("lesson.quiz") }] : []),
     ...(l.challenges.length ? [{ id: "practice", text: t("lesson.practice") }] : []),
-    { id: "finish", text: completed ? t("lesson.completed") : "Finish the lesson" },
+    { id: "finish", text: completed ? t("lesson.completed") : t("learn.lesson.finish") },
   ];
 
   const askMentor = () => {
-    ask(`I'm studying the lesson "${l.title}". Can you explain its key idea in simpler words, with a small example?`);
+    ask(t("learn.lesson.mentorPrompt", { title: l.title }));
     setMentorOpen(true);
   };
 
@@ -126,7 +127,7 @@ export default function LessonPage() {
       <ReadingProgress />
       <div className="grid gap-10 xl:grid-cols-[minmax(0,1fr)_220px]">
         <article className="mx-auto w-full min-w-0 max-w-3xl">
-          <nav aria-label="Breadcrumb" className="mb-4 flex flex-wrap items-center gap-1 text-sm text-muted">
+          <nav aria-label={t("learn.lesson.breadcrumb")} className="mb-4 flex flex-wrap items-center gap-1 text-sm text-muted">
             <Link to="/learn" className="hover:text-fg">
               {t("nav.learn")}
             </Link>
@@ -141,7 +142,7 @@ export default function LessonPage() {
           <header className="mb-6">
             <h1 className="font-display text-3xl font-bold leading-tight tracking-tight sm:text-4xl">{l.title}</h1>
             <div className="mt-3 flex flex-wrap items-center gap-2">
-              <Badge tone={DIFFICULTY_TONE[l.difficulty]}>{l.difficulty}</Badge>
+              <Badge tone={DIFFICULTY_TONE[l.difficulty]}>{levelLabel(l.difficulty)}</Badge>
               <Badge>
                 <Clock /> {l.minutes} {t("common.minutes")}
               </Badge>
@@ -150,13 +151,13 @@ export default function LessonPage() {
                   <CheckCircle2 /> {t("lesson.completed")}
                 </Badge>
               ) : (
-                <Badge tone="accent">In progress</Badge>
+                <Badge tone="accent">{t("learn.lesson.inProgress")}</Badge>
               )}
-              {l.progress.quizAttempts > 0 && <Badge>Quiz best {Math.round(l.progress.quizBestScore)}%</Badge>}
+              {l.progress.quizAttempts > 0 && <Badge>{t("learn.lesson.quizBest", { score: Math.round(l.progress.quizBestScore) })}</Badge>}
             </div>
             <div className="mt-4 flex flex-wrap items-center gap-2">
               <Segmented<Lang>
-                label="Lesson language"
+                label={t("learn.lesson.language")}
                 size="sm"
                 value={lang}
                 onChange={setLang}
@@ -167,10 +168,10 @@ export default function LessonPage() {
               />
               <Button variant="outline" size="sm" onClick={bookmark.toggle} loading={bookmark.pending} aria-pressed={bookmark.bookmarked}>
                 {bookmark.bookmarked ? <BookmarkCheck className="text-accent" /> : <Bookmark />}
-                {bookmark.bookmarked ? "Bookmarked" : "Bookmark"}
+                {bookmark.bookmarked ? t("learn.lesson.bookmarked") : t("learn.lesson.bookmark")}
               </Button>
               <Button variant="outline" size="sm" onClick={askMentor}>
-                <Bot /> Ask the mentor about this lesson
+                <Bot /> {t("learn.lesson.askMentor")}
               </Button>
             </div>
             {lang === "bn" && !l.translated && (
@@ -199,7 +200,7 @@ export default function LessonPage() {
               )}
               {l.prerequisites.length > 0 && (
                 <div className="min-w-0 sm:max-w-56">
-                  <p className="mb-2 text-sm font-semibold text-muted">Before this lesson</p>
+                  <p className="mb-2 text-sm font-semibold text-muted">{t("learn.lesson.before")}</p>
                   <ul className="space-y-1 text-sm">
                     {l.prerequisites.map((p) => (
                       <li key={p.id}>
@@ -265,11 +266,11 @@ export default function LessonPage() {
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-sm font-medium">{c.title}</span>
                           <span className="text-xs text-muted">
-                            {m.label} · {c.difficulty}
+                            {m.label} · {levelLabel(c.difficulty)}
                           </span>
                         </span>
                         {c.solved ? (
-                          <CheckCircle2 className="size-5 shrink-0 text-success" aria-label="Solved" />
+                          <CheckCircle2 className="size-5 shrink-0 text-success" aria-label={t("learn.lesson.solved")} />
                         ) : (
                           <ArrowRight className="size-4 shrink-0 text-muted" />
                         )}
@@ -293,9 +294,9 @@ export default function LessonPage() {
                 <div className="flex items-center gap-3">
                   <PartyPopper className="size-8 shrink-0" />
                   <div className="min-w-0">
-                    <p className="font-display text-2xl font-bold">{justCompleted ? "You did it - lesson complete!" : t("lesson.completed")}</p>
+                    <p className="font-display text-2xl font-bold">{justCompleted ? t("learn.lesson.youDidIt") : t("lesson.completed")}</p>
                     <p className="text-white/85">
-                      You passed the knowledge check{l.exercise ? " and the exercise" : ""}. That knowledge is yours now.
+                      {l.exercise ? t("learn.lesson.passedQuizAndExercise") : t("learn.lesson.passedQuiz")}
                     </p>
                   </div>
                 </div>
@@ -311,7 +312,7 @@ export default function LessonPage() {
                 ) : (
                   <Button asChild size="lg" className="mt-6 bg-white text-[#2a1a7a] hover:bg-white/90">
                     <Link to={`/roadmaps/${l.trackId}`}>
-                      Back to your roadmap <ArrowRight />
+                      {t("learn.lesson.backToRoadmap")} <ArrowRight />
                     </Link>
                   </Button>
                 )}
@@ -320,20 +321,20 @@ export default function LessonPage() {
               <Card className="flex flex-col gap-3 sm:flex-row sm:items-center">
                 <GraduationCap className="size-8 shrink-0 text-accent" />
                 <div className="min-w-0 flex-1">
-                  <p className="font-semibold">To complete this lesson</p>
+                  <p className="font-semibold">{t("learn.lesson.toComplete")}</p>
                   <ul className="mt-1 space-y-0.5 text-sm text-muted">
                     <li className={cn(quizPassed && "text-success")}>
-                      {quizPassed ? "✓" : "•"} Score at least {l.passMark}% in the knowledge check
+                      {quizPassed ? "✓" : "•"} {t("learn.lesson.needQuiz", { pass: l.passMark })}
                     </li>
                     {l.exercise && (
                       <li className={cn(l.progress.exercisePassed && "text-success")}>
-                        {l.progress.exercisePassed ? "✓" : "•"} Pass the interactive exercise
+                        {l.progress.exercisePassed ? "✓" : "•"} {t("learn.lesson.needExercise")}
                       </li>
                     )}
                   </ul>
                 </div>
                 <Button variant="accent" onClick={() => document.getElementById(l.exercise && !l.progress.exercisePassed ? "exercise" : "quiz")?.scrollIntoView?.({ behavior: "smooth" })}>
-                  {l.exercise && !l.progress.exercisePassed ? "Go to the exercise" : "Take the quiz"}
+                  {l.exercise && !l.progress.exercisePassed ? t("learn.lesson.goToExercise") : t("learn.lesson.takeQuiz")}
                 </Button>
               </Card>
             )}
@@ -342,7 +343,7 @@ export default function LessonPage() {
               {l.previous ? (
                 <Link to={`/learn/${l.previous.id}`} className="min-w-0 rounded-2xl border border-border bg-surface p-4 hover:bg-surface-2">
                   <span className="flex items-center gap-1 text-xs text-muted">
-                    <ArrowLeft className="size-3.5" /> Previous
+                    <ArrowLeft className="size-3.5" /> {t("learn.lesson.previous")}
                   </span>
                   <span className="mt-1 block truncate font-medium">{l.previous.title}</span>
                 </Link>
@@ -364,8 +365,8 @@ export default function LessonPage() {
                 </Link>
               ) : (
                 <Link to={`/roadmaps/${l.trackId}`} className="min-w-0 rounded-2xl border border-accent bg-accent-soft p-4 text-right">
-                  <span className="block text-xs text-muted">End of this path</span>
-                  <span className="mt-1 block truncate font-semibold">Back to the {l.trackTitle} roadmap</span>
+                  <span className="block text-xs text-muted">{t("learn.lesson.endOfPath")}</span>
+                  <span className="mt-1 block truncate font-semibold">{t("learn.lesson.backToTrackRoadmap", { track: l.trackTitle })}</span>
                 </Link>
               )}
             </div>

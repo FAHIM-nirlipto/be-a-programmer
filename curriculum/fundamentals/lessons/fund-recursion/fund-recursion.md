@@ -69,6 +69,26 @@ quiz:
       print(count_digits(40731))
     answer: "5"
     explanation: Each call removes the last digit until a single digit is left, adding 1 per level.
+  - type: output
+    question: What does this print?
+    code: |
+      def mystery(n):
+          if n == 0:
+              return ""
+          return mystery(n // 2) + str(n % 2)
+
+      print(mystery(6))
+    answer: "110"
+    explanation: The calls go mystery(6) -> mystery(3) -> mystery(1) -> mystery(0), which returns "". On the way back each level adds its remainder on the right - "" + "1", then "1" + "1", then "11" + "0". The function writes 6 in binary.
+  - type: choice
+    question: Which of these tasks is the best fit for recursion?
+    options:
+      - "Adding up a flat list of 1,000,000 numbers"
+      - "Printing the numbers from 1 to 100"
+      - "Counting all files in a folder whose sub-folders can be nested to any depth"
+      - "Reading a text file line by line"
+    answer: 2
+    explanation: A folder that contains folders is a nested, tree-shaped structure - the same problem repeats one level down, to a depth you do not know in advance. The other three are flat sequences, where a loop is simpler and cannot hit the recursion depth limit.
 exercise:
   prompt: >
     Write the recursive function `reverse(text)` that returns the text reversed WITHOUT using slicing with a step
@@ -233,6 +253,59 @@ static long factorial(int n) {
 // too deep a recursion in Java throws java.lang.StackOverflowError
 ```
 
+## Another worked example
+
+A company org chart is a tree: every person has a team, and every team member may have a team of their own. Three
+questions about it need three slightly different recursive functions - print the chart with indentation, count
+everybody, and find the chain of managers above one person.
+
+```python
+org = {"name": "Farida", "team": [
+    {"name": "Imran", "team": [
+        {"name": "Nusrat", "team": []},
+        {"name": "Tareq", "team": [{"name": "Mitu", "team": []}]}]},
+    {"name": "Shila", "team": []}]}
+
+def show(person, level=0):
+    print("  " * level + person["name"])
+    for member in person["team"]:
+        show(member, level + 1)            # one level deeper
+
+def headcount(person):
+    count = 1                              # this person
+    for member in person["team"]:
+        count += headcount(member)
+    return count
+
+def path_to(person, target):
+    if person["name"] == target:           # found: answer directly
+        return [person["name"]]
+    for member in person["team"]:
+        below = path_to(member, target)
+        if below:                          # found somewhere below - stop searching
+            return [person["name"]] + below
+    return []                              # not in this branch
+
+show(org)
+print("headcount:", headcount(org))
+print(" -> ".join(path_to(org, "Mitu")))
+print(path_to(org, "Rubel"))
+```
+
+What is new here:
+
+* **Passing information down.** `show` carries a `level` parameter that grows by 1 on every recursive call. Each
+  frame has its own `level`, so the indentation is right without any global counter. It prints `Farida`, then
+  `Imran` indented by two spaces, `Nusrat` and `Tareq` by four, `Mitu` by six, and finally `Shila` by two.
+* **A base case without an `if`.** `show` and `headcount` have no explicit base case. A person with an empty team
+  makes the `for` loop run zero times, so no further call is made - the empty list *is* the base case.
+* **Building the answer on the way back.** `headcount` returns 1 for a person with no team; every manager adds up
+  the answers of the team. The output is `headcount: 6`.
+* **Stopping early.** `path_to` returns as soon as one branch reports success, and each level puts its own name in
+  front of the answer from below: `Farida -> Imran -> Tareq -> Mitu`. The branch of `Nusrat` returned `[]`, which
+  counts as False, so the loop simply went on to `Tareq`.
+* **A clear "not found".** When nobody matches, every branch returns an empty list and the last line prints `[]`.
+
 ## Common mistakes
 
 * **Missing base case.** Without it the function never stops: `RecursionError`. Write the base case **first**.
@@ -246,6 +319,22 @@ static long factorial(int n) {
   limit. A loop (or `sum()`) is the right tool for flat data; recursion is for nested, tree-shaped data.
 * **Exponential duplicate work.** Two recursive calls on overlapping sub-problems (like naive `fib`) explode in
   time. Cache results or rewrite iteratively.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, and compare with the expected result.
+
+1. **Sum of digits.** Write a recursive `sum_digits(n)`: a number below 10 is its own answer, otherwise the answer
+   is the last digit (`n % 10`) plus `sum_digits(n // 10)`. *Expected:* `sum_digits(40731)` gives `15`.
+2. **Count an item.** Write a recursive `count_item(items, target)` that returns how many times `target` appears in
+   a list, without using a loop or `.count()`. The empty list is the base case. *Expected:*
+   `count_item([3, 1, 3, 3, 2], 3)` gives `3`.
+3. **How deep is the nesting?** Write `depth(items)` that returns how many levels of lists are nested inside each
+   other. A list without any list inside has depth 1. *Expected:* `depth([1, [2, [3, 4]], 5])` gives `3` and
+   `depth([1, 2])` gives `1`.
+
+For each drill say the base case out loud before you write any code. If you cannot name it, the function is not
+ready to be written yet.
 
 ## Mini assignment
 

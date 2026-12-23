@@ -1,0 +1,31 @@
+title: DRF-এর SearchFilter নিজে আবার ইমপ্লিমেন্ট করুন
+objective: SearchFilter-এর term ভাগ করা, field prefix এবং AND-of-ORs matching ইমপ্লিমেন্ট করা।
+instructions: |
+  Campus Events-এর লিস্টের জন্য DRF-এর `SearchFilter`-এর matching logic তৈরি করুন।
+
+  **ইনপুট (stdin):**
+
+  * লাইন 1: `search_fields`, কমা দিয়ে আলাদা করা, প্রতিটির সামনে একটি ঐচ্ছিক prefix থাকতে পারে: কিছু না থাকলে = contains,
+    `^` = starts with, `=` = exact। field-এর নামগুলো হলো `title`, `venue` ও `category`।
+  * লাইন 2: search টেক্সট (ফাঁকাও হতে পারে)।
+  * এর পরের প্রতিটি লাইন: একটি ইভেন্ট `title|venue|category`।
+
+  **নিয়ম:**
+
+  * search টেক্সটকে whitespace ও কমা ধরে term-এ ভাগ করুন, ফাঁকা টুকরোগুলো বাদ দিন।
+  * সব তুলনাই case-insensitive।
+  * একটি ইভেন্ট তখনই match করে যখন **প্রতিটি** term **অন্তত একটি** search field-এর সাথে মেলে, সেই field-এর নিজস্ব
+    lookup অনুযায়ী।
+  * কোনো term না থাকলে -> প্রতিটি ইভেন্টই match করে।
+
+  **আউটপুট:** match করা ইভেন্টগুলোর title, প্রতি লাইনে একটি, ইনপুটের ক্রমে - অথবা `no results`।
+hints:
+  - "re.split(r\"[\\s,]+\", text) কমা ও whitespace ধরে ভাগ করে; ফাঁকা স্ট্রিংগুলো বাদ দিন।"
+  - "প্রতিটি search field-কে একটি (lookup, name) জোড়ায় বদলে নিন, যেমন \"^venue\" -> (\"startswith\", \"venue\")।"
+  - matches = all(any(lookup_ok(event[name], term, lookup) for lookup, name in specs) for term in terms)
+explanation: |
+  `SearchFilter` প্রতিটি term-এর জন্য একটি `Q` অবজেক্ট তৈরি করে, যা প্রতিটি search field-এর lookup-কে OR করে, আর তারপর
+  সেই `Q` অবজেক্টগুলোকে একসাথে AND করে। এ কারণেই শব্দ যোগ করলে ফলাফল **কমে আসে**। prefix শুধু প্রতিটি field-এর
+  lookup-এর ধরন বদলায়: `^venue` "lib"-এর জন্য "Library Hall"-এর সাথে মেলে, কিন্তু "hall"-এর জন্য মেলে না, আর
+  `=category` "tech"-এর সাথে মেলে, কিন্তু "technology"-র সাথে নয়। সবকিছুই case-insensitive, কারণ DRF `icontains`,
+  `istartswith` ও `iexact` ব্যবহার করে।

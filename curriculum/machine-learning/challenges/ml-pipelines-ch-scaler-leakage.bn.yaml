@@ -1,0 +1,28 @@
+title: "একটি scikit-learn স্ক্রিপ্টে leak খুঁজে বের করুন"
+objective: train/test split-এর আগে scaler fit করার কারণে হওয়া preprocessing leakage শনাক্ত করা এবং তার সমাধান জানা।
+instructions: |
+  এক সহকর্মীর স্ক্রিপ্ট predict করে কোনো ছাত্র পাস করবে কি না। এটি কোনো error ছাড়াই চলে এবং ভালো score দেখায়। মন দিয়ে পড়ুন
+  (এর জন্য pandas ও scikit-learn লাগে, তাই এটি শুধু পড়ার জন্য দেখানো হয়েছে)।
+question: এই evaluation-এ ভুলটি কোথায়, আর সবচেয়ে পরিচ্ছন্ন সমাধান কী?
+options:
+  - "কোনো ভুল নেই - scaling target ব্যবহার করে না, তাই এটি leak করতে পারে না"
+  - "scaler তার mean ও standard deviation শেখে সব row থেকে, test row-সহ; আগে split করুন এবং শুধু training ডেটায় scaler fit করুন, সবচেয়ে ভালো হয় make_pipeline(StandardScaler(), LogisticRegression()) দিয়ে"
+  - "LogisticRegression scaled ডেটা ব্যবহার করতে পারে না; scaler-টি সরিয়ে দিন"
+  - "stratify=y label-গুলোকে test set-এ leak করে; এটি সরিয়ে দিন"
+hints:
+  - যে লাইনে X_scaled তৈরি হচ্ছে, সেখানে fit_transform কোন কোন row দেখে?
+  - test set-এর ভবিষ্যতের ডেটার ভূমিকা পালন করার কথা। ভবিষ্যতের ছাত্ররা কি scaler-এর আজ শেখা গড়ের অংশ হতে পারত?
+explanation: |
+  `StandardScaler().fit_transform(X)` চলে split-এর **আগে**, তাই mean ও standard deviation-এর মধ্যে test row-গুলোও থাকে।
+  test distribution-এর তথ্য training feature-গুলোতে ঢুকে পড়ে - data leakage-এর একটি সূক্ষ্ম রূপ। সাধারণ scaler-এ প্রভাবটি
+  প্রায়ই ছোট, কিন্তু imputer, feature selection বা target encoding-এ একই ধাঁচ score অনেকখানি ফুলিয়ে দিতে পারে, আর এই অভ্যাস
+  cross-validation-কে পুরোপুরি ভেঙে দেয়। সমাধান:
+
+  ```python
+  X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.25, stratify=y, random_state=42)
+  model = make_pipeline(StandardScaler(), LogisticRegression()).fit(X_train, y_train)
+  ```
+
+  pipeline scaler-টিকে শুধু training row-এর উপর fit করে আর test row-গুলোকে কেবল transform করে। "scaling target ব্যবহার করে না"
+  কথাটি সত্য কিন্তু অপ্রাসঙ্গিক - leakage হলো কোনো fit করা ধাপে *test ডেটা* ব্যবহার করা। `stratify=y` একটি ভালো অভ্যাস: এটি
+  শুধু দুই split-এ class-এর অনুপাত সমান রাখে।

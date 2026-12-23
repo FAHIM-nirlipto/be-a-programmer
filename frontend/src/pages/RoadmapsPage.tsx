@@ -10,6 +10,7 @@ import { EmptyState, ErrorState, ProgressBar, Segmented, Skeleton } from "@/comp
 import { errorMessage, http } from "@/lib/api";
 import { useMe, useTracks } from "@/lib/queries";
 import type { Profile, TrackSummary } from "@/lib/types";
+import { useT } from "@/lib/i18n";
 
 function useProfileUpdate() {
   const qc = useQueryClient();
@@ -22,6 +23,7 @@ function useProfileUpdate() {
 }
 
 function TrackCard({ t, career, extra, onCareer, onToggleExtra, busy }: { t: TrackSummary; career: boolean; extra: boolean; onCareer: () => void; onToggleExtra: () => void; busy: boolean }) {
+  const msg = useT();
   const progress = t.progressPercent ?? 0;
   const lab = TRACK_LAB[t.id];
   return (
@@ -37,10 +39,10 @@ function TrackCard({ t, career, extra, onCareer, onToggleExtra, busy }: { t: Tra
             </h2>
             {career && (
               <Badge tone="accent">
-                <Star /> Your career path
+                <Star /> {msg("learn.shared.yourCareerPath")}
               </Badge>
             )}
-            {extra && <Badge tone="info">Extra track</Badge>}
+            {extra && <Badge tone="info">{msg("learn.roadmaps.extraTrack")}</Badge>}
           </div>
           <p className="mt-1 text-sm text-muted">{t.tagline}</p>
         </div>
@@ -53,21 +55,21 @@ function TrackCard({ t, career, extra, onCareer, onToggleExtra, busy }: { t: Tra
           </span>
         ))}
         <span className="inline-flex items-center gap-1 rounded-md bg-surface-2 px-2 py-0.5 text-[11px] text-muted">
-          <Clock className="size-3" /> ~{t.estimatedHours} h
+          <Clock className="size-3" /> {msg("learn.roadmaps.hoursShort", { hours: t.estimatedHours })}
         </span>
       </div>
 
       <dl className="mt-4 grid grid-cols-3 gap-2 text-center text-xs">
         <div className="rounded-xl bg-surface-2 p-2">
-          <dt className="text-muted">Lessons</dt>
+          <dt className="text-muted">{msg("learn.shared.lessons")}</dt>
           <dd className="font-display text-base font-bold">{t.lessonCount}</dd>
         </div>
         <div className="rounded-xl bg-surface-2 p-2">
-          <dt className="text-muted">Challenges</dt>
+          <dt className="text-muted">{msg("nav.challenges")}</dt>
           <dd className="font-display text-base font-bold">{t.challengeCount}</dd>
         </div>
         <div className="rounded-xl bg-surface-2 p-2">
-          <dt className="text-muted">Projects</dt>
+          <dt className="text-muted">{msg("nav.projects")}</dt>
           <dd className="font-display text-base font-bold">{t.projectCount}</dd>
         </div>
       </dl>
@@ -75,7 +77,7 @@ function TrackCard({ t, career, extra, onCareer, onToggleExtra, busy }: { t: Tra
       <div className="mt-4 space-y-3">
         <div>
           <div className="mb-1 flex justify-between gap-2 text-xs">
-            <span className="text-muted">Content coverage</span>
+            <span className="text-muted">{msg("learn.roadmaps.contentCoverage")}</span>
             <span className="font-semibold">{coverageText(t)}</span>
           </div>
           <div className="h-1.5 overflow-hidden rounded-full bg-surface-2" aria-hidden>
@@ -84,33 +86,33 @@ function TrackCard({ t, career, extra, onCareer, onToggleExtra, busy }: { t: Tra
         </div>
         <div>
           <div className="mb-1 flex justify-between text-xs">
-            <span className="text-muted">Your progress</span>
+            <span className="text-muted">{msg("learn.shared.yourProgress")}</span>
             <span className="font-semibold">{progress}%</span>
           </div>
-          <ProgressBar value={progress} label={`Your progress in ${t.title}`} />
+          <ProgressBar value={progress} label={msg("learn.roadmaps.progressIn", { title: t.title })} />
         </div>
       </div>
 
       <div className="mt-auto flex flex-wrap gap-2 pt-5">
         <Button asChild variant={career ? "accent" : "default"} size="sm">
           <Link to={`/roadmaps/${t.id}`}>
-            Open roadmap <ArrowRight />
+            {msg("learn.roadmaps.open")} <ArrowRight />
           </Link>
         </Button>
         {lab && (
           <Button asChild variant="outline" size="sm">
             <Link to={`/labs?lab=${lab.lab}`}>
-              <FlaskConical /> Try the lab
+              <FlaskConical /> {msg("learn.roadmaps.tryLab")}
             </Link>
           </Button>
         )}
         {!career && (
           <>
             <Button variant="outline" size="sm" onClick={onCareer} disabled={busy}>
-              <Star /> Make career path
+              <Star /> {msg("learn.roadmaps.makeCareer")}
             </Button>
             <Button variant="ghost" size="sm" onClick={onToggleExtra} disabled={busy} aria-pressed={extra}>
-              {extra ? <Minus /> : <Plus />} {extra ? "Remove extra" : "Add as extra"}
+              {extra ? <Minus /> : <Plus />} {extra ? msg("learn.roadmaps.removeExtra") : msg("learn.roadmaps.addExtra")}
             </Button>
           </>
         )}
@@ -120,6 +122,7 @@ function TrackCard({ t, career, extra, onCareer, onToggleExtra, busy }: { t: Tra
 }
 
 export default function RoadmapsPage() {
+  const msg = useT();
   const tracks = useTracks();
   const me = useMe();
   const update = useProfileUpdate();
@@ -129,14 +132,14 @@ export default function RoadmapsPage() {
   const setCareer = (t: TrackSummary) =>
     update.mutate(
       { careerTrack: t.id, extraTracks: (profile?.extraTracks ?? []).filter((x) => x !== t.id) },
-      { onSuccess: () => toast.success(`${t.title} is now your career path. Your plan and missions follow it.`) },
+      { onSuccess: () => toast.success(msg("learn.roadmaps.careerSet", { title: t.title })) },
     );
   const toggleExtra = (t: TrackSummary) => {
     const current = profile?.extraTracks ?? [];
     const on = current.includes(t.id);
     update.mutate(
       { extraTracks: on ? current.filter((x) => x !== t.id) : [...current, t.id] },
-      { onSuccess: () => toast.success(on ? `${t.title} removed from extra tracks` : `${t.title} added as an extra track`) },
+      { onSuccess: () => toast.success(msg(on ? "learn.roadmaps.extraRemoved" : "learn.roadmaps.extraAdded", { title: t.title })) },
     );
   };
 
@@ -147,12 +150,12 @@ export default function RoadmapsPage() {
   return (
     <div>
       <PageHeader
-        eyebrow="Roadmaps"
-        title="Career paths"
-        description="Each roadmap goes from fundamentals to professional readiness. Coverage shows how much is written today - planned modules are clearly marked, never hidden."
+        eyebrow={msg("learn.roadmaps.eyebrow")}
+        title={msg("learn.roadmaps.title")}
+        description={msg("learn.roadmaps.description")}
         actions={
           <Button asChild variant="outline">
-            <Link to="/coverage">Coverage report</Link>
+            <Link to="/coverage">{msg("learn.roadmaps.coverageReport")}</Link>
           </Button>
         }
       />
@@ -164,8 +167,14 @@ export default function RoadmapsPage() {
         </div>
       )}
       {tracks.isError && <ErrorState message={errorMessage(tracks.error)} onRetry={() => tracks.refetch()} />}
-      {tracks.data && tracks.data.length === 0 && <EmptyState title="No roadmaps loaded" description="Ask an admin to reload the curriculum." />}
-      <Segmented label="Filter career paths" value={group} onChange={setGroup} options={PATH_GROUPS} className="mb-5" />
+      {tracks.data && tracks.data.length === 0 && <EmptyState title={msg("learn.roadmaps.emptyTitle")} description={msg("learn.roadmaps.emptyDescription")} />}
+      <Segmented
+        label={msg("learn.roadmaps.filter")}
+        value={group}
+        onChange={setGroup}
+        options={PATH_GROUPS.map((g) => ({ value: g.value, label: msg(g.labelKey) }))}
+        className="mb-5"
+      />
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {sorted.map((t) => (
           <TrackCard

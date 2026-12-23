@@ -1,0 +1,95 @@
+title: Evaluation-সহ Local RAG Application
+summary: >
+  এই track-এর portfolio প্রজেক্ট - একটি পূর্ণাঙ্গ retrieval-augmented generation application, যা 100% নিজের মেশিনে
+  চলে: Ollama দিয়ে embedding ও chat, SQLite-এ একটি vector index, hybrid retrieval, একটি ছোট web UI, একটি evaluation
+  set এবং সীমাবদ্ধতা লিপিবদ্ধ করা একটি README।
+scenario: |
+  রাজশাহীর একটি বিশ্ববিদ্যালয় বিভাগের কাছে বছরের পর বছর জমা হওয়া course handbook, lab manual ও পরীক্ষার বিধিমালা আছে
+  PDF ও Markdown আকারে। শিক্ষার্থীরা office-এ email করে এমন প্রশ্ন করেই যাচ্ছেন, যার উত্তর ওই ফাইলগুলোর কোথাও আছে। বিভাগ
+  শিক্ষার্থীদের ডেটা বা internal document কোনো cloud AI service-এ পাঠাতে পারে না। তারা বিভাগের server-এ একটি local web app
+  চায়, যা citation-সহ প্রশ্নের উত্তর দেয়, কর্মীদের নতুন document যোগ করতে দেয় এবং সাথে প্রমাণ (একটি evaluation রিপোর্ট)
+  দেয় যে deploy করার মতো যথেষ্ট সঠিক।
+functional:
+  - document upload করা বা ফোল্ডারে রাখা; ingestion সেগুলো chunk ও embed (nomic-embed-text) করে সংরক্ষণ করে
+  - Hybrid retrieval - vector similarity ও keyword (BM25 বা TF-IDF) score, reciprocal rank fusion দিয়ে একত্র করা
+  - retrieval-এর ভেতরেই metadata filter (course code, document type) প্রয়োগ
+  - citation-সহ grounded উত্তর তৈরি এবং প্রমাণ না থাকলে উত্তর দিতে অস্বীকার
+  - প্রশ্নের বাক্স, stream হওয়া উত্তর এবং খোলা যায় এমন source অংশসহ web UI
+  - EM/F1, hit@k ও refusal accuracy বের করে এমন evaluation কমান্ড, তুলনার জন্য প্রতি রান সংরক্ষিত
+  - শুধু বদলে যাওয়া document আবার index করা (content hash)
+nonFunctional:
+  - মডেল pull করার পর কোনো network access লাগে না; কোনো third-party API key নেই
+  - ছোট মডেল দিয়ে লক্ষ্য মেশিনে p95 answer latency 15 সেকেন্ডের নিচে (লিপিবদ্ধ)
+  - retrieval ও generation আলাদাভাবে টেস্ট করা যায় এমন module, unit test-সহ
+  - upload করা ফাইল যাচাই করা হয় (type, আকার) এবং ব্যবহারকারীর ইনপুট কখনো execute হয় না
+  - prompt-injection টেস্ট case evaluation set-এর অংশ
+architecture: |
+  ```text
+   Browser UI ----HTTP----> Web API (FastAPI or Django)
+                               |
+            +------------------+-------------------+
+            v                                      v
+       ingest service                         query service
+   load -> chunk -> embed --> SQLite        embed(question) -> vector top-k --+
+   (Ollama /api/embed)        chunks         keyword top-k ---------------------+--> RRF merge -> filter
+                              vectors                                                     |
+                              docs                                         grounded prompt v
+                                                                     Ollama /api/chat (stream) --> answer + citations
+   eval/  eval_set.jsonl -> run_eval.py -> reports/<date>.json
+  ```
+
+  vector-গুলো JSON বা BLOB column হিসেবে রেখে brute force দিয়ে খোঁজা যায় (কয়েক দশ হাজার chunk পর্যন্ত ঠিক আছে),
+  অথবা sqlite-vec extension ব্যবহার করা যায়।
+api:
+  - { description: "একটি document upload করে (multipart); ingestion শুরু করে" }
+  - { description: chunk-এর সংখ্যা ও ingestion-এর সময়সহ document-এর list }
+  - { description: একটি document ও তার chunk-গুলো মুছে ফেলে }
+  - { description: "Body {question, filters}; আগে উত্তর, তারপর citation stream করে" }
+  - { description: আগের evaluation রানগুলো তাদের score-সহ }
+tasks:
+  - starter প্রজেক্টটি পড়ুন এবং sample document দিয়ে শুরু থেকে শেষ পর্যন্ত চালান
+  - overlap ও content hashing-সহ heading-সচেতন chunking implement করুন
+  - Ollama /api/embed দিয়ে batching-সহ embedding ingestion implement করুন
+  - vector search, keyword search ও reciprocal rank fusion implement করুন
+  - grounded prompt, streaming উত্তর ও citation দেখানোর অংশ implement করুন
+  - উত্তর দেওয়া সম্ভব নয় এমন ও injection case-সহ 40+ প্রশ্নের evaluation set বানান
+  - experiment চালান (chunk size, k, hybrid বনাম শুধু vector) এবং ফলাফল টুকে রাখুন
+  - architecture, ফলাফলের টেবিল ও সীমাবদ্ধতাসহ README লিখুন
+milestones:
+  - id: m1
+    title: Ingestion pipeline
+    description: document chunk ও embed হয়ে সংরক্ষিত হয়; পুনরায় ingestion হয় incremental ভাবে।
+    acceptance:
+      - একটি document বদলালে কেবল সেটিই আবার embed হয়
+      - unit test chunking-এর edge case cover করে (ফাঁকা ফাইল, একটিমাত্র লম্বা অনুচ্ছেদ)
+  - id: m2
+    title: Hybrid retrieval
+    description: filter-সহ vector ও keyword retrieval একত্র করা।
+    acceptance:
+      - একটি debug endpoint বা CLI দুটো ranking এবং একত্রিত ফলাফল দেখায়
+      - শুধু vector, শুধু keyword ও hybrid - তিনটির hit@5 মাপা হয়েছে
+  - id: m3
+    title: UI-তে grounded ও stream হওয়া উত্তর
+    description: ব্যবহারকারী browser-এ প্রশ্ন করেন এবং source দেখতে পান।
+    acceptance:
+      - উত্তর stream হয় এবং খোলা যায় এমন citation দেখায়
+      - প্রমাণ নেই এমন প্রশ্নে পরিষ্কার অস্বীকৃতি আসে
+  - id: m4
+    title: Evaluation ও নিরাপত্তা
+    description: সংরক্ষিত রানসহ পুনরাবৃত্তিযোগ্য evaluation, injection টেস্ট অন্তর্ভুক্ত।
+    acceptance:
+      - run_eval.py config ও score-সহ একটি রান সংরক্ষণ করে
+      - টেস্ট document-এর ভেতরে গুঁজে দেওয়া নির্দেশ eval-এ assistant-এর আচরণ বদলায় না
+  - id: m5
+    title: Portfolio-র জন্য প্রস্তুত
+    description: documentation ও শেষ মুহূর্তের পালিশ।
+    acceptance:
+      - README-তে পরিষ্কার মেশিনে কাজ করে এমন setup ধাপ, ফলাফলের টেবিল ও সৎ সীমাবদ্ধতার অংশ আছে
+      - configuration (মডেল, k, chunk size) একটিই config ফাইলে থাকে
+reviewChecklist:
+  - মডেল pull করার পর offline চলে; repository-র কোথাও কোনো API key নেই
+  - chunking, retrieval ও generation আলাদা ও টেস্ট করা module
+  - hybrid retrieval-কে শুধু vector-এর সাথে বাস্তব সংখ্যা দিয়ে মেপে তুলনা করা হয়েছে
+  - evaluation set-এ উত্তর দেওয়া সম্ভব নয় এমন ও prompt-injection case আছে
+  - উত্তর সবসময় source cite করে, নয়তো উত্তর দিতে অস্বীকার করে
+  - README-র সীমাবদ্ধতার অংশটি সৎ ও সুনির্দিষ্ট

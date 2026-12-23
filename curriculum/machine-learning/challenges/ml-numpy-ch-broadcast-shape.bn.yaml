@@ -1,0 +1,30 @@
+title: broadcast-এর পর shape কী হবে
+objective: NumPy-এর broadcasting নিয়ম প্রয়োগ করে ফলাফলের shape অনুমান করা এবং shape-এর বাগ ধরা।
+instructions: |
+  broadcasting shape-গুলোকে **ডান দিক** থেকে তুলনা করে; দুটি মাপ compatible হয় যখন সেগুলো সমান বা একটি 1, আর অনুপস্থিত
+  dimension-কে 1 ধরা হয়। এই NumPy array-গুলো বিবেচনা করুন (NumPy 2):
+
+  ```text
+  a.shape == (3, 1)
+  b.shape == (4,)
+  X.shape == (100, 5)
+  m = X.mean(axis=1)        # one mean per row
+  ```
+
+  আপনি `X`-এর প্রতিটি row থেকে সেই row-এর mean বিয়োগ করে row-গুলোকে centre করতে চান।
+question: কোন বক্তব্যটি সঠিক?
+options:
+  - "a + b ব্যর্থ হয়, আর X - m প্রতিটি row সঠিকভাবে centre করে"
+  - "a + b-এর shape (3, 4); (100, 5) আর (100,) align হয় না বলে X - m error দেয় - X - m[:, None] ব্যবহার করুন (shape (100, 1))"
+  - "a + b-এর shape (4, 3); X - m-এর shape (100, 5) এবং এটি সঠিক"
+  - "a + b-এর shape (3,); X - m[:, None]-এর shape (100, 100)"
+hints:
+  - "(3, 1) আর (4,)-কে ডান দিক থেকে মেলান: আগে 1-এর সাথে 4, তারপর 3-এর সাথে অনুপস্থিত dimension তুলনা করুন।"
+  - "m-এর shape (100,)। ডান দিক থেকে (100, 5)-এর সাথে মেলান - শেষ মাপ দুটি হলো 5 আর 100।"
+explanation: |
+  `(3, 1)` আর `(4,)`: শেষ dimension 1 ও 4 compatible (1 টেনে 4 হয়), আর `b`-এর অনুপস্থিত সামনের dimension-টি 3 হয়ে যায়, তাই
+  `a + b` একটি `(3, 4)` টেবিল - সব জোড়ার গ্রিড বানানোর একটি প্রচলিত উপায়। `X.mean(axis=1)`-এর shape `(100,)`। ডান দিক থেকে
+  মেলালে 5 আর 100 আলাদা এবং কোনোটিই 1 নয়, তাই `X - m` তোলে `ValueError: operands could not be broadcast together`। একটি
+  axis যোগ করলে - `m[:, None]` বা `X.mean(axis=1, keepdims=True)` - পাওয়া যায় `(100, 1)`, যা 5টি column জুড়ে টেনে নেওয়া যায়।
+  বিপজ্জনক ক্ষেত্রটি খেয়াল করুন: `X` বর্গাকার (100, 100) হলে `X - m` কোনো error ছাড়াই চলত কিন্তু ভুল mean বিয়োগ করত -
+  সন্দেহ হলে shape প্রিন্ট করুন।

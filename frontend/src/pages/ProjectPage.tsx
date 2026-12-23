@@ -19,7 +19,7 @@ import { BookmarkButton } from "@/components/library/BookmarkButton";
 import { Markdown } from "@/components/Markdown";
 import { openMentor } from "@/components/mentor/modes";
 import { CopyBlock } from "@/components/project/CopyBlock";
-import { LEVEL_TONE, STATUS_LABEL, capitalize } from "@/components/project/levels";
+import { LEVEL_TONE, STATUS_LABEL, levelLabel } from "@/components/project/levels";
 import { InlineCode } from "@/components/project/InlineCode";
 import { MilestoneCard } from "@/components/project/MilestoneCard";
 import { showReward, useProgressInvalidation } from "@/components/reward";
@@ -28,6 +28,7 @@ import { Badge, Card, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { ErrorState, ProgressBar, Select, Skeleton } from "@/components/ui/misc";
 import { ApiError, download, errorMessage, http } from "@/lib/api";
+import { useT, type MessageKey } from "@/lib/i18n";
 import type { ProjectDetail, Reward } from "@/lib/types";
 import { useMentor } from "@/stores/mentor";
 
@@ -62,13 +63,14 @@ function Bullets({ items }: { items: string[] }) {
   );
 }
 
-function schemaLabel(schema: string) {
-  if (/create\s+table/i.test(schema)) return "sql schema";
-  if (/^\s*[\w.-]*\.json\b|^\s*[{[]/m.test(schema)) return "data model (json)";
-  return "schema";
+function schemaLabel(schema: string): MessageKey {
+  if (/create\s+table/i.test(schema)) return "projects.detail.schemaSql";
+  if (/^\s*[\w.-]*\.json\b|^\s*[{[]/m.test(schema)) return "projects.detail.schemaJson";
+  return "projects.detail.schemaPlain";
 }
 
 export default function ProjectPage() {
+  const t = useT();
   const { projectId = "" } = useParams();
   const qc = useQueryClient();
   const invalidate = useProgressInvalidation();
@@ -97,7 +99,7 @@ export default function ProjectPage() {
       const first = q.data?.status === "NOT_STARTED";
       apply(d);
       invalidate();
-      toast.success(first ? "Project started - good luck! Tackle milestone 1 first." : "Implementation updated");
+      toast.success(first ? t("projects.detail.toastStarted") : t("projects.detail.toastImplUpdated"));
     },
   });
 
@@ -106,7 +108,7 @@ export default function ProjectPage() {
     onSuccess: (d) => {
       apply(d);
       invalidate();
-      toast.success("Repository link saved");
+      toast.success(t("projects.detail.toastRepoSaved"));
     },
   });
 
@@ -122,9 +124,9 @@ export default function ProjectPage() {
       showReward(res.reward);
       invalidate();
       if (res.projectCompleted && res.project.status === "COMPLETED" && q.data?.status !== "COMPLETED") {
-        toast.success("Project complete! It now appears on your portfolio.", { icon: <PartyPopper className="size-4" />, duration: 6000 });
+        toast.success(t("projects.detail.toastCompleted"), { icon: <PartyPopper className="size-4" />, duration: 6000 });
       } else if (after?.completed && !before?.completed) {
-        toast.success(`Milestone done: ${after.title}`, { icon: <CheckCircle2 className="size-4" /> });
+        toast.success(t("projects.detail.toastMilestoneDone", { title: after.title }), { icon: <CheckCircle2 className="size-4" /> });
       }
     },
   });
@@ -142,10 +144,10 @@ export default function ProjectPage() {
     const notFound = q.error instanceof ApiError && q.error.status === 404;
     return (
       <div>
-        <ErrorState message={notFound ? "This project does not exist." : errorMessage(q.error)} onRetry={notFound ? undefined : () => void q.refetch()} />
+        <ErrorState message={notFound ? t("projects.detail.notFound") : errorMessage(q.error)} onRetry={notFound ? undefined : () => void q.refetch()} />
         <div className="text-center">
           <Button asChild variant="link">
-            <Link to="/projects">Back to all projects</Link>
+            <Link to="/projects">{t("projects.detail.backToAll")}</Link>
           </Button>
         </div>
       </div>
@@ -163,22 +165,22 @@ export default function ProjectPage() {
       fresh: true,
       context: {},
       question: started
-        ? `I'm working on the project "${p.title}" (${p.level}, ${done}/${d.milestones.length} milestones done). Help me plan my next milestone and check my scope.`
-        : `I'm about to start the project "${p.title}" (${p.level}, about ${p.hours} hours). How should I plan it and what should I build first?`,
+        ? t("projects.detail.askStarted", { title: p.title, level: p.level, done, total: d.milestones.length })
+        : t("projects.detail.askNotStarted", { title: p.title, level: p.level, hours: p.hours }),
     });
 
   return (
     <div>
       <Link to="/projects" className="mb-3 inline-flex items-center gap-1 text-sm text-muted hover:text-fg">
-        <ArrowLeft className="size-4" /> All projects
+        <ArrowLeft className="size-4" /> {t("projects.detail.allProjects")}
       </Link>
       <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div className="min-w-0">
           <div className="mb-2 flex flex-wrap items-center gap-2">
-            <Badge tone={LEVEL_TONE[p.level] ?? "neutral"}>{capitalize(p.level)}</Badge>
-            <Badge tone={st.tone}>{st.label}</Badge>
+            <Badge tone={LEVEL_TONE[p.level] ?? "neutral"}>{levelLabel(p.level)}</Badge>
+            <Badge tone={st.tone}>{t(st.labelKey)}</Badge>
             <span className="inline-flex items-center gap-1 text-xs text-muted">
-              <Clock className="size-3.5" aria-hidden /> about {p.hours} hours
+              <Clock className="size-3.5" aria-hidden /> {t("projects.detail.aboutHours", { n: p.hours })}
             </span>
           </div>
           <h1 className="text-2xl font-bold sm:text-3xl">{p.title}</h1>
@@ -187,53 +189,53 @@ export default function ProjectPage() {
         <div className="flex shrink-0 flex-wrap gap-2">
           <BookmarkButton itemType="PROJECT" itemId={p.id} />
           <Button variant="accent" size="sm" onClick={askSupervisor}>
-            <Bot /> Ask the project supervisor
+            <Bot /> {t("projects.detail.askSupervisor")}
           </Button>
         </div>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0 space-y-8">
-          <Section id="scenario" title="The scenario">
+          <Section id="scenario" title={t("projects.detail.scenario")}>
             <Card className="bg-surface-2/50">
               <Markdown className="[&>*:first-child]:mt-0 [&>*:last-child]:mb-0">{p.scenario.trim()}</Markdown>
             </Card>
           </Section>
 
-          <Section id="requirements" title="Requirements">
+          <Section id="requirements" title={t("projects.detail.requirements")}>
             <div className="grid gap-4 md:grid-cols-2">
               <Card className="min-w-0">
-                <CardTitle className="mb-2 text-sm">Functional</CardTitle>
+                <CardTitle className="mb-2 text-sm">{t("projects.detail.functional")}</CardTitle>
                 <Bullets items={p.functional} />
               </Card>
               <Card className="min-w-0">
-                <CardTitle className="mb-2 text-sm">Non-functional</CardTitle>
+                <CardTitle className="mb-2 text-sm">{t("projects.detail.nonFunctional")}</CardTitle>
                 <Bullets items={p.nonFunctional} />
               </Card>
             </div>
           </Section>
 
           {p.architecture && (
-            <Section id="architecture" title="Architecture">
+            <Section id="architecture" title={t("projects.detail.architecture")}>
               <Markdown>{p.architecture}</Markdown>
             </Section>
           )}
 
           {p.schema && (
-            <Section id="schema" title="Suggested schema">
-              <CopyBlock code={p.schema} label={schemaLabel(p.schema)} />
+            <Section id="schema" title={t("projects.detail.schema")}>
+              <CopyBlock code={p.schema} label={t(schemaLabel(p.schema))} />
             </Section>
           )}
 
           {p.api.length > 0 && (
-            <Section id="api" title="API">
+            <Section id="api" title={t("projects.detail.api")}>
               <div className="overflow-x-auto rounded-xl border border-border">
                 <table className="w-full text-left text-sm">
                   <thead className="bg-surface-2 text-xs uppercase tracking-wide text-muted">
                     <tr>
-                      <th className="px-3 py-2">Method</th>
-                      <th className="px-3 py-2">Path</th>
-                      <th className="px-3 py-2">Description</th>
+                      <th className="px-3 py-2">{t("projects.detail.apiMethod")}</th>
+                      <th className="px-3 py-2">{t("projects.detail.apiPath")}</th>
+                      <th className="px-3 py-2">{t("projects.detail.apiDescription")}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -254,24 +256,23 @@ export default function ProjectPage() {
             </Section>
           )}
 
-          <Section id="tasks" title="Development tasks" icon={<ListTodo />}>
+          <Section id="tasks" title={t("projects.detail.tasks")} icon={<ListTodo />}>
             <ol className="space-y-2 text-sm">
-              {p.tasks.map((t, i) => (
-                <li key={t} className="flex gap-3">
+              {p.tasks.map((task, i) => (
+                <li key={task} className="flex gap-3">
                   <span className="grid size-6 shrink-0 place-items-center rounded-full bg-surface-2 text-xs font-semibold">{i + 1}</span>
-                  <span className="min-w-0 pt-0.5"><InlineCode text={t} /></span>
+                  <span className="min-w-0 pt-0.5"><InlineCode text={task} /></span>
                 </li>
               ))}
             </ol>
           </Section>
 
-          <Section id="milestones" title="Milestones" icon={<ClipboardCheck />}>
+          <Section id="milestones" title={t("projects.detail.milestones")} icon={<ClipboardCheck />}>
             <div className="mb-3 rounded-xl border border-info/30 bg-info-soft px-3 py-2 text-[13px] text-info">
-              <b>Self-assessed.</b> Nobody grades these automatically - tick an acceptance item only when your project really meets
-              it. A milestone completes when all its items are ticked.
+              <b>{t("projects.detail.selfAssessedLead")}</b> {t("projects.detail.selfAssessedText")}
             </div>
             {!started && (
-              <p className="mb-3 text-sm text-muted">Start the project (on the right) to track your milestones.</p>
+              <p className="mb-3 text-sm text-muted">{t("projects.detail.startToTrack")}</p>
             )}
             <ol className="space-y-3">
               {d.milestones.map((m, i) => (
@@ -288,20 +289,20 @@ export default function ProjectPage() {
           </Section>
 
           {p.readme && (
-            <Section id="readme" title="README template">
+            <Section id="readme" title={t("projects.detail.readme")}>
               <Card className="min-w-0">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-sm text-muted">A starting point for your repository README - fill in the blanks.</p>
+                  <p className="text-sm text-muted">{t("projects.detail.readmeHint")}</p>
                   <Button
                     size="sm"
                     variant="outline"
                     onClick={() => void download(`/projects/${p.id}/readme`, `${p.id}-README.md`).catch((e) => toast.error(errorMessage(e)))}
                   >
-                    <Download /> Download README.md
+                    <Download /> {t("projects.detail.downloadReadme")}
                   </Button>
                 </div>
                 <details>
-                  <summary className="cursor-pointer text-sm font-semibold">Preview</summary>
+                  <summary className="cursor-pointer text-sm font-semibold">{t("projects.detail.preview")}</summary>
                   <Markdown className="mt-3">{p.readme}</Markdown>
                 </details>
               </Card>
@@ -309,12 +310,12 @@ export default function ProjectPage() {
           )}
 
           {p.reviewChecklist.length > 0 && (
-            <Section id="review" title="Final review checklist" icon={<CheckCircle2 />}>
+            <Section id="review" title={t("projects.detail.review")} icon={<CheckCircle2 />}>
               <Card>
-                <p className="mb-2 text-sm text-muted">Before you call it finished (and before an interviewer looks at it):</p>
+                <p className="mb-2 text-sm text-muted">{t("projects.detail.reviewHint")}</p>
                 <Bullets items={p.reviewChecklist} />
-                <Button size="sm" variant="secondary" className="mt-4" onClick={() => openMentor({ mode: "CODE_REVIEWER", fresh: true, context: {}, question: `I finished "${p.title}". Walk me through a final review using this checklist: ${p.reviewChecklist.join("; ")}` })}>
-                  <Bot /> Review it with the mentor
+                <Button size="sm" variant="secondary" className="mt-4" onClick={() => openMentor({ mode: "CODE_REVIEWER", fresh: true, context: {}, question: t("projects.detail.askReview", { title: p.title, checklist: p.reviewChecklist.join("; ") }) })}>
+                  <Bot /> {t("projects.detail.reviewWithMentor")}
                 </Button>
               </Card>
             </Section>
@@ -323,19 +324,19 @@ export default function ProjectPage() {
 
         <aside className="min-w-0 space-y-4 lg:sticky lg:top-20 lg:self-start">
           <Card>
-            <CardTitle>Your progress</CardTitle>
+            <CardTitle>{t("projects.detail.yourProgress")}</CardTitle>
             <div className="mt-3 flex justify-between text-sm">
-              <span className="text-muted">Milestones (self-assessed)</span>
+              <span className="text-muted">{t("projects.milestonesSelfAssessed")}</span>
               <span className="font-semibold">
                 {done}/{d.milestones.length}
               </span>
             </div>
-            <ProgressBar className="mt-1.5" value={d.milestones.length ? (done / d.milestones.length) * 100 : 0} label="Milestone progress" />
+            <ProgressBar className="mt-1.5" value={d.milestones.length ? (done / d.milestones.length) * 100 : 0} label={t("projects.detail.milestoneProgress")} />
 
             {d.implementations.length > 0 && (
               <div className="mt-4">
                 <label htmlFor="impl" className="text-xs font-semibold text-muted">
-                  Implementation stack
+                  {t("projects.detail.implStack")}
                 </label>
                 <Select id="impl" value={impl} onChange={(e) => setImpl(e.target.value)} className="mt-1 h-10 text-sm">
                   {d.implementations.map((i) => (
@@ -348,12 +349,12 @@ export default function ProjectPage() {
             )}
             {!started ? (
               <Button variant="accent" className="mt-4 w-full" loading={start.isPending} onClick={() => start.mutate()}>
-                <Play /> Start project
+                <Play /> {t("projects.detail.startProject")}
               </Button>
             ) : (
               impl !== (d.implementation ?? "") && (
                 <Button variant="outline" size="sm" className="mt-3 w-full" loading={start.isPending} onClick={() => start.mutate()}>
-                  Switch to this stack
+                  {t("projects.detail.switchStack")}
                 </Button>
               )
             )}
@@ -367,7 +368,7 @@ export default function ProjectPage() {
                 }}
               >
                 <label htmlFor="repo" className="text-xs font-semibold text-muted">
-                  Repository URL
+                  {t("projects.detail.repoUrl")}
                 </label>
                 <div className="mt-1 flex gap-2">
                   <Input
@@ -380,12 +381,12 @@ export default function ProjectPage() {
                     className="h-10 min-w-0 text-sm"
                   />
                   <Button type="submit" size="sm" className="h-10" loading={saveRepo.isPending} disabled={repo === (d.repoUrl ?? "")}>
-                    Save
+                    {t("common.save")}
                   </Button>
                 </div>
                 {d.repoUrl && (
                   <a href={d.repoUrl} target="_blank" rel="noreferrer noopener" className="mt-1.5 inline-flex items-center gap-1 text-xs text-accent-strong hover:underline">
-                    <FolderGit2 className="size-3.5" /> Open repository
+                    <FolderGit2 className="size-3.5" /> {t("projects.detail.openRepo")}
                   </a>
                 )}
               </form>
@@ -394,7 +395,7 @@ export default function ProjectPage() {
 
           {d.implementations.length > 0 && (
             <Card>
-              <CardTitle>Implementations</CardTitle>
+              <CardTitle>{t("projects.detail.implementations")}</CardTitle>
               <ul className="mt-2 space-y-4">
                 {d.implementations.map((i) => (
                   <li key={i.stack} className="min-w-0">
@@ -402,14 +403,14 @@ export default function ProjectPage() {
                     <div className="mt-1 flex flex-wrap items-center gap-2">
                       {i.availableLocally ? (
                         <Badge tone="success">
-                          <HardDrive /> Available in this repo
+                          <HardDrive /> {t("projects.detail.availableLocally")}
                         </Badge>
                       ) : (
-                        <Badge tone="neutral">Build it yourself</Badge>
+                        <Badge tone="neutral">{t("projects.detail.buildYourself")}</Badge>
                       )}
                       {i.path && <code className="break-all text-xs text-muted">{i.path}</code>}
                     </div>
-                    {i.run && <CopyBlock code={i.run} label="run commands" />}
+                    {i.run && <CopyBlock code={i.run} label={t("projects.detail.runCommands")} />}
                   </li>
                 ))}
               </ul>

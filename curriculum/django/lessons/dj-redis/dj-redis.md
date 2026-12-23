@@ -51,6 +51,31 @@ quiz:
       - "Redis writes every command to disk before replying, by default"
     answer: 1
     explanation: Redis is memory-first. RDB and AOF reduce data loss, but for most Django apps Redis holds caches, queues and counters, not the primary records.
+  - type: output
+    question: This imitates a fixed-window rate limiter built on INCR (3 requests per 60 seconds). What does it print?
+    code: |
+      counts = {}
+      def incr(key):
+          counts[key] = counts.get(key, 0) + 1
+          return counts[key]
+
+      def allowed(user, now, limit=3, window=60):
+          key = f"throttle:{user}:{now // window}"
+          return incr(key) <= limit
+
+      results = [allowed("rina", t) for t in (5, 20, 40, 55, 61)]
+      print(results.count(True), results[3], results[4])
+    answer: "4 False True"
+    explanation: Seconds 5, 20, 40 and 55 all fall in window 0, so the counter reaches 4 and the fourth request is refused. Second 61 belongs to window 1, which has its own key starting at 1, so it is allowed - four requests pass in total.
+  - type: choice
+    question: A student double-clicks "Register" and two requests arrive at two workers at the same moment. Which single command lets exactly one of them continue?
+    options:
+      - "GET lock:register:7:rina, and SET it if the answer is empty"
+      - "SET lock:register:7:rina 1 NX EX 10 - only the first caller gets OK, and the key cleans itself up after 10 seconds"
+      - "EXPIRE lock:register:7:rina 10"
+      - "KEYS lock:register:*"
+    answer: 1
+    explanation: SET with NX writes only when the key does not exist, and because one Redis command is atomic the two workers cannot both succeed. GET-then-SET leaves a gap in which both see "empty". EX makes sure a crashed worker cannot leave the lock behind forever.
 exercise:
   prompt: >
     The registration leaderboard below imitates a Redis sorted set (`ZINCRBY` then `ZREVRANGE 0 2 WITHSCORES`). It
@@ -214,6 +239,65 @@ REST_FRAMEWORK = {
    skipped if the process crashes in between.
 7. DRF throttles answer `429 Too Many Requests` with a `Retry-After` header when the counter exceeds the rate.
 
+## Another worked example
+
+The first example read and wrote keys one at a time. A very common real problem needs two Redis ideas together: a
+student double-clicks "Register" and two requests arrive almost at once. `SET key value NX EX 10` ("set only if it
+does not exist, and expire after 10 seconds") works as a short **lock**, and a set remembers who is already
+registered. The tiny `FakeRedis` below imitates just those two commands so you can run the logic without a server.
+
+```python
+class FakeRedis:
+    def __init__(self):
+        self.strings = {}       # key -> (value, expires_at)
+        self.sets = {}
+        self.now = 0
+
+    def set(self, key, value, nx=False, ex=None):
+        old = self.strings.get(key)
+        alive = old is not None and (old[1] is None or old[1] > self.now)
+        if nx and alive:
+            return None         # NX: only set if the key does Not eXist
+        self.strings[key] = (value, self.now + ex if ex else None)
+        return True
+
+    def sadd(self, key, member):
+        members = self.sets.setdefault(key, set())
+        added = member not in members
+        members.add(member)
+        return int(added)
+
+
+r = FakeRedis()
+
+def register(student, event):
+    if not r.set(f"lock:register:{event}:{student}", "1", nx=True, ex=10):
+        return "duplicate click ignored"
+    added = r.sadd(f"event:{event}:students", student)
+    return "registered" if added else "already registered"
+
+print(register("rina", 7))
+print(register("rina", 7))
+r.now += 11
+print(register("rina", 7))
+print(register("tom", 7))
+```
+
+What is new here:
+
+* `set(..., nx=True, ex=10)` is the redis-py spelling of `SET key 1 NX EX 10`. It returns `True` for the first
+  caller and `None` for everyone else while the key is alive - check and write happen in **one** atomic command,
+  so two workers can never both get `True`.
+* The expiry is the safety net: if the worker crashes after taking the lock, the key disappears by itself after 10
+  seconds instead of blocking that student forever.
+* `SADD` returns `1` when the member is new and `0` when it was already in the set, so one command both stores the
+  registration and tells you whether it was a repeat. The lock stops the *double click*; the set stops the *second
+  visit* a minute later.
+* The key names carry the scope: `lock:register:7:rina` locks one student for one event, so `tom` is not blocked by
+  `rina`.
+* Output: `registered`, `duplicate click ignored`, then (11 seconds later, the lock has expired)
+  `already registered`, and finally `registered` for tom.
+
 ## Common mistakes
 
 * **Treating Redis as the primary database** for records you cannot lose.
@@ -225,6 +309,25 @@ REST_FRAMEWORK = {
 * **Exposing Redis to the internet** without a password or firewall - it is a well-known attack target. Bind it to a
   private network.
 * **Confusing seconds and milliseconds** - `EX`/`EXPIRE` use seconds, `PX`/`PEXPIRE` milliseconds.
+
+## Try it yourself
+
+Three short drills. You do not need a Redis server: imitate each command with a Python dict or set, as the quiz
+and the example above do, run it in the Playground and compare with the expected result.
+
+1. **View counter.** Write `incr(key)` that adds 1 to a counter stored in a dict and returns the new value. Call it
+   5 times for `"event:7:views"` and 2 times for `"event:9:views"`, then print both counters on one line.
+   *Expected:* `5 2`.
+2. **Who checked in?** Imitate `SADD` and `SISMEMBER` with a Python `set`. Add `rina`, `tom`, `rina`, `mita`, `tom`
+   to `"event:7:checked_in"`, then print the number of members and whether `karim` is a member.
+   *Expected:* `3 False`.
+3. **TTL with three answers.** Extend the `setex`/`ttl` pair from the quiz with a plain `set(key, value)` that stores
+   a key **without** expiry, and make `ttl` return `-1` for such a key. At `now=1000` store `greeting` without
+   expiry and `otp:rina` for 300 seconds. Print `ttl("greeting", 1250)`, `ttl("otp:rina", 1250)` and
+   `ttl("otp:rina", 1300)`. *Expected:* `-1 50 -2`.
+
+If you have Docker, repeat each drill in `redis-cli` with the real commands (`INCR`, `SADD`, `SCARD`, `SET ... EX`,
+`TTL`) - seeing the same answers from the real server is what makes the commands stick.
 
 ## Mini assignment
 

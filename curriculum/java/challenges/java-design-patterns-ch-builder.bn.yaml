@@ -1,0 +1,38 @@
+title: validation সহ একটি Book builder
+objective: যুক্তিসঙ্গত default মান আর build()-এ validation সহ Builder pattern implement করা, যাতে কখনো অবৈধ Book তৈরি না হতে পারে।
+instructions: |
+  `new Book("Clean Code", "978-0132350884", null, 2008, false)` - কোন argument-টি কোনটি? অনেক প্যারামিটারওয়ালা constructor
+  পড়া কঠিন, আর ভুল ক্রমে কল করা সহজ। একটি **Builder** implement করুন।
+
+  শর্তগুলো:
+
+  * `Book` immutable (private final field) এবং এর একটি **private** constructor আছে, যা builder-টি গ্রহণ করে।
+  * `Book.builder()` একটি `static class Builder` রিটার্ন করে, যাতে chain করা যায় এমন মেথড `title`, `isbn`, `author`, `year`,
+    `available` এবং `build()` আছে।
+  * default মান: `author` = `Unknown author`, `year` = সেট করা নেই (প্রিন্ট হয় `unknown`), `available` = `true`।
+  * `build()` নিচের ক্রমে validate করে এবং এই message সহ `IllegalArgumentException` throw করে:
+    1. title নেই বা ফাঁকা: `title is required`
+    2. isbn নেই বা ফাঁকা: `isbn is required`
+    3. year সেট করা আছে কিন্তু 1450..2100-এর বাইরে: `year must be between 1450 and 2100`
+
+  **ইনপুট (stdin)**: প্রতি লাইনে একটি বই, field-গুলো `;` দিয়ে আলাদা করা `key=value` জোড়া। key-গুলো হলো `title`, `isbn`,
+  `author`, `year`, `available`। অন্য কোনো key থাকলে: ওই লাইনের জন্য `error: unknown field <key>` প্রিন্ট করুন (এই যাচাইটি
+  আগে থেকেই লিখে দেওয়া আছে)।
+
+  প্রতি লাইনের **আউটপুট**: বইটির `toString()`, ঠিক এই আকারে
+
+  ```text
+  Book[title=Clean Code, isbn=978-0132350884, author=Robert C. Martin, year=2008, available=false]
+  ```
+
+  অথবা `build()` থেকে throw হলে `error: <message>`।
+hints:
+  - Builder-এ Book-এর একই field-গুলো থাকে, তবে সেগুলো পরিবর্তনযোগ্য এবং default মান আগে থেকেই বসানো। প্রতিটি setter মানটি রাখে আর `return this;` করে, যাতে কলগুলো chain করা যায়।
+  - "builder-এ `Integer year` (wrapper, `int` নয়) ব্যবহার করুন, যাতে \"সেট করা নেই\" (`null`) আর সত্যিকারের একটি year আলাদা করা যায়।"
+  - "`build()` তিনটি যাচাই পরপর চালায়, শেষে `return new Book(this);` করে। main-এ `IllegalArgumentException e` catch করে `\"error: \" + e.getMessage()` প্রিন্ট করুন।"
+explanation: |
+  builder মান **সংগ্রহ করা** (যেকোনো ক্রমে, পড়ার মতো নাম দিয়ে) আর অবজেক্ট **তৈরি করা** - এই দুটিকে আলাদা করে। `Book`-এর
+  constructor private বলে `Book` পাওয়ার একমাত্র পথ `build()`, তাই validation কখনো এড়ানো যায় না এবং প্রোগ্রামের প্রতিটি
+  `Book` বৈধ। `year`-এর জন্য `Integer` wrapper ব্যবহার করায় "দেওয়া হয়নি" বোঝাতে কোনো আজগুবি `0`-এর বদলে `null` রাখা যায়।
+  Spring-এ এই pattern সবখানেই পাবেন: `ResponseEntity.status(201).body(dto)`, `RestClient.builder()`,
+  `User.withUsername(..).roles(..).build()`, `Jwts.builder()`, আর Lombok-এর `@Builder` ঠিক এই গঠনটিই আপনার জন্য বানিয়ে দেয়।

@@ -1,0 +1,32 @@
+title: এমন একটি detail view যা 200, 404 অথবা 405 উত্তর দেয়
+objective: get_object_or_404 ও অনুমোদিত method-এর যাচাইসহ একটি function-based detail view-এর আদল তৈরি করা।
+instructions: |
+  Django-তে Campus Events-এর detail view দেখতে এ রকম:
+
+  ```python norun
+  @require_http_methods(["GET", "HEAD"])
+  def event_detail(request, slug):
+      event = get_object_or_404(Event, slug=slug, is_published=True)
+      return render(request, "events/event_detail.html", {"event": event})
+  ```
+
+  এর আচরণটি সাদামাটা পাইথনে নতুন করে তৈরি করুন। starter-এ আছে একটি নকল "ডেটাবেস" (`EVENTS`), একটি `Http404` exception
+  এবং একটি `get_object_or_404`, যা এখনো কাজ করে না।
+
+  1. `get_object_or_404(rows, **lookups)` সেই প্রথম row-টি ফেরত দেয় যার field-গুলো **সবগুলো** lookup-এর সমান, নইলে
+     `Http404` raise করে।
+  2. `event_detail(method, slug)` `GET` ও `HEAD` ছাড়া বাকি সবকিছুর জন্য `(405, "Method Not Allowed")` ফেরত দেয়;
+     অন্যথায় ওই slug-এর একটি **published** ইভেন্ট খুঁজে বের করে এবং `(200, title)` ফেরত দেয়।
+  3. dispatcher (আগে থেকেই লেখা) `Http404`-কে `(404, "Event not found")`-এ পরিণত করে।
+
+  **ইনপুট:** `METHOD slug` আকারের লাইন। **আউটপুট:** প্রতি লাইনে `status body`।
+hints:
+  - "row-গুলোর উপর লুপ চালান এবং একটি row পরীক্ষা করতে `all(row.get(k) == v for k, v in lookups.items())` ব্যবহার করুন।"
+  - "লুপ যদি কিছু return না করেই শেষ হয়, তবে `raise Http404(...)` করুন। এটি ধরবে dispatcher - আপনার view-এর ধরা উচিত নয়।"
+  - "আগে method যাচাই করুন (ডেটায় হাত দেওয়ার আগেই), আর বাড়তি একটি lookup হিসেবে `is_published=True` পাঠান।"
+explanation: |
+  `get_object_or_404()` হলো "কুয়েরি চালাও, আর কিছু ফেরত না এলে `Http404` raise করো" - এই কাজটির একটি shortcut।
+  Django-র exception handling ওই exception-টিকে একটি 404 রেসপন্সে পরিণত করে (`DEBUG = False` হলে আপনার `404.html`
+  টেমপ্লেট)। lookup-এ `is_published=True` যোগ করেই আপনি draft-গুলো লুকিয়ে রাখেন - যে slug কখনো ছিলই না তার জন্য যে
+  404 আসে, ভিজিটর এখানেও সেই একই 404 পান, ফলে কোনো তথ্যই ফাঁস হয় না। HTTP method আগে যাচাই করাটা
+  `@require_http_methods`-এরই অনুকরণ, যা আপনার view-এর body চলার আগেই `HttpResponseNotAllowed` (405) ফেরত দেয়।

@@ -1,0 +1,33 @@
+title: সঠিক status code-সহ একটি ছোট্ট REST router
+objective: HTTP method ও path-কে CRUD অপারেশনের সাথে মেলানো এবং প্রতিটি ক্ষেত্রে সঠিক status code return করা।
+instructions: |
+  একটি resource, `/api/students`-এর জন্য একটি REST backend সিমুলেট করুন, যা memory-তে রাখা হয় (id শুরু হয় 1 থেকে এবং
+  কখনো পুনর্ব্যবহার হয় না)।
+
+  stdin-এর প্রতিটি লাইন একটি রিকোয়েস্ট: `METHOD PATH`, যার পরে ঐচ্ছিকভাবে একটি স্পেস ও একটি JSON body থাকতে পারে।
+  প্রতিটি রিকোয়েস্টের জন্য `<status>`, তারপর একটি স্পেস এবং JSON response body (`JSON.stringify`) প্রিন্ট করুন, অথবা
+  body না থাকলে (204) শুধু status।
+
+  | রিকোয়েস্ট | সফল হলে | error |
+  |---|---|---|
+  | `GET /api/students` | `200` + id-র ক্রমে সব student-এর অ্যারে | |
+  | `GET /api/students/{id}` | `200` + সেই student | `404 {"error":"not found"}` |
+  | `POST /api/students {json}` | `201` + `{"id":N,"name":"..."}` | `400 {"error":"name is required"}`, যদি body বৈধ JSON না হয়, অবজেক্ট না হয়, অথবা `name` (trim করার পর) ফাঁকা নয় এমন স্ট্রিং না হয় |
+  | `DELETE /api/students/{id}` | `204` | `404 {"error":"not found"}` |
+
+  আরও কিছু নিয়ম:
+
+  * `{id}` অবশ্যই শুধু অঙ্ক দিয়ে লেখা একটি ধনাত্মক integer হতে হবে; নইলে `400 {"error":"invalid id"}`।
+  * চেনা path-এ অন্য কোনো method এলে (যেমন `PUT /api/students`) `405 {"error":"method not allowed"}`।
+  * অন্য যেকোনো path-এর জন্য `404 {"error":"not found"}`।
+  * trim করা name-টিই জমা রাখুন।
+hints:
+  - "প্রতিটি লাইনকে method, path আর বাকি অংশে (body) ভাগ করুন: const [method, path, ...rest] = line.split(' '); const body = rest.join(' ')."
+  - "একটি আইটেমের path মেলান /^\\/api\\/students\\/([^/]+)$/-এর মতো কোনো regex দিয়ে, তারপর id অংশটি /^[1-9]\\d*$/ দিয়ে পরীক্ষা করুন।"
+  - অ্যারের length থেকে আলাদা একটি nextId counter রাখুন, যাতে মুছে ফেলা id কখনো পুনর্ব্যবহার না হয়। method-এর আগে path চেক করুন, তাহলে 404 আর 405 আলাদা করতে পারবেন।
+explanation: |
+  routing প্রথমে ঠিক করে path-টি *কোন resource*-এর কথা বলছে (collection, একটি আইটেম, নাকি কিছুই না - 404), তারপর তার
+  ওপর *কোন method* অনুমোদিত (নইলে 405), তারপর ইনপুট যাচাই করে (400), তারপর আইটেমটি খোঁজে (404)। এই ক্রমে চললে
+  নির্ভুল ও অনুমানযোগ্য status code পাওয়া যায়, আর API client-রা ঠিক এর ওপরেই নির্ভর করে। আলাদা id counter-টি
+  ডেটাবেসের sequence-এর মতো কাজ করে: মুছে ফেলা id আর নতুন করে দেওয়া হয় না, ফলে পুরোনো লিংক কখনো নিঃশব্দে অন্য কোনো
+  রেকর্ডের দিকে নির্দেশ করে না।

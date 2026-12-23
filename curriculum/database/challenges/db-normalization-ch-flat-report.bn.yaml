@@ -1,0 +1,20 @@
+title: normalised টেবিল থেকে স্প্রেডশিটটি আবার তৈরি করুন
+objective: join ব্যবহার করে normalised টেবিলগুলো থেকে একটি denormalised view আবার জোড়া লাগানো।
+instructions: |
+  ডেটাবেস আসার আগে স্কুলটি একটিই বড় স্প্রেডশিট রাখত, যেখানে প্রতিটি enrolment-এর জন্য একটি করে row থাকত:
+  student-এর নাম, course-এর title, teacher-এর নাম, department, term ও score - প্রতিটি row-তে teacher-এর নাম নতুন করে
+  টাইপ করা। ডেটাবেস সেটিকে পাঁচটি normalised টেবিলে ভাগ করেছে। শুধু **term 2025-T2**-এর জন্য স্প্রেডশিটটি আবার তৈরি
+  করে প্রমাণ করুন যে কিছুই হারায়নি।
+
+  কলাম: `student` (`first_name || ' ' || last_name`), `course` (title), `teacher` (পুরো নাম, course-এর কোনো teacher না
+  থাকলে `NULL`), `department` (course-এর department-এর নাম), `score`।
+  আগে `course`, তারপর `student` অনুযায়ী সাজান।
+hints:
+  - "enrollments-এর প্রতিটি id অন্য একটি টেবিলের দিকে নির্দেশ করে: students, courses - আর courses নির্দেশ করে teachers ও departments-এর দিকে।"
+  - "চারটি join লাগবে। এর একটি অবশ্যই LEFT JOIN হতে হবে, কারণ 2025-T2-এর একটি course-এর কোনো teacher নেই।"
+  - "JOIN students s, JOIN courses c, LEFT JOIN teachers t ON t.id = c.teacher_id, JOIN departments d ON d.id = c.department_id"
+explanation: |
+  Normalisation প্রতিটি তথ্য একবারই জমা রাখে (একজন teacher-এর নাম থাকে শুধু `teachers`-এ), আর কোনো রিপোর্টের দরকার হলে
+  join সেই তথ্যগুলোকে আবার একসাথে জুড়ে দেয়। কোনো teacher নাম বদলালে একটি `UPDATE`-ই সব রিপোর্ট ঠিক করে দেয় - পুরোনো
+  স্প্রেডশিটে আপনাকে প্রতিটি row ঠিক করতে হতো এবং কয়েকটি অবধারিতভাবেই বাদ পড়ে যেত (একটি *update anomaly*)। production-এ
+  এ ধরনের রিপোর্ট প্রায়ই `VIEW` হিসেবে সেভ করে রাখা হয়, যাতে join-গুলো কাউকে মনে রাখতে না হয়।

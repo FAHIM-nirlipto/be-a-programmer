@@ -1,0 +1,23 @@
+title: "এই endpoint 404 দিচ্ছে কেন?"
+objective: "404 \"No static resource\" রেসপন্সকে একটি controller-এর request mapping-এর অমিলের সাথে মেলানো।"
+instructions: |
+  frontend `GET http://localhost:8080/api/books/3` কল করে 404 পাচ্ছে। id 3-এর বইটি ডেটাবেসে আছে। controller ও লগ পড়ে কারণটি
+  বেছে নিন।
+question: রিকোয়েস্টটি 404-এ শেষ হচ্ছে কেন?
+options:
+  - "id 3-এর বইটি নেই, তাই ResponseEntity.of 404 ফেরত দিয়েছে"
+  - "কোনো controller মেথড /api/books/3-এর সাথে মেলে না (ক্লাসটি /api/book-এ map করা), তাই রিকোয়েস্টটি static-resource handler-এ গিয়ে পড়েছে, যে কোনো ফাইল খুঁজে পায়নি"
+  - "@PathVariable-এ নামটি স্পষ্ট করে দিতে হয়, যেমন @PathVariable(\"id\"), নইলে Spring bind করতে পারে না"
+  - "Spring Security endpoint-টি আটকে দিয়ে 404 দিয়ে আড়াল করছে"
+hints:
+  - "যে DEBUG লাইনে \"Mapped to ...\" লেখা সেটি পড়ুন। DispatcherServlet কোন handler বেছে নিয়েছে - controller মেথড, নাকি অন্য কিছু?"
+  - রিকোয়েস্টের path-কে ক্লাসের @RequestMapping-এর সাথে অক্ষরে অক্ষরে মিলিয়ে দেখুন।
+explanation: |
+  `@RequestMapping("/api/book")` আর `@GetMapping("/{id}")` মিলে route হয় `/api/book/{id}` - একবচন। রিকোয়েস্ট ব্যবহার করছে
+  `/api/books/3`, তাই কোনো controller মেথড মেলে না। Spring Framework 6.1 (Boot 3.2+) থেকে না-মেলা রিকোয়েস্ট static-resource
+  handler-এ গিয়ে পড়ে, যে `NoResourceFoundException` throw করে এবং "No static resource ..." নামের চিহ্নিতকারী detail-সহ এই 404
+  দেয়। controller যদি **মিলত** আর বইটি না থাকত, তাহলেও `ResponseEntity.of(Optional.empty())` 404 দিত, কিন্তু লগে লেখা থাকত
+  "Mapped to com.example.library.book.BookController#findById(Long)"।
+
+  mapping-টি `/api/books` করে দিন (REST-এর রীতিতে collection-এর নাম বহুবচন হয়)। কোড `-parameters` দিয়ে compile হলে
+  `@PathVariable`-এর নাম নিয়ে সমস্যা নেই, আর Spring Boot-এর Maven ও Gradle plugin আপনার হয়ে তা করে দেয়।

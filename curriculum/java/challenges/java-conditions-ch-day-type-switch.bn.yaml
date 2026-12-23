@@ -1,0 +1,23 @@
+title: switch expression-এ refactor করুন
+objective: আচরণ না বদলে fall-through-প্রবণ পুরোনো ধাঁচের switch-কে Java 14+ switch expression দিয়ে বদলানো।
+instructions: |
+  অফিসের attendance অ্যাপ একটি দিনের নামকে কাজের ধরনে ভাগ করে। কোডটি কাজ করে, কিন্তু লম্বা, সবখানে `break`, আর একটি
+  বাদ পড়া `break` ইতিমধ্যে production-এ একটি বাগ ঘটিয়েছে।
+
+  এটিকে **arrow case সহ একটি switch expression**-এ (`case "Fri", "Sat" -> ...`) refactor করুন, যা ফলাফলটি `type`-এ
+  assign করবে। আচরণ হুবহু একই থাকতে হবে:
+
+  * ইনপুট (stdin): একটি দিনের নাম, যেমন `Mon` (case-sensitive, তিন অক্ষর)।
+  * আউটপুট: `Mon: office day`, `Thu: half day`, `Fri: weekend`, আর অন্য যেকোনো কিছুর জন্য `???: unknown day`।
+
+  চেক: আপনার সমাধানে `->` থাকতে হবে এবং `break` থাকা **চলবে না**।
+hints:
+  - "switch expression দেখতে এমন: String type = switch (day) { case ... -> ...; default -> ...; };"
+  - একাধিক label কমা দিয়ে আলাদা করে একটি arrow ভাগ করে নিতে পারে - case "Sun", "Mon", "Tue", "Wed" -> "office day";
+  - মূল কোডের "Sat" case-টি ভালো করে দেখুন। বর্তমান আচরণটি কি আসলেই ঠিক? স্পেসিফিকেশন বলছে Sat সাপ্তাহিক ছুটির দিন।
+explanation: |
+  arrow রূপে কখনো fall-through হয় না, তাই `case "Sat"`-এর পরে যে `break` বাদ পড়েছিল - যা নীরবে প্রতিটি শনিবারকে
+  "unknown day" বানিয়ে দিচ্ছিল - তেমন ভুল আর হওয়াই সম্ভব নয়। label-গুলো একসাথে করলে (`case "Sun", "Mon", "Tue", "Wed"`)
+  পুনরাবৃত্তি দূর হয়, আর switch-টি `type`-এ assign হওয়া একটি *expression* বলে compiler একটি `default` দাবি করে, ফলে
+  `type` সবসময় initialise হয়। পঁচিশটি লাইন নেমে আসে আটটিতে, আর সাথে বাগটিও ঠিক হয়ে যায় - ভালো refactor-এর একটি
+  চেনা লাভ।

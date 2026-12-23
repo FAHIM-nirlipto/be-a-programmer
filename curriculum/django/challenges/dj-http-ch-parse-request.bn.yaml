@@ -1,0 +1,53 @@
+title: Django-র মতো করে একটি raw HTTP রিকোয়েস্ট পড়ুন
+objective: একটি raw HTTP/1.1 রিকোয়েস্টকে request line, query parameter, header ও body-তে ভাগ করা।
+instructions: |
+  Django একটি `HttpRequest` অবজেক্ট তৈরি করার আগে web server-এর কাছে আসে নিছক সাদামাটা টেক্সট। সেই টেক্সটকে ডেটায়
+  রূপ দেওয়ার অংশটুকু আপনি লিখুন।
+
+  **ইনপুট (stdin):** একটি raw HTTP রিকোয়েস্ট। লাইনগুলো `\r\n` অথবা `\n` দিয়ে শেষ হতে পারে। কাঠামোটি এ রকম:
+
+  ```text
+  POST /events/register/?ref=email&page=2 HTTP/1.1
+  Host: campus.test
+  Content-Type: application/x-www-form-urlencoded
+
+  slug=ai-meetup
+  ```
+
+  * লাইন 1 হলো request line: `METHOD TARGET VERSION`
+  * এরপর প্রথম ফাঁকা লাইন পর্যন্ত header লাইনগুলো থাকে; প্রতিটি `Name: value` আকারে
+  * ফাঁকা লাইনের পরের সবকিছুই body (এটি না-ও থাকতে পারে)
+
+  **আউটপুট**, এই ক্রমে:
+
+  1. `method: <METHOD>`
+  2. `path: <path without the query string>`
+  3. প্রতিটি query parameter-এর জন্য একটি করে লাইন `query <key>=<value>`, যে ক্রমে সেগুলো এসেছে সেই ক্রমেই (`+` ও
+     `%xx` decode করুন)
+  4. প্রতিটি header-এর জন্য একটি করে লাইন `header <name>=<value>`, **name ছোট হাতের অক্ষরে**, আর value-র দুই পাশের
+     স্পেস বাদ দিয়ে
+  5. `body: <body>` - body-র দুই পাশের whitespace ছেঁটে; আর body না থাকলে `body: (empty)`
+
+  উপরের উদাহরণটির জন্য:
+
+  ```text
+  method: POST
+  path: /events/register/
+  query ref=email
+  query page=2
+  header host=campus.test
+  header content-type=application/x-www-form-urlencoded
+  body: slug=ai-meetup
+  ```
+
+  পরামর্শ: `urllib.parse.urlsplit` ও `urllib.parse.parse_qsl` standard library-তেই আছে।
+hints:
+  - "আগে line ending-গুলো এক রকম করে নিন (`raw.replace(\"\\r\\n\", \"\\n\")`), তারপর প্রথম ফাঁকা লাইনে টেক্সটটিকে head ও body-তে ভাগ করুন।"
+  - "`str.partition(\"\\n\\n\")` এক কলেই আপনাকে (head, separator, body) দিয়ে দেয়। head-এর প্রথম লাইনটি request line, বাকিগুলো header।"
+  - "`urlsplit(target)` থেকে `.path` ও `.query` পাওয়া যায়; `parse_qsl(query)` আগে থেকেই decode করা (key, value) জোড়ার একটি লিস্ট ফেরত দেয়। প্রতিটি header ভাগ করুন `line.split(\":\", 1)` দিয়ে।"
+explanation: |
+  HTTP রিকোয়েস্ট আসলে নির্দিষ্ট ছাঁচের টেক্সট ছাড়া কিছু নয়: একটি request line, header লাইনগুলো, একটি ফাঁকা লাইন, তারপর
+  ঐচ্ছিক একটি body। প্রথম ফাঁকা লাইনে partition করলে head আর body আলাদা হয়ে যায়; `split(":", 1)` `campus.test:8000`-এর
+  মতো value-কে অক্ষত রাখে; header-এর নাম ছোট হাতের করে নেওয়া জরুরি, কারণ HTTP header-এর নাম case-insensitive।
+  Django এই একই কাজ আপনার হয়ে করে দেয় এবং ফলাফল তুলে ধরে `request.method`, `request.path`, `request.GET`,
+  `request.headers` (case-insensitive) এবং `request.body` / `request.POST` হিসেবে।

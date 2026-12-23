@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import type { MessageKey } from "@/lib/i18n";
 import type { MentorContext, MentorMode } from "@/lib/types";
 import { useMentor } from "@/stores/mentor";
 import { usePrefs } from "@/stores/prefs";
@@ -9,7 +10,10 @@ export interface ModeInfo {
   description: string;
 }
 
-/** The eight teaching modes (mirrors MentorService.MODES on the backend). */
+/**
+ * The eight teaching modes (mirrors MentorService.MODES on the backend). These are the English texts; on screen
+ * use the i18n keys `grow.mode.<MODE>.label|short|description`.
+ */
 export const MODE_INFO: Record<MentorMode, ModeInfo> = {
   BEGINNER_TEACHER: {
     label: "Beginner Teacher",
@@ -62,6 +66,9 @@ export const TEACHING_RULES = [
   "AI is a mentor, not a replacement for thinking - try first, then ask.",
 ];
 
+/** i18n keys of TEACHING_RULES, in the same order. */
+export const TEACHING_RULE_KEYS: MessageKey[] = ["grow.mentor.rule1", "grow.mentor.rule2", "grow.mentor.rule3", "grow.mentor.rule4"];
+
 /**
  * Mentor session state owned by the mentor feature (mode + "start a fresh conversation" requests). The shared
  * `useMentor` store keeps the page context and pending question.
@@ -85,7 +92,10 @@ export function prettyId(id: string) {
   return id.replace(/[-_]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-/** Suggested prompts that fit what the learner is looking at. */
+/**
+ * Suggested prompts that fit what the learner is looking at. They stay in English in every UI language: the text is
+ * sent as the learner's message and the offline mentor (RuleBasedMentor) recognises the intent by English keywords.
+ */
 export function suggestedPrompts(ctx: MentorContext): string[] {
   if (ctx.interviewBank) return ["Start the mock interview", "Ask me a harder question", "What should I learn next?"];
   if (ctx.challengeId) {

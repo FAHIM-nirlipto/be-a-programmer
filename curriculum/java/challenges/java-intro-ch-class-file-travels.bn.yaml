@@ -1,0 +1,22 @@
+title: "একটি .class ফাইল গেল অন্য কম্পিউটারে"
+objective: "\"write once, run anywhere\" ধারণার মাধ্যমে source code, bytecode আর JVM ব্যাখ্যা করা।"
+instructions: |
+  তানিয়া তার Windows ল্যাপটপে `Main.java` লিখে `javac Main.java` চালালেন, তাতে `Main.class` তৈরি হলো। তিনি আরিফকে
+  **শুধু `Main.class`** ইমেইল করলেন (`.java` ফাইলটি নয়)। আরিফ অন্য ধরনের প্রসেসরে Ubuntu Linux ব্যবহার করেন, আর তার
+  মেশিনে Java 21 runtime ইনস্টল করা আছে। ফাইলটি যে ফোল্ডারে সেভ করেছেন, আরিফ সেখানে `java Main` চালালেন।
+question: কী ঘটবে, আর কেন?
+options:
+  - "চলবে না: Windows-এ compile করা প্রোগ্রাম শুধু Windows-এই চলে, তাই আরিফকে Main.java আবার compile করতে হবে"
+  - "চলবে: Main.class-এ আছে bytecode, যা সব OS-এ একই, আর আরিফের JVM সেটিকে তার নিজের প্রসেসরের নির্দেশে অনুবাদ করে নেয়"
+  - "শুধু তখনই চলবে, যদি আরিফ আগে Main.class-কে .exe ফাইলে রূপান্তর করেন"
+  - "চলবে না, কারণ JVM শুধু .java source ফাইল চালাতে পারে, .class ফাইল নয়"
+hints:
+  - javac কী তৈরি করে - কোনো একটি নির্দিষ্ট প্রসেসরের নির্দেশ, নাকি তার চেয়ে সাধারণ কিছু?
+  - আরিফের কম্পিউটারের কোন প্রোগ্রামটি .class ফাইল পড়ে আর তার হার্ডওয়্যারের সাথে কথা বলে?
+explanation: |
+  `javac` Windows-এর machine code তৈরি করে না। এটি তৈরি করে **bytecode**, যা Java Virtual Machine-এর জন্য একটি
+  portable instruction set। প্রতিটি অপারেটিং সিস্টেমের নিজস্ব JVM আছে; সেই JVM bytecode-কে interpret করে, আর বারবার
+  চলা অংশগুলোকে স্থানীয় প্রসেসরের native code-এ compile করে (JIT compiler)। তাই একই `Main.class` Windows, Linux ও
+  macOS-এ চলে - "write once, run anywhere"। একটাই শর্ত: আরিফের runtime-কে অন্তত compiler-এর সমান নতুন হতে হবে।
+  Java 21-এর জন্য compile করা ক্লাস Java 17 JVM-এ চলবে না। এখানে কোথাও `.exe`-র কোনো ভূমিকা নেই, আর `java` কমান্ড
+  `.class` ফাইল চালায় (Java 11 থেকে এটি একটি মাত্র `.java` ফাইলও সরাসরি চালাতে পারে)।

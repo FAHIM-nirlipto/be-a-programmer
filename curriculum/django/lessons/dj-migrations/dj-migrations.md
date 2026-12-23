@@ -66,6 +66,29 @@ quiz:
       print(schema["events_event"])
     answer: "['id', 'capacity', 'slug']"
     explanation: Migrations are an ordered list of operations; replaying them in order produces the current schema.
+  - type: output
+    question: A table already has two rows when a migration adds the non-null field capacity with a one-off default of 50. What does this print?
+    code: |
+      rows = [{"id": 1, "title": "Hack Night"}, {"id": 2, "title": "Career Fair"}]
+
+      def add_field(rows, name, default):
+          for row in rows:
+              row[name] = default
+
+      add_field(rows, "capacity", 50)
+      rows.append({"id": 3, "title": "Robotics Demo", "capacity": 120})
+      print([row["capacity"] for row in rows])
+    answer: "[50, 50, 120]"
+    explanation: The default is used once, to fill the rows that existed when the migration ran. Rows created afterwards bring their own value. That is why a non-null field on a table with data needs a default.
+  - type: choice
+    question: "A data migration contains `from events.models import Event` and worked today. Six months later it crashes on a fresh database with \"no such column: events_event.ticket_price\". Why?"
+    options:
+      - "Data migrations can only run once in the lifetime of a project"
+      - "The imported class is today's model, with fields that later migrations add; at this point in history the column does not exist yet"
+      - "RunPython is not allowed to query the database"
+      - "The django_migrations table is full"
+    answer: 1
+    explanation: A fresh database replays migrations from the start, so the old data migration runs while the table still has the old columns. apps.get_model() returns the model as it was at that migration, so its queries only mention columns that exist.
 exercise:
   prompt: >
     `makemigrations` compares the fields recorded in the last migration with the fields in models.py and writes
@@ -276,6 +299,71 @@ print(schema)
 5. Adding a non-null field to a table with rows: `makemigrations` asks for a one-off default, or you give the
    field `default=...`. Otherwise the database could not fill existing rows.
 
+## Another worked example
+
+The first runnable example only moved forwards. Real projects also move **backwards**: you run
+`python manage.py migrate events 0001` to undo a change that turned out wrong. This sketch shows what `migrate`
+does with a target: every operation knows its opposite, and migrations are undone newest first.
+
+```python
+MIGRATIONS = [
+    ("0001_initial", ("create", "events_event", ["id", "title"])),
+    ("0002_event_capacity", ("add", "events_event", "capacity")),
+    ("0003_event_is_online", ("add", "events_event", "is_online")),
+]
+
+def forward(schema, op):
+    kind, table, arg = op
+    if kind == "create":
+        schema[table] = list(arg)
+    else:
+        schema[table].append(arg)
+
+def backward(schema, op):                        # the exact opposite of forward
+    kind, table, arg = op
+    if kind == "create":
+        del schema[table]
+    else:
+        schema[table].remove(arg)
+
+def migrate(schema, applied, target):
+    names = [name for name, _ in MIGRATIONS]
+    wanted = names[: names.index(target) + 1]    # everything up to and including the target
+    for name, op in MIGRATIONS:                  # forwards: oldest first
+        if name in wanted and name not in applied:
+            forward(schema, op)
+            applied.append(name)
+            print(f"Applying events.{name}... OK")
+    for name, op in reversed(MIGRATIONS):        # backwards: newest first
+        if name not in wanted and name in applied:
+            backward(schema, op)
+            applied.remove(name)
+            print(f"Unapplying events.{name}... OK")
+
+schema, applied = {}, []
+migrate(schema, applied, "0003_event_is_online")
+migrate(schema, applied, "0001_initial")
+print(schema, applied)
+migrate(schema, applied, "0002_event_capacity")
+print(schema)
+```
+
+What is new here:
+
+* `migrate` takes a **target**. The target is the last migration that should stay applied - `migrate events 0001`
+  means "go to the state right after 0001", not "undo 0001".
+* Every operation has a reverse: `AddField` is undone by removing the column, `CreateModel` by dropping the
+  table. Django knows these reverses for schema operations; for `RunPython` you must supply the reverse function
+  yourself, which is why the data migration above passes `migrations.RunPython.noop`.
+* Rolling back walks the list with `reversed(...)`: 0003 is undone before 0002, because a later migration may
+  depend on an earlier one. The second call prints `Unapplying events.0003_event_is_online... OK` and then
+  `Unapplying events.0002_event_capacity... OK`.
+* Rolling back a column **deletes its data**. After the second call the output is
+  `{'events_event': ['id', 'title']} ['0001_initial']`; migrating forwards again brings the column back, but not
+  the values that were in it.
+* The full output is three `Applying` lines, the two `Unapplying` lines, that state line, then
+  `Applying events.0002_event_capacity... OK` and `{'events_event': ['id', 'title', 'capacity']}`.
+
 ## Common mistakes
 
 * **`OperationalError: no such table` / `no such column`.** A migration was never created or never applied. Check
@@ -289,6 +377,26 @@ print(schema)
   real data exists.
 * **`migrate --fake` as a shortcut.** It marks migrations applied without running them; use it only when the
   schema already matches, e.g. adopting an existing database.
+
+## Try it yourself
+
+Three short drills on the two runnable sketches. Write each one in the Playground, run it, and compare with the
+expected result.
+
+1. **A brand-new database.** In the runnable example of the "Code example" section, start with
+   `schema, applied = {}, []` and delete the line that creates `events_event` by hand. *Expected:* three
+   `Applying` lines for the first call, nothing for the second, and a schema with both tables:
+   `events_event` has `['id', 'title', 'slug', 'is_online']`.
+2. **Your own `showmigrations`.** For the worked example above, write `showmigrations(applied)` that prints one
+   line per migration with `[X]` or `[ ]`. Call it after `migrate(schema, applied, "0002_event_capacity")` on an
+   empty database. *Expected:* `[X] 0001_initial`, `[X] 0002_event_capacity`, `[ ] 0003_event_is_online`.
+3. **A reversible rename.** Add an operation kind `"rename"` whose argument is a pair such as
+   `("title", "name")`, teach `forward` and `backward` to handle it (keep the column in the same position), and
+   add `0004_rename_title`. Migrate to 0004, print the columns, migrate back to 0003, print again. *Expected:*
+   `['id', 'name', 'capacity', 'is_online']` and then `['id', 'title', 'capacity', 'is_online']`.
+
+If a result differs, print `applied` after every call - most migration confusion disappears once you can see
+which migrations the database believes it has run.
 
 ## Mini assignment
 

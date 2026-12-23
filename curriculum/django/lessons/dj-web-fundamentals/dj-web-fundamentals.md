@@ -41,6 +41,19 @@ quiz:
       - "It encrypts the request"
     answer: 1
     explanation: DNS is the phone book of the internet. The browser must know the IP address before it can open a connection.
+  - type: output
+    question: What does this print?
+    code: |
+      from urllib.parse import parse_qs
+      params = parse_qs("tag=music&tag=free&page=2")
+      print(len(params["tag"]), params["page"][0])
+    answer: "2 2"
+    explanation: parse_qs collects every value of a key into a list. tag appears twice, so its list has 2 items; page appears once, so its list is ['2'] and item 0 is the string 2.
+  - type: choice
+    question: The HTML of an event page mentions 2 stylesheets, 1 script and 3 images, all on the same server. How many HTTP requests does the browser make to show the complete page (nothing is cached)?
+    options: ["1", "6", "7", "It depends on how many DNS lookups are needed"]
+    answer: 2
+    explanation: One request fetches the HTML, and then the browser makes one more request for every file the HTML mentions - 1 + 2 + 1 + 3 = 7. Each of them is a separate request/response round trip.
 exercise:
   prompt: >
     The program reads one URL from stdin and should print four lines - `scheme`, `host`, `path` and the value
@@ -199,6 +212,52 @@ for code in (200, 302, 404, 500):
 5. `status_class` uses the first digit of the code. When you debug, the class alone tells you where to look:
    4xx - check what the client sent; 5xx - check the server logs.
 
+## Another worked example
+
+The first example took URLs **apart**. A web application also has to **build** them: the "next page" link of the
+Campus Events list must keep the filters the student already chose, a search box sends text that contains spaces,
+and every link inside a page is written relative to the page it sits on. This program does all three.
+
+```python
+from urllib.parse import parse_qs, urlencode, urljoin, urlsplit, urlunsplit
+
+BASE = "https://campus.example.edu/events/"
+
+def page_link(url, page):
+    p = urlsplit(url)
+    params = parse_qs(p.query)
+    params["page"] = [str(page)]
+    query = urlencode(params, doseq=True)
+    return urlunsplit((p.scheme, p.netloc, p.path, query, ""))
+
+current = BASE + "?tag=music&tag=free&page=2#top"
+print(page_link(current, 3))
+print(page_link(BASE, 2))
+
+# values typed by a user must be encoded before they go into a URL
+print(BASE + "?" + urlencode({"q": "jazz night", "venue": "Hall A&B"}))
+
+# relative links are resolved against the URL of the current page
+for href in ("jazz-night/", "../venues/", "/about/", "?page=5"):
+    print(f"{href:12} -> {urljoin(BASE, href)}")
+```
+
+What is new here:
+
+* `page_link` changes **one** query parameter and keeps the rest. `parse_qs` gives a dict of lists, we replace
+  `page`, and `urlencode(..., doseq=True)` writes every list item back as its own `key=value` pair. The first two
+  lines of output are `https://campus.example.edu/events/?tag=music&tag=free&page=3` and
+  `https://campus.example.edu/events/?page=2` - both `tag` values survive, and a URL without any query simply
+  gets one.
+* `urlunsplit` is the opposite of `urlsplit`. We pass an empty fragment, so `#top` is dropped - it would never
+  reach the server anyway.
+* `urlencode` makes user text safe for a URL. A space becomes `+` and the `&` inside `Hall A&B` becomes `%26`, so
+  the third line is `https://campus.example.edu/events/?q=jazz+night&venue=Hall+A%26B`. Without encoding, the
+  server would read `B` as the start of a third parameter.
+* `urljoin` does what a browser does with the `href` of a link. On the page `/events/`, `jazz-night/` leads to
+  `/events/jazz-night/`, `../venues/` climbs one level to `/venues/`, `/about/` starts again from the root of the
+  host, and `?page=5` keeps the path and only replaces the query: `https://campus.example.edu/events/?page=5`.
+
 ## Common mistakes
 
 * **Thinking the server remembers you.** Each HTTP request stands alone. If a page "forgets" the logged-in user,
@@ -211,6 +270,22 @@ for code in (200, 302, 404, 500):
 * **Forgetting the trailing slash.** By default Django redirects `/events` to `/events/` (setting `APPEND_SLASH`),
   which only works for GET requests. A POST to the slash-less URL fails in development with a RuntimeError
   explaining this.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, and compare with the expected result.
+
+1. **Default port.** Use `urlsplit` on `http://campus.example.edu/events/` and print the port the browser will
+   really connect to (remember that `.port` is `None` when the URL does not name one). *Expected:* `80`.
+2. **Count the tags.** Take the query string of `https://campus.example.edu/events/?tag=music&tag=free&tag=outdoor&page=2`
+   and print how many `tag` values it has, then the values joined with `, `. *Expected:* `3` and
+   `music, free, outdoor`.
+3. **Who is to blame?** Write `blame(code)` that returns `client` for 4xx codes, `server` for 5xx codes and
+   `nobody` for everything else, then print the result for 200, 301, 403, 404, 500 and 503 on one line.
+   *Expected:* `nobody nobody client client server server`.
+
+If a result differs, print the object that `urlsplit` returns and read its fields one by one - the mistake is
+almost always in which piece of the URL you used.
 
 ## Mini assignment
 

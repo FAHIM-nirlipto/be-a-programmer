@@ -1,0 +1,97 @@
+title: ইনভেন্টরি ও স্টক movement ডেটাবেস
+summary: >
+  কয়েকটি warehouse-ওয়ালা একটি ছোট electronics distributor-এর জন্য ইনভেন্টরি ডেটাবেস বানান। স্টকের পরিমাণ কখনোই
+  ঋণাত্মক হওয়া চলবে না এবং সবসময় তার ব্যাখ্যা থাকতে হবে: প্রতিটি পরিবর্তন একটি transaction-এর ভেতরে রেকর্ড করা
+  movement, আর trigger, constraint, view ও index ডেটাকে সৎ ও দ্রুত রাখে।
+scenario: |
+  "TechHaat Distribution" ঢাকা ও চট্টগ্রামের warehouse থেকে দোকানগুলোতে পণ্য সরবরাহ করে। পুরোনো সিস্টেমে স্টকের হিসাব
+  প্রতি মাসেই ভুল আসে। যে পণ্য কখনো ছিলই না তা "বিক্রি" হয়ে যায়, আর কোনো সংখ্যা কখন বা কেন বদলাল কেউ বলতে পারে না।
+  অপারেশন ম্যানেজার এমন একটি ডেটাবেস চান যেখানে বর্তমান স্টক সবসময় রেকর্ড করা movement-গুলোর (কেনা, বিক্রি,
+  warehouse-এর মধ্যে transfer, stock count-এর পর adjustment) যোগফল। যথেষ্ট স্টক না থাকলে বিক্রি প্রত্যাখ্যান করতে হবে।
+  তিনি প্রতিদিন সকালে একটি low-stock রিপোর্টও চান।
+functional:
+  - "পণ্য, supplier, warehouse এবং প্রতি পণ্য প্রতি warehouse-এর স্টক পরিচালনা করা।"
+  - "স্টকের প্রতিটি পরিবর্তন একটি movement row হিসেবে রেকর্ড করা: PURCHASE, SALE, TRANSFER_OUT, TRANSFER_IN, ADJUSTMENT।"
+  - "movement আর তার স্টক আপডেট atomically প্রয়োগ করা; অপর্যাপ্ত স্টকের বিক্রি প্রত্যাখ্যাত হবে এবং কোনো চিহ্ন রাখবে না।"
+  - "warehouse-এর মধ্যে একটি transfer হলো একটিই transaction, যা দুটি movement তৈরি করে।"
+  - "Low-stock view: প্রতি warehouse-এ যেসব পণ্যের স্টক reorder level-এর নিচে।"
+  - "Stock valuation রিপোর্ট: প্রতি warehouse ও সর্বমোট হিসেবে quantity x cost।"
+  - "হাতে করা adjustment-এর audit trail (কে, কখন, পুরোনো ও নতুন quantity, কারণ)।"
+nonFunctional:
+  - "স্টক কখনোই ঋণাত্মক হতে পারবে না (CHECK constraint) এবং movement history বর্তমান স্টকের সাথে মিলবে।"
+  - "Transfer ও বিক্রি atomic - মাঝপথে জোর করে failure ঘটানো একটি স্ক্রিপ্ট দিয়ে টেস্ট করা।"
+  - "রিপোর্টগুলো index ব্যবহার করে: প্রধান lookup-গুলোতে EXPLAIN QUERY PLAN SCAN নয়, SEARCH দেখায়।"
+  - "Oracle বা PostgreSQL-এ port করা যায়: dialect-এর পার্থক্যগুলো documented।"
+architecture: |
+  ডেটাবেসই হলো system of record। একটি ছোট পাইথন (sqlite3) স্ক্রিপ্ট বা SQL playground এটি চালায়।
+
+  ```text
+             +-----------+       +-------------+
+             | suppliers |1-----*|  products   |
+             +-----------+       +------+------+
+                                        |1
+                                        *
+   +------------+ 1     * +-------------+-------------+
+   | warehouses |---------|  stock (product, warehouse) |  qty >= 0
+   +------------+         +-------------+-------------+
+                                        |
+                                        | every change via
+                                        v
+                          +---------------------------+
+                          | movements (append-only)   |---> trigger keeps stock in sync
+                          +---------------------------+
+                                        |
+                          views: v_low_stock, v_stock_value
+  ```
+tasks:
+  - "requirement-গুলো নিয়ম হিসেবে লিখুন (যেমন \"স্টক কখনো ঋণাত্মক নয়\", \"প্রতিটি পরিবর্তন একটি movement\") এবং প্রতিটিকে একটি constraint, trigger বা transaction-এর সাথে মিলিয়ে দিন।"
+  - "schema, movement trigger আর view-গুলো তৈরি করুন।"
+  - "3টি supplier, 2টি warehouse, 25টি পণ্য আর 2 মাসের movement seed করুন।"
+  - "explicit transaction ব্যবহার করে sell(), purchase(), transfer() ফাংশনসহ একটি পাইথন sqlite3 স্ক্রিপ্ট লিখুন।"
+  - "এমন একটি টেস্ট দিয়ে atomicity প্রমাণ করুন, যেটি transfer-এর দ্বিতীয় অর্ধেক ব্যর্থ করায় এবং যাচাই করে যে কিছুই বদলায়নি।"
+  - "একটি reconciliation কুয়েরি লিখুন: প্রতি পণ্য ও warehouse-এ stock.qty অবশ্যই SUM(qty_change)-এর সমান হবে।"
+  - "index যোগ করার আগে ও পরে তিনটি প্রধান কুয়েরির EXPLAIN QUERY PLAN সংগ্রহ করুন।"
+  - "Oracle-এ schema-টি কেমন হতো তা document করুন (identity column, NUMBER, compound trigger বা package)।"
+milestones:
+  - id: m1
+    title: নিয়ম ও schema
+    description: ব্যবসার নিয়মগুলোকে টেবিল ও constraint-এ রূপ দিন।
+    acceptance:
+      - "README-র প্রতিটি নিয়ম একটি নামযুক্ত constraint, trigger বা কোডের transaction দিয়ে প্রয়োগ করা হয়।"
+      - "ঋণাত্মক qty সহ stock row insert করা ব্যর্থ হয়।"
+      - "খালি ডেটাবেসে schema স্ক্রিপ্টটি কোনো সমস্যা ছাড়াই চলে।"
+  - id: m2
+    title: Movement-ই স্টক চালায়
+    description: movement trigger ইমপ্লিমেন্ট করুন এবং history seed করুন।
+    acceptance:
+      - "একটি PURCHASE movement insert করলে স্টক ঠিক সেই পরিমাণই বাড়ে।"
+      - "বর্তমান স্টকের চেয়ে বড় SALE প্রত্যাখ্যাত হয় এবং কোনো movement row থাকে না।"
+      - "seeding-এর পর reconciliation কুয়েরি একটিও অমিল row ফেরত দেয় না।"
+  - id: m3
+    title: Atomic অপারেশন
+    description: explicit transaction সহ sell, purchase ও transfer ইমপ্লিমেন্ট করুন।
+    acceptance:
+      - "transfer() একটিমাত্র transaction-এর ভেতরে TRANSFER_OUT ও TRANSFER_IN লেখে।"
+      - "দুই write-এর মাঝখানে জোর করে ঘটানো failure দুটি warehouse-কেই অপরিবর্তিত রাখে (automated test)।"
+      - "সব ফাংশন parameterised SQL ব্যবহার করে (মান বসাতে string formatting নয়)।"
+  - id: m4
+    title: রিপোর্ট ও performance
+    description: low-stock ও valuation রিপোর্ট বানান এবং সেগুলোতে index দিন।
+    acceptance:
+      - "v_low_stock ও একটি stock valuation কুয়েরি সঠিক ফল দেয়, যা দুটি পণ্যের জন্য হাতে মিলিয়ে দেখা হয়েছে।"
+      - "movement history কুয়েরির আগে-পরের EXPLAIN QUERY PLAN আউটপুট docs/-এ সেভ করা আছে।"
+      - "README ব্যাখ্যা করে প্রতিটি index কেন আছে এবং কোন কুয়েরি সেটি ব্যবহার করে।"
+  - id: m5
+    title: Portability নোট
+    description: ডিজাইনটির Oracle বা PostgreSQL সংস্করণ বর্ণনা করুন।
+    acceptance:
+      - "একটি টেবিলে এই schema-কে প্রভাবিত করে এমন অন্তত 6টি dialect পার্থক্য আছে (type, identity, trigger, upsert...)।"
+      - "movement trigger-টি docs/-এ Oracle বা PostgreSQL syntax-এ নতুন করে লেখা আছে (রান করা বাধ্যতামূলক নয়)।"
+reviewChecklist:
+  - "স্টক শুধু movement-এর মাধ্যমেই বদলায়; কোনো কোড সরাসরি stock আপডেট করে না।"
+  - "একাধিক statement-এর প্রতিটি অপারেশন BEGIN/COMMIT-এ মোড়ানো এবং error হলে ROLLBACK হয়।"
+  - "Reconciliation কুয়েরি শূন্য row ফেরত দেয়।"
+  - "টাকা integer (poisha) বা NUMBER(12,2) হিসেবে রাখা, কখনোই floating point নয়।"
+  - "join-এ ব্যবহৃত foreign-key column-গুলোতে index আছে এবং plan তা প্রমাণ করে।"
+  - "পাইথন থেকে পাঠানো সব SQL ? placeholder ব্যবহার করে।"
+  - "dialect-এর পার্থক্যগুলো সৎভাবে document করা হয়েছে।"

@@ -1,0 +1,46 @@
+title: "Boosting কখন থামা উচিত?"
+objective: tolerance-সহ patience-ভিত্তিক early stopping implement করা এবং boosting round-এর সেরা সংখ্যাটি খুঁজে বের করা।
+instructions: |
+  একটি boosted মডেল round ধরে ধরে ট্রেন করা হয়েছে, আর প্রতিটি round-এর পরে একটি **validation set**-এর উপর তার loss রেকর্ড
+  করা হয়েছে। বের করুন early stopping কখন ট্রেনিং থামিয়ে দিত এবং কোন round-টি রেখে দেওয়া উচিত।
+
+  **stdin**-এ দুটি লাইন থাকে:
+
+  1. `patience tol` - একটি পূর্ণসংখ্যা `patience >= 1` এবং একটি অঋণাত্মক সংখ্যা `tol`
+  2. round 1, 2, 3, ... এর validation loss (অন্তত একটি মান; যত কম তত ভালো)
+
+  নিয়মগুলো (XGBoost-এর `early_stopping_rounds` এবং LightGBM-এর early-stopping callback যে "এ পর্যন্ত সেরা" নিয়মটি
+  ব্যবহার করে):
+
+  * round 1-এর আগে সেরা loss হলো infinity, তাই round 1 সবসময় উন্নতি হিসেবে গণ্য হয়।
+  * কোনো round-কে **উন্নতি** ধরা হবে কেবল যদি `loss < best_loss - tol` হয়। তখন সেটিই সেরা round হয় এবং অপেক্ষার counter
+    আবার 0 হয়ে যায়।
+  * অন্যথায় অপেক্ষার counter 1 বাড়ে। এটি `patience`-এ পৌঁছালে ট্রেনিং **সেই round-এই** থেমে যায়।
+
+  তিনটি লাইন প্রিন্ট করুন:
+
+  ```text
+  stopped at round 10
+  best round 7 loss 0.5900
+  wasted rounds 3
+  ```
+
+  counter যদি কখনোই `patience`-এ না পৌঁছায়, তাহলে প্রথম লাইনটি হবে `no early stop after N rounds` (N = loss-এর সংখ্যা)।
+  `wasted rounds` হলো সর্বশেষ যে round ট্রেন হয়েছে তা থেকে সেরা round-টি বিয়োগ করলে যা পাওয়া যায়। loss চার দশমিক ঘর পর্যন্ত
+  প্রিন্ট করুন।
+hints:
+  - starter কোডটি প্রতিটি round-কে ঠিক আগের round-এর সাথে তুলনা করে। early stopping তুলনা করে এ পর্যন্ত সেরা round-এর সাথে, আর starter কোডটি tol-কেও উপেক্ষা করছে।
+  - "best_loss (শুরুতে float('inf')), best_round এবং একটি অপেক্ষার counter রাখুন। enumerate(losses, start=1)-এর উপর একটি লুপই যথেষ্ট।"
+  - "লুপের ভেতরে: loss < best_loss - tol হলে নতুন সেরা মানটি রেকর্ড করে counter রিসেট করুন; না হলে counter বাড়ান, আর সেটি patience-এর সমান হলে বর্তমান round-টিকে থামার round হিসেবে মনে রেখে break করুন।"
+explanation: |
+  validation loss-এ noise থাকে: সত্যিকারভাবে বাড়তে শুরু করার আগে এটি প্রায়ই উপরে-নিচে দোলে। আগের round-এর সাথে তুলনা করলে
+  (starter কোডের নিয়ম) প্রতিটি ছোট দোলনেই counter রিসেট হয়ে যায়, ফলে আসল সেরা মানের নিচে না নেমে দীর্ঘ, ধীর অবনতিটি
+  চোখ এড়িয়ে যেতে পারে; আবার সমান-সমান একটানা plateau-কেও এটি অনন্তকাল ঠিক আছে বলে ধরে নেয়। **এ পর্যন্ত সেরা loss**-এর সাথে
+  তুলনা করলে আসল প্রশ্নটি করা হয় - "গত `patience` টি round-এ কি কিছু আমাদের সেরা মডেলটিকে হারাতে পেরেছে?" - আর `tol`
+  অতি সামান্য, অর্থহীন উন্নতিকে ট্রেনিং চালু রাখতে দেয় না।
+
+  আপনি যে উত্তরটি রাখবেন সেটি সেরা round, শেষ round নয়: বাড়তি `patience` টি tree ট্রেন করা হয়েছিল শুধু এটুকু নিশ্চিত হতে যে
+  curve-টি সত্যিই ঘুরে গেছে। XGBoost ও LightGBM স্বয়ংক্রিয়ভাবে সেরা iteration দিয়ে predict করে। scikit-learn-এর
+  `HistGradientBoosting*` এবং `GradientBoosting*` একটু আলাদা যাচাই ব্যবহার করে (তারা নতুনতম validation score-গুলোকে এ পর্যন্ত
+  সর্বকালের সেরার সাথে নয়, `n_iter_no_change` round-এর একটি sliding window-র ভেতরের score-গুলোর সাথে তুলনা করে) এবং থামার
+  আগ পর্যন্ত তৈরি হওয়া সব tree রেখে দেয়।

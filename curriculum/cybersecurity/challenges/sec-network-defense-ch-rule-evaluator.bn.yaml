@@ -1,0 +1,59 @@
+title: একটি first-match firewall evaluator লিখুন
+objective: CIDR range, port range এবং default-deny policy-সহ ক্রমানুসারে সাজানো একটি rule তালিকার বিপরীতে packet মূল্যায়ন করা।
+instructions: |
+  firewall-এর কোনো পরিবর্তন live হওয়ার আগে আপনার টিম পরিকল্পিত প্রতিটি rule set ছোট একটি simulator-এর মধ্য দিয়ে
+  চালিয়ে নেয়। সেটি লিখুন।
+
+  **ইনপুটে (stdin)** দুটি অংশ আছে:
+
+  ```text
+  RULES
+  <action> <protocol> <source> <destination> <ports>
+  ...
+  PACKETS
+  <protocol> <source-ip> <destination-ip> <destination-port>
+  ...
+  ```
+
+  * `action` হলো `allow` অথবা `deny`; `protocol` হলো `tcp`, `udp` অথবা `any`।
+  * `source` / `destination` হলো `10.0.1.0/24` বা `10.0.2.20/32`-এর মতো CIDR নেটওয়ার্ক, অথবা `any`।
+  * `ports` হলো `any`, একটিমাত্র port (`443`) অথবা একটি **inclusive** (দুই প্রান্তসহ) range (`8000-8100`)।
+  * ফাঁকা লাইন এবং `#` দিয়ে শুরু হওয়া লাইন উপেক্ষা করা হয়। rule-গুলো যে ক্রমে আসে সেই ক্রমে 1 থেকে নম্বর পায়।
+
+  **আউটপুট:** প্রতিটি packet-এর জন্য একটি লাইন, ইনপুটের ক্রমে:
+
+  * **প্রথম** যে rule মিলে যায় তার জন্য `ALLOW rule <n>` অথবা `DENY rule <n>`, অথবা
+  * কোনো rule না মিললে `DENY default` (default deny)।
+
+  ঠিকানা মেলানোর জন্য `ipaddress` মডিউল ব্যবহার করুন। উদাহরণ:
+
+  ```text
+  RULES
+  allow tcp any 10.0.1.10/32 443
+  deny tcp any any 22
+  PACKETS
+  tcp 198.51.100.23 10.0.1.10 443
+  tcp 10.0.9.4 10.0.1.10 22
+  udp 198.51.100.23 10.0.1.10 53
+  ```
+
+  প্রিন্ট করে `ALLOW rule 1`, `DENY rule 2` এবং `DENY default`।
+hints:
+  - "ছোট তিনটি helper লিখুন: একটি protocol-এর জন্য (`any` অথবা সমান), একটি ঠিকানার জন্য (`any` অথবা ip_address(ip) in ip_network(spec)) এবং একটি port-এর জন্য।"
+  - "port range-এর ক্ষেত্রে '-' ধরে ভাগ করুন এবং low <= port <= high যাচাই করুন - দুই প্রান্তই অন্তর্ভুক্ত। মনে রাখবেন, packet-এর port টেক্সট হিসেবে আসে: int() দিয়ে রূপান্তর করে নিন।"
+  - "enumerate(rules, start=1) দিয়ে লুপ চালান এবং চারটি অংশই মিলে যাওয়ামাত্র RETURN করুন: f\"{action.upper()} rule {n}\"। লুপের পরে \"DENY default\" return করুন।"
+explanation: |
+  evaluator-টি rule-গুলোর উপর চলা একটি লুপ, যা **প্রথম match-এই return করে** - এই আগাম return-টাই পুরো
+  "first match wins" আচরণ, আর লুপের পরের `DENY default` হলো default-deny policy।
+
+  ক্রমের মতোই প্রতিটি field সঠিকভাবে মেলানোও সমান গুরুত্বপূর্ণ:
+
+  * `ipaddress.ip_address(ip) in ipaddress.ip_network(spec)` bit ধরে তুলনা করে, তাই `10.0.1.16` সঠিকভাবেই
+    `10.0.1.0/28`-এর বাইরে পড়ে (যা শেষ হয় 10.0.1.15-এ), আর `10.0.1.150`-কে `10.0.1.15`-এর সাথে গুলিয়ে ফেলা হয় না।
+    `ip.startswith("10.0.1.1")`-এর মতো স্ট্রিং যাচাই দুটি ক্ষেত্রেই ভুল করে।
+  * port range দুই প্রান্তেই inclusive; range-এর শেষে off-by-one ভুল হলে হয় দরকারি একটি port ব্লক হয়ে যায়, নয়তো
+    একটি বাড়তি port খুলে যায়।
+  * protocol, দুটি ঠিকানা এবং port - সব ক্ষেত্রেই `any` সামলাতে হবে।
+
+  deploy করার আগে এভাবে একটি rule set simulate করা (এবং টেস্ট packet-গুলো version control-এ রাখা) - এভাবেই টিমগুলো
+  shadowed rule ও দুর্ঘটনাবশত হয়ে যাওয়া exposure ধরে ফেলে, attacker ধরার আগেই।

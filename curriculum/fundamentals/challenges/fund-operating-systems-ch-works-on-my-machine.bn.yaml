@@ -1,0 +1,45 @@
+title: Windows-এ চলে, Linux সার্ভারে ব্যর্থ হয়
+objective: "\"it works on my machine\" এর পেছনে থাকা অপারেটিং সিস্টেমের পার্থক্যগুলো - case sensitivity এবং path separator - চিনতে পারা।"
+instructions: |
+  নাদিয়া তার Windows ল্যাপটপে ছোট একটি পাইথন টুল লিখেছে। তার প্রজেক্ট ফোল্ডারটি দেখতে এরকম:
+
+  ```text
+  pricetool/
+    app.py
+    utils.py
+    data/
+      prices.csv
+  ```
+
+  `app.py` শুরু হয় এভাবে:
+
+  ```python
+  from Utils import load_prices
+
+  prices = load_prices("data\\prices.csv")
+  ```
+
+  তার ল্যাপটপে এটি নিখুঁতভাবে রান হয়। কোম্পানির Ubuntu সার্ভারে সেই একই কোড (Git দিয়ে কপি করা) এই error দিয়ে ব্যর্থ হয়:
+
+  ```text
+  ModuleNotFoundError: No module named 'Utils'
+  ```
+
+  এক সহকর্মী import-টি "ঠিক" করার পর এটি আবার ব্যর্থ হয়, এবার `FileNotFoundError: [Errno 2] No such file or directory:
+  'data\\prices.csv'` দিয়ে।
+question: সবচেয়ে ভালো ব্যাখ্যা ও সমাধান কোনটি?
+options:
+  - "সার্ভারে পাইথনের ভিন্ন একটি version আছে; Windows-এর মতো একই version ইনস্টল করলে দুটি error-ই ঠিক হয়ে যাবে"
+  - "Linux-এ ফাইলের নাম case-sensitive এবং ফোল্ডারের মাঝখানে / ব্যবহৃত হয়: import utils লিখুন (utils.py এর সাথে হুবহু মিলিয়ে) এবং path তৈরি করুন pathlib.Path(\"data\") / \"prices.csv\" দিয়ে"
+  - "ফাইলগুলো সার্ভারে নেই; Git .py ও .csv ফাইল কপি করে না"
+  - "Linux-এ প্রোগ্রামটির administrator অধিকার দরকার; sudo দিয়ে রান করলে দুটি error-ই ঠিক হয়ে যাবে"
+hints:
+  - import-এর বানানটি আসল ফাইলের নামের সাথে অক্ষর ধরে ধরে মিলিয়ে দেখুন। কোন OS এই পার্থক্যটি উপেক্ষা করে?
+  - Linux-এ backslash ফোল্ডার আলাদা করার চিহ্ন নয় - এটি ফাইলের নামের ভেতরের নিছক একটি অক্ষর।
+explanation: |
+  Windows `Utils` আর `utils`-কে একই নাম হিসেবে ধরে, তাই ভুল বড় হাতের অক্ষরটি সেখানে কখনো সমস্যা করেনি। Linux
+  **case-sensitive**: `Utils.py` নামে কোনো ফাইল নেই, তাই import ব্যর্থ হয়। দ্বিতীয় error-টির মূলও একই: Windows
+  ফোল্ডারের মাঝখানে `\` মেনে নেয়, কিন্তু Linux-এ `data\prices.csv` হলো বর্তমান ফোল্ডারের ভেতরের অদ্ভুত একটি ফাইলের
+  নাম। বড়-ছোট হাতের অক্ষর হুবহু মিলিয়ে লিখলে এবং `pathlib.Path` দিয়ে (অথবা সাধারণ `/` দিয়ে, যা Windows-ও মেনে নেয়)
+  path তৈরি করলে কোডটি সব জায়গায় চলার উপযোগী (portable) হয়। পাইথনের version কিংবা permission-এর সাথে এর কোনো সম্পর্ক
+  নেই, আর `sudo` কেবল সত্যিকারের permission সমস্যাগুলো আড়াল করত, সাথে ঝুঁকিও বাড়াত।

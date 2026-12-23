@@ -1,0 +1,32 @@
+title: "Redis-ধাঁচের rate limiter (INCR + EXPIRE)"
+objective: ইউজার-ভিত্তিক key ও expiry সহ ক্লাসিক INCR + EXPIRE fixed-window rate limiter বানানো।
+instructions: |
+  Campus Events-এর login endpoint-এ প্রতি ইউজারকে একটি window-এর মধ্যে সর্বোচ্চ `limit` বার চেষ্টা করতে দিতে হবে। Redis-এর
+  ক্লাসিক pattern-টি অনুকরণ করুন:
+
+  ```text
+  count = INCR rl:<user>
+  if count == 1: EXPIRE rl:<user> <window>     # the window starts at the first request
+  allowed = count <= limit
+  ```
+
+  **ইনপুট (stdin):** প্রথম লাইনে `limit window` (সেকেন্ডে)। এরপরের প্রতিটি লাইন: `t user` - `t` সময়ে (সেকেন্ডে, কখনো কমে না)
+  একটি request।
+
+  **নিয়ম:** `INCR`-এর আগে, যে key-র expiry সময় পৌঁছে গেছে (`t >= expires_at`) সেটি আর নেই। প্রত্যাখ্যাত request-ও গোনা হয়
+  (INCR সব সময় চলে)।
+
+  **প্রতি request-এর আউটপুট:**
+
+  * `t=<t> <user> ALLOW <count>/<limit>`
+  * `t=<t> <user> DENY retry_after=<expires_at - t>`
+hints:
+  - প্রতি key-র জন্য দুটি জিনিস রাখুন - count এবং expires_at সময় - যেমন [count, expires_at]-এর একটি dict-এ।
+  - প্রতিটি request-এ প্রথমে, key থাকলে এবং t >= expires_at হলে সেটি মুছে ফেলুন, তারপর increment করুন।
+  - count সবে 1 হলে কেবল তখনই expires_at = t + window সেট করুন; সিদ্ধান্ত নিতে count-কে limit-এর সাথে তুলনা করুন।
+explanation: |
+  key না থাকলে `INCR` 1 মান দিয়ে সেটি তৈরি করে, আর `EXPIRE` সেট হয় কেবল সেই প্রথম increment-এ, তাই window শুরু হয় ইউজারের
+  প্রথম request থেকে এবং পরে key-টি নিজেই মিলিয়ে যায় - কোনো cleanup job লাগে না। Redis-এর প্রতিটি কমান্ড atomic বলে দুটি
+  worker একই সময়ে increment করলেও কখনো দুজনেই একই count দেখবে না। `retry_after` মানটিই DRF throttle 429 response-এর সাথে
+  `Retry-After` header-এ পাঠায়। (আসল কোডে `INCR` ও `EXPIRE` একটি pipeline/`MULTI`-তে পাঠান, অথবা আগে
+  `SET key 0 EX window NX` ব্যবহার করুন, যাতে দুই কমান্ডের মাঝখানে crash হলে expiry ছাড়া কোনো counter থেকে না যায়।)

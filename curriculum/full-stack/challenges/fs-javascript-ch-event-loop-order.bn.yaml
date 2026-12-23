@@ -1,0 +1,13 @@
+title: "আউটপুট অনুমান করুন: event loop"
+objective: synchronous কোড, microtask ও macrotask কোন ক্রমে চলবে তা অনুমান করা।
+instructions: |
+  প্রোগ্রামটি **রান না করে** পড়ুন এবং এটি হুবহু যা প্রিন্ট করে তা টাইপ করুন, প্রতি লাইনে একটি করে মান।
+hints:
+  - async ফাংশনের body তার প্রথম await পর্যন্ত synchronous ভাবেই চলে।
+  - synchronous কোড শেষ হলে queue-তে জমা থাকা সব microtask যে ক্রমে জমা পড়েছিল সেই ক্রমেই চলে - আর একটি .then-এর পরে chain করা আরেকটি .then কেবল তখনই queue-তে ঢোকে যখন প্রথমটি শেষ হয়।
+  - setTimeout-এর callback-গুলো macrotask; microtask queue পুরোপুরি খালি না হওয়া পর্যন্ত সেগুলো অপেক্ষা করে।
+explanation: |
+  সবার আগে চলে synchronous কোড: `1 start`, `await` পর্যন্ত async ফাংশনের body (`5 async body`) এবং `8 end`।
+  এখন queue-তে তিনটি microtask ক্রমানুসারে জমা আছে: `then A`, `await`-এর পরের অংশ (continuation), এবং `queueMicrotask`-এর
+  callback। `then A` চলার সময় `then B` queue-র একদম পেছনে গিয়ে জমা হয়, তাই সেটি চলে `6` ও `7`-এর পরে। microtask queue
+  খালি হলে তবেই event loop timer-এর macrotask-টি তুলে নেয়, ফলে `2 timeout` প্রিন্ট হয় সবার শেষে।

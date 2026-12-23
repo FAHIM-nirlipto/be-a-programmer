@@ -58,6 +58,27 @@ quiz:
       - "for name in names: print(names.index(name), name)"
     answer: 1
     explanation: enumerate yields (index, value) pairs. The index() version is also wrong when the list has duplicates.
+  - type: output
+    question: What does this print?
+    code: |
+      for i in range(1, 4):
+          for j in range(i):
+              print("*", end="")
+          print()
+    answer: |
+      *
+      **
+      ***
+    explanation: "The inner loop runs i times for each round of the outer loop: once, then twice, then three times. The bare print() after the inner loop ends the line."
+  - type: choice
+    question: "What happens when this runs? `i = 0`, then `while i < 5:` with the body `if i == 2: continue` followed by `i += 1`."
+    options:
+      - "It ends normally after five rounds"
+      - "It skips the round where i is 2 and then ends"
+      - "It never ends - continue jumps back to the condition before i += 1 can run, so i stays 2"
+      - "It raises an error because continue is not allowed in a while loop"
+    answer: 2
+    explanation: "continue skips the REST of the body, and the rest of the body is the only place where i changes. Once i is 2 the condition 2 < 5 stays true forever. In a while loop, update the counter before any continue (a for loop does not have this problem)."
 exercise:
   prompt: >
     Print a numbered shopping list starting at 1, one item per line in the form `1. rice`. The starter starts at 0
@@ -197,6 +218,60 @@ else:
    `balance > 0` is false, so it prints `Money lasts 4 months`.
 6. The `for ... else` finds no admin email, never breaks, and therefore runs the `else`.
 
+## Another worked example
+
+The first example used one loop at a time. This one shows four patterns you will meet in real programs: a loop
+**inside** a loop, a `while True` loop that decides in the middle of its body when to stop, counting **down**, and
+remembering the best item seen so far.
+
+```python
+# 1. nested loops: a seat map, one line per row
+for row in "ABC":
+    line = ""
+    for seat in range(1, 5):
+        line += f"{row}{seat} "
+    print(line.rstrip())
+
+# 2. while True + break: the exit test sits in the middle of the body
+n = 6
+steps = 0
+while True:
+    if n == 1:
+        break
+    n = n // 2 if n % 2 == 0 else 3 * n + 1
+    steps += 1
+print("reached 1 after", steps, "steps")
+
+# 3. counting down with a negative step
+for seconds in range(15, 0, -5):
+    print(seconds, "seconds left")
+
+# 4. find the best item while walking two lists in parallel
+days = ["Sat", "Sun", "Mon", "Tue"]
+sales = [4200, 6100, 3900, 6100]
+best_day = ""
+best_amount = -1
+for day, amount in zip(days, sales):
+    if amount > best_amount:
+        best_amount = amount
+        best_day = day
+print("best day:", best_day, best_amount)
+```
+
+What is new here:
+
+* **Nested loops.** A string is iterable too, so `for row in "ABC"` gives `"A"`, `"B"`, `"C"`. For **each** row the
+  inner loop runs completely (4 seats), so the body of the inner loop runs 3 x 4 = 12 times. `line` is reset inside
+  the outer loop, once per row. The output starts with `A1 A2 A3 A4`, `B1 B2 B3 B4`, `C1 C2 C3 C4`.
+* **`while True` with `break`.** The condition is always true, so the loop can only end through `break`. Use this
+  shape when the natural place for the exit test is not the top of the loop. The values go 6 -> 3 -> 10 -> 5 -> 16
+  -> 8 -> 4 -> 2 -> 1, so it prints `reached 1 after 8 steps`.
+* **A negative step.** `range(15, 0, -5)` gives 15, 10, 5 - the stop value `0` is still excluded. It prints
+  `15 seconds left`, `10 seconds left`, `5 seconds left`.
+* **The "best so far" pattern.** Start with a value that any real item beats (`-1`), and replace it whenever a
+  better one appears. Because the test is `>` and not `>=`, a later day with the *same* amount does not replace the
+  earlier one: both Sun and Tue sold 6100, and the result is `best day: Sun 6100`.
+
 ## Common mistakes
 
 * **Off-by-one with range.** `range(1, 10)` stops at 9. To include 10, write `range(1, 11)`.
@@ -215,6 +290,22 @@ for n in nums:
         nums.remove(n)   # bug: skips the second 2
 print(nums)              # [1, 2, 3]
 ```
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, and compare with the expected result.
+
+1. **Multiples of 3.** Add up every number from 1 to 30 (inclusive) that is divisible by 3 and print the total.
+   *Expected:* `165`.
+2. **Numbered words with their length.** For `words = ["tea", "coffee", "milk"]` use `enumerate` with `start=1` to
+   print one line per word in the form `1: tea (3)`, where the number in brackets is `len(word)`. *Expected:* three
+   lines, the last one `3: milk (4)`.
+3. **Prime or not.** For a number `n`, loop over the possible divisors `2 .. n-1`. At the first divisor you find,
+   print it as `91 = 7 x 13` and `break`; use the loop's `else` to print `97 is prime` when no divisor exists.
+   *Expected:* `91 = 7 x 13` for `n = 91` and `97 is prime` for `n = 97`.
+
+If a loop does something unexpected, put a `print` of the loop variable as the first line of the body and read the
+values round by round - the bug is almost always visible in the second or the last round.
 
 ## Mini assignment
 

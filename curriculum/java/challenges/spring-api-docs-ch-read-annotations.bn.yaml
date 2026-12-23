@@ -1,0 +1,24 @@
+title: এই controller-এর জন্য Swagger UI কী দেখাবে?
+objective: springdoc-openapi কীভাবে controller-এর annotation থেকে OpenAPI document আর Swagger UI বানায়, তা আগে থেকে বলতে পারা।
+instructions: |
+  একটি Spring Boot 3.5 অ্যাপ্লিকেশন `springdoc-openapi-starter-webmvc-ui` 2.8 ব্যবহার করে এবং তার `OpenAPI` bean-এ
+  `bearerAuth` নামের একটি security scheme (HTTP, bearer, JWT) register করে। এই controller-টি পড়ুন (এটি চালাতে Spring লাগে,
+  তাই শুধু পড়ার জন্য দেখানো হয়েছে) এবং ঠিক করুন একজন developer `/swagger-ui.html`-এ কী দেখবেন।
+question: তৈরি হওয়া documentation-এর কোন বর্ণনাটি সঠিক?
+options:
+  - "Books-এর নিচে তিনটি operation দেখা যায়; reindex ধূসর হয়ে থাকে; GET-এর কোনো error response document করা নেই"
+  - "Books tag-এর নিচে Swagger UI দেখায় GET /api/books/{id}, যাতে 200 আর 404 আছে (404-এ ProblemDetail schema), এবং POST /api/books, যাতে bearerAuth scheme ব্যবহারের একটি তালা আইকন ও CreateBookRequest থেকে বানানো request body schema আছে; /api/books/reindex একেবারেই দেখা যায় না"
+  - "প্রতিটি মেথডে @Operation আর @ApiResponse annotation না থাকা পর্যন্ত কিছুই দেখা যায় না"
+  - "@Hidden পুরো controller-টিকেও লুকিয়ে ফেলে, তাই Books tag ফাঁকা থাকে"
+hints:
+  - springdoc যেসব handler মেথড পায় তার প্রতিটিকেই document করে, annotation না থাকলেও। তাহলে annotation-গুলো বাড়তি কী দেয়?
+  - "এখানে @Hidden বসানো হয়েছে একটি মেথডে, class-এ নয়।"
+  - "কোন operation-টি একটি security requirement-এর নাম উল্লেখ করেছে, আর Swagger UI তার জন্য কী আঁকে?"
+explanation: |
+  springdoc প্রতিটি `@RestController` scan করে কোড থেকেই path, parameter আর schema তৈরি করে - annotation-গুলো শুধু ফলাফলকে
+  **আরও ভালো** করে। `@Tag` operation-গুলোকে "Books"-এর নিচে গুছিয়ে রাখে, `@Operation` summary যোগ করে, আর দুটি
+  `@ApiResponse` annotation দুই ধরনের ফলাফলই document করে, যেখানে 404-এর body বর্ণনা করা হয় `ProblemDetail` দিয়ে।
+  `@SecurityRequirement(name = "bearerAuth")` POST-কে `OpenAPI` bean-এর scheme-এর সাথে যুক্ত করে, তাই Swagger UI একটি তালা
+  আইকন দেখায় এবং **Authorize**-এ দেওয়া token পাঠায়। request body schema আসে `CreateBookRequest` থেকে, তার Bean
+  Validation constraint সহ। একটি মেথডের উপর `@Hidden` spec থেকে কেবল সেই operation-টিই সরিয়ে দেয় - internal endpoint-এর
+  জন্য কাজের জিনিস, তবে এটি documentation গোছানো, security নয়: endpoint-টিতে তবুও ঠিকঠাক authorisation লাগবে।

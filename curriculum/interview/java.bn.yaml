@@ -1,0 +1,639 @@
+title: Java Developer ইন্টারভিউ
+questions:
+  - id: java-iq-1
+    question: JDK, JRE ও JVM-এর মধ্যে পার্থক্য কী?
+    keyPoints:
+      - "JVM bytecode চালায়"
+      - "JRE = JVM + standard library"
+      - "JDK = JRE + compiler ও tool (javac, jshell, jar)"
+    answer: |
+      **JVM** হলো সেই virtual machine যা bytecode (`.class` ফাইল) লোড করে ও চালায়; JIT compiler ও garbage collector
+      এর অংশ। **JRE** ছিল JVM আর standard class library মিলিয়ে - প্রোগ্রাম *রান* করার জন্য যথেষ্ট। **JDK** এর সাথে
+      development tool যোগ করে, যেমন `javac`, `jar`, `jshell`, `jdeps` ও `jlink`। Java 11 থেকে vendor-রা শুধু JDK-ই
+      দেয় (`jlink` দিয়ে আপনি একটি ছোট runtime বানিয়ে নিতে পারেন), তাই বাস্তবে আপনি একটি JDK 21 install করেন।
+  - id: java-iq-2
+    question: জাভায় == ও equals()-এর মধ্যে পার্থক্য কী?
+    keyPoints:
+      - "== primitive মান অথবা reference তুলনা করে"
+      - "equals যৌক্তিক content তুলনা করে"
+      - "String pool-এর কারণে মনে হয় == কাজ করছে"
+      - "equals override করলে সাথে hashCode-ও"
+    answer: |
+      primitive-এর ক্ষেত্রে `==` মান তুলনা করে। অবজেক্টের ক্ষেত্রে `==` দেখে দুটি reference **একই অবজেক্টকে** নির্দেশ
+      করছে কি না। `equals()` জানতে চায় দুটি অবজেক্ট **যৌক্তিকভাবে সমান** কি না; `Object.equals`-এর default আচরণ
+      `==`-এর মতোই, আর `String`, `Integer` ও record-এর মতো ক্লাসগুলো এটি override করে। string pool-এর কারণে
+      `"a" == "a"` true হতে পারে, কিন্তু `new String("a") == "a"` false - স্ট্রিং সবসময় `equals` দিয়ে তুলনা করুন।
+      `equals` override করলে আপনাকে `hashCode`-ও অবশ্যই override করতে হবে।
+  - id: java-iq-3
+    question: জাভায় String কেন immutable, আর কখন StringBuilder ব্যবহার করা উচিত?
+    keyPoints:
+      - "নিরাপদে share ও cache করা যায় (string pool)"
+      - "thread-safe"
+      - "HashMap-এর key হিসেবে নিরাপদ"
+      - "লুপে বারবার concatenation-এর জন্য StringBuilder"
+    answer: |
+      immutable হওয়ার কারণে JVM একই রকম literal-গুলোকে string pool-এ share করতে পারে, String স্বভাবগতভাবেই thread-safe
+      হয়, নিজের hash code cache করে রাখতে পারে (`HashMap`-এর key হিসেবে দারুণ), এবং validation-এর পরে স্ট্রিং বদলে
+      দিয়ে security check এড়িয়ে যাওয়ার পথ বন্ধ থাকে। এর মূল্য: প্রতিটি পরিবর্তনে একটি নতুন অবজেক্ট তৈরি হয়। যে লুপে
+      একটি বড় স্ট্রিং তৈরি হয়, সেখানে অনেক temporary স্ট্রিং তৈরি এড়াতে `StringBuilder` ব্যবহার করুন (synchronized
+      নয়, `StringBuffer`-এর চেয়ে দ্রুত)। একটিমাত্র `a + b + c` expression-এ কোনো সমস্যা নেই - compiler সেটি optimise
+      করে নেয়।
+  - id: java-iq-4
+    question: জাভা কি pass-by-value নাকি pass-by-reference?
+    keyPoints:
+      - "সবসময় pass-by-value"
+      - "অবজেক্টের ক্ষেত্রে মানটি হলো একটি reference"
+      - "অবজেক্ট mutate করলে তা বাইরে থেকে দেখা যায়"
+      - "parameter-কে নতুন করে assign করলে দেখা যায় না"
+    answer: |
+      জাভা **সবসময় pass-by-value**। অবজেক্ট parameter-এর ক্ষেত্রে যে মানটি কপি হয় সেটি হলো *reference*। তাই মেথডটি
+      caller যে অবজেক্ট দেখছে সেটিকে mutate করতে পারে (`list.add(x)` বাইরে থেকে দেখা যায়), কিন্তু parameter-কে নতুন
+      করে assign করলে (`list = new ArrayList<>()`) শুধু local কপিটিই বদলায়, caller তা কখনো টেরই পায় না।
+  - id: java-iq-5
+    question: checked ও unchecked exception-এর মধ্যে পার্থক্য কী? কোনটি কখন ব্যবহার করেন?
+    keyPoints:
+      - "checked-কে catch অথবা declare করতেই হয়"
+      - "unchecked হলো RuntimeException-এর subclass"
+      - "সামলে ওঠা যায় এমন বাহ্যিক পরিস্থিতির জন্য checked"
+      - "programming error-এর জন্য unchecked"
+      - "Spring default-ভাবে unchecked-এ roll back করে"
+    answer: |
+      **Checked** exception (`Exception`-এর subclass কিন্তু `RuntimeException`-এর নয়, যেমন `IOException`,
+      `SQLException`) অবশ্যই catch করতে হয় অথবা `throws` দিয়ে declare করতে হয়। **Unchecked** exception
+      (`RuntimeException` ও তার subclass, যেমন `IllegalArgumentException`, `NullPointerException`)-এর ক্ষেত্রে তা
+      লাগে না। caller বাস্তবসম্মতভাবে সামলাতে পারে এমন recoverable পরিস্থিতির জন্য checked exception ব্যবহার করুন;
+      programming error-এর জন্য এবং layered application-এর domain error-এর জন্য unchecked ব্যবহার করুন - আধুনিক
+      বেশিরভাগ framework (Spring) unchecked exception পছন্দ করে, আর `@Transactional` default-ভাবে এগুলোতেই roll back
+      করে। exception কখনো নীরবে গিলে ফেলবেন না।
+  - id: java-iq-6
+    question: জাভায় record কী, এবং কখন এগুলো ব্যবহার করবেন?
+    keyPoints:
+      - "immutable data carrier (Java 16)"
+      - "constructor, accessor, equals, hashCode, toString তৈরি করে দেয়"
+      - "DTO ও value object-এর জন্য ভালো"
+      - "JPA entity-র জন্য নয়"
+    answer: |
+      `record` (Java 16+) হলো একটি সংক্ষিপ্ত, immutable data class: `record Point(int x, int y) {}` একটি canonical
+      constructor, accessor `x()`/`y()`, এবং সব component-এর ভিত্তিতে `equals`, `hashCode` ও `toString` তৈরি করে দেয়।
+      এগুলো ব্যবহার করুন DTO, API-র request/response body, কুয়েরির ফলাফল, map-এর key এবং value object-এর জন্য।
+      validation-এর জন্য আপনি একটি compact constructor যোগ করতে পারেন। JPA entity-র জন্য এগুলো মানানসই নয়, কারণ
+      entity-র দরকার একটি no-arg constructor এবং Hibernate-এর manage করা mutable state।
+  - id: java-iq-7
+    question: এমন একটি মেথড লিখুন যা case ও অক্ষর নয় এমন character উপেক্ষা করে যাচাই করে একটি স্ট্রিং palindrome কি না।
+    keyPoints:
+      - "ইনপুট normalise করা"
+      - "দুই প্রান্ত থেকে two pointer"
+      - "O(n) time, O(1) বাড়তি space"
+    answer: |
+      ইনপুটটি normalise করুন (lower-case, শুধু letter/digit রাখুন) এবং একে অপরের দিকে এগিয়ে আসা দুটি index দিয়ে
+      character তুলনা করুন; প্রথম অমিলেই থেমে যান। এটি O(n) time। `new StringBuilder(s).reverse()`-ও কাজ করে, তবে
+      সেটি একটি কপি allocate করে। কোড লেখার আগে নিয়মগুলো পরিষ্কার করে নিন (space? accent? খালি স্ট্রিং?) -
+      ইন্টারভিউয়াররা এটাই খেয়াল করেন।
+  - id: java-iq-8
+    question: একটি জাভা উদাহরণ দিয়ে object-oriented programming-এর চারটি স্তম্ভ ব্যাখ্যা করুন।
+    keyPoints:
+      - "encapsulation - private field + মেথড"
+      - "inheritance - extends"
+      - "polymorphism - একটি interface, অনেক implementation"
+      - "abstraction - interface/abstract class খুঁটিনাটি আড়াল করে"
+    answer: |
+      **Encapsulation**: একটি `BankAccount` তার `balance` private রাখে এবং `deposit`/`withdraw` খুলে দেয়, যেগুলো
+      নিয়মগুলো মানতে বাধ্য করে। **Inheritance**: `SavingsAccount extends BankAccount` আচরণ পুনর্ব্যবহার করে এবং
+      সেটিকে বিশেষায়িত করে। **Polymorphism**: যে কোড `account.monthlyFee()` call করে সেটি প্রতিটি subtype-এর জন্যই
+      কাজ করে, আর প্রতিটি subtype আলাদা উত্তর দেয় (dynamic dispatch)। **Abstraction**: একটি `PaymentGateway`
+      interface আড়াল করে রাখে bKash ব্যবহার হচ্ছে নাকি কোনো card processor। এটাও বলুন যে গভীর inheritance-এর চেয়ে
+      প্রায়ই composition-কে অগ্রাধিকার দেওয়া হয়।
+  - id: java-iq-9
+    question: Abstract class নাকি interface - আপনি কীভাবে বেছে নেন?
+    keyPoints:
+      - "interface = capability/contract, একাধিক implement করা যায়"
+      - "Java 8 থেকে default method"
+      - "abstract class state ও constructor রাখতে পারে"
+      - "ক্লাসের single inheritance"
+    answer: |
+      এমন একটি capability বা contract বর্ণনা করতে **interface** ব্যবহার করুন যা পরস্পর সম্পর্কহীন ক্লাসগুলোও implement
+      করতে পারে - একটি ক্লাস অনেকগুলো implement করতে পারে। Java 8 থেকে interface-এ `default` ও `static` মেথড থাকতে
+      পারে, আর Java 9 থেকে private মেথডও, কিন্তু কোনো instance state নয়। সম্পর্কিত ক্লাসগুলো যখন state, constructor
+      অথবা একটি template algorithm (template method pattern) share করে তখন **abstract class** ব্যবহার করুন; একটি
+      ক্লাস শুধু একটিকেই extend করতে পারে। Spring-এর কোডে service ও repository সাধারণত interface (অথবা concrete
+      class) হয় - abstract class তুলনামূলকভাবে কম দেখা যায়।
+  - id: java-iq-10
+    question: method overloading ও overriding-এর মধ্যে পার্থক্য কী?
+    keyPoints:
+      - "overloading - একই নাম, ভিন্ন parameter, compile time"
+      - "overriding - subclass inherit করা মেথডকে বদলে দেয়, runtime"
+      - "@Override annotation"
+      - "equals(Object)-এর ফাঁদ"
+    answer: |
+      **Overloading**: একই ক্লাসে একই নামের কিন্তু ভিন্ন parameter list-এর কয়েকটি মেথড; compile time-এ compiler
+      একটিকে বেছে নেয়। **Overriding**: একটি subclass inherit করা কোনো মেথডের একই signature-এ নিজস্ব implementation
+      দেয়; অবজেক্টের আসল type-এর ভিত্তিতে JVM সেটিকে runtime-এ বেছে নেয়। সবসময় `@Override` যোগ করুন - এটি এমন ভুল
+      ধরে ফেলে, যেমন `equals(Customer c)` লেখা, যা `equals(Object)`-কে override না করে overload করে।
+  - id: java-iq-11
+    question: "\"composition over inheritance\" বলতে কী বোঝায়?"
+    keyPoints:
+      - "has-a বনাম is-a"
+      - "inheritance parent-এর ভেতরের খুঁটিনাটির সাথে জুড়ে দেয়"
+      - "composition + interface নমনীয়"
+      - "strategy pattern"
+    answer: |
+      ক্লাস extend করার (is-a) চেয়ে এমন অবজেক্ট তৈরিকে অগ্রাধিকার দিন যা তার collaborator-দের **ধারণ করে** (has-a)।
+      inheritance একটি subclass-কে তার parent-এর implementation-এর সাথে জুড়ে দেয়, তাই parent-এ পরিবর্তন subclass-কে
+      ভেঙে দিতে পারে (fragile base class), আর জাভা শুধু একটি parent-ই অনুমোদন করে। interface-এর পেছনে ছোট ছোট অবজেক্ট
+      compose করলে - যেমন একটি `PriceCalculator` যা একটি `DiscountPolicy` ধরে রাখে - আপনি runtime-এ আচরণ বদলাতে
+      পারেন এবং অংশগুলোকে আলাদাভাবে টেস্ট করতে পারেন। inheritance ব্যবহার করুন শুধু সত্যিকারের "is-a" সম্পর্কের জন্য।
+  - id: java-iq-12
+    question: List, Set ও Map-এর মধ্যে পার্থক্য কী, আর কোন implementation-গুলো আপনি সবচেয়ে বেশি ব্যবহার করেন?
+    keyPoints:
+      - "List ক্রমযুক্ত, duplicate-সহ"
+      - "Set-এ সব unique"
+      - "Map key-value"
+      - "default হিসেবে ArrayList/HashSet/HashMap"
+      - "Tree* sorted, LinkedHash* insertion order"
+    answer: |
+      `List` হলো একটি ক্রমযুক্ত sequence যা duplicate অনুমোদন করে (`ArrayList`)। `Set` unique element ধরে রাখে
+      (`HashSet`, insertion order-এর জন্য `LinkedHashSet`, sorted-এর জন্য `TreeSet`)। `Map` unique key-কে value-র
+      সাথে map করে (`HashMap`, `LinkedHashMap`, `TreeMap`)। ভেরিয়েবল declare করুন interface type দিয়ে। বাস্তবের
+      প্রায় সব workload-এ `ArrayList` `LinkedList`-কে হারিয়ে দেয়; queue ও stack-এর জন্য `ArrayDeque` ব্যবহার করুন।
+  - id: java-iq-13
+    question: HashMap ভেতরে ভেতরে কীভাবে কাজ করে?
+    keyPoints:
+      - "bucket-এর অ্যারে"
+      - "hashCode bucket বেছে নেয়"
+      - "bucket-এর ভেতরে equals"
+      - "load factor 0.75 ও resize"
+      - "Java 8 থেকে treeified bucket"
+      - "গড়ে O(1)"
+    answer: |
+      `HashMap` হলো bucket-এর একটি অ্যারে। `put` key-এর `hashCode()` হিসাব করে, bit-গুলো ছড়িয়ে দেয় এবং একটি bucket
+      index বেছে নেয়; bucket-এর ভেতরে entry-গুলো `equals()` দিয়ে তুলনা করা হয়। collision-গুলো একটি linked list
+      হিসেবে রাখা হয়, যাকে Java 8+ একটি balanced tree-তে রূপান্তর করে যখন কোনো bucket 8টি entry ছাড়িয়ে যায় (যদি
+      টেবিলটি যথেষ্ট বড় হয়)। size যখন capacity x load factor (default 0.75) ছাড়িয়ে যায়, তখন টেবিলটি দ্বিগুণ হয় এবং
+      entry-গুলো নতুন করে বণ্টন করা হয়। lookup গড়ে O(1), আর প্রতি bucket-এ worst case-এ O(log n)। এ কারণেই key-এর
+      একটি সামঞ্জস্যপূর্ণ `equals`/`hashCode` দরকার এবং key immutable হওয়া উচিত।
+  - id: java-iq-14
+    question: "আপনার অবজেক্টের একটি HashSet-এ \"duplicate\" দেখা যাচ্ছে। সম্ভাব্য কারণ কী?"
+    keyPoints:
+      - "hashCode ছাড়া equals override করা"
+      - "অথবা hashCode-এর সাথে equals-এর অসামঞ্জস্য"
+      - "insert করার পরে mutable field বদলানো"
+      - "record ব্যবহারে সমাধান হয়"
+    answer: |
+      প্রায় সবসময়ই কারণ হলো ভাঙা `equals`/`hashCode` contract: `equals` override করা হয়েছে কিন্তু `hashCode` হয়নি,
+      অথবা `hashCode` এমন field বা normalisation ব্যবহার করছে যা `equals`-এর থেকে আলাদা (যেমন case-sensitive বনাম
+      case-insensitive email)। তখন সমান অবজেক্টগুলো আলাদা আলাদা bucket-এ গিয়ে পড়ে এবং `equals` কখনো call-ই হয় না।
+      আরেকটি কারণ হলো অবজেক্ট insert করার পরে `hashCode`-এ ব্যবহৃত কোনো field mutate করা। সমাধান: দুটি মেথডই একই
+      immutable field-গুলো থেকে তৈরি করুন (অথবা একটি record ব্যবহার করুন) এবং এমন একটি টেস্ট যোগ করুন যা দুটি সমান
+      অবজেক্ট insert করে।
+  - id: java-iq-15
+    question: single-threaded প্রোগ্রামে ConcurrentModificationException কেন হয়, এবং কীভাবে ঠিক করবেন?
+    keyPoints:
+      - "iteration চলাকালে structural পরিবর্তন"
+      - "for-each Iterator ব্যবহার করে"
+      - "removeIf / Iterator.remove"
+      - "fail-fast modCount"
+    answer: |
+      `ArrayList`-এর মতো collection-এর iterator *fail-fast*: এগুলো একটি modification counter-এর হিসাব রাখে এবং
+      iterator-এর বাইরে থেকে collection-এ structural পরিবর্তন হলে exception throw করে। for-each লুপ একটি iterator
+      ব্যবহার করে, তাই তার ভেতরে `list.remove(x)` করলেই exception হয় - দ্বিতীয় কোনো thread লাগে না। সমাধান:
+      `list.removeIf(predicate)`, `it.remove()`-সহ একটি স্পষ্ট `Iterator`, অথবা stream দিয়ে একটি নতুন লিস্ট তৈরি করা।
+  - id: java-iq-16
+    question: "generics কী, type erasure কী, এবং \"? extends T\" মানে কী?"
+    keyPoints:
+      - "compile-time type safety, কোনো cast নয়"
+      - "erasure runtime-এ type argument সরিয়ে দেয়"
+      - "new T() লেখা যায় না"
+      - "PECS - producer extends, consumer super"
+    answer: |
+      generics-এর কারণে ক্লাস ও মেথড type parameter নিতে পারে (`List<String>`), ফলে compiler type যাচাই করে এবং আপনার
+      কোনো cast লাগে না। **Type erasure** মানে bytecode-এ type argument সরিয়ে ফেলা হয় - runtime-এ `List<String>` ও
+      `List<Integer>` দুটোই স্রেফ `List`, আর এ কারণেই আপনি `new T()` বা `instanceof List<String>` লিখতে পারেন না।
+      generics invariant: `List<Integer>` কোনো `List<Number>` নয়। wildcard এর সমাধান দেয়: `List<? extends Number>`
+      থেকে Number হিসেবে পড়া যায় (producer), `List<? super Integer>` Integer গ্রহণ করে (consumer) - PECS।
+  - id: java-iq-17
+    question: functional interface কী, এবং lambda-র সাথে এর সম্পর্ক কী?
+    keyPoints:
+      - "ঠিক একটি abstract method"
+      - "lambda সেটি implement করে"
+      - "java.util.function - Function, Predicate, Supplier, Consumer"
+      - "effectively final capture"
+      - "method reference"
+    answer: |
+      একটি functional interface-এ ঠিক একটি abstract method থাকে (`Runnable`, `Comparator`, `Function<T,R>`,
+      `Predicate<T>`...); `@FunctionalInterface` এটি নথিভুক্ত করে এবং মানতে বাধ্য করে। lambda হলো সেই একমাত্র মেথডের
+      একটি implementation, যা তৈরি হয় সেখানে, যেখানে একটি functional interface প্রত্যাশিত। lambda effectively final
+      local ভেরিয়েবল capture করতে পারে। method reference (`String::length`, `System.out::println`, `ArrayList::new`)
+      হলো এমন lambda-র সংক্ষিপ্ত রূপ যা শুধু একটি মেথড call করে।
+  - id: java-iq-18
+    question: stream ব্যবহার করে student-দের একটি লিস্টকে city অনুযায়ী group করুন এবং প্রতিটি city-র নামগুলো বর্ণানুক্রমে প্রিন্ট করুন।
+    keyPoints:
+      - "TreeMap::new-সহ groupingBy"
+      - "downstream mapping collector"
+      - "sorted নাম"
+      - "deterministic আউটপুট"
+    answer: |
+      `students.stream().collect(groupingBy(Student::city, TreeMap::new, mapping(Student::name, toList())))` city
+      থেকে নামের একটি sorted map দেয়; প্রিন্ট করার আগে প্রতিটি লিস্ট sort করুন (অথবা একটি `TreeSet`-এ collect করুন)।
+      ব্যাখ্যা করুন কেন একটি `HashMap` অনিশ্চিত ক্রম তৈরি করত, এবং অন্যান্য downstream collector হিসেবে `counting()`,
+      `averagingInt()`-এর কথা উল্লেখ করুন।
+  - id: java-iq-19
+    question: intermediate ও terminal stream operation-এর মধ্যে পার্থক্য কী? stream কেন lazy?
+    keyPoints:
+      - "intermediate একটি Stream রিটার্ন করে"
+      - "terminal একটি ফলাফল তৈরি করে"
+      - "terminal op ছাড়া কিছুই চলে না"
+      - "short-circuiting"
+      - "একবারই ব্যবহারযোগ্য"
+    answer: |
+      intermediate operation (`filter`, `map`, `sorted`, `distinct`, `limit`) একটি নতুন stream রিটার্ন করে এবং শুধু
+      কাজটির বর্ণনা দেয়। একটি terminal operation (`collect`, `toList`, `count`, `forEach`, `findFirst`, `anyMatch`)
+      pipeline-টিকে চালু করে। lazy হওয়ার কারণে stream একটি একটি করে element process করতে এবং short-circuit করতে
+      পারে: `filter(...).findFirst()` পুরো লিস্ট filter না করে প্রথম মিলেই থেমে যায়। একটি stream শুধু একবারই consume
+      করা যায়।
+  - id: java-iq-20
+    question: Optional কীভাবে ব্যবহার করা উচিত - আর কীভাবে ব্যবহার করা উচিত নয়?
+    keyPoints:
+      - "অনুপস্থিত থাকতে পারে এমন ফলাফলের return type"
+      - "map/orElse/orElseThrow"
+      - "field বা parameter-এর জন্য নয়"
+      - "চেক ছাড়া get() এড়িয়ে চলা"
+      - "ব্যয়বহুল default-এর জন্য orElseGet"
+    answer: |
+      কোনো ফলাফল অনুপস্থিত থাকতে পারে এমন ক্ষেত্রে (`findById`) `Optional<T>`-কে **return type** হিসেবে ব্যবহার করুন।
+      এটি consume করুন `map`, `filter`, `orElse`, `orElseGet` (lazy default) অথবা
+      `orElseThrow(() -> new NotFoundException(id))` দিয়ে। field, মেথডের parameter বা collection-এর জন্য এটি ব্যবহার
+      করবেন না (বরং একটি খালি লিস্ট রিটার্ন করুন), আর চেক না করে `get()` call করবেন না - তাতে `NullPointerException`
+      স্রেফ একটি `NoSuchElementException`-এ সরে যায়।
+  - id: java-iq-21
+    question: race condition কী? count++ কীভাবে ভুল হতে পারে এবং কীভাবে তা ঠিক করা যায় দেখান।
+    keyPoints:
+      - "read-modify-write atomic নয়"
+      - "lost update"
+      - "synchronized"
+      - "AtomicInteger / LongAdder"
+      - "volatile যথেষ্ট নয়"
+    answer: |
+      race condition হলো যখন ফলাফল thread-গুলোর timing-এর ওপর নির্ভর করে। `count++` মানে read, add, write: দুটি
+      thread-ই 5 পড়তে পারে, দুটিই 6 লিখতে পারে, আর একটি increment হারিয়ে যায়। সমাধান: critical section-টিকে
+      `synchronized` করা (অথবা একটি `ReentrantLock` ব্যবহার করা), counter-এর জন্য `AtomicInteger.incrementAndGet()`
+      বা `LongAdder` ব্যবহার করা, অথবা shared mutable state এড়িয়ে চলা (ডেটা প্রতি thread-এ সীমাবদ্ধ রাখা, immutable
+      অবজেক্ট ব্যবহার করা)। `volatile` visibility দেয়, কিন্তু atomicity দেয় না।
+  - id: java-iq-22
+    question: নিজে হাতে thread তৈরি না করে ExecutorService কেন ব্যবহার করবেন? Future ও CompletableFuture কী?
+    keyPoints:
+      - "thread পুনর্ব্যবহার, সীমিত pool"
+      - "task submit করা 'কী' আর 'কীভাবে'-কে আলাদা করে"
+      - "Future.get block করে"
+      - "CompletableFuture async ধাপগুলোকে chain করে"
+      - "executor shut down করা"
+    answer: |
+      প্রতিটি task-এর জন্য একটি platform thread তৈরি করা ব্যয়বহুল এবং এর কোনো সীমা থাকে না। একটি `ExecutorService`
+      thread-এর একটি pool পুনর্ব্যবহার করে, concurrency সীমিত রাখে এবং *কী* চলবে (Runnable/Callable) তাকে *কীভাবে*
+      চলবে তা থেকে আলাদা করে। `submit` একটি `Future` রিটার্ন করে, যার `get()` ফলাফলের জন্য অপেক্ষা করে এবং task-এর
+      exception আবার throw করে। `CompletableFuture` দিয়ে আপনি block না করেই asynchronous ধাপগুলো compose করতে পারেন
+      (`thenApply`, `thenCombine`, `exceptionally`)। executor সবসময় shut down করুন (Java 19 থেকে
+      try-with-resources)। Java 21-এ অনেক blocking I/O task-এর জন্য
+      `Executors.newVirtualThreadPerTaskExecutor()` ব্যবহার করুন।
+  - id: java-iq-23
+    question: deadlock কী, এবং কীভাবে এটি ঠেকাবেন বা নির্ণয় করবেন?
+    keyPoints:
+      - "lock-এর ওপর চক্রাকার অপেক্ষা"
+      - "সবসময় একই ক্রমে lock নেওয়া"
+      - "timeout-সহ tryLock"
+      - "ছোট critical section"
+      - "jstack দিয়ে thread dump"
+    answer: |
+      deadlock হয় যখন thread-গুলো চক্রাকারে একে অপরের জন্য অপেক্ষা করে - T1 lock A ধরে রেখে B-র জন্য অপেক্ষা করছে, T2
+      B ধরে রেখে A-র জন্য অপেক্ষা করছে। এটি ঠেকাতে সবসময় একই global ক্রমে lock নিন, lock অল্প সময় ধরে রাখুন এবং lock
+      ধরে থাকা অবস্থায় কখনো অজানা কোড call করবেন না (বা I/O করবেন না), অথবা timeout-সহ `tryLock` ব্যবহার করুন।
+      নির্ণয় করুন একটি thread dump দিয়ে (`jstack <pid>`, `jcmd <pid> Thread.print` অথবা IDE) - JVM জড়িত thread ও
+      lock-গুলোসহ "Found one Java-level deadlock" রিপোর্ট করে। row lock নিয়ে ডেটাবেসেও একই সমস্যা হয়।
+  - id: java-iq-24
+    question: Java 21-এর virtual thread কী, এবং এগুলো কখন কাজে আসে?
+    keyPoints:
+      - "JVM-এর manage করা হালকা thread"
+      - "block করা সস্তা"
+      - "I/O-bound request handling-এর জন্য দারুণ"
+      - "CPU-bound কাজে কোনো লাভ নেই"
+      - "pinning এবং এগুলোকে pool করা এড়িয়ে চলা"
+    answer: |
+      virtual thread (Java 21-এ final) হলো হালকা thread, যেগুলোকে JVM অল্প কয়েকটি carrier OS thread-এর ওপর schedule
+      করে। একটি virtual thread যখন I/O-তে block হয়, তখন সেটিকে unmount করা হয় এবং carrier অন্য আরেকটিকে চালায়, তাই
+      সরল blocking কোড দিয়েই আপনি লক্ষ লক্ষ virtual thread রাখতে পারেন। এগুলো I/O-heavy সার্ভারে কাজে আসে (Spring
+      Boot `spring.threads.virtual.enabled=true` দিয়ে এগুলো support করে), CPU-bound computation-এ নয়। এগুলোকে pool
+      করবেন না, আর মনে রাখবেন blocking call-এর চারপাশে লম্বা `synchronized` block একটি carrier thread-কে pin করে
+      ফেলতে পারে (পরের JDK-গুলোতে এর উন্নতি হয়েছে)।
+  - id: java-iq-25
+    question: JVM-এ stack ও heap memory-র পার্থক্য ব্যাখ্যা করুন।
+    keyPoints:
+      - "প্রতি thread-এ stack - frame, local, reference"
+      - "heap shared - অবজেক্ট"
+      - "StackOverflowError বনাম OutOfMemoryError"
+      - "-Xss / -Xmx"
+      - "ক্লাসের জন্য metaspace"
+    answer: |
+      প্রতিটি thread-এর নিজস্ব frame-এর **stack** থাকে, যেখানে local ভেরিয়েবল, primitive মান ও reference থাকে; মেথড
+      রিটার্ন করলে তার frame মুছে যায়। সব **অবজেক্ট** থাকে shared **heap**-এ, আর unreachable হয়ে গেলে garbage
+      collector সেগুলো ফিরিয়ে নেয়। ক্লাসের metadata থাকে **metaspace**-এ (native memory)। গভীর বা অসীম recursion
+      stack উপচে ফেলে (`StackOverflowError`); অতিরিক্ত বেশি live অবজেক্ট heap শেষ করে ফেলে
+      (`OutOfMemoryError: Java heap space`)। `-Xss` stack-এর আকার ঠিক করে, `-Xms`/`-Xmx` heap-এর আকার ঠিক করে।
+  - id: java-iq-26
+    question: garbage collection কীভাবে ঠিক করে কোনটা free করতে হবে? জাভায় কি memory leak হতে পারে?
+    keyPoints:
+      - "GC root থেকে reachability"
+      - "cycle-ও collect হয়"
+      - "generational hypothesis"
+      - "G1 default, কম latency-র জন্য ZGC"
+      - "leak = অনিচ্ছাকৃত reference (static cache, listener, ThreadLocal)"
+    answer: |
+      collector GC root (thread stack, static field, JNI ref) থেকে trace করে এবং যে অবজেক্ট পর্যন্ত পৌঁছাতে পারে না
+      তার সবগুলোকে free করে - cycle-সহ। heap generational, কারণ বেশিরভাগ অবজেক্ট অল্প বয়সেই মারা যায়: ঘন ঘন সস্তা
+      young collection, আর তুলনায় কম old-generation-এর কাজ। Java 21-এ G1 হলো default; ZGC বড় heap-এ
+      sub-millisecond pause দেয়; Parallel throughput-কে অগ্রাধিকার দেয়। হ্যাঁ, জাভায় leak হয়: এমন অবজেক্ট যেগুলো
+      এখনো reference করা আছে কিন্তু আর দরকার নেই - শুধুই বাড়তে থাকা static collection, সীমাহীন cache, unregister না
+      করা listener, thread pool-এ `ThreadLocal`। এগুলো খুঁজে বের করুন একটি heap dump
+      (`-XX:+HeapDumpOnOutOfMemoryError`) ও একটি profiler দিয়ে।
+  - id: java-iq-27
+    question: হাতে শুধু একটি stack trace থাকলে production-এর একটি NullPointerException আপনি কীভাবে সামলান?
+    keyPoints:
+      - "type ও helpful NPE message পড়া"
+      - "নিজেদের কোডের সবচেয়ে ওপরের frame"
+      - "সবচেয়ে গভীরের Caused by"
+      - "টেস্ট দিয়ে reproduce করা"
+      - "উপসর্গ নয়, root cause ঠিক করা"
+    answer: |
+      exception-এর type ও message পড়ুন (Java 14+-এর helpful NPE message বলে দেয় কোন expression-টি null), তারপর
+      আমাদের নিজেদের package-এর প্রথম frame এবং সবচেয়ে গভীরের `Caused by` খুঁজে বের করুন। সেই লাইনটি দেখে প্রশ্ন করুন
+      কোন মানটি null হতে পারে এবং কেন - caller-দের অনুসরণ করুন। একটি unit test দিয়ে অথবা লোকালি একটি breakpoint
+      (conditional বা exception breakpoint) দিয়ে এটি reproduce করুন, এখানে-সেখানে null check ছড়িয়ে না দিয়ে root
+      cause ঠিক করুন (validation, `Optional`, constructor-এর আবশ্যিক argument), এবং টেস্টটিকে regression guard
+      হিসেবে রেখে দিন।
+  - id: java-iq-28
+    question: একটি ভালো unit test-এর বৈশিষ্ট্য কী? JUnit 5-এ আপনি যে কাঠামো ব্যবহার করেন তা দেখান।
+    keyPoints:
+      - "Arrange-Act-Assert"
+      - "প্রতি টেস্টে একটি আচরণ"
+      - "দ্রুত, isolated, repeatable"
+      - "assertEquals(expected, actual), assertThrows"
+      - "@BeforeEach দিয়ে নতুন state"
+      - "টেবিলের জন্য @ParameterizedTest"
+    answer: |
+      একটি ভালো unit test দ্রুত, isolated (আসল DB/network নেই), repeatable, একটিমাত্র আচরণ যাচাই করে এবং তার নামই সেই
+      আচরণটি বর্ণনা করে। কাঠামো: অবজেক্টগুলো **Arrange** করুন, একবার **Act** করুন, ফলাফল **Assert** করুন। JUnit 5-এ:
+      `@Test`, `assertEquals(expected, actual)`, `assertThrows(Type.class, () -> ...)`, নতুন state-এর জন্য
+      `@BeforeEach`, ইনপুট টেবিলের জন্য `@ParameterizedTest` + `@CsvSource`। শুধু happy path নয়, edge case-গুলোও
+      (খালি, শূন্য, negative, null, boundary) cover করুন।
+  - id: java-iq-29
+    question: কখন Mockito mock ব্যবহার করেন, আর কখন একটি fake বা আসল dependency বেশি ভালো?
+    keyPoints:
+      - "collaborator-দের mock করা, class under test-কে নয়"
+      - "when/thenReturn, verify"
+      - "repository-র জন্য fake"
+      - "আসল DB-র জন্য Testcontainers / @DataJpaTest"
+      - "অতিরিক্ত verify না করা"
+    answer: |
+      mock সেই collaborator-দের জায়গা নেয় যেগুলো ধীর, বাহ্যিক অথবা সেট আপ করা কঠিন (payment gateway, email, অন্য
+      service), এবং গুরুত্বপূর্ণ interaction-গুলো verify করতে দেয় (`verify(mailer).send(...)`, `never()`)। class
+      under test বা value object-কে mock করবেন না। হাতে লেখা একটি fake (in-memory repository) প্রায়ই অনেকগুলো
+      `when(...)` লাইনের চেয়ে বেশি পরিষ্কার। persistence logic-এর জন্য একটি আসল ডেটাবেসের বিরুদ্ধে টেস্ট করুন
+      (`@DataJpaTest`, Testcontainers) - repository mock করলে ভুল কুয়েরি ধরা পড়ে না।
+  - id: java-iq-30
+    question: Maven বনাম Gradle - এগুলো কী করে এবং এদের মধ্যে পার্থক্য কী?
+    keyPoints:
+      - "dependency management + build lifecycle"
+      - "pom.xml XML বনাম Groovy/Kotlin DSL"
+      - "scope বনাম configuration"
+      - "wrapper"
+      - "Gradle-এর incremental build/build cache"
+    answer: |
+      দুটোই dependency ডাউনলোড করে (Maven Central থেকে transitive resolution-সহ), এবং একই `src/main/java` layout
+      ব্যবহার করে জাভা প্রজেক্ট compile, টেস্ট ও package করে। Maven ব্যবহার করে একটি declarative `pom.xml` এবং একটি
+      নির্দিষ্ট lifecycle (`compile -> test -> package -> verify -> install`), সাথে `test` ও `runtime`-এর মতো scope।
+      Gradle ব্যবহার করে একটি Groovy/Kotlin script এবং configuration-সহ (`implementation`, `testImplementation`)
+      একটি task graph, তার সাথে incremental build ও একটি build cache, যা বড় build-কে দ্রুত করে। সবসময় wrapper
+      (`mvnw`, `gradlew`) ব্যবহার করুন, যাতে সবাই একই version দিয়ে build করে।
+  - id: java-iq-31
+    question: অন্তত তিনটি graded course আছে এমন student-দের মধ্যে average score অনুযায়ী সেরা পাঁচজনকে বের করার একটি কুয়েরি লিখুন।
+    keyPoints:
+      - "JOIN"
+      - "group করার আগে WHERE score IS NOT NULL"
+      - "GROUP BY + HAVING COUNT >= 3"
+      - "tie-breaker-সহ ORDER BY avg DESC"
+      - "LIMIT 5"
+    answer: |
+      students-কে enrollments-এর সাথে join করুন, `WHERE`-এ grade না হওয়া row-গুলো বাদ দিন, student অনুযায়ী group
+      করুন, `HAVING COUNT(*) >= 3` দিয়ে শুধু প্রয়োজনীয় group-গুলো রাখুন, `AVG(score) DESC` এবং একটি deterministic
+      tie-breaker দিয়ে order করুন, আর `LIMIT 5` দিন। ব্যাখ্যা করুন count-এর শর্তটি কেন `WHERE`-এ বসানো যায় না।
+  - id: java-iq-32
+    question: INNER JOIN ও LEFT JOIN-এর মধ্যে পার্থক্য কী? খালি একটি department-এর জন্য COUNT(*) কেন 1 দেয়?
+    keyPoints:
+      - "INNER শুধু match হওয়া row রাখে"
+      - "LEFT বাম দিকের সব row রাখে, সাথে NULL"
+      - "COUNT(*) row গোনে, COUNT(col) NULL বাদ দেয়"
+      - "ডান টেবিলের filter ON-এ, WHERE-এ নয়"
+    answer: |
+      `INNER JOIN` শুধু সেই row-গুলো রিটার্ন করে যেগুলোর দুই দিকেই match আছে; `LEFT JOIN` বাম টেবিলের প্রতিটি row
+      রিটার্ন করে এবং match না থাকলে `NULL` দেয়। কোনো employee নেই এমন department-এর জন্য LEFT JOIN NULL দিয়ে ভরা
+      একটি row তৈরি করে, তাই `COUNT(*)` বলে 1, অথচ `COUNT(e.id)` সঠিকভাবে বলে 0। এ ছাড়া, ডান টেবিলের ওপর একটি
+      `WHERE` শর্ত নীরবে LEFT JOIN-কে INNER JOIN-এ পরিণত করে - এ ধরনের শর্ত `ON` clause-এ রাখুন।
+  - id: java-iq-33
+    question: যেসব order-এর কোনো payment নেই এবং যেগুলো cancelled নয়, সেগুলো সব খুঁজে বের করুন। কোন কোন পদ্ধতি ব্যবহার করতে পারেন?
+    keyPoints:
+      - "LEFT JOIN ... IS NULL anti-join"
+      - "NOT EXISTS"
+      - "NULL থাকলে NOT IN-এর ফাঁদ"
+      - "GROUP BY দিয়ে total aggregate করা"
+    answer: |
+      একটি anti-join: `LEFT JOIN payments p ON p.order_id = o.id WHERE p.id IS NULL AND o.status <> 'CANCELLED'`,
+      অথবা `WHERE NOT EXISTS (SELECT 1 FROM payments p WHERE p.order_id = o.id)`। subquery NULL রিটার্ন করতে পারলে
+      `NOT IN (SELECT order_id ...)` এড়িয়ে চলুন - তখন এটি কোনো row-ই রিটার্ন করে না। order-এর total যোগ করতে
+      `order_items` join করে `GROUP BY` করুন।
+  - id: java-iq-34
+    question: SQL injection কী, এবং PreparedStatement কীভাবে এটি ঠেকায়?
+    keyPoints:
+      - "ইউজারের ইনপুট SQL হয়ে যায়"
+      - "' OR '1'='1"
+      - "parameter SQL text থেকে আলাদাভাবে পাঠানো হয়"
+      - "identifier-এর জন্য allow-list দরকার"
+      - "string জোড়া দিয়ে বানানো কুয়েরিতে ORM-ও vulnerable"
+    answer: |
+      SQL injection হয় যখন ইউজারের ইনপুট SQL text-এর সাথে concatenate করা হয়, ফলে `x' OR '1'='1`-এর মতো কৌশলে
+      বানানো ইনপুট কুয়েরির অর্থই বদলে দেয় (ডেটা dump বা delete করা, login এড়িয়ে যাওয়া)। একটি `PreparedStatement`
+      প্রথমে `?` placeholder-সহ SQL পাঠায় এবং মানগুলো আলাদাভাবে পাঠায়; ডেটাবেস কখনোই মানগুলোকে SQL হিসেবে parse করে
+      না। টেবিল বা column-এর নাম parameter হতে পারে না - সেগুলো একটি allow-list-এর সাথে মিলিয়ে validate করুন। string
+      concatenation দিয়ে তৈরি JPA/JPQL-ও ঠিক একই রকম vulnerable; named parameter ব্যবহার করুন।
+  - id: java-iq-35
+    question: ACID ব্যাখ্যা করুন এবং JDBC ও Spring-এ কীভাবে একটি transaction চালান তা দেখান।
+    keyPoints:
+      - "atomicity, consistency, isolation, durability"
+      - "setAutoCommit(false), commit, rollback"
+      - "@Transactional proxy"
+      - "default-ভাবে RuntimeException-এ rollback"
+      - "self-invocation-এর ফাঁদ"
+    answer: |
+      **A**tomicity: সব অথবা কিছুই না। **C**onsistency: constraint-গুলো বজায় থাকে। **I**solation: একই সময়ে চলা
+      transaction-গুলো একে অপরের আংশিক কাজ দেখতে পায় না (বেছে নেওয়া level পর্যন্ত)। **D**urability: commit হওয়া
+      ডেটা crash-এর পরেও টিকে থাকে। JDBC-তে: `con.setAutoCommit(false)`, statement-গুলো চালান, `con.commit()`, আর
+      catch block-এ `con.rollback()`। Spring-এ: একটি public service মেথডে `@Transactional` annotation দিন; একটি
+      proxy transaction শুরু করে, commit করে, অথবা unchecked exception হলে roll back করে। ফাঁদগুলো: একই ক্লাসের
+      ভেতর থেকে একটি `@Transactional` মেথড call করলে proxy এড়িয়ে যাওয়া হয়, আর `rollbackFor` সেট না করলে checked
+      exception-এ commit হয়ে যায়।
+  - id: java-iq-36
+    question: isolation level কী, এবং এগুলো কোন কোন anomaly ঠেকায়?
+    keyPoints:
+      - "dirty read"
+      - "non-repeatable read"
+      - "phantom read"
+      - "PostgreSQL-এ default READ COMMITTED"
+      - "concurrency-র সাথে trade-off"
+      - "@Version দিয়ে optimistic locking"
+    answer: |
+      READ UNCOMMITTED dirty read হতে দেয়; READ COMMITTED (PostgreSQL/Oracle-এর default) dirty read ঠেকায়;
+      REPEATABLE READ (MySQL-এর default) non-repeatable read-ও ঠেকায়; SERIALIZABLE phantom ঠেকায় এবং এমন আচরণ করে
+      যেন transaction-গুলো একটার পর একটা চলেছে। শক্তিশালী level anomaly কমায়, কিন্তু locking অথবা serialization
+      failure বাড়ায়। অনেক application READ COMMITTED-এই থাকে এবং গুরুত্বপূর্ণ update-গুলোকে রক্ষা করে atomic SQL
+      (`stock = stock - ?`), `SELECT ... FOR UPDATE`, অথবা optimistic locking (JPA-তে `@Version`) দিয়ে।
+  - id: java-iq-37
+    question: dependency injection কী, এবং Spring কেন constructor injection পছন্দ করে?
+    keyPoints:
+      - "container bean তৈরি করে ও wire করে"
+      - "inversion of control"
+      - "constructor injection - immutable, আবশ্যিক, testable"
+      - "একটি constructor থাকলে @Autowired লাগে না"
+    answer: |
+      dependency injection-এ অবজেক্টগুলো তাদের collaborator-দের নিজে তৈরি না করে বাইরে থেকে পায়; Spring container
+      bean তৈরি করে এবং সেগুলোকে একসাথে wire করে (inversion of control)। constructor injection dependency-গুলোকে
+      স্পষ্ট ও আবশ্যিক করে তোলে, `final` field রাখতে দেয়, unit test-এ Spring ছাড়াই কাজ করে
+      (`new OrderService(fakeRepo)`) এবং অতিরিক্ত বেশি dependency আছে এমন ক্লাসগুলোকে চোখের সামনে এনে দেয়। একটিমাত্র
+      constructor থাকলে `@Autowired`-এর দরকার নেই। কোনো bean না থাকলে startup-এই `NoSuchBeanDefinitionException`
+      দিয়ে দ্রুত fail করে।
+  - id: java-iq-38
+    question: একটি Spring Boot application চালু হলে কী কী ঘটে?
+    keyPoints:
+      - "SpringApplication.run"
+      - "classpath ও properties-এর ভিত্তিতে auto-configuration"
+      - "main package থেকে component scan"
+      - "bean তৈরি ও DI"
+      - "embedded Tomcat চালু হয়"
+    answer: |
+      `SpringApplication.run` `ApplicationContext` তৈরি করে, configuration লোড করে (`application.properties`,
+      profile, environment variable), main class-এর package-এর নিচের component-গুলো scan করে, এবং
+      **auto-configuration** প্রয়োগ করে: এগুলো শর্তসাপেক্ষ configuration class, যা classpath-এ কোনো library থাকলে
+      bean তৈরি করে (যেমন একটি JDBC driver ও URL থাকলে একটি `DataSource` + HikariCP)। এরপর এটি bean-গুলো
+      instantiate ও wire করে, `CommandLineRunner`-গুলো চালায়, এবং embedded web server চালু করে (default-ভাবে 8080-তে
+      Tomcat)।
+  - id: java-iq-39
+    question: একটি CRUD REST API-তে আপনি কোন HTTP method ও status code ব্যবহার করেন?
+    keyPoints:
+      - "GET 200, POST 201 + Location, PUT 200/204, DELETE 204"
+      - "400 validation, 404 নেই, 409 conflict"
+      - "PUT/DELETE-এর idempotency"
+      - "plural noun, URL-এ কোনো verb নয়"
+    answer: |
+      `GET /api/students` ও `/api/students/{id}` -> 200 (না থাকলে 404); `POST /api/students` -> একটি `Location`
+      header-সহ 201 Created; `PUT /api/students/{id}` -> 200 অথবা 204; `DELETE` -> 204। validation error -> 400,
+      duplicate -> 409, অপ্রত্যাশিত failure -> 500। GET হলো safe; GET, PUT ও DELETE idempotent, POST নয়। plural
+      noun ব্যবহার করুন, filtering ও paging-এর জন্য query parameter, এবং entity-র বদলে DTO।
+  - id: java-iq-40
+    question: 401 ও 403-এর মধ্যে পার্থক্য কী, এবং একটি Spring Boot API-তে JWT authentication কীভাবে কাজ করে?
+    keyPoints:
+      - "401 authenticated নয়"
+      - "403 authenticated কিন্তু authorised নয়"
+      - "login একটি signed token রিটার্ন করে"
+      - "প্রতিটি রিকোয়েস্টে Bearer header"
+      - "signature ও expiry যাচাই হয়, stateless"
+    answer: |
+      **401 Unauthorized** মানে রিকোয়েস্টে কোনো বৈধ credential নেই; **403 Forbidden** মানে ইউজার পরিচিত, কিন্তু তার
+      permission নেই। JWT-তে client একবার login করে এবং সার্ভারের sign করা একটি token পায় (header,
+      subject/roles/expiry-সহ payload, signature)। প্রতিটি রিকোয়েস্টে সে `Authorization: Bearer <token>` পাঠায়;
+      একটি Spring Security filter signature ও expiry verify করে এবং `Authentication` তৈরি করে - সার্ভারে কোনো
+      session থাকে না। token স্বল্পমেয়াদি রাখুন, payload-এ কখনো secret রাখবেন না (এটি শুধু Base64-encoded), এবং
+      signing key সুরক্ষিত রাখুন।
+  - id: java-iq-41
+    question: ইউজারের password কীভাবে নিরাপদে সংরক্ষণ করেন?
+    keyPoints:
+      - "কখনো plain text বা reversible encryption নয়"
+      - "ধীর adaptive hash - bcrypt/argon2"
+      - "প্রতি ইউজারের আলাদা salt"
+      - "Spring-এ PasswordEncoder"
+      - "matches() দিয়ে তুলনা"
+    answer: |
+      password কখনো plain text-এ বা reversible encryption দিয়ে সংরক্ষণ করবেন না, MD5/SHA-256-এর মতো দ্রুত hash দিয়েও
+      নয়। bcrypt বা Argon2-এর মতো একটি ধীর, salted, adaptive hash ব্যবহার করুন - Spring-এ একটি `PasswordEncoder`
+      (`BCryptPasswordEncoder` অথবা `PasswordEncoderFactories.createDelegatingPasswordEncoder()`)। শুধু hash-টিই
+      সংরক্ষণ করুন, `encoder.matches(raw, hash)` দিয়ে verify করুন, এবং login-এর চেষ্টায় rate limit বসান।
+  - id: java-iq-42
+    question: আপনার যে API endpoint order-এর list দেয় সেটি ধীর, আর log-এ প্রতি রিকোয়েস্টে শত শত SQL কুয়েরি দেখা যাচ্ছে। কী ঘটছে?
+    keyPoints:
+      - "N+1 query problem"
+      - "lazy association প্রতি row-তে লোড হয়"
+      - "JOIN FETCH / entity graph / DTO projection"
+      - "pagination"
+      - "নিশ্চিত হতে SQL logging চালু করা"
+    answer: |
+      চিরচেনা **N+1**: একটি কুয়েরি N-টি order লোড করে, তারপর একটি লুপের ভেতরে অথবা JSON serialization-এর সময় কোনো
+      lazy association (customer, items) access করলে প্রতিটি order-এর জন্য একটি করে বাড়তি কুয়েরি চলে। SQL logging
+      বা Hibernate statistics দিয়ে নিশ্চিত হোন। সমাধান: একটি `JOIN FETCH` কুয়েরি, একটি `@EntityGraph`, batch
+      fetching, অথবা এমন একটি DTO projection যা ঠিক প্রয়োজনীয় column-গুলোই select করে - এবং endpoint-টিকে paginate
+      করুন।
+  - id: java-iq-43
+    question: REST API-সহ একটি library management system-এর backend ডিজাইন করুন। কী কী layer ও component তৈরি করবেন?
+    keyPoints:
+      - "controller - service - repository layer"
+      - "DTO ও validation"
+      - "service-এ transaction"
+      - "constraint-সহ ডেটাবেস schema"
+      - "role-সহ auth"
+      - "প্রতিটি layer-এ টেস্ট"
+      - "pagination ও error handling"
+    answer: |
+      requirement দিয়ে শুরু করুন (book, member, loan, fine, role)। foreign key ও unique constraint-সহ `books`,
+      `members`, `loans` টেবিল model করুন। layer-গুলো: `@RestController`, যা HTTP-কে DTO-তে map করে এবং ইনপুট
+      validate করে (`@Valid`); `@Service`, যা `@Transactional` মেথডে business rule (সর্বোচ্চ loan, fine) ধরে রাখে;
+      Spring Data repository। সামঞ্জস্যপূর্ণ error-এর জন্য একটি global `@RestControllerAdvice`, list endpoint-গুলোতে
+      pagination, JWT ও role-সহ (MEMBER, LIBRARIAN) Spring Security, Flyway migration, logging, OpenAPI docs এবং
+      একটি Dockerfile যোগ করুন। Testing: fake/mock দিয়ে service-এর unit test, কুয়েরির জন্য `@DataJpaTest`,
+      endpoint-এর জন্য `@WebMvcTest` অথবা পূর্ণ `@SpringBootTest`। technology-র তালিকা না দিয়ে trade-off নিয়ে আলোচনা
+      করুন।
+  - id: java-iq-44
+    question: এমন একটি বাগের কথা বলুন যা খুঁজে পেতে আপনার অনেক সময় লেগেছিল। কীভাবে সেটি খুঁজে পেলেন, আর কী শিখলেন?
+    keyPoints:
+      - "STAR - situation, task, action, result"
+      - "পদ্ধতিগত উপায় - reproduce, hypothesis, verify"
+      - "tool - stack trace, debugger, log"
+      - "regression test"
+      - "পরে কাজে লাগানো শিক্ষা"
+    answer: |
+      STAR কাঠামো ব্যবহার করুন। পরিস্থিতিটি সংক্ষেপে বর্ণনা করুন, তারপর আপনার **পদ্ধতির** ওপর জোর দিন: কীভাবে বাগটি
+      reproduce করলেন, কোন কোন hypothesis দাঁড় করালেন, সেগুলো কীভাবে verify করলেন (stack trace, debugger-এর
+      breakpoint, log, একটি failing test), এবং root cause কী ছিল। শেষ করুন ফলাফল দিয়ে এবং এরপর আপনি কী বদলেছেন তা
+      দিয়ে - একটি regression test, code review checklist-এর একটি item, আরও ভালো logging। ইন্টারভিউয়াররা খোঁজেন একটি
+      শান্ত, পদ্ধতিগত প্রক্রিয়া ও ownership, কোনো বীরত্বের গল্প নয়।
+  - id: java-iq-45
+    question: যে code review feedback-এর সাথে আপনি একমত নন, সেটি কীভাবে সামলান?
+    keyPoints:
+      - "ভালো উদ্দেশ্য ধরে নেওয়া"
+      - "যুক্তি জানতে চাওয়া"
+      - "প্রমাণ দিয়ে আলোচনা - টেস্ট, benchmark, docs"
+      - "টিমের convention-এ একমত হওয়া"
+      - "disagree and commit"
+    answer: |
+      শুরুতেই ধরে নিন reviewer-এর উদ্দেশ্য ভালো, এবং তার উদ্বেগটি বুঝতে প্রশ্ন করুন। নিজের যুক্তি ব্যাখ্যা করুন মতামত
+      দিয়ে নয়, প্রমাণ দিয়ে (একটি টেস্ট, একটি benchmark, documentation)। বিষয়টি রুচির হলে টিমের convention অনুসরণ
+      করুন; গুরুত্বপূর্ণ হলে একটি ছোট call করুন অথবা তৃতীয় কাউকে যুক্ত করুন। একবার সিদ্ধান্ত হয়ে গেলে সেটি মেনে নিয়ে
+      কাজ করুন। এটাও বলুন যে আপনি review থেকে শেখেন এবং নিজেও গঠনমূলক, সুনির্দিষ্ট feedback দেন।
+  - id: java-iq-46
+    question: আপনি কীভাবে শেখা চালিয়ে যান, আর অপরিচিত একটি জাভা codebase-এ কীভাবে দ্রুত productive হবেন?
+    keyPoints:
+      - "আগে README পড়া, build করা ও টেস্ট রান করা"
+      - "একটি রিকোয়েস্ট শুরু থেকে শেষ পর্যন্ত অনুসরণ করা"
+      - "ছোট একটি প্রথম contribution"
+      - "ভালো প্রশ্ন করা"
+      - "পরের জনের জন্য notes/docs লেখা"
+    answer: |
+      প্রথমে প্রজেক্টটি build ও রান করান, এবং টেস্টগুলো চালান। তারপর debugger দিয়ে একটিমাত্র feature শুরু থেকে শেষ
+      পর্যন্ত অনুসরণ করুন - controller, service, repository, ডেটাবেস - আর টেস্টগুলোকে documentation হিসেবে পড়ুন।
+      প্রথম সত্যিকারের contribution-এর জন্য একটি ছোট ticket বেছে নিন, যুক্তিসঙ্গত সময় নিজে চেষ্টা করার পরে সুনির্দিষ্ট
+      প্রশ্ন করুন, এবং যা শিখলেন তা লিখে রাখুন (README উন্নত করলে পরের নতুন মানুষটির উপকার হয়)। নিয়মিত শেখার প্রসঙ্গে
+      সুনির্দিষ্ট অভ্যাসের কথা বলুন: Java/Spring-এর release notes পড়া, side project তৈরি করা, অন্যদের pull request
+      পড়া।

@@ -1,0 +1,112 @@
+title: সাইবার সিকিউরিটি ইঞ্জিনিয়ার
+tagline: সিস্টেমে কীভাবে আক্রমণ হয় তা বুঝুন - যাতে আপনি সেগুলো ঠিকভাবে তৈরি ও রক্ষা করতে পারেন।
+description: |
+  সিকিউরিটি ইঞ্জিনিয়াররা সিস্টেম, ডেটা আর মানুষকে নিরাপদ রাখেন। এই ট্র্যাক শুরু হয় মৌলিক বিষয় দিয়ে (CIA, risk,
+  নেটওয়ার্কিং, Linux), তারপর যায় cryptography, পাসওয়ার্ড সংরক্ষণ, authentication ও token-এ, এরপর সেই ওয়েব
+  অ্যাপ্লিকেশন ঝুঁকিগুলোতে যেগুলো সত্যিকারের প্রোডাক্ট ভেঙে দেয় (injection, XSS, CSRF, অনিরাপদ কোড ও dependency),
+  এবং শেষ হয় প্রতিরক্ষা দিয়ে: logging ও detection, network defence, incident response, forensics, threat modelling,
+  vulnerability management, নৈতিক penetration testing এবং cloud security। প্রতিটি ল্যাব চলে আপনার নিজের মেশিনে,
+  আপনার নিজের কোডের ওপর। যে সিস্টেম আপনার নিজের নয় বা যার জন্য আপনার লিখিত অনুমতি নেই, সেটি টেস্ট করা বেআইনি -
+  এই ট্র্যাক কখনোই আপনাকে তা করতে বলে না।
+outcomes:
+  - confidentiality, integrity, availability, risk এবং প্রচলিত আক্রমণের ধরনগুলো সহজ ভাষায় ব্যাখ্যা করতে পারবেন।
+  - নিরাপদভাবে পাসওয়ার্ড সংরক্ষণ, সঠিকভাবে token যাচাই এবং role-based access control বাস্তবায়ন করতে পারবেন।
+  - আসল কোডে injection, XSS, CSRF ও path-traversal বাগ খুঁজে বের করে ঠিক করতে পারবেন।
+  - log-এ সন্দেহজনক কার্যকলাপ শনাক্ত করতে এবং একটি গোছানো incident response চালাতে পারবেন।
+  - একটি সিস্টেমের threat model তৈরি, CVSS দিয়ে vulnerability-র স্কোর দেওয়া এবং পেশাদার সিকিউরিটি রিপোর্ট লিখতে
+    পারবেন।
+readiness:
+  - আপনি একটি pull request রিভিউ করে সিকিউরিটি বাগগুলো দেখিয়ে দিতে পারেন, এবং প্রতিটির জন্য একটি নির্দিষ্ট সমাধান
+    দিতে পারেন।
+  - আপনি একটি alert triage করতে, log থেকে timeline বানাতে এবং একটি ছোট incident report লিখতে পারেন।
+  - আপনি সিকিউরিটি টেস্টিংয়ের আইনি সীমা জানেন এবং সবসময় লিখিত scope-এর ভেতরে থেকে কাজ করেন।
+portfolio:
+  - টেস্টসহ একটি public repository-তে সিকিউরিটি log analyser (detection rule + রিপোর্ট)।
+  - একটি ছোট vulnerable ওয়েব অ্যাপের hardened সংস্করণ, সাথে আগে/পরের সিকিউরিটি রিভিউ।
+stages:
+  - id: sec-foundations
+    title: সিকিউরিটির ভিত্তি
+    summary: সিকিউরিটির শব্দভাণ্ডার, আইন, এবং নেটওয়ার্ক ও অপারেটিং সিস্টেমের সেই মৌলিক জ্ঞান যা প্রত্যেক defender-এর দরকার।
+    modules:
+      - id: sec-fundamentals
+        title: সিকিউরিটির মৌলিক বিষয়
+        summary: CIA triad, threat, vulnerability, risk এবং defence in depth।
+      - id: sec-ethics-law
+        title: নৈতিকতা, আইন এবং Responsible Disclosure
+        summary: অনুমোদন, scope, সাইবার আইন এবং কীভাবে ঠিকভাবে একটি vulnerability রিপোর্ট করতে হয়।
+      - id: sec-networking
+        title: সিকিউরিটির জন্য নেটওয়ার্কিং
+        summary: defender-এর দৃষ্টিকোণ থেকে IP address, subnet, port, TCP/UDP, DNS ও HTTP।
+      - id: sec-linux
+        title: সিকিউরিটির জন্য Linux ও Permission
+        summary: user, group, ফাইল permission, process এবং log কোথায় থাকে।
+  - id: sec-crypto-identity
+    title: Cryptography ও পরিচয় যাচাই
+    summary: ডেটা কীভাবে সুরক্ষিত থাকে, আর সিস্টেম কীভাবে ঠিক করে আপনি কে এবং আপনি কী করতে পারবেন।
+    modules:
+      - id: sec-crypto-basics
+        title: Cryptography-র মৌলিক বিষয়
+        summary: encoding বনাম encryption, symmetric ও public-key crypto, এবং কেন কখনো নিজের cipher বানাবেন না।
+      - id: sec-hashing-passwords
+        title: Hashing ও পাসওয়ার্ড সংরক্ষণ
+        summary: hash function, salt, ধীরগতির password hash এবং constant-time comparison।
+      - id: sec-authn-authz
+        title: Authentication ও Authorisation
+        summary: session, MFA ও one-time code, role ও permission, এবং broken access control।
+      - id: sec-tokens-jwt
+        title: Token ও JWT সিকিউরিটি
+        summary: signed token কীভাবে কাজ করে, কীভাবে সেগুলো যাচাই করতে হয়, এবং JWT-র চিরচেনা ভুলগুলো।
+  - id: sec-appsec
+    title: ওয়েব অ্যাপ্লিকেশন সিকিউরিটি
+    summary: যে বাগগুলো সত্যিকারের ওয়েব প্রোডাক্ট ভেঙে দেয় - আর যে কোড সেগুলো ঠিক করে।
+    modules:
+      - id: sec-owasp-top10
+        title: OWASP Top 10 পরিচিতি
+        summary: সবচেয়ে প্রচলিত ওয়েব অ্যাপ্লিকেশন ঝুঁকিগুলো এবং প্রতিদিনের কোডের সাথে সেগুলোর সম্পর্ক।
+      - id: sec-injection
+        title: Injection ও SQL Injection
+        summary: স্ট্রিং জোড়া দিয়ে বানানো কুয়েরি ও কমান্ড কেন বিপজ্জনক, আর parameter কীভাবে তা ঠিক করে।
+      - id: sec-xss-csrf
+        title: XSS, CSRF ও ব্রাউজার সিকিউরিটি
+        summary: output encoding, Content Security Policy, SameSite cookie এবং CSRF token।
+      - id: sec-secure-coding
+        title: নিরাপদ কোডিং ও ইনপুট যাচাই
+        summary: allow-list, path traversal, নিরাপদ ফাইল হ্যান্ডলিং, secret এবং error message।
+      - id: sec-dependencies
+        title: Dependency ও Supply-Chain সিকিউরিটি
+        summary: CVE, version range, lock file, SBOM এবং third-party কোড নিরাপদ রাখা।
+  - id: sec-defense
+    title: প্রতিরক্ষা, শনাক্তকরণ ও প্রতিক্রিয়া
+    summary: log দেখে আক্রমণ চেনা, তার বিস্তার সীমিত করা এবং কিছু ঘটলে ঠান্ডা মাথায় সাড়া দেওয়া।
+    modules:
+      - id: sec-logging-monitoring
+        title: Logging, Monitoring ও Detection
+        summary: কী log করবেন, auth log কীভাবে পড়বেন এবং কীভাবে সহজ detection rule লিখবেন।
+      - id: sec-network-defense
+        title: Firewall ও Network Defence
+        summary: firewall rule, segmentation, যতটা সম্ভব কম exposure এবং intrusion detection।
+      - id: sec-incident-response
+        title: Incident Response
+        summary: incident-এর জীবনচক্র, triage, containment, timeline এবং incident-পরবর্তী রিভিউ।
+      - id: sec-forensics
+        title: Digital Forensics-এর মৌলিক বিষয়
+        summary: hash দিয়ে প্রমাণের অখণ্ডতা রক্ষা, chain of custody এবং timeline তৈরি।
+      - id: sec-threat-modeling
+        title: Threat Modelling
+        summary: ডিজাইনের ত্রুটি আগেভাগে ধরার জন্য data-flow diagram, trust boundary এবং STRIDE।
+  - id: sec-professional
+    title: পেশাদার সিকিউরিটি চর্চা
+    summary: সিকিউরিটির কাজে কীভাবে scope ঠিক হয়, স্কোর ও রিপোর্ট হয়, cloud-এ কীভাবে হয় - আর কীভাবে এতে ক্যারিয়ার গড়বেন।
+    modules:
+      - id: sec-vuln-management
+        title: Vulnerability Management ও CVSS
+        summary: vulnerability খোঁজা, স্কোর দেওয়া, অগ্রাধিকার ঠিক করা এবং বন্ধ হওয়া পর্যন্ত অনুসরণ করা।
+      - id: sec-pentest-method
+        title: নৈতিক Penetration Testing পদ্ধতি
+        summary: scope, rules of engagement, টেস্টের ধাপগুলো এবং রিপোর্ট লেখা - শুধুমাত্র আপনার নিজের ল্যাবে।
+      - id: sec-cloud-security
+        title: Cloud Security-র মৌলিক বিষয়
+        summary: shared-responsibility model, IAM least privilege, storage exposure এবং cloud-এ secret।
+      - id: sec-careers
+        title: সিকিউরিটি ক্যারিয়ার ও শেখার পথ
+        summary: SOC analyst, AppSec, pentester ও cloud security রোল, ল্যাব, certification এবং পড়ার পরিকল্পনা।

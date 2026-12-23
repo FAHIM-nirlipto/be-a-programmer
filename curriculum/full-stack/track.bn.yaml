@@ -1,0 +1,43 @@
+title: Full Stack ডেভেলপার
+tagline: পুরো প্রোডাক্টটাই বানান - interface, API আর ডেটাবেস।
+description: >
+  Full stack ডেভেলপাররা বানান ব্যবহারকারী যা দেখেন (HTML, CSS, জাভাস্ক্রিপ্ট, TypeScript, React) এবং তার পেছনে
+  যা চলে (Spring Boot বা Django-তে একটি REST backend, একটি relational ডেটাবেস, authentication), তারপর সেটি টেস্ট
+  করেন, containerise করেন এবং CI/CD দিয়ে ship করেন। backend অংশের জন্য এই ট্র্যাক আপনাকে জাভা বা Django
+  ট্র্যাকে পাঠায়।
+outcomes:
+  - "HTML, CSS, TypeScript ও React দিয়ে responsive, accessible interface বানানো।"
+  - "একটি React frontend-কে সুরক্ষিত REST backend ও relational ডেটাবেসের সাথে যুক্ত করা।"
+  - "CI/CD সহ একটি full stack অ্যাপ্লিকেশন টেস্ট, containerise ও deploy করা।"
+readiness:
+  - "একটি খালি ফোল্ডার থেকে শুরু করে আপনি login সহ পূর্ণ CRUD অ্যাপ বানাতে পারেন।"
+  - "CORS, cookie বনাম token আর একটি React component কীভাবে re-render হয় - তা আপনি বুঝিয়ে বলতে পারেন।"
+portfolio:
+  - "একটি deploy করা পোর্টফোলিও ওয়েবসাইট।"
+  - "authentication, টেস্ট ও CI pipeline সহ একটি full stack অ্যাপ্লিকেশন।"
+stages:
+  - id: fs-frontend
+    title: Frontend
+    modules:
+      - { id: fs-html, title: "HTML (পেজের কাঠামো)" }
+      - { id: fs-css, title: "CSS (স্টাইল)" }
+      - { id: fs-javascript, title: জাভাস্ক্রিপ্ট }
+      - { id: fs-typescript, title: "TypeScript-এর ব্যবহার" }
+      - { id: fs-react, title: "React দিয়ে UI" }
+      - { id: fs-state, title: "State ব্যবস্থাপনা" }
+      - { id: fs-responsive, title: "Responsive ডিজাইন" }
+  - id: fs-backend
+    title: Backend
+    modules:
+      - { id: fs-backend-fundamentals, title: Backend-এর মৌলিক বিষয় }
+      - { id: fs-rest, title: "REST API তৈরি" }
+      - { id: fs-backend-framework, title: "জাভা Spring Boot অথবা পাইথন Django" }
+      - { id: fs-database-design, title: ডেটাবেস ডিজাইন }
+      - { id: fs-auth, title: "Authentication (পরিচয় যাচাই)" }
+  - id: fs-shipping
+    title: Shipping
+    modules:
+      - { id: fs-testing, title: টেস্টিং }
+      - { id: fs-deployment, title: "Deployment (সার্ভারে তোলা)" }
+      - { id: fs-docker, title: "Docker-এর ব্যবহার" }
+      - { id: fs-cicd, title: "CI/CD পাইপলাইন" }

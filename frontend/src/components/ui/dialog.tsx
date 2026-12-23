@@ -2,6 +2,7 @@ import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import * as AlertPrimitive from "@radix-ui/react-alert-dialog";
 import { X } from "lucide-react";
+import { useT } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { Button } from "./button";
 
@@ -15,7 +16,9 @@ const overlay =
 export const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & { hideClose?: boolean; sheet?: boolean }
->(({ className, children, hideClose, sheet, ...props }, ref) => (
+>(({ className, children, hideClose, sheet, ...props }, ref) => {
+  const t = useT();
+  return (
   <DialogPrimitive.Portal>
     <DialogPrimitive.Overlay className={overlay} />
     <DialogPrimitive.Content
@@ -33,14 +36,15 @@ export const DialogContent = React.forwardRef<
       {!hideClose && (
         <DialogPrimitive.Close
           className="absolute right-3 top-3 rounded-full p-2 text-muted hover:bg-surface-2 hover:text-fg"
-          aria-label="Close"
+          aria-label={t("shell.ui.close")}
         >
           <X className="size-5" />
         </DialogPrimitive.Close>
       )}
     </DialogPrimitive.Content>
   </DialogPrimitive.Portal>
-));
+  );
+});
 DialogContent.displayName = "DialogContent";
 
 export function DialogHeader({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
@@ -70,7 +74,7 @@ export function ConfirmDialog({
   onOpenChange,
   title,
   description,
-  confirmLabel = "Confirm",
+  confirmLabel,
   destructive = true,
   loading,
   onConfirm,
@@ -84,6 +88,7 @@ export function ConfirmDialog({
   loading?: boolean;
   onConfirm: () => void;
 }) {
+  const t = useT();
   return (
     <AlertPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <AlertPrimitive.Portal>
@@ -95,7 +100,7 @@ export function ConfirmDialog({
           )}
           <div className="mt-6 flex justify-end gap-2">
             <AlertPrimitive.Cancel asChild>
-              <Button variant="ghost">Cancel</Button>
+              <Button variant="ghost">{t("shell.ui.cancel")}</Button>
             </AlertPrimitive.Cancel>
             <Button
               variant={destructive ? "danger" : "default"}
@@ -105,7 +110,7 @@ export function ConfirmDialog({
                 onConfirm();
               }}
             >
-              {confirmLabel}
+              {confirmLabel ?? t("shell.ui.confirm")}
             </Button>
           </div>
         </AlertPrimitive.Content>

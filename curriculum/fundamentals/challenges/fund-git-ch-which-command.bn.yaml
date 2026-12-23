@@ -1,0 +1,33 @@
+title: "কোন Git কমান্ড? আধা-শেষ commit-টিকে বাঁচান"
+objective: প্রতিদিনের বাস্তব একটি পরিস্থিতির জন্য সঠিক Git কমান্ডটি বেছে নেওয়া।
+instructions: |
+  পরিস্থিতিটি পড়ুন এবং যে একটিমাত্র কমান্ড এর সমাধান করে সেটি বেছে নিন।
+
+  আপনি `cart.py` ও `notes.txt` এডিট করেছেন। `git add .` চালানোর পর খেয়াল করলেন, `notes.txt`-এ ব্যক্তিগত নোট আছে যা
+  পরের commit-এর অংশ হওয়া চলবে **না**। তবে `notes.txt`-এ করা আপনার এডিটগুলো ডিস্কে রেখে দিতে চান, আর `cart.py` যেন
+  staged-ই থাকে।
+
+  `git status` যা দেখাচ্ছে:
+
+  ```text
+  On branch fix/cart-total
+  Changes to be committed:
+    modified:   cart.py
+    modified:   notes.txt
+  ```
+question: কোন কমান্ডটি notes.txt-কে staging area থেকে সরিয়ে দেয়, কিন্তু ফাইলে আপনার এডিটগুলো রেখে দেয়?
+options:
+  - "git restore notes.txt"
+  - "git restore --staged notes.txt"
+  - "git rm notes.txt"
+  - "git reset --hard"
+hints:
+  - আপনি বদলাতে চান staging area-তে যা আছে তা, ফাইলের নিজের ভেতরে যা আছে তা নয়।
+  - এমন একটি option খুঁজুন যা restore-কে staged কপির উপর কাজ করতে বলে।
+  - "এই কমান্ডগুলোর একটি ফাইলটি মুছে ফেলে, একটি সেভ না করা প্রতিটি পরিবর্তন ফেলে দেয়, আর একটি শুধু working copy-তে হাত দেয়।"
+explanation: |
+  `git restore --staged notes.txt` ফাইলটিকে unstage করে: staging area ফিরে যায় শেষ commit-এর সংস্করণে, আর আপনার
+  এডিটগুলো working directory-তে থেকে যায়। শুধু `git restore notes.txt` দিলে ফাইলের এডিটগুলো staged কপি দিয়ে overwrite
+  হয়ে যেত (আর ফাইলটি তখনো staged-ই থাকত)। `git rm notes.txt` ফাইলটি মুছে ফেলে এবং সেই মুছে ফেলাটিকে stage করে।
+  `git reset --hard` প্রতিটি ফাইলের commit না করা **সব** পরিবর্তন ফেলে দেয় - staging-এর ভুল ঠিক করতে এটি কখনো ব্যবহার
+  করবেন না। এরপর, `notes.txt` যদি কখনোই commit হওয়ার কথা না থাকে, তবে সেটি `.gitignore`-এ যোগ করে দিন।

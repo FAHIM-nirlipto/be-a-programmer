@@ -1,0 +1,48 @@
+title: "TemplateDoesNotExist: events/event_list.html"
+objective: app-directories template loader যেসব path-এ খোঁজে, সেগুলো সে কীভাবে তৈরি করে তা বোঝা।
+instructions: |
+  `/events/` খুললে এই error পেজটি আসে (`DEBUG = True`):
+
+  ```text
+  TemplateDoesNotExist at /events/
+  events/event_list.html
+
+  Template-loader postmortem
+  Django tried loading these templates, in this order:
+
+  Using engine django:
+      * django.template.loaders.filesystem.Loader: /home/rina/campus/templates/events/event_list.html (Source does not exist)
+      * django.template.loaders.app_directories.Loader: /home/rina/.venv/lib/python3.12/site-packages/django/contrib/admin/templates/events/event_list.html (Source does not exist)
+      * django.template.loaders.app_directories.Loader: /home/rina/.venv/lib/python3.12/site-packages/django/contrib/auth/templates/events/event_list.html (Source does not exist)
+      * django.template.loaders.app_directories.Loader: /home/rina/campus/events/templates/events/event_list.html (Source does not exist)
+  ```
+
+  view-টি `render(request, "events/event_list.html", {"events": events})` কল করে। প্রজেক্টের tree এ রকম:
+
+  ```text
+  campus/
+  ├── manage.py
+  ├── campus/settings.py      # TEMPLATES: DIRS=[BASE_DIR / "templates"], APP_DIRS=True
+  ├── templates/base.html
+  └── events/
+      ├── views.py
+      └── templates/
+          └── event_list.html
+  ```
+question: টেমপ্লেটটি খুঁজে পাওয়া যাচ্ছে না কেন?
+options:
+  - "DIRS সেট করা থাকলে APP_DIRS-কে False হতেই হবে"
+  - "INSTALLED_APPS-এ events অ্যাপটি নেই"
+  - "ফাইলটি আছে events/templates/event_list.html-এ, কিন্তু events/event_list.html নামটি প্রতিটি templates ফোল্ডারের ভেতরে খোঁজা হয়, তাই এটিকে হতে হবে events/templates/events/event_list.html"
+  - "টেমপ্লেটকে project-level templates/ ফোল্ডারেই থাকতে হবে; অ্যাপের টেমপ্লেট সমর্থিত নয়"
+hints:
+  - Django যতগুলো পুরো path চেষ্টা করেছে, postmortem-এ তার সবগুলোই আছে। শেষ লাইনটিকে প্রজেক্টের tree-র সাথে মিলিয়ে দেখুন।
+  - টেমপ্লেটের নামটি প্রতিটি templates directory-র শেষে হুবহু জুড়ে দেওয়া হয়, তার ফোল্ডারের অংশটুকু সহ।
+  - খেয়াল করুন, অ্যাপটির templates directory-তে আগে থেকেই খোঁজা হচ্ছে - অর্থাৎ অ্যাপটি install করা আছে।
+explanation: |
+  `APP_DIRS = True` থাকলে Django `INSTALLED_APPS`-এর প্রতিটি অ্যাপের `<app>/templates/`-এ খোঁজে এবং তার শেষে টেমপ্লেটের
+  নামটি জুড়ে দেয়। তাই `events/event_list.html`-কে থাকতে হবে `events/templates/events/event_list.html`-এ। বাড়তি
+  `events/` ফোল্ডারটি অপ্রয়োজনীয় মনে হলেও এটি আসলে একটি namespace: সব অ্যাপের template ফোল্ডার মিলে একটিই search path
+  তৈরি হয়, তাই দুটি অ্যাপের প্রতিটিতে `templates/list.html` থাকলে একটি নীরবে অন্যটিকে আড়াল করে দিত। postmortem আরও
+  প্রমাণ করে যে অ্যাপটি install করা *আছে* - এর templates ফোল্ডার লিস্টে দেখা যাচ্ছে। কোনো অ্যাপ `INSTALLED_APPS`-এ না
+  থাকলে তার ফোল্ডার লিস্টে আসতই না।

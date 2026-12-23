@@ -55,6 +55,25 @@ quiz:
       - "Because tests must never use classes"
     answer: 1
     explanation: Real external calls make tests slow and flaky and can have real-world side effects. Replace the mailer with a spy and assert on what it recorded.
+  - type: output
+    question: What does this print?
+    code: |
+      from unittest.mock import Mock
+      mailer = Mock()
+      mailer.send("a@example.com", "Hi")
+      mailer.send("b@example.com", "Hi")
+      print(mailer.send.call_count, mailer.send.call_args[0][0])
+    answer: "2 b@example.com"
+    explanation: A Mock records every call. call_count is 2, and call_args holds the arguments of the LAST call - its first positional argument is "b@example.com".
+  - type: choice
+    question: "A service gives new users a 14-day trial and a test checks the trial end date. The test passed yesterday and fails today. What is the cleanest fix?"
+    options:
+      - "Update the expected date in the test every morning"
+      - "Inject a clock into the service and give the test a stub clock that always returns the same day"
+      - "Delete the assertion on the date"
+      - "Run the test only on the day it was written"
+    answer: 1
+    explanation: The current time is a hidden dependency. Once the clock is injected, a stub makes "today" a fixed value and the test gives the same result on every day and every machine.
 exercise:
   prompt: >
     `umbrella_advice` asks a weather service for the rain chance in a city. Complete `StubWeather` so it returns the

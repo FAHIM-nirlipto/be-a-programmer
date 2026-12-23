@@ -1,0 +1,15 @@
+title: যে গ্রাহকরা কখনো অর্ডার করেননি
+objective: LEFT JOIN ... IS NULL দিয়ে একটি anti-join লেখা।
+instructions: |
+  যেসব গ্রাহক sign up করেছেন কিন্তু **কখনো কোনো অর্ডার দেননি**, মার্কেটিং টিম তাঁদের একটি "welcome discount" পাঠাতে চায়।
+
+  ওই গ্রাহকদের `name`, `email` ও `joined_on` ফেরত দিন।
+hints:
+  - "inner join শুধু সেই গ্রাহকদেরই ফেরত দেয় যাঁদের অর্ডার আছে - আপনার যা দরকার তার ঠিক উল্টো।"
+  - "LEFT JOIN প্রতিটি গ্রাহককে রেখে দেয়; যাঁদের অর্ডার নেই তাঁরা order-এর সব column-এ NULL পান।"
+  - "LEFT JOIN orders o ON o.customer_id = c.id WHERE o.id IS NULL"
+explanation: |
+  এটি একটি **anti-join**: "A-এর সেই row-গুলো, B-তে যেগুলোর কোনো সঙ্গী নেই"। যেসব গ্রাহকের অর্ডার নেই তাঁদের জন্য
+  `LEFT JOIN` order-এর column-গুলোতে `NULL` দেয়, আর `WHERE o.id IS NULL` ঠিক তাঁদেরই রেখে দেয়। `NOT EXISTS (SELECT 1 FROM orders o WHERE
+  o.customer_id = c.id)` এটি লেখার সমান ভালো (প্রায়ই আরও পরিষ্কার) আরেকটি উপায়। sub-query-র column-এ NULL থাকতে পারলে
+  `NOT IN (SELECT customer_id ...)` এড়িয়ে চলুন: একটিমাত্র NULL থাকলেই `NOT IN` কোনো row-ই ফেরত দেয় না।

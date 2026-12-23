@@ -1,0 +1,39 @@
+title: কোন Docker layer আবার build হবে অনুমান করুন
+objective: Docker-এর layer cache-এর একটি মডেল তৈরি করা - ফাইল বদলালে কোন step পুনর্ব্যবহার হয় আর কোনটি আবার build হয় - COPY source মেলানোসহ।
+instructions: |
+  আপনার টিম এমন একটি tool চায় যা build-এর আগেই সতর্ক করবে, "এই পরিবর্তনে সব dependency আবার ইনস্টল হবে"। একটি single-stage
+  Dockerfile-এর layer cache মডেল করুন।
+
+  **ইনপুট (stdin):** Dockerfile, তারপর একটি `---` লাইন, তারপর শেষ build-এর পর থেকে বদলানো ফাইলগুলোর path (প্রতি লাইনে একটি,
+  build context-এর সাপেক্ষে, একটিও না থাকতে পারে)।
+
+  **Step:** Dockerfile-এর প্রতিটি লাইন যা ফাঁকা নয় এবং `#` দিয়ে শুরু নয়, সেটি একটি step। instruction হলো প্রথম শব্দ,
+  case-insensitive (`copy` মানে `COPY`)।
+
+  **Cache-এর নিয়ম**
+
+  1. আগের কোনো step আবার build হলে এই step-টিও আবার build হবে।
+  2. অন্যথায় একটি `COPY` বা `ADD` step আবার build হবে যদি বদলানো অন্তত একটি ফাইল তার কোনো source-এর সাথে মেলে।
+  3. বাকি প্রতিটি step (`FROM`-সহ, ধরে নিন base image বদলায়নি) cached।
+
+  **COPY/ADD source:** instruction-এর পরের শব্দগুলো, `--` দিয়ে শুরু হওয়া flag (যেমন `--chown=node:node`) বাদ দিয়ে; শেষ শব্দটি
+  destination, বাকি সব source। শুরুর `./` ও শেষের `/` সরিয়ে source normalise করুন। বদলানো ফাইল একটি source-এর সাথে মেলে যখন:
+
+  * source হলো `.` (পুরো context, `./` normalise করলেও এটিই হয়), অথবা
+  * ফাইলটি হুবহু source, বা ফোল্ডার হিসেবে তার ভেতরে আছে (`src` মেলে `src/App.java`-এর সাথে, কিন্তু `src-old/notes.txt`-এর
+    সাথে **নয়**), অথবা
+  * source-এ `*` বা `?` আছে এবং ফাইলটি glob হিসেবে তার সাথে মেলে (`fnmatch.fnmatchcase`)।
+
+  **আউটপুট:** প্রতিটি step-এর জন্য এক লাইন, `step <n> <INSTRUCTION> CACHED` বা `step <n> <INSTRUCTION> REBUILT` (instruction
+  বড় হাতের অক্ষরে), তারপর `rebuilt <k> of <total> steps`।
+hints:
+  - "একটি boolean রাখুন, `invalidated`, যা প্রথম আবার build হওয়া step-এ True হয় এবং True-ই থাকে - এটিই নিয়ম 1।"
+  - "COPY/ADD-এর জন্য: words = [w for w in line.split()[1:] if not w.startswith('--')]; sources = words[:-1]। প্রতিটি source normalise করে প্রতিটি বদলানো ফাইলের সাথে মিলিয়ে দেখুন।"
+  - "ফোল্ডার মেলাতে `f == src or f.startswith(src + '/')` লাগে - শুধু startswith(src) করলে src-old/ ভুলভাবে মিলে যায়। './' ও শেষের '/' সরানোর পর source ফাঁকা বা '.' হলে তার মানে পুরো context।"
+explanation: |
+  Docker-এর cache একটি শিকল: কোনো step তখনই পুনর্ব্যবহার করা যায় যখন তার parent layer পুনর্ব্যবহার হয়েছে, আর তাই শুরুর দিকের একটি
+  পরিবর্তন পরের প্রতিটি step-কে - এমনকি অপরিবর্তিত `RUN npm ci`-কেও - আবার চালাতে বাধ্য করে। মডেলটি ব্যবহারিক নিয়মটি চোখে আঙুল দিয়ে
+  দেখায়: ঘন ঘন এডিট হওয়া source ফোল্ডার কপি করার আগে dependency manifest (`pom.xml`, `package*.json`, `requirements.txt`) কপি করে
+  dependency ইনস্টল করুন। hidden টেস্টগুলো সেই খুঁটিনাটি ধরে যা আসল tool-কে ঠিকঠাক করতেই হয়: comment ও ফাঁকা লাইন step নয়,
+  instruction case-insensitive, flag source নয়, glob খুবই প্রচলিত (`package*.json` `package-lock.json`-এর সাথেও মেলে), আর `src`
+  `src-old/`-এর সাথে মেলা চলবে না।

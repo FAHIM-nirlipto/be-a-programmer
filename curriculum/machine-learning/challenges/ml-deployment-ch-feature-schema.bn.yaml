@@ -1,0 +1,45 @@
+title: "feature schema দিয়ে মডেলকে পাহারা দিন"
+objective: training-এর সময় সেভ করা feature schema-র বিপরীতে inference row যাচাই করা, ক্র্যাশ করা বা আবর্জনার উপর predict করার বদলে প্রতিটি সমস্যা report করা।
+instructions: |
+  house-price pipeline ট্রেন করার সময় মডেলের পাশে তার **feature schema**-ও সেভ করা হয়েছিল। কোনো row `predict`-এ পৌঁছানোর
+  আগে scoring job-কে অবশ্যই সেটি schema-র সাথে মিলিয়ে দেখতে হবে। parsing আগেই লেখা আছে - `check(row)` সম্পূর্ণ করুন।
+
+  **ইনপুট (stdin)** - দুই ধরনের লাইন (মানে কখনো স্পেস থাকে না):
+
+  * `schema <name> float <min> <max>` অথবা `schema <name> int <min> <max>` - একটি numeric feature, দুই প্রান্তসহ range
+  * `schema <name> category <v1,v2,...>` - অনুমোদিত মানগুলো (case-sensitive)
+  * `row <name>=<value> <name>=<value> ...` - একটি inference request; parser এটিকে string-এর একটি dict বানায়
+
+  **`check(row)`-এর নিয়ম** - সমস্যা-string-এর একটি লিস্ট রিটার্ন করুন, এই ক্রমে:
+
+  1. প্রতিটি schema entry-র জন্য, **schema-র ক্রমে**, সর্বোচ্চ একটি সমস্যা report করুন:
+     * মান অনুপস্থিত বা ফাঁকা -> `<name> missing`
+     * `category`: মান অনুমোদিত লিস্টে নেই -> `<name> unknown category <value>`
+     * `int`: `int(value)` ব্যর্থ -> `<name> not an integer`
+     * `float`: `float(value)` ব্যর্থ, অথবা সংখ্যাটি NaN বা infinite -> `<name> not a number`
+     * সংখ্যাটি `[min, max]`-এর বাইরে -> `<name> out of range`
+  2. তারপর row-এর যেসব column schema-তে **নেই**, যে ক্রমে আসে সেই ক্রমে -> `unexpected <name>`
+
+  **আউটপুট**: প্রতিটি row-এর জন্য `row <i>: OK` অথবা `row <i>: REJECT <problem>; <problem>`, তারপর `valid <k> of <n>`।
+
+  উদাহরণ: `area_sqft=abc bedrooms=2 city=Paris` row-টি দেয়
+  `row 2: REJECT area_sqft not a number; city unknown category Paris`।
+hints:
+  - লুপ চালান `schema`-র উপর (row-এর উপর নয়) যাতে সমস্যাগুলো schema-র ক্রমে আসে, আর একটি field-এর প্রথম সমস্যার পরেই `continue` করুন যাতে প্রতিটি field সর্বোচ্চ একটিই report করে।
+  - রূপান্তরটি `try/except ValueError`-এর ভেতরে করুন - `int("2.5")` exception তোলে, `float("abc")`-ও তাই। কিন্তু `float("nan")` ও `float("inf")` সফল হয়, তাই ফলাফলটি `math.isfinite` দিয়ে পরীক্ষা করুন।
+  - schema লুপের পরে `known = {name for name, _, _ in schema}` তৈরি করুন এবং row-এর যে key `known`-এ নেই তার প্রতিটির জন্য `unexpected <key>` যোগ করুন।
+explanation: |
+  schema হলো training ও serving-এর মধ্যে চুক্তি। এটি field ধরে ধরে নির্দিষ্ট ক্রমে যাচাই করলে স্থিতিশীল ও পড়ার উপযোগী error
+  message পাওয়া যায়, আর একটি row-এর **সব** সমস্যা জমা করলে (প্রথমটিতেই না থেমে) caller-কে কয়েকবার আসা-যাওয়া করতে হয় না।
+
+  production-এ যেসব খুঁটিনাটি গুরুত্বপূর্ণ:
+
+  * `float("nan")` ও `float("inf")` সফলভাবে parse হয়, কিন্তু NaN পেলে মডেল হয় ক্র্যাশ করে নয়তো NaN রিটার্ন করে, তাই
+    `math.isfinite` দিয়ে সেগুলো প্রত্যাখ্যান করা হয়।
+  * ফাঁকা মানকে missing ধরা হয়, অজানা category নয় - caller-এর জন্য সমাধানটা আলাদা।
+  * অপ্রত্যাশিত column নীরবে ফেলে না দিয়ে report করা হয়। প্রায়ই এগুলো upstream-এর কোনো rename প্রকাশ করে (`floor_no`-র বদলে
+    `floor`), যা অন্য একটি field কেন missing সেটিও ব্যাখ্যা করে।
+  * সীমার মানগুলো অন্তর্ভুক্ত (`area_sqft=150` ও `temp_c=-40` বৈধ), ঠিক training ডেটা থেকে রেকর্ড করা range-এর মতো।
+
+  বাস্তব প্রজেক্টে schema-টি training-এর সময় তৈরি হতো (column-এর নাম `feature_names_in_` থেকে, range ও category training set
+  থেকে), আর একই যাচাই batch job ও API দুই জায়গাতেই চলত।

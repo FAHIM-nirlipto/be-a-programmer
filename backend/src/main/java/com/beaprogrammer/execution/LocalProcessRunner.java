@@ -2,6 +2,7 @@ package com.beaprogrammer.execution;
 
 import com.beaprogrammer.config.AppProperties;
 import com.beaprogrammer.curriculum.CurriculumService;
+import com.beaprogrammer.curriculum.Lang;
 import com.beaprogrammer.curriculum.model.Curriculum.SourceFile;
 import com.beaprogrammer.execution.ExecutionModels.BatchResult;
 import com.beaprogrammer.execution.ExecutionModels.Job;
@@ -78,10 +79,12 @@ public class LocalProcessRunner implements CodeRunner {
                 case "c", "cpp" -> cFamily(job, ws);
                 case "go" -> go(job, ws);
                 case "php" -> php(job, ws);
-                default -> new BatchResult(null, List.of(RunResult.of(Status.UNAVAILABLE, "Unsupported language")), name());
+                default -> new BatchResult(null, List.of(RunResult.of(Status.UNAVAILABLE,
+                        Lang.pick("Unsupported language", "এই ল্যাঙ্গুয়েজ সাপোর্ট করা হয় না"))), name());
             };
         } catch (IOException e) {
-            return new BatchResult(null, List.of(RunResult.of(Status.UNAVAILABLE, "Could not prepare the workspace")), name());
+            return new BatchResult(null, List.of(RunResult.of(Status.UNAVAILABLE,
+                    Lang.pick("Could not prepare the workspace", "ওয়ার্কস্পেস প্রস্তুত করা যায়নি"))), name());
         }
     }
 
@@ -145,7 +148,8 @@ public class LocalProcessRunner implements CodeRunner {
         if (job.dataset() != null && !job.dataset().isBlank()) {
             Path src = curriculum.datasetsDir().resolve(job.dataset() + ".sql");
             if (!Files.isRegularFile(src)) {
-                return new BatchResult(null, List.of(RunResult.of(Status.REJECTED, "Unknown dataset " + job.dataset())), name());
+                return new BatchResult(null, List.of(RunResult.of(Status.REJECTED,
+                        Lang.pick("Unknown dataset " + job.dataset(), "অজানা ডেটাসেট " + job.dataset()))), name());
             }
             Files.copy(src, ws.resolve("dataset.sql"));
             dataset = "dataset.sql";

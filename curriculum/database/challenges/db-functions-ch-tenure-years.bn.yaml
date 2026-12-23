@@ -1,0 +1,25 @@
+title: দীর্ঘ চাকরির সম্মাননা
+objective: date ও স্ট্রিং ফাংশন ব্যবহার করে প্রতিটি row-এর জন্য মান হিসাব করা।
+instructions: |
+  reference তারিখ **2026-01-01**-এ যাঁদের চাকরির বয়স **অন্তত পূর্ণ 6 বছর**, কোম্পানি তাঁদের সবাইকে দীর্ঘ চাকরির সম্মাননা
+  দেয়।
+
+  ফেরত দিন:
+
+  * `employee` - `upper(last_name) || ', ' || first_name` (যেমন `HASAN, Zahid`)
+  * `hire_date`
+  * `years` - 2026-01-01 তারিখে চাকরির পূর্ণ বছর, যা হিসাব করা হবে এভাবে
+    `CAST((julianday('2026-01-01') - julianday(hire_date)) / 365.25 AS INTEGER)`
+
+  শুধু `years >= 6` থাকা employee-রা, আগে `years` অনুযায়ী বড় থেকে ছোট ক্রমে, তারপর `employee` অনুযায়ী সাজানো।
+hints:
+  - "julianday() দিন ফেরত দেয়, তাই starter বছর নয়, দিন দেখাচ্ছে - 365.25 দিয়ে ভাগ করে INTEGER-এ cast করুন।"
+  - "নামটি সাজান upper(last_name) || ', ' || first_name দিয়ে।"
+  - "হিসাব করা alias-টির উপর বাইরের একটি কুয়েরিতে ফিল্টার করতে পারেন, অথবা expression-টি WHERE-এ আবার লিখতে পারেন।"
+explanation: |
+  `julianday()` একটি তারিখকে দিনের সংখ্যায় বদলে দেয়, তাই এমন দুটি মান বিয়োগ করলে দিন পাওয়া যায়; 365.25 দিয়ে ভাগ করে
+  `INTEGER`-এ cast করলে ভগ্নাংশ কেটে পূর্ণ বছর থাকে। Oracle-এ আপনি লিখতেন `TRUNC(MONTHS_BETWEEN(DATE '2026-01-01',
+  hire_date) / 12)` এবং `UPPER(last_name) || ', ' || first_name`; PostgreSQL-এ আছে `date_part('year',
+  age(DATE '2026-01-01', hire_date))`। `'now'`-এর বদলে নির্দিষ্ট একটি reference তারিখ ব্যবহার করলে রিপোর্টটি যখনই
+  চালান একই ফল দেয়। খেয়াল করুন, standard SQL-এ `WHERE` alias `years`-কে উল্লেখ করতে পারে না, তাই expression-টি আবার
+  লেখা হয়েছে।

@@ -1,0 +1,25 @@
+title: "slippage সুরক্ষাসহ একটি constant-product pool"
+objective: "fee ও ন্যূনতম আউটপুটসহ দুই দিকেই পূর্ণসংখ্যার swap হিসাব বাস্তবায়ন করা।"
+instructions: |
+  X ও Y দুটি token-এর একটি pool মডেল করুন, যার fee 0.3%। পূর্ণসংখ্যার ভাগসহ আউটপুটের সূত্রটি হলো:
+
+  `out = in * 997 * reserveOut // (reserveIn * 1000 + in * 997)`
+
+  **ইনপুট:** লাইন 1 হলো `<reserve X> <reserve Y>`। বাকি প্রতিটি লাইন `<token in> <amount in> <minimum out>`, যেখানে
+  token in হলো `X` অথবা `Y`। fee-সহ পুরো amount in pool-এ যোগ হয়।
+
+  **প্রতিটি swap-এর জন্য** এই ক্রমে যাচাই করুন:
+
+  1. amount in 0 বা তার কম: `revert: bad amount`
+  2. out 0: `revert: nothing to receive`
+  3. out ন্যূনতম মানের চেয়ে কম: `revert: too much slippage`
+
+  নইলে reserve-গুলো হালনাগাদ করুন এবং প্রিন্ট করুন `out <out> pool <reserve X> <reserve Y>`। revert হওয়া swap কিছুই বদলায় না।
+hints:
+  - "এমন একটি ফাংশন লিখুন যা (amount, reserve_in, reserve_out) নেয়। token Y-এর জন্য reserve দুটি উল্টো ক্রমে দিয়ে কল করুন।"
+  - "শুধু // আর পূর্ণসংখ্যা ব্যবহার করুন। hidden টেস্টের বড় reserve-গুলোর জন্য float নিখুঁত নয়।"
+  - "x বা y বদলানোর আগেই তিনটি যাচাই সেরে ফেলুন।"
+explanation: |
+  গুণ হয় ভাগের আগে, তাই rounding হয় মাত্র একবার, আর তা নিচের দিকে, pool-এর পক্ষে। fee ভেতরেই থেকে যায় বলে প্রতিটি swap-এ
+  reserve দুটির গুণফল সামান্য বাড়ে। ন্যূনতম মানটি আসে ব্যবহারকারীর কাছ থেকে এবং প্রকৃত ফলাফলের সাথে তুলনা করা হয়, তাই অন্য
+  trade আগে হয়ে গেলেও এটি কাজ করে।

@@ -1,0 +1,30 @@
+title: pytest-এর ধাঁচে একটি ছোট্ট test runner বানান
+objective: নাম দেখে টেস্ট ফাংশন খুঁজে বের করা, সেগুলো চালানো এবং ফলাফলকে pass, fail, error বা skip-এ ভাগ করা।
+instructions: |
+  pytest আপনার জন্য কী করে তা বুঝতে শুধু standard library ব্যবহার করে তার একটি ক্ষুদ্র সংস্করণ লিখুন।
+
+  starter-এর উপরের দিকের টেস্ট ফাংশনগুলো নির্দিষ্ট - সেগুলো বদলাবেন না। নিচে runner-টি লিখুন:
+
+  1. `globals()`-এর যেসব callable-এর নাম `test_` দিয়ে শুরু, সেগুলো সংজ্ঞায়িত হওয়ার ক্রমে **খুঁজে বের করুন**।
+  2. stdin-এর প্রথম লাইন থেকে একটি keyword পড়ুন (এটি ফাঁকা হতে পারে)। `pytest -k`-এর মতো, শুধু সেই টেস্টগুলো চালান
+     যাদের নামে keyword-টি **আছে**। ফাঁকা keyword মানে সব টেস্ট।
+  3. নির্বাচিত প্রতিটি টেস্টের জন্য এক লাইন প্রিন্ট করুন:
+     * ফাংশনের `skip_reason` attribute থাকলে (`@skip` decorator দিয়ে বসানো) `SKIP name: reason` - ফাংশনটি কল করবেন না
+     * স্বাভাবিকভাবে রিটার্ন করলে `PASS name`
+     * `AssertionError` তুললে `FAIL name: message` (message ফাঁকা হলে `assertion failed` ব্যবহার করুন)
+     * অন্য যেকোনো exception-এর জন্য `ERROR name: ExceptionType: message`
+  4. সারাংশ `P passed, F failed, E errors, S skipped` প্রিন্ট করুন, আর কিছুই নির্বাচিত না হলে `no tests ran`।
+hints:
+  - |-
+    সংগ্রহ করুন এভাবে: tests = [(name, obj) for name, obj in list(globals().items()) if name.startswith("test_") and callable(obj)]। লুপ চালানোর আগে list() দিয়ে item-গুলো কপি করে নিন।
+  - |-
+    কল করার আগে hasattr(func, "skip_reason") যাচাই করুন। তারপর try / except AssertionError / except Exception / else ব্যবহার করুন।
+  - |-
+    error-এর ক্ষেত্রে type(e).__name__ ক্লাসের নাম দেয়। failure-এর ক্ষেত্রে str(e) or "assertion failed"।
+explanation: |
+  ক্ষুদ্র আকারে pytest ঠিক এটাই করে: **collection** (`test_*` callable খোঁজা), **selection** (`-k`) এবং ফলাফল
+  শ্রেণিবিভাগসহ **execution**। বাস্তব রিপোর্টে FAIL আর ERROR-এর পার্থক্যটি গুরুত্বপূর্ণ: `AssertionError` মানে কোড ভুল উত্তর
+  দিয়েছে, আর অন্য যেকোনো exception মানে টেস্টটি শেষই হতে পারেনি - এখানে `average([])` শূন্য দিয়ে ভাগ করে, যা টেস্টাধীন
+  কোডের একটি বাদ পড়া edge case ফাঁস করে। লক্ষ করুন, `helper_not_a_test` কখনো কল হয় না, কারণ খোঁজা নির্ভর করে নামকরণের
+  নিয়মের উপর, ঠিক pytest-এর মতো; আর skip marker হলো ফাংশন অবজেক্টে রাখা নিছক একটি attribute, অনেকটা `pytest.mark`
+  যেভাবে কাজ করে।

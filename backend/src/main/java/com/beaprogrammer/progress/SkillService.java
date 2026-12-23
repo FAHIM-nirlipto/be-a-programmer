@@ -2,6 +2,7 @@ package com.beaprogrammer.progress;
 
 import com.beaprogrammer.curriculum.CurriculumService;
 import com.beaprogrammer.curriculum.CurriculumSnapshot;
+import com.beaprogrammer.curriculum.Lang;
 import com.beaprogrammer.curriculum.model.Curriculum.Challenge;
 import com.beaprogrammer.curriculum.model.Curriculum.Lesson;
 import com.beaprogrammer.curriculum.model.Curriculum.Module;
@@ -109,7 +110,8 @@ public class SkillService {
         List<Challenge> cs = snap.challengesOfModule(m.id());
         if (ls.isEmpty() && cs.isEmpty()) {
             return new SkillNode(m.id(), m.title(), m.summary(), 0, 0, 0, 0, 0, Competency.NOT_STARTED, true, null,
-                    "This module is planned - its lessons have not been written yet.");
+                    Lang.pick("This module is planned - its lessons have not been written yet.",
+                            "এই মডিউলটি পরিকল্পনায় আছে - এর লেসনগুলো এখনো লেখা হয়নি।"));
         }
         int completed = (int) ls.stream().filter(l -> ev.completed(l.id())).count();
         List<LessonProgress> lp = ls.stream().map(l -> ev.lessons().get(l.id())).filter(p -> p != null).toList();
@@ -149,13 +151,19 @@ public class SkillService {
 
     private static String explain(Competency c, int lessons, int done, int challenges, int solved) {
         return switch (c) {
-            case NOT_STARTED -> "Not started yet.";
-            case LEARNING -> "You have opened lessons here. Pass a lesson quiz and exercise to move on.";
-            case PRACTICING -> done + " of " + lessons + " lessons completed. Finish them and solve a challenge.";
-            case DEVELOPING -> "Solve at least half of the " + challenges + " challenge(s) on your own to become competent ("
-                    + solved + " solved).";
-            case COMPETENT -> "Competent: lessons passed and challenges solved without peeking at solutions.";
-            case ADVANCED -> "Advanced: every challenge solved, including harder ones, with excellent quiz scores.";
+            case NOT_STARTED -> Lang.pick("Not started yet.", "এখনো শুরু হয়নি।");
+            case LEARNING -> Lang.pick("You have opened lessons here. Pass a lesson quiz and exercise to move on.",
+                    "আপনি এখানকার লেসন খুলেছেন। এগিয়ে যেতে একটি লেসনের কুইজ ও এক্সারসাইজে পাস করুন।");
+            case PRACTICING -> Lang.pick(done + " of " + lessons + " lessons completed. Finish them and solve a challenge.",
+                    lessons + "টি লেসনের মধ্যে " + done + "টি শেষ হয়েছে। বাকিগুলো শেষ করুন এবং একটি চ্যালেঞ্জ সমাধান করুন।");
+            case DEVELOPING -> Lang.pick("Solve at least half of the " + challenges + " challenge(s) on your own to become competent ("
+                            + solved + " solved).",
+                    "দক্ষ হতে " + challenges + "টি চ্যালেঞ্জের অন্তত অর্ধেক নিজে নিজে সমাধান করুন ("
+                            + solved + "টি সমাধান হয়েছে)।");
+            case COMPETENT -> Lang.pick("Competent: lessons passed and challenges solved without peeking at solutions.",
+                    "দক্ষ: লেসনগুলো পাস করেছেন এবং সমাধান না দেখেই চ্যালেঞ্জ সমাধান করেছেন।");
+            case ADVANCED -> Lang.pick("Advanced: every challenge solved, including harder ones, with excellent quiz scores.",
+                    "অ্যাডভান্সড: কঠিনগুলোসহ সব চ্যালেঞ্জ সমাধান করেছেন, কুইজের স্কোরও চমৎকার।");
         };
     }
 

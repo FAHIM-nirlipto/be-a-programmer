@@ -1,0 +1,60 @@
+title: "ডিবাগিং মিশন: শিপিং লেবেল অর্ডার #1002-এ এসে থেমে যাচ্ছে"
+objective: NullPointerException-এর সহায়ক message পড়ে অবজেক্ট গ্রাফের কোন লিংকটি null তা খুঁজে বের করা এবং সঠিক জায়গায় সেটি সামলানো।
+scenario: |
+  একটি অনলাইন বইয়ের দোকান প্রতিদিন সন্ধ্যায় সেদিনের অর্ডারগুলো থেকে শিপিং লেবেল প্রিন্ট করে। প্রতিটি অর্ডারের একজন
+  কাস্টমার থাকে, আর প্রত্যেক কাস্টমারের সাধারণত একটি ডেলিভারি ঠিকানা থাকে। গত সপ্তাহে দোকানটি "collect in store"
+  সুবিধা যোগ করেছে - সেই কাস্টমারদের **কোনো ঠিকানা নেই**। আজ রাতে গুদামের দায়িত্বে থাকা সুমন জানালেন, লেবেল প্রিন্টার
+  প্রথম লেবেলটি বের করার পরই কাজটি মরে গেছে, ফলে 40টি পার্সেল পাঠানো যায়নি।
+
+  প্রোডাক্ট ওনার প্রত্যাশিত আচরণ নিশ্চিত করেছেন: ঠিকানা ছাড়া কাস্টমার লেবেল পাবেন
+  `#<id> <name>, PICKUP IN STORE`; বাকি সবাই আগের সাধারণ লেবেলই পাবেন `#<id> <name>, <street>, <CITY>`।
+
+  আজ রাতের ইনপুটের শুরুটা ছিল এরকম:
+
+  ```text
+  3
+  1001;Rina Akter;12 Lake Road;Dhaka
+  1002;Arif Hossain;-;-
+  1003;Mitu Das;5 Hill View;Sylhet
+  ```
+hypotheses:
+  - text: অর্ডার 1002-এর কাস্টমারের কোনো ঠিকানা নেই (getAddress() null ফেরত দেয়), আর shippingLabel যাচাই না করেই তার উপর getCity() কল করে।
+  - text: parse() তৈরি করতে ব্যর্থ হওয়ায় অর্ডার 1002-এর কাস্টমারটিই null।
+    why: |-
+      NPE-র সহায়ক message-টি পড়ুন: null মানটি হলো "the return value of Customer.getAddress()"। কাস্টমার আছেন - তার উপর getAddress() সফলভাবেই কল হয়েছে - কিন্তু তার address null।
+  - text: |-
+      "Dhaka" শহরের নামটি toUpperCase() দিয়ে রূপান্তর করা যায় না।
+    why: অর্ডার 1001-এর (Dhaka) লেবেল ঠিকভাবেই প্রিন্ট হয়েছে - আউটপুটে DHAKA দেখা যাচ্ছে। ক্র্যাশটি ঘটে পরের অর্ডারে।
+  - text: অর্ডার id-র উপর Integer.parseInt ব্যর্থ হয়।
+    why: পার্সিংয়ের সমস্যা হলে parse() থেকে NumberFormatException আসত, shippingLabel-এ NullPointerException নয়।
+instructions: |
+  1. exception message-টি শব্দ ধরে ধরে পড়ুন - Java 14 থেকে "helpful NullPointerExceptions" বলে দেয় **কোন** মানটি
+     null ছিল।
+  2. সবচেয়ে সম্ভাব্য হাইপোথিসিসটি বেছে নিন।
+  3. `shippingLabel` এমনভাবে ঠিক করুন যাতে ঠিকানা ছাড়া কাস্টমাররা `#<id> <name>, PICKUP IN STORE` পান। ইনপুটের ফরম্যাট
+     বা সাধারণ লেবেল বদলাবেন না।
+
+  * ইনপুট (stdin): `n`, তারপর `n` টি লাইন `id;name;street;city`, যেখানে store pickup-এর ক্ষেত্রে street ও city হলো `-`।
+  * আউটপুট: প্রতি অর্ডারে একটি লেবেল।
+hints:
+  - |-
+    message-টি null মানটির নাম বলে দিচ্ছে: "the return value of Customer.getAddress()"। সবার উপরের frame হলো Main.shippingLabel, লাইন 46।
+  - কোডটি ধরে নেয় প্রত্যেক কাস্টমারের ঠিকানা আছে। "ঠিকানা নেই" ব্যাপারটির সিদ্ধান্ত কোথায় নেওয়া উচিত - c.getAddress().getCity() চেইনটি evaluate হওয়ার আগেই।
+  - |-
+    address-টি একটি local ভেরিয়েবলে রাখুন, আর সেটি null হলে আগেভাগেই "#" + order.getId() + " " + c.getName() + ", PICKUP IN STORE" return করুন।
+rootCause: |
+  ডোমেইন বদলে গেছে - "collect in store"-এর কারণে `Customer.address` এখন optional - কিন্তু `shippingLabel` তখনো ধরে
+  নিচ্ছিল প্রত্যেক কাস্টমারের ঠিকানা আছে। `c.getAddress().getCity()` কল চেইনটি `getAddress()`-এর ফলাফলকে dereference
+  করে; অর্ডার 1002-এর ক্ষেত্রে সেই ফলাফল `null`, তাই JVM `NullPointerException` ছোড়ে। Java-র সহায়ক NPE message
+  (Java 14+) ঠিক সেটাই বলে: *Cannot invoke "Address.getCity()" because the return value of "Customer.getAddress()" is
+  null*।
+
+  ঠিক করার জায়গা সেখানেই, যেখানে সিদ্ধান্তটি নেওয়া হয়: address একবার পড়ে local ভেরিয়েবলে রাখুন, আর `null` হলে pickup
+  লেবেল আগেভাগে return করে স্পষ্টভাবে সামলান। পুরো লুপ ঘিরে `NullPointerException` catch করলে সমস্যাটি আড়ালে থাকত, তবু
+  লেবেলটি বাদ পড়ত। দীর্ঘমেয়াদি বিকল্প: `Customer`-কে `boolean collectsInStore()` এর মতো একটি মেথড দিন, অথবা
+  `getAddress()` থেকে `Optional<Address>` ফেরত দিন যাতে যারা কল করছে তারা ফাঁকা অবস্থাটি ভুলে যেতে না পারে। আর কোনো
+  field optional হয়ে গেলে যেখানে যেখানে সেটি ব্যবহার হয় সব খুঁজে দেখুন।
+explanation: |
+  error message আর সবার উপরের stack frame (`Main.shippingLabel(Main.java:46)`) সরাসরি ভাঙা অনুমানটির দিকে আঙুল তোলে।
+  local `Address address = c.getAddress();` যোগ করলে null check পড়তে সহজ হয় এবং `getAddress()` দুবার কল করতে হয় না,
+  আর early return সাধারণ পথটিকে অপরিবর্তিত রাখে।

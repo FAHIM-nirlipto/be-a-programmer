@@ -1,0 +1,35 @@
+title: schema যাচাই করে এমন একটি tool dispatcher
+objective: মডেলের তৈরি tool call চালানোর আগে সেগুলোকে schema-র সাথে মিলিয়ে যাচাই করা।
+instructions: |
+  stdin-এর প্রতিটি লাইন হলো একটি মডেলের তৈরি tool call, JSON আকারে: `{"name": "...", "arguments": {...}}`।
+  প্রতিটি যাচাই করে চালান এবং প্রতি call-এর জন্য এক লাইন প্রিন্ট করুন।
+
+  tool registry (starter-এ আগে থেকেই আছে):
+
+  | tool | প্যারামিটার (সবগুলো বাধ্যতামূলক) | ফলাফল |
+  |---|---|---|
+  | `add` | `a`: number, `b`: number | `a + b` |
+  | `multiply` | `a`: number, `b`: number | `a * b` |
+  | `get_weather` | `city`: string | আবহাওয়ার লেখা, অথবা `unknown city` |
+
+  "number" মানে `int` বা `float`, কিন্তু `bool` **নয়**। "string" মানে `str`।
+
+  যাচাইগুলো এই ক্রমে করুন - প্রথম যেটি ব্যর্থ হয় সেটি প্রিন্ট করুন:
+
+  1. বৈধ JSON নয়, অথবা object নয়: `ERROR invalid JSON`
+  2. অজানা tool: `ERROR unknown tool: <name>`
+  3. কোনো বাধ্যতামূলক প্যারামিটার নেই (টেবিলের ক্রমে যাচাই করুন): `ERROR missing argument: <param>`
+  4. বাড়তি কোনো প্যারামিটার আছে: `ERROR unexpected argument: <param>` (JSON-এর ক্রমে প্রথম বাড়তিটি)
+  5. ভুল টাইপ (টেবিলের ক্রমে): `ERROR bad type for <param>: expected <number|string>`
+
+  সফল হলে `<name> -> <result>` প্রিন্ট করুন। সংখ্যা প্রিন্ট করুন পাইথনের সাধারণ `print` formatting-এ (অর্থাৎ `2 + 3`
+  হলো `5` আর `2 + 0.5` হলো `2.5`)। ফাঁকা লাইন বাদ দিন।
+hints:
+  - "json.loads-কে try/except json.JSONDecodeError দিয়ে ঘিরে রাখুন, আর isinstance(call, dict) যাচাই করুন।"
+  - একটি helper `type_ok(value, kind)` লিখুন - "number"-এর জন্য isinstance(value, (int, float)) and not isinstance(value, bool) ব্যবহার করুন।
+  - "ঠিক দেওয়া ক্রমেই যাচাইগুলো করুন; error প্রিন্ট করার পর `continue` দিন। call.get('arguments', {}) ব্যবহার করুন।"
+explanation: |
+  dispatcher হলো সম্ভাবনানির্ভর একটি মডেল আর আসল কোডের মাঝখানের একটি security boundary। সতর্কভাবে parse করা, tool-এর
+  নাম whitelist করা এবং প্রতিটি আর্গুমেন্ট যাচাই করার ফলে ভুল গঠনের বা ক্ষতিকর call ক্র্যাশ কিংবা অনাকাঙ্ক্ষিত কোনো
+  কাজ না ঘটিয়ে একটি পরিষ্কার error message দেয় (যেটি আপনি মডেলের কাছে ফেরত পাঠান)। `bool`-এর ফাঁদটি খেয়াল করুন:
+  পাইথনে `True` হলো একটি `int`, তাই এটিকে আলাদা করে স্পষ্টভাবে বাদ দিতে হয়।

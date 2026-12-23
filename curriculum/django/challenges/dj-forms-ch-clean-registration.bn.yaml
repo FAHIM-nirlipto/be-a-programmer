@@ -1,0 +1,47 @@
+title: "একটি রেজিস্ট্রেশন ফর্ম clean ও validate করুন"
+objective: Django-র ফর্ম cleaning নিজে পুনর্নির্মাণ করা - প্রতিটি ফিল্ডের clean, normalisation, error message এবং একাধিক ফিল্ড মিলিয়ে cross-field clean()।
+instructions: |
+  Campus Events-এর রেজিস্ট্রেশন ফর্মে নিচের নিয়মগুলো আছে (এগুলো এমন একটি Django `forms.Form`-এর অনুরূপ, যাতে custom
+  `clean_student_id()` ও `clean()` আছে):
+
+  | ফিল্ড | নিয়ম (ক্রমানুসারে) | Cleaned মান |
+  |---|---|---|
+  | `full_name` | আবশ্যক; স্পেস ছেঁটে ফেলার পর সর্বোচ্চ 60 অক্ষর | strip করা টেক্সট |
+  | `email` | আবশ্যক; ঠিক একটি `@`, তার আগের অংশ খালি নয়, তার পরের অংশে এমন একটি `.` আছে যা প্রথম বা শেষ অক্ষর নয়, কোথাও কোনো স্পেস নেই | lowercase করা |
+  | `student_id` | আবশ্যক; uppercase করার পর 2টি অক্ষর এবং তারপর 6টি সংখ্যা হতে হবে | uppercase করা |
+  | `seats` | ঐচ্ছিক, ফাঁকা থাকলে `1` ধরা হবে; অবশ্যই পূর্ণসংখ্যা; 1 থেকে 4-এর মধ্যে | `int` |
+
+  এরপর পুরো ফর্মের `clean()` চলে **কেবল `seats` বৈধ হলে**: `seats` যদি `remaining`-এর চেয়ে বেশি হয়, তাহলে
+  `Only <remaining> seats left.` নামের non-field error যোগ করুন (`remaining` হলো সার্ভার থেকে দেওয়া একটি লুকানো মান, যা
+  সব সময় একটি বৈধ সংখ্যা)।
+
+  Django-র আসল message-গুলোই ব্যবহার করুন:
+
+  * `This field is required.`
+  * `Ensure this value has at most 60 characters (it has <n>).`
+  * `Enter a valid email address.`
+  * `Student ID must look like CS123456.` (custom)
+  * `Enter a whole number.`
+  * `Ensure this value is greater than or equal to 1.` / `Ensure this value is less than or equal to 4.`
+
+  আবশ্যক ফিল্ডে ফাঁকা মান (শুধু স্পেস) থাকলে সেটি অনুপস্থিত বলে গণ্য হবে।
+
+  **ইনপুট:** প্রতি লাইনে একটি submission, POST body-র মতো URL-encoded, যেমন
+  `full_name=Rina+Akter&email=Rina@Uni.edu&student_id=cs123456&seats=2&remaining=10`।
+
+  **আউটপুট:** প্রতিটি submission-এর জন্য হয় `OK <full_name> <<email>> <student_id> x<seats>`, যেমন
+  `OK Rina Akter <rina@uni.edu> CS123456 x2`, নয়তো `ERRORS ` এবং তার পরে ` | ` দিয়ে জোড়া `field: message` আইটেমগুলো,
+  ফিল্ডের এই ক্রমে: `full_name, email, student_id, seats, __all__` (প্রতি ফিল্ডে সর্বোচ্চ একটি message - যে নিয়মটি প্রথমে
+  ব্যর্থ হয়)।
+hints:
+  - প্রতিটি ফিল্ডের জন্য একটি করে ছোট ফাংশন লিখুন, যেটি হয় cleaned মান return করবে, নয়তো `ValueError(message)` raise করবে। লুপটি সেই error ধরে ফিল্ডের নামের নিচে জমা রাখবে।
+  - "student id-র জন্য `s = value.strip().upper()` করার পর `len(s) == 8 and s[:2].isalpha() and s[2:].isdigit()` যাচাই করুন। মনে রাখবেন, `-1`-এর জন্য `isdigit()` False দেয়, তাই seats-এর চিহ্ন আলাদাভাবে try/except-এর ভেতরে `int()` দিয়ে পরীক্ষা করুন।"
+  - "cross-field চেকটি সবার শেষে চালান: `if \"seats\" in cleaned and cleaned[\"seats\"] > int(data[\"remaining\"]): errors[\"__all__\"] = ...`।"
+explanation: |
+  Django একটি ফর্ম কয়েকটি স্তরে clean করে: প্রতিটি ফিল্ড কাঁচা স্ট্রিংকে পাইথন মানে রূপান্তর করে এবং যাচাই করে
+  (`to_python()`, তারপর validator-গুলো, তারপর আপনার `clean_<field>()`), error-গুলো ফিল্ড অনুযায়ী জমা হয়, আর কেবল তার পরেই
+  একাধিক ফিল্ড-সংক্রান্ত নিয়মের জন্য ফর্ম-স্তরের `clean()` চলে। cleaning ধাপেই normalisation (strip, lowercase, uppercase)
+  করে ফেললে আপনার বাকি কোড `form.cleaned_data`-তে সব সময় গোছানো ডেটাই পায়। cross-field নিয়মটিকে `"seats" in cleaned`
+  দিয়ে পাহারা দেওয়া আসল Django কোডেরই প্রতিফলন: `clean()`-এর ভেতরে যে ফিল্ড ব্যর্থ হয়েছে সেটি `cleaned_data`-তে থাকেই না,
+  তাই আপনাকে `.get()` ব্যবহার করতে হয়। লক্ষ করুন, URL-encoded body-তে `x+y@b.com` এসে পৌঁছায় `x y@b.com` হিসেবে -
+  `+` মানে স্পেস, আর ঠিক এই কারণেই ব্রাউজার আসল plus চিহ্নকে `%2B` হিসেবে percent-encode করে।

@@ -1,0 +1,42 @@
+title: "যে locator redesign-এর পরেও টিকে থাকবে সেটি বেছে নিন"
+objective: locator-এর best practice-গুলোকে স্পষ্ট নিয়মে রূপ দেওয়া, যা candidate-দের rank করে এবং ভঙ্গুরগুলো চিহ্নিত করে।
+instructions: |
+  আপনার টিম একটি বড় UI redesign-এর আগে locator-গুলো review করছে। একটি "locator linter" লিখুন, যা **একটি** element-এর
+  candidate locator-গুলো পড়ে সবচেয়ে মজবুতটি এবং প্রতিটি ভঙ্গুরটি প্রিন্ট করে।
+
+  **ইনপুট (stdin):** প্রতি লাইনে একটি candidate, `<type> <value>` - প্রথম শব্দটি type, লাইনের বাকিটুকু value (এতে স্পেস
+  থাকতে পারে)। ফাঁকা লাইন উপেক্ষা করা হয়। Type: `data-testid`, `id`, `name`, `css`, `linkText`, `xpath`।
+
+  **প্রতিটি candidate-কে score দিন (কম মানে ভালো):**
+
+  | type | score | যখন বরং ভঙ্গুর ... | ভঙ্গুর score |
+  |---|---|---|---|
+  | `data-testid` | 1 | কখনো নয় | - |
+  | `id` | 2 | value-তে পরপর 3 বা তার বেশি সংখ্যা, অথবা একটি `:` আছে (`ember1234`, `:r5:`-এর মতো generated id) | 8 |
+  | `name` | 3 | কখনো নয় | - |
+  | `css` | 4 | value-তে `nth-child` আছে, অথবা 2 বা তার বেশি `>` অক্ষর আছে | 7 |
+  | `linkText` | 5 | কখনো নয় | - |
+  | `xpath` | 6 | value `//` দিয়ে শুরু হয় না (absolute path), অথবা `[2]`-এর মতো positional index আছে | 9 |
+
+  কোনো candidate-এর score 7 বা তার বেশি হলে সেটি **ভঙ্গুর**।
+
+  **আউটপুট:**
+
+  ```text
+  best: <type>=<value>
+  fragile: <type>=<value>, <type>=<value>
+  ```
+
+  `best` হলো সবচেয়ে কম score; সমান হলে ইনপুটে যেটি আগে এসেছে সেটি জেতে। `fragile`-এ ভঙ্গুর candidate-গুলো ইনপুটের ক্রমে
+  `, ` দিয়ে জুড়ে দেখানো হয়, একটিও না থাকলে `-`। কোনো candidate-ই না থাকলে প্রিন্ট করুন `best: none` এবং `fragile: -`।
+hints:
+  - আগে score() লিখুন type-এর উপর একটি switch হিসেবে, যা "স্বাভাবিক" score ফেরত দেয়, তারপর একটি একটি করে প্রতিটি type-এর ভঙ্গুরতার শর্ত যোগ করুন।
+  - "সংখ্যার নিয়মটির জন্য regular expression কাজে লাগে: Pattern.compile(\"\\\\d{3,}\").matcher(value).find()। XPath index-এর জন্য \"\\\\[\\\\d+\\\\]\" ব্যবহার করুন। '>' গুনুন value.chars().filter(c -> c == '>').count() দিয়ে।"
+  - সেরা candidate-টি একটি ভেরিয়েবলে রাখুন এবং নতুন score কঠোরভাবে কম হলেই কেবল বদলান (এতে সমান হলে প্রথমটিই থাকে); ভঙ্গুরগুলো (score >= 7) একটি লিস্টে জমা করুন এবং String.join(", ", list) অথবা "-" প্রিন্ট করুন।
+explanation: |
+  নিয়মগুলোতে ধরা আছে locator কেন ভাঙে। test attribute আর হাতে লেখা id ইচ্ছা করেই রাখা হয় এবং খুব কম বদলায়। generated id
+  (`ember1234` বা React-এর `:r5:`-এর মতো framework counter) এক build থেকে আরেক build-এ বদলে যায়। `nth-child`, লম্বা `>`
+  chain এবং absolute বা index-ভিত্তিক XPath আসলে *layout*-এর বর্ণনা দেয়, তাই বাড়তি একটি wrapper `<div>` যোগ করলেই এগুলো
+  ভেঙে যায়। যে reviewer - বা CI-এর কোনো lint নিয়ম - redesign-এর আগেই এগুলো চিহ্নিত করে, সে পরের এক সপ্তাহের লাল টেস্ট ঠিক
+  করার ঝামেলা বাঁচায়। সমান score-এ প্রথম candidate রেখে দেওয়া (কঠোর `<`) টুলটির আউটপুটকে deterministic-ও করে, যা
+  pipeline-এ চলা যেকোনো যাচাইয়ের জন্য জরুরি।

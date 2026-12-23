@@ -1,0 +1,28 @@
+title: page-number pagination-এর metadata
+objective: মোট page, next/previous লিংক ও আইটেমের range হুবহু DRF-এর PageNumberPagination-এর মতো করে হিসাব করা।
+instructions: |
+  একটি list endpoint-এর জন্য `PageNumberPagination` যে metadata হিসাব করে সেটি ইমপ্লিমেন্ট করুন।
+
+  **ইনপুট (stdin):** প্রতি লাইনে একটি রিকোয়েস্ট: `count page_size page`, যেখানে `count` ও `page_size` পূর্ণসংখ্যা
+  (`page_size >= 1`) এবং `page` হলো 1 থেকে শুরু হওয়া page নম্বর **অথবা** `last` শব্দটি।
+
+  **নিয়ম:**
+
+  * `pages = max(1, ceil(count / page_size))` - ফাঁকা লিস্টেরও একটি (ফাঁকা) page থাকে।
+  * `last` মানে শেষ page।
+  * page যদি পূর্ণসংখ্যা না হয়, 1-এর চেয়ে ছোট হয়, অথবা `pages`-এর চেয়ে বড় হয় -> `404 Invalid page.` প্রিন্ট করুন
+  * নইলে `count=<count> pages=<pages> next=<n> previous=<p> items=<first>-<last>` প্রিন্ট করুন, যেখানে `next` /
+    `previous` হলো page নম্বর অথবা `null`, আর `items` হলো ওই page-এর প্রথম ও শেষ আইটেমের 1 থেকে গোনা অবস্থান, অথবা
+    page ফাঁকা হলে `none`।
+
+  উদাহরণ: `23 10 2` -> `count=23 pages=3 next=3 previous=1 items=11-20`
+hints:
+  - math ছাড়াই ceiling division - (count + size - 1) // size - তারপর max(1, ...)।
+  - "রূপান্তর করার আগে পূর্ণসংখ্যা কি না বুঝতে page.isdigit() ব্যবহার করুন; এর বাইরে যা-ই আসুক (\"last\" ছাড়া) সেটি 404।"
+  - page p-এর প্রথম আইটেম হলো (p - 1) * size + 1 এবং শেষ আইটেম min(p * size, count); first > count হলে page-টি ফাঁকা।
+explanation: |
+  `pages` হিসাবে ceiling division ব্যবহার করা হয়, যাতে আংশিক ভরা শেষ page-টিও গোনা হয়, আর `max(1, ...)` Django-র
+  `allow_empty_first_page=True`-এর সাথে মেলে - এর ফলে ফাঁকা লিস্টের page 1 বৈধ থাকে (কোনো ফলাফল ছাড়া 200), 404 হয়
+  না। যেকোনো হিসাব-নিকাশের আগেই validation হয়: সংখ্যা নয় এমন মান, শূন্য, ঋণাত্মক এবং অতিরিক্ত বড় page - সবই
+  "Invalid page."। আইটেমের range-এ শেষ সীমা বাদ রাখা slice `[(p-1)*size : p*size]`-কেই 1 থেকে গোনা অবস্থানে রূপান্তর
+  করা হয়েছে, আর `min(..., count)` শেষ page-টিকে ছেঁটে ঠিক মাপে আনে।

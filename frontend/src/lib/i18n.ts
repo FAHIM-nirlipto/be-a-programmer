@@ -1,10 +1,21 @@
 import { usePrefs } from "@/stores/prefs";
+import { account } from "./i18n/account";
+import { dashboard } from "./i18n/dashboard";
+import { grow } from "./i18n/grow";
+import { learn } from "./i18n/learn";
+import { practice } from "./i18n/practice";
+import { projects } from "./i18n/projects";
+import { shell } from "./i18n/shell";
 
 /**
  * UI strings in English and Bangla. Lesson CONTENT is translated per lesson (curriculum/*.bn.md); these are the
  * interface labels. Missing Bangla keys fall back to English, so adding a key in `en` is always safe.
+ *
+ * The texts of each area of the app live in their own file under `i18n/` (dashboard, learn, practice, projects,
+ * grow, account, shell); this file holds the oldest shared keys and merges everything.
+ * Placeholders: `t("planner.daysLeft", { n: 3 })` fills `{n}` in "{n} days left".
  */
-const en = {
+const core = {
   "nav.dashboard": "Dashboard",
   "nav.roadmaps": "Roadmaps",
   "nav.learn": "Learn",
@@ -55,9 +66,21 @@ const en = {
   "run.unavailable": "Runtime not available",
 } as const;
 
-export type MessageKey = keyof typeof en;
+const en = {
+  ...core,
+  ...shell.en,
+  ...dashboard.en,
+  ...learn.en,
+  ...practice.en,
+  ...projects.en,
+  ...grow.en,
+  ...account.en,
+} as const;
 
-const bn: Partial<Record<MessageKey, string>> = {
+export type MessageKey = keyof typeof en;
+export type MessageVars = Record<string, string | number>;
+
+const coreBn: Partial<Record<keyof typeof core, string>> = {
   "nav.dashboard": "ড্যাশবোর্ড",
   "nav.roadmaps": "রোডম্যাপ",
   "nav.learn": "শিখুন",
@@ -103,17 +126,42 @@ const bn: Partial<Record<MessageKey, string>> = {
   "dashboard.todayMission": "আজকের মিশন",
   "dashboard.continue": "শেখা চালিয়ে যান",
   "dashboard.recommended": "পরবর্তী ধাপ",
-  "dashboard.streak": "দিনের ধারাবাহিকতা",
+  "dashboard.streak": "দিনের স্ট্রিক",
   "run.verified": "যাচাইকৃত রান",
   "run.unavailable": "রানটাইম পাওয়া যায়নি",
 };
 
-export function translate(lang: "en" | "bn", key: MessageKey): string {
-  return (lang === "bn" ? bn[key] : undefined) ?? en[key];
+const bn: Partial<Record<MessageKey, string>> = {
+  ...coreBn,
+  ...shell.bn,
+  ...dashboard.bn,
+  ...learn.bn,
+  ...practice.bn,
+  ...projects.bn,
+  ...grow.bn,
+  ...account.bn,
+};
+
+export function translate(lang: "en" | "bn", key: MessageKey, vars?: MessageVars): string {
+  const text: string = (lang === "bn" ? bn[key] : undefined) ?? en[key];
+  if (!vars) return text;
+  return text.replace(/\{(\w+)\}/g, (whole, name: string) => (name in vars ? String(vars[name]) : whole));
 }
 
+export type Translator = (key: MessageKey, vars?: MessageVars) => string;
+
 /** Hook: `const t = useT(); t("nav.dashboard")`. */
-export function useT() {
+export function useT(): Translator {
   const lang = usePrefs((s) => s.lang);
-  return (key: MessageKey) => translate(lang, key);
+  return (key, vars) => translate(lang, key, vars);
+}
+
+/** Outside React (helpers, constants built per call): `tr("common.save")` reads the current language. */
+export function tr(key: MessageKey, vars?: MessageVars): string {
+  return translate(usePrefs.getState().lang, key, vars);
+}
+
+/** Every key that has no Bangla text yet (used by the i18n test). */
+export function missingBangla(): string[] {
+  return (Object.keys(en) as MessageKey[]).filter((k) => !bn[k]);
 }

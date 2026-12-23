@@ -1,0 +1,43 @@
+title: "ডিবাগিং মিশন: যে loss লাফালাফি করে"
+objective: জমতে থাকা gradient-এর লক্ষণগুলো চেনা এবং training loop-এ zero_grad-কে সঠিক জায়গায় বসানো।
+scenario: |
+  আরিফ একটি PyTorch training script এমন একটি শেখানোর framework-এ port করছেন, যা PyTorch-এর API হুবহু নকল করে:
+  প্যারামিটারের একটি `.grad` আছে, backward ফাংশন তাতে **যোগ করে**, আর optimizer-এর আছে `zero_grad()` ও `step()`।
+  তিনি নিশ্চিত যে gradient-গুলো শূন্য করেছেন - "ওই তো, লুপের ঠিক আগেই আছে"। তবু একেবারে পরিষ্কার একটি dataset-এ
+  (y = 2x + 1) loss একবার কমে, তারপর প্রতি epoch-এ ওঠানামা করতে থাকে। মূল PyTorch script-এ এই একই ডেটা, learning
+  rate ও batch size দিয়ে training মসৃণভাবে converge করেছিল।
+hypotheses:
+  - text: gradient-গুলো training-এর আগে মাত্র একবার শূন্য করা হয়, তাই optimizer-এর প্রতিটি step এ পর্যন্ত হিসাব করা সব gradient-এর যোগফল ব্যবহার করে।
+  - text: 0.05 learning rate খুব বেশি, তাই weight-গুলো লক্ষ্য ছাড়িয়ে যাচ্ছে।
+    why: এই একই learning rate PyTorch সংস্করণে converge করেছিল। তা ছাড়া খুব বেশি learning rate সাধারণত একটানা বাড়তে বাড়তে বিস্ফোরণের দিকে যায়, অথচ এই loss ওঠানামা করছে, কারণ বাসি gradient-গুলো পুরোনো দিকেই ঠেলে যাচ্ছে।
+  - text: প্রতি epoch-এ ডেটা shuffle করতেই হবে, নইলে মডেল শিখতে পারে না।
+    why: আসল ডেটায় shuffle করলে generalisation ভালো হয়, কিন্তু হুবহু একটি রেখার উপর থাকা চারটি বিন্দু নির্দিষ্ট ক্রমেও দিব্যি শেখা যায় - PyTorch-এর রানেও shuffle করা হয়নি।
+  - text: 2 batch size খুব ছোট, তাই gradient-গুলো বেশি noisy।
+    why: প্রতিটি বিন্দু হুবহু y = 2x + 1 রেখার উপর, তাই গড় করে দূর করার মতো কোনো noise-ই নেই। এলোমেলো আচরণটি আসছে step-গুলোর মাঝে gradient যেভাবে জমা থাকে সেখান থেকে।
+rootCause: |
+  `optimizer.zero_grad()` call করা হয়েছিল একবারই, training-এর আগে। backward যেহেতু `.grad`-এ **যোগ করে** (PyTorch-এর
+  `loss.backward()` যেমন করে), তাই *k* নম্বর step-এ ব্যবহৃত gradient ছিল 1..*k* নম্বর step-গুলোর gradient-এর যোগফল।
+  পুরোনো gradient-গুলো weight-কে এমন দিকে ঠেলতে থাকে যা আর সঠিক নয়, ফলে মডেল লক্ষ্য ছাড়িয়ে যায়, আবার ফিরে আসে, আর
+  loss লাফাতে থাকে - প্রথম epoch-টি দেখতে হুবহু একই রকম হয়, তাই বাগটি সহজেই চোখ এড়িয়ে যায়। সমাধান হলো optimizer-এর
+  প্রতিটি step-এ একবার করে gradient পরিষ্কার করা: backward pass-এর ঠিক আগে (অথবা `step()`-এর ঠিক পরে) `zero_grad()`।
+  gradient জমানো তখনই সঠিক, যখন সেটি ইচ্ছাকৃত - যেমন একটি বড় batch-এর অনুকরণ করতে চারটি ছোট batch-এর gradient যোগ
+  করা, তারপর প্রতি চারটি batch-এ একবার step ও শূন্য করা (সাধারণত loss-কে চার দিয়ে ভাগ করে)।
+instructions: |
+  training loop-টি এমনভাবে ঠিক করুন যাতে optimizer-এর প্রতিটি step **শুধু** বর্তমান mini-batch-এর gradient ব্যবহার
+  করে, হুবহু PyTorch-এর `zero_grad -> forward/loss -> backward -> step` লুপের মতো। `loss_and_backward` (এটিকে
+  `loss.backward()`-এর মতোই `.grad`-এ যোগ করে যেতে হবে), optimizer অথবা আউটপুট ফরম্যাট বদলাবেন না।
+
+  **ইনপুট (stdin):** লাইন 1-এ `<lr> <epochs> <batch_size>`; তারপর প্রতি লাইনে একটি করে `x y` জোড়া (batch-গুলো ক্রম
+  অনুযায়ী নেওয়া হয়)।
+
+  **আউটপুট:** প্রতিটি epoch-এর জন্য `epoch <k>: loss=<mean batch loss, 4 decimals>`, অথবা `epoch <k>: diverged`
+  (তারপর থেমে যাবে), এবং সবশেষে 3 দশমিক ঘরসহ `w=<w> b=<b>`।
+hints:
+  - প্রতিটি optimizer.step()-এর ঠিক আগে w.grad প্রিন্ট করুন। এটি কি শুধু বর্তমান batch-এর কথাই বলছে?
+  - loss_and_backward-এ += ব্যবহার হয়েছে, ঠিক loss.backward()-এর মতো। তাই শুধু একবার নয়, প্রতিটি backward pass-এর আগে কাউকে না কাউকে .grad রিসেট করতে হবে।
+  - optimizer.zero_grad()-কে ভেতরের লুপে নিয়ে যান, loss_and_backward(...)-এর ঠিক আগে।
+explanation: |
+  `optimizer.zero_grad()`-কে ভেতরের লুপে সরালে চিরাচরিত ক্রমটি ফিরে আসে: zero_grad -> forward/loss ->
+  backward -> step। hidden টেস্টগুলোতে আছে এমন batch size যা ডেটাকে সমানভাবে ভাগ করে না, মাত্র একটি data point
+  (যেখানে পার্থক্যটি epoch 3 থেকে দেখা দেয়), dataset-এর চেয়ে বড় batch, আর সেগুলো এটাও নিশ্চিত করে যে সত্যিই খুব বেশি
+  learning rate এখনো diverged হিসেবেই জানানো হয়।

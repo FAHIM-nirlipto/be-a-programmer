@@ -1,0 +1,19 @@
+title: প্রতিটি কোর্সের সর্বোচ্চ নম্বরধারী
+objective: একটি correlated sub-query দিয়ে প্রতি গ্রুপের সর্বোচ্চ মানটি যে row-এ আছে তা খুঁজে বের করা, টাইগুলো রেখে।
+instructions: |
+  আজ পুরস্কার বিতরণের দিন! **যেসব কোর্সে অন্তত একটি graded score আছে তার প্রতিটির** জন্য সেই কোর্সে সর্বোচ্চ score
+  পাওয়া শিক্ষার্থী(দের) খুঁজে বের করুন (সব term মিলিয়ে)। দুজন শিক্ষার্থীর টাই হলে দুজনই পুরস্কার পাবে।
+
+  `code` (কোর্সের code), `student` (`first_name || ' ' || last_name`) ও `score` ফেরত দিন - প্রথমে `code`, তারপর
+  `student` অনুযায়ী সাজিয়ে।
+hints:
+  - "GROUP BY আপনাকে সর্বোচ্চ score জানাতে পারে, কিন্তু সেটি কে পেয়েছে তা নয়। বরং row ধরে ধরে ভাবুন।"
+  - "একটি enrolment row তখনই রাখুন যখন তার score একই কোর্সের সর্বোচ্চ score-এর সমান।"
+  - "WHERE e.score = (SELECT MAX(x.score) FROM enrollments x WHERE x.course_id = e.course_id)"
+explanation: |
+  এটিই "greatest-N-per-group" সমস্যা। সাধারণ একটি `GROUP BY` প্রতিটি কোর্সকে একটি row-এ গুটিয়ে ফেলে, ফলে শিক্ষার্থীর
+  নাম হারিয়ে যায় (SQLite তো আপনাকে `MAX`-এর পাশে এলোমেলো কোনো শিক্ষার্থীর নাম select করতেও দেবে - এটি একটি বিখ্যাত ফাঁদ,
+  যা Oracle ও PostgreSQL error দিয়ে প্রত্যাখ্যান করে)। correlated sub-query-টি সেই প্রতিটি enrolment রেখে দেয় যার score
+  তার কোর্সের সর্বোচ্চের সমান, ফলে টাইগুলো স্বাভাবিকভাবেই চলে আসে। নম্বর না দেওয়া row-গুলো (`score IS NULL`) কখনো কোনো
+  কিছুর সমান হয় না, তাই সেগুলো বাদ পড়ে যায়। window function দিয়ে আপনি লিখতে পারতেন
+  `RANK() OVER (PARTITION BY course_id ORDER BY score DESC) = 1`।

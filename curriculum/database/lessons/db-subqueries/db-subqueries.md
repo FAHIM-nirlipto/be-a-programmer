@@ -46,6 +46,22 @@ quiz:
       - "A foreign key violation"
     answer: 1
     explanation: Department 2 has many employees. Use IN for a list. SQLite quietly uses the first row instead of failing, which hides the bug - another reason not to rely on it.
+  - type: output
+    question: In the shop dataset, what does this return?
+    code: |
+      SELECT COUNT(*) FROM customers c
+      WHERE NOT EXISTS (SELECT 1 FROM orders o WHERE o.customer_id = c.id);
+    answer: "1"
+    explanation: NOT EXISTS keeps a customer only when the inner query finds no order for that customer. Nine of the ten customers have at least one order; only Jamil Ahmed (id 10) has none.
+  - type: choice
+    question: "In the hr dataset no employee has id 99. What does `SELECT COUNT(*) FROM employees WHERE salary > (SELECT salary FROM employees WHERE id = 99)` return?"
+    options:
+      - "17, because an empty subquery counts as 0"
+      - "An error, because the subquery found nothing"
+      - "0, because a scalar subquery with no rows gives NULL and salary > NULL is never true"
+      - "1, because COUNT(*) always returns one row"
+    answer: 2
+    explanation: A scalar subquery that finds no row yields NULL, not 0 and not an error. Comparing anything with NULL gives unknown, so WHERE rejects every row and COUNT(*) reports 0.
 ---
 
 ## Why it matters
@@ -163,6 +179,64 @@ ORDER BY cr.revenue DESC;
    another scalar subquery. Without the CTE you would have to copy the whole aggregation twice.
 5. Cancelled orders are excluded inside the CTE, so every later step automatically sees clean data.
 
+## Another worked example
+
+The first example compared rows with an average. This one, on the `school` dataset, shows the three shapes it
+did not use: a subquery that returns a **list** for `IN`, a subquery used as a **table** in `FROM`, and two CTEs
+where the second one builds on the first.
+
+```sql dataset=school
+-- 1. IN with a list subquery: students who took at least one Computing course
+SELECT first_name, last_name, grade
+FROM students
+WHERE id IN (SELECT e.student_id
+             FROM enrollments e
+             JOIN courses c ON c.id = e.course_id
+             WHERE c.department_id = 4)
+  AND grade >= 11
+ORDER BY grade DESC, first_name;
+
+-- 2. Derived table: a subquery in FROM, then a filter on its computed columns
+SELECT t.student_id, t.courses_taken, t.best_score
+FROM (SELECT student_id, COUNT(*) AS courses_taken, MAX(score) AS best_score
+      FROM enrollments
+      GROUP BY student_id) AS t
+WHERE t.courses_taken >= 4
+ORDER BY t.best_score DESC;
+
+-- 3. Two chained CTEs: average per course, then the courses below the average of those averages
+WITH course_avg AS (
+    SELECT course_id, AVG(score) AS avg_score
+    FROM enrollments
+    WHERE score IS NOT NULL
+    GROUP BY course_id
+),
+overall AS (
+    SELECT AVG(avg_score) AS avg_of_avgs FROM course_avg
+)
+SELECT c.code, ROUND(ca.avg_score, 1) AS avg_score
+FROM course_avg ca
+JOIN courses c ON c.id = ca.course_id
+WHERE ca.avg_score < (SELECT avg_of_avgs FROM overall)
+ORDER BY ca.avg_score;
+```
+
+What is new here:
+
+* Query 1 uses a **list subquery**. The inner query (with its own join) returns the ids of everyone who took a
+  course of department 4, and `IN` keeps the students whose id is in that list. A student who took two Computing
+  courses still appears once, because `IN` only asks "is it in the list?" - a plain join would have repeated them.
+  With `grade >= 11` it returns 6 students, Nayeem Chowdhury first.
+* Query 2 puts the subquery in `FROM` - a **derived table** called `t`. The outer query can then filter on
+  `courses_taken` with an ordinary `WHERE`, because for the outer query it is just a column. It returns the 5
+  students with four enrolments: ids 9, 1, 4, 5, 2 with best scores 97, 95, 93, 81, 74.
+* Query 3 **chains two CTEs**: `overall` reads from `course_avg`, which was defined one line earlier. A CTE can
+  use every CTE above it, so each step stays small.
+* `overall` has exactly one row and one column, so `(SELECT avg_of_avgs FROM overall)` is a scalar subquery.
+  Six courses fall below the average of the course averages; the weakest is `MATH201` with `65.5`.
+* `WHERE score IS NOT NULL` is written once, inside the first CTE - everything built on top of it inherits the
+  clean data.
+
 ## Common mistakes
 
 * **Using `=` with a subquery that returns several rows.** Use `IN`, or make sure the subquery returns one row
@@ -173,6 +247,22 @@ ORDER BY cr.revenue DESC;
 * **Deeply nested subqueries** three levels down. Rewrite with a CTE so each step has a name.
 * **Assuming a CTE is always cached.** PostgreSQL 12+ and Oracle may inline it into the main query; it is about
   readability first, performance second.
+
+## Try it yourself
+
+Three short drills on the `shop` dataset. Write each query in the SQL playground and compare with the expected
+result.
+
+1. **Most expensive product.** Show the name of the product whose price equals the highest price, using a scalar
+   subquery with `MAX(price)`. *Expected:* one row, `Noise Cancelling Headphones`.
+2. **Above their own category.** List the name and price of every product that costs more than the average price
+   of *its own* category (a correlated subquery), ordered by name. *Expected:* 7 rows, the first one `Desk Lamp`.
+3. **Big orders.** Write a CTE `order_total` with the total (`SUM(quantity * unit_price)`) of every order in
+   `order_items`, then list the orders whose total is above the average order total, highest first.
+   *Expected:* 5 rows - orders 4, 10, 12, 3, 14, the first with a total of `9800.0`.
+
+If a result differs, run the inner query on its own first. A subquery you have not looked at is a subquery you
+are guessing about.
 
 ## Mini assignment
 

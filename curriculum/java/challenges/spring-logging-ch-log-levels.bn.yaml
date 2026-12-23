@@ -1,0 +1,26 @@
+title: কোন log লাইনগুলো প্রিন্ট হয়?
+objective: logger level-এর inheritance খাটিয়ে ঠিক করা কোন message-গুলো console পর্যন্ত পৌঁছায়।
+instructions: |
+  configuration আর কোডটি পড়ুন। একজন সদস্য সফলভাবে 12 নম্বর বইটি ধার নিলেন। চারটি log কলের কোনগুলো আউটপুট দেবে তা ঠিক
+  করুন।
+question: কোন কলগুলো একটি করে লাইন প্রিন্ট করে?
+options:
+  - "শুধু (3), কারণ root হলো WARN"
+  - "(2), (3) - loan package DEBUG ও তার উপরের সব log করে; (4) হলো book package-এর DEBUG, যেটি কেবল INFO ও তার উপরের log করে"
+  - "(1), (2), (3), (4) - যেকোনো জায়গায় DEBUG দিলে সব জায়গায় debug logging চালু হয়ে যায়"
+  - "(2), (3), (4) - configure করা সবচেয়ে বিস্তারিত level-টিই পুরো অ্যাপ্লিকেশনে খাটে"
+hints:
+  - একটি logger package hierarchy-তে তার সবচেয়ে কাছের configure করা পূর্বপুরুষের level গ্রহণ করে।
+  - সবচেয়ে কম থেকে সবচেয়ে বেশি গুরুত্বের ক্রম TRACE < DEBUG < INFO < WARN < ERROR। DEBUG সেট করা logger DEBUG ও তার উপরের সবকিছু প্রিন্ট করে।
+explanation: |
+  logger-এর নাম হয় class-এর নাম অনুসারে, আর level আসে **সবচেয়ে কাছের** configure করা parent থেকে:
+
+  * `com.example.library.loan.LoanService` -> সবচেয়ে কাছের config হলো `com.example.library.loan: DEBUG`। TRACE (1) DEBUG-এর
+    নিচে, তাই বাদ পড়ে; DEBUG (2) আর INFO (3) প্রিন্ট হয়।
+  * `com.example.library.book.BookService` -> সবচেয়ে কাছের config হলো `com.example.library: INFO`, তাই DEBUG কলটি (4) বাদ
+    পড়ে।
+  * `root: WARN` কেবল সেসব logger-এ খাটে যাদের আরও কাছের কোনো configuration নেই, যেমন বেশিরভাগ framework logger।
+
+  production-এ log-এর বন্যায় না ডুবে debug করার উপায় এটিই: একটি package-কে DEBUG-এ দিন (Spring Boot Actuator-এর
+  `/actuator/loggers` endpoint দিয়ে runtime-এই তা করা যায়), অনুসন্ধান করুন, তারপর আগের অবস্থায় ফিরিয়ে দিন। আর message-গুলোতে
+  `{}` placeholder থাকায় বন্ধ থাকা কলগুলোর খরচ প্রায় শূন্য - সেগুলোর জন্য কোনো স্ট্রিংই বানানো হয় না।

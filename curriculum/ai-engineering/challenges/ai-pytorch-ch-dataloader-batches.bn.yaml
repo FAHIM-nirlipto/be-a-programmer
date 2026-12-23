@@ -1,0 +1,30 @@
+title: DataLoader-এর মতো mini-batch indexing
+objective: seed দেওয়া generator ও drop_last ব্যবহার করে একটি DataLoader যেভাবে dataset-কে প্রতি epoch-এ shuffle করা mini-batch-এ ভাগ করে, তা নিজে তৈরি করা।
+instructions: |
+  PyTorch-এর `DataLoader` প্রতিটি epoch-এর শুরুতে ঠিক করে, dataset-এর কোন index কোন mini-batch-এ যাবে।
+  `batch_indices` এমনভাবে ইমপ্লিমেন্ট করুন যাতে সেটি **একটি** epoch-এর জন্য একই কাজ করে:
+
+  1. `order = list(range(n))` থেকে শুরু করুন।
+  2. `shuffle` true হলে `rng.shuffle(order)` **ঠিক একবার** call করুন (পরে কিছু batch বাদ পড়লেও)।
+     যে `rng` পাঠানো হয়েছে সেটিই ব্যবহার করুন - এটি পুরো রানের জন্য একবারই তৈরি হয়, তাই প্রতিটি epoch **আলাদা**
+     ক্রম পায়, অথচ পুরো রানটি reproducible থাকে (`DataLoader(..., generator=torch.Generator().manual_seed(s))`-এর মতো)।
+  3. `order`-কে `batch_size` আকারের পরপর batch-এ কেটে ভাগ করুন। শেষ batch-টি ছোট হতে পারে।
+  4. `drop_last` true হলে এবং শেষ batch-টি `batch_size`-এর চেয়ে ছোট হলে সেটি বাদ দিন।
+
+  **ইনপুট (stdin):** ছয়টি পূর্ণসংখ্যা: `n batch_size epochs shuffle drop_last seed` (`shuffle` ও `drop_last` হবে 0 অথবা 1)।
+
+  **আউটপুট:** প্রতিটি epoch-এর জন্য `epoch <k>: ` এবং তার পরে একটি করে স্পেস দিয়ে আলাদা করা পাইথন লিস্ট আকারে
+  batch-গুলো, যেমন `epoch 1: [3, 1, 2, 4] [0, 5]`, অথবা কোনো epoch-এ একটিও batch না থাকলে `epoch <k>: (no batches)`।
+  (আসল DataLoader `torch.randperm` ব্যবহার করে, তাই তার permutation `random.shuffle`-এর থেকে আলাদা হয় - তবে লজিক একই।)
+hints:
+  - "কাটার কাজটি slicing-ই করে দেয়: order[i:i + batch_size] for i in range(0, n, batch_size)।"
+  - ফাংশনের ভেতরে নতুন random.Random(seed) তৈরি করবেন না - তাতে প্রতিটি epoch একই ক্রম পাবে। যে rng আপনাকে দেওয়া হয়েছে সেটি দিয়েই shuffle করুন।
+  - drop_last-এর জন্য দেখুন শেষ batch-এ batch_size-এর চেয়ে কম আইটেম আছে কি না, থাকলে সেটি pop করুন - আর যখন কোনো batch-ই নেই সেই অবস্থাটিও সামলান।
+explanation: |
+  প্রতিটি epoch শুরু হয় identity ক্রম থেকে, রানের একমাত্র generator দিয়ে সেটি shuffle করে, batch-এ slice করে এবং
+  চাইলে অসম্পূর্ণ শেষ অংশটি বাদ দেয়। generator-টি একবারই তৈরি হয় এবং প্রতিটি shuffle-এর সাথে তার state এগিয়ে যায়
+  বলে, epoch-গুলো একে অপরের থেকে আলাদা হয়, কিন্তু একই seed দিয়ে প্রোগ্রামটি আবার রান করলে প্রতিটি batch হুবহু ফিরে
+  আসে - experiment তুলনা করার সময় ঠিক এই গুণটিই আপনার দরকার। epoch-এর ভেতরে আবার seed করাই হলো ক্লাসিক ভুল: তখন
+  মডেল প্রতিটি epoch-এ batch-এর একই ক্রম দেখে, আর shuffle করার বেশিরভাগ সুবিধাই হারিয়ে যায়। `drop_last=True` সব
+  batch-কে একই আকারের রাখে (batch norm এবং compile করা মডেলের জন্য কাজে লাগে), বিনিময়ে প্রতি epoch-এ কয়েকটি
+  উদাহরণ বাদ পড়ে - আর এ কারণেই একটি batch-এর চেয়ে ছোট dataset থেকে কোনো batch-ই তৈরি হয় না।

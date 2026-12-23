@@ -1,0 +1,97 @@
+title: E-commerce ব্যাকএন্ড API
+summary: >
+  প্রোডাকশন-ধাঁচের একটি দোকানের ব্যাকএন্ড: variant ও stock সহ catalogue, cart, stock reserve সহ checkout, order,
+  simulated payment webhook, coupon, admin রিপোর্ট ও অর্ডার e-mail। জোর দেওয়া হয়েছে ট্রানজ্যাকশন, idempotency,
+  query optimisation, caching, background job, security ও deployment-এ।
+scenario: |
+  ঢাকার একটি হস্তশিল্প সমবায় 300 জন কারিগরের বানানো ব্যাগ, স্কার্ফ ও মৃৎশিল্প বিক্রি করে। তাদের বর্তমান অনলাইন দোকান বলতে
+  কিছু Facebook পোস্ট আর একটা spreadsheet; ঈদের সেলে তারা এমন 140টি item বিক্রি করে ফেলেছিল যা তাদের কাছে ছিলই না। তারা
+  নতুন একটি ওয়েব শপ ও মোবাইল অ্যাপের জন্য নির্ভরযোগ্য ব্যাকএন্ড API চায়, যা webhook দিয়ে payment নিশ্চিত করে এমন একটি
+  payment provider-এর সাথে যুক্ত।
+functional:
+  - "Catalogue: category, variant (size, colour) সহ পণ্য, দাম, ছবি ও প্রতি variant-এর stock"
+  - "filter (category, দামের সীমা, in stock), search ও ordering সহ সবার জন্য পণ্যের তালিকা; slug দিয়ে পণ্যের বিস্তারিত"
+  - "anonymous (session/cart token) ও login করা ইউজারের cart; login-এ দুটি মিলিয়ে ফেলা"
+  - "checkout অর্ডার তৈরি করে, atomically stock reserve করে এবং payment intent reference ফেরত দেয়"
+  - "payment provider webhook payment নিশ্চিত বা ব্যর্থ করে; HMAC signature দিয়ে যাচাই করা এবং idempotent"
+  - "coupon (শতাংশ বা নির্দিষ্ট অঙ্ক, ন্যূনতম অর্ডার, মেয়াদ, ব্যবহারের সীমা)"
+  - "ক্রেতা নিজের অর্ডার দেখেন; staff fulfilment status হালনাগাদ করেন (paid -> packed -> shipped -> delivered)"
+  - "অর্ডার নিশ্চিতকরণ ও shipping e-mail background job দিয়ে পাঠানো"
+  - "Staff রিপোর্ট: দৈনিক আয়, সবচেয়ে বেশি বিক্রি হওয়া পণ্য, কম stock"
+nonFunctional:
+  - "stock কখনো ঋণাত্মক হয় না - ট্রানজ্যাকশনের ভেতরে select_for_update / F() expression ব্যবহার করুন"
+  - "দাম ও মোট server-এ Decimal দিয়ে হিসাব; order line দামের snapshot রাখে"
+  - "webhook handler idempotent (unique event id) এবং hmac.compare_digest দিয়ে signature যাচাই করে"
+  - "পণ্যের তালিকা স্থির সংখ্যক query-তে পরিবেশন ও প্রতি query string অনুযায়ী cache করা; পণ্য/stock বদলালে invalidate"
+  - "auth ও checkout endpoint-এ rate limiting; মোবাইলের জন্য JWT, staff admin-এর জন্য session"
+  - "Docker-এ চলে; environment থেকে production settings; concurrency ও webhook টেস্ট সহ 40+ টেস্ট"
+architecture: |
+  ```text
+  web/mobile --> nginx --> Gunicorn --> DRF
+     apps: catalog (Category, Product, Variant, Image)
+           cart (Cart, CartItem)        checkout service: reserve_stock(), apply_coupon(), create_order()
+           orders (Order, OrderLine, StatusChange)
+           payments (PaymentIntent, WebhookEvent)  <-- POST /api/payments/webhook/ (HMAC verified)
+           coupons (Coupon, Redemption)
+     PostgreSQL  |  Redis (cache + broker)  |  Celery worker + beat (release expired reservations, e-mails, reports)
+  ```
+  checkout একটিমাত্র `transaction.atomic()` ব্লকে চলে: id-র ক্রমে variant lock করা, stock যাচাই, `F()` দিয়ে কমানো,
+  দামের snapshot সহ order ও line তৈরি, coupon ব্যবহার রেকর্ড করা, তারপর `on_commit` দিয়ে e-mail queue করা।
+api:
+  - description: Catalogue তালিকা
+  - description: variant সহ পণ্য
+  - description: বর্তমান cart
+  - description: "variant যোগ করা {variantId, quantity}"
+  - description: "অর্ডার তৈরি, stock reserve, coupon প্রয়োগ; stock না থাকলে 409"
+  - description: "provider callback; HMAC যাচাই করা; idempotent"
+  - description: ক্রেতার অর্ডার
+  - description: Staff-এর fulfilment হালনাগাদ
+  - description: Staff-এর বিক্রয় রিপোর্ট
+tasks:
+  - "variant ও stock constraint সহ catalogue মডেল করুন"
+  - "anonymous cart token ও merge সহ cart বানান"
+  - "locking, F() update ও দামের snapshot সহ checkout service লিখুন"
+  - "signature যাচাই ও idempotency সহ webhook বাস্তবায়ন করুন"
+  - "সব নিয়ম ও ব্যবহার সীমা সহ coupon যোগ করুন"
+  - "Celery task, caching, throttling ও রিপোর্ট যোগ করুন"
+  - "Docker-এ তুলুন ও ডকুমেন্ট করুন"
+milestones:
+  - id: m1
+    title: Catalogue
+    description: দ্রুত ঘুরে দেখার মতো পণ্য ও variant।
+    acceptance:
+      - "পণ্যের তালিকা স্থির সংখ্যক query-তে filter, search, ordering ও pagination সমর্থন করে"
+      - "response cache করা হয় এবং পণ্য বা stock বদলালে invalidate হয়"
+  - id: m2
+    title: Cart ও checkout
+    description: সঠিক মোট এবং কোনো oversell নয়।
+    acceptance:
+      - "checkout atomic; stock-এ একটি item ও দুজন ক্রেতার concurrency টেস্টে সেটি একবারই বিক্রি হয়"
+      - "order line unit price রাখে; পরে পণ্যের দাম বদলালে পুরনো অর্ডার বদলায় না"
+      - "coupon ন্যূনতম অর্ডার, মেয়াদ ও ব্যবহার সীমা মানায়"
+  - id: m3
+    title: Payment
+    description: বিশ্বাসযোগ্য webhook প্রক্রিয়াকরণ।
+    acceptance:
+      - "অবৈধ signature 400 পায়; একই event দুবার এলে একবারই প্রক্রিয়া হয়"
+      - "payment সফল হলে অর্ডার paid হয়; ব্যর্থ হলে reserve করা stock ছেড়ে দেওয়া হয়"
+  - id: m4
+    title: অপারেশন
+    description: e-mail, fulfilment ও রিপোর্ট।
+    acceptance:
+      - "commit-এর পর background job অর্ডার ও shipping e-mail পাঠায়"
+      - "staff কেবল অনুমোদিত status-এর পথে অর্ডার এগোতে পারেন"
+      - "seed করা ডেটায় বিক্রয় রিপোর্ট ও low-stock রিপোর্ট সঠিক"
+  - id: m5
+    title: প্রোডাকশন প্রস্তুতি
+    description: নিরাপদ, deploy-যোগ্য, টেস্ট করা।
+    acceptance:
+      - "40+ টেস্ট পাস করে; check --deploy পরিষ্কার"
+      - "docker compose web, worker, beat, PostgreSQL ও Redis চালায়"
+      - "README checkout-এর consistency ও webhook security ব্যাখ্যা করে"
+reviewChecklist:
+  - "কোনো code path stock ঋণাত্মক করতে বা একই unit দুবার বিক্রি করতে পারে না"
+  - "client দাম, মোট বা অর্ডার status সেট করতে পারে না"
+  - "webhook signature constant time-এ তুলনা করা হয়; পুনরায় পাঠানো event উপেক্ষা করা হয়"
+  - "background job idempotent এবং commit-এর পরে queue করা হয়"
+  - "catalogue endpoint-এর query সংখ্যা স্থির এবং invalidation সহ caching আছে"

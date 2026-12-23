@@ -57,11 +57,21 @@ public class CurriculumLoader {
             "Summary");
     private static final Set<String> DIFFICULTIES = Set.of("beginner", "intermediate", "advanced");
 
+    /** A translation overlay: x.bn.yaml or x.bn.md next to x.yaml / x.md. */
+    private static final Pattern OVERLAY_FILE = Pattern.compile(".*\\.[a-z]{2}\\.(yaml|md)");
+
     private final Path curriculumDir;
+    /** null = English; otherwise the language whose overlays are merged into the English content. */
+    private final String lang;
     private final List<Issue> issues = new ArrayList<>();
 
     public CurriculumLoader(Path curriculumDir) {
+        this(curriculumDir, null);
+    }
+
+    public CurriculumLoader(Path curriculumDir, String lang) {
         this.curriculumDir = curriculumDir;
+        this.lang = lang == null || Lang.DEFAULT.equals(lang) ? null : lang;
     }
 
     public CurriculumSnapshot load() {
@@ -115,33 +125,44 @@ public class CurriculumLoader {
             }
         });
 
-        for (Path f : list(curriculumDir, 3, p -> p.toString().endsWith(".yaml") && inside(p, "challenges"))) {
+        for (Path f : list(curriculumDir, 3, p -> p.toString().endsWith(".yaml") && !overlayFile(p) && inside(p, "challenges"))) {
             Challenge c = parseChallenge(f, modules);
             if (c != null && challenges.putIfAbsent(c.id(), c) != null) {
                 issue(f, "duplicate challenge id " + c.id());
             }
         }
-        for (Path f : list(curriculumDir, 3, p -> p.toString().endsWith(".yaml") && inside(p, "projects"))) {
+        for (Path f : list(curriculumDir, 3, p -> p.toString().endsWith(".yaml") && !overlayFile(p) && inside(p, "projects"))) {
             Project p = parseProject(f, tracks);
             if (p != null) {
                 projects.put(p.id(), p);
             }
         }
         Path interviewDir = curriculumDir.resolve("interview");
-        for (Path f : list(interviewDir, 1, p -> p.toString().endsWith(".yaml"))) {
+        for (Path f : list(interviewDir, 1, p -> p.toString().endsWith(".yaml") && !overlayFile(p))) {
             InterviewBank b = parseInterview(f);
             if (b != null) {
                 interviews.put(b.id(), b);
             }
         }
         Path resourceDir = curriculumDir.resolve("resources");
-        for (Path f : list(resourceDir, 3, p -> p.toString().endsWith(".md"))) {
+        for (Path f : list(resourceDir, 3, p -> p.toString().endsWith(".md") && !overlayFile(p))) {
             Resource r = parseResource(f);
             if (r != null) {
                 resources.put(r.id(), r);
             }
         }
         Gamification gamification = parseGamification(curriculumDir.resolve("gamification.yaml"));
+        if (lang != null) {
+            // a translation whose English file is gone (renamed or deleted) would otherwise rot silently
+            for (Path f : list(curriculumDir, 6, p -> p.getFileName().toString().matches(".*\\." + lang + "\\.(yaml|md)"))) {
+                String name = f.getFileName().toString();
+                String ext = name.endsWith(".md") ? ".md" : ".yaml";
+                Path base = f.resolveSibling(name.substring(0, name.length() - ext.length() - lang.length() - 1) + ext);
+                if (!Files.exists(base)) {
+                    issue(f, "translation without an English file");
+                }
+            }
+        }
 
         // cross references
         lessons.values().forEach(l -> l.challenges().forEach(cid -> {
@@ -162,7 +183,7 @@ public class CurriculumLoader {
     // ------------------------------------------------------------------------------------------------ parsing
 
     private Track parseTrack(Path f) {
-        Map<String, Object> y = yamlFile(f);
+        Map<String, Object> y = localized(yamlFile(f), f, Overlay.TRACK);
         if (y == null) {
             return null;
         }
@@ -195,6 +216,13 @@ public class CurriculumLoader {
         Map<String, Object> y = yaml(fm[0], f);
         if (y == null) {
             return null;
+        }
+        String[] translated = lang == null ? null : overlayFrontMatter(f);
+        if (translated != null) {
+            Map<String, Object> over = yaml(translated[0], overlayOf(f));
+            if (over != null) {
+                y = Overlay.merge(y, over, Overlay.LESSON, msg -> issue(overlayOf(f), msg));
+            }
         }
         String id = Y.str(y, "id");
         String moduleId = Y.str(y, "module");
@@ -240,7 +268,8 @@ public class CurriculumLoader {
         return new Lesson(id, Y.str(y, "title"), moduleId, module.trackId(), Y.integer(y, "order", 1),
                 Y.str(y, "difficulty"), Y.integer(y, "minutes", 20), Y.strOr(y, "language", "text"),
                 Y.strings(y, "prerequisites"), Y.strings(y, "objectives"), Y.strings(y, "challenges"),
-                Y.strings(y, "projects"), List.copyOf(quiz), exercise, body, Map.of(), rel(f));
+                Y.strings(y, "projects"), List.copyOf(quiz), exercise,
+                translated != null && !translated[1].isBlank() ? translated[1] : body, Map.of(), rel(f));
     }
 
     private Translation parseTranslation(Path f) {
@@ -259,7 +288,7 @@ public class CurriculumLoader {
     }
 
     private Challenge parseChallenge(Path f, Map<String, Module> modules) {
-        Map<String, Object> y = yamlFile(f);
+        Map<String, Object> y = localized(yamlFile(f), f, Overlay.CHALLENGE);
         if (y == null) {
             return null;
         }
@@ -345,7 +374,7 @@ public class CurriculumLoader {
     }
 
     private Project parseProject(Path f, Map<String, Track> tracks) {
-        Map<String, Object> y = yamlFile(f);
+        Map<String, Object> y = localized(yamlFile(f), f, Overlay.PROJECT);
         if (y == null) {
             return null;
         }
@@ -372,7 +401,7 @@ public class CurriculumLoader {
     }
 
     private InterviewBank parseInterview(Path f) {
-        Map<String, Object> y = yamlFile(f);
+        Map<String, Object> y = localized(yamlFile(f), f, Overlay.INTERVIEW);
         if (y == null) {
             return null;
         }
@@ -396,12 +425,23 @@ public class CurriculumLoader {
             issue(f, "resource needs an id");
             return null;
         }
+        String body = fm[1];
+        String[] translated = lang == null ? null : overlayFrontMatter(f);
+        if (translated != null) {
+            Map<String, Object> over = yaml(translated[0], overlayOf(f));
+            if (over != null) {
+                y = Overlay.merge(y, over, Overlay.RESOURCE, msg -> issue(overlayOf(f), msg));
+            }
+            if (!translated[1].isBlank()) {
+                body = translated[1];
+            }
+        }
         return new Resource(Y.str(y, "id"), Y.str(y, "title"), Y.strOr(y, "category", "cheatsheet"),
-                Y.strings(y, "tracks"), Y.strings(y, "languages"), Y.str(y, "summary"), fm[1], rel(f));
+                Y.strings(y, "tracks"), Y.strings(y, "languages"), Y.str(y, "summary"), body, rel(f));
     }
 
     private Gamification parseGamification(Path f) {
-        Map<String, Object> y = Files.exists(f) ? yamlFile(f) : null;
+        Map<String, Object> y = Files.exists(f) ? localized(yamlFile(f), f, Overlay.GAMIFICATION) : null;
         if (y == null) {
             issues.add(new Issue("gamification.yaml", "missing or invalid - using defaults"));
             return new Gamification(List.of(new Level(1, "Curious Beginner", 0)), List.of(), Map.of());
@@ -422,6 +462,38 @@ public class CurriculumLoader {
             xpMap.forEach((k, v) -> xp.put(k, v instanceof Number num ? num.intValue() : 0));
         }
         return new Gamification(List.copyOf(levels), achievements, Collections.unmodifiableMap(xp));
+    }
+
+    // ------------------------------------------------------------------------------------------- translations
+
+    private static boolean overlayFile(Path p) {
+        return OVERLAY_FILE.matcher(p.getFileName().toString()).matches();
+    }
+
+    /** x.yaml -> x.bn.yaml, x.md -> x.bn.md (for the language this loader was created for). */
+    private Path overlayOf(Path f) {
+        String name = f.getFileName().toString();
+        int dot = name.lastIndexOf('.');
+        return f.resolveSibling(name.substring(0, dot) + "." + lang + name.substring(dot));
+    }
+
+    /** Merges the YAML overlay of {@code f}, when this loader has a language and the overlay exists. */
+    private Map<String, Object> localized(Map<String, Object> base, Path f, Overlay.Spec spec) {
+        if (base == null || lang == null) {
+            return base;
+        }
+        Path o = overlayOf(f);
+        if (!Files.exists(o)) {
+            return base;
+        }
+        Map<String, Object> over = yamlFile(o);
+        return over == null ? base : Overlay.merge(base, over, spec, msg -> issue(o, msg));
+    }
+
+    /** Front matter and body of the Markdown overlay of {@code f}, or null when there is none. */
+    private String[] overlayFrontMatter(Path f) {
+        Path o = overlayOf(f);
+        return Files.exists(o) ? frontMatter(o) : null;
     }
 
     // ------------------------------------------------------------------------------------------------ helpers

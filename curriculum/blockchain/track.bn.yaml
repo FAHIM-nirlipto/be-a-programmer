@@ -1,0 +1,93 @@
+title: Blockchain ডেভেলপার
+tagline: hash থেকে শুরু করে পুরো chain বুঝুন, তারপর এমন smart contract লিখুন যা আক্রমণকারীর সামনে টিকে থাকে।
+description: |
+  Blockchain ডেভেলপাররা এমন প্রোগ্রাম লেখেন যা অর্থমূল্য ধরে রাখে এবং রিলিজের পর সহজে বদলানো যায় না, তাই এখানে বোঝা
+  আর টেস্ট করা প্রায় অন্য যেকোনো জায়গার চেয়ে বেশি গুরুত্বপূর্ণ। আপনি নিজে পাইথনে একটি ছোট chain বানাবেন - hash,
+  signature, Merkle tree, consensus - তারপর যাবেন Ethereum, Solidity, token standard, testing tool ও dApp frontend-এ,
+  আর শেষ করবেন security, DeFi-র কার্যপ্রণালী, layer 2 এবং পেশাদার চর্চা দিয়ে। ল্যাবগুলো অফলাইনে চলে এবং কোনো আসল
+  টাকা ব্যবহার করে না; deploy করলে আপনি করবেন local chain বা public testnet-এ। এই ট্র্যাক ইঞ্জিনিয়ারিং শেখায়। এটি
+  বিনিয়োগ পরামর্শ নয়, এবং আপনি যেখানে থাকেন সেখানকার আইন যাচাই করে নিতে বলে।
+outcomes:
+  - প্রতিটির একটি ছোট কার্যকর মডেল বানিয়ে hash, signature, block, consensus ও finality ব্যাখ্যা করতে পারবেন।
+  - ERC-20 ও ERC-721 token সহ Solidity contract লিখতে, টেস্ট করতে ও রিভিউ করতে পারবেন।
+  - একটি ওয়েব frontend-কে contract-এর সাথে যুক্ত করতে এবং একটি transaction-এর সব সম্ভাব্য অবস্থা সামলাতে পারবেন।
+  - reentrancy, access-control, oracle ও arithmetic বাগ চিনতে ও ঠিক করতে পারবেন।
+  - কখন blockchain ভুল হাতিয়ার এবং একটি সাধারণ ডেটাবেসই সঠিক, তা সৎভাবে বলতে পারবেন।
+readiness:
+  - আপনি wallet থেকে finality পর্যন্ত একটি transaction অনুসরণ করতে পারেন এবং প্রতিটি ধাপে কী ভুল হতে পারে তা বলতে পারেন।
+  - আপনি অচেনা কোনো contract রিভিউ করে severity, impact ও সমাধানসহ finding লিখতে পারেন।
+  - টেস্ট করা এবং স্বাধীনভাবে রিভিউ করা হয়নি এমন কোডের পেছনে আপনি কখনো আসল অর্থ রাখেন না।
+portfolio:
+  - একটি টেস্ট করা Solidity প্রজেক্ট, public testnet-এ deploy করা, সাথে README, threat notes ও gas report।
+  - এর জন্য একটি ছোট dApp frontend, যা rejected, pending, failed ও confirmed transaction সামলায়।
+stages:
+  - id: chain-foundations
+    title: Blockchain কীভাবে কাজ করে
+    summary: অংশগুলো নিজে বানান - hash, signature, block এবং অচেনা মানুষদের মধ্যে ঐকমত্য।
+    modules:
+      - id: chain-intro
+        title: Blockchain কী?
+        summary: shared ledger, আস্থা, এবং আপনার আদৌ এটি দরকার কি না তার একটি সৎ পরীক্ষা।
+      - id: chain-hashing
+        title: Hashing ও কারচুপি ধরা
+        summary: hash function, পরস্পর যুক্ত block এবং ইতিহাস বদলালে তা কেন চোখে পড়ে।
+      - id: chain-keys-wallets
+        title: Key, Signature ও Wallet
+        summary: private key, address, seed phrase এবং sign করা আসলে কী প্রমাণ করে।
+      - id: chain-blocks-merkle
+        title: Block ও Merkle Tree
+        summary: transaction-গুলোকে block-এ সাজানো এবং অল্প কয়েকটি hash দিয়ে অন্তর্ভুক্তি প্রমাণ করা।
+      - id: chain-consensus
+        title: Consensus ও Finality
+        summary: proof of work, proof of stake, fork এবং কখন একটি transaction সত্যিই চূড়ান্ত হয়।
+  - id: chain-ethereum
+    title: Ethereum ও Solidity
+    summary: programmable chain - account, gas, EVM এবং আপনার প্রথম contract।
+    modules:
+      - id: chain-transactions-gas
+        title: Account, Transaction ও Gas
+        summary: nonce, fee, wei এবং একটি transaction-এর জীবনচক্র।
+      - id: chain-evm
+        title: Ethereum Virtual Machine
+        summary: stack, memory, storage, calldata এবং storage কেন ব্যয়বহুল।
+      - id: chain-solidity-basics
+        title: Solidity-র মৌলিক বিষয়
+        summary: contract, type, function, visibility এবং msg.sender।
+      - id: chain-solidity-state
+        title: Mapping, Event ও Error
+        summary: contract state, modifier, custom error, event এবং checks-effects-interactions।
+      - id: chain-tokens
+        title: Token Standard
+        summary: ERC-20, ERC-721 ও ERC-1155, allowance, এবং audited library ব্যবহার করা।
+  - id: chain-dapps
+    title: টেস্টিং ও dApp
+    summary: পেশাদার tooling, এবং contract-কে মানুষ ও ডেটার সাথে যুক্ত করা।
+    modules:
+      - id: chain-testing
+        title: Smart Contract টেস্টিং
+        summary: Foundry ও Hardhat দিয়ে unit, fuzz, invariant ও fork টেস্ট।
+      - id: chain-dapp-frontend
+        title: dApp Frontend
+        summary: wallet সংযোগ, read, write, ABI encoding এবং transaction-এর অবস্থা সৎভাবে দেখানো।
+      - id: chain-indexing-oracles
+        title: Event, Indexing ও Oracle
+        summary: দ্রুত ইতিহাস পড়া, reorg সামলানো এবং বাইরের ডেটা on-chain আনা।
+  - id: chain-professional
+    title: সিকিউরিটি ও পেশাদার চর্চা
+    summary: যে বাগে টাকা হারায়, contract-এর ওপর গড়া সিস্টেম, এবং দায়িত্বের সাথে এই কাজ করা।
+    modules:
+      - id: chain-security
+        title: Smart Contract সিকিউরিটি
+        summary: reentrancy, access control, দাম কারসাজি (price manipulation) এবং কীভাবে একটি contract রিভিউ করবেন।
+      - id: chain-upgrades
+        title: Deployment ও Upgrade
+        summary: constructor, proxy, storage layout, multisig এবং timelock।
+      - id: chain-defi
+        title: DeFi-র কার্যপ্রণালী
+        summary: constant-product pool, slippage, lending health factor এবং liquidation।
+      - id: chain-layer2
+        title: Layer 2 ও Scaling
+        summary: rollup, data availability, bridge এবং প্রতিটি যে আস্থা দাবি করে।
+      - id: chain-careers-law
+        title: ক্যারিয়ার, আইন ও নৈতিকতা
+        summary: বিভিন্ন রোল, portfolio, প্রতারণা চেনা, এবং আপনি যেখানে থাকেন সেখানকার নিয়ম যাচাই করা।

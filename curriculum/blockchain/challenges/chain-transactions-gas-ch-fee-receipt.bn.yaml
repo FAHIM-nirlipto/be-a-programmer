@@ -1,0 +1,28 @@
+title: ব্যবহারকারীকে ফি-টা বুঝিয়ে বলুন
+objective: BigInt দিয়ে EIP-1559 ফি নির্ভুলভাবে হিসাব করা এবং কোনো rounding ছাড়াই ether-এ দেখানো।
+instructions: |
+  একটি ওয়ালেটকে ট্রানজ্যাকশনের পরে নির্ভুল ফি দেখাতে হবে। stdin-এর প্রতিটি লাইনে ছয়টি পূর্ণসংখ্যা থাকে:
+
+      <gasLimit> <gasUsed> <baseFee> <maxFee> <maxTip> <value>
+
+  gas-এর দুটি সংখ্যা gas-এর এককে; বাকি সব সংখ্যা **wei**-তে। প্রতিটি লাইনের জন্য যেটি প্রথমে মিলে যায় সেটি প্রিন্ট করুন:
+
+  1. `invalid: tip above max fee` যখন `maxTip > maxFee`
+  2. `waiting: max fee below base fee` যখন `maxFee < baseFee`
+  3. `invalid: gas used above limit` যখন `gasUsed > gasLimit`
+  4. নইলে `burned=<wei> tip=<wei> spent=<ether>`
+
+  * প্রতি gas-এ tip হলো `maxTip` ও `maxFee - baseFee`-এর মধ্যে যেটি ছোট
+  * `burned` হলো `gasUsed * baseFee`, `tip` হলো `gasUsed * tip per gas`
+  * `spent` হলো burned + tip + value, **ether**-এ, নির্ভুল, শেষে বাড়তি শূন্য ছাড়া: `1`, `0.5`, `0.000189`
+
+  `BigInt` ব্যবহার করুন। `Number` কেবল 2^53 - 1 পর্যন্তই নির্ভুল।
+hints:
+  - "map(Number) বদলে map(BigInt) করুন। তখন হিসাবের সব সংখ্যাকেই BigInt হতে হবে, যেমন 10n ** 18n।"
+  - "BigInt-এর জন্য কোনো Math.min নেই। একটি তুলনা ব্যবহার করুন: a < b ? a : b।"
+  - "ether-এর জন্য wei / 10n ** 18n-কে পূর্ণ অংশ এবং wei % 10n ** 18n-কে বাকি অংশ হিসেবে নিন। বাকি অংশটিকে padStart দিয়ে 18 অঙ্কের করুন এবং শেষের শূন্যগুলো সরিয়ে দিন।"
+explanation: |
+  ব্যবহারকারী কখনোই `maxFee` পরিশোধ করেন না; ওটা কেবল একটি সীমা। base fee-র অংশটুকু হারিয়ে যায় (এটি burn হয়) আর tip
+  যায় validator-এর কাছে। base fee ও সর্বোচ্চ সীমার মাঝের ফাঁকটা ছোট হলে tip ব্যবহারকারীর অনুমোদিত পরিমাণের চেয়ে কমে
+  যায়। ether-এর টেক্সটটি বানানো হয় পূর্ণসংখ্যার অংশগুলো থেকে, তাই কোনো অঙ্ক হারায় না। যে টাকার কোড float দিয়ে 1e18 দিয়ে
+  ভাগ করে, সেটি ছোট টেস্টে ঠিকই দেখায়, কিন্তু বড় অঙ্কের ক্ষেত্রে ভুল হয়।

@@ -1,0 +1,71 @@
+title: পাইথন ডেভেলপার
+tagline: পড়তে সহজ কোড, শক্তিশালী টুল, অফুরন্ত ব্যবহার।
+description: >
+  অটোমেশন, ওয়েব ব্যাকএন্ড, ডেটা সায়েন্স, AI আর স্ক্রিপ্টিং - সবখানেই পাইথন ব্যবহৃত হয়। এই ট্র্যাক ভাষাটি ঠিকভাবে
+  শেখায় - শুধু সিনট্যাক্স নয়, পাইথনসুলভ (idiomatic) পাইথন: comprehension, generator, decorator, context manager,
+  type hint, pytest দিয়ে টেস্টিং, packaging, async আর performance। ব্যবহৃত ভার্সন: **Python 3.12+** (3.14-এ পরীক্ষিত),
+  **pytest 8+**।
+outcomes:
+  - পাইথনসুলভ, type দেওয়া ও টেস্ট করা পাইথন প্রোগ্রাম আর command-line টুল লেখা।
+  - ফাইল, JSON, CSV, SQL ডেটাবেস আর HTTP API নিয়ে কাজ করা।
+  - package, virtual environment আর dependency management দিয়ে প্রজেক্ট সাজানো।
+  - পাইথন কোড ডিবাগ, profile ও refactor করা।
+readiness:
+  - আপনি argument parsing, logging, error handling আর pytest টেস্ট সহ একটি CLI টুল বানাতে পারেন।
+  - আপনি list, tuple, set আর dict-এর পার্থক্য বুঝিয়ে বলতে পারেন এবং সঠিকটি বেছে নিতে পারেন।
+  - generator আর decorator কী তা আপনি ব্যাখ্যা করতে পারেন এবং লিখতেও পারেন।
+  - আপনি traceback নিচ থেকে উপরে পড়ে ব্যর্থ লাইনটি খুঁজে বের করতে পারেন।
+portfolio:
+  - টেস্ট ও README সহ একটি CLI প্রজেক্ট (Task Manager বা Expense Tracker)।
+  - আসল ফাইল পড়ে রিপোর্ট তৈরি করে এমন একটি ডেটা-প্রসেসিং বা অটোমেশন স্ক্রিপ্ট।
+stages:
+  - id: py-basics
+    title: পাইথনের ভিত্তি
+    modules:
+      - { id: py-intro, title: পাইথন পরিচিতি }
+      - { id: py-setup, title: ইনস্টলেশন ও পরিবেশ }
+      - { id: py-syntax, title: পাইথন সিনট্যাক্স }
+      - { id: py-variables, title: ভেরিয়েবল ও ডেটা টাইপ }
+      - { id: py-operators, title: অপারেটর }
+      - { id: py-conditions, title: কন্ডিশন }
+      - { id: py-loops, title: লুপ }
+      - { id: py-functions, title: ফাংশন }
+  - id: py-data
+    title: ডেটা নিয়ে কাজ
+    modules:
+      - { id: py-lists, title: লিস্ট }
+      - { id: py-tuples, title: টাপল }
+      - { id: py-sets, title: সেট }
+      - { id: py-dicts, title: ডিকশনারি }
+      - { id: py-strings, title: স্ট্রিং }
+      - { id: py-comprehensions, title: লিস্ট comprehension }
+      - { id: py-modules, title: মডিউল ও প্যাকেজ }
+      - { id: py-exceptions, title: এক্সেপশন হ্যান্ডলিং }
+      - { id: py-files, title: ফাইল নিয়ে কাজ }
+      - { id: py-json-csv, title: JSON ও CSV ফাইল }
+  - id: py-intermediate
+    title: মাঝারি স্তরের পাইথন
+    modules:
+      - { id: py-oop, title: অবজেক্ট-ওরিয়েন্টেড প্রোগ্রামিং }
+      - { id: py-iterators-generators, title: ইটারেটর ও জেনারেটর }
+      - { id: py-decorators, title: ডেকোরেটর }
+      - { id: py-context-managers, title: কনটেক্সট ম্যানেজার }
+      - { id: py-venv, title: ভার্চুয়াল এনভায়রনমেন্ট }
+      - { id: py-pip, title: pip ও dependency ব্যবস্থাপনা }
+      - { id: py-type-hints, title: টাইপ হিন্ট }
+      - { id: py-logging, title: লগিং }
+      - { id: py-pytest, title: pytest দিয়ে ইউনিট টেস্টিং }
+      - { id: py-debugging, title: ডিবাগিং }
+      - { id: py-git, title: পাইথন প্রজেক্টে Git }
+  - id: py-professional
+    title: পেশাদার পাইথন
+    modules:
+      - { id: py-sql, title: SQL ও ডেটাবেস }
+      - { id: py-sqlite-postgres, title: SQLite ও PostgreSQL-এর ভিত্তি }
+      - { id: py-http-apis, title: HTTP ও API }
+      - { id: py-requests, title: Requests লাইব্রেরি }
+      - { id: py-async, title: অ্যাসিঙ্ক পাইথন }
+      - { id: py-packaging, title: প্যাকেজিং }
+      - { id: py-code-quality, title: কোডের মান ও ফরম্যাটিং }
+      - { id: py-design-patterns, title: পাইথন ডিজাইন প্যাটার্ন }
+      - { id: py-performance, title: পারফরম্যান্স ও প্রোফাইলিং }

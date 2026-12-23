@@ -1,0 +1,101 @@
+title: বাড়ির দাম Prediction
+summary: >
+  একাডেমির house-price dataset দিয়ে একটি end-to-end regression প্রজেক্ট বানান: ডেটা explore ও পরিষ্কার করুন,
+  feature engineer করুন, cross-validation দিয়ে একটি baseline, কয়েকটি linear model ও একটি random forest-এর তুলনা
+  করুন, এবং একটি save করা pipeline-এর সাথে ছোট একটি রিপোর্ট দিন, যেখানে দামের প্রধান চালকগুলো এবং প্রত্যাশিত
+  ভুলের পরিমাণ হাজার টাকায় ব্যাখ্যা করা থাকবে।
+scenario: |
+  **Bari Properties** বাংলাদেশের পাঁচটি শহরে কাজ করা একটি ছোট real-estate agency, যারা নতুন listing-এর দাম ঠিক করে
+  আন্দাজে। বিক্রেতাদের অভিযোগ, কিছু ফ্ল্যাট মাসের পর মাস পড়ে থাকে আর কিছু এক সপ্তাহেই বিক্রি হয়ে যায়, যা থেকে বোঝা
+  যায় চাওয়া দামগুলোতে সামঞ্জস্য নেই। মালিক এমন একটি tool চান যা ফ্ল্যাটের মৌলিক তথ্য (আয়তন, রুম, বয়স, শহরের
+  কেন্দ্র থেকে দূরত্ব, শহর) থেকে একটি ন্যায্য asking price প্রস্তাব করবে, এবং সহজ ভাষায় জানতে চান প্রস্তাবিত দাম সাধারণত
+  **কতটা এদিক-ওদিক** হয় আর **কোন বিষয়গুলো** দামকে সবচেয়ে বেশি নাড়ায়। আপনি পাচ্ছেন গত বছরের 240টি listing
+  (`datasets/ml/house_prices.csv`)।
+functional:
+  - datasets/ml/house_prices.csv load করে একটি EDA সারসংক্ষেপ তৈরি করুন (shape, type, missing value, distribution, শহর অনুযায়ী দাম, correlation)।
+  - ডেটা পরিষ্কার করুন pipeline-এর ভেতরে (age_years ও distance_km-এ median imputation) - CSV হাতে edit করা যাবে না।
+  - কোনো modelling সিদ্ধান্তের আগেই একটি test set আলাদা করে রাখুন (20%, নির্দিষ্ট random_state)।
+  - training set-এ 5-fold cross-validation দিয়ে অন্তত চারটি মডেলের তুলনা করুন - একটি mean baseline, LinearRegression, Ridge ও RandomForestRegressor।
+  - পুরো pipeline-এর ওপর GridSearchCV দিয়ে অন্তত একটি hyperparameter tune করুন।
+  - test set-এ চূড়ান্ত মডেলের MAE, RMSE ও R² জানান এবং baseline-এর সাথে তুলনা করুন।
+  - দামের চালকগুলো ব্যাখ্যা করুন (scale করা linear model-এর coefficient এবং forest-এর permutation importance)।
+  - joblib দিয়ে চূড়ান্ত pipeline save করুন এবং একটি predict.py script দিন, যা command line থেকে দেওয়া ফ্ল্যাটের দাম বলে।
+nonFunctional:
+  - Reproducible - সবখানে নির্দিষ্ট random_state এবং pinned ভার্সনসহ একটি requirements.txt (Python 3.12+, numpy 2, pandas 2+, scikit-learn 1.5+)।
+  - কোনো data leakage নেই - fit হয় এমন প্রতিটি ধাপ (imputer, scaler, encoder) pipeline-এর ভেতরে থাকে।
+  - পড়ার উপযোগী - heading-সহ notebook বা script, এবং technical নন এমন পাঠকের জন্য লেখা একটি findings অংশ।
+  - predict.py ইনপুট যাচাই করে এবং অচেনা শহর বা অসম্ভব আয়তনের জন্য পরিষ্কার error দেখায়।
+architecture: |
+  একটি ছোট পাইথন প্রজেক্ট, যাতে আছে পুনরায় ব্যবহারযোগ্য একটি training script, একটি save করা model artifact এবং
+  একটি পাতলা prediction script।
+
+  ```text
+  datasets/ml/house_prices.csv
+            |
+            v
+  notebooks/01_eda.ipynb  ---- findings ----> reports/findings.md
+            |
+            v
+  src/train.py
+    load -> train_test_split(test_size=0.2, random_state=42)
+         -> Pipeline[ ColumnTransformer( num: SimpleImputer(median) -> StandardScaler
+                                         cat: OneHotEncoder(handle_unknown="ignore") ),
+                      model ]
+         -> cross_val_score / GridSearchCV on TRAIN only
+         -> evaluate once on TEST -> reports/metrics.json
+         -> joblib.dump -> models/house_price_pipeline.joblib
+            |
+            v
+  src/predict.py --area 1100 --bedrooms 3 --bathrooms 2 --age 5 --distance 4.5 --city Dhaka
+  ```
+tasks:
+  - "প্রজেক্ট ফোল্ডার, একটি virtual environment ও requirements.txt তৈরি করুন (pip install \"numpy>=2.0,<3\" \"pandas>=2.2\" \"scikit-learn>=1.5\" \"matplotlib>=3.9\" joblib)।"
+  - EDA করুন - shape, missing value, price_k-এর histogram, area_sqft বনাম price_k-এর scatter, শহর অনুযায়ী গড় দাম, correlation টেবিল।
+  - পাঁচটি "observation -> decision" finding লিখুন।
+  - test set আলাদা করুন এবং চূড়ান্ত evaluation-এর আগে সেদিকে তাকাবেন না।
+  - ColumnTransformer ও pipeline বানান; get_feature_names_out() দিয়ে রূপান্তরিত feature-এর নামগুলো যাচাই করুন।
+  - baseline ও তিনটি মডেল cross-validate করুন; MAE-এর mean ও std টুকে রাখুন।
+  - GridSearchCV দিয়ে Ridge-এর alpha এবং forest-এর max_depth / min_samples_leaf tune করুন।
+  - বেছে নেওয়া pipeline test set-এ evaluate করুন এবং prediction-এর বিপরীতে residual plot আঁকুন।
+  - permutation importance হিসাব করুন এবং দামের চালকগুলোর ব্যাখ্যা লিখুন।
+  - pipeline save করুন এবং argparse ও input validation-সহ predict.py লিখুন।
+milestones:
+  - id: m1
+    title: ডেটা বুঝুন
+    description: কোনো মডেল বানানোর আগে dataset explore করুন এবং কী পেলেন তা লিখে রাখুন।
+    acceptance:
+      - EDA notebook কোনো error ছাড়াই ওপর থেকে নিচ পর্যন্ত চলে।
+      - প্রতি column-এর missing value জানানো হয়েছে (age_years 3, distance_km 2)।
+      - title ও axis label-সহ অন্তত তিনটি চার্ট আছে।
+      - reports/findings.md-তে অন্তত পাঁচটি observation -> decision লাইন আছে।
+  - id: m2
+    title: Leak-মুক্ত pipeline ও baseline
+    description: ডেটা split করুন এবং একটি baseline মডেলসহ preprocessing pipeline বানান।
+    acceptance:
+      - test set নির্দিষ্ট random_state দিয়ে একবারই তৈরি হয় এবং কোনো সিদ্ধান্তে ব্যবহার হয় না।
+      - imputation, scaling ও one-hot encoding একটিই Pipeline / ColumnTransformer-এর ভেতরে।
+      - "একটি DummyRegressor(strategy=\"mean\") baseline-এর cross-validated MAE রেকর্ড করা আছে।"
+  - id: m3
+    title: মডেল তুলনা ও tuning
+    description: কয়েকটি মডেল cross-validate করুন এবং সবচেয়ে সম্ভাবনাময়টি tune করুন।
+    acceptance:
+      - একটি টেবিলে baseline, LinearRegression, Ridge ও RandomForestRegressor-এর CV MAE (mean +/- std) দেখানো আছে।
+      - GridSearchCV step__parameter নাম ব্যবহার করে পুরো pipeline-এর ওপর চালানো হয়েছে।
+      - চূড়ান্ত মডেল বাছাইয়ের যুক্তি দুই-তিন বাক্যে দেওয়া হয়েছে।
+  - id: m4
+    title: Evaluate, ব্যাখ্যা ও ship
+    description: test set-এ একবার evaluate করুন, মডেল ব্যাখ্যা করুন এবং ব্যবহারযোগ্য করুন।
+    acceptance:
+      - test MAE, RMSE ও R² baseline-এর test MAE-এর পাশে জানানো হয়েছে।
+      - একটি residual plot আছে এবং কোনো pattern থাকলে তা আলোচনা করা হয়েছে।
+      - দামের প্রধান চালকগুলো সহজ ভাষায় ব্যাখ্যা করা হয়েছে।
+      - models/house_price_pipeline.joblib আছে এবং predict.py command-line argument থেকে ফ্ল্যাটের দাম বলে।
+      - predict.py অচেনা শহরকে সহায়ক message দিয়ে প্রত্যাখ্যান করে।
+reviewChecklist:
+  - test set ঠিক একবার, একদম শেষে ব্যবহার করা হয়েছে।
+  - সব preprocessing save করা pipeline-এর ভেতরে - predict.py নিজে হাতে কোনো scaling বা encoding করে না।
+  - জানানো প্রতিটি metric baseline-এর সাথে তুলনা করা।
+  - লেখা কমান্ডগুলো দিয়ে নতুন clone থেকে ফলাফল আবার তৈরি করা যায়।
+  - চার্টে title, axis label ও unit আছে।
+  - README একটি সহজ বাক্যে হাজার টাকায় ভুলের পরিমাণ বুঝিয়ে দেয়।
+  - requirements.txt-এ library-র ভার্সন pin করা।

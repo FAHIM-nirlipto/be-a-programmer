@@ -48,6 +48,28 @@ quiz:
       }
     answer: "21"
     explanation: java.version looks like 21.0.5 on Java 21, so the part before the first dot is 21.
+  - type: output
+    question: This program asks the JVM which class file version it works with. What does it print on Java 21?
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println(System.getProperty("java.class.version"));
+              System.out.println(Runtime.version().feature() + 44);
+          }
+      }
+    answer: |
+      65.0
+      65
+    explanation: Every Java release has its own class file version, and it is always the feature version plus 44. Java 21 therefore reads and writes class files of version 65.
+  - type: choice
+    question: A teammate compiles the project with JDK 21 and copies the .class files to a server that only has Java 17. What happens when the program is started there?
+    options:
+      - "It runs normally, because bytecode is portable"
+      - "The JVM refuses to load the classes and reports UnsupportedClassVersionError"
+      - "The Java 17 JVM silently recompiles the classes with javac"
+      - "It runs, but only half as fast"
+    answer: 1
+    explanation: Bytecode is portable across operating systems, not backwards across versions. A Java 17 JVM understands class files up to version 61, so it rejects version 65 files. Run on Java 21 or compile with --release 17.
 exercise:
   prompt: >
     Use the Java runtime itself to report facts. Complete the program so it prints exactly two lines:
@@ -188,6 +210,51 @@ In the code example, `System.getProperty("java.version")` reads a property the J
 `Runtime.version().feature()` returns the major version number (21), and `maxMemory()` reports the largest heap
 the JVM is allowed to use.
 
+## Another worked example
+
+The first example read facts that differ from machine to machine. This one makes three steps of the walkthrough
+visible - class loading, the class file version and the heap - and its output is the same on every Java 21
+installation.
+
+```java
+public class Main {
+    public static void main(String[] args) {
+        // 1) Which class loader brought each class into the JVM?
+        System.out.println("Main loaded by   : " + Main.class.getClassLoader().getName());
+        System.out.println("String loaded by : " + String.class.getClassLoader());
+
+        // 2) Which bytecode format does this JVM understand?
+        String classVersion = System.getProperty("java.class.version");
+        int feature = Runtime.version().feature();
+        System.out.println("Class version    : " + classVersion);
+        System.out.println("Feature + 44     : " + (feature + 44));
+
+        // 3) The heap: create a big object and watch the used memory grow
+        Runtime rt = Runtime.getRuntime();
+        long usedBefore = rt.totalMemory() - rt.freeMemory();
+        long[] numbers = new long[4_000_000];
+        long usedAfter = rt.totalMemory() - rt.freeMemory();
+        long grownMb = (usedAfter - usedBefore) / (1024 * 1024);
+        System.out.println("Array length     : " + numbers.length);
+        System.out.println("Heap grew >= 30MB: " + (grownMb >= 30));
+    }
+}
+```
+
+What is new here:
+
+* **Two class loaders at work.** Your own class comes from the classpath and is loaded by the *application* class
+  loader, so the first line is `Main loaded by   : app`. `String` belongs to the standard library and is loaded
+  by the built-in *bootstrap* loader, which Java shows as `null`: `String loaded by : null`.
+* **The class file version is a number you can calculate.** It is always the feature version plus 44, so Java 21
+  prints `Class version    : 65.0` and `Feature + 44     : 65`. Java 17 would give 61 - which is why a Java 17 JVM
+  cannot load classes compiled for 21.
+* **Objects live on the heap.** `new long[4_000_000]` asks the JVM for room for four million numbers of 8 bytes
+  each, about 30 MB. Used memory is `totalMemory() - freeMemory()`; measuring it before and after shows the growth:
+  `Array length     : 4000000` and `Heap grew >= 30MB: true`.
+* **Nobody frees the array.** When `main` ends, nothing refers to `numbers` any more and the garbage collector may
+  reclaim the memory. You wrote `new`, but never a matching "delete".
+
 ## Common mistakes
 
 * **Installing a "JRE only" and wondering why `javac` is missing.** Developers need a JDK. Check with
@@ -202,6 +269,20 @@ the JVM is allowed to use.
   to machine code.
 * **Thinking you need a different `.class` per operating system.** You do not - you need a different *JVM* per
   operating system, which the JDK installer already gives you.
+
+## Try it yourself
+
+Three short drills. Change the code example in the editor, run it, and compare with the expected result.
+
+1. **Which operating system?** Print the system property `os.name`. *Expected:* the name of the system the JVM
+   runs on, for example `Windows 11` or `Linux` - the same bytecode gives a different answer on each machine.
+2. **Modern enough?** Print whether the feature version of the running JVM is at least 17, using
+   `Runtime.version().feature() >= 17`. *Expected:* `true`.
+3. **Class file versions.** Without running anything, use the "feature version plus 44" rule to work out the class
+   file version of Java 8, Java 11 and Java 17. *Expected:* `52`, `55` and `61`.
+
+When a tool complains about "class file version 61.0" or "65.0", you can now translate the number back to a Java
+version in your head.
 
 ## Mini assignment
 

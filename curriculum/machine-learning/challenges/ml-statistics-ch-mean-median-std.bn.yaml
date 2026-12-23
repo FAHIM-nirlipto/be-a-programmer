@@ -1,0 +1,26 @@
+title: হাতে হাতে mean, median ও standard deviation
+objective: statistics module ছাড়াই সবচেয়ে বেশি ব্যবহৃত তিনটি descriptive statistic implement করা।
+instructions: |
+  **stdin** থেকে whitespace দিয়ে আলাদা করা সংখ্যা পড়ুন (অন্তত একটি সংখ্যা; সেগুলো কয়েক লাইনজুড়ে থাকতে পারে এবং ঋণাত্মক বা
+  দশমিক হতে পারে)। তিনটি লাইন প্রিন্ট করুন, প্রতিটি মান **দুই দশমিক ঘরে** (`f"{value:.2f}"`):
+
+  ```text
+  mean 5.00
+  median 4.50
+  std 2.00
+  ```
+
+  * **median**: সংখ্যাগুলো sort করুন; সংখ্যার পরিমাণ বিজোড় হলে মাঝেরটি নিন, জোড় হলে মাঝের দুটির গড়।
+  * **std**: **population** standard deviation - mean থেকে দূরত্বের বর্গের গড়ের বর্গমূল (`n` দিয়ে ভাগ করুন, `n - 1` দিয়ে
+    নয়)।
+
+  `statistics` import করবেন না - উদ্দেশ্যই হলো নিজে বানানো।
+hints:
+  - starter-এ দুটি বাগ লুকিয়ে আছে - একটি median-এ, আরেকটি শেষ লাইনে।
+  - median-এর জন্য ডেটার sorted কপি লাগে, আর সংখ্যা জোড় হলে n // 2 - 1 ও n // 2 অবস্থানের গড় নিতে হয়।
+  - standard deviation হলো variance-এর বর্গমূল - variance ** 0.5।
+explanation: |
+  starter কোডটি **unsorted** লিস্টের মাঝের উপাদানটি নেয় এবং বর্গমূলের বদলে variance-টাই প্রিন্ট করে। আগে sort করে এবং সংখ্যা
+  জোড় হলে মাঝের দুটি মানের গড় নিলে আসল median পাওয়া যায়। `** 0.5` নিলে variance (যার একক বর্গ-একক) আবার মূল এককে ফিরে আসে,
+  তাই মানুষ standard deviation-টাই উল্লেখ করে। `n` দিয়ে ভাগ করলে population সংস্করণ হয় - এটি NumPy-এর ডিফল্ট; pandas ভাগ
+  করে `n - 1` দিয়ে।

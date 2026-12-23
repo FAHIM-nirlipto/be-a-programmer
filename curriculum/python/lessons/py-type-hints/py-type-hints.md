@@ -54,6 +54,27 @@ quiz:
     options: ["Dict[str, List[int]] only", "dict[str, list[int]]", "dict(str, list)", "{str: [int]}"]
     answer: 1
     explanation: Since 3.9 the built-in types are generic. typing.Dict/List still work but are deprecated aliases.
+  - type: output
+    question: What does this print?
+    code: |
+      def add(a: int, b: int) -> int:
+          return a + b
+
+      print(add("py", "thon"))
+      print(add(2, 3))
+    answer: |
+      python
+      5
+    explanation: Hints are not enforced at runtime, so + simply joins the two strings. A type checker would flag the first call; Python itself does not.
+  - type: choice
+    question: "`find_user(user_id: int) -> User | None` exists. A colleague writes `print(find_user(7).name)`. What is the best fix?"
+    options:
+      - "Change the hint to `-> User` so the checker stops complaining"
+      - "Store the result, check `if user is not None:` and only then use `user.name`"
+      - "Annotate the result as `Any`"
+      - "Nothing - hints are not enforced, so the code is fine"
+    answer: 1
+    explanation: The function really can return None, so the caller must handle it; the None check narrows the type to User. A lying hint or Any only hides the AttributeError until production.
 exercise:
   prompt: >
     Add type hints and finish `parse_scores`: it takes lines like `"Rina:90"` and returns a `dict[str, int]`,
@@ -230,6 +251,60 @@ Useful extras you will meet: `Any` (opt out of checking - use sparingly), `Liter
 values), `Final` (do not reassign), `TypeVar` / the 3.12 syntax `def first[T](items: list[T]) -> T:` for generic
 functions, and `from __future__ import annotations` in older codebases to allow forward references.
 
+## Another worked example
+
+The first example typed objects and a `Protocol`. This one is a small stock report for a stationery shop that
+works only with plain dicts, lists and tuples - the place where most real code lives. It adds two tools: a **type
+alias**, so a long type gets a short name, and `Literal`, so a parameter accepts only a few exact values.
+
+```python
+from typing import Literal
+
+Stock = dict[str, int]                       # type alias: one short name for a longer type
+Direction = Literal["asc", "desc"]           # only these two strings are allowed
+
+
+def low_stock(stock: Stock, limit: int = 5) -> list[str]:
+    return [name for name, qty in stock.items() if qty < limit]
+
+
+def ranked(stock: Stock, direction: Direction = "desc") -> list[tuple[str, int]]:
+    return sorted(stock.items(), key=lambda kv: kv[1], reverse=(direction == "desc"))
+
+
+def parse_qty(text: str) -> int | None:
+    text = text.strip()
+    return int(text) if text.isdigit() else None
+
+
+stock: Stock = {"pen": 12, "notebook": 3, "eraser": 0, "bag": 7}
+print(low_stock(stock))
+print(ranked(stock, "asc")[:2])
+
+qty = parse_qty(" 15 ")
+if qty is None:
+    print("not a number")
+else:
+    print(qty + 1)                           # safe: here the checker knows qty is an int
+
+print(parse_qty("abc"))
+print(ranked(stock, "sideways")[0])          # runs anyway - only mypy rejects "sideways"
+```
+
+What is new here:
+
+* `Stock = dict[str, int]` is a **type alias**. It creates no new class - `Stock` and `dict[str, int]` are the same
+  type - but three signatures now read like the business: "takes a stock, returns names".
+* `list[tuple[str, int]]` nests generics: a list of `(name, quantity)` pairs. The first two lines printed are
+  `['notebook', 'eraser']` and `[('eraser', 0), ('notebook', 3)]`.
+* `parse_qty` returns `int | None`, so the caller **must** check before doing arithmetic. Inside the `else` branch
+  the type is narrowed to `int` and `qty + 1` prints `16`; for `"abc"` the function prints `None`. Writing
+  `parse_qty("abc") + 1` would be a mypy error and a `TypeError` at runtime.
+* The last line passes `"sideways"`, which is not one of the `Literal` values. Python runs it without complaint
+  (`"sideways" == "desc"` is simply False) and prints `('eraser', 0)`. mypy stops it before it ships:
+  *Argument 2 to "ranked" has incompatible type "Literal['sideways']"*. That is the whole lesson in one line:
+  hints do nothing at runtime, the checker does the work.
+
 ## Common mistakes
 
 * **Believing hints validate input.** `int` in a signature does not convert `"5"` to `5`. Validate external data
@@ -242,6 +317,23 @@ functions, and `from __future__ import annotations` in older codebases to allow 
 * **Using `list` as a variable name** and then `list[int]` in a hint - you shadowed the built-in.
 * **Annotating everything inside small functions.** Local variables are usually inferred; annotate signatures,
   class attributes and empty containers (`names: list[str] = []`).
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, and compare with the expected result.
+
+1. **Annotate and inspect.** Add hints to `def average(numbers): return sum(numbers) / len(numbers)` so that it
+   takes a list of floats and returns a float, then print `average.__annotations__`.
+   *Expected:* `{'numbers': list[float], 'return': <class 'float'>}`.
+2. **Maybe a result.** Write `safe_div(a: float, b: float) -> float | None` that returns `None` when `b` is `0`.
+   Print `safe_div(10, 4)` and `safe_div(1, 0)`. *Expected:* `2.5` and `None`.
+3. **A Protocol of your own.** Define a `Protocol` named `HasArea` with a method `area(self) -> float`. Write
+   `Square` (side) and `Circle` (radius, use `3.14159`) **without** inheriting from it, and
+   `total_area(shapes: list[HasArea]) -> float`. Print `round(total_area([Square(2), Circle(1)]), 2)`.
+   *Expected:* `7.14`.
+
+If you have mypy installed, run it on each drill as well - a clean result there is the real proof that your hints
+tell the truth.
 
 ## Mini assignment
 

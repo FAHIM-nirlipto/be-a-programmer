@@ -1,0 +1,68 @@
+title: Semantic Search-সহ Team Knowledge Base
+summary: >
+  একটি ছোট web app, যেখানে একটি team ছোট ছোট knowledge article লেখে এবং শুধু keyword দিয়ে নয়, অর্থ দিয়ে সেগুলো
+  খুঁজে পায়। সাধারণ একটি CRUD app-এর সাথে যুক্ত হচ্ছে embedding, একটি vector index, সম্পর্কিত article-এর পরামর্শ এবং
+  একটি ঐচ্ছিক "ask the knowledge base" উত্তর-বাক্স।
+scenario: |
+  চট্টগ্রামের একটি internet service provider-এর support team সাধারণ সমস্যার সমাধানগুলো একটি shared spreadsheet-এ রাখে:
+  "router blinking red", "slow speed after 8 pm", "bKash payment not reflected"। লেখক যে শব্দ ব্যবহার করেছেন, agent-রা
+  খোঁজেন অন্য শব্দ দিয়ে, তাই সঠিক সমাধান প্রায়ই পান না এবং একই জিনিস আবার লেখেন। team lead এমন একটি knowledge base চান,
+  যেখানে search অর্থ বোঝে, লেখার সময়ই কাছাকাছি article দেখানো হয় (duplicate এড়াতে), আর প্রতিটি team কেবল নিজেদের
+  private note-ই দেখে।
+functional:
+  - article তৈরি, সম্পাদনা, tag ও মুছে ফেলা (title, Markdown-এ body, team, visibility)
+  - প্রতিটি article save হলে embed করা (title + body chunk) এবং edit ও delete-এ vector-গুলো sync রাখা
+  - ন্যূনতম similarity threshold ও keyword fallback-সহ semantic search
+  - নতুন article লেখার সময় "Possible duplicates" panel (threshold-এর ওপরের শীর্ষ 3টি কাছাকাছি article)
+  - visibility filter - কোনো team-এর private article অন্য team-এর ফলাফলে কখনো আসে না
+  - ঐচ্ছিক - একটি "Ask" বাক্স, যা শীর্ষ article-গুলো থেকে link-সহ উত্তর দেয় (RAG)
+nonFunctional:
+  - laptop-এ 5,000 article-এর ওপর search 1 সেকেন্ডের কমে ফলাফল দেয়
+  - embedding ব্যর্থ হলেও article হারায় না; একটি background job আবার চেষ্টা করে
+  - access-এর নিয়ম কুয়েরির ভেতরেই প্রয়োগ হয় এবং টেস্ট দিয়ে cover করা
+architecture: |
+  ```text
+   Browser --> Web app (Django or FastAPI + templates)
+                 |  save article --> DB row --> embedding job (Ollama /api/embed) --> vectors table
+                 |  search(q, user) --> embed q --> similarity over vectors WHERE team visible to user
+                 |                                  + keyword fallback --> ranked articles
+                 v
+              SQLite / PostgreSQL (+ pgvector optional)
+  ```
+api:
+  - { description: ব্যবহারকারীর কাছে দৃশ্যমান article-গুলোর list }
+  - { description: "একটি article তৈরি করে; embedding-এর কাজ সময়সূচিতে রাখে" }
+  - { description: "হালনাগাদ করে; আবার embed করে" }
+  - { description: vector-সহ মুছে ফেলে }
+  - { description: keyword fallback-সহ semantic search }
+  - { description: "Body {title, body}; সম্ভাব্য duplicate-গুলো ফেরত দেয়" }
+tasks:
+  - team ও visibility-সহ CRUD app বানান
+  - embedding job ও vectors টেবিল যোগ করুন; বাকি থাকা embedding-এর retry সামলান
+  - threshold ও keyword fallback-সহ semantic search implement করুন
+  - duplicate-পরামর্শের endpoint implement করুন এবং editor-এ দেখান
+  - private article অন্য team-এ কখনো ফাঁস হয় না তা প্রমাণ করে এমন টেস্ট লিখুন
+  - "\"agent-দের ভাষায়\" লেখা 20টি কুয়েরি দিয়ে search-এর মান মাপুন এবং hit@3 টুকে রাখুন"
+milestones:
+  - id: m1
+    title: access-এর নিয়মসহ CRUD
+    description: article, team ও visibility টেস্টসহ কাজ করে।
+    acceptance:
+      - টেস্ট দেখায় team-private article list ও detail view-এ অন্য team-এর কাছে অদৃশ্য
+  - id: m2
+    title: Semantic search
+    description: যুক্তিসঙ্গত threshold-সহ অর্থ দিয়ে search।
+    acceptance:
+      - 20টি পরীক্ষামূলক কুয়েরির hit@3 রেকর্ড করা হয়েছে এবং তা সাধারণ keyword search-কে ছাড়িয়ে যায়
+      - article edit করলে তার vector হালনাগাদ হয়
+  - id: m3
+    title: Duplicate শনাক্তকরণ
+    description: লেখার সময়ই কাছাকাছি article দেখানো হয়।
+    acceptance:
+      - বিদ্যমান কোনো article-এর প্রায় হুবহু কপি লিখলে তা suggestions panel-এ দেখা যায়
+      - পরামর্শগুলো visibility-র নিয়ম মেনে চলে
+reviewChecklist:
+  - article edit ও delete-এর সাথে vector sync থাকে
+  - visibility filtering search কুয়েরির ভেতরেই হয় এবং টেস্ট করা
+  - search threshold-গুলো মাপজোখ দিয়ে যুক্তিসিদ্ধ
+  - embedding ব্যর্থতা নীরবে বাদ পড়ে না, আবার চেষ্টা করা হয়

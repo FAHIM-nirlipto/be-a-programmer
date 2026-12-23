@@ -1,0 +1,25 @@
+title: কার্টের যে total সবসময় শূন্য দেখায়, সেটি ঠিক করুন
+objective: যে async কোড forEach-এর সাথে await ব্যবহার করে এবং ব্যর্থ lookup-গুলো উপেক্ষা করে, সেটি ঠিক করা।
+instructions: |
+  একটি checkout পেজ কার্টের total হিসাব করে প্রতিটি প্রোডাক্টের দাম একটি asynchronous কল দিয়ে খুঁজে এনে
+  (`getPrice`, এখানে সিমুলেট করা)। গ্রাহকেরা জানাচ্ছেন, total সবসময় `0` দেখায়।
+
+  ইনপুট (stdin): কার্টের প্রতিটি আইটেমের জন্য একটি লাইন, `productId quantity`।
+
+  যে আউটপুট চাই:
+
+  * যেসব আইটেমের দাম পাওয়া গেছে সেগুলোর জন্য `total: <sum of price * quantity>`
+  * কোনো product id অচেনা হলে শুরুতে বাড়তি একটি লাইন `missing: <ids in input order, comma separated>`
+  * কার্ট ফাঁকা হলে `total: 0` প্রিন্ট হবে
+
+  বাগগুলো ঠিক করুন। asynchronous `getPrice` ফাংশনটিই ব্যবহার করে যান (সরাসরি `PRICES` পড়বেন না)।
+hints:
+  - "forEach async callback-গুলোর জন্য অপেক্ষা করে না - কোনো দাম এসে পৌঁছানোর আগেই cartTotal return করে ফেলে। for...of লুপ, অথবা map-এর সাথে Promise.all ব্যবহার করে দেখুন।"
+  - অচেনা প্রোডাক্ট পেলে getPrice reject করে। প্রতিটি lookup-কে try/catch-এ মুড়ে নিন (অথবা Promise.allSettled ব্যবহার করুন) এবং না পাওয়া id-গুলো মনে রাখুন।
+  - "missing লাইনটি total-এর আগে প্রিন্ট করুন, এবং কেবল তখনই যখন অন্তত একটি id পাওয়া যায়নি।"
+explanation: |
+  `Array.prototype.forEach` প্রতিটি আইটেমের জন্য async callback-টি কল করে ঠিকই, কিন্তু callback যে promise return করে
+  সেগুলো উপেক্ষা করে; তাই কোনো `await` শেষ হওয়ার আগেই `cartTotal` `0` return করে দেয়। `await`-সহ `for...of` লুপ
+  (একটির পর একটি) অথবা `Promise.all(items.map(...))` (সমান্তরালে) সত্যিই অপেক্ষা করে। দ্বিতীয় বাগটি হলো একটি unhandled
+  rejection: অচেনা প্রোডাক্ট এলে আগে পুরো process-ই ক্র্যাশ করত (অথবা আইটেমটি নিঃশব্দে বাদ পড়ে যেত); প্রতিটি আইটেমের
+  error আলাদাভাবে catch করলে পেজটি একটি কাজের বার্তা দেখাতে পারে এবং বাকি অংশের হিসাবও ঠিকই করতে পারে।

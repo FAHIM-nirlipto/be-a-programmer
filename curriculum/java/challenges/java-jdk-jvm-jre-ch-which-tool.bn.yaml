@@ -1,0 +1,31 @@
+title: জাভার কোন অংশটি ব্যর্থ হচ্ছে?
+objective: বাস্তব একটি deployment error-কে তার পেছনের JDK / JRE / JVM ধারণার সাথে মেলানো।
+instructions: |
+  এক সহকর্মী তার ল্যাপটপে `report-service.jar` বানিয়ে একটি পুরোনো test server-এ কপি করলেন। server-এ তিনি
+  `java -jar report-service.jar` চালিয়ে দেখলেন:
+
+  ```text
+  Error: LinkageError occurred while loading main class com.acme.ReportApp
+      java.lang.UnsupportedClassVersionError: com/acme/ReportApp has been compiled by a more recent
+      version of the Java Runtime (class file version 65.0), this version of the Java Runtime only
+      recognizes class file versions up to 55.0
+  ```
+
+  সবচেয়ে ভালো ব্যাখ্যা ও সমাধানটি বেছে নিন।
+question: সবচেয়ে সম্ভাব্য কারণ কী, আর সঠিক সমাধান কোনটি?
+options:
+  - "কপি করার সময় jar-টি নষ্ট হয়ে গেছে - আবার কপি করুন।"
+  - "কোডটি JDK 21 দিয়ে compile করা (class file 65), কিন্তু server-এর JVM হলো Java 11 (class file 55)। server-এ Java 21 runtime ইনস্টল করুন, অথবা কোডে নতুন ফিচার দরকার না হলে --release 11 দিয়ে compile করুন।"
+  - "server-এ javac নেই - JDK compiler ইনস্টল করলেই error চলে যাবে।"
+  - "ReportApp-এ main মেথডটি নেই।"
+hints:
+  - মেসেজের সংখ্যাগুলো পড়ুন। "65.0" আর "55.0" কী বোঝায়?
+  - Class file version 65 মানে Java 21; 55 মানে Java 11। runtime-এ কোন প্রোগ্রাম class ফাইল পড়ে?
+  - ল্যাপটপে ব্যবহৃত compiler-এর চেয়ে server-এর JVM পুরোনো। প্রোগ্রাম রান করতে javac লাগে না।
+explanation: |
+  `UnsupportedClassVersionError` মানে **JVM-টি bytecode-এর চেয়ে পুরোনো**। প্রতিটি জাভা রিলিজের একটি করে class file
+  version আছে (Java 11 = 55, Java 17 = 61, Java 21 = 65)। ল্যাপটপের JDK 21 compiler লিখেছে version 65-এর bytecode;
+  server-এর Java 11 runtime বোঝে সর্বোচ্চ 55। `javac` ইনস্টল করে লাভ নেই - একটি jar চালাতে শুধু runtime লাগে। সমাধান
+  হলো server-কে Java 21-এ আপগ্রেড করা (সাধারণত এটাই করা হয়), অথবা যদি পুরোনো runtime সাপোর্ট করতেই হয় আর আপনি নতুন
+  language feature ব্যবহার না করেন, তাহলে `javac --release 11` দিয়ে compile করা
+  (Maven-এ: `<maven.compiler.release>11</maven.compiler.release>`)।

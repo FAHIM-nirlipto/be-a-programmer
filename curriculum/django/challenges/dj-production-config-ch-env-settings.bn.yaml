@@ -1,0 +1,48 @@
+title: "environment variable থেকে settings এবং একটি deploy check"
+objective: environment variable parse করে টাইপযুক্ত settings বানানো এবং check --deploy-এর মতো production-এর ভুল configuration জানানো।
+instructions: |
+  Campus Events-এর production settings loader এবং একটি ছোট্ট `check --deploy` লিখুন।
+
+  **ইনপুট (stdin):** `KEY=VALUE` আকারের environment লাইন। ফাঁকা লাইন, `#` দিয়ে শুরু হওয়া লাইন এবং `=`-বিহীন লাইন উপেক্ষা
+  করুন। কেবল **প্রথম** `=`-এ ভাগ করুন (মানের ভেতরে `=` থাকতে পারে)। অচেনা key উপেক্ষা করা হবে।
+
+  **ভেরিয়েবলগুলো:**
+
+  | ভেরিয়েবল | টাইপ | ডিফল্ট |
+  |---|---|---|
+  | `DJANGO_DEBUG` | boolean | `False` |
+  | `DJANGO_SECRET_KEY` | স্ট্রিং | নেই |
+  | `DJANGO_ALLOWED_HOSTS` | কমা দিয়ে আলাদা করা লিস্ট (স্পেস strip করুন, ফাঁকা আইটেম বাদ দিন) | ফাঁকা লিস্ট |
+  | `DJANGO_SECURE_SSL_REDIRECT` | boolean | `True` |
+
+  boolean-এর জন্য (বড়-ছোট হাতের অক্ষর নির্বিশেষে) `1 true yes on` মানে True, আর `0 false no off` বা ফাঁকা মান মানে False।
+  অন্য যেকোনো মান হলে: কেবল `ImproperlyConfigured: <NAME> has invalid boolean value '<value>'` প্রিন্ট করে থেমে যান
+  (`DJANGO_SECURE_SSL_REDIRECT`-এর আগে `DJANGO_DEBUG` যাচাই করুন)।
+
+  **আউটপুট:**
+
+  ```text
+  DEBUG=<True|False>
+  ALLOWED_HOSTS=<Python list repr>
+  SECURE_SSL_REDIRECT=<True|False>
+  ```
+
+  এরপর প্রযোজ্য warning-গুলো, এই ক্রমে:
+
+  * `W008 SECURE_SSL_REDIRECT should be True` - redirect বন্ধ
+  * `W009 SECRET_KEY is missing, too short or insecure` - নেই, 50 অক্ষরের কম, অথবা `django-insecure-` দিয়ে শুরু
+  * `W018 DEBUG must be False in production`
+  * `W020 ALLOWED_HOSTS must not be empty`
+
+  এবং সবশেষে `System check identified no issues.` / `System check identified 1 issue.` /
+  `System check identified <n> issues.`
+hints:
+  - line.split("=", 1) ব্যবহার করুন এবং "#" দিয়ে শুরু হওয়া লাইন বাদ দিন। bool("False") হলো True - এমন একটি parse_bool লিখুন যা True বা False return করে, নয়তো ValueError raise করে।
+  - লিস্টের জন্য, [h.strip() for h in value.split(",") if h.strip()] ফাঁকা আইটেম ও স্পেস ফেলে দেয়।
+  - warning স্ট্রিংগুলো প্রয়োজনীয় ক্রমে একটি লিস্টে জমা করুন, তারপর len(warnings) অনুযায়ী সারসংক্ষেপের বাক্যটি বেছে নিন।
+explanation: |
+  environment variable হলো টাইপহীন স্ট্রিং, তাই প্রতিটি setting-এর জন্য স্পষ্ট parser লাগে - `bool("False")` হলো `True`,
+  আর production-এ `DEBUG=True` পৌঁছে যাওয়ার সবচেয়ে সাধারণ পথ এটিই। boolean-এর অচেনা বানানকে False ধরে না নিয়ে বাতিল করলে
+  চালু হওয়ার সময়ই টাইপো ধরা পড়ে - `os.environ[...]` দিয়ে `SECRET_KEY` পড়ার মতো একই fail-fast নীতি। চেকগুলো Django-র আসল
+  `check --deploy` warning-এর অনুরূপ (`security.W008`, `W009`, `W018`, `W020`); Django এর সাথে HSTS, secure cookie ও আরও
+  অনেক কিছু যাচাই করে।

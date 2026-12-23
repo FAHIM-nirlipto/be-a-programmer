@@ -83,6 +83,101 @@ class CurriculumLoaderTest {
                 .anyMatch(m -> m.contains("unknown challenge demo-basics-ch-missing"));
     }
 
+    /** Every Bangla overlay in the repository must fit its English file (same ids, same list sizes). */
+    @Test
+    void repositoryTranslationsLoadCleanly() {
+        CurriculumSnapshot en = new CurriculumLoader(Path.of("..", "curriculum")).load();
+        CurriculumSnapshot bn = new CurriculumLoader(Path.of("..", "curriculum"), "bn").load();
+        String issues = bn.issues().stream().map(i -> i.path() + ": " + i.message()).collect(Collectors.joining("\n"));
+        assertThat(bn.issues()).as(issues).isEmpty();
+        assertThat(bn.lessons().keySet()).isEqualTo(en.lessons().keySet());
+        assertThat(bn.challenges().keySet()).isEqualTo(en.challenges().keySet());
+        // a translation may change what a learner reads, never what is graded
+        en.lessons().values().forEach(l -> {
+            var t = bn.lesson(l.id()).orElseThrow();
+            assertThat(t.quiz()).as(l.id()).hasSameSizeAs(l.quiz());
+            for (int i = 0; i < l.quiz().size(); i++) {
+                assertThat(t.quiz().get(i).answerIndex()).as(l.id()).isEqualTo(l.quiz().get(i).answerIndex());
+                assertThat(t.quiz().get(i).answerText()).as(l.id()).isEqualTo(l.quiz().get(i).answerText());
+                assertThat(t.quiz().get(i).code()).as(l.id()).isEqualTo(l.quiz().get(i).code());
+            }
+            assertThat(t.exercise()).as(l.id()).satisfiesAnyOf(
+                    e -> assertThat(e).isNull(),
+                    e -> assertThat(e.expectedOutput()).isEqualTo(l.exercise().expectedOutput()));
+        });
+        en.challenges().values().forEach(c -> {
+            var t = bn.challenge(c.id()).orElseThrow();
+            assertThat(t.tests()).as(c.id()).isEqualTo(c.tests());
+            assertThat(t.solutionFiles()).as(c.id()).isEqualTo(c.solutionFiles());
+            assertThat(t.starterFiles()).as(c.id()).isEqualTo(c.starterFiles());
+            assertThat(t.answerIndex()).as(c.id()).isEqualTo(c.answerIndex());
+            assertThat(t.answerText()).as(c.id()).isEqualTo(c.answerText());
+            assertThat(t.options()).as(c.id()).hasSameSizeAs(c.options());
+        });
+        assertThat(bn.lesson("fund-loops").orElseThrow().body()).contains("লুপ");
+    }
+
+    @Test
+    void overlaysTranslateTextButNeverBehaviour(@TempDir Path root) throws IOException {
+        Path track = Files.createDirectories(root.resolve("demo"));
+        Files.writeString(track.resolve("track.yaml"), """
+                id: demo
+                title: Demo
+                stages:
+                  - id: s1
+                    title: Stage
+                    modules:
+                      - { id: demo-basics, title: Basics }
+                      - { id: demo-more, title: More }
+                """);
+        Files.writeString(track.resolve("track.bn.yaml"), """
+                title: ডেমো
+                order: 1
+                stages:
+                  - id: s1
+                    title: ধাপ
+                    modules:
+                      - { id: demo-more, title: আরও }
+                      - { id: demo-gone, title: নেই }
+                """);
+        Path ch = Files.createDirectories(track.resolve("challenges"));
+        Files.writeString(ch.resolve("demo-basics-ch-pick.yaml"), """
+                id: demo-basics-ch-pick
+                title: Pick one
+                module: demo-basics
+                type: multiple-choice
+                question: Which?
+                options: [a, b, c]
+                answer: 2
+                hints: [first, second]
+                """);
+        Files.writeString(ch.resolve("demo-basics-ch-pick.bn.yaml"), """
+                title: একটি বেছে নিন
+                question: কোনটি?
+                options: [ক, খ, গ]
+                answer: 0
+                hints: [প্রথম]
+                """);
+        CurriculumSnapshot en = new CurriculumLoader(root).load();
+        CurriculumSnapshot bn = new CurriculumLoader(root, "bn").load();
+        assertThat(en.issues()).extracting(Issue::path).containsOnly("gamification.yaml");   // not part of this demo
+        assertThat(en.challenges()).hasSize(1);            // the overlay is not loaded as a challenge
+        assertThat(en.challenge("demo-basics-ch-pick").orElseThrow().title()).isEqualTo("Pick one");
+        var c = bn.challenge("demo-basics-ch-pick").orElseThrow();
+        assertThat(c.title()).isEqualTo("একটি বেছে নিন");
+        assertThat(c.options()).containsExactly("ক", "খ", "গ");
+        assertThat(c.answerIndex()).isEqualTo(2);           // the answer always comes from the English file
+        assertThat(c.hints()).containsExactly("first", "second");   // wrong size: English kept
+        assertThat(bn.track("demo").orElseThrow().title()).isEqualTo("ডেমো");
+        assertThat(bn.module("demo-more").orElseThrow().title()).isEqualTo("আরও");
+        assertThat(bn.module("demo-basics").orElseThrow().title()).isEqualTo("Basics");
+        assertThat(bn.issues()).extracting(Issue::message)
+                .anyMatch(m -> m.contains("'answer' is not a translatable field"))
+                .anyMatch(m -> m.contains("'order' is not a translatable field"))
+                .anyMatch(m -> m.contains("'hints' must be a list of 2"))
+                .anyMatch(m -> m.contains("modules[demo-gone] does not exist"));
+    }
+
     @Test
     void missingSectionsAndUnknownModulesAreReportedNotFatal(@TempDir Path root) throws IOException {
         Path track = Files.createDirectories(root.resolve("demo"));

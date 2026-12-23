@@ -1,0 +1,81 @@
+title: শিক্ষার্থীদের ফলাফল বিশ্লেষণ
+summary: >
+  একটি exploratory data analysis ও প্রথম মডেলের প্রজেক্ট: পড়াশোনার কোন অভ্যাসগুলোর সাথে final পরীক্ষার score-এর
+  সম্পর্ক আছে তা খুঁজে বের করুন, পরিষ্কার চার্ট দিয়ে finding-গুলো উপস্থাপন করুন, এবং fail করার ঝুঁকিতে থাকা
+  শিক্ষার্থীদের চিহ্নিত করে এমন একটি সহজ ও সৎ মডেল বানান - একাডেমির synthetic student dataset ব্যবহার করে।
+scenario: |
+  **Green Valley College**-এর academic coordinator final পরীক্ষার আগে একটি mentoring programme চালু করতে চান, কিন্তু
+  budget-এ সীমিত সংখ্যক শিক্ষার্থীর জন্যই mentor রাখা সম্ভব। তাঁর কাছে গত বছরের 200 জন শিক্ষার্থীর ডেটা আছে
+  (`datasets/ml/student_performance.csv`): পড়ার ঘণ্টা, attendance, আগের term-এর score, ঘুম, tutoring এবং চূড়ান্ত
+  ফলাফল। তিনি দুটি প্রশ্ন করেন: *"ভালো ফলাফলের সাথে আসলে কোন বিষয়গুলো জড়িত?"* এবং *"যারা fail করতে পারে, তাদের কি
+  সাহায্য করার মতো যথেষ্ট আগে চিহ্নিত করা যায়?"* তিনি technical মানুষ নন - তাঁর দরকার চার্ট ও সহজ বাক্য, আর জানা দরকার
+  ঝুঁকিতে থাকা শিক্ষার্থীর তালিকাটি কতবার ভুল হবে।
+functional:
+  - ডেটা load করে পরখ করুন - shape, column-এর অর্থ, missing value, duplicate।
+  - প্রতিটি numeric column (mean, median, std, min, max) এবং passed-এর class balance বর্ণনা করুন।
+  - final_score-এর distribution এবং final_score-এর বিপরীতে প্রতিটি অভ্যাসের scatter plot আঁকুন।
+  - final_score-এর সাথে correlation হিসাব করুন এবং tutor থাকা ও না থাকা শিক্ষার্থীদের গড় score তুলনা করুন।
+  - সহজ ভাষায় অন্তত ছয়টি finding লিখুন, প্রতিটির সাথে তার সমর্থনকারী চার্ট বা সংখ্যা।
+  - শুধু অভ্যাসগুলো থেকে passed predict করার জন্য একটি logistic regression (বা decision tree) train করুন - final_score থেকে কখনোই নয়।
+  - fail করা class-এর confusion matrix, precision, recall ও F1 দিয়ে evaluate করুন এবং "সবাই pass করবে" baseline-এর সাথে তুলনা করুন।
+  - ঝুঁকিতে থাকাদের তালিকার জন্য একটি decision threshold বেছে নিন ও যুক্তি দিন।
+nonFunctional:
+  - একটি মাত্র notebook বা script দিয়ে পুরো বিশ্লেষণ শুরু থেকে আবার চালানো যায়।
+  - চার্টগুলো পড়ার উপযোগী - title, unit-সহ label করা axis, কাটা bar axis নয়।
+  - যুক্তিসঙ্গত কারণ না থাকলে সম্পর্ক নিয়ে বক্তব্যে কার্যকারণ (causation) দাবি করা হয় না।
+  - রিপোর্টটি দুই পাতার মধ্যে থাকে এবং কোড ছাড়াই বোঝা যায়।
+architecture: |
+  ```text
+  datasets/ml/student_performance.csv
+         |
+         v
+  analysis.ipynb
+    1. load + quality checks
+    2. univariate summaries + histograms
+    3. habits vs final_score (scatter, correlation, group means)
+    4. model: train_test_split(stratify=passed) -> Pipeline(imputer, scaler, LogisticRegression)
+    5. evaluation: confusion matrix, precision/recall/F1 for "fail", threshold choice
+         |
+         v
+  report.md  (findings + charts in figures/)
+  ```
+tasks:
+  - "একটি virtual environment-এ \"pandas>=2.2\" \"matplotlib>=3.9\" \"scikit-learn>=1.5\" ইনস্টল করুন।"
+  - CSV load করে missing value (attendance_pct 2, sleep_hours 1) ও duplicate যাচাই করুন।
+  - summary statistics এবং pass/fail-এর অনুপাত বের করুন (প্রায় 90% pass)।
+  - final_score-এর একটি histogram এবং final_score-এর বিপরীতে চারটি scatter plot আঁকুন।
+  - correlation টেবিল এবং tutor বনাম no-tutor তুলনা হিসাব করুন।
+  - findings অংশটি লিখুন।
+  - stratified split দিয়ে leakage-মুক্ত classification pipeline বানান।
+  - "\"failed\"-কে positive class ধরে test set-এ evaluate করুন।"
+  - 0.5, 0.3 ও 0.2 threshold চেষ্টা করে একটি বেছে নিন এবং trade-off-টি ব্যাখ্যা করুন।
+  - coordinator-এর জন্য report.md লিখুন।
+milestones:
+  - id: m1
+    title: ডেটার মান ও সারসংক্ষেপ
+    description: সিদ্ধান্তে পৌঁছানোর আগে dataset-এ কী আছে তা জানুন।
+    acceptance:
+      - missing value ও duplicate গোনা হয়েছে এবং সেগুলো কীভাবে সামলানো হবে সেই সিদ্ধান্ত লেখা আছে।
+      - প্রতিটি numeric column-এর summary statistics দেখানো হয়েছে।
+      - passed-এর class balance শতাংশে জানানো হয়েছে।
+  - id: m2
+    title: চার্টসহ finding
+    description: সম্পর্কগুলো explore করুন এবং অন্যকে বুঝিয়ে দিন।
+    acceptance:
+      - title ও label করা axis-সহ অন্তত পাঁচটি চার্ট।
+      - অন্তত ছয়টি finding, প্রতিটি কোনো সংখ্যা বা চার্ট দিয়ে সমর্থিত।
+      - কোনো finding সতর্কতা উল্লেখ না করে দাবি করে না যে কোনো অভ্যাসের কারণেই score ভালো হয়।
+  - id: m3
+    title: ঝুঁকি চিহ্নিত করার একটি সৎ মডেল
+    description: fail করতে পারে এমন শিক্ষার্থী predict করুন এবং মডেলটি ঠিকভাবে evaluate করুন।
+    acceptance:
+      - final_score feature হিসেবে ব্যবহার করা হয়নি।
+      - preprocessing এমন একটি pipeline-এর ভেতরে, যা শুধু training split-এ fit হয়।
+      - fail করা class-এর confusion matrix, precision, recall ও F1 baseline-এর পাশে জানানো হয়েছে।
+      - বেছে নেওয়া threshold-এর যুক্তি mentor-দের সময় বনাম বাদ পড়ে যাওয়া শিক্ষার্থী - এই হিসাবে দেওয়া হয়েছে।
+reviewChecklist:
+  - class imbalance স্বীকার করা হয়েছে এবং accuracy-কে প্রধান metric বানানো হয়নি।
+  - কোনো target leakage নেই (final_score feature থেকে বাদ)।
+  - প্রতিটি চার্টে title ও label করা axis আছে।
+  - finding-গুলো correlation ও causation আলাদা রাখে।
+  - notebook নতুন kernel-এ ওপর থেকে নিচ পর্যন্ত চলে।

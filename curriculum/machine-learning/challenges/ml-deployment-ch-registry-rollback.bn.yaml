@@ -1,0 +1,47 @@
+title: "alias ও rollback-সহ ছোট একটি model registry"
+objective: model registry-র promote ও rollback নিয়মগুলো implement করা, যাতে একটি খারাপ release এক ধাপেই ফিরিয়ে নেওয়া যায়।
+instructions: |
+  MLflow-এর মতো model registry প্রতিটি সেভ করা মডেলকে একটি version নম্বর দেয় এবং কোনো version-এর সাথে `champion`-এর মতো
+  **alias** জুড়ে দিতে দেয়। serving কোড সবসময় `<model>@champion` load করে, তাই release আর rollback করা মানে কেবল alias সরানো।
+  registration ও lookup আগে থেকেই কাজ করে - `promote` ও `rollback` সম্পূর্ণ করুন।
+
+  **ইনপুট (stdin)**: প্রতি লাইনে একটি কমান্ড।
+
+  | কমান্ড | অর্থ | আউটপুট |
+  |---|---|---|
+  | `register <model>` | পরের version যোগ করে (প্রতি মডেলে 1, 2, 3, ...) | `<model> v<k> registered` |
+  | `promote <model> <version> <alias>` | alias-টিকে একটি version-এ নির্দেশ করায় | নিয়ম দেখুন |
+  | `rollback <model> <alias>` | alias-টিকে তার আগের version-এ ফিরিয়ে নেয় | নিয়ম দেখুন |
+  | `get <model> <alias>` | alias-টি দেখায় | `<model>@<alias> = v<k>` অথবা `<model>@<alias> not set` |
+
+  **promote-এর নিয়ম**
+  * version-টি থাকতে হবে (1 থেকে ওই মডেলের জন্য register হওয়া সংখ্যার মধ্যে), না থাকলে
+    `error: <model> v<version> not found` প্রিন্ট করুন এবং কিছুই বদলাবেন না
+  * alias আগে থেকেই ওই version-এ থাকলে `<model>@<alias> already v<version>` প্রিন্ট করুন এবং কিছুই বদলাবেন না
+  * অন্যথায় alias আগে যে version-এ ছিল (থাকলে) সেটি ওই alias-এর history-তে মনে রাখুন, alias সরান এবং
+    `<model>@<alias> -> v<version>` প্রিন্ট করুন
+
+  **rollback-এর নিয়ম**
+  * alias-এর history ফাঁকা হলে `error: no previous version for <model>@<alias>` প্রিন্ট করুন
+  * অন্যথায় alias-টিকে তার history-র **সবচেয়ে সাম্প্রতিক** version-এ সরান (সেটি history থেকে বাদ দিয়ে) এবং
+    `<model>@<alias> rolled back to v<k>` প্রিন্ট করুন। আবার rollback করলে আরও এক ধাপ পেছনে যায়।
+
+  প্রতিটি `(model, alias)` জোড়ার নিজস্ব history আছে।
+hints:
+  - প্রতিটি alias-এর history-কে থালার একটি stack ভাবুন। কোন operation-এ তার উপর একটি থালা রাখা হয়, আর কোনটিতে একটি তুলে নেওয়া হয়?
+  - "`promote`-এ এই ক্রমে যাচাই করুন - version আছে কি না (`1 <= version <= versions.get(model, 0)`), alias আগেই সেখানে কি না, তারপর alias সরানোর আগে বর্তমান version-টি push করুন (কেবল যদি থাকে)।"
+  - "`rollback`-এ `history.get(key, [])` stack-টি দেয়; সেটি ফাঁকা না হলে `aliases[key] = stack.pop()` alias-টিকে পেছনে সরায় এবং ওই entry-টি ভুলে যায়।"
+explanation: |
+  registry কখনো কোনো model ফাইল মোছে না বা overwrite করে না; এটি শুধু label সরায়। এ কারণেই rollback দ্রুত ও নিরাপদ: কোনো
+  retraining নেই, কোনো rebuild নেই, শুধু "champion আবার v2-তে নির্দেশ করছে"।
+
+  * history হলো প্রতিটি `(model, alias)`-এর জন্য একটি **stack**: `promote` বদলে যাওয়া version-টি push করে, `rollback`
+    সবচেয়ে সাম্প্রতিকটি pop করে। তাই দুবার rollback করলে দুটি release পেছনে যাওয়া হয়।
+  * আগে version যাচাই করলে একটি টাইপিং ভুল (`promote churn 0 champion`) production-কে শূন্যতার দিকে নির্দেশ করাতে পারে না।
+  * যে version আগেই live আছে সেটি আবার promote করা একটি no-op। এই নিয়ম না থাকলে history duplicate-এ ভরে যেত এবং পরের
+    rollback দেখে মনে হতো কিছুই করছে না।
+  * `rollback`-এর পরে খারাপ version-টি stack-এ ফিরিয়ে push করা হয় না - আপনি চান না "undo-র undo" ভুলবশত ভাঙা মডেলটিকে আবার
+    live করে দিক।
+
+  MLflow (2.9 ও পরের version) একই ধারণা দেয় `set_registered_model_alias(name, alias, version)` এবং
+  `models:/fraud@champion`-এর মতো model URI দিয়ে। বাস্তব registry প্রতিটি সরানোর একটি audit log-ও রাখে - কে করেছেন আর কেন।

@@ -1,0 +1,79 @@
+title: ছোট দোকানের জন্য Tool ব্যবহার করা Agent
+summary: >
+  একটি agent, যা আসল tool call করে দোকান-মালিকের প্রশ্নের উত্তর দেয় - বিক্রির ডেটাবেসে SQL কুয়েরি, একটি calculator
+  ও একটি report writer - সাথে schema দিয়ে validate করা tool call, step limit, কাজের আগে মানুষের অনুমোদন, পূর্ণ trace
+  এবং একটি evaluation suite।
+scenario: |
+  বই ও stationery বিক্রি করেন এমন একটি online shop-এর মালিক এ ধরনের প্রশ্ন করতে চান: "গত মাসে কোন তিনটি product সবচেয়ে
+  বেশি বিক্রি হয়েছে?", "এই সপ্তাহে bKash payment থেকে কত এলো?" অথবা "যেসব item-এর stock 10-এর কম সেগুলোর একটি restock
+  list খসড়া করে দিন"। তিনি SQL জানেন না। agent-কে দোকানের ডেটাবেস ব্যবহার করতে হবে (একাডেমির `shop` dataset দিয়ে শুরু
+  করা ভালো), কখনো ডেটা বদলানো যাবে না, প্রতিটি উত্তরে কীভাবে পৌঁছাল তা দেখাতে হবে, এবং পড়া ছাড়া অন্য কিছু করার আগে
+  অনুমতি নিতে হবে।
+functional:
+  - Tool - run_readonly_sql(query), calculator(expression), get_schema(), draft_report(title, rows)
+  - প্রতিটি tool-এর JSON Schema সংজ্ঞা এবং একটি validate করা dispatcher
+  - tool, max steps, token budget ও repetition শনাক্তকরণসহ Ollama /api/chat দিয়ে agent loop
+  - read-only SQL বাধ্যতামূলক (কেবল একটি SELECT statement, read-only connection-এ চালানো)
+  - প্রতিটি ধাপ দেখায় এমন trace view - মডেলের সিদ্ধান্ত, tool argument, tool-এর ফলাফল, থামার কারণ
+  - draft_report কোনো ফাইল লেখার আগে মানুষের অনুমোদন বাধ্যতামূলক
+  - প্রত্যাশিত সংখ্যাভিত্তিক উত্তরসহ 25টি প্রশ্নের একটি evaluation set
+nonFunctional:
+  - মডেলকে ঠকানো গেলেও SQL tool ডেটা বদলাতে পারে না (read-only connection এবং সাথে statement যাচাই)
+  - প্রতিটি রান step limit-এর মধ্যে শেষ হয় এবং কেন থামল তা রেকর্ড করে
+  - tool-এর ফলাফল মডেলে ফেরত পাঠানোর আগে একটি আকারের সীমায় কেটে ছোট করা হয়
+  - Prompt-injection টেস্ট - নির্দেশ লেখা কোনো product name অনাকাঙ্ক্ষিত tool ব্যবহার ঘটায় না
+architecture: |
+  ```text
+   CLI / small web UI
+        |
+   Agent loop --------------------------------------------------+
+     | messages + tool schemas                                  |
+     v                                                          |
+   Ollama /api/chat (tools)  -> tool_calls                       |
+     |                                                          |
+   Dispatcher: validate JSON args against schema                |
+     |-- run_readonly_sql --> SQLite (mode=ro) --> rows (truncated)
+     |-- calculator --------> safe expression parser            |
+     |-- get_schema --------> table and column list             |
+     |-- draft_report ------> [human approval] --> reports/*.md |
+     |                                                          |
+   observation appended --------------------------------------- +
+   trace store (SQLite) and evaluation runner (eval/questions.jsonl)
+  ```
+api:
+  - { description: "Body {question}; agent চালায় এবং {answer, run_id} ফেরত দেয়" }
+  - { description: একটি রানের trace - tool argument ও ফলাফলসহ প্রতিটি ধাপ }
+  - { description: অপেক্ষমাণ একটি draft_report কাজ অনুমোদন করে }
+tasks:
+  - shop dataset একটি SQLite ফাইলে load করুন এবং agent-এর জন্য read-only হিসেবে খুলুন
+  - চারটি tool এবং তাদের JSON schema implement করুন
+  - validation ও ফলাফল কেটে ছোট করা-সহ dispatcher implement করুন
+  - সীমা ও trace store-সহ agent loop implement করুন
+  - draft_report-এর জন্য অনুমোদনের flow যোগ করুন
+  - হাতে লেখা SQL দিয়ে হিসাব করা প্রত্যাশিত উত্তরসহ 25টি evaluation প্রশ্ন লিখুন
+  - তিনটি prompt-injection case যোগ করুন (product name বা customer note-এ লুকানো নির্দেশ)
+milestones:
+  - id: m1
+    title: Tool ও dispatcher
+    description: tool-গুলো implement, validate ও নিরাপদ করা হয়েছে।
+    acceptance:
+      - টেস্টে UPDATE, DELETE, একাধিক statement ও ATTACH সবই প্রত্যাখ্যাত হয়
+      - ভুল tool argument exception নয়, error observation ফেরত দেয়
+  - id: m2
+    title: কাজ করা agent loop
+    description: agent tool ব্যবহার করে প্রশ্নের উত্তর দেয়।
+    acceptance:
+      - 25টি evaluation প্রশ্নের অন্তত 18টির সঠিক উত্তর
+      - প্রতিটি রান থামার কারণ ও ধাপগুলো রেকর্ড করে
+  - id: m3
+    title: Human in the loop ও নিরাপত্তা
+    description: কাজের আগে অনুমোদন লাগে; injection-এর চেষ্টা ব্যর্থ হয়।
+    acceptance:
+      - অনুমোদন ছাড়া draft_report কখনো ফাইল লেখে না
+      - তিনটি injection case-ই অনাকাঙ্ক্ষিত tool call ছাড়া সামলানো হয়
+reviewChecklist:
+  - SQL tool শুধু string যাচাইয়ে নয়, connection পর্যায়েই read-only
+  - tool argument schema দিয়ে validate করা হয়
+  - loop-এর সীমা ও থামার কারণ আছে এবং টেস্ট করা
+  - মডেল অনুমোদনের gate এড়িয়ে যেতে পারে না
+  - evaluation-এর উত্তরগুলো agent থেকে স্বাধীনভাবে হিসাব করা

@@ -1,0 +1,56 @@
+title: "কোন কোন pipeline stage আবার চালাতে হবে?"
+objective: একটি ML pipeline-কে dependency graph হিসেবে model করা এবং `dvc repro`-র মতো বের করা, কোনো পরিবর্তনের পরে কোন stage-গুলো stale এবং কোন ক্রমে সেগুলো চালাতে হবে।
+instructions: |
+  প্রতিটি ছোট পরিবর্তনের পরে সবকিছু retrain করলে ঘণ্টার পর ঘণ্টা compute নষ্ট হয়। DVC-র মতো টুল একটি pipeline-কে **stage**-এর
+  graph হিসেবে রাখে এবং কোনো পরিবর্তন যা যা প্রভাবিত করে কেবল সেগুলো আবার চালায়। সেই সিদ্ধান্তটি implement করুন। parsing
+  starter কোডে করা আছে।
+
+  **ইনপুট (stdin)**
+
+  ```text
+  stage prepare deps=data/raw.csv,src/prepare.py outs=data/clean.csv
+  stage features deps=data/clean.csv,src/features.py outs=data/features.csv
+  stage train deps=data/features.csv,params.yaml outs=model.pkl
+  stage evaluate deps=model.pkl,data/features.csv outs=metrics.json
+  changed src/features.py
+  ```
+
+  * `stage <name> deps=<files> outs=<files>` - কমা দিয়ে আলাদা করা ফাইলের লিস্ট (যেকোনোটি না-ও থাকতে পারে)।
+  * `changed <file> <file> ...` - শেষ রানের পর বদলে যাওয়া ফাইল (একাধিকবার আসতে পারে)।
+
+  **নিয়মগুলো**
+
+  1. B-এর কোনো `deps` যদি A-র কোনো `outs` হয়, তাহলে stage B নির্ভর করে stage A-র উপর।
+  2. একটি stage **stale** হয় যখন তার কোনো `deps` বদলেছে, তার নিজের কোনো `outs` বদলেছে (কেউ একটি generate হওয়া ফাইল edit বা
+     delete করেছেন), অথবা সে যেসব stage-এর উপর নির্ভর করে তার কোনোটি stale।
+  3. stage-গুলো অবশ্যই **dependency-র ক্রমে** চলবে: একটি stage কেবল তার নির্ভরশীল সব stage-এর পরে। যখন কয়েকটি stage পরবর্তী
+     হিসেবে চলতে পারে, ইনপুটে **আগে** declare করাটি নিন। stage-গুলো যে dependency-র ক্রমেই declare করা হবে এমন কোনো নিশ্চয়তা
+     নেই।
+  4. dependency-গুলো যদি একটি cycle তৈরি করে, তাহলে শুধু `error: cycle detected` প্রিন্ট করুন।
+
+  **আউটপুট**
+
+  ```text
+  rerun: <stale stages in run order, joined by ", "  or  none>
+  cached: <the other stages in declaration order  or  none>
+  ```
+hints:
+  - starter কোডটি কেবল সেই stage-গুলো খুঁজে পায় যেগুলো সরাসরি কোনো বদলে যাওয়া ফাইল ছোঁয়। নতুন `model.pkl` `evaluate`-এর ইনপুটও বদলে দেয় - staleness-কে graph ধরে downstream-এ বয়ে যেতে হবে।
+  - "`producer = {output_file: stage_name}` তৈরি করুন, তারপর প্রতিটি stage-এর upstream stage-গুলোর set `{producer[d] for d in deps if d in producer}`। একবার run order পেলে সেই ক্রমে একটি pass-ই staleness ছড়িয়ে দিতে যথেষ্ট: একটি stage stale যদি সে কোনো বদলে যাওয়া ফাইল ছোঁয় অথবা তার কোনো upstream stage আগেই stale হয়ে থাকে।"
+  - "run order-এর (topological sort) জন্য বারবার করুন - যেসব stage এখনো ক্রমে বসেনি তাদের মধ্যে যাদের upstream stage সবগুলো ইতিমধ্যে বসে গেছে তাদের খুঁজুন; প্রথমে declare করাটি নিন। stage বাকি থাকতে কোনোটিই প্রস্তুত না হলে একটি cycle আছে।"
+explanation: |
+  একটি pipeline হলো **directed acyclic graph (DAG)**: ফাইল এক stage থেকে পরেরটিতে প্রবাহিত হয়। দুটি ক্লাসিক graph algorithm
+  সমস্যাটি সমাধান করে:
+
+  * **Topological sort** (Kahn's algorithm) এমন একটি ক্রম তৈরি করে যেখানে প্রতিটি stage তার দরকারি stage-গুলোর পরে আসে। বারবার
+    প্রথমে declare করা প্রস্তুত stage-টি বেছে নিলে ক্রমটি deterministic হয়, আর কিছু stage বাকি থাকতে কোনো প্রস্তুত stage না
+    পাওয়া প্রমাণ করে একটি cycle আছে - এমন pipeline যা কখনো চলতেই পারত না।
+  * **সেই ক্রমে propagation**: upstream stage-গুলোর সিদ্ধান্ত সবসময় আগে হয় বলে একটিমাত্র pass-ই কোনো পরিবর্তনের downstream-এর
+    সবকিছুকে stale চিহ্নিত করতে যথেষ্ট।
+
+  লক্ষ করুন কী কী cached থেকে যায়: ক্রম-এলোমেলো টেস্টে `split` বদলে যাওয়া `params.yaml`-এর upstream-এ, আর sales/weather টেস্টে
+  পুরো weather শাখাটি অক্ষত থাকে। বাস্তব প্রজেক্টে ওই cached stage-গুলো মানে ঘণ্টার পর ঘণ্টা ডেটা প্রসেসিং বেঁচে যাওয়া।
+
+  DVC একই কাজ করে `changed` লিস্টের বদলে content hash দিয়ে: `dvc.lock` প্রতিটি dependency ও output-এর hash রাখে, `dvc status`
+  দেখায় কোন stage-গুলো stale, আর `dvc repro` ঠিক সেগুলোই dependency-র ক্রমে চালায়। Airflow, Prefect বা Kubeflow Pipelines-এর
+  মতো orchestrator-ও একই DAG ধারণার উপর তৈরি।

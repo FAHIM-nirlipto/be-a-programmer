@@ -1,0 +1,36 @@
+title: validation-সহ ছোট্ট একটি FilterSet
+objective: query parameter parse করা, django-filter-এর মতো করে সেগুলো validate করা এবং AND দিয়ে যুক্ত filter হিসেবে প্রয়োগ করা।
+instructions: |
+  Campus Events-এর `EventFilter`-এর আচরণটি নিজে আবার তৈরি করুন।
+
+  **ইনপুট (stdin):**
+
+  * লাইন 1: `?` ছাড়া একটি query string (ফাঁকা লাইনও হতে পারে), যেমন `venue=2&is_free=true`
+  * এর পরের প্রতিটি লাইন: একটি ইভেন্ট `id,title,venue_id,date,capacity,is_free` (`date` হলো `YYYY-MM-DD`,
+    `is_free` হলো `true`/`false`)
+
+  **যে filter-গুলো সাপোর্ট করতে হবে** (`page`-এর মতো অজানা parameter উপেক্ষা করা হয়; যে parameter-এর মান ফাঁকা সেটিও
+  উপেক্ষা করা হয়; কোনো parameter একাধিকবার এলে প্রথম মানটি নিন):
+
+  | parameter | নিয়ম | মান invalid হলে মেসেজ |
+  |---|---|---|
+  | `venue` | venue_id পূর্ণসংখ্যাটির সমান | `Enter a number.` |
+  | `min_capacity` | capacity >= পূর্ণসংখ্যাটি | `Enter a number.` |
+  | `date_after` | date >= তারিখটি | `Enter a valid date.` |
+  | `date_before` | date <= তারিখটি | `Enter a valid date.` |
+  | `is_free` | `true` অথবা `false`, ছোট-বড় হাতের অক্ষরের ভেদ ছাড়া | `Select a valid choice.` |
+
+  **আউটপুট:**
+
+  * কোনো মান invalid হলে: `400` প্রিন্ট করুন, তারপর প্রতিটি invalid parameter-এর জন্য একটি করে লাইন `name: message`,
+    উপরের টেবিলের ক্রমে।
+  * নইলে মিলে যাওয়া id-গুলো ইনপুটের ক্রমে একটি করে স্পেস দিয়ে আলাদা করে প্রিন্ট করুন, অথবা `no results`।
+hints:
+  - parse_qs নিজেই ফাঁকা মানগুলো বাদ দেয় এবং লিস্ট দেয়; params[name][0] নিন।
+  - আগে সবকিছু validate করুন এবং error-গুলো টেবিলের ক্রমে জমা করুন; try/except-এর ভেতরে int() আর তারিখের জন্য date.fromisoformat ব্যবহার করুন।
+  - "range-এর জন্য date অবজেক্ট (বা ISO স্ট্রিং) তুলনা করলেই কাজ হয়; is_free-এর মান \"true\" বা \"false\" কি না যাচাই করার পর value.lower() == \"true\" দিয়ে সেটিকে রূপান্তর করুন।"
+explanation: |
+  সমাধানটি **validation**-কে **filtering** থেকে আলাদা রাখে, ঠিক django-filter-এর মতো: আগে filter form-টি clean করা
+  হয়, আর কেবল পুরোপুরি valid form-ই queryset-এ প্রয়োগ করা হয়। উত্তর দেওয়ার আগে সব error জমা করে নিলে ক্লায়েন্ট একটি
+  পূর্ণাঙ্গ 400 পায়, তাকে আন্দাজে একটা একটা করে ভুল খুঁজতে হয় না। প্রতিটি সক্রিয় filter ফলাফলকে আরও ছোট করে আনে
+  (logical AND), ফাঁকা মান উপেক্ষা করা হয়, আর অজানা parameter-গুলো pagination-এর মতো অন্য backend-এর জন্য রেখে দেওয়া হয়।

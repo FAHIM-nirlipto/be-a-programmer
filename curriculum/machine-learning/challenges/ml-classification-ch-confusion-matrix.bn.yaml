@@ -1,0 +1,27 @@
+title: confusion matrix, precision, recall ও F1
+objective: শূন্য দিয়ে ভাগের ব্যাপারটি সামলে confusion matrix ও মূল classification metric-গুলো হিসাব করা।
+instructions: |
+  **stdin**-এর প্রতিটি লাইনে দুটি label থাকে, `actual predicted`, প্রতিটি `0` বা `1` (1 = positive class)।
+  হুবহু এভাবে প্রিন্ট করুন:
+
+  ```text
+  TP=2 FP=1 FN=1 TN=1
+  accuracy 0.600
+  precision 0.667
+  recall 0.667
+  f1 0.667
+  ```
+
+  * precision = TP / (TP + FP), recall = TP / (TP + FN), F1 = 2·P·R / (P + R), accuracy = (TP + TN) / total
+  * সব metric তিন দশমিক ঘরে (`f"{v:.3f}"`)।
+  * কোনো হর 0 হলে (কোনো predicted positive নেই, কোনো আসল positive নেই...), সেই metric `0.000` - crash করা চলবে না।
+hints:
+  - জোড়াগুলো লুপে ঘুরতে ঘুরতে চারটি counter দিয়ে চারটি ঘর গুনুন; "1"/"0" স্ট্রিং তুলনা করুন অথবা int() দিয়ে রূপান্তর করুন।
+  - একটি helper safe_div(a, b) লিখুন যা b == 0 হলে 0.0 ফেরত দেয়।
+  - F1 আগে থেকে হিসাব করা precision ও recall ব্যবহার করে - দুটোই 0 হলে এখানেও safe_div লাগবে।
+explanation: |
+  প্রতিটি classification metric-এর কাঁচামাল হলো confusion matrix। precision জিজ্ঞেস করে "আমরা যখন positive বলেছি, ঠিক বলেছিলাম
+  কি?", আর recall জিজ্ঞেস করে "আসল positive-গুলোর কয়টি আমরা খুঁজে পেয়েছি?"। শেষ টেস্টটি দেখায় কেন accuracy যথেষ্ট নয়: অর্ধেক
+  positive মিস করেও 90% accuracy। সংজ্ঞাহীন অনুপাতের জন্য 0.0 ফেরত দেওয়া scikit-learn-এর `zero_division=0` option-এর সাথে
+  মেলে (scikit-learn আপনাকে সতর্কও করে, কারণ কোনো metric সংজ্ঞাহীন হওয়া মানে সাধারণত মডেল কখনোই positive class অনুমান করে
+  না)।

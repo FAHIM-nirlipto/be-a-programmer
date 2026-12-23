@@ -51,6 +51,35 @@ quiz:
     options: ["stuff", "fixed it!!!", "Add email validation to the signup form", "changes 2"]
     answer: 2
     explanation: A good message says what the commit does, in the imperative mood, so a teammate understands it from the log alone.
+  - type: output
+    question: "A .gitignore decides which files Git offers to track. This Python program imitates one that ignores .log and .pyc files. What does it print?"
+    code: |
+      ignored = [".log", ".pyc"]
+      files = ["app.py", "debug.log", "notes.txt", "app.pyc", "server.log"]
+      kept = 0
+      for name in files:
+          skip = False
+          for ending in ignored:
+              if name.endswith(ending):
+                  skip = True
+          if not skip:
+              print("track", name)
+              kept += 1
+      print(kept, "of", len(files))
+    answer: |
+      track app.py
+      track notes.txt
+      2 of 5
+    explanation: "debug.log and server.log end in .log, app.pyc ends in .pyc, so all three are skipped. Note that app.py is kept - .py is not the same ending as .pyc. Only app.py and notes.txt remain."
+  - type: choice
+    question: You run `git add app.py`, then change app.py again, then run `git commit -m "Update app"` without another add. Which version of app.py is in the commit?
+    options:
+      - "The newest version, because commit always saves the file as it is on disk"
+      - "The version as it was when you ran git add - the later edit stays uncommitted in the working directory"
+      - "Neither - Git refuses to commit a file that changed after staging"
+      - "Both versions, as two separate commits"
+    answer: 1
+    explanation: git add copies the file's content at that moment into the staging area, and commit saves only what is staged. The later edit is still shown as modified by git status until you add and commit it too.
 ---
 
 ## Why it matters
@@ -197,6 +226,53 @@ for line in difflib.unified_diff(before, after, "app.py (old)", "app.py (new)", 
 Other everyday helpers: `git restore app.py` throws away unstaged edits to a file (careful, they are gone);
 `git restore --staged app.py` takes a file back out of the staging area but keeps your edits.
 
+## Another worked example
+
+The first session was a straight line: edit, add, commit. A real afternoon is messier. Rina has edited `app.py`,
+written a new `README.md`, and her program has left a `debug.log` behind. She wants **two** clean commits (one for
+the code, one for the documentation), no log file in the history - and she makes a typo in a commit message.
+
+```bash norun
+git add .                                  # stages everything - including the junk
+git status -s                              # A  README.md
+                                           # M  app.py
+                                           # A  debug.log
+
+git restore --staged debug.log             # take the log file out of the staging area again
+echo "*.log" > .gitignore                  # and make sure it can never come back
+git restore --staged README.md             # the README belongs to the second commit
+git status -s                              # M  app.py
+                                           # ?? .gitignore
+                                           # ?? README.md
+
+git diff --staged --stat                   # app.py | 1 +
+git commit -m "Print the version number"   # commit 1: only the code change
+
+git add README.md .gitignore
+git commit -m "Add READNE and ignore log files"            # oops - READNE
+git commit --amend -m "Add README and ignore log files"    # replace the LAST commit's message
+
+git log --oneline                          # 2f37444 Add README and ignore log files
+                                           # 6374ec9 Print the version number
+                                           # 2591fa9 Create app with greeting
+git status                                 # nothing to commit, working tree clean
+```
+
+What is new here:
+
+* **`git status -s`** is the short form of status. The first column is the staging area, the second the working
+  directory: `A` = new file staged, `M` = modified, `??` = untracked. After the `.gitignore` is written,
+  `debug.log` disappears from the list completely.
+* **The staging area lets you split one editing session into several commits.** Everything was edited at the same
+  time, but `git restore --staged` moved two files back out, so the first commit contains only `app.py`. Nothing
+  is lost - un-staging never touches the content of a file.
+* **`git diff --staged --stat`** is a one-line check of what is about to be committed (`app.py | 1 +` = one file,
+  one added line). Look at it before every commit.
+* **`git commit --amend`** replaces the most recent commit, here just to fix its message. The hash changes because
+  it is technically a new commit - so only amend a commit that you have **not** shared with anyone yet.
+* The final history has three small commits that each say one thing, and `git status` reports
+  `nothing to commit, working tree clean` even though `debug.log` is still in the folder.
+
 ## Common mistakes
 
 * **Running `git init` in the wrong folder** (for example your whole user folder). Check `pwd` first. If it happened,
@@ -211,6 +287,22 @@ Other everyday helpers: `git restore app.py` throws away unstaged edits to a fil
   huge. Ignore them.
 * **Panicking at the editor.** `git commit` without `-m` opens an editor (often Vim). Type the message, then press
   `Esc`, type `:wq` and Enter. Or always use `-m`.
+
+## Try it yourself
+
+Three short drills. Do them in a throw-away folder (for example `git-drills`) in a real terminal.
+
+1. **Read the three states.** Run `git init`, create `a.txt` and `b.txt`, then run `git add a.txt` and
+   `git status -s`. *Expected:* two lines - `A  a.txt` (staged) and `?? b.txt` (untracked).
+2. **Stage, then edit again.** Commit both files. Now add a line to `a.txt`, run `git add a.txt`, add a *second*
+   line to `a.txt` and run `git status -s`. *Expected:* `MM a.txt` - the first line is staged, the second is not.
+   `git diff --staged` shows only the first line, `git diff` shows only the second.
+3. **Ignore after the fact.** Create `secret.env`, commit it by mistake, then add `*.env` to `.gitignore`, run
+   `git rm --cached secret.env` and commit. *Expected:* `secret.env` is still on your disk, `git status` is clean,
+   and editing `secret.env` no longer shows up in `git status`.
+
+Run `git status` before and after every command while you practise - watching the output change is the fastest
+way to build a correct picture of the three areas.
 
 ## Mini assignment
 

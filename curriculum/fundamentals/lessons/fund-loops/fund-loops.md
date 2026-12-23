@@ -61,6 +61,26 @@ quiz:
     options: ["range(10, 2)", "range(10, 0, -2)", "range(2, 10, 2)", "range(10, 1, 2)"]
     answer: 1
     explanation: range(start, stop, step) with a negative step counts down and stops before 0.
+  - type: output
+    question: How many times does this loop run? What does it print?
+    code: |
+      count = 0
+      n = 20
+      while n > 1:
+          n = n // 2
+          count += 1
+      print(count)
+    answer: "4"
+    explanation: n goes 20 -> 10 -> 5 -> 2 -> 1. That is four halvings; when n is 1 the condition n > 1 is False and the loop ends.
+  - type: choice
+    question: You want the sum of all numbers in a list. Where must `total = 0` be written?
+    options:
+      - "As the first line inside the loop"
+      - "Before the loop starts"
+      - "After the loop ends"
+      - "It does not matter"
+    answer: 1
+    explanation: An accumulator is initialised once, before the loop. Inside the loop it would be reset to 0 on every round and only the last number would survive.
 exercise:
   prompt: >
     The program reads a whole number n and should print the sum of all EVEN numbers from 1 to n inclusive. For
@@ -225,6 +245,47 @@ for (int score : scores) {         // "for-each", like Python's for score in sco
 while (balance > 0) { balance -= 300; months++; }
 ```
 
+## Another worked example
+
+The first example walked through a list of scores. This one shows the two loops doing the jobs they are best at:
+a `for` loop that **skips** some items, and a `while` loop for a question whose number of rounds you cannot know
+in advance - "how long until...?".
+
+```python
+prices = [120, 0, 450, 80, 0, 300]
+
+# 1) for + continue: add up a receipt, skipping the free items
+total = 0
+paid_items = 0
+for price in prices:
+    if price == 0:
+        continue
+    total += price
+    paid_items += 1
+print("items paid for:", paid_items, "total:", total)
+
+# 2) while: how many months until the savings reach the goal?
+goal = 60000
+saved = 0
+month = 0
+while saved < goal:
+    month += 1
+    saved += 8000
+    if month % 6 == 0:
+        saved += 5000
+print("goal reached in month", month, "with", saved)
+```
+
+What is new here:
+
+* `continue` jumps straight to the next price, so the two lines below it never run for a free item. The result is
+  `items paid for: 4 total: 950`.
+* The `while` loop cannot be written as a simple `range`, because the bonus in every sixth month changes how fast
+  the money grows. We let the loop run and **count** the rounds in `month`.
+* Trace it: after month 5 there is 40000; month 6 adds 8000 plus the 5000 bonus = 53000; month 7 reaches 61000,
+  `saved < goal` becomes False and the loop stops. Output: `goal reached in month 7 with 61000`.
+* The loop is safe because `saved` grows on every round - the condition must become False eventually.
+
 ## Common mistakes
 
 * **Off-by-one.** `range(1, 10)` stops at 9. To include `n`, write `range(1, n + 1)`. When indexing, the last valid
@@ -238,6 +299,20 @@ while (balance > 0) { balance -= 300; months++; }
   Build a new list instead.
 * **Using `while` where `for` fits.** If you are walking a known collection, `for` is shorter and cannot loop
   forever.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, and compare with the expected result.
+
+1. **Countdown.** Use `range` with a negative step to print `5 4 3 2 1` (one number per line) and then
+   `Liftoff!`. *Expected:* six lines, the last one `Liftoff!`.
+2. **Count the vowels.** Loop over the characters of `"programming"` and count how many are in `"aeiou"`.
+   *Expected:* `3`.
+3. **First sum above 100.** Add 1 + 2 + 3 + ... with a `while` loop and stop as soon as the sum is greater than
+   100. Print the last number you added. *Expected:* `14` (the sum is 105).
+
+If a result differs, print the loop variable inside the loop and read the values round by round - that is how
+professionals find a loop bug.
 
 ## Mini assignment
 

@@ -1,0 +1,29 @@
+title: field lookup সহ একটি ক্ষুদ্র QuerySet filter তৈরি করুন
+objective: exact, gte, lte, icontains ও in নিজে implement করে Django-র field__lookup syntax বোঝা।
+instructions: |
+  Django-তে আপনি লেখেন `Event.objects.filter(capacity__gte=100, title__icontains="ai")`। প্রতিটি keyword হলো
+  `<field>__<lookup>`; `__` ছাড়া keyword মানে `exact`, আর সব শর্ত AND দিয়ে যুক্ত হয়।
+
+  ইভেন্টের এই in-memory লিস্টটির জন্য `matches(row, lookups)` implement করুন। যেসব lookup সমর্থন করতে হবে:
+
+  | Lookup | অর্থ |
+  |---|---|
+  | `exact` (অথবা কোনো suffix নেই) | `value == wanted` |
+  | `gte` / `lte` | `value >= wanted` / `value <= wanted` |
+  | `icontains` | `wanted.lower()` আছে `value.lower()`-এর ভেতরে |
+  | `in` | `value` হলো `wanted`-এর (একটি লিস্ট) আইটেমগুলোর একটি |
+
+  **ইনপুট:** প্রতি লাইনে একটি করে কুয়েরি, স্পেস দিয়ে আলাদা করা `key=value` জোড়া হিসেবে লেখা, যেমন
+  `capacity__gte=100 venue=Hall` (মানের ভেতরে কখনো স্পেস থাকে না)। সংখ্যাগুলো নিজে থেকেই `int`-এ রূপান্তরিত হয় এবং `in`-এর
+  মানগুলো কমা দিয়ে আলাদা করা থাকে - parsing-এর অংশটি আগে থেকেই লেখা আছে।
+  **আউটপুট:** প্রতিটি কুয়েরির জন্য match করা শিরোনামগুলো `, ` দিয়ে জোড়া লাগিয়ে, তাদের মূল ক্রমেই; অথবা `(none)`।
+hints:
+  - "প্রতিটি key-কে একবারই ভাগ করুন: `field, _, lookup = key.partition(\"__\")`, আর ফাঁকা lookup-কে `exact` হিসেবে ধরুন।"
+  - ছোট একটি dict, যা lookup-এর নামকে দুই argument-এর একটি ফাংশনের (value, wanted) -> bool সাথে জুড়ে দেয়, কোডকে পরিপাটি রাখে।
+  - "`icontains` হলো `wanted.lower() in value.lower()`; `in` হলো `value in wanted`। একটি শর্ত ব্যর্থ হওয়ামাত্রই False return করুন।"
+explanation: |
+  Django `filter()`-এর প্রতিটি keyword argument একই নিয়মে parse করে: `__`-এর আগের অংশটি field-এর নাম (অথবা যে
+  relation ধরে এগোতে হবে তার নাম), শেষ অংশটি lookup-এর নাম, আর কোন SQL operator ব্যবহার হবে তা ঠিক করে lookup-ই -
+  `exact` হয়ে যায় `=`, `gte` হয়ে যায় `>=`, `icontains` হয়ে যায় case-insensitive `LIKE '%...%'`, `in` হয়ে যায়
+  `IN (...)`। একটি `filter()` কলের সব keyword একসাথে AND হয়। ছোট ছোট ফাংশনের একটি dispatch table - এ ধরনের ফিচারকে
+  সম্প্রসারণযোগ্য রাখার উপায় ঠিক এটাই, আর ভাবনার দিক থেকে এটি Django-র register করা `Lookup` ক্লাসগুলোর বেশ কাছাকাছি।

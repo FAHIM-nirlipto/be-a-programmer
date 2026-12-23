@@ -1,0 +1,18 @@
+title: email কি NOT NULL হতে পারবে?
+objective: কতখানি ডেটা একটি NOT NULL constraint-এর পথ আটকে রেখেছে তা মাপা, পরবর্তী পদক্ষেপের সুবিধার জন্য গ্রুপ করে।
+instructions: |
+  স্কুলের নতুন parent portal ফলাফল পাঠায় email-এ, তাই IT টিম `students.email`-কে **NOT NULL** করতে চায়। যতক্ষণ কিছু
+  শিক্ষার্থীর email নেই ততক্ষণ সেটি ব্যর্থ হবে। অফিস থেকে শহর ধরে ধরে পরিবারগুলোকে ফোন করা হবে।
+
+  `city` ও `missing` (ওই শহরে email নেই এমন শিক্ষার্থীর সংখ্যা) ফেরত দিন - শুধু সেই শহরগুলো যেখানে অন্তত একটি email
+  নেই, প্রথমে `missing` অনুযায়ী বড় থেকে ছোট ক্রমে, তারপর `city` অনুযায়ী সাজিয়ে।
+hints:
+  - "starter কোডটি কিছুই ফেরত দেয় না। = দিয়ে কোনো কিছুকে NULL-এর সাথে তুলনা করলে কী পাওয়া যায়?"
+  - "NULL মানে অজানা, তাই email = NULL কখনোই সত্য হয় না। এর জন্য SQL-এ একটি বিশেষ operator আছে।"
+  - "WHERE email IS NULL"
+explanation: |
+  `email = NULL` প্রতিটি row-এর জন্য NULL (অজানা) হয়, আর `WHERE` শুধু সেই row-গুলো রাখে যেখানে শর্তটি **সত্য**, তাই
+  starter কোডটি কিছুই খুঁজে পায় না - এটিই NULL নিয়ে সবচেয়ে প্রচলিত বাগ। সঠিক পরীক্ষা হলো `IS NULL` / `IS NOT NULL`।
+  এই তালিকা ফাঁকা হওয়ার পরেই কেবল `ALTER TABLE ... MODIFY email NOT NULL` (Oracle) বা `ALTER COLUMN ... SET NOT
+  NULL` (PostgreSQL) সফল হতে পারে। SQLite তো বিদ্যমান কোনো column-এ NOT NULL যোগই করতে পারে না; সেখানে টেবিলটি নতুন
+  করে বানাতে হয়।

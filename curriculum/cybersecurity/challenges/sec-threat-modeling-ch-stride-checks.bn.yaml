@@ -1,0 +1,49 @@
+title: একটি DFD থেকে STRIDE-per-element check তৈরি করুন
+objective: টেক্সট হিসেবে বর্ণনা করা একটি data-flow diagram-এ STRIDE per element প্রয়োগ করা এবং boundary পেরোনো flow-গুলো চিহ্নিত করা।
+instructions: |
+  আপনার টিম তাদের data-flow diagram-গুলো repository-তে টেক্সট ফাইল হিসেবে রাখে। এমন একটি tool লিখুন যা একটি DFD-কে
+  পরের threat-modelling মিটিংয়ের জন্য STRIDE checklist-এ পরিণত করে।
+
+  **ইনপুট (stdin):** প্রতি লাইনে একটি element: `<kind> | <name>` অথবা `<kind> | <name> | <flag>`। প্রতিটি অংশের
+  চারপাশের স্পেস ছেঁটে ফেলুন। ফাঁকা লাইন এবং `#` দিয়ে শুরু হওয়া লাইন উপেক্ষা করুন। `kind` case-insensitive।
+
+  **STRIDE per element** (অক্ষরগুলো সব সময় S T R I D E ক্রমে প্রিন্ট করুন):
+
+  | kind | অক্ষর | flag |
+  |---|---|---|
+  | `entity` | S R | - |
+  | `process` | S T R I D E | - |
+  | `store` | T I D | `log` flag থাকলে R যোগ হয় (একটি audit log নিজেই অস্বীকার করা/মুছে ফেলা যেতে পারে) -> T R I D |
+  | `flow` | T I D | `crosses` flag মানে এটি একটি trust boundary পেরোয় |
+
+  যে flag ওই kind-এর সাথে যায় না, তা উপেক্ষা করা হয়।
+
+  **আউটপুট**, ইনপুটের ক্রমে:
+
+  * `[<kind in lower case>] <name>: <letters separated by spaces>`, আর boundary পেরোনো flow-এর ক্ষেত্রে শেষে যোগ করুন
+    ` (crosses trust boundary)`।
+  * অজানা kind-এর জন্য: `[?] <name>: unknown element type` (এটি কোনো threat যোগ করে না)।
+  * সবশেষে: `summary: threats=<total letters> boundary_flows=<number of crossing flows>`।
+
+  উদাহরণ: `flow | Browser -> Exam API | crosses` প্রিন্ট করে
+  `[flow] Browser -> Exam API: T I D (crosses trust boundary)`।
+hints:
+  - "{'entity': 'SR', 'process': 'STRIDE', 'store': 'TID', 'flow': 'TID'}-এর মতো একটি dict-ই বেশির ভাগ কাজ করে দেয়; ' '.join('SR') থেকে পাওয়া যায় 'S R'।"
+  - "'log' flag-সহ store-এর ক্ষেত্রে অক্ষরগুলোকে STRIDE ক্রমেই থাকতে হবে: 'TRID', 'TIDR' নয়। প্রযোজ্য অক্ষরগুলোর একটি set দিয়ে 'STRIDE'-কে filter করে এগুলো তৈরি করুন।"
+  - "lookup-এর আগেই অজানা kind সামলান (`kind not in APPLIES` ব্যবহার করুন)। একটি flow-কে boundary পেরোনো হিসেবে গুনুন শুধু তখনই, যখন kind == 'flow' এবং flag == 'crosses'।"
+explanation: |
+  STRIDE per element আসলে একটি lookup table আর গোটা কয়েক নিয়ম, আর এ রকম একটি tool নিশ্চিত করে যে মিটিংয়ে diagram-এর
+  কোনো element-ই বাদ পড়ছে না:
+
+  * external entity-গুলো আপনার নিয়ন্ত্রণের বাইরে, তাই প্রাসঙ্গিক প্রশ্ন হলো তাদের ছদ্মবেশ ধরা যায় কি না (S) এবং তারা
+    যা করেছে তা অস্বীকার করতে পারে কি না (R)।
+  * process-গুলো আপনার কোড চালায় এবং প্রতিটি category-রই শিকার হতে পারে।
+  * data store ও flow ডেটা বহন করে: সেই ডেটা বদলে দেওয়া যেতে পারে (T), ফাঁস হতে পারে (I) অথবা অপ্রাপ্য করে দেওয়া
+    যেতে পারে (D)। যে store নিজেই একটি audit log, সেটি R-ও পায়, কারণ log মুছে ফেলা বা জাল করা গেলে কাজগুলো অস্বীকার
+    করা যায়।
+  * trust boundary পেরোনো flow-গুলো আলাদাভাবে গোনা হয়, কারণ সেগুলোই সবার আগে review করা হয় - ওখান দিয়েই untrusted
+    ইনপুট ঢোকে এবং ওখানেই encryption ও authentication সবচেয়ে বেশি গুরুত্বপূর্ণ।
+
+  `"STRIDE"`-কে filter করে অক্ষরগুলো তৈরি করলে সেগুলো একটি স্থির, canonical ক্রমে থাকে। অজানা kind-গুলোকে ক্র্যাশ করা বা
+  আন্দাজ করার বদলে স্পষ্ট `[?]` লাইন হিসেবে দেখানো - এটি forensics manifest-এর সেই একই নীতি: ডেটা কখনো নীরবে ফেলে
+  দেবেন না।

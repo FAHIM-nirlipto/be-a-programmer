@@ -1,0 +1,20 @@
+title: "এই JUnit টেস্টটি আসলে কী যাচাই করে?"
+objective: JUnit 5-এর একটি test class পড়ে lifecycle ও assertion-এর নিয়ম কাজে লাগিয়ে কোন টেস্ট পাস করবে তা অনুমান করা।
+instructions: |
+  production class এবং তার JUnit 5 test class পড়ুন। কিছুই রান করবেন না - `mvn test` এই ক্লাসটি চালালে কী ঘটবে তা ঠিক করুন।
+question: কতটি test execution রিপোর্ট হবে, এবং তার কতটি পাস করবে?
+options:
+  - "4টি execution, 3টি পাস - startsEmpty ফেল করে, কারণ addsTwoItems আগেই আইটেম যোগ করে ফেলেছে"
+  - "6টি execution, 6টিই পাস"
+  - "4টি execution, 4টিই পাস"
+  - "6টি execution, 4টি পাস - cart ক্রমাগত বড় হতে থাকায় parameterized টেস্টটি প্রথম মানের পর থেকে ফেল করে"
+hints:
+  - "@ParameterizedTest, @ValueSource-এর প্রতিটি মানের জন্য একবার করে চলে। তাহলে মোট execution কয়টি?"
+  - "@BeforeEach প্রতিটি execution-এর আগে চলে, parameterized টেস্টের প্রতিটি invocation-সহ।"
+explanation: |
+  এখানে তিনটি সাধারণ টেস্ট এবং একটি parameterized টেস্ট আছে, যেটি তার তিনটি মানের প্রতিটির জন্য একবার করে চলে: মোট
+  **6টি execution**। `@BeforeEach` প্রতিটির আগে একেবারে নতুন একটি `Cart` তৈরি করে, তাই কোনো টেস্ট অন্য টেস্টের আইটেম দেখে না:
+  `startsEmpty` যে ক্রমেই চলুক পাস করে, আর প্রতিটি parameterized রান ফাঁকা cart দিয়ে শুরু হয়ে size 1-এ শেষ হয়। `add(0)`
+  প্রত্যাশিত message-সহ প্রত্যাশিত exception-ই throw করে, তাই `assertThrows` পাস করে। প্রতিটি টেস্টে নতুন state পাওয়ার
+  জন্যই `@BeforeEach` আছে - একবার initialise করা shared field থাকলে এই টেস্টগুলোর কয়েকটি execution-এর ক্রমের উপর নির্ভর
+  করত।

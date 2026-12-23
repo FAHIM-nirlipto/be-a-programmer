@@ -1,0 +1,24 @@
+title: একটি signal dispatcher তৈরি করুন
+objective: sender অনুযায়ী ফিল্টার এবং dispatch_uid দিয়ে ডুপ্লিকেট ঠেকানো সহ connect, disconnect ও send ইমপ্লিমেন্ট করা।
+instructions: |
+  `django.dispatch.Signal`-এর একটি ক্ষুদ্র সংস্করণ ইমপ্লিমেন্ট করুন, যা stdin-এ আসা কমান্ড অনুযায়ী চলে।
+
+  **কমান্ড (প্রতি লাইনে একটি):**
+
+  * `CONNECT <receiver> <sender> [uid]` - `sender` মডেলের জন্য `receiver` নামের receiver-কে connect করুন
+    (`*` = যেকোনো sender)। `uid` দেওয়া থাকলে সেটিই connection key, নইলে key হলো `(receiver, sender)` জোড়াটি। যে key
+    আগে থেকেই connect করা আছে, সেটি আবার connect করলে কিছুই হয় না।
+  * `DISCONNECT <receiver> <sender> [uid]` - একই key-র connection-টি সরিয়ে দিন (না থাকলে উপেক্ষা করুন)।
+  * `SEND <sender> <id>` - connect করা যেসব receiver-এর sender হলো `<sender>` অথবা `*`, তাদের প্রত্যেককে কল করুন,
+    **connection-এর ক্রমে**। প্রতিটি কল `<receiver>(<sender>#<id>)` প্রিন্ট করে। কোনো receiver না চললে
+    `no receivers for <sender>` প্রিন্ট করুন।
+hints:
+  - (key, receiver, sender) tuple-এর একটি ক্রমানুসারী লিস্ট রাখুন - লিস্ট নিজেই connection-এর ক্রম ধরে রাখে।
+  - uid দেওয়া থাকলে key হলো সেই uid, নইলে (receiver, sender)। append করার আগে দেখে নিন key-টি আগে থেকেই আছে কি না।
+  - "SEND-এর জন্য সেই receiver-গুলো জমা করুন যাদের sender মিলে যায় অথবা \"*\", আর সেই লিস্ট ফাঁকা হলে বিকল্প লাইনটি প্রিন্ট করুন।"
+explanation: |
+  Django-র `Signal` receiver-গুলোকে একটি লিস্টে রাখে, যার key হলো `(id(receiver), id(sender))`, অথবা uid দেওয়া থাকলে
+  `(dispatch_uid, id(sender))`, এবং একই key দুইবার যোগ করতে দেয় না - এ কারণেই একই ফাংশন দুইবার connect করলে কোনো
+  ক্ষতি হয় না, অথচ একটি module দুইবার import হলে (নতুন ফাংশন অবজেক্ট তৈরি হয়) ক্ষতি হয়, যদি না আপনি `dispatch_uid`
+  ব্যবহার করেন। `send()` লিস্টটি ক্রম ধরে ঘুরে দেখে এবং সেই receiver-গুলোকে কল করে যাদের sender মিলে যায় অথবা যারা
+  প্রতিটি sender-কেই শোনে। "no receivers" লাইনটি হলো `send()`-এর response-এর একটি ফাঁকা লিস্ট রিটার্ন করার সমতুল্য।

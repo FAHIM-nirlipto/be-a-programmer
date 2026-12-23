@@ -1,0 +1,24 @@
+title: Model-View-Template-এ কার কাজ কী?
+objective: একটি ফিচারের চাহিদাকে Django-র model, view, template ও URLconf-এর দায়িত্ব অনুযায়ী ভাগ করা।
+instructions: |
+  Campus Events-এর product owner বললেন: *"events পেজে শুধু published ইভেন্টগুলো দেখাবে, শুরুর সময় অনুযায়ী সাজানো
+  থাকবে, আর প্রতিটি শিরোনাম bold করে দেখাতে হবে।"*
+
+  একজন নতুন ডেভেলপার `events` অ্যাপের Django ফাইলগুলোর মধ্যে কাজটি ভাগ করার চারটি উপায় প্রস্তাব করলেন।
+question: কোন ভাগটি Django-র Model-View-Template-এর দায়িত্ব বণ্টন মেনে চলে?
+options:
+  - "events/urls.py published ইভেন্টগুলো filter করে; events/models.py সেগুলো সাজায়; টেমপ্লেট শিরোনামগুলো bold করে"
+  - "events/models.py-তে Event-এর field-গুলো (is_published ও starts_at সহ) define করা থাকে; events/views.py Event.objects.filter(is_published=True).order_by(\"starts_at\") কুয়েরি চালিয়ে সেটি render()-এ পাঠায়; events/templates/events/event_list.html প্রতিটি শিরোনামকে <strong> দিয়ে মুড়ে দেয়"
+  - "টেমপ্লেট {% for e in Event.objects.all %} দিয়ে ডেটাবেস কুয়েরি চালায় এবং unpublished-গুলো বাদ দেয়; view শুধু টেমপ্লেটের নামটি ফেরত দেয়"
+  - "সবকিছু events/views.py-তেই যায়: কুয়েরির ফলাফল আর <strong> tag দিয়ে একটি HTML স্ট্রিং বানিয়ে সেটিই return করা হয়, ফলে টেমপ্লেটের দরকারই পড়ে না"
+hints:
+  - model ডেটার বর্ণনা দেয়, view ঠিক করে একটি রিকোয়েস্টের জন্য কোন ডেটা লাগবে, আর template ঠিক করে সেটি দেখতে কেমন হবে।
+  - Django template language ইচ্ছা করেই argument দিয়ে মেথড কল করতে পারে না, তাই এটি filter() কুয়েরি চালাতে পারে না।
+  - URLconf শুধু path-কে view-এর সাথে জুড়ে দেয় - ডেটাবেসে এরা কখনো হাত দেয় না।
+explanation: |
+  Django-র MVT প্যাটার্নে **model** (`models.py`) ডেটার বর্ণনা দেয় এবং ডেটাবেসের সাথে কথা বলে, **view** (`views.py`)
+  রিকোয়েস্ট গ্রহণ করে, model-এর কাছ থেকে ঠিক যতটুকু ডেটা দরকার ততটুকুই চেয়ে নেয় (`filter(...).order_by(...)`) এবং একটি
+  template বেছে নেয়, আর **template** সেই ডেটাকে HTML-এ রূপ দেয়। URLconf শুধু path-গুলোকে view-এর দিকে route করে।
+  option 4 কাজ করে ঠিকই, কিন্তু auto-escaping-এর সুবিধা ছুড়ে ফেলে এবং HTML বদলানো কঠিন করে তোলে; option 3 সম্ভবই নয়,
+  কারণ template argument দিয়ে `filter()` কল করতে পারে না - HTML-এর ভেতরে logic ঢুকতে না দেওয়ার জন্য এটি ইচ্ছাকৃত একটি
+  design সিদ্ধান্ত।

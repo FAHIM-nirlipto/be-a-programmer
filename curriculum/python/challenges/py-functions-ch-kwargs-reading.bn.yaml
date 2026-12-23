@@ -1,0 +1,19 @@
+title: "কোড রিডিং: কোন আর্গুমেন্ট কে পায়?"
+objective: positional, default, *args, keyword-only ও **kwargs প্যারামিটার কীভাবে মান পায় তা অনুসরণ করা।
+instructions: |
+  ফাংশন আর কলটি মন দিয়ে পড়ুন, তারপর কলটি কী প্রিন্ট করে তা বেছে নিন। চালাবেন না - প্রতিটি আর্গুমেন্ট কোন প্যারামিটারে
+  যাচ্ছে তা অনুসরণ করুন।
+question: কলটি কী প্রিন্ট করে?
+options:
+  - "Rina: 3 items [EXPRESS] gift=True note=ring bell"
+  - "Rina: 5 items [EXPRESS]"
+  - "Rina: 3 items gift=True express=True note=ring bell"
+  - "TypeError: express অবশ্যই gift-এর আগে দিতে হবে"
+hints:
+  - "customer-এর পরের সব বাড়তি positional আর্গুমেন্ট *items জড়ো করে। \"Rina\"-র পরে কয়টি সাধারণ স্ট্রিং আছে?"
+  - express একটি নামযুক্ত প্যারামিটার, তাই express=True কলের যেখানেই থাকুক, সেখানেই যায় - **extras-এ নয়।
+  - keyword আর্গুমেন্ট যেকোনো ক্রমে দেওয়া যায়। extras শুধু সেই keyword-গুলো পায়, যেগুলো অন্য কোনো প্যারামিটারের সাথে মেলে না।
+explanation: |
+  `"Rina"` বসে `customer`-এ; বাকি তিনটি positional স্ট্রিং যায় `items` tuple-এ। `express=True` keyword-only প্যারামিটার
+  `express`-এর সাথে মেলে, তাই `[EXPRESS]` যোগ হয়। বাকি থাকা keyword `gift` ও `note` গিয়ে পড়ে `extras` dict-এ, যা লুপটি
+  key-এর sorted ক্রমে প্রিন্ট করে। কলে keyword আর্গুমেন্ট যেকোনো ক্রমে থাকতে পারে, তাই 4 নম্বর অপশনটি ভুল।

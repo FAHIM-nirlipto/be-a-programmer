@@ -55,7 +55,8 @@ public class ProfileController {
     @GetMapping
     public MeResponse me() {
         Long id = CurrentUser.id();
-        User u = users.findById(id).orElseThrow(() -> ApiException.unauthorized("Account not found"));
+        User u = users.findById(id).orElseThrow(() -> ApiException.unauthorized(
+                com.beaprogrammer.curriculum.Lang.pick("Account not found", "অ্যাকাউন্টটি পাওয়া যায়নি")));
         return new MeResponse(AuthController.UserDto.of(u), ProfileDto.of(profile(id)));
     }
 
@@ -116,7 +117,8 @@ public class ProfileController {
         }
         if (req.mentorMode() != null) {
             if (!MENTOR_MODES.contains(req.mentorMode())) {
-                throw ApiException.validation("mentorMode", "unknown mentor mode");
+                throw ApiException.validation("mentorMode",
+                        com.beaprogrammer.curriculum.Lang.pick("unknown mentor mode", "অজানা মেন্টর মোড"));
             }
             p.setMentorMode(req.mentorMode());
         }
@@ -134,7 +136,8 @@ public class ProfileController {
 
     private void requireTrack(String id) {
         if (curriculum.get().track(id).isEmpty()) {
-            throw ApiException.validation("careerTrack", "unknown track " + id);
+            throw ApiException.validation("careerTrack",
+                    com.beaprogrammer.curriculum.Lang.pick("unknown track " + id, "অজানা ট্র্যাক " + id));
         }
     }
 

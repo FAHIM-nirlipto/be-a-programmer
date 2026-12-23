@@ -9,6 +9,7 @@ import { Badge, Card } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/input";
 import { Segmented } from "@/components/ui/misc";
 import { http } from "@/lib/api";
+import { useT, type MessageKey, type Translator } from "@/lib/i18n";
 import type { InterviewAnswerResult, InterviewQuestionView } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -18,23 +19,52 @@ export const DIFFICULTY_TONE: Record<string, "success" | "warning" | "danger" | 
   hard: "danger",
 };
 
+const TYPE_KEY: Record<string, MessageKey> = {
+  concept: "grow.interview.type.concept",
+  technical: "grow.interview.type.technical",
+  coding: "grow.interview.type.coding",
+  sql: "grow.interview.type.sql",
+  debugging: "grow.interview.type.debugging",
+  "system-design": "grow.interview.type.system-design",
+  behavioral: "grow.interview.type.behavioral",
+};
+
+const DIFFICULTY_KEY: Record<string, MessageKey> = {
+  easy: "grow.interview.diff.easy",
+  medium: "grow.interview.diff.medium",
+  hard: "grow.interview.diff.hard",
+};
+
+/** Question type as shown to the learner (the server sends the id, e.g. "system-design"). */
+export function questionTypeLabel(t: Translator, type: string): string {
+  const key = TYPE_KEY[type];
+  return key ? t(key) : type;
+}
+
+/** Difficulty as shown to the learner (the server sends "easy" | "medium" | "hard"). */
+export function difficultyLabel(t: Translator, difficulty: string): string {
+  const key = DIFFICULTY_KEY[difficulty];
+  return key ? t(key) : difficulty;
+}
+
 function coverageTone(c: number) {
   return c >= 70 ? "bg-success" : c >= 40 ? "bg-warning" : "bg-danger";
 }
 
 /** Key-point coverage meter: how many of the expected key points the answer mentioned (a keyword heuristic, not a grade). */
 export function CoverageMeter({ value }: { value: number }) {
+  const t = useT();
   const v = Math.max(0, Math.min(100, value));
   return (
     <div>
       <div className="mb-1 flex items-baseline justify-between gap-2">
-        <span className="text-sm font-semibold">Key-point coverage</span>
+        <span className="text-sm font-semibold">{t("grow.practice.coverage")}</span>
         <span className="font-display text-2xl font-bold">{v}%</span>
       </div>
-      <div role="meter" aria-valuenow={v} aria-valuemin={0} aria-valuemax={100} aria-label="Key-point coverage" className="h-3 overflow-hidden rounded-full bg-surface-2">
+      <div role="meter" aria-valuenow={v} aria-valuemin={0} aria-valuemax={100} aria-label={t("grow.practice.coverage")} className="h-3 overflow-hidden rounded-full bg-surface-2">
         <div className={cn("h-full rounded-full transition-[width] duration-700", coverageTone(v))} style={{ width: `${v}%` }} />
       </div>
-      <p className="mt-1 text-xs text-muted">A keyword check of the key points an interviewer listens for - compare with the model answer yourself.</p>
+      <p className="mt-1 text-xs text-muted">{t("grow.practice.coverageHint")}</p>
     </div>
   );
 }
@@ -42,6 +72,7 @@ export function CoverageMeter({ value }: { value: number }) {
 type Score = "0" | "1" | "2" | "3" | "4" | "5";
 
 export function PracticeQuestion({ bankId, question, onAnswered }: { bankId: string; question: InterviewQuestionView; onAnswered?: () => void }) {
+  const t = useT();
   const qc = useQueryClient();
   const [answer, setAnswer] = useState("");
   const [score, setScore] = useState<Score>("0");
@@ -65,11 +96,11 @@ export function PracticeQuestion({ bankId, question, onAnswered }: { bankId: str
   return (
     <Card className="min-w-0">
       <div className="flex flex-wrap items-center gap-2">
-        <Badge tone="accent">{question.type}</Badge>
-        <Badge tone={DIFFICULTY_TONE[question.difficulty] ?? "neutral"}>{question.difficulty}</Badge>
+        <Badge tone="accent">{questionTypeLabel(t, question.type)}</Badge>
+        <Badge tone={DIFFICULTY_TONE[question.difficulty] ?? "neutral"}>{difficultyLabel(t, question.difficulty)}</Badge>
         {question.answered && (
           <Badge tone="info">
-            answered before{question.lastCoverage != null ? ` · ${question.lastCoverage}%` : ""}
+            {question.lastCoverage != null ? t("grow.practice.answeredBeforePct", { pct: question.lastCoverage }) : t("grow.practice.answeredBefore")}
           </Badge>
         )}
       </div>
@@ -86,7 +117,7 @@ export function PracticeQuestion({ bankId, question, onAnswered }: { bankId: str
           }}
         >
           <label htmlFor="iv-answer" className="text-sm font-medium">
-            Your answer
+            {t("grow.practice.yourAnswer")}
           </label>
           <Textarea
             id="iv-answer"
@@ -94,28 +125,28 @@ export function PracticeQuestion({ bankId, question, onAnswered }: { bankId: str
             onChange={(e) => setAnswer(e.target.value)}
             maxLength={20000}
             className="min-h-40 text-[15px]"
-            placeholder="Answer as you would out loud in an interview: define it, give an example, mention trade-offs..."
+            placeholder={t("grow.practice.placeholder")}
           />
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs font-medium text-muted" id="self-score-label">
-                How confident are you? (optional)
+                {t("grow.practice.confident")}
               </span>
               <Segmented<Score>
-                label="Self-score from 1 to 5"
+                label={t("grow.practice.selfScore")}
                 size="sm"
                 value={score}
                 onChange={setScore}
                 options={[
-                  { value: "0", label: "skip" },
+                  { value: "0", label: t("grow.practice.skip") },
                   ...(["1", "2", "3", "4", "5"] as const).map((v) => ({ value: v, label: v })),
                 ]}
               />
             </div>
-            <span className="text-xs text-muted">{words} words{words > 0 && words < 15 ? " · 15+ words earn XP" : ""}</span>
+            <span className="text-xs text-muted">{words > 0 && words < 15 ? t("grow.practice.wordsXp", { n: words }) : t("grow.practice.words", { n: words })}</span>
           </div>
           <Button type="submit" variant="accent" loading={submit.isPending} disabled={!answer.trim()}>
-            Submit answer
+            {t("grow.practice.submit")}
           </Button>
         </form>
       ) : (
@@ -123,9 +154,9 @@ export function PracticeQuestion({ bankId, question, onAnswered }: { bankId: str
           <CoverageMeter value={r.coverage} />
           <div className="grid gap-4 md:grid-cols-2">
             <div className="min-w-0">
-              <p className="mb-1.5 text-sm font-semibold text-success">Covered ({r.covered.length})</p>
+              <p className="mb-1.5 text-sm font-semibold text-success">{t("grow.practice.covered", { n: r.covered.length })}</p>
               {r.covered.length === 0 ? (
-                <p className="text-sm text-muted">None of the key points were detected.</p>
+                <p className="text-sm text-muted">{t("grow.practice.noneCovered")}</p>
               ) : (
                 <ul className="space-y-1.5 text-sm">
                   {r.covered.map((k) => (
@@ -137,9 +168,9 @@ export function PracticeQuestion({ bankId, question, onAnswered }: { bankId: str
               )}
             </div>
             <div className="min-w-0">
-              <p className="mb-1.5 text-sm font-semibold text-danger">Missed ({r.missed.length})</p>
+              <p className="mb-1.5 text-sm font-semibold text-danger">{t("grow.practice.missed", { n: r.missed.length })}</p>
               {r.missed.length === 0 ? (
-                <p className="text-sm text-muted">Nothing missed - great.</p>
+                <p className="text-sm text-muted">{t("grow.practice.nothingMissed")}</p>
               ) : (
                 <ul className="space-y-1.5 text-sm">
                   {r.missed.map((k) => (
@@ -152,18 +183,18 @@ export function PracticeQuestion({ bankId, question, onAnswered }: { bankId: str
             </div>
           </div>
           <details className="rounded-xl border border-border p-3" open>
-            <summary className="cursor-pointer text-sm font-semibold">Your answer</summary>
+            <summary className="cursor-pointer text-sm font-semibold">{t("grow.practice.yourAnswer")}</summary>
             <p className="mt-2 whitespace-pre-wrap text-sm text-muted">{answer}</p>
           </details>
           <div className="rounded-xl border border-border bg-surface-2/50 p-4">
-            <p className="mb-2 text-sm font-semibold">Model answer</p>
+            <p className="mb-2 text-sm font-semibold">{t("grow.practice.modelAnswer")}</p>
             <Markdown>{r.modelAnswer}</Markdown>
           </div>
           <div className="flex flex-wrap gap-2">
             {challenge && (
               <Button asChild variant="secondary">
                 <Link to={`/challenges/${challenge}`}>
-                  <Swords /> Practise it in code
+                  <Swords /> {t("grow.practice.practiseInCode")}
                 </Link>
               </Button>
             )}
@@ -173,7 +204,7 @@ export function PracticeQuestion({ bankId, question, onAnswered }: { bankId: str
                 submit.reset();
               }}
             >
-              Try again
+              {t("grow.practice.tryAgain")}
             </Button>
           </div>
         </div>

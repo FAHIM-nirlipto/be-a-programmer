@@ -1,0 +1,50 @@
+title: "GridSearchCV-এর মতো করে parameter grid expand করুন"
+objective: একটি hyperparameter grid-এর প্রতিটি combination scikit-learn-এর ক্রমে তৈরি করা এবং একটি search কতটি fit চালাবে তা গোনা।
+instructions: |
+  `GridSearchCV` `ParameterGrid` দিয়ে লিস্টের একটি dictionary-কে candidate setting-এ পরিণত করে। সেটি নতুন করে বানান।
+
+  **stdin**:
+
+  * লাইন 1: `cv K` - cross-validation fold-এর সংখ্যা
+  * তারপর শূন্য বা একাধিক লাইন `name: value1 value2 ...` (মানগুলো সাধারণ শব্দ; সেগুলোকে text হিসেবেই রাখুন)
+
+  নিয়মগুলো (scikit-learn-এর `ParameterGrid`-এর মতোই):
+
+  * parameter-এর **নামগুলো বর্ণানুক্রমে** সাজান;
+  * প্রতিটি combination তৈরি করুন; বর্ণানুক্রমে **শেষ** নামটি সবচেয়ে দ্রুত বদলায়;
+  * কোনো parameter-ই না থাকলে ঠিক একটি candidate থাকে - মডেলের default মানগুলো।
+
+  `candidates N` প্রিন্ট করুন, তারপর প্রতিটি candidate `i: name=value, name=value` আকারে (1 থেকে নম্বর, নামগুলো বর্ণানুক্রমে;
+  ফাঁকা grid-এর জন্য `i: (defaults)` প্রিন্ট করুন), এবং সবশেষে fit-এর সংখ্যা:
+  `fits N*K + 1 refit = TOTAL`।
+
+  উদাহরণ, ইনপুট:
+
+  ```text
+  cv 5
+  max_depth: 3 5
+  learning_rate: 0.1 0.01
+  ```
+
+  আউটপুট:
+
+  ```text
+  candidates 4
+  1: learning_rate=0.1, max_depth=3
+  2: learning_rate=0.1, max_depth=5
+  3: learning_rate=0.01, max_depth=3
+  4: learning_rate=0.01, max_depth=5
+  fits 20 + 1 refit = 21
+  ```
+hints:
+  - candidate-এর সংখ্যা হলো লিস্টগুলোর দৈর্ঘ্যের গুণফল, যোগফল নয়। ফাঁকা গুণফলের মান 1।
+  - itertools.product(*lists) এমনভাবে combination দেয় যেন শেষ লিস্টটি সবচেয়ে দ্রুত বদলায় - নামগুলো সাজানো থাকলে ঠিক যে ক্রমটি আপনার দরকার।
+  - "keys = sorted(grid); combos = list(product(*(grid[k] for k in keys)))। ফাঁকা grid-এর জন্য product() একটিমাত্র ফাঁকা tuple দেয় - join করা text ফাঁকা হলে (defaults) প্রিন্ট করুন।"
+explanation: |
+  grid হলো মানের লিস্টগুলোর Cartesian product, তাই candidate-এর সংখ্যা গুণ হয়ে বাড়ে: একটি parameter-এ আর তিনটি মান যোগ করলে
+  search-এর সময় তিন গুণ হয়ে যেতে পারে। `cv=K` হলে প্রতিটি candidate K বার fit হয়, আর ডিফল্ট `refit=True` থাকলে বিজয়ীকে
+  পুরো training ডেটায় আরও একবার fit করা হয় - `+ 1` সেখান থেকেই আসে।
+
+  আগে নামগুলো sort করলে ক্রমটি dictionary কীভাবে লেখা হয়েছে তার উপর নির্ভর করে না, আর scikit-learn-এর `ParameterGrid`-ও তাই
+  করে (`list(ParameterGrid({}))` হলো `[{}]`, default মানসহ একটি candidate)। এখানে মানগুলো text হিসেবে রাখা হয়েছে কারণ ক্রম আর
+  সংখ্যাটাই আসল; বাস্তব কোডে এগুলো `None`, `0.1` বা `True`-এর মতো পাইথন অবজেক্ট।

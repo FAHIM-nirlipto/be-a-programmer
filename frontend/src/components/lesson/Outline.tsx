@@ -1,5 +1,6 @@
 import { useEffect, useState, type RefObject } from "react";
 import { cn } from "@/lib/utils";
+import { useT } from "@/lib/i18n";
 
 export interface Heading {
   id: string;
@@ -53,11 +54,12 @@ export function useSectionOutline(container: RefObject<HTMLElement | null>, key:
 }
 
 export function Outline({ headings, active, extra }: { headings: Heading[]; active: string | null; extra: Heading[] }) {
+  const t = useT();
   const all = [...headings, ...extra];
   if (all.length === 0) return null;
   return (
-    <nav aria-label="On this page" className="text-sm">
-      <p className="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-muted">On this page</p>
+    <nav aria-label={t("learn.outline.title")} className="text-sm">
+      <p className="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-muted">{t("learn.outline.title")}</p>
       <ul className="space-y-0.5 border-l border-border">
         {all.map((h) => (
           <li key={h.id}>

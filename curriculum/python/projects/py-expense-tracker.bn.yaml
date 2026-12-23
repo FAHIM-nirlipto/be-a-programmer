@@ -1,0 +1,85 @@
+title: ব্যক্তিগত খরচের হিসাব (Expense Tracker)
+summary: >
+  SQLite-ভিত্তিক একটি CLI expense tracker বানান: category সহ আয় ও ব্যয় রেকর্ড, মাসিক budget নির্ধারণ, ব্যাংকের CSV
+  export import আর মাসিক রিপোর্ট প্রিন্ট। এতে sqlite3, ট্রানজ্যাকশন, CSV, dataclass, টাকার জন্য Decimal, argparse ও
+  pytest অনুশীলন হবে।
+scenario: |
+  তানভীর ঢাকায় সদ্য প্রথম চাকরিতে যোগ দিয়েছেন, আর প্রতি মাসের 20 তারিখের মধ্যেই তাঁর বেতন উধাও হয়ে যায়। ব্যাংক থেকে
+  তিনি statement CSV আকারে নামাতে পারেন, কিন্তু কখনো খুলে দেখেন না। তিনি একটি ছোট টুল চান: "আমি ব্যাংকের CSV import
+  করব, প্রতিটি খরচ Food, Rent, Transport-এর মতো category-তে রাখব, আর যেকোনো সময় জানতে চাই এই মাসে খাওয়ার budget-এর আর
+  কতটা বাকি। আর বেশি খরচ করে ফেলার আগে আমাকে সাবধান করবেন।"
+functional:
+  - "তারিখ, অঙ্ক, category ও ঐচ্ছিক নোট সহ আয় বা ব্যয়ের entry যোগ করা।"
+  - "একটি মাসের entry-র তালিকা, চাইলে category দিয়ে filter করে; id দিয়ে entry সম্পাদনা ও মোছা।"
+  - "প্রতি category-র মাসিক budget নির্ধারণ; `report` খরচ বনাম budget, বাকি অঙ্ক ও শতাংশ সহ দেখায়।"
+  - কোনো খরচে category তার budget-এর 80% ও 100% ছাড়ালে সতর্ক করা।
+  - "সাধারণ keyword নিয়ম দিয়ে category ঠিক করে ব্যাংকের CSV (date, description, amount) import করা (যেমন 'Foodpanda' -> Food); duplicate বাদ যাবে।"
+  - একটি মাসের entry CSV-তে export করা।
+nonFunctional:
+  - "টাকা রাখা হয় integer পয়সা (বা Decimal) হিসেবে, কখনো float নয়; রিপোর্টে 2 ঘর দশমিক দেখায়।"
+  - "সব SQL-এ ? placeholder; import একটিমাত্র ট্রানজ্যাকশনে চলে - খারাপ ফাইল কিছুই import করে না।"
+  - "duplicate import row UNIQUE constraint দিয়ে ধরা হয় এবং error নয়, skipped হিসেবে গোনা হয়।"
+  - "Repository layer SQL-কে আলাদা রাখে; CLI কখনো SQL বানায় না।"
+  - "in-memory ডেটাবেস fixture ব্যবহার করে অন্তত 15টি pytest টেস্ট।"
+architecture: |
+  ```text
+   cli.py (argparse) ──> service.py (budgets, warnings, reports)
+                              │
+                              ▼
+                        repository.py (sqlite3, SQL only, ? placeholders)
+                              │
+                              ▼
+                        expenses.db (SQLite file)
+
+   importer.py: csv.DictReader -> rules -> repository.add_many() in ONE transaction
+  ```
+tasks:
+  - schema ডিজাইন করুন এবং PRAGMA foreign_keys = ON সহ একটি create_schema(con) ফাংশন লিখুন।
+  - schema সহ in-memory connection দেয় এমন একটি pytest fixture লিখুন।
+  - টেস্ট সহ repository ফাংশন (add_entry, list_entries, set_budget, spent_by_category) বাস্তবায়ন করুন।
+  - Decimal দিয়ে টাকা parse/format করার helper লিখুন এবং rounding-এর edge case টেস্ট করুন।
+  - একটি ট্রানজ্যাকশনের ভেতরে category নিয়ম ও duplicate শনাক্তকরণ সহ CSV importer বাস্তবায়ন করুন।
+  - রিপোর্ট ও budget সতর্কতা বাস্তবায়ন করুন।
+  - CLI বানান এবং README লিখুন।
+milestones:
+  - id: m1
+    title: Schema ও repository
+    description: entry-গুলো SQLite-এ নিরাপদে রাখুন।
+    acceptance:
+      - schema-তে primary key, foreign key, CHECK ও UNIQUE constraint আছে।
+      - repository ফাংশনগুলো শুধু ? placeholder ব্যবহার করে (f-string SQL-এর জন্য grep করলে কিছু পাওয়া যায় না)।
+      - টেস্ট in-memory ডেটাবেস fixture ব্যবহার করে এবং পাস করে।
+  - id: m2
+    title: টাকার সঠিক হিসাব
+    description: floating-point ভুল এড়ান।
+    acceptance:
+      - "অঙ্ক integer (পয়সা) বা Decimal হিসেবে রাখা; একটি টেস্ট প্রমাণ করে 0.1 + 0.2 ধাঁচের ভুল ঘটতে পারে না।"
+      - "'1,250.50' ও '-99' parse হয়; 'abc' দিলে স্পষ্ট error আসে।"
+  - id: m3
+    title: Budget ও রিপোর্ট
+    description: "\"আর কত বাকি?\" প্রশ্নের উত্তর দিন।"
+    acceptance:
+      - "`report --month 2026-11` প্রতিটি category-র খরচ, budget, বাকি ও শতাংশ প্রিন্ট করে।"
+      - budget-এর 80% ও 100%-এ সতর্কতা দেখায়।
+      - budget নেই এমন category আলাদা করে দেখানো হয়।
+  - id: m4
+    title: ব্যাংক CSV import
+    description: আসল ডেটা দ্রুত ও নিরাপদে ভেতরে আনুন।
+    acceptance:
+      - একই ফাইল দুবার import করলে কেবল প্রথমবার row যোগ হয় ("skipped 42 duplicates")।
+      - একটিও ভাঙা row থাকা ফাইল কিছুই import করে না এবং লাইন নম্বর জানায়।
+      - keyword নিয়ম category ঠিক করে; না মিললে row যায় "Uncategorised"-এ।
+  - id: m5
+    title: ডেলিভারি
+    description: অন্য কেউ যাতে ব্যবহার করতে পারে তেমন করুন।
+    acceptance:
+      - অন্তত 15টি টেস্ট পাস করে; ruff check কোনো error দেয় না।
+      - README-তে একটি নমুনা CSV, উদাহরণ কমান্ড ও একটি উদাহরণ রিপোর্ট আছে।
+reviewChecklist:
+  - সংরক্ষিত টাকার জন্য কোথাও float ব্যবহার হয়নি।
+  - সব SQL parameterised এবং repository মডিউলে থাকে।
+  - import একটিমাত্র ট্রানজ্যাকশন; কোনো row ব্যর্থ হলে পুরো ফাইল rollback হয়।
+  - duplicate-এর IntegrityError এমনভাবে সামলানো হয় যাতে ভুল করে আগের ভালো row rollback না হয়।
+  - যে মাসে কোনো entry নেই বা যে category-র budget নেই, সেখানেও রিপোর্ট সঠিক।
+  - টেস্ট in-memory ডেটাবেস ব্যবহার করে এবং edge case কভার করে।
+  - README-তে আসল উদাহরণ আউটপুট আছে।

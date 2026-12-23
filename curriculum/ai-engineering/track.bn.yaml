@@ -1,0 +1,45 @@
+title: AI Engineer
+tagline: আধুনিক AI মডেলের ওপর কাজের ও নিরাপদ application বানান।
+description: >
+  AI engineer-রা neural network ও large language model দিয়ে product বানান: chat assistant, document থেকে প্রশ্নোত্তর,
+  retrieval-augmented generation (RAG), tool ব্যবহার করা agent এবং evaluation pipeline। আপনি শিখবেন মডেলগুলো কীভাবে
+  কাজ করে, কীভাবে দায়িত্বশীলভাবে সেগুলো ব্যবহার করতে হয় এবং কীভাবে Ollama দিয়ে সেগুলো নিজের মেশিনে চালাতে হয়, যাতে
+  কোনো paid API-র দরকার না হয়।
+outcomes:
+  - engineering পর্যায়ে neural network, transformer ও embedding ব্যাখ্যা করা।
+  - একটি local মডেল দিয়ে নিজের document-এর ওপর একটি RAG application বানানো।
+  - একটি tool-calling agent বানানো এবং তার উত্তর evaluate করা।
+readiness:
+  - আপনি ব্যাখ্যা করতে পারেন একটি LLM কেন hallucinate করে এবং তা কমানোর তিনটি উপায় কী।
+  - আপনি একটি RAG pipeline শুরু থেকে শেষ পর্যন্ত বানাতে ও evaluate করতে পারেন।
+portfolio:
+  - একটি local RAG application, সাথে একটি evaluation set এবং তার সীমাবদ্ধতা বর্ণনা করা একটি README।
+stages:
+  - id: ai-foundations
+    title: Neural Network
+    modules:
+      - { id: ai-python, title: AI-এর জন্য পাইথন }
+      - { id: ai-neural-networks, title: Neural Network-এর বেসিক }
+      - { id: ai-deep-learning, title: Deep Learning-এর ধারণা }
+      - { id: ai-pytorch, title: PyTorch দিয়ে কাজ }
+      - { id: ai-tensorflow, title: TensorFlow-এর বেসিক }
+  - id: ai-llm
+    title: Language Model
+    modules:
+      - { id: ai-transformers, title: Transformer কীভাবে কাজ করে }
+      - { id: ai-embeddings, title: Embedding (অর্থকে সংখ্যায় প্রকাশ) }
+      - { id: ai-vector-db, title: Vector ডেটাবেস }
+      - { id: ai-llms, title: Large Language Model (বড় ভাষা মডেল) }
+      - { id: ai-prompting, title: Prompt Engineering (প্রম্পট লেখার কৌশল) }
+      - { id: ai-rag, title: Retrieval-Augmented Generation (RAG) পদ্ধতি }
+  - id: ai-apps
+    title: AI Application
+    modules:
+      - { id: ai-tool-calling, title: Tool Calling-এর ব্যবহার }
+      - { id: ai-agents, title: AI Agent বানানো }
+      - { id: ai-evaluation, title: মডেল Evaluation }
+      - { id: ai-safety, title: AI Safety (নিরাপত্তা) }
+      - { id: ai-local-llms, title: নিজের মেশিনে LLM }
+      - { id: ai-ollama, title: Ollama-র ব্যবহার }
+      - { id: ai-serving, title: মডেল Serving }
+      - { id: ai-deployment, title: AI Application Deploy করা }

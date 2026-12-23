@@ -43,6 +43,25 @@ quiz:
       - "It is not faster than a list"
     answer: 1
     explanation: A set is a hash table. Lookup is O(1) on average, while a list must be scanned item by item (O(n)).
+  - type: output
+    question: What does this print?
+    code: |
+      s = {1, 2, 3}
+      s.add(2)
+      s.discard(7)
+      s.update([3, 4, 4])
+      print(len(s), 4 in s)
+    answer: "4 True"
+    explanation: "Adding 2 again changes nothing, discard(7) ignores a missing value, and update adds only the new value 4 (once). The set is {1, 2, 3, 4}."
+  - type: choice
+    question: You have a list of 1,000,000 customer ids and must check 50,000 incoming ids against it. What is the best approach?
+    options:
+      - "Use `id in id_list` for each of the 50,000 checks"
+      - "Convert the list to a set once, before the loop, and use `id in id_set` inside the loop"
+      - "Convert the list to a set inside the loop, for every check"
+      - "Sort the list first, then use `id in id_list`"
+    answer: 1
+    explanation: Building the set costs one pass over the list; after that every check is a hash lookup. Checking the list directly scans up to a million items per check, and converting inside the loop repeats the expensive part 50,000 times. Sorting does not make `in` on a list any faster.
 exercise:
   prompt: >
     Print the sorted list of skills that the job requires but the candidate does not have:
@@ -174,6 +193,59 @@ print(sorted(tags))
    because sets are unordered. (`list(dict.fromkeys(visits))` is a one-line alternative you will meet with dicts.)
 6. `discard("java")` silently ignores the missing value, whereas `remove("java")` would raise `KeyError`.
 
+## Another worked example
+
+The first example compared two months of visitors. Here the same algebra answers a different everyday question -
+"**what changed** between yesterday and today?" - and then we check permissions with subset tests, change a set in
+place, and use a `frozenset` as a dictionary key.
+
+```python
+yesterday = ["tea", "rice", "oil", "salt", "tea"]
+today = ["rice", "sugar", "oil", "milk", "sugar"]
+
+old, new = set(yesterday), set(today)
+print("added:    ", sorted(new - old))
+print("removed:  ", sorted(old - new))
+print("unchanged:", sorted(old & new))
+
+# permission check: does the user have EVERY required permission?
+required = {"read", "write"}
+editor = {"read", "write", "comment"}
+viewer = {"read", "comment"}
+print(required <= editor, required <= viewer, sorted(required - viewer))
+
+# isdisjoint: True when the two collections share nothing
+allergies = {"peanut", "prawn"}
+print(allergies.isdisjoint(["rice", "egg"]), allergies.isdisjoint(["prawn", "rice"]))
+
+# update and &= change the set in place
+all_items = set()
+for day in (yesterday, today):
+    all_items.update(day)
+print(len(all_items), sorted(all_items))
+all_items &= {"tea", "milk", "bread"}
+print(sorted(all_items))
+
+# frozenset: an immutable set can be a dict key - the order of the pair does not matter
+distance = {frozenset(["Dhaka", "Sylhet"]): 245}
+print(distance[frozenset(["Sylhet", "Dhaka"])])
+```
+
+What is new here:
+
+* **Difference in both directions is a "diff".** `new - old` is what appeared, `old - new` is what disappeared,
+  `old & new` is what stayed. The three lines print `['milk', 'sugar']`, `['salt', 'tea']` and `['oil', 'rice']`
+  after their labels.
+* `required <= editor` asks "is every required permission in the user's set?". It prints
+  `True False ['write']` - and `required - viewer` tells you exactly *which* permission is missing.
+* `isdisjoint` is the opposite question: "do they have **nothing** in common?". It is a method, so it accepts a
+  plain list: `True False`.
+* `update` adds many items at once and `&=` keeps only the items that are also on the right. Both change the set
+  itself instead of creating a new one: `6 ['milk', 'oil', 'rice', 'salt', 'sugar', 'tea']`, then
+  `['milk', 'tea']` (`bread` was never in the set, so it does not appear).
+* A normal set is mutable and therefore cannot be a dict key; a `frozenset` can. Because sets have no order,
+  `frozenset(["Sylhet", "Dhaka"])` equals `frozenset(["Dhaka", "Sylhet"])` and the lookup prints `245`.
+
 ## Common mistakes
 
 * **`{}` for an empty set** - it is an empty dict. Use `set()`.
@@ -182,6 +254,20 @@ print(sorted(tags))
 * **Putting lists into a set.** `{[1, 2]}` raises `TypeError: unhashable type: 'list'`. Convert to a tuple.
 * **`set("hello")`** gives the *characters* `{'h', 'e', 'l', 'o'}`, not a set with one word. Use `{"hello"}`.
 * **Losing data by deduplicating.** Converting to a set drops duplicates *and* the order; make sure neither matters.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, and compare with the expected result.
+
+1. **Different letters.** Print how many *different* letters the word `"mississippi"` contains.
+   *Expected:* `4`.
+2. **In both lists.** Given `[1, 2, 3, 4, 5, 6]` and `[4, 5, 6, 7, 8]`, print the numbers that appear in both, as
+   a sorted list. *Expected:* `[4, 5, 6]`.
+3. **Any duplicates?** Without writing a loop, print `True` if a list contains a duplicate and `False` if it does
+   not (hint: compare two lengths). Try it with `[3, 7, 1, 7]` and `[3, 7, 1]`. *Expected:* `True`, then `False`.
+
+Always wrap a set in `sorted(...)` before you compare your output with an expected result - the order in which a
+set prints is not something you control.
 
 ## Mini assignment
 

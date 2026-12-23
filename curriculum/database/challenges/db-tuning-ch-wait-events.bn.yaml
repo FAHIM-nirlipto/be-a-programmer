@@ -1,0 +1,25 @@
+title: শীর্ষ wait event-গুলো পড়ুন
+objective: কিছু বদলানোর আগে Oracle wait event-গুলোকে তাদের সবচেয়ে সম্ভাব্য কারণের সাথে মিলিয়ে দেখা।
+instructions: |
+  একটি order-entry সিস্টেমের ব্যবহারকারীদের অভিযোগ, ব্যস্ত সময়ে **একটি order সেভ করতে** কয়েক সেকেন্ড লেগে যায়, অথচ
+  search দ্রুতই চলে। এক ঘণ্টার একটি AWR রিপোর্টের (Oracle 19c) "Top Foreground Events by Total Wait Time" অংশে দেখা
+  যাচ্ছে:
+question: কোন ব্যাখ্যাটি সবচেয়ে ভালো?
+options:
+  - "index lookup-এর জন্য ডিস্কগুলো খুব ধীর; db file sequential read-ই মূল সমস্যা।"
+  - "বেশিরভাগ সময় যাচ্ছে commit-গুলো redo log-এ লেখা হওয়ার অপেক্ষায় (log file sync) - commit কত ঘন ঘন হচ্ছে (যেমন প্রতিটি row-এর পর commit) এবং redo log লেখার latency যাচাই করুন; দ্বিতীয়ত, session-গুলো একই row নিয়ে একে অপরকে আটকে দিচ্ছে (row lock contention), তাই counter টেবিলের মতো hot row এবং দীর্ঘ transaction খুঁজে দেখুন।"
+  - "DB CPU 23.5%, তাই অন্য সবকিছুর আগে সার্ভারের আরও CPU দরকার।"
+  - "wait event কোনো কাজের নয়; সমাধান হলো সব index rebuild করা।"
+hints:
+  - "% DB time অনুযায়ী সাজান: কোন event-টি সবার উপরে, আর সেটি কোন wait class-এর?"
+  - "log file sync ঘটে প্রতিবার যখন একটি session commit করে এবং LGWR redo লিখে শেষ করার অপেক্ষায় থাকে।"
+  - "enq: TX - row lock contention মানে একটি session এমন একটি row-এর জন্য অপেক্ষা করছে যা অন্য একটি session lock করেছে এবং এখনো commit করেনি।"
+explanation: |
+  DB time-এর 48% জুড়ে `log file sync`, তা-ও এক ঘণ্টায় ~413K wait - এটি ইঙ্গিত করে **খুব ঘন ঘন commit**-এর দিকে (প্রায়ই
+  লুপের ভেতরে row ধরে ধরে commit) এবং/অথবা ধীর redo log storage-এর দিকে; প্রচলিত সমাধান হলো প্রতিটি business
+  transaction ধরে commit-গুলো একসাথে করা এবং redo log দ্রুত storage-এ রাখা। গড়ে 300 ms-এর `enq: TX - row lock
+  contention` মানে session-গুলো একই row-এর জন্য লাইনে দাঁড়াচ্ছে - এর ক্লাসিক হোতা হলো "next order number" ধরনের একটি
+  টেবিল, যা প্রতিটি insert-এ update হয় (এর বদলে sequence বা identity column ব্যবহার করুন), অথবা এমন transaction যা
+  অনেকক্ষণ খোলা থাকে। `db file sequential read` (single-block read, সাধারণত index access) মাত্র 5%, আর 1.7 ms-এ সেটি
+  দ্রুতই। parameter বদলানো বা hardware কেনার আগে এ ধরনের ডেটা দিয়ে সমস্যা নির্ণয় করুন। (AWR ও ASH-এর জন্য Oracle
+  Diagnostics Pack লাইসেন্স লাগে; Statspack হলো বিনা খরচের বিকল্প।)

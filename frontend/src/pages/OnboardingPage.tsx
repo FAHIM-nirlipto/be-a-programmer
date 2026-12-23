@@ -8,16 +8,17 @@ import { TrackIcon, coverageText } from "@/components/roadmap/meta";
 import { Button } from "@/components/ui/button";
 import { ErrorState, ProgressBar, Skeleton, Spinner } from "@/components/ui/misc";
 import { errorMessage, http } from "@/lib/api";
+import { useT, type MessageKey } from "@/lib/i18n";
 import { useMe, useTracks } from "@/lib/queries";
 import type { Dashboard, Experience, Plan, Profile } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { usePrefs } from "@/stores/prefs";
 
-const EXPERIENCES: { value: Experience; title: string; text: string }[] = [
-  { value: "NONE", title: "I have never programmed", text: "Totally fine. We start with what a program even is." },
-  { value: "BEGINNER", title: "I have tried a little", text: "A tutorial or two, maybe some HTML or a first script." },
-  { value: "SOME", title: "I can write small programs", text: "Variables, loops and functions feel familiar." },
-  { value: "PROFESSIONAL", title: "I already work as a developer", text: "You want to switch stack or fill gaps." },
+const EXPERIENCES: { value: Experience; titleKey: MessageKey; textKey: MessageKey }[] = [
+  { value: "NONE", titleKey: "account.onboarding.expNoneTitle", textKey: "account.onboarding.expNoneText" },
+  { value: "BEGINNER", titleKey: "account.onboarding.expBeginnerTitle", textKey: "account.onboarding.expBeginnerText" },
+  { value: "SOME", titleKey: "account.onboarding.expSomeTitle", textKey: "account.onboarding.expSomeText" },
+  { value: "PROFESSIONAL", titleKey: "account.onboarding.expProTitle", textKey: "account.onboarding.expProText" },
 ];
 
 const MINUTES = [20, 30, 45, 60, 90, 120, 180];
@@ -89,6 +90,7 @@ function Pills<T extends number>({ label, value, options, onChange, suffix }: { 
 }
 
 function Done({ onContinue, continuing }: { onContinue: () => void; continuing: boolean }) {
+  const t = useT();
   const plan = useQuery({ queryKey: ["planner", "plan"], queryFn: () => http.get<Plan>("/planner/plan") });
   const e = plan.data?.estimate;
   const verdictTone = e?.verdict === "REALISTIC" ? "text-success" : e?.verdict === "TIGHT" ? "text-warning" : "text-danger";
@@ -102,37 +104,41 @@ function Done({ onContinue, continuing }: { onContinue: () => void; continuing: 
       >
         <PartyPopper className="size-8" />
       </motion.span>
-      <h1 className="mt-6 text-3xl font-bold sm:text-4xl">Excellent.</h1>
-      <p className="mx-auto mt-2 max-w-md text-lg text-muted">We will start from zero and guide you step by step.</p>
+      <h1 className="mt-6 text-3xl font-bold sm:text-4xl">{t("account.onboarding.doneTitle")}</h1>
+      <p className="mx-auto mt-2 max-w-md text-lg text-muted">{t("account.onboarding.doneText")}</p>
 
       <div className="card mx-auto mt-8 max-w-md p-5 text-left">
         {plan.isLoading && <Spinner />}
-        {plan.isError && <p className="text-sm text-muted">We could not compute your estimate right now - you can see it later in the Planner.</p>}
+        {plan.isError && <p className="text-sm text-muted">{t("account.onboarding.estimateError")}</p>}
         {e && (
           <>
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">Your realistic estimate</p>
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">{t("account.onboarding.estimateTitle")}</p>
             <p className="mt-2 text-sm">
-              <span className="font-semibold">{e.trackTitle}</span>: about{" "}
-              <span className="font-display text-2xl font-bold text-fg">{e.estimatedMonths}</span> months
-              <span className="text-muted"> ({e.totalHoursNeeded} hours at {Math.round(e.weeklyMinutes / 60)} h/week)</span>
+              <span className="font-semibold">{e.trackTitle}</span>: {t("account.onboarding.estimateAbout")}{" "}
+              <span className="font-display text-2xl font-bold text-fg">{e.estimatedMonths}</span> {t("account.onboarding.estimateMonths")}
+              <span className="text-muted"> {t("account.onboarding.estimateDetail", { hours: e.totalHoursNeeded, weekly: Math.round(e.weeklyMinutes / 60) })}</span>
             </p>
             <p className={cn("mt-2 text-sm font-semibold", verdictTone)}>
-              {e.verdict === "REALISTIC" ? "Realistic" : e.verdict === "TIGHT" ? "Tight" : "Unrealistic"} for your {e.targetMonths}-month target
+              {t(
+                e.verdict === "REALISTIC" ? "account.onboarding.verdictRealistic" : e.verdict === "TIGHT" ? "account.onboarding.verdictTight" : "account.onboarding.verdictUnrealistic",
+                { n: e.targetMonths },
+              )}
             </p>
             <p className="mt-1 text-sm text-muted">{e.note}</p>
-            <p className="mt-3 text-xs text-muted">This is an estimate from your study time and the written content - not a promise. Consistency matters more than speed.</p>
+            <p className="mt-3 text-xs text-muted">{t("account.onboarding.estimateNote")}</p>
           </>
         )}
       </div>
 
       <Button variant="accent" size="lg" className="glow mt-8" onClick={onContinue} loading={continuing}>
-        Start my first lesson <ArrowRight />
+        {t("account.onboarding.startFirstLesson")} <ArrowRight />
       </Button>
     </motion.div>
   );
 }
 
 export default function OnboardingPage() {
+  const t = useT();
   const me = useMe();
   const tracks = useTracks();
   const qc = useQueryClient();
@@ -188,6 +194,8 @@ export default function OnboardingPage() {
   const set = <K extends keyof Answers>(k: K, v: Answers[K]) => setA((prev) => (prev ? { ...prev, [k]: v } : prev));
   const last = step === STEPS.length - 1;
   const weekly = a.dailyMinutes * a.studyDaysPerWeek;
+  const firstName = me.data?.user.displayName.split(" ")[0];
+  const [pickBefore, pickAfter] = t("account.onboarding.step1Text").split("{track}");
 
   return (
     <div className="relative min-h-dvh overflow-x-hidden">
@@ -196,7 +204,7 @@ export default function OnboardingPage() {
         <Logo />
         {!done && (
           <span className="text-sm text-muted">
-            Step {step + 1} of {STEPS.length}
+            {t("account.onboarding.stepOf", { n: step + 1, total: STEPS.length })}
           </span>
         )}
       </header>
@@ -205,7 +213,7 @@ export default function OnboardingPage() {
           <Done onContinue={goFirstLesson} continuing={continuing} />
         ) : (
           <>
-            <ProgressBar value={((step + 1) / STEPS.length) * 100} label="Onboarding progress" className="mb-8" />
+            <ProgressBar value={((step + 1) / STEPS.length) * 100} label={t("account.onboarding.progressLabel")} className="mb-8" />
             <AnimatePresence mode="wait">
               <motion.section
                 key={step}
@@ -218,14 +226,14 @@ export default function OnboardingPage() {
                 {step === 0 && (
                   <>
                     <h1 id="step-title" className="text-2xl font-bold sm:text-3xl">
-                      Hi{me.data ? ` ${me.data.user.displayName.split(" ")[0]}` : ""}! Where are you starting from?
+                      {me.data ? t("account.onboarding.step0TitleName", { name: firstName ?? "" }) : t("account.onboarding.step0Title")}
                     </h1>
-                    <p className="mt-2 text-muted">There is no wrong answer - it only changes where we begin and how we explain.</p>
-                    <div role="radiogroup" aria-label="Your experience" className="mt-6 grid gap-3 sm:grid-cols-2">
+                    <p className="mt-2 text-muted">{t("account.onboarding.step0Text")}</p>
+                    <div role="radiogroup" aria-label={t("account.onboarding.experienceAria")} className="mt-6 grid gap-3 sm:grid-cols-2">
                       {EXPERIENCES.map((x) => (
                         <Choice key={x.value} selected={a.experienceLevel === x.value} onClick={() => set("experienceLevel", x.value)}>
-                          <p className="pr-6 font-semibold">{x.title}</p>
-                          <p className="mt-1 text-sm text-muted">{x.text}</p>
+                          <p className="pr-6 font-semibold">{t(x.titleKey)}</p>
+                          <p className="mt-1 text-sm text-muted">{t(x.textKey)}</p>
                         </Choice>
                       ))}
                     </div>
@@ -235,11 +243,12 @@ export default function OnboardingPage() {
                 {step === 1 && (
                   <>
                     <h1 id="step-title" className="text-2xl font-bold sm:text-3xl">
-                      What kind of developer do you want to become?
+                      {t("account.onboarding.step1Title")}
                     </h1>
                     <p className="mt-2 text-muted">
-                      Not sure yet? Pick <strong>Programming Foundations</strong> - every path starts there and you can switch later. The
-                      coverage shows how much of each path is written today.
+                      {pickBefore}
+                      <strong>{tracks.data?.find((x) => x.id === "fundamentals")?.title ?? t("account.onboarding.foundations")}</strong>
+                      {pickAfter}
                     </p>
                     {tracks.isLoading && (
                       <div className="mt-6 grid gap-3 sm:grid-cols-2">
@@ -249,20 +258,20 @@ export default function OnboardingPage() {
                       </div>
                     )}
                     {tracks.isError && <ErrorState message={errorMessage(tracks.error)} onRetry={() => tracks.refetch()} />}
-                    <div role="radiogroup" aria-label="Career path" className="mt-6 grid gap-3 sm:grid-cols-2">
-                      {tracks.data?.map((t) => (
+                    <div role="radiogroup" aria-label={t("account.onboarding.careerPath")} className="mt-6 grid gap-3 sm:grid-cols-2">
+                      {tracks.data?.map((tr) => (
                         <Choice
-                          key={t.id}
-                          selected={a.careerTrack === t.id}
-                          onClick={() => setA({ ...a, careerTrack: t.id, extraTracks: a.extraTracks.filter((x) => x !== t.id) })}
+                          key={tr.id}
+                          selected={a.careerTrack === tr.id}
+                          onClick={() => setA({ ...a, careerTrack: tr.id, extraTracks: a.extraTracks.filter((x) => x !== tr.id) })}
                         >
                           <div className="flex items-start gap-3 pr-6">
-                            <TrackIcon track={t} size="sm" />
+                            <TrackIcon track={tr} size="sm" />
                             <div className="min-w-0">
-                              <p className="font-semibold leading-tight">{t.title}</p>
-                              <p className="mt-0.5 text-sm text-muted">{t.tagline}</p>
+                              <p className="font-semibold leading-tight">{tr.title}</p>
+                              <p className="mt-0.5 text-sm text-muted">{tr.tagline}</p>
                               <p className="mt-2 text-xs text-muted">
-                                {coverageText(t)} · ~{t.estimatedHours} h
+                                {coverageText(tr)} · {t("account.onboarding.hoursShort", { n: tr.estimatedHours })}
                               </p>
                             </div>
                           </div>
@@ -275,24 +284,24 @@ export default function OnboardingPage() {
                 {step === 2 && (
                   <>
                     <h1 id="step-title" className="text-2xl font-bold sm:text-3xl">
-                      Anything else you are curious about?
+                      {t("account.onboarding.step2Title")}
                     </h1>
-                    <p className="mt-2 text-muted">Optional. Extra tracks show up in your skill trees; your career path stays the main plan.</p>
+                    <p className="mt-2 text-muted">{t("account.onboarding.step2Text")}</p>
                     <div className="mt-6 grid gap-3 sm:grid-cols-2">
                       {tracks.data
-                        ?.filter((t) => t.id !== a.careerTrack)
-                        .map((t) => {
-                          const on = a.extraTracks.includes(t.id);
+                        ?.filter((tr) => tr.id !== a.careerTrack)
+                        .map((tr) => {
+                          const on = a.extraTracks.includes(tr.id);
                           return (
                             <Choice
-                              key={t.id}
+                              key={tr.id}
                               role="checkbox"
                               selected={on}
-                              onClick={() => set("extraTracks", on ? a.extraTracks.filter((x) => x !== t.id) : [...a.extraTracks, t.id])}
+                              onClick={() => set("extraTracks", on ? a.extraTracks.filter((x) => x !== tr.id) : [...a.extraTracks, tr.id])}
                             >
                               <div className="flex items-center gap-3 pr-6">
-                                <TrackIcon track={t} size="sm" />
-                                <p className="min-w-0 font-semibold">{t.title}</p>
+                                <TrackIcon track={tr} size="sm" />
+                                <p className="min-w-0 font-semibold">{tr.title}</p>
                               </div>
                             </Choice>
                           );
@@ -304,16 +313,16 @@ export default function OnboardingPage() {
                 {step === 3 && (
                   <>
                     <h1 id="step-title" className="text-2xl font-bold sm:text-3xl">
-                      How much time can you give it?
+                      {t("account.onboarding.step3Title")}
                     </h1>
-                    <p className="mt-2 text-muted">Be honest - a small, steady habit beats an ambitious plan you cannot keep.</p>
+                    <p className="mt-2 text-muted">{t("account.onboarding.step3Text")}</p>
                     <div className="mt-6 space-y-6">
-                      <Pills label="Minutes per study day" value={a.dailyMinutes} options={MINUTES} onChange={(v) => set("dailyMinutes", v)} suffix="min" />
-                      <Pills label="Study days per week" value={a.studyDaysPerWeek} options={DAYS} onChange={(v) => set("studyDaysPerWeek", v)} suffix="days" />
-                      <Pills label="I would like to be job-ready in" value={a.targetMonths} options={MONTHS} onChange={(v) => set("targetMonths", v)} suffix="months" />
+                      <Pills label={t("account.onboarding.minutesPerDay")} value={a.dailyMinutes} options={MINUTES} onChange={(v) => set("dailyMinutes", v)} suffix={t("account.onboarding.unitMin")} />
+                      <Pills label={t("account.onboarding.daysPerWeek")} value={a.studyDaysPerWeek} options={DAYS} onChange={(v) => set("studyDaysPerWeek", v)} suffix={t("account.onboarding.unitDays")} />
+                      <Pills label={t("account.onboarding.jobReadyIn")} value={a.targetMonths} options={MONTHS} onChange={(v) => set("targetMonths", v)} suffix={t("account.onboarding.unitMonths")} />
                       <p className="flex items-center gap-2 rounded-xl bg-surface-2 px-3.5 py-2.5 text-sm text-muted">
                         <Target className="size-4 shrink-0 text-accent-strong" />
-                        That is about {Math.round((weekly / 60) * 10) / 10} hours a week. We will check if your target is realistic.
+                        {t("account.onboarding.weeklyHours", { n: Math.round((weekly / 60) * 10) / 10 })}
                       </p>
                     </div>
                   </>
@@ -322,33 +331,33 @@ export default function OnboardingPage() {
                 {step === 4 && (
                   <>
                     <h1 id="step-title" className="text-2xl font-bold sm:text-3xl">
-                      Last two questions
+                      {t("account.onboarding.step4Title")}
                     </h1>
                     <fieldset className="mt-6">
-                      <legend className="mb-2 text-sm font-semibold">Explanation language</legend>
-                      <div role="radiogroup" aria-label="Explanation language" className="grid gap-3 sm:grid-cols-2">
+                      <legend className="mb-2 text-sm font-semibold">{t("account.onboarding.explanationLanguage")}</legend>
+                      <div role="radiogroup" aria-label={t("account.onboarding.explanationLanguage")} className="grid gap-3 sm:grid-cols-2">
                         <Choice selected={a.language === "en"} onClick={() => set("language", "en")}>
                           <p className="font-semibold">English</p>
-                          <p className="mt-1 text-sm text-muted">All lessons are written in English.</p>
+                          <p className="mt-1 text-sm text-muted">{t("account.onboarding.langEnText")}</p>
                         </Choice>
                         <Choice selected={a.language === "bn"} onClick={() => set("language", "bn")}>
                           <p className="font-semibold">বাংলা</p>
-                          <p className="mt-1 text-sm text-muted">Translated lessons where available; English otherwise. Code stays in English.</p>
+                          <p className="mt-1 text-sm text-muted">{t("account.onboarding.langBnText")}</p>
                         </Choice>
                       </div>
                     </fieldset>
                     <fieldset className="mt-6">
-                      <legend className="mb-2 text-sm font-semibold">Do you have a local development environment (an editor and a language installed)?</legend>
-                      <div role="radiogroup" aria-label="Local development environment" className="grid gap-3 sm:grid-cols-2">
+                      <legend className="mb-2 text-sm font-semibold">{t("account.onboarding.envQuestion")}</legend>
+                      <div role="radiogroup" aria-label={t("account.onboarding.envAria")} className="grid gap-3 sm:grid-cols-2">
                         <Choice selected={!a.hasLocalEnv} onClick={() => set("hasLocalEnv", false)}>
                           <Monitor className="mb-2 size-5 text-accent-strong" />
-                          <p className="font-semibold">Not yet</p>
-                          <p className="mt-1 text-sm text-muted">No problem - code runs in the browser here. We will show setup guides later.</p>
+                          <p className="font-semibold">{t("account.onboarding.envNo")}</p>
+                          <p className="mt-1 text-sm text-muted">{t("account.onboarding.envNoText")}</p>
                         </Choice>
                         <Choice selected={a.hasLocalEnv} onClick={() => set("hasLocalEnv", true)}>
                           <Laptop className="mb-2 size-5 text-accent-strong" />
-                          <p className="font-semibold">Yes</p>
-                          <p className="mt-1 text-sm text-muted">Great - projects will suggest running things on your machine too.</p>
+                          <p className="font-semibold">{t("account.onboarding.envYes")}</p>
+                          <p className="mt-1 text-sm text-muted">{t("account.onboarding.envYesText")}</p>
                         </Choice>
                       </div>
                     </fieldset>
@@ -365,7 +374,7 @@ export default function OnboardingPage() {
 
             <div className="mt-10 flex items-center justify-between gap-3">
               <Button variant="ghost" onClick={() => setStep((s) => s - 1)} disabled={step === 0 || save.isPending}>
-                <ArrowLeft /> Back
+                <ArrowLeft /> {t("common.back")}
               </Button>
               {last ? (
                 <Button
@@ -377,11 +386,11 @@ export default function OnboardingPage() {
                     save.mutate(a);
                   }}
                 >
-                  <Sprout /> Build my plan
+                  <Sprout /> {t("account.onboarding.buildPlan")}
                 </Button>
               ) : (
                 <Button variant="accent" size="lg" onClick={() => setStep((s) => s + 1)}>
-                  {step === 2 && a.extraTracks.length === 0 ? "Skip" : "Next"} <ArrowRight />
+                  {step === 2 && a.extraTracks.length === 0 ? t("account.onboarding.skip") : t("common.next")} <ArrowRight />
                 </Button>
               )}
             </div>

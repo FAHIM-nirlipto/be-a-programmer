@@ -1,0 +1,22 @@
+title: "কোড রিডিং: এই pyproject.toml কী ইনস্টল করবে?"
+objective: pyproject.toml-এর metadata পড়া - dependencies, extras, entry point ও পাইথনের ভার্সন চাহিদা।
+instructions: |
+  আপনি একটি internal tool-এর packaging রিভিউ করছেন। `pyproject.toml` এবং comment-এ থাকা প্রজেক্টের layout পড়ুন, তারপর
+  প্রশ্নটির উত্তর দিন।
+question: |
+  Python 3.12 ব্যবহার করা এক সহকর্মী একটি নতুন venv-এ `pip install "acme-invoicer[pdf]"` চালালেন। কোন বক্তব্যটি সঠিক?
+options:
+  - "এটি jinja2, httpx, weasyprint, pytest ও ruff ইনস্টল করে এবং acme-invoicer নামের একটি কমান্ড তৈরি করে।"
+  - "এটি jinja2, httpx ও weasyprint ইনস্টল করে, invoice নামের একটি কমান্ড তৈরি করে, আর কোডটি import invoicer দিয়ে import করা হয়।"
+  - "এটি ব্যর্থ হয়, কারণ distribution name acme-invoicer ফোল্ডার invoicer-এর সাথে মেলে না।"
+  - "এটি শুধু weasyprint ইনস্টল করে, কারণ extras সাধারণ dependency-গুলোর জায়গা নেয়।"
+hints:
+  - extras সাধারণ dependency-র উপরে অতিরিক্ত হিসেবে যোগ হয়, আর তৃতীয় বন্ধনীতে যেগুলোর নাম দেন কেবল সেগুলোই ইনস্টল হয়।
+  - কমান্ডের নাম হলো [project.scripts]-এর key, প্রজেক্টের নাম নয়।
+  - distribution name (pip যা ইনস্টল করে) আর import package name (src/-এর নিচের ফোল্ডার) আলাদা হতে পারে।
+explanation: |
+  `pip install "acme-invoicer[pdf]"` রানটাইম `dependencies` (jinja2 ও httpx) **এবং তার সাথে** `pdf` extra (weasyprint)
+  ইনস্টল করে; `dev` extra চাওয়া হয়নি, তাই pytest ও ruff ইনস্টল হয় না। `[project.scripts]` `invoice` নামের একটি executable
+  তৈরি করে, যা `invoicer.cli.run` কল করে। distribution name `acme-invoicer` আর import name `invoicer` আলাদা, যা বৈধ (যেমন
+  `pip install beautifulsoup4` / `import bs4`) - তবে README-তে লিখে রাখা ভালো। Python 3.12 `requires-python = ">=3.11"`
+  শর্ত পূরণ করে।

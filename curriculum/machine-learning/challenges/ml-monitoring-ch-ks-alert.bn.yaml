@@ -1,0 +1,45 @@
+title: "KS statistic দিয়ে feature-ভিত্তিক drift report"
+objective: two-sample Kolmogorov-Smirnov statistic হাতে হিসাব করা এবং threshold ও ন্যূনতম sample size-সহ একটি drift report বানানো।
+instructions: |
+  একটি মডেলের numeric feature-গুলোর দৈনিক drift report বানান। parsing আপনার জন্য করা আছে; `ks_statistic` এবং report-টি লিখুন।
+
+  **ইনপুট (stdin)**
+
+  ```text
+  threshold 0.3
+  min_samples 5
+  feature age | 22 25 29 31 34 38 41 45 52 60 | 19 21 22 24 25 27 29 33 35 44
+  feature income | <reference values> | <live values>
+  ```
+
+  **KS statistic D**: দুই sample-এর যেকোনোটিতে থাকা প্রতিটি মান `x`-এর জন্য, reference মানগুলোর কত অংশ `<= x` এবং live মানগুলোর
+  কত অংশ `<= x` তা হিসাব করুন। D হলো এই দুই অংশের সর্বোচ্চ absolute পার্থক্য (0 = অভিন্ন distribution, 1 = কোনো overlap নেই)।
+
+  **Report**, ইনপুটের ক্রমে প্রতি feature-এ একটি লাইন:
+
+  * reference **অথবা** live sample-এ `min_samples`-এর কম মান থাকলে:
+    `<name>: SKIP (too few rows: ref=<n> live=<m>)`
+  * অন্যথায় **প্রথমে** D-কে 3 দশমিক ঘরে round করুন, তারপর তুলনা করুন: `D >= threshold` -> `<name>: D=<d> DRIFT`, নাহলে
+    `<name>: D=<d> OK` (D 3 দশমিক ঘরে প্রিন্ট হবে)
+
+  শেষ লাইন: `drifted: <", " দিয়ে জোড়া নামগুলো>` অথবা `drifted: none`।
+hints:
+  - দুই sample-কেই 0 থেকে 1-এ ওঠা সিঁড়ির মতো curve হিসেবে আঁকুন। দুই সিঁড়ির সবচেয়ে বড় ফাঁকটি সবসময় কোনো একটি ধাপে পাওয়া যায় - অর্থাৎ এমন কোনো মানে যা sample দুটির একটিতে আছে।
+  - "দুই sample-ই sort করুন। `sorted(set(ref + live))`-এর প্রতিটি `x`-এর জন্য প্রতিটি sample-এ কতটি মান `<= x` তা গুনে ওই sample-এর আকার দিয়ে ভাগ করুন। `bisect_right(sorted_list, x)` দ্রুত সেই সংখ্যাটি দেয়।"
+  - "D হিসাব করার আগে sample-এর আকার যাচাই করুন। তারপর `d = round(ks_statistic(ref, live), 3)` এবং `d >= threshold` তুলনা করুন - আগে round করলে 0.29999999999999993-এর মতো floating-point চমক এড়ানো যায়।"
+explanation: |
+  two-sample KS statistic শুধু mean নয়, পুরো distribution তুলনা করে: এটি shift, বিস্তারের পরিবর্তন বা নতুন একটি cluster ধরতে
+  পারে। দুটি empirical curve-ই কেবল পর্যবেক্ষিত মানগুলোতে বদলায় বলে দুই sample-এর প্রতিটি ভিন্ন মান যাচাই করাই সর্বোচ্চ ফাঁকটি
+  নিখুঁতভাবে খুঁজে পেতে যথেষ্ট। sorting আর `bisect_right` এটিকে দ্রুত রাখে: O((n + m) log(n + m))।
+
+  বাড়তি নিয়মগুলোই একটি monitor-কে noisy না হয়ে ব্যবহারযোগ্য করে:
+
+  * **ন্যূনতম sample size** - তিনটি live row থাকলে যেকোনো statistic মূলত noise। রাত 3টায় মিথ্যা alarm-এর চেয়ে skip করা (এবং
+    সেটি জানানো) ভালো।
+  * **p-value নয়, D-র উপর ব্যবহারিক threshold** - `scipy.stats.ks_2samp` একটি p-value-ও দিত, কিন্তু বড় sample-এ অতি সামান্য
+    নিরীহ পার্থক্যও "significant" হয়ে যায়। ফাঁকের আকারের উপর একটি threshold নিয়ে যুক্তি করা সহজ।
+  * **তুলনার আগে round করা** সীমারেখার ক্ষেত্রটিকে deterministic করে। `0.7 - 0.4`-এর মতো floating-point বিয়োগ দেয়
+    `0.29999999999999993`, যা না হলে 0.3-এর threshold ধরতে ব্যর্থ হতো।
+
+  production-এ আপনি এটি প্রতিটি feature-এর জন্য চালাতেন, feature importance অনুযায়ী alert-এ ওজন দিতেন, এবং কাউকে page করার আগে
+  পরপর দুটি window-তে drift দেখা আবশ্যিক করতেন।

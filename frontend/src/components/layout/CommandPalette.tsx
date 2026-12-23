@@ -5,6 +5,7 @@ import { BookOpen, FileText, FolderKanban, Search, Swords, type LucideIcon } fro
 import { trackIcon } from "@/components/roadmap/meta";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { http } from "@/lib/api";
+import { useT } from "@/lib/i18n";
 import { useTracks } from "@/lib/queries";
 import type { SearchHit } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -23,11 +24,12 @@ interface Item extends PaletteLink {
 
 /** Ctrl+K: jump to any page or career path, or search lessons, challenges, projects and guides. */
 export function CommandPalette({ open, onOpenChange, pages }: { open: boolean; onOpenChange: (open: boolean) => void; pages: PaletteLink[] }) {
+  const t = useT();
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent hideClose className="top-[12dvh] max-w-xl translate-y-0 rounded-2xl">
-        <DialogTitle className="sr-only">Search</DialogTitle>
-        <DialogDescription className="sr-only">Type to find a page, career path, lesson, challenge, project or guide.</DialogDescription>
+        <DialogTitle className="sr-only">{t("shell.palette.title")}</DialogTitle>
+        <DialogDescription className="sr-only">{t("shell.palette.description")}</DialogDescription>
         <PaletteBody pages={pages} close={() => onOpenChange(false)} />
       </DialogContent>
     </Dialog>
@@ -35,6 +37,7 @@ export function CommandPalette({ open, onOpenChange, pages }: { open: boolean; o
 }
 
 function PaletteBody({ pages, close }: { pages: PaletteLink[]; close: () => void }) {
+  const t = useT();
   const navigate = useNavigate();
   const tracks = useTracks();
   const [q, setQ] = useState("");
@@ -54,10 +57,10 @@ function PaletteBody({ pages, close }: { pages: PaletteLink[]; close: () => void
   const needle = q.trim().toLowerCase();
   const matches = (s: string) => s.toLowerCase().includes(needle);
   const items: Item[] = [
-    ...pages.filter((p) => matches(p.title)).map((p) => ({ ...p, detail: "Page" })),
+    ...pages.filter((p) => matches(p.title)).map((p) => ({ ...p, detail: t("shell.palette.page") })),
     ...(tracks.data ?? [])
-      .filter((t) => matches(t.title))
-      .map((t) => ({ to: `/roadmaps/${t.id}`, title: t.title, icon: trackIcon(t.icon), detail: "Career path" })),
+      .filter((tk) => matches(tk.title))
+      .map((tk) => ({ to: `/roadmaps/${tk.id}`, title: tk.title, icon: trackIcon(tk.icon), detail: t("shell.palette.careerPath") })),
     ...(needle.length >= 2 ? (search.data ?? []) : []).map((h) => ({ to: h.link, title: h.title, icon: HIT_ICON[h.type] ?? FileText, detail: h.context })),
   ];
   const current = Math.min(active, items.length - 1);
@@ -94,12 +97,12 @@ function PaletteBody({ pages, close }: { pages: PaletteLink[]; close: () => void
           aria-expanded="true"
           aria-controls="palette-list"
           aria-activedescendant={items.length ? `palette-${current}` : undefined}
-          aria-label="Search everything"
-          placeholder="Where do you want to go?"
+          aria-label={t("shell.palette.inputLabel")}
+          placeholder={t("shell.palette.placeholder")}
           className="h-14 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted"
         />
       </div>
-      <ul id="palette-list" role="listbox" aria-label="Results" className="max-h-[55dvh] overflow-y-auto p-2">
+      <ul id="palette-list" role="listbox" aria-label={t("shell.palette.results")} className="max-h-[55dvh] overflow-y-auto p-2">
         {items.map((item, i) => {
           const Icon = item.icon;
           return (
@@ -121,7 +124,7 @@ function PaletteBody({ pages, close }: { pages: PaletteLink[]; close: () => void
       </ul>
       {items.length === 0 && (
         <p className="px-5 pb-5 text-sm text-muted" role="status">
-          {search.isError ? "Search is not available right now." : search.isFetching || debounced !== q.trim() ? "Searching..." : `Nothing found for “${q.trim()}”. Try a shorter word.`}
+          {search.isError ? t("shell.palette.unavailable") : search.isFetching || debounced !== q.trim() ? t("shell.palette.searching") : t("shell.palette.nothing", { q: q.trim() })}
         </p>
       )}
     </>

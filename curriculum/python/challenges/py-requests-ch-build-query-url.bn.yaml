@@ -1,0 +1,29 @@
+title: requests-এর মতো করে রিকোয়েস্ট URL বানান
+objective: স্ট্রিং জোড়া না দিয়ে urllib.parse দিয়ে query parameter merge, encode ও sort করা।
+instructions: |
+  `requests.get(url, params=...)` URL encoding-এর কাজটি আপনার চোখের আড়ালে রাখে। আপনার টিমের logging টুলকে **হুবহু** দেখাতে
+  হবে একটি কল কোন URL-এ যাবে, তাই সেই অংশটি `urllib.parse` দিয়ে আপনি নিজে লিখবেন।
+
+  * ইনপুট লাইন 1: একটি base URL, যাতে আগে থেকেই query string এবং/অথবা `#fragment` থাকতে পারে।
+  * পরের লাইনগুলো: `key=value` (শুধু **প্রথম** `=`-এ ভাগ করুন; মানে `=`, `&`, `/`, স্পেস বা non-ASCII অক্ষর থাকতে পারে)।
+    একটি key একাধিকবার আসতে পারে - তার সব মান ইনপুটের ক্রমে রাখুন। ফাঁকা মানওয়ালা লাইন উপেক্ষা করুন।
+  * ইনপুটে দেওয়া key-গুলো base URL-এর আগের query-র একই key-গুলোকে **প্রতিস্থাপন** করে; অন্য আগের parameter থেকে যায়।
+  * সব parameter key অনুযায়ী সাজান (stable, যাতে পুনরাবৃত্ত key-গুলোর ক্রম ঠিক থাকে) এবং স্পেসের জন্য `%20` ব্যবহার করে
+    encode করুন (`urlencode(..., quote_via=quote)`)।
+  * আউটপুট: চূড়ান্ত URL (কোনো parameter না থাকলে `?` থাকবে না; fragment রাখুন), তারপর `params=<number of pairs>`।
+
+  উদাহরণ: base `https://api.example.com/search` এর সাথে `q=red shoes`, `page=2`, `tag=new`, `tag=sale` দিলে প্রিন্ট হয়
+  `https://api.example.com/search?page=2&q=red%20shoes&tag=new&tag=sale` এবং `params=4`।
+hints:
+  - |-
+    urllib.parse.urlsplit(base) দেয় scheme, netloc, path, query ও fragment; parse_qsl(query) আগের query-কে (key, value) জোড়ায় রূপান্তর করে।
+  - |-
+    যেসব আগের জোড়ার key নতুন ইনপুটে আছে সেগুলো বাদ দিন, নতুন জোড়াগুলো যোগ করুন, তারপর key=lambda kv: kv[0] দিয়ে সাজান (পাইথনের sort stable)।
+  - |-
+    urlencode(pairs, quote_via=quote) সবকিছু encode করে, আর urlunsplit((scheme, netloc, path, query, fragment)) URL-টি আবার জোড়া লাগায় - query ফাঁকা হলে এটি ? বাদ দেয়।
+explanation: |
+  `+` আর `&` দিয়ে স্ট্রিং জোড়া দিলে কোনো মানে `&`, `=`, `/` বা স্পেস থাকা মাত্রই সব ভেঙে যায় - সার্ভার তখন আপনার উদ্দেশ্যের
+  চেয়ে ভিন্ন parameter দেখে (আর কখনো কখনো সেটি security সমস্যা)। `urlsplit` / `urlunsplit` URL-কে গঠিত অংশ হিসেবে দেখে,
+  `parse_qsl` আগের query decode করে, আর `quote_via=quote`-সহ `urlencode` প্রতিটি মান encode করে (ডিফল্ট `safe=''`, তাই `/`-ও
+  `%2F` হয়ে যায়)। সাজালে একটি canonical রূপ পাওয়া যায়, যার উপর caching layer আর request-signing পদ্ধতিগুলো (যেমন cloud
+  storage API) নির্ভর করে।

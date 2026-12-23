@@ -1,0 +1,34 @@
+title: "ফিচার বানান: BankAccount থেকে নিরাপদে টাকা তোলা"
+objective: কয়েকটি ফাইলে ছড়ানো একটি encapsulated ক্লাসে তার invariant না ভেঙে validation-সহ একটি operation যোগ করা।
+instructions: |
+  আপনি এমন একটি টিমে যোগ দিয়েছেন যারা একটি ছোট ব্যাংকিং console maintain করে। কোড বেসে তিনটি ফাইল আছে:
+
+  * `BankAccount.java` - একটি encapsulated account (private field, `deposit`, `getBalance`, transaction history)।
+  * `InsufficientFundsException.java` - আগেই লেখা আছে, এখনো ব্যবহার হয়নি।
+  * `Main.java` - stdin থেকে কমান্ড পড়ে ফলাফল প্রিন্ট করে। **`Main.java` বদলাবেন না।**
+
+  **আপনার কাজ:** `BankAccount`-এ `withdraw(long amount)` ইমপ্লিমেন্ট করুন:
+
+  1. `amount <= 0` হলে `Amount must be positive` message-সহ `IllegalArgumentException` ছুড়ুন।
+  2. amount বর্তমান balance-এর চেয়ে বেশি হলে `InsufficientFundsException` ছুড়ুন (তার বিদ্যমান constructor ব্যবহার করুন)।
+     balance আর history **বদলাবে না**।
+  3. একবারে তোলা টাকা **দৈনিক সীমা 20000** ছাড়াতে পারবে না - `Daily limit exceeded` message-সহ
+     `IllegalArgumentException` ছুড়ুন। (প্রতিটি উত্তোলন আলাদাভাবে যাচাই হয়; যোগফল রাখার দরকার নেই।)
+  4. অন্যথায় amount বিয়োগ করুন এবং history-তে `W <amount>` যোগ করুন।
+
+  নিয়মগুলো ঠিক এই ক্রমেই যাচাই করুন। amount হলো পূর্ণ টাকা (`long`)।
+
+  ইনপুটের ফরম্যাট (`Main` সামলায়): প্রথম লাইনে opening balance, তারপর কমান্ড `D <amount>` (deposit), `W <amount>`
+  (withdraw), আর সবশেষে `END`। `Main` প্রতিটি কমান্ডের জন্য `OK` বা `ERROR: <message>` প্রিন্ট করে, তারপর চূড়ান্ত
+  balance ও history।
+hints:
+  - deposit()-এর ধরনটি অনুসরণ করুন - আগে validate করুন, state বদলান সবশেষে। সব নিয়ম পাস না করা পর্যন্ত কিছুই বদলানো যাবে না।
+  - "ক্রম গুরুত্বপূর্ণ: আগে positive check, তারপর balance check (new InsufficientFundsException(balance, amount) ছুড়ুন), তারপর 20000-এর সীমা।"
+  - তিনটি check পাস করার পরেই কেবল balance -= amount; আর history.add("W " + amount); করুন। private static final long DAILY_LIMIT = 20_000; constant রাখার কথা ভাবুন।
+explanation: |
+  ফিচারটি *আগে validate, সবশেষে mutate* নিয়ম মেনে চলে, যা একটি encapsulated অবজেক্টের invariant (`balance >= 0`, history
+  balance-এর সাথে মেলে) অক্ষত রাখে: প্রতিটি check exception ছুড়তে পারে, আর সবগুলো পাস করলেই কেবল balance ও history বদলায়।
+  `balance` যেহেতু private আর কোনো setter নেই, অ্যাকাউন্ট থেকে টাকা বের হওয়ার একমাত্র পথ `withdraw`, তাই নিয়মগুলো
+  প্রোগ্রামের সর্বত্র খাটে। বিদ্যমান domain exception `InsufficientFundsException` ব্যবহার করলে caller একটি সুনির্দিষ্ট
+  message দেখাতে পারে, আর ভুল ইনপুটের জন্য প্রচলিত `IllegalArgumentException` ব্যবহার হয়। খালি 20000-এর চেয়ে
+  `DAILY_LIMIT` নামের constant ব্যবসায়িক নিয়মটি অনেক ভালোভাবে বুঝিয়ে দেয়।

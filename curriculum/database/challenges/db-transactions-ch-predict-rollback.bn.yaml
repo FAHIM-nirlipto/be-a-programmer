@@ -1,0 +1,15 @@
+title: "আউটপুট অনুমান করুন: rollback-এর পর কী টিকে থাকে?"
+objective: ছোট একটি sqlite3 প্রোগ্রামে commit, rollback ও savepoint ধাপে ধাপে অনুসরণ করা।
+instructions: |
+  প্রোগ্রামটি **রান না করে** পড়ুন এবং এটি ঠিক যা প্রিন্ট করে তা-ই লিখুন, প্রতি লাইনে একটি করে মান।
+  `isolation_level=None` মানে পাইথন কখনো নিজে থেকে transaction খোলে না: খোলে শুধু স্পষ্টভাবে লেখা `BEGIN`, `SAVEPOINT`,
+  `COMMIT` ও `ROLLBACK` statement-গুলো।
+hints:
+  - "প্রথম INSERT কোনো transaction-এর বাইরে চলে, তাই সেটি সাথে সাথেই commit হয়ে যায়।"
+  - "ROLLBACK বাতিল করে BEGIN-এর পর থেকে করা সবকিছু; কোনো savepoint-এ ROLLBACK TO বাতিল করে শুধু ওই savepoint-এর পরের কাজ।"
+  - "দ্বিতীয় ব্লকের পর টেবিলে থাকে 1, তারপর 3 ও 5 - কিন্তু 4 নয়।"
+explanation: |
+  Row 1 autocommit হয়ে যায়। Row 2 এমন একটি transaction-এর ভেতরে যা rollback করা হয়, তাই প্রথম count হলো `1`। দ্বিতীয়
+  transaction-এ row 3 insert হয়, একটি savepoint বসানো হয়, row 4 insert হয় এবং তারপর `ROLLBACK TO before_four` সেটি
+  বাতিল করে দেয় (transaction খোলাই থাকে), এরপর row 5 insert হয় এবং `COMMIT` 3 ও 5-কে স্থায়ী করে। Count `3`, মানগুলো
+  `1,3,5`। Oracle ও PostgreSQL-ও একই `SAVEPOINT name` / `ROLLBACK TO [SAVEPOINT] name` ধারণাটি সাপোর্ট করে।

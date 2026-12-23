@@ -1,0 +1,30 @@
+title: Spring Security যোগ করার পর Swagger UI ভেঙে গেল
+objective: development-এ Spring Security পেরিয়ে API docs-এ পৌঁছানোর ব্যবস্থা করা, আর production-এ profile অনুযায়ী সেগুলো বন্ধ রাখা।
+instructions: |
+  Library API কোনো সমস্যা ছাড়াই springdoc ব্যবহার করছিল। তারপর টিম এই rule দিয়ে JWT security যোগ করল:
+
+  ```java norun
+  http.authorizeHttpRequests(auth -> auth
+          .requestMatchers(HttpMethod.GET, "/api/books/**").permitAll()
+          .anyRequest().authenticated());
+  ```
+
+  এখন ব্রাউজারে `http://localhost:8080/swagger-ui.html` খুললে পাওয়া যায় **401 Unauthorized**। security lead আরও বলছেন:
+  "production-এ টিমের বাইরের কেউ যেন আমাদের API-র বিবরণ ডাউনলোড করতে না পারে।"
+question: কোন পরিবর্তনটি দুটি বিষয়েরই সমাধান করে?
+options:
+  - "docs ব্যবহারের সময় প্রজেক্ট থেকে Spring Security সরিয়ে ফেলুন"
+  - "security rule-এ /v3/api-docs/**, /swagger-ui/** এবং /swagger-ui.html permit করুন, আর prod profile-এ springdoc.api-docs.enabled=false ও springdoc.swagger-ui.enabled=false সেট করুন (অথবা চালু রাখুন, তবে authentication-এর পেছনে)"
+  - "প্রতিটি controller-এ @Hidden যোগ করুন, যাতে docs-এর আর security না লাগে"
+  - "Swagger UI-কে port 8081-এ সরিয়ে নিন; 8080 ছাড়া অন্য port Spring Security-র আওতায় পড়ে না"
+hints:
+  - Swagger UI হলো কিছু static ফাইল আর একটি JSON document। ব্রাউজার কোন কোন URL চায়, আর rule কি সেগুলো permit করে?
+  - database URL-এর মতোই Spring profile দিয়ে docs-ও প্রতিটি environment-এ আলাদা করে configure করা যায়।
+explanation: |
+  Spring Security এমন **প্রতিটি** URL-কে সুরক্ষিত রাখে যা স্পষ্টভাবে permit করা হয়নি, আর docs থাকে `/swagger-ui.html`,
+  `/swagger-ui/**` (HTML, JavaScript আর CSS) এবং `/v3/api-docs/**` (OpenAPI JSON)-এ। এই path-গুলো permit করলে UI ফিরে
+  আসে; API-র endpoint-গুলো আগের মতোই সুরক্ষিত থাকে, আর UI-র **Authorize** বাটন "Try it out"-এর জন্য JWT পাঠায়।
+  production-এর জন্য `application-prod.yml`-এ `springdoc.api-docs.enabled: false` আর
+  `springdoc.swagger-ui.enabled: false` দিয়ে দুটি endpoint-ই বন্ধ করা যায়, অথবা টিম সেগুলো রেখে লগইন বা internal network
+  বাধ্যতামূলক করতে পারে। security সরিয়ে ফেলা বা সব controller লুকানো পুরো উদ্দেশ্যটাই নষ্ট করে, আর UI অন্য port-এ নিলেও
+  একই অ্যাপ্লিকেশনের security filter chain এড়ানো যায় না।

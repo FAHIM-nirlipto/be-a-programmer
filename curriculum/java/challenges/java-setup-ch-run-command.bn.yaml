@@ -1,0 +1,26 @@
+title: "Could not find or load main class Main.class"
+objective: সঠিক argument দিয়ে javac, java এবং single-file source launcher ব্যবহার করা।
+instructions: |
+  একটি ফোল্ডারে শুধু `Main.java` আছে (`main` মেথডসহ একটি সঠিক `public class Main`)। সেখানে এক শিক্ষার্থী টাইপ করলেন:
+
+  ```text
+  > javac Main.java
+  > java Main.class
+  Error: Could not find or load main class Main.class
+  Caused by: java.lang.ClassNotFoundException: Main.class
+  ```
+question: কোন কথাটি সঠিক?
+options:
+  - "javac নীরবে ব্যর্থ হয়েছে; JDK আবার ইনস্টল করতে হবে"
+  - "java ফাইলের নাম নয়, ক্লাসের নাম চায়: java Main চালান। বিকল্প হিসেবে javac বাদ দিয়ে java Main.java চালাতে পারেন, যা source-টি মেমরিতে compile করে রান করে"
+  - "source ফাইলের ভেতরে ক্লাসটির নাম বদলে Main.class রাখতে হবে"
+  - "java শুধু .jar ফাইল হিসেবে প্যাকেজ করা প্রোগ্রাম চালাতে পারে"
+hints:
+  - javac কিছুই প্রিন্ট করেনি - javac-এর ক্ষেত্রে নীরবতা মানে সফল। এখন কি Main.class নামে কোনো ফাইল আছে?
+  - java কমান্ড Main.class নামের একটি ক্লাস খোঁজে - নামের মাঝে ডটসহ। এমন কোনো ক্লাস কি আছে?
+explanation: |
+  `javac Main.java` সফল হয়েছিল (কোনো আউটপুট না থাকা মানে কোনো error নেই) এবং `Main.class` তৈরি করেছিল। কিন্তু `java`
+  launcher নেয় একটি **ক্লাসের নাম**, আর `Main.class` মানে দাঁড়ায় `Main` নামের package-এর ভেতরে `class` নামের একটি
+  ক্লাস - তাই সেটি পাওয়া যায় না। সঠিক হলো `java Main`। Java 11 থেকে **source-file launcher** একটি `.java` ফাইলও
+  গ্রহণ করে: `java Main.java` ফাইলটি মেমরিতে compile করে চালায়, কোনো `.class` ফাইল রেখে যায় না - এক ফাইলের ছোটখাটো
+  পরীক্ষার জন্য এটি বেশ কাজের। আসল অ্যাপ্লিকেশন সাধারণত JAR ফাইল হিসেবে পাঠানো হয়, তবে একটি ক্লাস চালাতে JAR লাগে না।

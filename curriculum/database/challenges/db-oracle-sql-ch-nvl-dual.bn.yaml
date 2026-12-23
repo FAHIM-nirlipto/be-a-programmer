@@ -1,0 +1,21 @@
+title: Oracle-এর empty string চমক
+objective: Oracle যে empty string, NVL ও NVL2-কে অন্য ডেটাবেসগুলোর চেয়ে ভিন্নভাবে দেখে, তার ফল আগে থেকে বলতে পারা।
+instructions: |
+  এই কুয়েরিটি Oracle Database 19c-তে SQL*Plus-এ চালানো হয়েছে। মন দিয়ে পড়ুন - empty string নিয়ে Oracle-এর একটি বিখ্যাত
+  নিয়ম আছে, যা SQLite ও PostgreSQL-এ নেই।
+question: a, b, c ও d কলামের জন্য Oracle কী ফেরত দেয়?
+options:
+  - "a = '' (empty), b = has value, c = not null, d = 0"
+  - "a = none, b = has value, c = null, d = NULL"
+  - "a = none, b = empty, c = null, d = 0"
+  - "কুয়েরিটি ব্যর্থ হয়, কারণ Oracle-এ dual-এর বদলে একটি সত্যিকারের টেবিল লাগে।"
+hints:
+  - "Oracle-এ শূন্য দৈর্ঘ্যের VARCHAR2 জমা হয় এবং তুলনা করা হয় NULL হিসেবে।"
+  - "NVL2(expr, if_not_null, if_null) - 'x' তো স্পষ্টতই null নয়।"
+  - "argument NULL হলে প্রায় প্রতিটি ফাংশন কী ফেরত দেয়?"
+explanation: |
+  Oracle `''`-কে **NULL** হিসেবে ধরে। তাই `NVL('', 'none')` বিকল্প মান `'none'`-এ চলে যায়, `'' IS NULL` সত্য হয়, আর
+  `LENGTH('')` আসলে `LENGTH(NULL)`, যার মান NULL - 0 নয়। প্রথম argument null না হলে `NVL2` তার দ্বিতীয় argument ফেরত
+  দেয়, তাই `b` হলো `has value`। `DUAL` হলো Oracle-এর এক row-এর সহায়ক টেবিল; 23ai থেকে `FROM dual` পুরোপুরি বাদও দেওয়া
+  যায়। SQLite ও PostgreSQL-এ `''` একটি সত্যিকারের empty string: `LENGTH('')` হলো 0 এবং `'' IS NULL` মিথ্যা - কোড এক
+  ডেটাবেস থেকে অন্যটিতে port করার সময় এটি একটি গুরুত্বপূর্ণ পার্থক্য।

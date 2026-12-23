@@ -1,0 +1,25 @@
+title: "LazyInitializationException: could not initialize proxy"
+objective: একটি lazy association কেন transaction-এর বাইরে ফেইল করে তা ব্যাখ্যা করা, এবং এমন একটি সমাধান বেছে নেওয়া যা সমস্যাটিকে ঢেকে রাখে না।
+instructions: |
+  Library API-তে `spring.jpa.open-in-view=false` দেওয়া আছে (production-এর জন্য এটি ভালো সেটিং)। এই পরিবর্তনের পর
+  `GET /api/books/1` 500 রিটার্ন করছে। কোড আর লগটি পড়ুন।
+question: কোন ব্যাখ্যা ও সমাধানটি সবচেয়ে ভালো?
+options:
+  - "id 7-এর author-টি নেই; author_id-তে একটি NOT NULL constraint যোগ করুন"
+  - "findById তার নিজের ছোট্ট transaction-এ চলেছিল, যা ইতিমধ্যে বন্ধ হয়ে গেছে; author একটি lazy proxy, তাই getName() সেটি load করতে পারছে না। mapping-টি একটি @Transactional(readOnly = true) service মেথডে সরিয়ে নিন, অথবা এই কুয়েরিতে JOIN FETCH / @EntityGraph দিয়ে author-কে সাথে সাথে load করুন"
+  - "আবার spring.jpa.open-in-view=true সেট করুন, কারণ production-এর জন্য সেটিই recommended সেটিং"
+  - "প্রতিটি association-কে FetchType.EAGER করে দিন, যাতে এই error আর কখনো না ঘটে"
+hints:
+  - "মেসেজে লেখা \"no session\"। চারপাশে কোনো transaction না থাকলে repository.findById-এর Hibernate session (persistence context) কখন শেষ হয়?"
+  - "Author#7 - proxy-টি id জানে, তার মানে row-টি আছে। যা নেই তা হলো SELECT চালানোর মতো একটি session।"
+explanation: |
+  `FetchType.LAZY` থাকলে Hibernate `book.author`-এ একটি **proxy** বসায়, যেটি শুধু id-টি (7) জানে। আসল `SELECT` চলে
+  `getName()`-এর মতো প্রথম কোনো কলের সময় - তবে কেবল persistence context খোলা থাকলেই। open-in-view বন্ধ এবং controller-এর
+  কোডের চারপাশে কোনো `@Transactional` না থাকায়, `findById` রিটার্ন করার সাথে সাথেই context বন্ধ হয়ে গেছে, তাই proxy
+  নিজেকে আর load করতে পারে না।
+
+  ভালো সমাধানে কী কখন load হবে তা স্পষ্ট থাকে: কাজটি `@Transactional(readOnly = true)` দেওয়া একটি service মেথডে করে
+  একটি DTO রিটার্ন করুন, অথবা যা লাগবে তা এক কুয়েরিতেই নিয়ে আসুন (`@EntityGraph(attributePaths = "author")` কিংবা
+  `select b from Book b join fetch b.author where b.id = :id`)। open-in-view আবার চালু করলে পুরো web request জুড়ে একটি
+  ডেটাবেস connection আটকে থাকে এবং সমস্যাটি কেবল চাপা পড়ে। আর সবকিছু `EAGER` করে দিলে বেশিরভাগ endpoint-এর যা দরকার তার
+  চেয়ে অনেক বেশি ডেটা load হয়, যা N+1 কুয়েরির ঝড়ের একটি পরিচিত কারণ।

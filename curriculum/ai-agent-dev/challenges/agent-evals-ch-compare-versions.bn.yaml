@@ -1,0 +1,36 @@
+title: আমরা কি version B ship করতে পারি?
+objective: task ধরে ধরে দুটি agent version তুলনা করা এবং ফলাফলকে একটি স্পষ্ট release সিদ্ধান্তে রূপ দেওয়া।
+instructions: |
+  stdin-এর প্রতিটি লাইন দুটি agent version-এ একটি task-এর ফলাফল। `P` মানে পাস করা trial, `F` মানে ব্যর্থ trial:
+
+  `<task> <level> <trials of version A> <trials of version B>`, যেমন `refund critical PPP PPF`
+
+  level হলো `critical` অথবা `normal`। দুই version-এর trial সংখ্যা আলাদা হতে পারে। ফাঁকা লাইন বাদ দিন।
+
+  প্রতিটি task-এর জন্য ইনপুটের ক্রমে প্রিন্ট করুন `<task> <A> -> <B> <note>`। `<A>` এবং `<B>` হলো পূর্ণসংখ্যার শতাংশে pass
+  rate। নিচের দিকে round করুন, অর্থাৎ 3-এর মধ্যে 2 মানে `66%`। note তুলনা করে **হুবহু** rate, round করা rate নয়:
+  `better`, `worse` অথবা `same`।
+
+  তারপর প্রিন্ট করুন `average <A> -> <B>`: হুবহু task rate-গুলোর গড়, নিচের দিকে round করা শতাংশে। trial বেশি থাকলেও প্রতিটি
+  task-এর ওজন সমান।
+
+  তারপর সিদ্ধান্তটি প্রিন্ট করুন, প্রথম যে নিয়মটি মেলে সেটি অনুযায়ী:
+
+  1. কোনো critical task-এর version B-তে অন্তত একটি ব্যর্থ trial আছে: `BLOCK: critical task not reliable: <tasks>` (স্পেস
+     দিয়ে আলাদা করা)।
+  2. B-এর গড় A-এর গড়ের চেয়ে কম: `BLOCK: average is lower`।
+  3. কোনো task খারাপ হয়েছে: `REVIEW: regressions: <tasks>`।
+  4. অন্যথায়: `SHIP`।
+
+  কোনো task না থাকলে কেবল `no results` প্রিন্ট করুন।
+hints:
+  - floating-point সংখ্যা 29% কে 28.999 বানিয়ে ফেলতে পারে। fractions.Fraction হুবহু rate দেয়।
+  - "Fraction দিয়ে নিচের দিকে round করা পূর্ণ শতাংশ হলো int(rate * 100)।"
+  - পড়ার সময়ই তিনটি লিস্ট সংগ্রহ করুন - অনির্ভরযোগ্য critical task, খারাপ হওয়া task এবং rate-এর জোড়াগুলো - আর শেষে সিদ্ধান্ত নিন।
+explanation: |
+  নিয়মগুলোর ক্রমটাই একটি policy। যে critical task একবারও ব্যর্থ হয়, গড় যত ভালোই হোক সেটি release আটকে দেয়, কারণ
+  ব্যবহারকারী লক্ষ্য করেন সেই একটি ভুল refund, গড় নয়। normal task-এ regression release আটকায় না, তবে একজন মানুষকে তা
+  দেখতে হবে।
+
+  `Fraction` দুটি সমস্যা এড়ায়: floating-point সংখ্যায় `29/100*100` ঠিক 29 হয় না, আর trial সংখ্যা আলাদা হলেও 2/3 অবশ্যই
+  4/6-এর সমান হতে হবে।

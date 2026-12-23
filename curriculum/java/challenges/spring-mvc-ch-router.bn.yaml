@@ -1,0 +1,37 @@
+title: "একটি ছোট্ট request router বানান"
+objective: DispatcherServlet-এর handler mapping যা করে তার একটি মডেল বানানো - method ও path-কে handler-এর সাথে মেলানো, path variable বের করা, এবং 404 বা 405 দেওয়া।
+instructions: |
+  Spring-এর `DispatcherServlet` প্রতিটি আসা রিকোয়েস্ট দেখে, যে controller মেথডের `@GetMapping("/api/books/{id}")` (ও তার
+  সঙ্গীরা) মেলে সেটি খুঁজে বের করে, এবং path থেকে `{id}` তুলে আনে। আপনি সেই lookup-এর একটি ছোট সংস্করণ বানাবেন।
+
+  **ইনপুট (stdin)**
+
+  * লাইন 1: `R`, route-এর সংখ্যা।
+  * পরের `R` লাইন: `<METHOD> <pattern> <handlerName>`, যেমন `GET /api/books/{id} getBook`।
+  * বাকি প্রতিটি ফাঁকা নয় এমন লাইন একটি রিকোয়েস্ট: `<METHOD> <path>`, যেমন `GET /api/books/42`।
+
+  **মেলানোর নিয়ম**
+
+  * pattern ও path-কে `/` দিয়ে ভাগ করুন। দুটির segment সংখ্যা সমান এবং প্রতিটি segment এক হলে তারা মেলে, ব্যতিক্রম হলো
+    `{name}` segment যেকোনো **ফাঁকা নয়** এমন segment-এর সাথে মেলে।
+  * শেষের slash একটি বাড়তি ফাঁকা segment হিসেবে গোনা হয়, তাই `/api/books/` `/api/books`-এর সাথে মেলে **না**
+    (Spring Framework 6-ও default-ভাবে এমনই করে)।
+  * একাধিক route method ও path-এর সাথে মিললে যেটিতে `{variables}` **সবচেয়ে কম** সেটি নিন (literal path বেশি সুনির্দিষ্ট);
+    সমান হলে যেটি আগে declare করা হয়েছে।
+
+  **আউটপুট, প্রতি রিকোয়েস্টে এক লাইন**
+
+  * মিললে: handler-এর নাম, তারপর প্রতিটি variable-এর জন্য ` name=value`, pattern-এর ক্রমে, যেমন
+    `getLoan bookId=3 loanId=9`।
+  * path কোনো route-এর সাথে মেলে কিন্তু সেই method-এর কোনোটিতে নয়: `405 Method Not Allowed`
+  * path-এর সাথে কিছুই মেলে না: `404 Not Found`
+hints:
+  - "একটি helper `Map<String, String> match(String pattern, String path)` লিখুন, যা variable-গুলো (একটি LinkedHashMap-এ) ফেরত দেয়, অথবা path pattern-এর সাথে না মিললে null।"
+  - "`\"/api/books/\".split(\"/\")` নিঃশব্দে শেষের ফাঁকা স্ট্রিংটি ফেলে দেয়। `split(\"/\", -1)` ব্যবহার করুন যাতে শেষের slash একটি ফাঁকা segment হয়।"
+  - সব route-এর উপর লুপ চালান, কোনো একটি route-ও path-এর সাথে মিলেছে কি না খেয়াল রাখুন (405-এর জন্য), এবং একই method-এর মিলে যাওয়া route-গুলোর মধ্যে সবচেয়ে কম variable-ওয়ালাটি মনে রাখুন।
+explanation: |
+  router-এর প্রাণ হলো segment ধরে ধরে তুলনা। `-1` limit দিয়ে ভাগ করলে শেষের ফাঁকা segment থেকে যায়, তাই `/api/books/` হয়
+  `["", "api", "books", ""]` এবং তিন segment-এর pattern-এর সাথে আর মেলে না। variable-গুলো `LinkedHashMap`-এ জমালে প্রিন্টের জন্য
+  ক্রম ঠিক থাকে। 404 আর 405 আলাদা করতে একটি বাড়তি flag লাগে: path আদৌ কোনো route-এর সাথে মিলেছিল কি? Spring তার
+  `RequestMappingInfo` lookup বানানোর সময় একই কাজ করে, আর মিলগুলোকে specificity অনুযায়ী সাজায়ও, তাই declare করার ক্রম যা-ই হোক
+  `/api/books/search` `/api/books/{id}`-কে হারায়।

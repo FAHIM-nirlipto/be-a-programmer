@@ -1,0 +1,26 @@
+title: "কোড রিডিং: যে invoice endpoint দেখতে নিরাপদ"
+objective: বাকি সব দিকে যত্ন করে লেখা কোডে অনুপস্থিত ownership check খুঁজে বের করা, এবং তার ক্যাটাগরি ও সমাধান বলতে পারা।
+instructions: |
+  আপনার এক সহকর্মী shop-এর billing service-এর এই handler-টি merge হওয়ার আগে review করে দিতে বলেছেন। framework আগেই
+  session যাচাই করেছে, তাই `current_user` সবসময় একজন সত্যিকারের logged-in ইউজার। কোডটি পড়ুন এবং উত্তর দিন।
+question: সবচেয়ে গুরুতর সমস্যাটি কী, আর সঠিক সমাধান কোনটি?
+options:
+  - "A05 Injection - id-টি SQL-এ বসানো হচ্ছে; invoice_id-এর quote-গুলো escape করুন"
+  - "A01 Broken Access Control - যেকোনো logged-in ইউজার id বদলে যেকোনো invoice পড়তে পারে; কুয়েরিতে customer_id = current_user.id যোগ করুন (অথবা তুলনা করুন) এবং না মিললে 404 ফেরত দিন"
+  - "A07 Authentication Failures - handler-টিকে আবার password চাইতে হবে"
+  - "A10 Mishandling of Exceptional Conditions - handler-টির প্রতিটি exception ধরে 200 ফেরত দেওয়া উচিত"
+hints:
+  - "কুয়েরিটি parameterised এবং id validate করা হয়েছে - তাই কোড কী করছে তার চেয়ে বরং কী কখনোই যাচাই করছে না সেটি খুঁজুন।"
+  - "দুজন customer কল্পনা করুন, Nadia (invoice 10) আর Sumon (invoice 11)। Nadia id 11 চাইল। কোন লাইনটি তাকে আটকায়?"
+  - "Authentication উত্তর দেয় 'আপনি কে'; authorisation উত্তর দেয় 'এটি কি আপনার'। এখানে কোনটি অনুপস্থিত?"
+explanation: |
+  কোডটি অনেক কিছুই ঠিকভাবে করেছে: login বাধ্যতামূলক, id validate করা, আর parameterised কুয়েরি ব্যবহার করা, তাই এখানে
+  injection করা **যায় না**। কিন্তু invoice-টি `current_user`-এর কি না সেটি কখনোই যাচাই করা হয় না। যেকোনো customer
+  id 1, 2, 3 ... ধরে এগিয়ে গিয়ে সবার বিল পড়ে ফেলতে পারে - এটি insecure direct object reference (IDOR), যা
+  **A01:2025 Broken Access Control**-এর অংশ।
+
+  সমাধান হলো কুয়েরিকে মালিকের মধ্যে সীমাবদ্ধ করা, যেমন `WHERE id = ? AND customer_id = ?` সাথে
+  `(int(invoice_id), current_user.id)`, আর কিছু না পাওয়া গেলে **404** (403 নয়) ফেরত দেওয়া, যাতে invoice-টি আদৌ আছে কি
+  না সেটাও endpoint নিশ্চিত না করে। এমন একটি টেস্ট যোগ করুন যেখানে ইউজার A, ইউজার B-এর invoice চায়। আবার password
+  চাওয়া (option 3) কোনো কাজে আসে না - ইউজার তো আগেই authenticated - আর error হলে 200 ফেরত দিলে (option 4) সিস্টেম
+  fail open করে পরিস্থিতি আরও খারাপ হতো।

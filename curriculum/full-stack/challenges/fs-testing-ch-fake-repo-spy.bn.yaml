@@ -1,0 +1,29 @@
+title: একটি fake repository আর একটি spy mailer বানান
+objective: সবচেয়ে কাজের দুটি test double লেখা - একটি in-memory fake ও একটি রেকর্ড রাখা spy - যাতে ডেটাবেস বা আসল email ছাড়াই একটি service টেস্ট করা যায়।
+instructions: |
+  `SignupService` ব্যবহারকারী রেজিস্টার করে। production-এ এটি পায় PostgreSQL-নির্ভর একটি repository এবং একটি mailer যা email
+  provider-এর সাথে কথা বলে। টেস্টের জন্য আপনার দরকার double। **`SignupService` বদলাবেন না** - `TODO` চিহ্নিত ক্লাস দুটি সম্পূর্ণ করুন:
+
+  * `FakeUserRepo` - সচল একটি in-memory repository।
+    * `save(user)` ব্যবহারকারীর একটি কপি নতুন `id` (সেভ করার ক্রমে 1, 2, 3...) সহ সংরক্ষণ করে এবং সংরক্ষিত user-টি ফেরত দেয়।
+    * `findByEmail(email)` ঠিক ওই email-ওয়ালা সংরক্ষিত user ফেরত দেয়, নয়তো `null`।
+    * `count()` কতজন user সংরক্ষিত আছে তা ফেরত দেয়।
+  * `SpyMailer` - পাঠানোর বদলে রেকর্ড রাখে।
+    * `send(to, body)` প্রাপককে মনে রাখে।
+    * `recipients()` যে ক্রমে পাঠানো হয়েছিল সেই ক্রমে প্রাপকদের ফেরত দেয়।
+
+  **ইনপুট (stdin):** প্রতি লাইনে একটি কমান্ড।
+
+  * `register <email>` service যা ফেরত দেয় তা প্রিন্ট করে
+  * `count` প্রিন্ট করে `users=<n>`
+  * `sent` প্রিন্ট করে `sent: <প্রাপকদের , দিয়ে জোড়া>` অথবা `sent: (none)`
+hints:
+  - fake হলো আসল, সরল কোড। user মনে রাখতে আপনি কোন data structure ব্যবহার করবেন, আর সেটি কোথায় তৈরি হওয়া উচিত?
+  - "constructor-এ স্টোরেজ তৈরি করুন: this.users = [] এবং this.nextId = 1। save() user কপি করে, id: this.nextId++ যোগ করে এবং push করে।"
+  - "findByEmail-এ this.users.find(u => u.email === email) ?? null ব্যবহার করতে পারেন। spy-র শুধু this.sent = [] আর send()-এ push(to) দরকার।"
+explanation: |
+  fake হলো কয়েক লাইনের সৎ কোড: একটি অ্যারে আর একটি id counter। যেহেতু এটি সত্যিই ডেটা রাখে, টেস্ট mock করা কলের তালিকার বদলে পরে
+  *অবস্থা* যাচাই করতে পারে (কতজন user আছে, duplicate আটকানো গেছে কিনা), আর একই fake ডজন ডজন টেস্টে ব্যবহার করা যায়। spy একটি অদৃশ্য
+  side effect - email - কে এমন কিছুতে পরিণত করে যা টেস্ট পড়তে পারে। hidden টেস্টগুলো signup flow-তে গুরুত্বপূর্ণ আচরণগুলো যাচাই করে:
+  অবৈধ ইনপুট ডেটাবেস বা mailer পর্যন্ত পৌঁছানো চলবে না, শুধু বড়-ছোট হাতের পার্থক্যওয়ালা duplicate-ও duplicate, আর প্রত্যাখ্যাত চেষ্টা
+  id খরচ করে না। স্টোরেজটি মডিউল স্তরে না রেখে constructor-এ তৈরি করার মানে হলো প্রতিটি টেস্ট একটি নতুন, বিচ্ছিন্ন fake পায়।

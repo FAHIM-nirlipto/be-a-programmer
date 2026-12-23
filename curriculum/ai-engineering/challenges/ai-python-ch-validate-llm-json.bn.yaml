@@ -1,0 +1,34 @@
+title: LLM-এর structured আউটপুট যাচাই করুন
+objective: মডেলের অবিশ্বস্ত আউটপুটকে JSON হিসেবে parse করা এবং স্পষ্ট error message দিয়ে field-এর উপস্থিতি, type ও range যাচাই করা।
+instructions: |
+  একটি LLM সিভি থেকে প্রার্থীর প্রোফাইল বের করে, আর তাকে বলা আছে
+  `{"name": "Rafi", "age": 27, "skills": ["python", "sql"]}` এর মতো JSON দিয়ে উত্তর দিতে। মডেল সব সময় কথা শোনে না,
+  তাই প্রতিটি উত্তর ডেটাবেসে পৌঁছানোর আগে যাচাই করে নিতে হবে।
+
+  **ইনপুট (stdin):** প্রতি লাইনে মডেলের একটি করে কাঁচা উত্তর। ফাঁকা লাইন বাদ দিন।
+
+  **আউটপুট:** প্রতিটি উত্তরের জন্য একটি লাইন। যাচাইগুলো **এই ক্রমেই** চালান এবং শুধু প্রথম ব্যর্থতাটি জানান:
+
+  1. বৈধ JSON নয় -> `invalid: not valid JSON`
+  2. বৈধ JSON, কিন্তু object নয় (যেমন একটি লিস্ট বা একটি সংখ্যা) -> `invalid: expected an object`
+  3. field-গুলো `name`, `age`, `skills` এই ক্রমে যাচাই করুন। কোনো field না থাকলে -> `invalid: missing field <field>`
+  4. ভুল type, একই ক্রমে একটি একটি করে field যাচাই করে:
+     * `name` হতে হবে এমন একটি স্ট্রিং, যা স্পেস ছেঁটে ফেলার পরেও ফাঁকা নয় -> নইলে `invalid: name must be a non-empty string`
+     * `age` হতে হবে integer - float **নয়** এবং boolean-ও **নয়** -> নইলে `invalid: age must be an integer`
+     * `skills` হতে হবে এমন একটি লিস্ট, যার সব আইটেমই স্ট্রিং -> নইলে `invalid: skills must be a list of strings`
+  5. `age` 0..130 সীমার (দুই প্রান্তসহ) বাইরে -> `invalid: age out of range`
+
+  কোনো type error জানানোর আগে সব অনুপস্থিত field জানাতে হবে (আগে প্রতিটি field-এর জন্য যাচাই 3, তারপর যাচাই 4)। বাড়তি
+  key থাকতে পারে, সেগুলো উপেক্ষা করা হবে। বৈধ উত্তরের জন্য প্রিন্ট হবে `ok: <name stripped> (<age>) skills=<number of skills>`।
+hints:
+  - json.loads-কে try/except json.JSONDecodeError দিয়ে মুড়ে দিন, তারপর কোনো key ধরার আগে isinstance(data, dict) যাচাই করুন।
+  - অনুপস্থিত field খুঁজতে ('name', 'age', 'skills')-এর উপর একবার লুপ চালান; type যাচাই করুন শুধু তার পরে।
+  - "পাইথনে isinstance(True, int) হলো True - তাই `isinstance(age, bool)` দিয়ে bool-কে আলাদাভাবে বাতিল করুন। skills-এর জন্য all(isinstance(s, str) for s in skills) ব্যবহার করুন।"
+explanation: |
+  উত্তরটিকে প্রোগ্রামের সীমানায় আসা অবিশ্বস্ত ইনপুট হিসেবে ধরা হয়। parse করার অংশটি `try`-এর ভেতরে রাখা হয়, কারণ মডেল
+  বাড়তি গল্পগুজবের লেখা জুড়ে দিতে পারে; object যাচাইটি JSON যখন লিস্ট, সংখ্যা বা `null` হয় তখন `TypeError` ঠেকায়;
+  অনুপস্থিত field-গুলো type-এর আগে জানানো হয়, যাতে message-টি সবার আগে সবচেয়ে মৌলিক সমস্যাটির দিকে ইঙ্গিত করে।
+  integer যাচাইটি `True` (পাইথনে `int`-এর একটি subclass) এবং `30.0` (একটি float) দুটোকেই বাতিল করে - সাদামাটা
+  `isinstance(age, int)` বা `int(age)` এই দুটি মানকে নির্দ্বিধায় মেনে নিত। production-এ pydantic-এর
+  `model_validate_json` একটি ক্লাসের সংজ্ঞা থেকেই এই একই ধাপগুলো করে দেয়, আর অনেক API-তে JSON বা structured-output
+  মোড থাকে - তবু যাচাই আপনাকে করতেই হবে।

@@ -1,0 +1,28 @@
+title: সব-অথবা-কিছুই-না transaction context manager
+objective: এমন __enter__/__exit__ ইমপ্লিমেন্ট করা, যা error হলে state roll back করে এবং শুধু প্রত্যাশিত exception চাপা দেয়।
+instructions: |
+  একটি configuration store হলো সাধারণ একটি dict। পরিবর্তনগুলো অবশ্যই **atomic** হতে হবে: হয় একটি batch-এর প্রতিটি
+  অপারেশন প্রয়োগ হবে, নয়তো একটিও না। class-ভিত্তিক context manager `Transaction(store)` ইমপ্লিমেন্ট করুন:
+
+  * `__enter__` store-এর একটি snapshot মনে রাখে এবং store-টিই রিটার্ন করে।
+  * স্বাভাবিকভাবে বের হলে `commit` প্রিন্ট করুন।
+  * exception হলে store-কে snapshot-এ ফিরিয়ে আনুন এবং `rollback: <ExceptionClassName>` প্রিন্ট করুন।
+  * `ValueError` চাপা দিন (এটি business rule ভঙ্গ, যা rollback দিয়েই সামলানো হয়ে গেছে)। অন্য প্রতিটি exception
+    rollback-এর পর caller-এর কাছে যেতে হবে।
+
+  ইনপুট (stdin): প্রতি লাইনে একটি batch; অপারেশনগুলো `;` দিয়ে আলাদা: `set KEY VALUE`, `del KEY`, `fail MESSAGE`
+  (`ValueError` তোলে)। না-থাকা key মুছতে গেলে স্বাভাবিকভাবেই `KeyError` ওঠে। সব batch-এর পর প্রোগ্রামটি key অনুযায়ী
+  সাজিয়ে store প্রিন্ট করে। ক্লাসের নিচের কোড বদলাবেন না।
+hints:
+  - __enter__-এ self.snapshot = dict(self.store) সেভ করুন - একই অবজেক্ট নয়, একটি কপি।
+  - |-
+    ব্লক সফল হলে exc_type হয় None। নইলে store খালি করে snapshot থেকে আপডেট করুন (একই dict অবজেক্ট রাখুন - caller-এর কাছে এর reference আছে)।
+  - |-
+    __exit__ True রিটার্ন করলে exception চাপা পড়ে। exc_type is not None and issubclass(exc_type, ValueError) রিটার্ন করুন।
+explanation: |
+  snapshot হলো ঢোকার সময় নেওয়া একটি shallow copy। ব্যর্থ হলে store **নিজের জায়গাতেই** ফিরিয়ে আনা হয় (`clear` + `update`),
+  কারণ caller আর `as` ভেরিয়েবল দুটোই একই dict অবজেক্টকে নির্দেশ করে - `self.store`-কে snapshot-এ rebind করলে caller-এর
+  dict পরিবর্তিত অবস্থাতেই থেকে যেত। শুধু `ValueError`-এর জন্য `True` রিটার্ন করা "যা প্রত্যাশা করেন এবং সামলেছেন শুধু
+  সেটিই চাপা দিন" নিয়মটি মানে; `KeyError` মানে batch-টি অস্তিত্বহীন কিছুর কথা বলেছে, আর caller-এর তা জানা উচিত।
+  `with`-এ ব্যবহার করলে `sqlite3` connection-ও একই আচরণ করে: সফল হলে commit, exception হলে rollback, এবং exception-টি তবু
+  propagate হয়।

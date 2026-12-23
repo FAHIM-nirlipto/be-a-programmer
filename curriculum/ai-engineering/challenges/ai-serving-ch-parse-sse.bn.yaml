@@ -1,0 +1,38 @@
+title: OpenAI-ধাঁচের SSE token stream জোড়া লাগান
+objective: OpenAI-compatible সার্ভার থেকে আসা Server-Sent Events parse করে টেক্সট বানানো, এবং comment, শুধু-role-ওয়ালা chunk, error ও মাঝপথে কেটে যাওয়া stream সামলানো।
+instructions: |
+  OpenAI-compatible সার্ভারগুলো (vLLM, llama.cpp server, LM Studio, `/v1`-এর অধীনে Ollama) chat-এর উত্তর
+  **Server-Sent Events** হিসেবে stream করে। stdin-এ আছে record করা একটি stream। এটি লাইন ধরে ধরে প্রসেস করুন:
+
+  * ফাঁকা লাইন event-গুলোকে আলাদা করে - এগুলো উপেক্ষা করুন।
+  * `:` দিয়ে শুরু হওয়া লাইন হলো comment (keep-alive ping) - উপেক্ষা করুন।
+  * `event:` বা `id:` দিয়ে শুরু হওয়া লাইন - উপেক্ষা করুন।
+  * `data:` দিয়ে শুরু হওয়া লাইনে থাকে payload। `data:`-এর পরের সবটুকুই payload, তবে শুরুতে space থাকলে **একটি** space
+    বাদ যাবে (`data: {...}` ও `data:{...}` দুটোই বৈধ)।
+    * payload `[DONE]` হলে stream শেষ।
+    * নইলে payload হলো JSON। এতে `error` key থাকলে এ পর্যন্ত জমা হওয়া লেখাটি প্রিন্ট করুন, তারপর
+      `ERROR <error.message>`, এবং থেমে যান।
+    * অন্যথায় `choices[0]` পড়ুন। এর `delta`-তে `content` থাকতে পারে (একটি স্ট্রিং, যা ফাঁকা বা `null`-ও হতে পারে) -
+      অ-ফাঁকা content জুড়ে দিন এবং সেটিকে একটি chunk হিসেবে গুনুন। `finish_reason` থাকলে এবং `null` না হলে সেটি মনে
+      রাখুন।
+
+  `[DONE]`-এ পৌঁছালে **আউটপুট**:
+
+  ```text
+  <full text>
+  chunks: <number of non-empty content pieces>
+  finish: <last finish_reason, or none>
+  ```
+
+  `[DONE]` আসার আগেই ইনপুট শেষ হয়ে গেলে এ পর্যন্ত জমা হওয়া লেখাটি প্রিন্ট করুন, তারপর
+  `ERROR stream ended without [DONE]`।
+hints:
+  - "শুধু লাইনের শেষ চিহ্নটি ছেঁটে ফেলুন (line.rstrip('\\n')) - JSON-এর ভেতরে content বৈধভাবেই space দিয়ে শুরু হতে পারে, কিন্তু SSE লাইনটিকে তার newline ছাড়া তুলনা করতে হবে।"
+  - "json.loads call করার আগে (BEFORE) payload == '[DONE]' যাচাই করুন, আর delta, content ও finish_reason-এর জন্য .get() ব্যবহার করুন, কারণ এগুলো প্রায়ই থাকে না বা null হয়।"
+  - "`done = False`-এর মতো একটি flag রাখুন; লুপের পর ঠিক করুন সাধারণ তিন লাইনের আউটপুট দেবেন, নাকি 'ended without [DONE]' error।"
+explanation: |
+  SSE একটি সরল টেক্সট প্রোটোকল: `field: value` আকারের লাইন, ফাঁকা লাইন দিয়ে event-এ ভাগ করা, আর `:` দিয়ে শুরু লাইনগুলো
+  comment। একটি মজবুত client যেসব field তার দরকার নেই সেগুলো উপেক্ষা করে, colon-এর পরের ঠিক একটি ঐচ্ছিক space সরায়, আর
+  `[DONE]`-কে JSON নয়, একটি sentinel (শেষের সংকেত) হিসেবে ধরে। OpenAI-compatible chat ফরম্যাটে প্রথম chunk-এ সাধারণত
+  শুধু role থাকে, কিছু chunk-এ কোনো content থাকে না, আর মডেল কেন থামল (`stop` বা `length`) তা আসে শেষের দিকে। production-এ
+  অনুপস্থিত `[DONE]` ধরতে পারা জরুরি: নইলে কেটে যাওয়া connection দেখতে ছোট কিন্তু সম্পূর্ণ উত্তরের মতো লাগে।

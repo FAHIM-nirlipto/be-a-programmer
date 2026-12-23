@@ -1,0 +1,40 @@
+title: "collectstatic: STATIC_ROOT সেট করা নেই"
+objective: STATIC_URL, STATICFILES_DIRS ও STATIC_ROOT-এর পার্থক্য বোঝা এবং collectstatic-এর কী দরকার তা জানা।
+instructions: |
+  Campus Events-কে প্রথমবার deploy করার প্রস্তুতি চলছে। deploy স্ক্রিপ্টটি
+  `python manage.py collectstatic --noinput` চালায় এবং নিচের error দিয়ে থেমে যায়:
+
+  ```text
+  django.core.exceptions.ImproperlyConfigured: You're using the staticfiles app without having set
+  the STATIC_ROOT setting to a filesystem path.
+  ```
+
+  `campus/settings.py`-এর প্রাসঙ্গিক অংশ:
+
+  ```python norun
+  BASE_DIR = Path(__file__).resolve().parent.parent
+  DEBUG = False
+
+  STATIC_URL = "static/"
+  STATICFILES_DIRS = [BASE_DIR / "static"]   # project-wide CSS and logo
+  ```
+
+  লোকাল মেশিনে `DEBUG = True` ও `runserver` দিয়ে প্রতিটি stylesheet ঠিকঠাক লোড হয়।
+question: কী যোগ করা উচিত, আর এটি ছাড়া development-এ কাজ চলছিল কেন?
+options:
+  - "STATIC_ROOT = BASE_DIR / \"static\" - STATICFILES_DIRS-এর একই ফোল্ডার, যাতে ফাইলগুলো জায়গাতেই জড়ো হয়"
+  - "STATIC_ROOT = BASE_DIR / \"staticfiles\" - একটি খালি আউটপুট ফোল্ডার, যেখানে collectstatic ওয়েব সার্ভারের জন্য প্রতিটি app-এর ও STATICFILES_DIRS-এর ফাইল কপি করে; DEBUG=True সহ runserver ফাইলগুলো সরাসরি সোর্স ফোল্ডার থেকেই serve করে, তাই তার কখনো STATIC_ROOT লাগেনি"
+  - "কিছুই না - production-এ DEBUG = True করে দিন, যাতে runserver static ফাইল serve করতে পারে"
+  - "STATIC_URL-কে অবশ্যই /var/www/static/-এর মতো একটি absolute filesystem path হতে হবে"
+hints:
+  - তিনটি setting, তিনটি কাজ - একটি URL prefix, কিছু বাড়তি সোর্স ফোল্ডার, আর একটি গন্তব্য ফোল্ডার।
+  - collectstatic অনেক জায়গা *থেকে* ফাইল কপি করে একটি জায়গা*তে* রাখে। সেই একটি জায়গার নাম কোন setting বলে দেয়?
+  - Django কোনো সোর্স ফোল্ডারকে গন্তব্য হিসেবে ব্যবহার করতে দেয় না (তখন সে অন্য একটি ImproperlyConfigured raise করে)।
+explanation: |
+  `STATIC_URL` হলো সেই URL prefix যা ব্রাউজার ব্যবহার করে (`/static/...`)। `STATICFILES_DIRS`-এ থাকে প্রতিটি app-এর
+  `static/` ফোল্ডারের বাইরে বাড়তি **সোর্স** ফোল্ডারগুলো। `STATIC_ROOT` হলো একমাত্র **গন্তব্য**, যেটি `collectstatic` ভর্তি করে,
+  যাতে production-এ Nginx, কোনো CDN বা WhiteNoise ফাইলগুলো serve করতে পারে। `DEBUG = True` থাকলে `runserver`
+  (staticfiles app-এর মাধ্যমে) চলতি অবস্থাতেই সোর্স ফোল্ডার থেকে ফাইল খুঁজে নেয়, তাই development-এ কাজ চলেছিল।
+  `STATIC_ROOT`-কে এমন ফোল্ডারে দিলে যেটি `STATICFILES_DIRS`-এও আছে, Django তা *The STATICFILES_DIRS setting should
+  not contain the STATIC_ROOT setting* বলে বাতিল করে। production-এ `DEBUG = True` রাখলে ভিজিটরদের কাছে stack trace ও
+  settings ফাঁস হয়, আর `STATIC_URL` হলো একটি URL, ডিস্কের কোনো path নয়।

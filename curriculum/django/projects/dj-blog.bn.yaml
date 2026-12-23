@@ -1,0 +1,94 @@
+title: ক্যাম্পাস ব্লগ (server-rendered Django)
+summary: >
+  Django-র চিরচেনা প্রথম প্রজেক্ট: post, category, comment, login ও admin সহ বহু-লেখকের ব্লগ। আপনি model, migration,
+  ORM, URL routing, class-based view, template, form, authentication ও টেস্ট অনুশীলন করবেন - তারপর DRF দিয়ে একটি
+  ছোট read-only JSON API যোগ করবেন।
+scenario: |
+  বিশ্ববিদ্যালয়ের কম্পিউটার ক্লাব একটি ব্লগ চায়, যেখানে সদস্যরা টিউটোরিয়াল ও ইভেন্ট রিপোর্ট প্রকাশ করবেন। দর্শকেরা post
+  পড়বেন ও category ধরে ঘুরে দেখবেন; login করা সদস্যরা **নিজেদের** post লিখবেন ও সম্পাদনা করবেন এবং comment করবেন; ক্লাবের
+  সভাপতি Django admin-এ comment moderate করবেন। এখন তাঁরা একটি শেয়ার করা Google Doc ব্যবহার করেন, আর প্রতি সপ্তাহে
+  ফরম্যাটিং হারায়।
+functional:
+  - "প্রকাশিত post-এর হোম পেজ, নতুনগুলো আগে, প্রতি পেজে 10টি"
+  - "লেখক, তারিখ, category ও অনুমোদিত comment সহ post-এর বিস্তারিত পেজ"
+  - "category অনুযায়ী post দেখা এবং শিরোনাম দিয়ে খোঁজা"
+  - "সদস্যরা sign up, log in ও log out করতে পারেন"
+  - "login করা সদস্য কেবল নিজের post (draft বা published) তৈরি, সম্পাদনা ও মুছতে পারেন"
+  - "login করা সদস্য comment যোগ করেন; admin-এ অনুমোদনের পর comment দেখা যায়"
+  - "Read-only JSON API: DRF দিয়ে GET /api/posts/ ও GET /api/posts/{slug}/"
+nonFunctional:
+  - "slug অনন্য এবং শিরোনাম থেকে তৈরি হয়"
+  - "সব form ইনপুট যাচাই করে ও বন্ধুসুলভ error দেখায়; CSRF সুরক্ষা চালু থাকে"
+  - "template একটি base layout ব্যবহার করে এবং ইউজারের লেখা escape করে (ইউজার ইনপুটে কোনো |safe নয়)"
+  - "টেস্ট model, permission (অন্যের post সম্পাদনা করলে 403/404) ও প্রধান পেজগুলো কভার করে"
+architecture: |
+  `blog` অ্যাপ এবং Django-র built-in auth সহ একটি Django প্রজেক্ট (`config`)।
+
+  ```text
+  browser --> urls.py --> blog/views.py (ListView, DetailView, CreateView, UpdateView, DeleteView)
+                              |  LoginRequiredMixin + UserPassesTestMixin (author only)
+                              |  forms.py (PostForm, CommentForm)
+                              v
+                          models.py: Category 1--* Post *--1 User ; Post 1--* Comment
+                              |
+                          templates/ base.html, blog/post_list.html, post_detail.html, post_form.html
+  /api/posts/ --> api.py (ReadOnlyModelViewSet + PostSerializer)
+  /admin/     --> admin.py (comment moderation actions)
+  ```
+api:
+  - description: প্রকাশিত post, পেজে ভাগ করা
+  - description: অনুমোদিত comment সহ post-এর বিস্তারিত
+  - description: একটি category-র post
+  - description: নতুন post তৈরির form (login আবশ্যক)
+  - description: একটি comment যোগ করা (login আবশ্যক)
+  - description: Read-only JSON তালিকা (DRF)
+  - description: Read-only JSON বিস্তারিত
+tasks:
+  - "প্রজেক্ট ও blog অ্যাপ তৈরি করুন; INSTALLED_APPS-এ নিবন্ধন করুন"
+  - "model লিখুন, migration তৈরি ও প্রয়োগ করুন, admin-এ নিবন্ধন করুন"
+  - "base layout সহ list/detail view ও template বানান"
+  - "django.contrib.auth view দিয়ে sign-up, login ও logout যোগ করুন"
+  - "কেবল লেখকের জন্য সীমিত create/update/delete view যোগ করুন"
+  - "form ও admin moderation সহ comment যোগ করুন"
+  - "read-only DRF endpoint যোগ করুন"
+  - "টেস্ট ও একটি README লিখুন"
+milestones:
+  - id: m1
+    title: Model ও admin
+    description: Category, Post ও Comment ডিজাইন করুন এবং admin-এ পরিচালনা করুন।
+    acceptance:
+      - "fresh ডেটাবেসে migration পরিষ্কারভাবে প্রয়োগ হয়"
+      - "admin থেকে স্বয়ংক্রিয়ভাবে পূরণ হওয়া slug (prepopulated_fields) সহ post তৈরি করা যায়"
+      - "admin একটি bulk action দিয়ে comment অনুমোদন করতে পারে"
+  - id: m2
+    title: সবার জন্য পেজ
+    description: পাঠকেরা post ঘুরে দেখতে ও পড়তে পারেন।
+    acceptance:
+      - "হোমে কেবল প্রকাশিত post দেখায়, নতুনগুলো আগে, প্রতি পেজে 10টি"
+      - "বিস্তারিত পেজ slug ব্যবহার করে এবং কেবল অনুমোদিত comment দেখায়"
+      - "category পেজ ও শিরোনাম search কাজ করে"
+  - id: m3
+    title: অ্যাকাউন্ট ও লেখালেখি
+    description: সদস্যরা sign up করে নিজেদের post পরিচালনা করেন।
+    acceptance:
+      - "sign-up, login ও logout কাজ করে"
+      - "কেবল লেখকই post সম্পাদনা বা মুছতে পারেন; অন্যরা 403 (বা 404) পান"
+      - "form-এর error সংশ্লিষ্ট field-এর পাশে দেখায়"
+  - id: m4
+    title: Comment ও API
+    description: পাঠকদের অংশগ্রহণ এবং প্রথম JSON API।
+    acceptance:
+      - "login করা ইউজার comment করতে পারেন; comment অনুমোদনের অপেক্ষায় থাকে"
+      - "GET /api/posts/ pagination সহ প্রকাশিত post JSON আকারে ফেরত দেয়"
+  - id: m5
+    title: টেস্ট ও README
+    description: প্রমাণ করুন যে এটি কাজ করে এবং চালানোর নিয়ম বুঝিয়ে দিন।
+    acceptance:
+      - "python manage.py test দিয়ে অন্তত 12টি টেস্ট পাস করে"
+      - "README screenshot সহ setup, demo অ্যাকাউন্ট ও feature ব্যাখ্যা করে"
+reviewChecklist:
+  - "ইউজারের কোনো লেখা |safe দিয়ে render করা হয় না"
+  - "সম্পাদনা ও মোছার view server-এই লেখক যাচাই করে, শুধু বোতাম লুকিয়ে নয়"
+  - "list পেজ N+1 query এড়াতে select_related('author', 'category') ব্যবহার করে"
+  - "দুটি post-এর শিরোনাম এক হলেও slug অনন্য"
+  - "টেস্ট পাস করে এবং permission কভার করে"

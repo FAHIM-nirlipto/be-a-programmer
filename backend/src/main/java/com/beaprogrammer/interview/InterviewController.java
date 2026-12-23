@@ -2,6 +2,7 @@ package com.beaprogrammer.interview;
 
 import com.beaprogrammer.common.error.ApiException;
 import com.beaprogrammer.curriculum.CurriculumService;
+import com.beaprogrammer.curriculum.Lang;
 import com.beaprogrammer.curriculum.model.Curriculum.InterviewBank;
 import com.beaprogrammer.curriculum.model.Curriculum.InterviewQuestion;
 import com.beaprogrammer.gamification.GamificationService;
@@ -92,7 +93,15 @@ public class InterviewController {
         Long uid = CurrentUser.id();
         InterviewQuestion q = bankOr404(bankId).questions().stream().filter(x -> x.id().equals(questionId)).findFirst()
                 .orElseThrow(() -> ApiException.notFound("Question"));
-        KeyPointScorer.Result r = KeyPointScorer.score(q.keyPoints(), req.answer());
+        // scoring matches English keywords, so it always uses the English key points; the learner is shown the
+        // same points in their own language
+        List<String> english = curriculum.get(Lang.DEFAULT).interview(bankId).stream().flatMap(b -> b.questions().stream())
+                .filter(x -> x.id().equals(questionId)).findFirst().map(InterviewQuestion::keyPoints).orElse(q.keyPoints());
+        KeyPointScorer.Result scored = KeyPointScorer.score(english, req.answer());
+        boolean aligned = english.size() == q.keyPoints().size();
+        KeyPointScorer.Result r = !aligned ? scored : new KeyPointScorer.Result(scored.coverage(),
+                scored.hit().stream().map(k -> q.keyPoints().get(english.indexOf(k))).toList(),
+                scored.missed().stream().map(k -> q.keyPoints().get(english.indexOf(k))).toList());
         InterviewAttempt a = new InterviewAttempt();
         a.setUserId(uid);
         a.setBankId(bankId);
@@ -105,7 +114,7 @@ public class InterviewController {
         int xp = 0;
         if (req.answer().strip().split("\\s+").length >= 15) {   // a real attempt, not a one-word click-through
             xp = gamification.reward(uid, "INTERVIEW", bankId + ":" + questionId,
-                    gamification.xpRule("interviewAnswer", 5), "Interview practice").xp();
+                    gamification.xpRule("interviewAnswer", 5), Lang.pick("Interview practice", "ইন্টারভিউ অনুশীলন")).xp();
         }
         return new AnswerResult(r.coverage(), r.hit(), r.missed(), q.answer(), q.challenge(), xp);
     }

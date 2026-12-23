@@ -1,0 +1,26 @@
+title: "প্রতিটি অমিল report করে এমন একটি SoftAssert বানান"
+objective: TestNG-র SoftAssert-এর "আগে জমা করো, পরে fail করো" আচরণটি implement করা এবং hard assert-এর সাথে এর পার্থক্য বোঝা।
+instructions: |
+  একটি profile পেজের টেস্ট কয়েকটি field যাচাই করে। hard assert ব্যবহার করলে রিপোর্টে শুধু প্রথম ভুল field-টিই দেখা যায়,
+  ফলে টিম প্রতি CI রানে একটি করে বাগ ঠিক করে। `SoftAssert` ক্লাসটি সম্পূর্ণ করুন, যাতে সেটি TestNG-র
+  `org.testng.asserts.SoftAssert`-এর মতো আচরণ করে:
+
+  * `assertEquals(actual, expected, message)` - TestNG-র ক্রমটি খেয়াল করুন: **actual আগে**। যাচাইটি গুনুন। মান দুটি ভিন্ন হলে
+    (`String.equals`, case-sensitive) throw না করে `<message>: expected [<expected>] but found [<actual>]` লেখাটি মনে রাখুন।
+  * `assertAll()` - কোনো ব্যর্থতা জমা থাকলে একটি `AssertionError` throw করুন, যার message হলো
+    `The following asserts failed:` এবং তার পরে প্রতিটি ব্যর্থতা আলাদা লাইনে, দুই স্পেস indent করে। অন্যথায় কিছুই করবেন না।
+  * `checks()` ও `failureCount()` counter দুটি ফেরত দেয়।
+
+  **ইনপুট (stdin):** প্রতি লাইনে একটি যাচাই: `<field> <expected> <actual>` (মানের ভেতরে কোনো স্পেস নেই)। `main` আগে থেকেই
+  লেখা: এটি প্রথমে যাচাইগুলো hard assert দিয়ে চালায়, তারপর আপনার soft assert দিয়ে, এবং দুটি ফলাফলই প্রিন্ট করে।
+hints:
+  - "assertEquals-এ দুটি statement লাগে: checks++ এবং, !actual.equals(expected) হলে, hard assert যে লেখা ব্যবহার করে সেই একই লেখাসহ failures.add(...)।"
+  - লিস্ট ফাঁকা না হলেই কেবল assertAll throw করে - StringBuilder বা String.join দিয়ে message-টি গড়ুন।
+  - "\"The following asserts failed:\" + \"\\n  \" + String.join(\"\\n  \", failures) প্রতিটি ব্যর্থতাকে আলাদা indent করা লাইনে বসায়।"
+explanation: |
+  hard assert প্রথম অমিলেই throw করে, তাই তার পরের কিছুই আর যাচাই হয় না - রিপোর্টে `grade` দেখা যায়, আর ভুল `city` আড়ালে
+  থেকে যায়। soft assert প্রতিটি ব্যর্থতাকে একটি জমা করা message-এ পরিণত করে এগিয়ে চলে; শুধু `assertAll()`-ই জমা হওয়া
+  লিস্টটিকে একটি failure-এ রূপ দেয়। বিপদটাও এখানেই: কোনো টেস্ট `assertAll()` call করতে ভুলে গেলে প্রতিটি soft failure
+  উধাও হয়ে যায় এবং টেস্ট পাস করে। একটি ফলাফলের অনেকগুলো স্বাধীন field-এর (ফর্ম, profile, API রেসপন্স) জন্য soft assert
+  ব্যবহার করুন, আর যে precondition না মিললে এগোনোর মানে হয় না সেখানে hard assert (login-ই fail করলে যাচাই করার মতো কোনো
+  profile থাকে না)। TestNG-র আসল message-এর গড়নও একই - একটি শিরোনাম লাইন, তারপর প্রতিটি ব্যর্থ assertion-এর জন্য একটি লাইন।

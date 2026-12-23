@@ -1,0 +1,24 @@
+title: "যে ফাইল লক হয়েই থাকে"
+objective: exception-এর পথে থাকা resource leak ধরা এবং সমাধান হিসেবে try-with-resources বেছে নেওয়া।
+instructions: |
+  Windows-এ চলা একটি import সার্ভিস প্রতিটি আপলোড হওয়া CSV-র জন্য `countLines` কল করে, তারপর ফাইলটি `archive/`
+  ফোল্ডারে সরানোর চেষ্টা করে। বেশির ভাগ সময় কাজ হয়। কিন্তু কেউ বিশাল কোনো ফাইল আপলোড করার পর সরানো ব্যর্থ হয়
+  `java.nio.file.FileSystemException: ... The process cannot access the file because it is being used by another
+  process` দিয়ে, আর JVM-এর খোলা file handle-এর সংখ্যা বাড়তেই থাকে।
+question: আসল সমস্যাটি কী, আর সবচেয়ে ভালো সমাধান কোনটি?
+options:
+  - "Files.newBufferedReader platform-এর default charset ব্যবহার করে, যা Windows-এ ফাইল লক করে; StandardCharsets.UTF_8 পাঠান"
+  - "exception ছোড়া হলে reader.close()-এ কখনো পৌঁছানো যায় না, তাই ফাইল খোলাই থাকে। reader-টি try (BufferedReader reader = Files.newBufferedReader(path)) { ... }-এ ডিক্লেয়ার করুন যাতে প্রতিটি পথে সেটি বন্ধ হয়"
+  - "readLine() পুরো ফাইল মেমোরিতে লোড করে; বদলে Files.readAllLines ব্যবহার করুন"
+  - "দশ লাখ লাইনের পর long counter overflow করে; BigInteger ব্যবহার করুন"
+hints:
+  - বিশ লাখ লাইনের একটি ফাইল ধরে কোডটি অনুসরণ করুন। সবশেষে কোন statement-টি চলে?
+  - Java-র কোন construct ব্লকটি স্বাভাবিকভাবে শেষ হোক বা exception দিয়ে, resource নিজে থেকেই বন্ধ করে?
+explanation: |
+  বড় ফাইলের ক্ষেত্রে মেথডটি `throw` দিয়ে বেরিয়ে যায়, আর স্বাভাবিক পথের `reader.close()` বাদ পড়ে। খোলা handle-টি
+  Windows-এ ফাইল লক করে রাখে এবং প্রতিটি বড় আপলোডে একটি করে descriptor leak করে, যতক্ষণ না প্রসেসের ভাণ্ডার ফুরায়।
+  **try-with-resources** ব্লক শেষ হলে - স্বাভাবিকভাবে, `return` দিয়ে বা exception দিয়ে - নিজে থেকেই `close()` কল করে,
+  আর `close()` থেকে কোনো exception এলে সেটিকে suppressed হিসেবে যুক্ত করে। charset-এর ব্যাপারটি বিভ্রান্তিকর অপশন:
+  `Files.newBufferedReader(path)` সব সময় UTF-8 ব্যবহার করে (আর Java 18 থেকে default charset-ও UTF-8)। `readLine()` একবারে
+  একটি লাইন stream করে, যা বড় ফাইলের জন্য ঠিক উপযুক্ত; `readAllLines` সবগুলো মেমোরিতে লোড করত। আর `long` দশ লাখের অনেক
+  বেশি পর্যন্ত গুনতে পারে।

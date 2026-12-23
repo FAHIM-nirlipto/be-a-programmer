@@ -1,0 +1,22 @@
+title: "client না ভেঙে নতুন মডেল ship করুন"
+objective: API contract ও মডেলকে আলাদাভাবে version করা, যাতে client ও monitoring জানে প্রতিটি prediction কোথা থেকে এসেছে।
+instructions: |
+  আপনার `/predict` endpoint বর্তমানে `{"area_sqft": ..., "city": ...}` গ্রহণ করে এবং
+  `{"price_k": ..., "model_version": "1.0"}` রিটার্ন করে। তিনটি মোবাইল অ্যাপ এটি কল করে। data science টিম মডেল **2.0** ট্রেন
+  করেছে, যা বেশি নির্ভুল, কিন্তু এর জন্য একটি বাড়তি আবশ্যিক ইনপুট লাগে - `bedrooms`।
+question: এটি release করার সবচেয়ে নিরাপদ উপায় কোনটি?
+options:
+  - "সার্ভারে model ফাইলটি বদলে দিন এবং বিদ্যমান /predict endpoint-এ bedrooms-কে আবশ্যিক করুন; client-রা মানিয়ে নেবে"
+  - "বিদ্যমান contract-টি /v1/predict-এ model 1.x দিয়ে চালু রাখুন, /v2/predict যোগ করুন যার request model-এ bedrooms আবশ্যিক এবং যা model 2.0 serve করে, প্রতিটি response-এ model_version রিটার্ন করুন, এবং client-রা migrate করার পরে v1 তুলে দিন"
+  - "/predict-এ bedrooms গ্রহণ করুন, কিন্তু পুরোনো client-দের জন্য নীরবে 0 বসিয়ে দিন, model_version না বদলে"
+  - "API বদলানো খুব ঝুঁকিপূর্ণ বলে পুরোনো মডেলটি চিরকাল রেখে দিন"
+hints:
+  - একটি নতুন আবশ্যিক field request contract বদলে দেয়। যেসব অ্যাপ এখনো সেটি পাঠায় না তাদের কী হবে?
+  - API version বর্ণনা করে request ও response-এর গঠন; model version বর্ণনা করে সংখ্যাটি কে তৈরি করেছে। এ দুটিকে কি একসাথেই বদলাতে হবে?
+explanation: |
+  বিদ্যমান endpoint-এ `bedrooms` আবশ্যিক করলে deploy করামাত্র তিনটি অ্যাপের প্রতিটি request 422 হয়ে যেত। নতুন contract-সহ একটি
+  **নতুন API version** (`/v2/predict`) প্রকাশ করলে client-রা নিজেদের গতিতে migrate করতে পারে, আর `/v1/predict` কাজ করতেই থাকে।
+  প্রতিটি response-এ `model_version` রিটার্ন করা (এবং log করা) আপনাকে মডেলগুলো তুলনা করতে, drift monitor করতে ও rollback করতে
+  দেয় - আর contract একটুও না ছুঁয়ে আপনি v1-এর পেছনে model 1.1 ship করতে পারেন। `bedrooms`-এর জন্য নকল 0 বসালে মডেল এমন মান
+  পায় যা training-এ কখনো দেখেনি এবং নীরবে ভুল দাম দেয়, যা একটি error-এর চেয়েও খারাপ। কখনো কিছু না বদলানোও কোনো বিকল্প নয়:
+  versioning-ই পরিবর্তনকে নিরাপদ করে।

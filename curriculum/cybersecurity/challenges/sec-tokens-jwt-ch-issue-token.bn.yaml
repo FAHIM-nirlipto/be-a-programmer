@@ -1,0 +1,36 @@
+title: HS256 token issuer-টি সম্পূর্ণ করুন
+objective: একটি JWT byte-ধরে-ধরে তৈরি করা - compact JSON, padding ছাড়া base64url, এবং encode করা অংশগুলোর উপর একটি HMAC-SHA256 signature।
+instructions: |
+  আপনার practice API-র login endpoint-কে স্বল্পমেয়াদি access token ইস্যু করতে হবে। তিনটি `TODO` পূরণ করুন, যাতে
+  প্রোগ্রামটি একটি সঠিক HS256 JWT প্রিন্ট করে।
+
+  **ইনপুট** (stdin, পাঁচটি লাইন): secret, subject (`sub`), role, issued-at time `iat` (Unix সেকেন্ড) এবং সেকেন্ডে
+  lifetime।
+
+  **আউটপুট**: একটি লাইন, token-টি `base64url(header).base64url(payload).base64url(signature)`, যেখানে
+
+  * header হুবহু `{"alg":"HS256","typ":"JWT"}`
+  * payload হলো `{"sub":...,"role":...,"iat":...,"exp":...}`, key-গুলো এই ক্রমেই, আর `exp = iat + lifetime`
+  * দুটোই serialise করা হয় `json.dumps(obj, separators=(",", ":"))` দিয়ে (কোনো স্পেস নেই)
+  * base64url মানে URL-safe alphabet, যেখান থেকে `=` padding সরিয়ে ফেলা হয়েছে
+  * signature হলো UTF-8 secret দিয়ে `header_b64 + "." + payload_b64` ASCII টেক্সটের উপর HMAC-SHA256
+
+  আপনার আউটপুটকে byte-ধরে-ধরে মিলতে হবে, কারণ একটি byte-ও আলাদা হলে signature বদলে যায়।
+hints:
+  - "প্রত্যাশিত token-এর সাথে প্রথম যে অক্ষরটি মেলে না সেটি দেখুন। সেটি কি header-এ, payload-এ নাকি signature-এ?"
+  - "base64.urlsafe_b64encode(data).rstrip(b'=').decode() থেকে base64url পাওয়া যায়। exp হলো iat + lifetime, আর iat/exp-কে হতে হবে integer, স্ট্রিং নয়।"
+  - "signature = hmac.new(secret.encode(), signing_input.encode(), hashlib.sha256).digest(); return f'{signing_input}.{b64url(signature)}'।"
+explanation: |
+  একটি JWT স্রেফ যত্ন করে format করা টেক্সট, তাই সঠিকভাবে ইস্যু করা মানে প্রতিটি byte ঠিক রাখা:
+
+  * **Compact JSON।** signature হুবহু ওই byte-গুলোকেই ঢেকে রাখে। স্পেসসহ `{"alg": "HS256"}` একটি আলাদা স্ট্রিং,
+    তাই সেটি encode ও sign-ও হয় আলাদাভাবে। verifier কখনোই JSON-কে আবার serialise করে না - encode করা টেক্সট হুবহু যেভাবে
+    এসেছে সেভাবেই যাচাই করে, এ কারণেই issuer যা বেছে নেয় তা স্রেফ ধারাবাহিক হলেই চলে।
+  * **Padding ছাড়া base64url** token-কে URL ও HTTP header-এ নিরাপদ রাখে। সাধারণ Base64 থেকে `+`, `/` ও `=` তৈরি
+    হতো।
+  * **সংখ্যা সংখ্যাই থাকে।** `"iat":"1766448000"` (একটি স্ট্রিং) হলে verifier-এর `exp` চেক ভেঙে যেত।
+  * **Encode করা অংশগুলোর উপর HMAC।** signing input হলো `header_b64.payload_b64`, কাঁচা JSON নয়।
+
+  `exp` claim-ই token-কে স্বল্পমেয়াদি করে - access token-এর জন্য 15 মিনিট একটি প্রচলিত পছন্দ, সাথে নতুন token নেওয়ার
+  জন্য একটি refresh token। সত্যিকারের service-এ secret হয় কোনো secrets manager থেকে নেওয়া অন্তত 32টি random byte, `x`-এর
+  মতো একটি শব্দ নয়; এখানকার ছোট্ট secret-টি শুধু টেস্টটিকে সহজপাঠ্য রাখার জন্য।

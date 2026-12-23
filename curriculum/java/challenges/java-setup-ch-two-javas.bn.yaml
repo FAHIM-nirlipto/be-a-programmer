@@ -1,0 +1,24 @@
+title: "javac বলছে 21, java বলছে 17"
+objective: version আউটপুট আর UnsupportedClassVersionError মেসেজ দেখে বের করা যে PATH আগে একটি পুরোনো জাভা খুঁজে পাচ্ছে।
+instructions: |
+  করিম একটি Windows ল্যাপটপে JDK 21 ইনস্টল করলেন, যেখানে আগে একটি game launcher-এর জন্য Java 17 ছিল। তিনি `JAVA_HOME`
+  সেট করে তার user `PATH`-এর **শেষে** `%JAVA_HOME%\bin` যোগ করলেন। তারপর একটি নতুন PowerShell উইন্ডো খুলে নিচের
+  কমান্ডগুলো টাইপ করলেন।
+question: কী ঘটছে, আর সঠিক সমাধান কী?
+options:
+  - "JAVA_HOME ভুল; এটিকে JDK ফোল্ডারের বদলে ...\\jdk-21...\\bin দেখাতে হবে"
+  - "Main.java-তে Java 21-এর এমন syntax আছে যা compiler সামলাতে পারছে না; Java 17-এর জন্য নতুন করে লিখুন"
+  - "PATH ক্রম অনুযায়ী খোঁজা হয়: Oracle-এর পুরোনো javapath ফোল্ডার, যাতে java.exe আছে (কিন্তু javac.exe নেই), সবার আগে পড়ছে, তাই javac হলো 21 আর java হলো 17। %JAVA_HOME%\\bin-কে তার উপরে আনুন (অথবা পুরোনো entry মুছে দিন), নতুন terminal খুলে আবার java -version দেখুন"
+  - "class file version 65 নষ্ট; Main.class মুছে আবার javac চালান"
+hints:
+  - where.exe যতগুলো java.exe পায় সবগুলো দেখায়, Windows যে ক্রমে চেষ্টা করবে সেই ক্রমে। কোনটি জেতে?
+  - javac তবুও কীভাবে version 21 হতে পারে? প্রথম ফোল্ডারটিতে javac.exe আছে কিনা দেখুন।
+  - Class file version 65 মানে Java 21 আর 61 মানে Java 17 - error-টি নিশ্চিত করছে যে একটি পুরোনো runtime নতুন bytecode চালানোর চেষ্টা করছে।
+explanation: |
+  Windows `PATH`-এ যে `java.exe` **প্রথমে** পায়, সেটিই চালায়। পুরোনো Java 17 ইনস্টলেশনের রেখে যাওয়া Oracle `javapath`
+  ফোল্ডারে শুধু `java.exe`-র মতো launcher আছে - কোনো `javac.exe` নেই - তাই `javac` পাওয়া যায় পরে, JDK 21 ফোল্ডারে,
+  আর `java` আসে Java 17 থেকে। ফলে Java 21-এর জন্য compile করা ক্লাসটি (class file version **65**) এমন একটি runtime
+  প্রত্যাখ্যান করে যা সর্বোচ্চ version **61** (Java 17) বোঝে। সমাধান `PATH`-এর ক্রমে: `%JAVA_HOME%\bin`-কে পুরোনো
+  ফোল্ডারটির আগে রাখুন অথবা বাসি entry-টি মুছে দিন, তারপর একটি **নতুন** terminal খুলুন (পুরোনোগুলো আগের `PATH`-ই ধরে
+  রাখে)। `JAVA_HOME` নিজে ঠিকই আছে - এটিকে JDK-র root ফোল্ডার দেখাতে হয়, `bin` নয়। যখনই দুটি version মিলবে না,
+  সবার আগে চালান Windows-এ `where java` আর Linux/macOS-এ `which -a java`।

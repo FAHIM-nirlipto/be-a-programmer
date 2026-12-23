@@ -1,0 +1,35 @@
+title: "simulator বলেছিল ডেটাবেস নিরাপদ"
+objective: এমন একটি firewall evaluator ঠিক করা যা fail open করে, শেষ rule-কে জিতিয়ে দেয় এবং port range-এর শেষ প্রান্তটি কেটে ফেলে।
+instructions: |
+  এক সহকর্মী কোম্পানির নিজস্ব firewall-এর জন্য একটি rule simulator লিখেছেন। review-তে তিনটি গোলমাল ধরা পড়েছে:
+
+  * যে packet **কোনো** rule-এর সাথেই মেলেনি, সেটিকে allowed বলে রিপোর্ট করা হয়েছে।
+  * `allow tcp any any 443`-এর উপরে `deny tcp 203.0.113.0/24 any any` থাকা সত্ত্বেও simulator বলেছে, ব্লক করা
+    নেটওয়ার্কটি port 443-এ পৌঁছাতে পারে - মনে হচ্ছিল rule-এর ক্রম উপেক্ষা করা হচ্ছে।
+  * `allow tcp any any 8000-8100` rule-টি port 8100 ব্লক করেছে, অথচ range-এ দুই প্রান্তই অন্তর্ভুক্ত থাকার কথা।
+
+  যে আচরণ চাওয়া হয়েছে: rule-গুলো উপর থেকে নিচে পরীক্ষা করা হয়, **প্রথম** যে rule মিলে যায় সেটিই সিদ্ধান্ত দেয়, range
+  হলো **inclusive** (দুই প্রান্তসহ), এবং যা কোনো rule-এর সাথেই মেলে না তা deny করা হয় (**default deny**)।
+
+  **ইনপুট:** একটি `RULES` অংশ (`<allow|deny> <tcp|udp|any> <src> <dst> <ports>`) এবং তার পরে একটি `PACKETS` অংশ
+  (`<proto> <src-ip> <dst-ip> <port>`)। ঠিকানা হয় CIDR অথবা `any`; port হয় `any`, `N` অথবা `N-M`।
+  **আউটপুট:** প্রতিটি packet-এর জন্য `ALLOW rule <n>`, `DENY rule <n>` অথবা `DENY default`।
+
+  লজিক ঠিক করুন; ইনপুট/আউটপুটের format একই রাখুন।
+hints:
+  - "এমন একটি packet ধরে ধাপে ধাপে অনুসরণ করুন যা দুটি rule-এর সাথে মেলে। লুপ শেষে কোন verdict টিকে থাকে - প্রথমটি, নাকি শেষটি?"
+  - "ত্রুটি তিনটি: verdict শুরুই হয় ALLOW দিয়ে, লুপটি না থেমে verdict বারবার overwrite করতে থাকে, এবং range(low, high) high-কে বাদ দেয়।"
+  - "`if`-এর ভেতর থেকেই সাথে সাথে return করুন (প্রথম match-ই জেতে), লুপের পরে \"DENY default\" return করুন, এবং low <= port <= high ব্যবহার করুন।"
+explanation: |
+  ছোট তিনটি বাগ একটি security tool-কে নিরাপত্তার মিথ্যা অনুভূতিতে পরিণত করেছিল:
+
+  1. **Fail open।** `verdict = "ALLOW default"` মানে "যার কথা উল্লেখ নেই তা সবই অনুমোদিত"। firewall-কে অবশ্যই fail
+     closed হতে হবে: কোনো rule না মিললে deny।
+  2. **শেষ match জেতে।** লুপটি কখনো থামত না, তাই পরে মিলে যাওয়া প্রতিটি rule আগের verdict-টি overwrite করে দিত।
+     নিচে একটি catch-all rule থাকলে *প্রতিটি* packet সেই catch-all-এর উত্তরই পেত - তার উপরের নির্দিষ্ট rule-গুলো হয়ে
+     যেত নিছক সাজসজ্জা। `if`-এর ভেতর থেকে return করলে first-match আচরণ ফিরে আসে।
+  3. **Exclusive range।** `range(8000, 8100)` থামে 8099-এ। পাইথনের range শেষ প্রান্ত বাদ দেয়; firewall-এর port range
+     তা অন্তর্ভুক্ত করে। সীমানায় off-by-one ভুল - hidden টেস্টগুলো ঠিক এটাই খুঁজে দেখে।
+
+  simulator ও policy check তখনই কাজে লাগে, যখন তাদের আচরণ আসল ডিভাইসের সাথে মিলে যায়; তাই সব সময় এগুলো টেস্ট করুন
+  এমন packet দিয়ে যা ঠিক rule-এর সীমানার উপর পড়ে, এবং এমন packet দিয়ে যা একাধিক rule-এর সাথে মেলে।

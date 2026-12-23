@@ -1,0 +1,30 @@
+title: "লাইব্রেরি loan সিস্টেমের জন্য custom exception"
+objective: ডেটা বহন করে এমন custom exception ক্লাস লেখা, business logic থেকে সেগুলো ছোড়া এবং টাইপ অনুযায়ী handle করা।
+instructions: |
+  একটি ছোট লাইব্রেরি সিস্টেম সদস্যদের বই ধার দেয়। `// TODO`-গুলো সম্পূর্ণ করুন:
+
+  1. `BookNotFoundException` - unchecked; এর message হতে হবে `No such book: <title>`।
+  2. `LoanLimitException` - unchecked; এটি সদস্যের নাম ও limit রাখে, `getLimit()` দেয়, আর এর message হতে হবে
+     `<member> already has <limit> books`।
+  3. `Library.borrow(member, title)`:
+     * title ক্যাটালগে না থাকলে `BookNotFoundException` ছুড়ুন,
+     * সদস্যের কাছে আগেই `MAX_LOANS` (2) টি বই থাকলে `LoanLimitException` ছুড়ুন,
+     * বইটি অন্য কারও কাছে থাকলে `IllegalStateException("Already on loan: <title>")` ছুড়ুন,
+     * অন্যথায় ধারটি রেকর্ড করুন।
+
+  `main` সম্পূর্ণ আছে - এটি কমান্ড পড়ে `OK` বা `<ExceptionClassName>: <message>` প্রিন্ট করে।
+
+  * ইনপুট (stdin): প্রথম লাইনে `,` দিয়ে আলাদা করা ক্যাটালগের title-গুলো; তারপর `end` পর্যন্ত `borrow <member> <title>`
+    লাইন। title-এ কোনো স্পেস নেই।
+hints:
+  - "custom unchecked exception হলো এমন ক্লাস যা RuntimeException-কে extend করে এবং তার message super(...)-এ পাঠায়।"
+  - |-
+    LoanLimitException-এ লাগবে field (private final String member; private final int limit;), super(member + " already has " + limit + " books") কল করা একটি constructor, আর getter getLimit()।
+  - "borrow-এ: catalogue.contains(title), তারপর loanCount.getOrDefault(member, 0) >= MAX_LOANS, তারপর loans.containsKey(title)। রেকর্ড করুন loans.put(...) আর loanCount.merge(member, 1, Integer::sum) দিয়ে।"
+explanation: |
+  custom exception প্রতিটি ভাঙা ব্যবসায়িক নিয়মকে একটি **নাম** দেয় (`IllegalStateException`-এর চেয়ে `LoanLimitException`
+  পাঠককে বেশি কিছু বলে) আর **ডেটা** বহন করতে পারে (`getLimit()`), যাতে caller-দের message পার্স করতে না হয়। এগুলো
+  `RuntimeException` extend করে, কারণ compile-time-এ যাচাই করা call site-গুলোতে caller অর্থবহভাবে "recover" করতে পারে না -
+  error-টি ইউজারকে জানানো হয়। `borrow` নির্দিষ্ট ক্রমে validate করে এবং সব check পাস করার পরেই state বদলায়, তাই ব্যর্থ
+  চেষ্টা কখনো ধার হিসেবে গোনা হয় না। `main`-এর লুপ অন্য দিকটি দেখায়: একটি `catch (RuntimeException e)` সবগুলোই রিপোর্ট
+  করতে পারে, আবার আরও নির্দিষ্ট handler প্রতিটি টাইপে আলাদাভাবে সাড়া দিতে পারত।

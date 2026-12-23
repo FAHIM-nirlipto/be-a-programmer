@@ -1,0 +1,24 @@
+title: দশ হাজার আলাদা statement
+objective: literal-এর কারণে হওয়া অতিরিক্ত hard parsing নির্ণয় করা এবং bind variable দিয়ে তা ঠিক করা।
+instructions: |
+  Oracle 19c-এর একটি সিস্টেমের CPU পুরোপুরি ব্যস্ত হয়ে আটকে আছে। AWR রিপোর্টে **hard parse**-এর হার খুব বেশি, শীর্ষ wait
+  event-গুলোর মধ্যে আছে `latch: shared pool` ও `library cache: mutex X`, আর `V$SQL`-এর উপর চালানো এই কুয়েরিটি এমন হাজার
+  হাজার row ফেরত দেয় যেগুলোর পার্থক্য শুধু একটি সংখ্যায়।
+question: মূল কারণ কী, আর সবচেয়ে ভালো সমাধান কোনটি?
+options:
+  - "products টেবিলে আরও index দরকার; (id, name, price)-এর উপর একটি যোগ করুন।"
+  - "অ্যাপ্লিকেশনটি id-কে SQL-এর লেখার সাথে জুড়ে দেয়, তাই প্রতিটি call একটি নতুন statement, যাকে hard-parse করে shared pool-এ জমা রাখতে হয়। একটি bind variable ব্যবহার করুন (WHERE id = :id / একটি PreparedStatement), যাতে একটি cursor একবার parse হয়ে বহুবার execute হয়।"
+  - "shared pool খুব ছোট; SGA_TARGET দ্বিগুণ করলে সমস্যাটি স্থায়ীভাবে মিটে যাবে।"
+  - "CURSOR_SHARING = EXACT সেট করুন, যাতে Oracle statement-গুলো share করে।"
+hints:
+  - "EXECUTIONS দেখুন: প্রতিটি statement কতবার পুনর্ব্যবহৃত হয়েছে?"
+  - "Oracle একটি statement-কে চেনে তার হুবহু লেখা দিয়ে। লেখাটি কি কখনো দুবার একই থাকে?"
+  - "client-এর কোন ফিচারটি মান বদলালেও SQL-এর লেখা অপরিবর্তিত রাখে?"
+explanation: |
+  প্রতিটি statement-এর ভেতরে একটি literal বসানো, তাই Oracle দেখে হাজার হাজার *আলাদা* SQL লেখা, যার প্রতিটি চলেছে একবার
+  করে। প্রতিটিরই একটি **hard parse** লাগে (syntax ও permission যাচাই, optimisation, shared pool-এ একটি নতুন cursor), যা
+  CPU পোড়ায় এবং shared-pool latch/mutex wait তৈরি করে। bind variable থাকলে লেখাটি হুবহু একই থাকে, তাই পরের
+  execution-গুলোতে শুধু একটি soft parse লাগে, অথবা কিছুই লাগে না। জাভায় `?` সহ `PreparedStatement` ব্যবহার করুন, পাইথনে
+  `cursor.execute(sql, params)`। `CURSOR_SHARING = FORCE` একটি জরুরি অবস্থার workaround, যা literal-গুলোকে system bind
+  দিয়ে বদলে দেয় (EXACT হলো ডিফল্ট এবং সেটি কিছুই করে না); shared pool বড় করলে সমস্যাটি শুধু পিছিয়ে যায়। bind variable
+  SQL injection-ও ঠেকায়।

@@ -1,0 +1,26 @@
+title: কোম্পানির Top-N, Oracle-এর ঢঙে SQLite-এ
+objective: FETCH FIRST ও NVL সহ একটি Oracle top-N কুয়েরিকে portable SQL-এ রূপান্তর করা।
+instructions: |
+  একটি রিপোর্ট Oracle 19c-এর জন্য লেখা হয়েছিল:
+
+  ```sql
+  SELECT first_name, last_name, salary,
+         NVL(TO_CHAR(department_id), 'UNASSIGNED') AS dept
+  FROM employees
+  WHERE job_id IN (4, 5)
+  ORDER BY salary DESC
+  FETCH FIRST 4 ROWS ONLY;
+  ```
+
+  টিম এটি SQLite playground-এ চালিয়ে দেখতে চায়। এমনভাবে রূপান্তর করুন যাতে SQLite-এ একই ফলাফল আসে:
+  `NVL` হয়ে যাবে `COALESCE`, `TO_CHAR(n)` হয়ে যাবে `CAST(n AS TEXT)`, আর `FETCH FIRST n ROWS ONLY` হয়ে যাবে `LIMIT n`।
+hints:
+  - "starter-টি রান করে error-টি পড়ুন: SQLite NVL, TO_CHAR বা FETCH FIRST চেনে না।"
+  - "COALESCE(a, b) হলো NVL-এর standard SQL সংস্করণ এবং এটি Oracle-এও কাজ করে।"
+  - "COALESCE(CAST(department_id AS TEXT), 'UNASSIGNED') ... ORDER BY salary DESC LIMIT 4"
+explanation: |
+  `COALESCE` হলো ANSI SQL এবং এটি SQLite, PostgreSQL ও Oracle-এ কাজ করে, তাই portable কোড চাইলে শুধু Oracle-এ চলা
+  `NVL`-এর বদলে এটিই বেছে নিন। Oracle 12c-তে standard `FETCH FIRST n ROWS ONLY` এসেছে; তার আগে লোকে কুয়েরিটিকে আরেকটি
+  কুয়েরির ভেতরে মুড়ে `ROWNUM <= n` দিয়ে ফিল্টার করত, আর `ROWNUM` যদি `ORDER BY`-এর আগে প্রয়োগ হয় তবে তাতে ভুল ফল
+  আসে। SQLite ও PostgreSQL `LIMIT` ব্যবহার করে (PostgreSQL `FETCH FIRST`-ও গ্রহণ করে)। `CAST`-টি খেয়াল করুন: Oracle-এ
+  `COALESCE` সামঞ্জস্যপূর্ণ type চায়, তাই সেখানে একটি number ও একটি স্ট্রিং মেশালে `ORA-00932` উঠত।

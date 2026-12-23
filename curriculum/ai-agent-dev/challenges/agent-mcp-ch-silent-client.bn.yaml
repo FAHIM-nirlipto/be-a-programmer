@@ -1,0 +1,43 @@
+title: "ডিবাগিং মিশন: সার্ভার কাজ করে, কিন্তু কোনো host সেটি ব্যবহার করতে পারে না"
+objective: একটি stdio MCP সার্ভারের এমন ত্রুটিগুলো খুঁজে বের করা যা শুধু ক্লায়েন্টের দিক থেকেই চোখে পড়ে।
+scenario: |
+  একটি ছোট দোকানের stock-এর জন্য আপনি আপনার প্রথম MCP সার্ভারটি লিখেছেন। টার্মিনালে সবকিছু নিখুঁত দেখায়: আপনি একটি message
+  টাইপ করেন, আর উত্তরটি দেখতে পান। chat অ্যাপ্লিকেশনে সার্ভারটিকে "disconnected" দেখায়। পরীক্ষা করার জন্য একটি লাইন সরিয়ে
+  দেওয়ার পর সেটি connect হলো, কিন্তু প্রথম রিকোয়েস্টটি কখনো উত্তর পেল না, আর কোনো product অচেনা হলে agent থেমে যেত এবং
+  আবার চেষ্টা করত না।
+instructions: |
+  stdin-এর প্রতিটি লাইন একটি JSON-RPC message। (message-গুলো ছোট রাখতে বাধ্যতামূলক `_meta` ফিল্ডটি এখানে বাদ দেওয়া হয়েছে।)
+  standard output-এ সার্ভার **শুধু** reply-গুলোই প্রিন্ট করতে পারবে, প্রতি লাইনে একটি JSON অবজেক্ট।
+
+  1. "disconnected" অবস্থার সবচেয়ে সম্ভাব্য কারণটি বেছে নিন।
+  2. সব ত্রুটি ঠিক করুন:
+     * protocol message ছাড়া আর কিছুই standard output-এ লেখা যাবে না
+     * `id` **আছে** এমন প্রতিটি message একই id-সহ ঠিক একটি reply পায়, আর `id` **নেই** এমন message কোনো reply পায় না
+     * কোনো tool ব্যর্থ হলে reply হবে একটি স্বাভাবিক result: `isError` true, আর text হবে exception-এর message
+
+  ভালো reply-গুলোর এবং "Method not found" error-এর format যেমন আছে তেমনই রাখুন।
+hypotheses:
+  - text: সার্ভারটি খুব ধীর, তাই একটি timeout-এর পর host connection বন্ধ করে দেয়।
+    why: "log-এ কোনো timeout-এর কথা নেই। host সঙ্গে সঙ্গেই কিছু একটা পেয়েছিল, কিন্তু সেটি পড়তে পারেনি।"
+  - text: reply-গুলোর JSON-এ ভুল protocol version আছে।
+    why: "host যে লাইনটি নিয়ে অভিযোগ করছে সেটি আদৌ JSON-ই নয়।"
+  - text: সার্ভারটি একটি log text লিখছে standard output-এ, যা protocol message-এর চ্যানেল।
+  - text: stock tool-টি একটি exception raise করে এবং process-টি থামিয়ে দেয়।
+    why: "exception-গুলো কোডেই catch করা হয়। সেগুলো থেকে ভিন্ন একটি ত্রুটি তৈরি হয় - অচেনা product-এর ত্রুটিটি।"
+rootCause: |
+  আলাদা আলাদা তিনটি ত্রুটি:
+
+  1. `print("calling", ...)` একটি log লাইন লিখত **standard output**-এ। stdio transport-এ এই চ্যানেলটি protocol-এর, আর host
+     লাইনটি parse করতে পারেনি। log যায় standard error-এ: `print(..., file=sys.stderr)` অথবা `logging` module।
+  2. `if not message.get("id")` id `0`-কে id না থাকার মতোই ধরে, কারণ পাইথনে `0` false। host এমন একটি reply-এর অপেক্ষায় ছিল
+     যা কখনো আসেনি। সঠিক প্রশ্নটি হলো `if "id" not in message`।
+  3. tool-এর ব্যর্থতা পাঠানো হতো একটি JSON-RPC `error` হিসেবে। অনেক host এগুলো মডেলকে দেখায় না। `isError: true`-সহ result
+     হিসেবে পাঠালে "unknown product pencil, known: pen, book" text-টি মডেলের কাছে পৌঁছায়, আর সে তার call মেরামত করতে পারে।
+hints:
+  - "টার্মিনালে আপনি standard output আর standard error মিশিয়ে একসাথে দেখেন। host এর মধ্যে শুধু একটিকে protocol হিসেবে পড়ে। print কোনটি ব্যবহার করে?"
+  - "অনেক ক্লায়েন্ট 0 থেকে গোনা শুরু করে। পাইথনে not 0-এর মান কত?"
+  - "অচেনা product এমন কিছু যা মডেল শুধরে নিতে পারে। ভালো ক্ষেত্রটির মতোই একই ধরনের result তৈরি করুন, তবে isError-কে true করে।"
+explanation: |
+  টার্মিনাল প্রথম ত্রুটিটি আড়াল করে রেখেছিল, কারণ সে দুটি আউটপুট চ্যানেলই একসাথে দেখায়। একটি stdio সার্ভার টেস্ট করার সময়
+  সেটিকে একটি host যেভাবে দেখে সেভাবেই দেখুন: standard output-এর প্রতিটি লাইন JSON হিসেবে parse করুন। MCP Inspector
+  (`npx @modelcontextprotocol/inspector`) আপনার হয়ে এই কাজটি করে দেয়।

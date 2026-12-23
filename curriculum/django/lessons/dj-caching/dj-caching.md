@@ -54,6 +54,34 @@ quiz:
       - "Restart the server after every edit"
     answer: 1
     explanation: Explicit invalidation on write plus a TTL that bounds staleness is the standard pattern.
+  - type: output
+    question: This mimics cache.get_or_set followed by an invalidation. What does it print?
+    code: |
+      cache = {}
+      def get_or_set(key, compute):
+          if key not in cache:
+              cache[key] = compute()
+          return cache[key]
+      seats = 40
+      print(get_or_set("seats", lambda: seats))
+      seats = 39
+      print(get_or_set("seats", lambda: seats))
+      del cache["seats"]
+      print(get_or_set("seats", lambda: seats))
+    answer: |
+      40
+      40
+      39
+    explanation: The second call is a hit, so it returns the stale 40 without calling compute. Only after the key is deleted (invalidation) does the next call miss and store the fresh 39.
+  - type: choice
+    question: "A developer adds `cache_page(300)` to `GET /api/me/registrations/`, which returns the logged-in student's own registrations. What is the most likely result?"
+    options:
+      - "Nothing changes, because cache_page ignores authenticated requests"
+      - "The first student's response is stored under the URL and served to other students who call the same URL within five minutes"
+      - "Django raises an error at startup"
+      - "Every student gets an empty list"
+    answer: 1
+    explanation: cache_page builds its key from the URL (plus the headers named in Vary), not from the user. A per-user response needs a key that contains the user - cache it with the low-level API under a key such as user:<id>:registrations, or vary on the Authorization header or cookie.
 exercise:
   prompt: >
     This tiny TTL cache stores an expiry time with every value, but `get` never checks it, so the seat count stays
@@ -238,6 +266,61 @@ class VenueViewSet(viewsets.ReadOnlyModelViewSet):
    depend on the logged-in user unless you vary on the session or `Authorization` header - otherwise one user's data
    is served to another.
 
+## Another worked example
+
+The first example cached one number per event. Here the cached value also depends on the **language**, and we want
+to know whether the cache is actually helping. This plain-Python model of the read-through pattern counts hits and
+misses, puts the language into the key and invalidates exactly one key on a write - press **Run**.
+
+```python
+cache = {}
+stats = {"hit": 0, "miss": 0}
+events = {7: {"en": "Career Fair", "bn": "Career Mela"}}     # the "database"
+
+
+def event_key(event_id, lang):
+    return f"event:{event_id}:{lang}:v1"
+
+
+def get_title(event_id, lang):
+    key = event_key(event_id, lang)
+    if key in cache:
+        stats["hit"] += 1
+        return cache[key]
+    stats["miss"] += 1
+    value = events[event_id][lang]          # the slow query
+    cache[key] = value
+    return value
+
+
+def rename_event(event_id, lang, title):
+    events[event_id][lang] = title
+    cache.pop(event_key(event_id, lang), None)      # invalidate on write
+
+
+for lang in ["en", "bn", "en", "en", "bn"]:
+    get_title(7, lang)
+print(stats, sorted(cache))
+
+rename_event(7, "en", "Career Fair 2026")
+print(get_title(7, "en"), "|", get_title(7, "bn"))
+ratio = stats["hit"] / (stats["hit"] + stats["miss"])
+print(stats, f"hit ratio {ratio:.0%}")
+```
+
+What is new here:
+
+* **Everything the value depends on is in the key.** `event:7:en:v1` and `event:7:bn:v1` are two separate entries,
+  so an English reader never receives the Bangla title. Five reads give two misses (the first read per language)
+  and three hits: the first line printed is `{'hit': 3, 'miss': 2} ['event:7:bn:v1', 'event:7:en:v1']`.
+* **Invalidation is targeted.** `rename_event` removes only the English key. The next English read is a miss that
+  loads the new title, while the Bangla read is still a hit: `Career Fair 2026 | Career Mela`.
+* **Measure the hit ratio.** The last line is `{'hit': 4, 'miss': 3} hit ratio 57%`. A cache with a low hit ratio
+  costs memory and complexity without saving much work - in production you read the same numbers from Redis
+  (`keyspace_hits` / `keyspace_misses`).
+* **The `v1` suffix is a version.** If the shape of the cached value changes in a new release, switch to `v2` and
+  every old entry is ignored at once, without deleting anything by hand.
+
 ## Common mistakes
 
 * **Mixing time units.** Django timeouts are seconds; `time.time()` is seconds; JavaScript `Date.now()` and many
@@ -248,6 +331,22 @@ class VenueViewSet(viewsets.ReadOnlyModelViewSet):
 * **Cache stampede**: a hot key expires and 500 requests recompute it at once. Use slightly randomised TTLs, a lock,
   or refresh in the background.
 * **Caching everything.** Cache what is expensive *and* read often; measure before and after.
+
+## Try it yourself
+
+Three short drills. The first two run in the Playground with plain Python; the third needs your Django project.
+
+1. **Count the slow calls.** Write `get_or_set(key, compute)` on top of a dictionary and a `compute` function that
+   increases a counter each time it runs. Call `get_or_set("venues", compute)` ten times and print the counter.
+   *Expected:* `1`.
+2. **Design the key.** Copy `event_key` and `get_title` from the worked example, start with an empty cache and
+   fresh stats, add a second event with id `8` and read both events in both languages, twice each. Print
+   `len(cache)` and the stats. *Expected:* `4` entries, `{'hit': 4, 'miss': 4}`.
+3. **Watch a TTL expire.** In `python manage.py shell` run `cache.set("demo", 1, 5)`, then `cache.get("demo")`
+   immediately and again after six seconds. *Expected:* `1` the first time, `None` the second time.
+
+If a result surprises you, print the key you are reading and the key you are writing - most cache bugs are two
+slightly different keys.
 
 ## Mini assignment
 

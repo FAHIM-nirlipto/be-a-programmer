@@ -1,0 +1,55 @@
+title: Permission audit - octal মান ও ঝুঁকিপূর্ণ ফাইল
+objective: SUID, SGID ও sticky bit-সহ Linux-এর symbolic mode-কে octal-এ রূপান্তর করা এবং ঝুঁকিপূর্ণ entry চিহ্নিত করা।
+instructions: |
+  আপনি নিজের সার্ভার থেকে `ls -l` ধাঁচের কিছু লাইন export করেছেন। stdin-এর প্রতিটি অ-ফাঁকা লাইন হলো `<mode> <name>`:
+  10 অক্ষরের একটি mode স্ট্রিং, একটি স্পেস এবং একটি নাম (যাতে স্পেস থাকতে পারে)।
+
+  **বৈধ mode:** অবস্থান 0 হবে `- d l c b p s`-এর যেকোনো একটি। নয়টি permission অক্ষর হতে হবে এ রকম:
+
+  | অবস্থান | অনুমোদিত |
+  |---|---|
+  | read (owner, group, others) | `r` অথবা `-` |
+  | write (owner, group, others) | `w` অথবা `-` |
+  | owner execute | `x`, `s` (SUID + execute), `S` (SUID, execute নেই), `-` |
+  | group execute | `x`, `s` (SGID + execute), `S` (SGID, execute নেই), `-` |
+  | others execute | `x`, `t` (sticky + execute), `T` (sticky, execute নেই), `-` |
+
+  বৈধ লাইনের **আউটপুট**: `<name> <octal>`, তারপর প্রযোজ্য flag-গুলো, স্পেস দিয়ে আলাদা করে, এই ক্রমে:
+
+  * SUID bit সেট থাকলে `SUID`, SGID bit সেট থাকলে `SGID`
+  * others-এর `w` থাকলে `WORLD-WRITABLE` - **ব্যতিক্রম** symbolic link (type `l`, যার নিজের mode ব্যবহৃত হয় না) এবং
+    sticky bit-সহ ডিরেক্টরি (যেমন `/tmp`)
+
+  octal মানে তিনটি অঙ্ক থাকে (owner, group, others)। কোনো special bit সেট থাকলে সামনে চতুর্থ একটি অঙ্ক বসান:
+  SUID = 4, SGID = 2, sticky = 1, সব যোগ করে (তাই `-rwsr-xr-x` হলো `4755`)।
+
+  অবৈধ mode-এর জন্য (ভুল দৈর্ঘ্য, অজানা type, অথবা এমন অক্ষর যা তার অবস্থানে অনুমোদিত নয়) `<name> INVALID` প্রিন্ট করুন।
+
+  উদাহরণ:
+
+  ```text
+  -rwxr-x--- backup.sh
+  -rwsr-xr-x passwd
+  -rw-rw-rw- config.ini
+  ```
+
+  আউটপুট:
+
+  ```text
+  backup.sh 750
+  passwd 4755 SUID
+  config.ini 666 WORLD-WRITABLE
+  ```
+hints:
+  - "আগে validate করুন: len(mode) == 10, mode[0] in '-dlcbps', তারপর নয়টি অক্ষরের প্রতিটিকে তার অবস্থানের অনুমোদিত সেটের সাথে মিলিয়ে দেখুন (অনুমোদিত অক্ষরের নয়টি স্ট্রিংয়ের একটি লিস্ট বানান)।"
+  - "execute-এর অবস্থানে ছোট হাতের s/t মানে 'special bit এবং execute', বড় হাতের S/T মানে 'শুধু special bit'। তাই অক্ষরটি 'xst'-এর মধ্যে থাকলে execute সেট, আর 'sStT'-এর মধ্যে থাকলে special bit সেট।"
+  - "special = 4*suid + 2*sgid + 1*sticky হিসাব করুন। special থাকলে f'{special}{digits}' প্রিন্ট করুন, না থাকলে digits। line.rstrip('\\n').split(' ', 1) ব্যবহার করুন, যাতে স্পেসওয়ালা নামগুলো অক্ষত থাকে।"
+explanation: |
+  নয়টি permission অক্ষর হলো নির্দিষ্ট অবস্থানের flag, তাই রূপান্তর মানে স্রেফ প্রতিটি triplet-এ 4, 2 ও 1 যোগ করা।
+  security-র দিক থেকে আসল মূল্য আছে সেই খুঁটিনাটিগুলোতে, যা starter বাদ দিয়ে গেছে। execute-এর অবস্থানটি একসাথে দুটি তথ্য
+  বহন করে: `s`/`t` মানে "special bit এবং execute", `S`/`T` মানে "execute ছাড়া special bit" (প্রায়ই এটি কোনো ভুলের
+  লক্ষণ)। SUID ও SGID প্রোগ্রাম তাদের owner বা group-এর privilege নিয়ে চলে, এ কারণেই audit-এ এদের প্রতিটির তালিকা করা
+  হয়। world-writable entry যেকোনো অ্যাকাউন্টকে একটি ফাইল বদলাতে দেয় - তবে symlink-এর নিজের mode অর্থহীন (Linux সব সময়
+  `lrwxrwxrwx` দেখায়) এবং `/tmp`-এর মতো sticky world-writable ডিরেক্টরি হলো স্বাভাবিক, নিরাপদ ব্যবস্থা। ত্রুটিপূর্ণ mode
+  আন্দাজ না করে প্রত্যাখ্যান করলে একটি audit tool সৎ থাকে: যে parser আবর্জনাকে চুপচাপ `000` হিসেবে পড়ে, সে সমস্যা
+  লুকিয়ে ফেলে।

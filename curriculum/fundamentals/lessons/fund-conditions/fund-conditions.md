@@ -62,6 +62,31 @@ quiz:
           print("Hi stranger")
     answer: "Hi stranger"
     explanation: An empty string is falsy, so the else branch runs.
+  - type: output
+    question: What does this print?
+    code: |
+      n = 15
+      if n % 3 == 0:
+          print("Fizz")
+      if n % 5 == 0:
+          print("Buzz")
+      elif n % 2 == 1:
+          print("Odd")
+      else:
+          print("Even")
+    answer: |
+      Fizz
+      Buzz
+    explanation: "There are two separate statements. The first `if` prints Fizz. The second one is its own if/elif/else chain: n % 5 == 0 is True, so it prints Buzz and its elif and else are skipped."
+  - type: choice
+    question: "Which single condition does the same as `if logged_in:` with `if is_admin:` nested inside it?"
+    options:
+      - "if logged_in or is_admin:"
+      - "if logged_in and is_admin:"
+      - "if not logged_in and is_admin:"
+      - "if logged_in == is_admin:"
+    answer: 1
+    explanation: The inner block runs only when the outer condition AND the inner condition are both True, which is exactly what `and` expresses. The `==` version would also be True when both are False.
 exercise:
   prompt: >
     A cinema charges by age: under 12 pay 100, 60 and over pay 120, everyone else pays 200. The program reads one
@@ -207,6 +232,61 @@ if (score < 0 || score > 100) {
 String role = username.equals("admin") ? "editor" : "viewer";   // ternary operator
 ```
 
+## Another worked example
+
+The grade example had one question with several answers. Real rules are usually messier: several different
+reasons to say "no", and a follow-up question that only makes sense after a "yes". This cash machine shows both,
+and then a decision placed **inside** another decision.
+
+```python
+balance = 5000
+amount = 4500
+card_blocked = False
+
+# guard checks first: every reason to refuse gets its own branch
+if card_blocked:
+    message = "card blocked"
+elif amount <= 0:
+    message = "invalid amount"
+elif amount % 500 != 0:
+    message = "amount must be a multiple of 500"
+elif amount > balance:
+    message = "insufficient funds"
+else:
+    balance -= amount
+    message = "take your cash"
+    if balance < 1000:               # nested if: only asked after a success
+        message += " (low balance)"
+print(message, "| balance:", balance)
+
+# a decision inside a decision
+day = "Fri"
+hour = 15
+if day in ("Fri", "Sat"):
+    if hour < 12:
+        status = "weekend morning"
+    else:
+        status = "weekend afternoon"
+else:
+    status = "working day"
+print(status)
+```
+
+What is new here:
+
+* **Guard branches.** Each `elif` handles one reason to refuse, cheapest check first. Only when every guard is
+  False does the `else` do the real work, so the "happy path" never runs with bad data.
+* **A nested `if`.** The low-balance question is indented inside the `else`, so it is asked only after a
+  successful withdrawal. With `amount = 4500` the first line printed is
+  `take your cash (low balance) | balance: 500`.
+* **Try other inputs in your head.** `amount = 1300` stops at the third branch (`amount must be a multiple of 500`)
+  and the balance stays 5000; `amount = 6000` passes that check and stops at `insufficient funds`.
+* **`in` as a condition.** `day in ("Fri", "Sat")` is True when `day` equals any of the listed values - shorter
+  and safer than `day == "Fri" or day == "Sat"`.
+* **Two levels of decision.** The outer `if` chooses weekend or working day; the inner one runs only for the
+  weekend and splits it by time. Output: `weekend afternoon`. Each extra level adds 4 more spaces - more than two
+  or three levels is a sign that the logic should be simplified.
+
 ## Common mistakes
 
 * **Wrong branch order.** If the most general test comes first (`age >= 12` before `age >= 60`), the specific one
@@ -220,6 +300,20 @@ String role = username.equals("admin") ? "editor" : "viewer";   // ternary opera
 * **Off-by-one boundaries.** "Free for children under 5" is `age < 5`, not `age <= 5`. Read requirements
   carefully and write a test for the exact boundary.
 * **Comparing text and numbers.** `input()` gives a str; `"65" >= 60` raises `TypeError`. Convert first.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, and compare with the expected result.
+
+1. **Even or odd.** Store a whole number in `n` and print `even` or `odd`. *Expected:* `odd` for 7, `even` for 10.
+2. **Sign of a number.** For a number `n` print `negative`, `zero` or `positive` with one `if / elif / else` chain.
+   *Expected:* `negative` for -3, `zero` for 0, `positive` for 8.
+3. **Delivery charge.** Store `total` and `is_member`. Delivery is free (`0`) when the total is at least 1000 **or**
+   the customer is a member; otherwise it costs `60` for a total of at least 500 and `100` below that.
+   *Expected:* `0` for (1200, False), `60` for (700, False), `0` for (300, True), `100` for (300, False).
+
+For every condition you write, test the value exactly **on** the boundary (500, 1000) as well as one on each side -
+that is where conditions break.
 
 ## Mini assignment
 

@@ -1,0 +1,42 @@
+title: "ডিবাগিং মিশন: আসল ডেটায় যে loss বিস্ফোরিত হয়"
+objective: বিস্ফোরিত হতে থাকা একটি loss-এর উৎস খুঁজে বের করা - gradient গড় না করে যোগ করা হয়েছে, ফলে কার্যকর learning rate batch size-এর সাথে বেড়ে যায়।
+scenario: |
+  তানিয়া একটি তাপমাত্রা সেন্সর calibrate করার জন্য ছোট্ট একটি gradient-descent trainer লিখেছেন, যা `y = w*x + b` fit
+  করে। দুটি বিন্দু নিয়ে করা তার smoke test সঠিক রেখাতেই converge করেছিল, তাই তিনি কোডটি merge করে দেন। পরদিন সকালে
+  nightly job - যা বারোটি রিডিংয়ের পুরো batch-এর উপর train করে - জানাল যে training diverge করেছে। learning rate
+  (0.05) কেউ বদলায়নি - এটি সেই notebook-এর মান, যেখানে গণিতটি প্রথম কষা হয়েছিল, আর সেখানে এই একই বারোটি রিডিংয়ের
+  উপর training ঠিকঠাকই হয়েছিল। loss যখন আর finite থাকে না অথবা 1e12 ছাড়িয়ে যায়, trainer-টি তখন আগেভাগেই থেমে যায়।
+hypotheses:
+  - text: gradient-গুলো batch-এর উপর গড় না করে যোগ করা হয়েছে, তাই প্রতিটি step notebook-এর চেয়ে n গুণ বড় এবং কার্যকর learning rate বিন্দুর সংখ্যার সাথে বাড়ে।
+  - text: linear regression-এর জন্য 0.05 learning rate এমনিতেই বেশি, এটি কমাতে হবে।
+    why: এই একই rate notebook-এ ওই একই বারোটি বিন্দুর উপর ঠিকঠাক train করেছিল। এটি কমালে বাগটি শুধু চাপা পড়বে, batch আবার বড় না হওয়া পর্যন্ত - ডেটা দ্বিগুণ করে দিলেই (একই রেখা, বেশি বিন্দু) এটি আবার ভেঙে পড়বে।
+  - text: সেন্সরের ডেটা noisy, আর noise-এর কারণেই gradient descent diverge করে।
+    why: clean_line রানে কোনো noise-ই নেই - প্রতিটি বিন্দু হুবহু y = 2x + 1 রেখার উপর - তবু সেটি diverge করে। noise থাকলে convergence ধীর হতো, loss বিস্ফোরিত হতো না।
+  - text: floating-point-এর precision খুব কম; কোডে decimal type ব্যবহার করা উচিত।
+    why: পাইথনের float হলো 64-bit double। loss প্রতি epoch-এ কয়েক order of magnitude করে বাড়ছে - এটি অস্থিতিশীল update, rounding error নয়।
+rootCause: |
+  loss ছিল একটি **গড় (mean)**, অথচ gradient-গুলো ছিল batch-এর উপর **যোগফল (sum)**। `sum(e^2)/n`-এর `w`-এর সাপেক্ষে
+  derivative হলো `sum(2*e*x)/n`; `/n` না থাকলে প্রতিটি step যা চাওয়া হয়েছিল তার চেয়ে `n` গুণ বড় হয়। দুটি বিন্দুতে এতে
+  step শুধু দ্বিগুণ হয়েছিল এবং তবুও converge করেছিল; বারোটি বিন্দুতে কার্যকর learning rate দাঁড়ায় notebook-এর বারো
+  গুণ, আর weight-গুলো প্রতি epoch-এ আরও বেশি করে লক্ষ্য ছাড়িয়ে যেতে থাকে, যতক্ষণ না loss বিস্ফোরিত হয়। ছোট টেস্টে
+  বাগটি লুকিয়ে থাকে, কারণ এর আকার batch-এর সমানুপাতিক। framework-গুলো এটি এড়ায় সরাসরি loss থেকেই gradient হিসাব করে
+  (autograd), আর `nn.MSELoss` / `nn.CrossEntropyLoss`-এর default হলো `reduction="mean"` - এটি `"sum"` করে দিলে
+  আপনার কার্যকর learning rate নীরবে batch size দিয়ে গুণ হয়ে যায়। কোনো loss বিস্ফোরিত হলে ডেটাকে দোষ দেওয়ার আগে
+  weight-এর তুলনায় update-এর আকার যাচাই করুন, আর বাকি ক্লাসিক অপরাধীদের কথাও মনে রাখুন: `1e-4`-এর জায়গায় `1e-1`
+  টাইপ করা learning rate, এবং max-shift ছাড়া `exp`-এর মতো অস্থিতিশীল অপারেশন।
+instructions: |
+  `train` এমনভাবে ঠিক করুন যাতে loss একটি গড় হয় **এবং** gradient-গুলোও তার সাথে মেলে (গড়ের gradient হলো প্রতিটি
+  উদাহরণের gradient-এর গড়)। divergence যাচাই এবং আউটপুট ফরম্যাট অপরিবর্তিত রাখুন - যে learning rate সত্যিই অনেক
+  বেশি, সেটিকে এখনো `diverged at epoch <k>` হিসেবেই জানাতে হবে।
+
+  **ইনপুট (stdin):** লাইন 1-এ `<learning rate> <epochs>`, তারপর প্রতি লাইনে একটি করে `x y` জোড়া।
+
+  **আউটপুট:** `w=<w> b=<b> loss=<final MSE>` (যথাক্রমে 3, 3 ও 4 দশমিক ঘর) অথবা `diverged at epoch <k>`।
+hints:
+  - "তিনটি রান তুলনা করুন: একই রেখা, একই learning rate - বদলায় শুধু বিন্দুর সংখ্যা। update-এর কোন অংশটি n-এর সাথে বাড়ে?"
+  - loss-কে n দিয়ে ভাগ করা হয়। gradient-গুলোকেও কি করা হয়?
+  - grad_w ও grad_b-কে n দিয়ে ভাগ করুন, যাতে সেগুলো যোগফলের নয়, mean squared error-এর derivative হয়।
+explanation: |
+  দুটি gradient-কেই `n` দিয়ে ভাগ করলে সেগুলো mean squared error-এর প্রকৃত gradient হয়ে যায়, ফলে step-এর আকার আর
+  batch-এ কতগুলো বিন্দু আছে তার উপর নির্ভর করে না। hidden টেস্টগুলো যাচাই করে যে সত্যিই মাত্রাতিরিক্ত learning rate
+  এখনো ধরা পড়ে, শূন্য epoch দিলে train না করা মডেলটিই জানানো হয়, এবং ঋণাত্মক ইনপুটেও সমাধানটি কাজ করে।

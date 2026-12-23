@@ -1,6 +1,7 @@
 package com.beaprogrammer.user;
 
 import com.beaprogrammer.common.error.ApiException;
+import com.beaprogrammer.curriculum.Lang;
 import com.beaprogrammer.config.AppProperties;
 import com.beaprogrammer.security.JwtService;
 import com.beaprogrammer.security.RateLimitGuard;
@@ -71,10 +72,10 @@ public class AuthController {
     public TokenResponse register(@Valid @RequestBody RegisterRequest req, HttpServletRequest http) {
         guard.check("register", http.getRemoteAddr(), props.getRateLimit().getRegisterPerMinute());
         if (users.existsByUsernameIgnoreCase(req.username())) {
-            throw ApiException.validation("username", "is already taken");
+            throw ApiException.validation("username", Lang.pick("is already taken", "ইতিমধ্যে অন্য কেউ নিয়ে নিয়েছেন"));
         }
         if (users.existsByEmailIgnoreCase(req.email())) {
-            throw ApiException.validation("email", "is already registered");
+            throw ApiException.validation("email", Lang.pick("is already registered", "দিয়ে ইতিমধ্যে নিবন্ধন করা হয়েছে"));
         }
         User u = create(req.username(), req.email(), req.password(),
                 req.displayName() == null || req.displayName().isBlank() ? req.username() : req.displayName().trim(),
@@ -106,7 +107,7 @@ public class AuthController {
         String id = req.username().trim();
         User u = (id.contains("@") ? users.findByEmailIgnoreCase(id) : users.findByUsernameIgnoreCase(id))
                 .filter(x -> encoder.matches(req.password(), x.getPasswordHash()))
-                .orElseThrow(() -> ApiException.unauthorized("Wrong username or password."));
+                .orElseThrow(() -> ApiException.unauthorized(Lang.pick("Wrong username or password.", "ইউজারনেম অথবা পাসওয়ার্ড ভুল।")));
         u.setLastActiveAt(clock.instant());
         return token(u);
     }

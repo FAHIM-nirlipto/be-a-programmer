@@ -45,6 +45,18 @@ quiz:
       print(name or "Guest")
     answer: "Guest"
     explanation: "or returns the first truthy operand, or the last one. The empty string is falsy, so \"Guest\" is returned."
+  - type: output
+    question: What does this print?
+    code: |
+      items = 0
+      print(items != 0 and 100 / items > 5)
+    answer: "False"
+    explanation: "items != 0 is False, so and short-circuits and returns False without ever evaluating 100 / items. That is why there is no ZeroDivisionError."
+  - type: choice
+    question: A search page shows 10 results per page and there are 45 results. Which expression gives the number of pages needed (5)?
+    options: ["45 / 10", "45 // 10", "(45 + 9) // 10", "45 % 10"]
+    answer: 2
+    explanation: "45 / 10 is 4.5 and 45 // 10 is 4 - both lose the last, partly filled page. 45 % 10 is 5 only by coincidence (it is the number of results on the last page). Adding 9 before the floor division rounds up: 54 // 10 is 5."
 exercise:
   prompt: >
     A shop packs eggs into boxes of 12. For 100 eggs, print the number of full boxes and the eggs left over in the
@@ -170,6 +182,58 @@ print(round(2.675, 2), round(7 / 3, 3))
 9. `round(2.675, 2)` prints `2.67`, not `2.68` - the float `2.675` is stored as `2.67499999...`. Python also uses
    "banker's rounding" for exact halves: `round(2.5)` is `2`.
 
+## Another worked example
+
+The first example used each operator for its most obvious job. Here are five small, realistic decisions where the
+*choice* of operator is the whole solution: wrapping a clock around midnight, growing money with a power, guarding
+a division, and combining several conditions without getting the precedence wrong.
+
+```python
+# 1) % for "wrap around": a night shift starts at 22:00 and lasts 9 hours
+start_hour = 22
+end_hour = (start_hour + 9) % 24
+print("Shift ends at hour:", end_hour)
+
+# 2) ** for growth: 10000 taka at 8% interest per year, for 3 years
+savings = 10000 * 1.08 ** 3
+print(f"Savings after 3 years: {savings:.2f}")
+
+# 3) short-circuit protects a risky calculation
+total_marks = 0
+exams_taken = 0
+good_average = exams_taken != 0 and total_marks / exams_taken >= 60
+print("good average:", good_average)
+
+# 4) and / not together: who may borrow a library book?
+is_member = True
+books_out = 3
+has_fine = False
+can_borrow = is_member and books_out < 5 and not has_fine
+print("can borrow:", can_borrow)
+
+# 5) precedence: and binds tighter than or
+is_admin = False
+print(is_admin or is_member and has_fine)
+print((is_admin or is_member) and not has_fine)
+```
+
+What is new here:
+
+* **`%` wraps a value around.** `22 + 9` is 31, and `31 % 24` is `7`: the shift ends at 7 in the morning. The same
+  trick works for days of the week (`% 7`) and for anything else that goes round in a circle.
+* **`**` binds tighter than `*`.** `10000 * 1.08 ** 3` first raises 1.08 to the power 3 and then multiplies, which
+  is exactly the compound-interest formula. The line prints `Savings after 3 years: 12597.12`.
+* **Short-circuit as a safety guard.** `total_marks / exams_taken` would raise `ZeroDivisionError` because no exam
+  was taken. Since `exams_taken != 0` is already False, `and` never evaluates the division and the program prints
+  `good average: False`. The order matters - the guard must stand on the left.
+* **`not` binds tighter than `and`.** In `is_member and books_out < 5 and not has_fine` the comparison and the
+  `not` are evaluated first, then the three results are joined: `True and True and True`, so it prints
+  `can borrow: True`.
+* **`and` is evaluated before `or`.** The first `print` of part 5 means `is_admin or (is_member and has_fine)`,
+  which is `False or False` and prints `False`. In the second `print` the parentheses make the `or` happen first:
+  `True and True` prints `True`. Same names, different answer - when you mix `and` and `or`, write the
+  parentheses.
+
 ## Common mistakes
 
 * **Expecting `/` to give an int.** In Python 3, `10 / 5` is `2.0`. Use `//` when you need an integer.
@@ -186,6 +250,21 @@ x = 7
 if x == 1 or 2:      # bug: always runs
     print("x is 1 or 2")
 ```
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, and compare with the expected result.
+
+1. **Minutes to hours.** With `minutes = 135`, use `//` and `%` to print the duration in hours and minutes.
+   *Expected:* `2 h 15 min`.
+2. **Take a number apart.** With `n = 4827`, print the last digit and then the number without its last digit,
+   using only `%` and `//`. *Expected:* `7 482`.
+3. **Free delivery rule.** An order gets free delivery when `total` is at least 1000, **or** when the customer
+   `is_member` and `total` is at least 500. Write it as one expression and print the result for `total = 600`
+   with `is_member = True`, and again with `is_member = False`. *Expected:* `True`, then `False`.
+
+If a result differs, print each part of the expression on its own line. Seeing the small values one by one shows
+you immediately which operator did something you did not expect.
 
 ## Mini assignment
 

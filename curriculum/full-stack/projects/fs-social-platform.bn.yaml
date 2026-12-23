@@ -1,0 +1,89 @@
+title: Feed, follow ও notification সহ সোশ্যাল প্ল্যাটফর্ম
+summary: >
+  একটি ছোট সোশ্যাল নেটওয়ার্ক - profile, follow, ছবি সহ পোস্ট, pagination করা home feed, like, কমেন্ট ও real-time
+  notification। অনুশীলন হয় সম্পর্কের data modelling, cursor pagination, caching, ফাইল আপলোড, WebSocket বা
+  Server-Sent Events, privacy নিয়ন্ত্রণ ও production deployment।
+scenario: |
+  একটি বিশ্ববিদ্যালয়ের ক্লাব নেটওয়ার্ক তার 2,000 সদস্যের জন্য একটি ব্যক্তিগত সোশ্যাল জায়গা চায়: ইভেন্টের ছবি শেয়ার, ক্লাব
+  ও বন্ধুদের follow, কমেন্ট, আর কেউ reply দিলে notification। সদস্যদের অভিযোগ, বড় প্ল্যাটফর্মগুলো কোলাহলপূর্ণ এবং কে তাদের
+  পোস্ট দেখবে তা তারা নিয়ন্ত্রণ করতে পারে না। পোস্টের সংখ্যা বাড়লেও প্ল্যাটফর্মটিকে দ্রুত থাকতে হবে, private পোস্ট private
+  রাখতে হবে, আর একটি সাধারণ মানের সার্ভারেই চলতে হবে।
+functional:
+  - "Registration, login, avatar ও bio সহ profile, privacy setting (public বা শুধু follower)"
+  - "ব্যবহারকারীকে follow ও unfollow; follower ও following তালিকা"
+  - "টেক্সট ও সর্বোচ্চ চারটি ছবি সহ পোস্ট তৈরি; নিজের পোস্ট এডিট ও মোছা"
+  - "follow করা ব্যবহারকারীদের পোস্টের home feed, cursor ভিত্তিক infinite scroll সহ"
+  - "Like ও threaded কমেন্ট (এক স্তরের reply)"
+  - "follow, like ও reply-র real-time notification (WebSocket বা SSE), unread counter সহ"
+  - "পোস্ট report করা; moderator content লুকাতে পারেন"
+nonFunctional:
+  - "100,000 পোস্টেও feed কুয়েরি 200 ms-এর কম সময়ে একটি page ফেরত দেয় (index, মাপা)"
+  - "follower-only পোস্ট কোনো endpoint কখনোই non-follower-কে ফেরত দেয় না (টেস্ট করা)"
+  - "ছবি আপলোড type ও size দিয়ে validate, resize করা, web root-এর বাইরে বা object storage-এ রাখা"
+  - "পোস্ট, like ও login-এ rate limit"
+  - "Docker, HTTPS, CI/CD, structured log ও health endpoint সহ deploy করা"
+architecture: |
+  ```text
+   React + TypeScript SPA (TanStack Query for server state, context for auth)
+       | REST (JSON)                 | WebSocket / SSE
+       v                             v
+   API server ------------------- notification hub
+     auth | users | follows | posts | feed | likes | comments | uploads | moderation
+       |                 |                         |
+   PostgreSQL       Redis (optional: cache,     file storage (disk or S3-compatible)
+   (indexes on      rate limits, pub/sub)
+    created_at, author_id)
+
+   CI: lint, tests, build images -> deploy (docker compose on a VPS) -> smoke test
+  ```
+api:
+  - description: cursor pagination সহ home feed
+  - description: পোস্ট তৈরি (ছবির জন্য multipart)
+  - description: নিজের পোস্ট মোছা
+  - description: Follow করা (idempotent)
+  - description: Unfollow করা
+  - description: Like দেওয়া (idempotent)
+  - description: কমেন্ট বা reply
+  - description: notification-এর SSE বা WebSocket stream
+tasks:
+  - "user, follow, post, like, comment ও notification model করুন; feed কুয়েরির জন্য index যোগ করুন"
+  - "auth, profile ও privacy নিয়ম একটি পুনর্ব্যবহারযোগ্য visibility check-এ ইমপ্লিমেন্ট করুন"
+  - "validate ও resize করা ছবি আপলোড সহ পোস্ট ইমপ্লিমেন্ট করুন"
+  - "cursor pagination সহ feed ইমপ্লিমেন্ট করুন এবং generate করা ডেটা দিয়ে মাপুন"
+  - "idempotent endpoint দিয়ে like ও কমেন্ট ইমপ্লিমেন্ট করুন"
+  - "real-time notification ও unread counter ইমপ্লিমেন্ট করুন"
+  - "TanStack Query ও infinite scroll সহ React অ্যাপ বানান"
+  - "rate limiting, moderation, CI/CD, Docker deployment ও monitoring যোগ করুন"
+milestones:
+  - id: m1
+    title: Account ও সম্পর্ক
+    description: User, profile, privacy ও follow।
+    acceptance:
+      - "নিজেকে follow করা প্রত্যাখ্যাত হয়; দুবার follow করা idempotent"
+      - "privacy টেস্ট প্রমাণ করে যে follower-only পোস্ট কোনো endpoint দিয়ে ফাঁস হয় না"
+  - id: m2
+    title: পোস্ট ও feed
+    description: ছবি সহ পোস্ট করা ও দ্রুত feed।
+    acceptance:
+      - "scroll করার সময় নতুন পোস্ট এলেও cursor pagination কোনো পোস্ট পুনরাবৃত্তি বা বাদ দেয় না"
+      - "100,000 generate করা পোস্টে feed কুয়েরি 200 ms-এর কম সময় নেয় (docs-এ EXPLAIN আউটপুট)"
+  - id: m3
+    title: Engagement ও real time
+    description: Like, কমেন্ট ও notification।
+    acceptance:
+      - "একটি reply অন্য ব্যবহারকারীর ব্রাউজারে reload ছাড়াই 2 সেকেন্ডের মধ্যে notification তৈরি করে"
+      - "বারবার ক্লিক করলেও like count সঠিক থাকে"
+  - id: m4
+    title: Production
+    description: নিরাপত্তা জোরদার ও deployment।
+    acceptance:
+      - "আপলোড ছবি নয় এমন ফাইল ও অতিরিক্ত বড় ফাইল প্রত্যাখ্যান করে"
+      - "rate limit পার হলে Retry-After header সহ 429 ফেরত আসে"
+      - "CI/CD HTTPS-এ সার্ভারে deploy করে এবং deployment-এর পর health check পাস করে"
+reviewChecklist:
+  - "visibility নিয়ম এক জায়গায় কেন্দ্রীভূত এবং প্রতিটি read endpoint-এ টেস্ট দিয়ে cover করা"
+  - "feed index-সমর্থিত cursor pagination ব্যবহার করে, পরিমাপ সহ"
+  - "আপলোড validate ও resize করা হয় এবং execute করা যায় না"
+  - "নেটওয়ার্ক বিচ্ছিন্ন হওয়ার পর real-time notification আবার সংযোগ নেয়"
+  - "rate limiting ও moderation আছে"
+  - "deployment স্বয়ংক্রিয় ও documented"

@@ -1,0 +1,32 @@
+title: "fixed sleep-এর বদলে polling wait বসান"
+objective: WebDriverWait.until-এর পেছনের polling লুপটি implement করা এবং কেন এটি fixed sleep-এর চেয়ে ভালো তা বোঝা।
+instructions: |
+  এক সহকর্মীর helper একটি element-এর জন্য **fixed sleep** দিয়ে অপেক্ষা করে: পুরো timeout ঘুমায়, একবার যাচাই করে, তারপর
+  হয় ফেরত দেয় নয়তো throw করে। টেস্টগুলো ধীর হয়ে গেছে (প্রতিটি অপেক্ষায় পুরো timeout খরচ হয়), আর যাচাইটি ভুল মুহূর্তে
+  পড়লে তবুও fail করে।
+
+  `waitUntil`-কে Selenium-এর `WebDriverWait`-এর আদলে একটি **polling explicit wait** হিসেবে নতুন করে লিখুন। সময় `FakeClock`
+  দিয়ে simulate করা হয়, তাই প্রোগ্রামটি মুহূর্তেই চলে:
+
+  1. সাথে সাথে শর্তটি যাচাই করুন। true হলে বর্তমান সময় ফেরত দিন।
+  2. সময় শেষ হয়ে গেলে (`now >= start + timeout`) `TimeoutException` throw করুন, এই message-সহ:
+     `TimeoutException: condition not met within <timeout> ms`।
+  3. অন্যথায় `poll` ms ঘুমান - কিন্তু কখনো deadline পেরিয়ে নয় (`min(poll, remaining)` সময় ঘুমান), তারপর 1-এ ফিরে যান।
+
+  **ইনপুট (stdin):** তিনটি পূর্ণসংখ্যা `readyAt timeout poll`। element-টি `readyAt` ms-এ প্রস্তুত হয়; `-1` মানে কখনোই
+  আসে না। `main` (আগে থেকেই লেখা) প্রতিটি যাচাই গোনে এবং প্রিন্ট করে হয় `found after <t> ms, checks: <n>`, নয়তো
+  `<exception message>, checks: <n>`।
+
+  উদাহরণ: `600 2000 250` দিলে 0, 250, 500 ও 750 ms-এ যাচাই হয়, তাই প্রিন্ট হয় `found after 750 ms, checks: 4`।
+hints:
+  - শুরুতেই একবার deadline মনে রাখুন (clock.now + timeoutMs), তারপর "যাচাই, দরকার হলে throw, sleep" ঘিরে একটি while (true) লুপ ব্যবহার করুন।
+  - লুপের ভেতরের ক্রমটি গুরুত্বপূর্ণ - আগে শর্ত যাচাই করুন, তারপর clock.now-কে deadline-এর সাথে তুলনা করুন, এবং কেবল তারপরই sleep করুন।
+  - "Math.min(pollMs, deadline - clock.now) সময় sleep করুন, যাতে শেষ যাচাইটি deadline-এর পরে না পড়ে ঠিক deadline-এই পড়ে।"
+explanation: |
+  polling wait শর্তটি true হওয়ামাত্র ফিরে আসে, তাই দ্রুত পেজে পুরো timeout নয়, খরচ হয় মাত্র কয়েক মিলিসেকেন্ড; আর ধীর পেজ
+  টেস্ট একটি পরিষ্কার `TimeoutException` দিয়ে fail করার আগে পুরো timeout-ই পায়। fixed sleep দুই দিক থেকেই ভুল: "লম্বা
+  timeout, দ্রুত element" ক্ষেত্রে 120 ms-এই প্রস্তুত হওয়া element-এর জন্য এটি 30 সেকেন্ড পোড়াত। Selenium-এর
+  `WebDriverWait` (একটি `FluentWait`) একইভাবে কাজ করে: যাচাই করে, ঘড়িকে deadline-এর সাথে তুলনা করে, polling interval
+  (ডিফল্টে 500 ms) পরিমাণ ঘুমায় এবং আবার শুরু করে; polling চলাকালে এটি `NoSuchElementException`-এর মতো নির্দিষ্ট exception
+  উপেক্ষাও করতে পারে। আসল Selenium পুরো interval-ই ঘুমায়, তাই তার শেষ যাচাইটি deadline-এর একটু পরে পড়তে পারে - এখানকার
+  মতো sleep-কে সীমিত করলে মডেলটি নিখুঁত থাকে।

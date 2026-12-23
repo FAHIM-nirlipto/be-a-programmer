@@ -3,13 +3,14 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, Briefcase, CheckCircle2, Clock, FlaskConical, FolderKanban, GraduationCap, ListChecks, Target } from "lucide-react";
 import { Markdown } from "@/components/Markdown";
 import { SkillLegend, SkillTree } from "@/components/roadmap/SkillTree";
-import { TRACK_LAB, TrackIcon, coverageText } from "@/components/roadmap/meta";
+import { TRACK_LAB, TrackIcon, coverageText, levelLabel } from "@/components/roadmap/meta";
 import { Badge, Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState, ProgressBar, Skeleton } from "@/components/ui/misc";
 import { ApiError, errorMessage, http } from "@/lib/api";
 import { useMe, useTracks } from "@/lib/queries";
 import type { TrackDetail } from "@/lib/types";
+import { useT } from "@/lib/i18n";
 
 function ListCard({ icon: Icon, title, items, note }: { icon: typeof Target; title: string; items: string[]; note?: string }) {
   if (items.length === 0) return null;
@@ -31,6 +32,7 @@ function ListCard({ icon: Icon, title, items, note }: { icon: typeof Target; tit
 }
 
 export default function RoadmapDetailPage() {
+  const msg = useT();
   const { trackId = "" } = useParams();
   const tracks = useTracks();
   const me = useMe();
@@ -49,11 +51,11 @@ export default function RoadmapDetailPage() {
     if (q.error instanceof ApiError && q.error.status === 404) {
       return (
         <EmptyState
-          title="Roadmap not found"
-          description={`There is no career path called “${trackId}”.`}
+          title={msg("learn.roadmap.notFound")}
+          description={msg("learn.roadmap.notFoundDescription", { id: trackId })}
           action={
             <Button asChild variant="accent">
-              <Link to="/roadmaps">See all roadmaps</Link>
+              <Link to="/roadmaps">{msg("learn.roadmap.seeAll")}</Link>
             </Button>
           }
         />
@@ -72,7 +74,7 @@ export default function RoadmapDetailPage() {
   return (
     <div className="pb-24">
       <Link to="/roadmaps" className="mb-4 inline-flex items-center gap-1.5 text-sm text-muted hover:text-fg">
-        <ArrowLeft className="size-4" /> All roadmaps
+        <ArrowLeft className="size-4" /> {msg("learn.shared.allRoadmaps")}
       </Link>
 
       {/* ------------------------------------------------------------ header */}
@@ -82,7 +84,7 @@ export default function RoadmapDetailPage() {
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-2xl font-bold sm:text-3xl">{t.title}</h1>
-              {isCareer && <Badge tone="accent">Your career path</Badge>}
+              {isCareer && <Badge tone="accent">{msg("learn.shared.yourCareerPath")}</Badge>}
             </div>
             <p className="mt-1 text-muted">{t.tagline}</p>
             <div className="mt-4 text-[15px] [&_.prose-lesson]:text-[15px]">
@@ -90,7 +92,7 @@ export default function RoadmapDetailPage() {
             </div>
             <div className="mt-4 flex flex-wrap gap-2 text-xs">
               <Badge>
-                <Clock /> ~{t.estimatedHours} hours
+                <Clock /> {msg("learn.roadmap.hours", { hours: t.estimatedHours })}
               </Badge>
               {t.languages.map((l) => (
                 <Badge key={l} className="font-mono">
@@ -101,7 +103,7 @@ export default function RoadmapDetailPage() {
             </div>
             {t.prerequisites.length > 0 && (
               <p className="mt-3 text-sm text-muted">
-                Prerequisites:{" "}
+                {msg("learn.roadmap.prerequisites")}{" "}
                 {t.prerequisites.map((p, i) => (
                   <span key={p}>
                     {i > 0 && ", "}
@@ -115,17 +117,17 @@ export default function RoadmapDetailPage() {
             {lab && (
               <Button asChild variant="outline" className="mt-5">
                 <Link to={`/labs?lab=${lab.lab}`}>
-                  <FlaskConical /> {lab.label}
+                  <FlaskConical /> {msg(lab.labelKey)}
                 </Link>
               </Button>
             )}
           </div>
           <div className="w-full shrink-0 rounded-2xl border border-border bg-bg p-4 md:w-60">
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">Your progress</p>
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">{msg("learn.shared.yourProgress")}</p>
             <p className="mt-1 font-display text-3xl font-bold">{sk.percent}%</p>
-            <ProgressBar value={sk.percent} label="Lessons completed in this roadmap" className="mt-2" />
+            <ProgressBar value={sk.percent} label={msg("learn.roadmap.progressLabel")} className="mt-2" />
             <p className="mt-2 text-xs text-muted">
-              {sk.lessonsCompleted}/{sk.lessonCount} lessons · {sk.skillsCompetent}/{sk.skillsTotal} skills competent
+              {msg("learn.roadmap.progressSummary", { done: sk.lessonsCompleted, total: sk.lessonCount, competent: sk.skillsCompetent, skills: sk.skillsTotal })}
             </p>
           </div>
         </div>
@@ -133,36 +135,36 @@ export default function RoadmapDetailPage() {
 
       {/* ------------------------------------------------------------ outcomes / readiness */}
       <div className="mt-6 grid gap-4 lg:grid-cols-3">
-        <ListCard icon={Target} title="What you will be able to do" items={d.outcomes} />
+        <ListCard icon={Target} title={msg("learn.roadmap.outcomes")} items={d.outcomes} />
         <ListCard
           icon={GraduationCap}
-          title="Professional readiness criteria"
+          title={msg("learn.roadmap.readiness")}
           items={d.readiness}
-          note="Use these to judge yourself honestly - finishing lessons alone does not make you job-ready."
+          note={msg("learn.roadmap.readinessNote")}
         />
-        <ListCard icon={ListChecks} title="Portfolio requirements" items={d.portfolio} />
+        <ListCard icon={ListChecks} title={msg("learn.roadmap.portfolio")} items={d.portfolio} />
       </div>
 
       {/* ------------------------------------------------------------ skill tree */}
       <section className="mt-10" aria-labelledby="tree-title">
         <h2 id="tree-title" className="mb-1 text-xl font-bold">
-          Skill tree
+          {msg("learn.roadmap.skillTree")}
         </h2>
-        <p className="mb-4 text-sm text-muted">Click a skill to open its next lesson, or its challenges once the lessons are done.</p>
+        <p className="mb-4 text-sm text-muted">{msg("learn.roadmap.skillTreeHint")}</p>
         <div className="mb-6">
           <SkillLegend />
         </div>
-        {sk.stages.length === 0 ? <EmptyState title="No stages yet" description="This roadmap has no modules defined." /> : <SkillTree stages={sk.stages} color={t.color} />}
+        {sk.stages.length === 0 ? <EmptyState title={msg("learn.roadmap.noStages")} description={msg("learn.roadmap.noStagesDescription")} /> : <SkillTree stages={sk.stages} color={t.color} />}
       </section>
 
       {/* ------------------------------------------------------------ projects + interview */}
       <div className="mt-10 grid gap-4 lg:grid-cols-3">
         <Card className="min-w-0 lg:col-span-2">
           <h2 className="flex items-center gap-2 text-base font-semibold">
-            <FolderKanban className="size-4 text-info" /> Projects
+            <FolderKanban className="size-4 text-info" /> {msg("learn.roadmap.projects")}
           </h2>
           {d.projects.length === 0 ? (
-            <p className="mt-2 text-sm text-muted">No projects for this roadmap yet.</p>
+            <p className="mt-2 text-sm text-muted">{msg("learn.roadmap.noProjects")}</p>
           ) : (
             <ul className="mt-3 grid gap-2 sm:grid-cols-2">
               {d.projects.map((p) => (
@@ -170,7 +172,7 @@ export default function RoadmapDetailPage() {
                   <Link to={`/projects/${p.id}`} className="flex h-full min-w-0 flex-col rounded-xl border border-border p-3 hover:border-accent/50 hover:bg-surface-2/60">
                     <span className="text-sm font-semibold">{p.title}</span>
                     <span className="mt-1 text-xs capitalize text-muted">
-                      {p.level} · ~{p.hours} h
+                      {msg("learn.roadmap.projectMeta", { level: levelLabel(p.level), hours: p.hours })}
                     </span>
                   </Link>
                 </li>
@@ -180,14 +182,14 @@ export default function RoadmapDetailPage() {
         </Card>
         <Card className="flex min-w-0 flex-col">
           <h2 className="flex items-center gap-2 text-base font-semibold">
-            <Briefcase className="size-4 text-warning" /> Interview preparation
+            <Briefcase className="size-4 text-warning" /> {msg("learn.roadmap.interview")}
           </h2>
           <p className="mt-2 text-sm text-muted">
-            Practise explaining concepts in your own words. Interview practice builds confidence - it does not guarantee a job.
+            {msg("learn.roadmap.interviewText")}
           </p>
           <Button asChild variant="outline" size="sm" className="mt-auto self-start">
             <Link to={d.interview ? `/interview?bank=${d.interview}` : "/interview"}>
-              Open question bank <ArrowRight />
+              {msg("learn.roadmap.openBank")} <ArrowRight />
             </Link>
           </Button>
         </Card>
@@ -198,7 +200,7 @@ export default function RoadmapDetailPage() {
         <div className="pointer-events-none fixed inset-x-0 bottom-4 z-30 flex justify-start pl-4 pr-20 sm:justify-center sm:px-20 lg:pl-64">
           <Button asChild variant="accent" size="lg" className="glow pointer-events-auto max-w-full">
             <Link to={`/learn/${d.nextLessonId}`}>
-              <span className="truncate">Continue: next lesson</span> <ArrowRight />
+              <span className="truncate">{msg("learn.roadmap.continue")}</span> <ArrowRight />
             </Link>
           </Button>
         </div>

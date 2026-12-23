@@ -1,6 +1,7 @@
 package com.beaprogrammer.learning;
 
 import com.beaprogrammer.common.error.ApiException;
+import com.beaprogrammer.curriculum.Lang;
 import com.beaprogrammer.curriculum.CurriculumService;
 import com.beaprogrammer.curriculum.CurriculumSnapshot;
 import com.beaprogrammer.curriculum.model.ChallengeTypes;
@@ -155,7 +156,8 @@ public class ChallengeService {
         Challenge c = curriculum.challenge(id);
         ChallengeProgress p = load(userId, id);
         if (p.getHintsRevealed() >= c.hints().size()) {
-            throw ApiException.badRequest("No more hints. Try again, ask the mentor, or reveal the solution when it unlocks.");
+            throw ApiException.badRequest(Lang.pick("No more hints. Try again, ask the mentor, or reveal the solution when it unlocks.",
+                    "আর কোনো হিন্ট নেই। আবার চেষ্টা করুন, মেন্টরকে জিজ্ঞেস করুন, অথবা সমাধান আনলক হলে সেটি দেখে নিন।"));
         }
         int i = p.getHintsRevealed();
         p.setHintsRevealed(i + 1);
@@ -174,7 +176,7 @@ public class ChallengeService {
     public HypothesisResult checkHypothesis(Long userId, String id, int index) {
         Challenge c = curriculum.challenge(id);
         if (index < 0 || index >= c.hypotheses().size()) {
-            throw ApiException.badRequest("Unknown hypothesis");
+            throw ApiException.badRequest(Lang.pick("Unknown hypothesis", "অজানা হাইপোথিসিস"));
         }
         Hypothesis h = c.hypotheses().get(index);
         ChallengeProgress p = load(userId, id);
@@ -184,8 +186,11 @@ public class ChallengeService {
         }
         p.setUpdatedAt(clock.instant());
         progress.save(p);
-        String why = h.correct() ? "Good reasoning. Now prove it: fix the code and run the tests."
-                : (h.why() == null ? "That does not explain the evidence. Read the error output again." : h.why());
+        String why = h.correct()
+                ? Lang.pick("Good reasoning. Now prove it: fix the code and run the tests.",
+                        "ভালো যুক্তি। এবার প্রমাণ করুন: কোড ঠিক করুন এবং টেস্টগুলো রান করুন।")
+                : (h.why() == null ? Lang.pick("That does not explain the evidence. Read the error output again.",
+                        "এতে প্রমাণগুলোর ব্যাখ্যা মেলে না। এরর আউটপুটটি আবার পড়ুন।") : h.why());
         return new HypothesisResult(h.correct(), why, first);
     }
 
@@ -235,12 +240,16 @@ public class ChallengeService {
             code = req.answerText();
             passed = req.answerText() != null && Grader.normalize(req.answerText()).equals(Grader.normalize(c.answerText()));
             score = passed ? 100 : 0;
-            message = passed ? "Exactly right." : "Not quite. Trace the program line by line and write down each value.";
+            message = passed ? Lang.pick("Exactly right.", "একদম ঠিক।")
+                    : Lang.pick("Not quite. Trace the program line by line and write down each value.",
+                            "পুরোপুরি ঠিক হয়নি। প্রোগ্রামটি লাইন ধরে ধরে ট্রেস করুন এবং প্রতিটি মান লিখে রাখুন।");
         } else {
             code = String.valueOf(req.answerIndex());
             passed = req.answerIndex() != null && req.answerIndex() == c.answerIndex();
             score = passed ? 100 : 0;
-            message = passed ? "Correct." : "Not this one. Re-read the code and question - what does each line really do?";
+            message = passed ? Lang.pick("Correct.", "সঠিক।")
+                    : Lang.pick("Not this one. Re-read the code and question - what does each line really do?",
+                            "এটি নয়। কোড ও প্রশ্নটি আবার পড়ুন - প্রতিটি লাইন আসলে কী করছে?");
         }
 
         boolean firstSolve = passed && !p.isSolved();
@@ -270,10 +279,10 @@ public class ChallengeService {
         if (firstSolve) {
             schedule.findByUserIdAndItemTypeAndItemIdAndDoneFalse(userId, "CHALLENGE", id).forEach(x -> x.setDone(true));
             int xp = xpFor(c, p);
-            reward = gamification.reward(userId, "CHALLENGE", id, xp, "Challenge solved: " + c.title());
+            reward = gamification.reward(userId, "CHALLENGE", id, xp, Lang.pick("Challenge solved: " + c.title(), "চ্যালেঞ্জ সমাধান: " + c.title()));
             if (isWeekly(c)) {
                 int bonus = gamification.award(userId, "WEEKLY", weekKey() + ":" + id,
-                        gamification.xpRule("weeklyChallengeBonus", 50), "Weekly challenge: " + c.title());
+                        gamification.xpRule("weeklyChallengeBonus", 50), Lang.pick("Weekly challenge: " + c.title(), "সাপ্তাহিক চ্যালেঞ্জ: " + c.title()));
                 reward = new Reward(reward.xp() + bonus, reward.newAchievements(), reward.level(), reward.levelUp());
             }
         }
@@ -313,8 +322,10 @@ public class ChallengeService {
         Challenge c = curriculum.challenge(id);
         ChallengeProgress p = load(userId, id);
         if (!solutionAvailable(c, p)) {
-            throw ApiException.forbidden("The solution unlocks after you reveal all hints and make at least "
-                    + ATTEMPTS_BEFORE_SOLUTION + " real attempts. You are closer than you think!");
+            throw ApiException.forbidden(Lang.pick("The solution unlocks after you reveal all hints and make at least "
+                            + ATTEMPTS_BEFORE_SOLUTION + " real attempts. You are closer than you think!",
+                    "সব হিন্ট দেখার এবং অন্তত " + ATTEMPTS_BEFORE_SOLUTION
+                            + " বার সত্যিকারের চেষ্টা করার পর সমাধান আনলক হবে। আপনি যতটা ভাবছেন, তার চেয়ে অনেক কাছে আছেন!"));
         }
         if (!p.isSolved()) {
             p.setSolutionRevealed(true);

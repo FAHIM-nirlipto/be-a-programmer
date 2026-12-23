@@ -1,0 +1,70 @@
+title: একটি Repository-র জন্য Local Coding Assistant
+summary: >
+  একটি command-line assistant, যা একটি code repository সম্পর্কে প্রশ্নের উত্তর দেয় এবং ছোট ছোট পরিবর্তন diff
+  আকারে প্রস্তাব করে - local code মডেল, repository search tool এবং কড়া সীমা ব্যবহার করে। অনুমোদন ছাড়া এটি কখনো
+  কোনো ফাইল লেখে না।
+scenario: |
+  ঢাকার পাঁচজনের একটি software agency এক ডজন client project দেখাশোনা করে। নতুন developer-রা অচেনা কোডে পথ খুঁজতেই
+  দিনের পর দিন হারান: login কোথায় handle হয়, কোন ফাংশন VAT হিসাব করে, এই endpoint-টা কে call করে। client-এর চুক্তিতে
+  source code বাইরের কোনো AI service-এ upload করা নিষেধ। agency এমন একটি local assistant চায়, যা একটি repository-তে
+  search করতে পারে, ফাইল ও লাইনের reference দিয়ে কোড ব্যাখ্যা করতে পারে এবং ছোট patch প্রস্তাব করতে পারে, যা প্রয়োগের
+  আগে একজন মানুষ review করবেন।
+functional:
+  - একটি repository index করা - file tree, ফাইলের আকার, এবং সম্ভব হলে ফাংশন বা ক্লাসের সীমানায় ভাগ করা code chunk
+  - মডেলের জন্য tool - list_files(glob), search_code(regex), read_file(path, start, end)
+  - file:line reference দিয়ে কোড সম্পর্কে প্রশ্নের উত্তর
+  - unified diff হিসেবে পরিবর্তন প্রস্তাব; ব্যবহারকারী yes টাইপ করলেই কেবল প্রয়োগ
+  - অনুমোদিত পরিবর্তনের পর প্রজেক্টের টেস্ট (একটি configure করা কমান্ড) চালিয়ে ফলাফল জানানো
+  - প্রতি প্রশ্নে step limit ও token budget, থামার কারণ দৃশ্যমান
+nonFunctional:
+  - স্পষ্টভাবে অনুমোদিত apply-patch ধাপ ছাড়া সব tool read-only
+  - path repository root-এর ভেতরেই সীমাবদ্ধ (../ দিয়ে বা symlink দিয়ে বাইরে যাওয়া যাবে না)
+  - .gitignore-এ থাকা ফাইল, binary এবং আকারের সীমা ছাড়ানো ফাইল কখনো মডেলে পাঠানো হয় না
+  - Ollama-র একটি local code মডেলে চলে (যেমন ছোট qwen2.5-coder বা এই ধরনের কিছু)
+architecture: |
+  ```text
+   CLI (ask / patch)
+      |
+   Agent loop (max_steps, token budget, repeated-call detection, trace log)
+      |  tool calls (JSON)
+      v
+   Tool dispatcher -- validates args, confines paths --> list_files | search_code | read_file
+      |                                                   propose_patch (returns diff only)
+      v
+   Ollama /api/chat with tools    ...    human approval --> apply diff --> run tests
+  ```
+api:
+  - { description: reference-সহ repository সম্পর্কে একটি প্রশ্নের উত্তর দেয় }
+  - { description: "একটি diff প্রস্তাব করে, অনুমোদন চায়, প্রয়োগ করে এবং টেস্ট চালায়" }
+tasks:
+  - path confinement ও আকারের সীমাসহ তিনটি read-only tool implement করুন
+  - tool-গুলোর JSON schema এবং validation-সহ একটি dispatcher লিখুন
+  - সীমা ও trace log-সহ agent loop implement করুন
+  - মডেলকে file:line উল্লেখ করতে prompt দিন এবং একটি sample repository নিয়ে 15টি প্রশ্নে পরীক্ষা করুন
+  - propose_patch এবং git apply --check-সহ অনুমোদন-নির্ভর apply ধাপটি implement করুন
+  - path confinement-এর টেস্ট লিখুন (../ ও absolute path দিয়ে চেষ্টা)
+milestones:
+  - id: m1
+    title: নিরাপদ repository tool
+    description: tool-গুলো কাজ করে এবং repository-র বাইরে যেতে পারে না।
+    acceptance:
+      - টেস্ট প্রমাণ করে ../ path, absolute path ও ignore করা ফাইল প্রত্যাখ্যান করা হয়
+      - read_file বড় ফাইল পরিষ্কার একটি marker দিয়ে কেটে দেয়
+  - id: m2
+    title: প্রশ্নোত্তর agent
+    description: agent কোড সম্পর্কে প্রশ্নের reference-সহ উত্তর দেয়।
+    acceptance:
+      - 15টি sample প্রশ্নের অন্তত 11টির সঠিক উত্তর বৈধ file:line reference-সহ
+      - প্রতিটি রান একটি রেকর্ড করা থামার কারণ দিয়ে শেষ হয়
+  - id: m3
+    title: অনুমোদিত patch
+    description: ছোট পরিবর্তন diff হিসেবে প্রস্তাব করা হয় এবং অনুমোদনের পরেই প্রয়োগ হয়।
+    acceptance:
+      - patch প্রত্যাখ্যান করলে working tree অপরিবর্তিত থাকে
+      - প্রয়োগের পর configure করা test কমান্ড চলে এবং তার ফলাফল দেখানো হয়
+reviewChecklist:
+  - path confinement টেস্ট করা, আপনার OS support করলে symlink-সহ
+  - অনুমোদন-নির্ভর patch ধাপ ছাড়া কোনো tool ফাইল লিখতে পারে না
+  - agent loop-এ step limit, token budget ও থামার কারণ আছে
+  - উত্তরে file:line উল্লেখ থাকে এবং তার একটি sample হাতে যাচাই করা হয়েছে
+  - debugging-এর জন্য trace log রাখা হয়

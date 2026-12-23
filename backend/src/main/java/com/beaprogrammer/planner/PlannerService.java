@@ -3,6 +3,7 @@ package com.beaprogrammer.planner;
 import com.beaprogrammer.common.error.ApiException;
 import com.beaprogrammer.curriculum.CurriculumService;
 import com.beaprogrammer.curriculum.CurriculumSnapshot;
+import com.beaprogrammer.curriculum.Lang;
 import com.beaprogrammer.curriculum.model.Curriculum.Challenge;
 import com.beaprogrammer.curriculum.model.Curriculum.Lesson;
 import com.beaprogrammer.gamification.GamificationService;
@@ -90,35 +91,52 @@ public class PlannerService {
         double months = Math.round(weeks / 4.345 * 10) / 10.0;
         String verdict = months <= p.getTargetMonths() ? "REALISTIC" : months <= p.getTargetMonths() * 1.5 ? "TIGHT" : "UNREALISTIC";
         String note = switch (verdict) {
-            case "REALISTIC" -> "Your target fits your study time. Consistency matters more than speed.";
-            case "TIGHT" -> "Possible, but only with steady daily practice. Consider a little more time per day.";
-            default -> "At " + p.getDailyMinutes() + " min/day this path needs about " + months + " months, longer than "
-                    + "your " + p.getTargetMonths() + "-month target. Increase study time or extend the target - "
-                    + "rushing skips the practice that makes you employable.";
+            case "REALISTIC" -> Lang.pick("Your target fits your study time. Consistency matters more than speed.",
+                    "আপনার লক্ষ্য আপনার পড়ার সময়ের সঙ্গে মানানসই। গতির চেয়ে ধারাবাহিকতা বেশি গুরুত্বপূর্ণ।");
+            case "TIGHT" -> Lang.pick("Possible, but only with steady daily practice. Consider a little more time per day.",
+                    "সম্ভব, তবে কেবল প্রতিদিন নিয়মিত অনুশীলন করলে। প্রতিদিন আরেকটু বেশি সময় দেওয়ার কথা ভাবুন।");
+            default -> Lang.pick("At " + p.getDailyMinutes() + " min/day this path needs about " + months + " months, longer than "
+                            + "your " + p.getTargetMonths() + "-month target. Increase study time or extend the target - "
+                            + "rushing skips the practice that makes you employable.",
+                    "দিনে " + p.getDailyMinutes() + " মিনিট করে পড়লে এই পথে প্রায় " + months + " মাস লাগবে, যা আপনার "
+                            + p.getTargetMonths() + " মাসের লক্ষ্যের চেয়ে বেশি। পড়ার সময় বাড়ান অথবা লক্ষ্যের সময়সীমা বাড়ান - "
+                            + "তাড়াহুড়ো করলে সেই অনুশীলনটাই বাদ পড়ে, যা আপনাকে চাকরির যোগ্য করে তোলে।");
         };
         Estimate est = new Estimate(p.getCareerTrack(), track.map(t -> t.title()).orElse(p.getCareerTrack()),
                 remaining.size(), lessonMinutes, projectHours, hours, weekly, weeks, months, p.getTargetMonths(), verdict, note);
         int d = p.getDailyMinutes();
         List<Block> template = List.of(
-                new Block("Learn a concept", round5(d * 0.22), "Read the next lesson and its walkthrough."),
-                new Block("Write code", round5(d * 0.33), "Run the examples, change them, do the exercise."),
-                new Block("Solve a challenge", round5(d * 0.25), "One challenge without hints first."),
-                new Block("Review and debug", round5(d * 0.20), "Revisit a weak quiz or a Debugging Lab mission."));
+                new Block(Lang.pick("Learn a concept", "একটি ধারণা শিখুন"), round5(d * 0.22),
+                        Lang.pick("Read the next lesson and its walkthrough.", "পরের লেসন ও তার ওয়াকথ্রু পড়ুন।")),
+                new Block(Lang.pick("Write code", "কোড লিখুন"), round5(d * 0.33),
+                        Lang.pick("Run the examples, change them, do the exercise.",
+                                "উদাহরণগুলো রান করুন, বদলে দেখুন, এক্সারসাইজটি করুন।")),
+                new Block(Lang.pick("Solve a challenge", "একটি চ্যালেঞ্জ সমাধান করুন"), round5(d * 0.25),
+                        Lang.pick("One challenge without hints first.", "প্রথমে হিন্ট ছাড়াই একটি চ্যালেঞ্জ।")),
+                new Block(Lang.pick("Review and debug", "রিভিউ ও ডিবাগ"), round5(d * 0.20),
+                        Lang.pick("Revisit a weak quiz or a Debugging Lab mission.",
+                                "দুর্বল কোনো কুইজ বা ডিবাগিং ল্যাবের একটি মিশন আবার দেখুন।")));
         List<WeakTopic> weak = ev.lessons().values().stream()
                 .filter(x -> x.getQuizAttempts() > 0 && x.getQuizBestScore() < 80)
                 .sorted(Comparator.comparingInt(LessonProgress::getQuizBestScore)).limit(5)
                 .map(x -> new WeakTopic(x.getLessonId(), snap.lesson(x.getLessonId()).map(Lesson::title).orElse(x.getLessonId()),
                         x.getQuizBestScore())).toList();
         List<String> advice = new ArrayList<>();
-        advice.add("Study at the same time every day; " + p.getDailyMinutes() + " focused minutes beat a long weekend cram.");
+        advice.add(Lang.pick("Study at the same time every day; " + p.getDailyMinutes() + " focused minutes beat a long weekend cram.",
+                "প্রতিদিন একই সময়ে পড়ুন; সপ্তাহান্তে একটানা লম্বা সময় পড়ার চেয়ে প্রতিদিন মনোযোগ দিয়ে "
+                        + p.getDailyMinutes() + " মিনিট পড়া অনেক বেশি কাজের।"));
         if (!p.isHasLocalEnv()) {
-            advice.add("Set up a local development environment soon (see the setup guides in the Library) - real "
-                    + "projects need it.");
+            advice.add(Lang.pick("Set up a local development environment soon (see the setup guides in the Library) - real "
+                            + "projects need it.",
+                    "শিগগিরই নিজের কম্পিউটারে লোকাল ডেভেলপমেন্ট এনভায়রনমেন্ট সেটআপ করে নিন (লাইব্রেরির সেটআপ গাইডগুলো দেখুন) - "
+                            + "বাস্তব প্রজেক্টে এটা লাগবেই।"));
         }
         if (!weak.isEmpty()) {
-            advice.add("Revise before moving on: " + weak.getFirst().title() + " (quiz " + weak.getFirst().quizScore() + "%).");
+            advice.add(Lang.pick("Revise before moving on: " + weak.getFirst().title() + " (quiz " + weak.getFirst().quizScore() + "%).",
+                    "সামনে এগোনোর আগে ঝালিয়ে নিন: " + weak.getFirst().title() + " (কুইজ " + weak.getFirst().quizScore() + "%)।"));
         }
-        advice.add("Start a beginner project as soon as you finish the core lessons - projects reveal what you really know.");
+        advice.add(Lang.pick("Start a beginner project as soon as you finish the core lessons - projects reveal what you really know.",
+                "মূল লেসনগুলো শেষ হলেই একটি বিগিনার প্রজেক্ট শুরু করুন - আপনি আসলে কতটা জানেন, তা প্রজেক্টেই ধরা পড়ে।"));
         return new Plan(est, template, weak, remaining.stream().limit(7).map(Lesson::id).toList(), advice);
     }
 
@@ -188,7 +206,8 @@ public class PlannerService {
 
     public List<ScheduledItem> items(Long userId, LocalDate from, LocalDate to) {
         if (to.isBefore(from) || from.plusDays(62).isBefore(to)) {
-            throw ApiException.badRequest("Choose a range of at most two months.");
+            throw ApiException.badRequest(Lang.pick("Choose a range of at most two months.",
+                    "সর্বোচ্চ দুই মাসের একটি সময়সীমা বেছে নিন।"));
         }
         return items.findByUserIdAndDayBetweenOrderByDayAscIdAsc(userId, from, to);
     }
@@ -238,7 +257,7 @@ public class PlannerService {
     @Transactional
     public LearningSession logSession(Long userId, int minutes, String note) {
         if (minutes < 1 || minutes > 720) {
-            throw ApiException.validation("minutes", "must be between 1 and 720");
+            throw ApiException.validation("minutes", Lang.pick("must be between 1 and 720", "১ থেকে ৭২০-এর মধ্যে হতে হবে"));
         }
         LearningSession s = new LearningSession();
         s.setUserId(userId);

@@ -49,6 +49,23 @@ quiz:
       - "It is exactly what Celery does"
     answer: 1
     explanation: A real queue persists jobs outside the web process and adds retries, visibility and separate scaling.
+  - type: output
+    question: A nightly reminder for 10 students is fanned out into jobs of at most 4 students each. What does this print?
+    code: |
+      student_ids = list(range(1, 11))
+      jobs = [student_ids[i:i + 4] for i in range(0, len(student_ids), 4)]
+      print(len(jobs), jobs[-1])
+    answer: "3 [9, 10]"
+    explanation: The slices start at index 0, 4 and 8, giving [1..4], [5..8] and the shorter last chunk [9, 10]. Small jobs can be retried one by one; if the last chunk fails, the first eight students are not e-mailed again.
+  - type: choice
+    question: "A view enqueues send_confirmation(registration_id) inside transaction.atomic(), without on_commit. In production the job sometimes fails with Registration.DoesNotExist, yet the row is there when you look later. Why?"
+    options:
+      - "The broker changed the id while the job was waiting"
+      - "The worker picked the job up before the web process committed the transaction, so the new row was not visible to it yet"
+      - "Workers can only read rows that are older than one second"
+      - "The registration was deleted and created again"
+    answer: 1
+    explanation: Enqueuing is fast and the worker is a different process with its own database connection; it cannot see uncommitted rows. transaction.on_commit enqueues only after COMMIT, so the row always exists when the job runs.
 exercise:
   prompt: >
     The queue below delivers the job for registration 7 twice (at-least-once delivery after a worker crash), so the
@@ -230,6 +247,75 @@ for attempt in range(1, 6):
 6. The runnable example shows exponential backoff: 2, 4, 8 seconds between attempts. Real systems also add random
    *jitter* so thousands of failed jobs do not all retry at the same second.
 
+## Another worked example
+
+The backoff example retried one job until it worked. A real worker handles many jobs and must decide, for every
+failure, between "try again later" and "give up and tell a human". This small worker loop does exactly that with a
+retry limit and a **dead-letter** list - press **Run**.
+
+```python
+from collections import deque
+
+
+class PermanentError(Exception):
+    pass
+
+
+MAX_ATTEMPTS = 3
+timeouts_left = {8: 1, 10: 99}      # how many more SMTP timeouts each id will hit
+bad_addresses = {9}
+
+
+def send_confirmation(registration_id):
+    if registration_id in bad_addresses:
+        raise PermanentError("invalid e-mail address")
+    if timeouts_left.get(registration_id, 0) > 0:
+        timeouts_left[registration_id] -= 1
+        raise TimeoutError("SMTP timeout")
+    print(f"sent {registration_id}")
+
+
+queue = deque((rid, 1) for rid in [7, 8, 9, 10])
+dead_letter = []
+while queue:
+    rid, attempt = queue.popleft()
+    try:
+        send_confirmation(rid)
+    except PermanentError as exc:
+        dead_letter.append(rid)
+        print(f"fail {rid}: {exc} -> dead letter, no retry")
+    except TimeoutError:
+        if attempt < MAX_ATTEMPTS:
+            print(f"retry {rid}: attempt {attempt} timed out, again in {2 ** attempt}s")
+            queue.append((rid, attempt + 1))
+        else:
+            dead_letter.append(rid)
+            print(f"fail {rid}: gave up after {attempt} attempts -> dead letter")
+print("dead letter:", dead_letter)
+```
+
+What is new here:
+
+* **The attempt number travels with the job.** Each queue entry is `(registration_id, attempt)`; a retry is simply
+  the same id appended again with `attempt + 1`. Real brokers store this counter in the message.
+* **Two kinds of failure, two reactions.** A `TimeoutError` is temporary, so job 8 is retried and succeeds on its
+  second attempt. A `PermanentError` (job 9, invalid address) would fail the same way every time, so it goes to the
+  dead-letter list at once.
+* **Retries are limited.** Job 10 never succeeds; after `MAX_ATTEMPTS` it stops instead of circling forever.
+* **A failing job does not block the others.** The retry goes to the back of the queue, so `sent 8` is printed
+  after job 9 and job 10 had their turn. The full output is:
+
+```text
+sent 7
+retry 8: attempt 1 timed out, again in 2s
+fail 9: invalid e-mail address -> dead letter, no retry
+retry 10: attempt 1 timed out, again in 2s
+sent 8
+retry 10: attempt 2 timed out, again in 4s
+fail 10: gave up after 3 attempts -> dead letter
+dead letter: [9, 10]
+```
+
 ## Common mistakes
 
 * **Passing model instances or querysets** as job arguments - stale data or serialisation errors.
@@ -239,6 +325,19 @@ for attempt in range(1, 6):
 * **Retrying everything forever** - permanent errors (invalid e-mail address) should fail fast and be recorded.
 * **Huge jobs** - one job that loops over 5,000 students cannot be retried partially. Fan out into small jobs.
 * **Forgetting to run the worker** in development and wondering why nothing happens.
+
+## Try it yourself
+
+Three short drills in plain Python. Write each one in the Playground, run it, and compare with the expected result.
+
+1. **Backoff with a ceiling.** Print the delays for attempts 1 to 6 with base 2 seconds, doubling each time, but
+   never longer than 20 seconds. *Expected:* `[2, 4, 8, 16, 20, 20]`.
+2. **Fan out.** You have 23 student ids (`range(1, 24)`) and each job may carry at most 5 of them. Build the list of
+   jobs and print the number of jobs and the size of the last one. *Expected:* `5 3`.
+3. **Idempotency key.** Process the payment jobs `[("pay-1", 500), ("pay-2", 300), ("pay-1", 500)]`, where the
+   first item is an idempotency key. Charge each key only once and print the total charged. *Expected:* `800`.
+
+If a result differs, print the queue at the start of every round - seeing what is waiting explains most queue bugs.
 
 ## Mini assignment
 

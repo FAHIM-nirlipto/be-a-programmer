@@ -49,6 +49,23 @@ quiz:
       System.out.println(parts.length + " " + parts[1]);
     answer: "3 bbb"
     explanation: A JWT is header.payload.signature; the payload is the middle part.
+  - type: output
+    question: "No key is used anywhere in this code. What does it print?"
+    code: |
+      String payload = "eyJzdWIiOiJrYXJpbSJ9";
+      byte[] bytes = java.util.Base64.getUrlDecoder().decode(payload);
+      System.out.println(new String(bytes, java.nio.charset.StandardCharsets.UTF_8));
+    answer: "{\"sub\":\"karim\"}"
+    explanation: The payload is only Base64URL-encoded, so anyone can decode it without the secret. The key is needed to check the signature, not to read the claims.
+  - type: choice
+    question: A member sends a valid, unexpired token with the role USER on DELETE /api/books/1, which needs ADMIN. What should the API answer?
+    options:
+      - "401, because the token is not an admin token"
+      - "403, because the caller is known but is not allowed to do this"
+      - "404, to hide the endpoint"
+      - "200, because the signature is valid"
+    answer: 1
+    explanation: 401 means "I do not know who you are" (missing, expired or forged token). Here the identity is proven and only the permission is missing, which is 403.
 exercise:
   prompt: >
     A JWT payload is only encoded, not encrypted. Decode the header and the payload of the given token with the
@@ -373,6 +390,80 @@ through the environment.
 7. The response matches the shape used across this academy's projects: `{ accessToken, tokenType: "Bearer",
    expiresIn }`.
 
+## Another worked example
+
+The filter and the authorization rules together decide between three answers: 200, 401 and 403. Mixing up the last
+two is the most common JWT bug, so here is the whole decision as a small plain-Java model you can run. A `Map`
+stands in for `jwtService.parse()` (it tells us what the server would learn about each token string) and the clock
+is frozen at `NOW`, so the output is always the same.
+
+```java
+import java.util.List;
+import java.util.Map;
+
+public class Main {
+    record Token(String subject, List<String> roles, long exp, boolean signatureOk) {}
+
+    static final long NOW = 1795000500L;
+    // stands in for jwtService.parse(): what the server learns about each token string
+    static final Map<String, Token> TOKENS = Map.of(
+            "tok-karim", new Token("karim@lib.org", List.of("USER"), 1795000900L, true),
+            "tok-rina", new Token("rina@lib.org", List.of("USER", "ADMIN"), 1795000900L, true),
+            "tok-old", new Token("karim@lib.org", List.of("USER"), 1795000400L, true),
+            "tok-forged", new Token("karim@lib.org", List.of("ADMIN"), 1795000900L, false));
+
+    // the filter: an identity, or null for "anonymous"
+    static Token authenticate(String header) {
+        if (header == null || !header.startsWith("Bearer ")) return null;
+        Token token = TOKENS.get(header.substring(7));
+        if (token == null || !token.signatureOk() || token.exp() <= NOW) return null;
+        return token;
+    }
+
+    // the authorization rules: reading needs a login, everything else needs ADMIN
+    static int status(String method, String header) {
+        Token user = authenticate(header);
+        if (user == null) return 401;
+        if (!method.equals("GET") && !user.roles().contains("ADMIN")) return 403;
+        return 200;
+    }
+
+    public static void main(String[] args) {
+        String[][] requests = {
+                {"GET", null}, {"GET", "Basic a2FyaW06cHc="}, {"GET", "Bearer tok-karim"},
+                {"DELETE", "Bearer tok-karim"}, {"DELETE", "Bearer tok-rina"},
+                {"GET", "Bearer tok-old"}, {"DELETE", "Bearer tok-forged"}, {"GET", "Bearer abc.def"}};
+        for (String[] r : requests) {
+            System.out.println(status(r[0], r[1]) + "  " + r[0] + " /api/books/1  Authorization: " + r[1]);
+        }
+    }
+}
+```
+
+What is new here:
+
+* **Authentication and authorization are two separate steps.** `authenticate` only answers "who is this?"; `status`
+  then asks "may this person do that?". In Spring the first step is `JwtAuthFilter`, the second is
+  `authorizeHttpRequests`.
+* **Every way of failing to prove an identity ends in the same 401**: no header, the wrong scheme (`Basic`), an
+  expired token (`tok-old`), a forged signature (`tok-forged`) and plain rubbish (`abc.def`). The client is never
+  told which check failed - that detail belongs in the server log.
+* **403 needs a proven identity.** Only `DELETE` with Karim's valid member token gives 403. The forged token claims
+  the role `ADMIN`, but its roles are never even looked at, because the signature check comes first.
+* **`exp <= NOW`** - a token is already expired in the second its `exp` is reached, not one second later.
+* The exact output is:
+
+  ```text
+  401  GET /api/books/1  Authorization: null
+  401  GET /api/books/1  Authorization: Basic a2FyaW06cHc=
+  200  GET /api/books/1  Authorization: Bearer tok-karim
+  403  DELETE /api/books/1  Authorization: Bearer tok-karim
+  200  DELETE /api/books/1  Authorization: Bearer tok-rina
+  401  GET /api/books/1  Authorization: Bearer tok-old
+  401  DELETE /api/books/1  Authorization: Bearer tok-forged
+  401  GET /api/books/1  Authorization: Bearer abc.def
+  ```
+
 ## Common mistakes
 
 * **Weak or committed secrets.** `"secret"` is not a key. Use 32+ random bytes from the environment and rotate them.
@@ -383,6 +474,24 @@ through the environment.
   server-side so they **can** be revoked) for longer sessions.
 * **Putting personal data in claims.** Tokens end up in logs and browser storage.
 * **Storing tokens in `localStorage` without thinking about XSS.** Any injected script can read them.
+
+## Try it yourself
+
+Three short drills in plain Java - no Spring needed. Write each one in the Playground, run it, and compare with
+the expected result.
+
+1. **Cut out the token.** Write `static String tokenFrom(String header)` that returns the part after `"Bearer "`,
+   or `null` when the header is missing or uses another scheme. Print the result for `"Bearer abc.def.ghi"`,
+   `"Basic abc"` and `null`. *Expected:* `abc.def.ghi`, `null`, `null` (three lines).
+2. **Seconds left.** A token has `exp = 1795000900`. Write a method that prints how many seconds the token is
+   still valid at a given `now`, or `expired` when `exp <= now`. Call it with `now = 1795000500` and with
+   `now = 1795000900`. *Expected:* `400`, then `expired`.
+3. **The edge of expiry.** In the worked example above, add a token `tok-edge` for an admin whose `exp` is exactly
+   `NOW` and send `DELETE` with it. Then change its `exp` to `NOW + 1` and run again. *Expected:* `401` the first
+   time, `200` the second time.
+
+If a status surprises you, print what `authenticate` returns for that header first - once you know whether the
+request is anonymous, the status code follows directly.
 
 ## Mini assignment
 

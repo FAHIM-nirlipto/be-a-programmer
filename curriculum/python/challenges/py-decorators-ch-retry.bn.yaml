@@ -1,0 +1,29 @@
+title: argument-সহ একটি retry decorator
+objective: এমন একটি decorator factory লেখা, যা শুধু নির্বাচিত exception-এর ক্ষেত্রে সীমিত সংখ্যকবার retry করে।
+instructions: |
+  একটি পেমেন্ট গেটওয়ে মাঝে মাঝে timeout করে। `retry(times, exceptions)` এমনভাবে ইমপ্লিমেন্ট করুন যাতে decorate করা
+  ফাংশনটি `exceptions`-এর কোনো একটি তুললে আবার কল হয়, মোট সর্বোচ্চ `times` বার চেষ্টা পর্যন্ত।
+
+  নিয়ম:
+
+  * retry-যোগ্য exception-এ প্রতিটি ব্যর্থ চেষ্টার পর `attempt <i>: <message>` প্রিন্ট করুন।
+  * সব চেষ্টা ব্যর্থ হলে `RuntimeError("gave up after <times> attempt(s)")` raise করুন।
+  * যে exception `exceptions`-এ **নেই**, তার জন্য retry করা যাবে না - সেটিকে সঙ্গে সঙ্গে উপরে propagate হতে দিন।
+  * সফল হলে ফাংশনের ফলাফল রিটার্ন করুন।
+
+  সিমুলেশনটি stdin থেকে তার স্ক্রিপ্ট পড়ে: লাইন 1 হলো `times`; লাইন 2 হলো কমা দিয়ে আলাদা করা ফলাফলের তালিকা, যা নকল
+  গেটওয়ে পরপর কলগুলোতে রিটার্ন করে: `fail` (`ConnectionError("timeout")` তোলে), `bad` (`ValueError("bad data")` তোলে)
+  অথবা `ok`। `retry`-এর নিচের কোড বদলাবেন না।
+
+  উদাহরণ: `3` / `fail,fail,ok` দিলে প্রিন্ট হয় `attempt 1: timeout`, `attempt 2: timeout`, `result: ok`।
+hints:
+  - |-
+    wrapper-এর ভেতরে for attempt in range(1, times + 1) লুপ চালান এবং func(*args, **kwargs) রিটার্ন করার চেষ্টা করুন।
+  - |-
+    শুধু কনফিগার করা exception-গুলো ধরুন (except exceptions as e:) এবং সেখানে attempt লাইনটি প্রিন্ট করুন। অন্য কিছু হলে তা নিজে থেকেই বেরিয়ে যায়।
+  - রিটার্ন না করেই লুপ শেষ হয়ে গেলে প্রয়োজনীয় বার্তাসহ RuntimeError raise করুন।
+explanation: |
+  প্রথমে `retry(times=..., exceptions=...)` কল হয় এবং `decorator` রিটার্ন করে; `decorator(charge)` রিটার্ন করে wrapper।
+  wrapper-এর লুপ প্রথম সাফল্যেই রিটার্ন করে। `except` clause-এ শুধু কনফিগার করা exception টাইপগুলো আছে বলে `ValueError`
+  সঙ্গে সঙ্গে wrapper থেকে বেরিয়ে যায় - বাগ বা খারাপ ডেটা নিয়ে retry করলে কেবল সময় নষ্ট হতো। production-এ আপনি দুই
+  চেষ্টার মাঝে অপেক্ষাও করতেন (প্রায়ই exponential backoff সহ) এবং প্রিন্টের বদলে log করতেন।

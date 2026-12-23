@@ -1,0 +1,106 @@
+title: Detection Rule-সহ সিকিউরিটি Log Analyser
+summary: |
+  পাইথনে একটি command-line tool, যা authentication ও web server log parse করে, নথিভুক্ত একগুচ্ছ detection rule চালায়
+  (brute force, password spraying, অসম্ভব সময়ের login, সন্দেহজনক web request, privilege পরিবর্তন) এবং incident-ধাঁচের
+  একটি স্পষ্ট রিপোর্ট লেখে। আপনার নিজের বানানো sample log দিয়ে pytest-এ টেস্ট করা।
+scenario: |
+  একটি ছোট সফটওয়্যার কোম্পানি কয়েকটি Linux server ও একটি ওয়েব অ্যাপ্লিকেশন চালায়। তাদের কোনো SIEM নেই এবং কেউ log
+  পড়ে না - গত বছর একজন আক্রমণকারী একটি দুর্বল SSH পাসওয়ার্ড অনুমান করে সপ্তাহের পর সপ্তাহ অলক্ষ্যে ছিল। operations
+  lead আপনার কাছে একটি হালকা tool চাইলেন, যা তাঁরা প্রতিদিন সকালে (বা cron থেকে) চালাতে পারেন, যেটি গতকালের log পড়ে
+  একটিই প্রশ্নের উত্তর দেবে: "আজ কোনো মানুষের দেখা দরকার এমন কিছু কি এখানে আছে?" প্রতিটি alert কেন উঠল, tool-টিকে তা
+  ব্যাখ্যা করতে হবে, যাতে on-call ইঞ্জিনিয়ার দ্রুত যাচাই করতে পারেন; আর কোনো বিকৃত (malformed) লাইনে এটি কখনো crash
+  করবে না।
+
+  আপনি সবকিছু বানাবেন ও টেস্ট করবেন নিজের তৈরি sample log দিয়ে (বা আপনার নিজের ল্যাব VM থেকে নেওয়া)। যে সিস্টেম আপনার
+  নিজের নয় বা আপনি পরিচালনা করেন না, সেখান থেকে কখনো log সংগ্রহ করবেন না।
+functional:
+  - "অন্তত দুই ধরনের log format parse করা: Linux auth log লাইন (sshd accepted/failed password, sudo) এবং common/combined format-এর web access log"
+  - "প্রতিটি লাইনকে একটি event-এ normalise করা (timestamp, source IP, user, action, outcome, raw line); যে লাইন parse করা যায়নি, crash না করে সেগুলো গুনে রিপোর্টে জানানো"
+  - "Rule 1 - brute force: M মিনিটের মধ্যে একটি IP থেকে একজন user-এর N বা তার বেশি ব্যর্থ login (threshold configurable)"
+  - "Rule 2 - password spraying: একটি window-র মধ্যে একটি IP থেকে K বা তার বেশি ভিন্ন user-এর বিরুদ্ধে ব্যর্থতা"
+  - "Rule 3 - ব্যর্থতার পর সাফল্য: যে IP এইমাত্র rule 1 বা 2 trigger করেছে সেখান থেকে সফল login (বেশি severity)"
+  - "Rule 4 - সন্দেহজনক web request: path traversal (../), query string-এ SQL keyword, /.env, /.git/ বা admin path-এর request, এবং একটি IP থেকে একগুচ্ছ 404"
+  - "Rule 5 - privilege event: allow-list-এ নেই এমন user-এর sudo দিয়ে root হওয়া, নতুন user তৈরি"
+  - "প্রতিটি alert-এ থাকবে rule id, severity, সময়সীমা, source, আক্রান্ত user, এক লাইনের ব্যাখ্যা এবং প্রমাণ হিসেবে মিলে যাওয়া raw লাইন"
+  - "Markdown ও JSON (অন্য tool-এর জন্য) হিসেবে রিপোর্ট আউটপুট, সাথে stdout-এ একটি ছোট সারাংশ"
+  - "প্রত্যাশিত কার্যকলাপ চেপে রাখার জন্য পরিচিত IP/user-এর allow-list ফাইল, এবং প্রতিটি suppression রিপোর্টে গণনা করা হবে"
+nonFunctional:
+  - "মূল অংশে শুধু Python 3.12 standard library (re, datetime, collections, ipaddress, json, argparse); টেস্টের জন্য pytest"
+  - "log লাইন ধরে ধরে stream করে - 500 MB ফাইলও মেমরিতে পুরো না তুলে কাজ করে"
+  - "Deterministic আউটপুট: একই ইনপুটে সবসময় একই রিপোর্ট (সাজানো alert, UTC-তে নির্দিষ্ট time zone হ্যান্ডলিং)"
+  - "বিকৃত log লাইনে কখনো কখনো থেকে যাওয়া পুরো পাসওয়ার্ড বা session token কখনো প্রিন্ট করে না - সেগুলো redact করে"
+  - "parser ও rule-এ অন্তত 85% test coverage; প্রতিটি rule-এর একটি টেস্ট যাতে সেটি fire করে, আরেকটি যাতে সেটি অবশ্যই fire করবে না"
+  - "একটি README, যা প্রতিটি rule, তার threshold, জানা false positive এবং কীভাবে tune করতে হয় তা নথিভুক্ত করে"
+architecture: |
+  tool-টি একটি ছোট pipeline। প্রতিটি ধাপ একটি pure function বা ক্লাস, যা আলাদাভাবে টেস্ট করা যায়।
+
+  ```text
+   log files --> [ readers ] --> [ parsers ] --> Event stream --> [ rule engine ] --> Alerts --> [ reporters ]
+                  file / stdin    auth.py           (dataclass)     rules/*.py                   markdown.py
+                  gzip support    web.py            sorted by time  sliding windows               json_out.py
+                                  unknown lines ->                  allow-list filter             stdout summary
+                                  counted, kept
+  ```
+
+  ```text
+   log_analyzer/
+   ├── cli.py              argparse: --auth FILE --web FILE --config rules.json --out report.md
+   ├── events.py           @dataclass Event(ts, source_ip, user, action, outcome, raw)
+   ├── parsers/auth.py     regex per sshd/sudo message type
+   ├── parsers/web.py      combined log format regex, URL decoding with urllib.parse
+   ├── rules/base.py       Rule interface: feed(event) -> list[Alert]; finish() -> list[Alert]
+   ├── rules/bruteforce.py deque per (ip, user) for the sliding window
+   ├── rules/spraying.py   distinct users per ip within the window
+   ├── rules/web_attacks.py
+   ├── rules/privilege.py
+   ├── report/markdown.py  report/json_out.py
+   └── tests/              sample logs in tests/data/, one test module per rule
+  ```
+tasks:
+  - হাতে sample auth ও web log লিখুন (বা নিজের ল্যাব VM থেকে export করুন), যাতে স্বাভাবিক দিন ও প্রতিটি আক্রমণ pattern থাকে
+  - Event dataclass সংজ্ঞায়িত করুন এবং প্রতিটি message type-এর টেস্টসহ auth parser লিখুন
+  - URL decoding সহ web log parser লিখুন (আক্রমণকারীরা ../ কে %2e%2e%2f হিসেবে encode করে)
+  - rule interface এবং sliding time window-সহ brute-force rule বানান
+  - spraying, success-after-failures, web ও privilege rule যোগ করুন, প্রতিটির একটি fire করা ও একটি fire না করা টেস্টসহ
+  - configurable threshold ও allow-list যোগ করুন
+  - Markdown ও JSON reporter এবং CLI লিখুন
+  - একটি বড় generated ফাইলে performance মাপুন এবং মেমরির যেকোনো সমস্যা ঠিক করুন
+  - README-তে প্রতিটি rule, তার false positive ও tuning পরামর্শ নথিভুক্ত করুন
+milestones:
+  - id: m1
+    title: Parsing ও event
+    description: দুটি parser মিলে সময় অনুযায়ী সাজানো একটি পরিষ্কার event stream তৈরি করে।
+    acceptance:
+      - parser প্রতিটি sample লাইন সামলায়; অচেনা লাইন গোনা হয়, কখনো fatal হয় না
+      - unit test প্রতিটি sshd/sudo message type এবং combined log format কভার করে
+      - timestamp-গুলো timezone-aware UTC datetime-এ রূপান্তরিত
+  - id: m2
+    title: Detection rule
+    description: configurable threshold-সহ পাঁচটি rule।
+    acceptance:
+      - প্রতিটি rule-এর অন্তত একটি টেস্ট আছে যেখানে সেটি fire করে এবং একটি যেখানে অবশ্যই করবে না
+      - sliding window সীমানায় সঠিক (ঠিক M মিনিটে ঠিক N টি event)
+      - success-after-failures শুধু ব্যর্থতাগুলোর চেয়ে বেশি severity-তে রিপোর্ট হয়
+      - allow-list মিলে যাওয়া alert চেপে রাখে এবং suppression-গুলো গোনা হয়
+  - id: m3
+    title: রিপোর্ট
+    description: এমন Markdown ও JSON রিপোর্ট যা দেখে on-call ইঞ্জিনিয়ার ব্যবস্থা নিতে পারেন।
+    acceptance:
+      - প্রতিটি alert-এ rule, severity, সময়সীমা, source, user, ব্যাখ্যা এবং redact করা প্রমাণ লাইন দেখায়
+      - JSON আউটপুট নথিভুক্ত structure অনুযায়ী valid এবং প্রতিবার চালালে স্থিতিশীল
+      - stdout সারাংশ এক স্ক্রিনেই ধরে
+  - id: m4
+    title: কোয়ালিটি ও ডকুমেন্টেশন
+    description: production-ready repository।
+    acceptance:
+      - coverage অন্তত 85%; প্রতিটি push-এ CI টেস্ট চালায়
+      - 500 MB-র generated log মেমরিতে পুরো না তুলে process হয়
+      - README প্রতিটি rule, তার threshold ও জানা false positive নথিভুক্ত করে
+reviewChecklist:
+  - বিকৃত বা কাটা পড়া লাইনে parser কখনো crash করে না
+  - প্রতিটি rule-এর fire করা ও না করা টেস্ট আছে, window-সীমানার কেসসহ
+  - alert নিজেই নিজেকে ব্যাখ্যা করে এবং প্রমাণ লাইন সাথে রাখে
+  - প্রমাণে থাকা secret redact করা
+  - threshold ও allow-list configuration-এ, hard-code করা নয়
+  - আউটপুট deterministic এবং সময় UTC-তে
+  - README প্রতিটি rule-এর false positive সৎভাবে উল্লেখ করে

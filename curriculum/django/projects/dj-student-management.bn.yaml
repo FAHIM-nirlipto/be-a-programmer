@@ -1,0 +1,147 @@
+title: Student Management REST API (Django + DRF)
+summary: >
+  starter-projects/API_CONTRACT.md-এ সংজ্ঞায়িত Student Management API বানান Django 5.2 ও DRF 3.16 দিয়ে - JWT login,
+  role-ভিত্তিক permission, শিক্ষার্থী ও কোর্সের যাচাই করা CRUD, enrolment, paging ও search, একই ধাঁচের error ফরম্যাট,
+  টেস্ট, logging ও documentation। একই React client আপনার ব্যাকএন্ড বা Spring Boot সংস্করণ - দুটোর সাথেই কথা বলতে পারে।
+scenario: |
+  Green Valley School শিক্ষার্থীদের রেকর্ড রাখে spreadsheet-এ, যা তিনজন administrator একসাথে সম্পাদনা করেন। e-mail
+  ডুপ্লিকেট হয়, কোন ফাইলটি হালনাগাদ কেউ জানে না, আর নতুন student portal দল (React) একটি API-র জন্য অপেক্ষা করছে।
+  স্কুলের IT প্রধান একটি API contract লিখেছেন, যা একটি জাভা দল আগেই বাস্তবায়ন করেছে; তিনি **হুবহু একই contract**-এর একটি
+  Django implementation চান, যাতে স্কুল যে stack রক্ষণাবেক্ষণ করতে পারবে সেটিই বেছে নিতে পারে। admin শিক্ষার্থী, কোর্স ও
+  enrolment পরিচালনা করেন; সাধারণ ইউজার (শিক্ষক) কেবল পড়তে পারেন।
+functional:
+  - "ইউজার নিবন্ধন (POST /api/auth/register) এবং accessToken, tokenType Bearer ও expiresIn ফেরত দেয় এমন login (POST /api/auth/login)"
+  - "development-এ admin অ্যাকাউন্ট admin / admin12345 ও ইউজার student / student12345 seed করা"
+  - "paging (page 0 থেকে শুরু, size), sorting (sort=lastName,asc) ও first name, last name বা email-এ অক্ষর ছোট-বড় উপেক্ষা করা search সহ শিক্ষার্থী তালিকা"
+  - "শিক্ষার্থী দেখা, তৈরি, সম্পূর্ণ হালনাগাদ (PUT) ও মোছা; অজানা id-তে 404"
+  - "কোর্স তৈরি ও তালিকা (তালিকা পেজে ভাগ করা নয়)"
+  - "শিক্ষার্থীকে কোর্সে enrol করা (201) এবং তার enrolment-এর তালিকা; আগেই enrol থাকলে 409"
+  - "write অপারেশনে ADMIN role লাগে (সাধারণ ইউজারের 403); প্রতিটি students/courses call-এ বৈধ Bearer token লাগে (নইলে 401)"
+nonFunctional:
+  - "response ও request body হুবহু contract-এর camelCase JSON field নাম ব্যবহার করে"
+  - "Validation - firstName/lastName 1-50 অক্ষর, বৈধ অনন্য email (duplicate হলে 409), dateOfBirth অতীতের, grade 1..12 - fieldErrors সহ contract-এর error JSON"
+  - "401/403/404/405 সহ প্রতিটি error {status, error, message, fieldErrors?, path} আকারের"
+  - "list endpoint-এ N+1 query নেই (assertNumQueries দিয়ে যাচাই)"
+  - "environment variable দিয়ে configuration; git-এ কোনো secret নেই"
+  - "structured request logging এবং এক command-এ চলা স্বয়ংক্রিয় test suite"
+architecture: |
+  দুটি অ্যাপ সহ একটি Django প্রজেক্ট: `accounts` (নিবন্ধন, login, role) এবং `school` (শিক্ষার্থী, কোর্স, enrolment)।
+  DRF দেয় view ও serializer, Simple JWT token ইস্যু করে, আর একটি custom exception handler ও pagination ক্লাস response-কে
+  সাধারণ contract-এর সাথে মিলিয়ে দেয়।
+
+  ```text
+  React portal / curl
+        |  JSON + Authorization: Bearer <accessToken>
+        v
+  config/urls.py --> accounts/views.py  (RegisterView, LoginView -> Simple JWT)
+                 --> school/views.py    (StudentViewSet, CourseViewSet, enrollments action)
+                         |   permissions.py  IsAdminOrReadOnly (role from is_staff or ADMIN group)
+                         |   pagination.py   ContractPagination  -> {content, page, size, totalElements, totalPages}
+                         |   serializers.py  camelCase fields + validation
+                         v
+                     models.py (Student, Course, Enrollment) --> SQLite (dev) / PostgreSQL (prod)
+  core/exceptions.py  contract_exception_handler -> {status, error, message, fieldErrors, path}
+  ```
+api:
+  - description: "ইউজার তৈরি; password >= 8 অক্ষর; 201 {id, username}"
+  - description: "200 {accessToken, tokenType: Bearer, expiresIn} ফেরত দেয়"
+  - description: পেজে ভাগ করা, সাজানো, search করা যায় এমন তালিকা
+  - description: একজন শিক্ষার্থী অথবা 404
+  - description: "ADMIN; 201 + body, validation-এ 400, duplicate email-এ 409"
+  - description: ADMIN; সম্পূর্ণ হালনাগাদ
+  - description: ADMIN; মুছে ফেলে 204 দেয়
+  - description: সব কোর্স (পেজে ভাগ করা নয়)
+  - description: ADMIN; একটি কোর্স তৈরি
+  - description: "ADMIN; body {courseId}; 201, আগেই enrol থাকলে 409"
+  - description: "[{courseId, code, title, enrolledAt}] আকারের তালিকা"
+tasks:
+  - "starter-projects/API_CONTRACT.md দুবার পড়ুন এবং এতে যত status code চাওয়া হয়েছে তার তালিকা করুন"
+  - "একটি virtualenv তৈরি করে django 5.2, djangorestframework 3.16, djangorestframework-simplejwt ও django-filter ইনস্টল করুন"
+  - "django-admin startproject config . চালান এবং accounts ও school অ্যাপ তৈরি করুন"
+  - "schema-র সাথে মিলিয়ে constraint সহ Student, Course ও Enrollment মডেল করুন"
+  - "camelCase field নাম (source= mapping) ও contract-এর validation নিয়ম সহ serializer লিখুন"
+  - "StudentViewSet ও CourseViewSet, enrollments @action এবং auth view বাস্তবায়ন করুন"
+  - "ContractPagination (0 থেকে page, size, sort) ও contract_exception_handler লিখুন"
+  - "admin/admin12345, student/student12345 ও নমুনা ডেটার জন্য একটি seed command (python manage.py seed) যোগ করুন"
+  - "প্রতিটি endpoint ও প্রতিটি error code-এর জন্য APITestCase টেস্ট লিখুন"
+  - "demo-র জন্য logging, README, .env.example ও একটি HTTP collection (curl বা .http ফাইল) যোগ করুন"
+milestones:
+  - id: m1
+    title: ডেটা মডেল ডিজাইন
+    description: কোনো view লেখার আগে contract-কে model, সম্পর্ক ও constraint-এ রূপ দিন।
+    acceptance:
+      - "Student, Course ও Enrollment-এর একটি entity diagram (টেক্সট বা ছবি) docs/ ফোল্ডারে commit করা"
+      - "contract-এর প্রতিটি field type, সর্বোচ্চ দৈর্ঘ্য ও constraint সহ একটি model field-এ map করা"
+      - "unique (student, course) নিয়ম ও unique email নিয়ম ডেটাবেস constraint হিসেবে মডেল করা"
+  - id: m2
+    title: ডেটাবেস তৈরি
+    description: model ও migration লিখুন এবং development ডেটা seed করুন।
+    acceptance:
+      - "ফাঁকা ডেটাবেসে python manage.py makemigrations ও migrate পরিষ্কারভাবে চলে"
+      - "python manage.py seed admin/admin12345, student/student12345, 30 জন শিক্ষার্থী ও 5টি কোর্স তৈরি করে"
+      - "Django admin search ও filter সহ শিক্ষার্থী ও কোর্সের তালিকা দেখায়"
+  - id: m3
+    title: CRUD
+    description: শিক্ষার্থী ও কোর্সের list, retrieve, create, update ও delete বাস্তবায়ন করুন।
+    acceptance:
+      - "GET/POST/PUT/DELETE /api/students কাজ করে এবং contract অনুযায়ী 200/201/204 দেয়"
+      - "অজানা id contract-এর error ফরম্যাটে 404 দেয়"
+      - "GET /api/courses সাধারণ একটি লিস্ট দেয়; POST /api/courses কোর্স তৈরি করে"
+  - id: m4
+    title: Validation
+    description: স্পষ্ট field error সহ contract-এর প্রতিটি নিয়ম বাধ্যতামূলক করুন।
+    acceptance:
+      - "অনুপস্থিত বা অতি লম্বা নাম, অবৈধ email, ভবিষ্যতের dateOfBirth ও 1..12-এর বাইরের grade fieldErrors সহ 400 দেয়"
+      - "duplicate email 400 বা 500 নয়, 409 Conflict দেয়"
+      - "একই কোর্সে দুবার enrol করলে 409"
+  - id: m5
+    title: Authentication
+    description: register, log in এবং JWT ও role দিয়ে API সুরক্ষা।
+    acceptance:
+      - "POST /api/auth/register password-এর দৈর্ঘ্য যাচাই করে এবং 201 {id, username} দেয়"
+      - "POST /api/auth/login {accessToken, tokenType, expiresIn} ফেরত দেয়"
+      - "token ছাড়া বা অবৈধ token-এর request 401 পায়; সাধারণ ইউজার লিখতে গেলে 403; admin-এর write সফল হয়"
+  - id: m6
+    title: REST API
+    description: contract হুবহু মেলান - paging-এর আকার, sorting, search ও enrolment endpoint।
+    acceptance:
+      - "GET /api/students?page=0&size=20&sort=lastName,asc&search=kha {content, page, size, totalElements, totalPages} ফেরত দেয়"
+      - "search অক্ষর ছোট-বড় উপেক্ষা করে first name, last name বা email-এ মিল খোঁজে"
+      - "POST ও GET /api/students/{id}/enrollments নির্দেশ অনুযায়ী আচরণ করে"
+      - "starter-projects/full-stack-এর React portal কোনো কোড পরিবর্তন ছাড়াই এই ব্যাকএন্ডের সাথে কাজ করে"
+  - id: m7
+    title: টেস্ট
+    description: স্বয়ংক্রিয় টেস্ট দিয়ে contract প্রমাণ করুন।
+    acceptance:
+      - "অন্তত 25টি টেস্ট সহ python manage.py test পাস করে"
+      - "contract-এর প্রতিটি status code (200, 201, 204, 400, 401, 403, 404, 409) অন্তত একবার assert করা"
+      - "শিক্ষার্থী তালিকার টেস্ট assertNumQueries দিয়ে প্রমাণ করে যে N+1 query নেই"
+  - id: m8
+    title: Logging
+    description: সার্ভিসটিকে পর্যবেক্ষণযোগ্য করুন।
+    acceptance:
+      - "LOGGING timestamp, level ও logger নাম সহ console-এ লেখে"
+      - "প্রতিটি request method, path, status ও সময়কাল log করে (middleware); password ও token কখনো log হয় না"
+      - "অধরা exception stack trace সহ log হয় এবং তবুও contract-এর 500 error body ফেরত দেয়"
+  - id: m9
+    title: Documentation
+    description: প্রজেক্টটি চালানো, রিভিউ করা ও ব্যবহার করা সহজ করুন।
+    acceptance:
+      - "README.md setup, environment variable, seed অ্যাকাউন্ট, টেস্ট চালানোর নিয়ম ও endpoint ব্যাখ্যা করে"
+      - "একটি OpenAPI schema বা .http/curl collection প্রতিটি endpoint কভার করে"
+      - ".env.example-এ প্রতিটি variable-এর তালিকা আছে; কোনো secret commit করা হয়নি"
+  - id: m10
+    title: লোকালে চালানো ও demo
+    description: শুরু থেকে শেষ পর্যন্ত পুরো ধারা দেখান।
+    acceptance:
+      - "fresh clone চলে এভাবে: venv তৈরি, pip install -r requirements.txt, migrate, seed, port 8000-এ runserver"
+      - "রেকর্ড করা বা সরাসরি demo-তে login, search ও paging সহ তালিকা, একটি validation error, সাধারণ ইউজারের 403 ও একটি enrolment দেখানো হয়"
+      - "python manage.py check পাস করে এবং README-র কমান্ডগুলো যেমন লেখা ঠিক তেমনই কাজ করে"
+reviewChecklist:
+  - "প্রতিটি endpoint, field নাম ও status code API_CONTRACT.md-এর সাথে হুবহু মেলে"
+  - "python manage.py test-এ সব টেস্ট পাস করে; শুধু সফল পথ নয়, error-এর পথও টেস্ট করা"
+  - "শিক্ষার্থী তালিকায় N+1 query নেই; যেখানে দরকার সেখানে select_related/prefetch_related ব্যবহার করা"
+  - "race হলেও duplicate email ও duplicate enrolment 409 দেয় (ডেটাবেসের unique constraint)"
+  - "password Django hash করে; token ও password কখনো log-এ আসে না"
+  - "SECRET_KEY, DEBUG ও ডেটাবেস settings environment variable থেকে আসে"
+  - "fresh clone-এ README-র কমান্ডগুলো কাজ করে"

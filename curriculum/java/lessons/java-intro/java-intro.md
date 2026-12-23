@@ -50,6 +50,28 @@ quiz:
       - "It does not need to be tested"
     answer: 1
     explanation: Long-term stability, a strict type system, backward compatibility and mature libraries such as Spring make Java a safe choice for systems that must run for decades.
+  - type: output
+    question: What does this program print?
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println("1 + 2 = " + 1 + 2);
+              System.out.println("1 + 2 = " + (1 + 2));
+          }
+      }
+    answer: |
+      1 + 2 = 12
+      1 + 2 = 3
+    explanation: Java reads + from left to right. In the first line the text is joined with 1 and then with 2, giving 12. In the second line the parentheses make Java add 1 + 2 first, so 3 is joined to the text.
+  - type: choice
+    question: You compile Main.java on your Windows laptop and copy only Main.class to a Linux server that has Java 21 installed. What do you have to do to run it there?
+    options:
+      - "Rewrite the program for Linux"
+      - "Copy Main.java too and compile it again, because bytecode is tied to Windows"
+      - "Nothing special - the JVM on the server runs the same bytecode"
+      - "Convert the .class file to a .exe file first"
+    answer: 2
+    explanation: Bytecode is not tied to an operating system. Each OS has its own JVM, and every JVM understands the same .class file - that is what "write once, run anywhere" means.
 exercise:
   prompt: >
     The program below prints only one line. Add a second `System.out.println` so the program prints
@@ -169,6 +191,44 @@ public class Main {
    with `3`.
 6. The two closing braces `}` end the method and then the class. Every `{` needs a matching `}`.
 
+## Another worked example
+
+The first program printed three unrelated lines. A real program usually prints something that belongs together,
+for example a small receipt. This one prints the bill of a tea stall: two cups of tea at 15 taka and three packets
+of biscuits at 10 taka. It also shows what happens when you forget the parentheses.
+
+```java
+public class Main {
+    public static void main(String[] args) {
+        System.out.println("=== Rahim Tea Stall ===");
+        System.out.println("Tea x 2     : " + (2 * 15) + " taka");
+        System.out.println("Biscuit x 3 : " + (3 * 10) + " taka");
+        System.out.println();
+        System.out.println("Total       : " + (2 * 15 + 3 * 10) + " taka");
+        System.out.println("Items       : " + 2 + 3);
+        System.out.println("Items       : " + (2 + 3));
+        System.out.println(2 + 3 + " items in the bag");
+        System.out.println("Paid 100, change " + (100 - 60) + " taka");
+        // System.out.println("This line is switched off");
+        System.out.println("Thank you, come again!");
+    }
+}
+```
+
+What is new here:
+
+* Java can calculate inside a `println`: `*` multiplies and `-` subtracts. One line may join several pieces - text,
+  a calculated number, then text again - so the first lines print `Tea x 2     : 30 taka`,
+  `Biscuit x 3 : 30 taka` and, after the blank line, `Total       : 60 taka`.
+* `System.out.println();` with nothing between the parentheses prints an **empty line**. It is the simplest way to
+  put space between two parts of the output.
+* The two `Items` lines differ only by parentheses, but they print `Items       : 23` and `Items       : 5`.
+  Java works from left to right: text + `2` is text, and text + `3` is text again.
+* When the numbers come **first**, they are added as numbers before any text appears, so
+  `2 + 3 + " items in the bag"` prints `5 items in the bag`.
+* A line that starts with `//` is a **comment**. Java ignores it, so "This line is switched off" is never printed.
+  The last two lines of the output are `Paid 100, change 40 taka` and `Thank you, come again!`.
+
 ## Common mistakes
 
 * **Thinking Java and JavaScript are related.** They are different languages. Searching for help with
@@ -182,6 +242,22 @@ public class Main {
 * **Learning an old version.** Many tutorials still show Java 8. That code mostly works, but you would miss
   modern features such as `var`, records, text blocks and switch expressions. This course uses Java 21 LTS and says
   clearly when a feature is newer.
+
+## Try it yourself
+
+Three short drills. Type each one into the editor (do not copy and paste), run it, and compare with the expected
+result.
+
+1. **Three lines.** Write a program that prints `Java`, `is`, `fun` on three separate lines. *Expected:* exactly
+   three lines, one word on each.
+2. **Let Java do the maths.** Print the text `7 * 6 = ` followed by the result of the calculation - do not type
+   the result yourself. *Expected:* `7 * 6 = 42`.
+3. **Break it on purpose.** In the program from drill 2, remove the semicolon at the end of the `println` line and
+   run it. Read the message, then put the semicolon back. *Expected:* the program does not run and the compiler
+   reports `';' expected` together with the line number.
+
+Reading an error message calmly and fixing one small thing is the most important habit you can build in your
+first week.
 
 ## Mini assignment
 

@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Field, Input } from "@/components/ui/input";
 import { http } from "@/lib/api";
+import { useT } from "@/lib/i18n";
 import type { LearningSession } from "@/lib/types";
 
 function fmt(sec: number) {
@@ -19,6 +20,7 @@ function fmt(sec: number) {
 
 /** A focus timer. Time is only recorded when the learner presses "Log" - nothing is logged automatically. */
 export function StudyTimer() {
+  const t = useT();
   const qc = useQueryClient();
   const [running, setRunning] = useState(false);
   const [elapsed, setElapsed] = useState(0);
@@ -58,7 +60,7 @@ export function StudyTimer() {
   const log = useMutation({
     mutationFn: () => http.post<LearningSession>("/planner/sessions", { minutes, note: note.trim() || undefined }),
     onSuccess: (s) => {
-      toast.success(`Logged ${s.minutes} minutes of study`);
+      toast.success(t("grow.timer.logged", { n: s.minutes }));
       reset();
       setManual("");
       setNote("");
@@ -69,23 +71,23 @@ export function StudyTimer() {
 
   return (
     <Card className="min-w-0">
-      <h2 className="text-base font-semibold">Study timer</h2>
-      <p className="mt-1 text-xs text-muted">Start it when you sit down to learn; pause for breaks; log the minutes at the end.</p>
-      <p className="my-5 text-center font-mono text-5xl font-bold tabular-nums" aria-live="off" role="timer" aria-label="Elapsed study time">
+      <h2 className="text-base font-semibold">{t("grow.timer.title")}</h2>
+      <p className="mt-1 text-xs text-muted">{t("grow.timer.hint")}</p>
+      <p className="my-5 text-center font-mono text-5xl font-bold tabular-nums" aria-live="off" role="timer" aria-label={t("grow.timer.elapsedLabel")}>
         {fmt(elapsed)}
       </p>
       <div className="flex flex-wrap justify-center gap-2">
         {running ? (
           <Button variant="secondary" onClick={pause}>
-            <Pause /> Pause
+            <Pause /> {t("grow.timer.pause")}
           </Button>
         ) : (
           <Button variant="accent" onClick={start}>
-            <Play /> {elapsed > 0 ? "Resume" : "Start"}
+            <Play /> {elapsed > 0 ? t("grow.timer.resume") : t("common.start")}
           </Button>
         )}
         <Button variant="ghost" onClick={reset} disabled={elapsed === 0}>
-          <RotateCcw /> Reset
+          <RotateCcw /> {t("common.reset")}
         </Button>
       </div>
       <form
@@ -96,15 +98,15 @@ export function StudyTimer() {
         }}
       >
         <div className="grid gap-3 sm:grid-cols-[8rem_1fr]">
-          <Field label="Minutes" htmlFor="log-minutes" hint={manual.trim() ? undefined : `Timer: ${timerMinutes}`}>
+          <Field label={t("grow.timer.minutesLabel")} htmlFor="log-minutes" hint={manual.trim() ? undefined : t("grow.timer.timerHint", { n: timerMinutes })}>
             <Input id="log-minutes" type="number" inputMode="numeric" min={1} max={600} placeholder={String(timerMinutes || "")} value={manual} onChange={(e) => setManual(e.target.value)} />
           </Field>
-          <Field label="What did you study? (optional)" htmlFor="log-note">
-            <Input id="log-note" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. loops lesson + 1 challenge" />
+          <Field label={t("grow.timer.noteLabel")} htmlFor="log-note">
+            <Input id="log-note" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} placeholder={t("grow.timer.notePlaceholder")} />
           </Field>
         </div>
         <Button type="submit" variant="outline" className="w-full" disabled={!valid} loading={log.isPending}>
-          <Save /> Log {valid ? `${minutes} min` : "time"}
+          <Save /> {valid ? t("grow.timer.logMinutes", { n: minutes }) : t("grow.timer.logTime")}
         </Button>
       </form>
     </Card>

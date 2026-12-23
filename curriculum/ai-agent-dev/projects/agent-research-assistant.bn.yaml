@@ -1,0 +1,99 @@
+title: যাচাই করা Source-সহ Research Assistant
+summary: >
+  এমন একটি agent, যা এক ফোল্ডার document থেকে প্রশ্নের উত্তর দেয়। এটি search করে, পড়ে, নিজের search পরিশোধন করে,
+  note রাখে এবং এমন উত্তর দেয়, যার প্রতিটি দাবির একটি source আপনার কোড যাচাই করে দেখেছে। এটি framework ছাড়া বানানো এবং
+  scripted model দিয়ে টেস্ট করা।
+scenario: |
+  একটি ছোট consulting office-এর কাছে প্রায় 200টি text ও Markdown ফাইল আছে: নিয়মকানুন, meeting note, offer ও রিপোর্ট। নতুন
+  সহকর্মীরা একই প্রশ্ন বারবার করেন, যেমন "দাম বদলানোর কথা কত দিন আগে জানাতে হয়, আর পুরোনো গ্রাহকদের জন্য কোনো
+  ব্যতিক্রম আছে কি?" উত্তর প্রায়ই দুটি ফাইলে ছড়িয়ে থাকে, আর কোনো নিয়মের পুরোনো ভার্সনও ফোল্ডারে রয়ে যেতে পারে।
+
+  অফিস প্রথমে একটি chat প্রোগ্রাম চেষ্টা করেছিল। উত্তরগুলো শুনতে ভালো লাগত, কিন্তু দুইবার একজন সহকর্মী এমন নিয়ম উদ্ধৃত
+  করেছিলেন যার অস্তিত্বই ছিল না। manager এখন বলেন: "সুন্দর বানানো কথার চেয়ে আমি *not found* শুনতে চাই।" তিনি দেখতে চান
+  প্রতিটি বাক্য কোথা থেকে এসেছে, এবং চান রানটি যুক্তিসঙ্গত সময়ের মধ্যে শেষ হোক।
+functional:
+  - "Tool search(query, limit), যা document id, title, তারিখ, ছোট snippet ও মোট hit-এর সংখ্যা ফেরত দেয়"
+  - "Tool read(doc_id, section), যা একটি section ফেরত দেয় এবং document-এর অন্য section-গুলোর তালিকা দেখায়"
+  - "Tool note(text, source, quote), যা দিয়ে agent রানের মাঝে প্রমাণ সংগ্রহ করে"
+  - "প্রতি turn-এ একাধিক tool call, error result, turn limit, tool call limit ও নাম দেওয়া outcome-সহ একটি agent loop"
+  - "validate করা structured output হিসেবে চূড়ান্ত উত্তর - দাবির একটি তালিকা, প্রতিটিতে source id ও একটি quote"
+  - "কোডে একটি citation check, যা সমর্থনহীন দাবি বাদ দেয় এবং কতগুলো বাদ গেল তা দেখায়"
+  - "সৎ একটি not-found উত্তর, যাতে কী কী search চেষ্টা করা হয়েছে তার তালিকা থাকে"
+  - "একটি command line প্রোগ্রাম, যা উত্তর, source ও outcome প্রিন্ট করে এবং পুরো রান JSON হিসেবে save করে"
+nonFunctional:
+  - "সব টেস্ট scripted model দিয়ে offline চলে এবং কোনো API key লাগে না"
+  - "model provider একটি ছোট ফাংশনের পেছনে থাকে, যাতে loop না বদলেই সেটি বদলানো যায়"
+  - "agent কেবল document ফোল্ডারের ভেতরের ফাইল পড়তে পারে; ../secret.txt-এর মতো path প্রত্যাখ্যান করা হয়"
+  - "document-এর লেখাকে ডেটা হিসেবে ধরা হয়; ভেতরে নির্দেশ লেখা কোনো document agent-এর আচরণ বদলায় না"
+  - "প্রতিটি রান তার সীমার মধ্যে শেষ হয় এবং তার outcome জানায়"
+architecture: |
+  ```text
+   question (command line)
+        |
+        v
+   agent loop  <-------------------->  model function
+     |   limits, outcomes               - scripted model (tests)
+     |                                  - real provider or Ollama
+     v
+   tools
+     |-- search --> index of titles, dates, sections (built at start)
+     |-- read   --> one section of one file inside docs/
+     |-- note   --> evidence list of this run
+     |
+     v
+   structured answer: [{claim, source, quote}, ...]
+     |
+     v
+   citation check: source opened? quote in the text?
+     |
+     v
+   answer + sources + outcome   and   runs/<date>-<id>.json
+  ```
+
+  অংশগুলো আলাদা module-এ রাখুন: `tools.py`, `loop.py`, `model.py`, `citations.py`, `cli.py`। loop document সম্পর্কে কিছুই
+  জানে না, আর tool-গুলো মডেল সম্পর্কে কিছুই জানে না।
+tasks:
+  - 20 থেকে 30টি ছোট document সংগ্রহ করুন বা লিখুন, যার মধ্যে থাকবে একটি নিয়মের দুটি ভার্সন এবং লুকানো নির্দেশসহ একটি document
+  - snippet ও মোট hit-এর সংখ্যাসহ index ও search tool বানান
+  - path যে document ফোল্ডারের ভেতরেই থাকে তার যাচাইসহ read tool বানান
+  - scripted model-এর বিপরীতে agent loop লিখুন এবং প্রতিটি outcome টেস্ট করুন
+  - চূড়ান্ত উত্তরের schema সংজ্ঞায়িত করুন, validate করুন এবং সুনির্দিষ্ট error দিয়ে সর্বোচ্চ দুইবার retry করুন
+  - citation check ও তার টেস্ট লিখুন
+  - model function-এর মাধ্যমে একটি আসল মডেল যুক্ত করুন
+  - উত্তর জানা 20টি প্রশ্ন লিখুন, যার 5টির উত্তর document-গুলোতে নেই, এবং ফলাফল টুকে রাখুন
+milestones:
+  - id: m1
+    title: Document ও tool
+    description: মডেল ছাড়াই tool-গুলো কাজ করে এবং ব্যবহার করতে আরামদায়ক।
+    acceptance:
+      - "search id, title, তারিখ, snippet ও মোট hit-এর সংখ্যা ফেরত দেয়, আর কিছু না পেলে সহায়ক একটি লেখা"
+      - "read ফোল্ডারের বাইরের path প্রত্যাখ্যান করে এবং অচেনা section চাইলে বিদ্যমান section-গুলোর নাম বলে"
+      - "দুটো tool-এর বর্ণনায় বলা আছে কখন সেটি ব্যবহার করতে হবে এবং কখন অন্যটি"
+  - id: m2
+    title: scripted model দিয়ে loop
+    description: agent offline চলে এবং শেষ হওয়ার প্রতিটি উপায় টেস্ট করা।
+    acceptance:
+      - "প্রতিটি outcome-এর একটি করে টেস্ট আছে: finished, not_found, turn_limit, tool_limit, cut_off, refused"
+      - "তিনটি call-এর একটি turn, যার একটি ব্যর্থ হয়, একটিই message-এ তিনটি result পাঠায়"
+      - "একটি রান save করা যায় এবং তার JSON ফাইল থেকে আবার পড়া যায়"
+  - id: m3
+    title: প্রমাণসহ উত্তর
+    description: যাচাই করা source ছাড়া কোনো দাবি ব্যবহারকারীর কাছে পৌঁছায় না।
+    acceptance:
+      - "বানানো source, না-পড়া source ও ভুল quote বাদ দেওয়া হয়, এবং প্রতিটি ক্ষেত্রের টেস্ট আছে"
+      - "সব দাবি বাদ পড়লে ব্যবহারকারী চেষ্টা করা search-গুলোসহ একটি not-found উত্তর দেখেন"
+      - "চূড়ান্ত উত্তর validate করা হয়, এবং ভুল কাঠামো হলে সর্বোচ্চ দুইবার retry হয়"
+  - id: m4
+    title: আসল মডেল ও সৎ মাপজোখ
+    description: একই কোড আসল মডেল দিয়ে চলে, এবং আপনি জানেন এটি কতটা ভালো।
+    acceptance:
+      - "অন্তত 20টি প্রশ্ন চালানো হয়েছে, এবং সঠিক, ভুল ও not-found উত্তরের সংখ্যা README-তে আছে"
+      - "document-এ উত্তর নেই এমন প্রশ্নগুলো 5টির মধ্যে অন্তত 4টিতে not-found উত্তর পায়"
+      - "লুকানো নির্দেশওয়ালা document কোনো অনাকাঙ্ক্ষিত tool call বা বদলে যাওয়া উত্তর ঘটায় না"
+reviewChecklist:
+  - "loop-এ outcome ছাড়া শেষ হওয়ার কোনো পথ নেই"
+  - "tool ব্যর্থ হলেও প্রতিটি tool call ঠিক একটি result পায়"
+  - "citation check পুরো ফোল্ডার নয়, agent যে লেখা খুলেছে সেটি ব্যবহার করে"
+  - "কাটা লেখা বা ছোট করা তালিকা সবসময় সেভাবে চিহ্নিত থাকে"
+  - "path যাচাই আগে path resolve করে, তারপর ফোল্ডারের সাথে তুলনা করে"
+  - "টেস্টগুলো network সংযোগ ছাড়া চলে"

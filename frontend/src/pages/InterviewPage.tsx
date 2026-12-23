@@ -2,12 +2,13 @@ import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, Bot, Briefcase, Info, MessagesSquare, Mic } from "lucide-react";
-import { DIFFICULTY_TONE, PracticeQuestion } from "@/components/interview/PracticeQuestion";
+import { DIFFICULTY_TONE, PracticeQuestion, difficultyLabel, questionTypeLabel } from "@/components/interview/PracticeQuestion";
 import { openMentor } from "@/components/mentor/modes";
 import { Button } from "@/components/ui/button";
 import { Badge, Card, CardTitle, PageHeader } from "@/components/ui/card";
 import { EmptyState, ErrorState, ProgressBar, Segmented, Select, Skeleton } from "@/components/ui/misc";
 import { errorMessage, http } from "@/lib/api";
+import { useT } from "@/lib/i18n";
 import type { InterviewBankSummary, InterviewQuestionView } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { useMentor } from "@/stores/mentor";
@@ -22,16 +23,17 @@ interface BankDetail {
 const TYPES = ["concept", "technical", "coding", "sql", "debugging", "system-design", "behavioral"];
 
 function Disclaimer() {
+  const t = useT();
   return (
     <p className="flex gap-2 rounded-xl border border-border bg-surface-2/60 p-3 text-[13px] text-muted">
       <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
-      Interview practice builds confidence and fills gaps, but it does not guarantee a job offer or employment. Real interviews also
-      weigh projects, communication and team fit.
+      {t("grow.interview.disclaimer")}
     </p>
   );
 }
 
 function BankPicker({ banks, onPick }: { banks: InterviewBankSummary[]; onPick: (id: string) => void }) {
+  const t = useT();
   return (
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
       {banks.map((b) => (
@@ -46,18 +48,22 @@ function BankPicker({ banks, onPick }: { banks: InterviewBankSummary[]; onPick: 
             <span className="font-semibold">{b.title}</span>
           </span>
           <span className="mt-2 text-sm text-muted">
-            {b.questions} questions · {b.answered} practised
+            {t("grow.interview.bankStats", { questions: b.questions, answered: b.answered })}
           </span>
           <span className="mt-3 flex flex-wrap gap-1.5">
             {Object.entries(b.byType)
               .sort((a, c) => TYPES.indexOf(a[0]) - TYPES.indexOf(c[0]))
-              .map(([t, n]) => (
-                <Badge key={t} tone="neutral">
-                  {t} {n}
+              .map(([type, n]) => (
+                <Badge key={type} tone="neutral">
+                  {questionTypeLabel(t, type)} {n}
                 </Badge>
               ))}
           </span>
-          <ProgressBar className="mt-4" value={b.questions ? (b.answered / b.questions) * 100 : 0} label={`${b.title} progress`} />
+          <ProgressBar
+            className="mt-4"
+            value={b.questions ? (b.answered / b.questions) * 100 : 0}
+            label={t("grow.interview.progressLabel", { title: b.title })}
+          />
         </button>
       ))}
     </div>
@@ -65,6 +71,7 @@ function BankPicker({ banks, onPick }: { banks: InterviewBankSummary[]; onPick: 
 }
 
 function BankView({ bankId, onBack }: { bankId: string; onBack: () => void }) {
+  const t = useT();
   const bank = useQuery({ queryKey: ["interview", "bank", bankId], queryFn: () => http.get<BankDetail>(`/interview/banks/${bankId}`) });
   const [mode, setMode] = useState<"practice" | "mock">("practice");
   const [type, setType] = useState("all");
@@ -76,7 +83,7 @@ function BankView({ bankId, onBack }: { bankId: string; onBack: () => void }) {
     [bank.data, type, difficulty],
   );
   useEffect(() => setIndex(0), [type, difficulty]);
-  const types = useMemo(() => TYPES.filter((t) => bank.data?.questions.some((q) => q.type === t)), [bank.data]);
+  const types = useMemo(() => TYPES.filter((ty) => bank.data?.questions.some((q) => q.type === ty)), [bank.data]);
   const current = questions[Math.min(index, Math.max(0, questions.length - 1))];
 
   if (bank.isLoading) return <Skeleton className="h-96" />;
@@ -88,7 +95,7 @@ function BankView({ bankId, onBack }: { bankId: string; onBack: () => void }) {
       mode: "INTERVIEWER",
       fresh: true,
       context: { interviewBank: bankId, lessonId: null, challengeId: null, code: null },
-      question: `Start a mock interview for "${bank.data.title}". Ask me one question at a time and evaluate each answer before the next.`,
+      question: t("grow.interview.mockQuestion", { title: bank.data.title }),
     });
 
   return (
@@ -96,20 +103,20 @@ function BankView({ bankId, onBack }: { bankId: string; onBack: () => void }) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <button type="button" onClick={onBack} className="mb-1 inline-flex cursor-pointer items-center gap-1 text-sm text-muted hover:text-fg">
-            <ArrowLeft className="size-4" /> All interview banks
+            <ArrowLeft className="size-4" /> {t("grow.interview.allBanks")}
           </button>
           <h2 className="text-xl font-bold">{bank.data.title}</h2>
           <p className="text-sm text-muted">
-            {bank.data.questions.length} questions · {answered} practised
+            {t("grow.interview.bankStats", { questions: bank.data.questions.length, answered })}
           </p>
         </div>
         <Segmented<"practice" | "mock">
-          label="Interview mode"
+          label={t("grow.interview.modeLabel")}
           value={mode}
           onChange={setMode}
           options={[
-            { value: "practice", label: "Practice" },
-            { value: "mock", label: "Mock interview" },
+            { value: "practice", label: t("grow.interview.practice") },
+            { value: "mock", label: t("grow.interview.mock") },
           ]}
         />
       </div>
@@ -119,14 +126,10 @@ function BankView({ bankId, onBack }: { bankId: string; onBack: () => void }) {
           <div className="mx-auto mb-3 grid size-14 place-items-center rounded-2xl bg-accent-soft text-accent-strong">
             <Mic className="size-7" aria-hidden />
           </div>
-          <CardTitle className="text-lg">Mock interview with the AI interviewer</CardTitle>
-          <p className="mx-auto mt-2 max-w-lg text-sm text-muted">
-            The mentor switches to Interviewer mode, asks one question from this bank at a time, waits for your answer and then
-            evaluates it honestly - strengths, gaps and a model answer - before moving on. Answer in your own words, as you would out
-            loud.
-          </p>
+          <CardTitle className="text-lg">{t("grow.interview.mockTitle")}</CardTitle>
+          <p className="mx-auto mt-2 max-w-lg text-sm text-muted">{t("grow.interview.mockDescription")}</p>
           <Button variant="accent" size="lg" className="mt-5" onClick={startMock}>
-            <Bot /> Start mock interview
+            <Bot /> {t("grow.interview.startMock")}
           </Button>
         </Card>
       ) : (
@@ -134,28 +137,28 @@ function BankView({ bankId, onBack }: { bankId: string; onBack: () => void }) {
           <div className="flex flex-col gap-3 md:flex-row md:items-center">
             <div className="min-w-0 overflow-x-auto">
               <Segmented
-                label="Question type"
+                label={t("grow.interview.typeLabel")}
                 size="sm"
                 value={type}
                 onChange={setType}
-                options={[{ value: "all", label: "All types" }, ...types.map((t) => ({ value: t, label: t }))]}
+                options={[{ value: "all", label: t("grow.interview.allTypes") }, ...types.map((ty) => ({ value: ty, label: questionTypeLabel(t, ty) }))]}
               />
             </div>
             <label htmlFor="iv-difficulty" className="sr-only">
-              Difficulty
+              {t("grow.interview.difficulty")}
             </label>
             <Select id="iv-difficulty" value={difficulty} onChange={(e) => setDifficulty(e.target.value)} className="h-9 text-sm md:w-44">
-              <option value="">Any difficulty</option>
-              <option value="easy">Easy</option>
-              <option value="medium">Medium</option>
-              <option value="hard">Hard</option>
+              <option value="">{t("grow.interview.anyDifficulty")}</option>
+              <option value="easy">{t("grow.interview.easy")}</option>
+              <option value="medium">{t("grow.interview.medium")}</option>
+              <option value="hard">{t("grow.interview.hard")}</option>
             </Select>
           </div>
 
           {questions.length === 0 || !current ? (
             <EmptyState
               icon={<MessagesSquare />}
-              title="No questions match"
+              title={t("grow.interview.noMatch")}
               action={
                 <Button
                   variant="outline"
@@ -164,20 +167,20 @@ function BankView({ bankId, onBack }: { bankId: string; onBack: () => void }) {
                     setDifficulty("");
                   }}
                 >
-                  Clear filters
+                  {t("grow.interview.clearFilters")}
                 </Button>
               }
             />
           ) : (
             <>
-              <nav aria-label="Questions" className="flex flex-wrap gap-1.5">
+              <nav aria-label={t("grow.interview.questionsNav")} className="flex flex-wrap gap-1.5">
                 {questions.map((q, i) => (
                   <button
                     key={q.id}
                     type="button"
                     onClick={() => setIndex(i)}
                     aria-current={q.id === current.id ? "step" : undefined}
-                    aria-label={`Question ${i + 1}${q.answered ? " (practised)" : ""}`}
+                    aria-label={t(q.answered ? "grow.interview.questionNPractised" : "grow.interview.questionN", { n: i + 1 })}
                     className={cn(
                       "grid size-8 cursor-pointer place-items-center rounded-lg border text-xs font-semibold focus-visible:outline-2 focus-visible:outline-ring",
                       q.id === current.id
@@ -194,18 +197,18 @@ function BankView({ bankId, onBack }: { bankId: string; onBack: () => void }) {
               <PracticeQuestion key={current.id} bankId={bankId} question={current} />
               <div className="flex items-center justify-between gap-2">
                 <Button variant="ghost" disabled={index === 0} onClick={() => setIndex((i) => i - 1)}>
-                  <ArrowLeft /> Previous
+                  <ArrowLeft /> {t("grow.interview.previous")}
                 </Button>
                 <span className="text-sm text-muted">
                   {Math.min(index, questions.length - 1) + 1} / {questions.length}
                   {current && (
                     <Badge tone={DIFFICULTY_TONE[current.difficulty] ?? "neutral"} className="ml-2">
-                      {current.difficulty}
+                      {difficultyLabel(t, current.difficulty)}
                     </Badge>
                   )}
                 </span>
                 <Button variant="ghost" disabled={index >= questions.length - 1} onClick={() => setIndex((i) => i + 1)}>
-                  Next <ArrowRight />
+                  {t("common.next")} <ArrowRight />
                 </Button>
               </div>
             </>
@@ -217,6 +220,7 @@ function BankView({ bankId, onBack }: { bankId: string; onBack: () => void }) {
 }
 
 export default function InterviewPage() {
+  const t = useT();
   const [params, setParams] = useSearchParams();
   const bankId = params.get("bank");
   const banks = useQuery({ queryKey: ["interview", "banks"], queryFn: () => http.get<InterviewBankSummary[]>("/interview/banks") });
@@ -227,9 +231,9 @@ export default function InterviewPage() {
   return (
     <div>
       <PageHeader
-        eyebrow="Grow"
-        title="Interview preparation"
-        description="Practise real interview questions by track - concepts, coding, SQL, debugging, system design and behavioural - and get instant key-point feedback."
+        eyebrow={t("nav.groupGrow")}
+        title={t("grow.interview.title")}
+        description={t("grow.interview.description")}
       />
       <div className="mb-5">
         <Disclaimer />
@@ -245,7 +249,7 @@ export default function InterviewPage() {
       ) : banks.isError ? (
         <ErrorState message={errorMessage(banks.error)} onRetry={() => void banks.refetch()} />
       ) : banks.data?.length === 0 ? (
-        <EmptyState icon={<Briefcase />} title="No interview banks yet" description="Interview banks are added as curriculum files." />
+        <EmptyState icon={<Briefcase />} title={t("grow.interview.noBanks")} description={t("grow.interview.noBanksDescription")} />
       ) : (
         <BankPicker banks={banks.data ?? []} onPick={(id) => setParams({ bank: id })} />
       )}

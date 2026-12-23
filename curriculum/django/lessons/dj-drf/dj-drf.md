@@ -46,6 +46,27 @@ quiz:
       - "DRF returns 404"
     answer: 1
     explanation: api_view lists the allowed methods. Any other method gets an automatic 405 with an Allow header.
+  - type: output
+    question: This is the manual validation an API view does before saving. What does it print?
+    code: |
+      import json
+      data = json.loads('{"title": "   ", "capacity": 80}')
+      errors = {}
+      if not data.get("title", "").strip():
+          errors["title"] = ["This field is required."]
+      code = 400 if errors else 201
+      print(code, len(errors))
+    answer: "400 1"
+    explanation: The title contains only spaces, so strip() leaves an empty string and one error is recorded. Because errors is not empty the view answers 400 Bad Request instead of 201 Created.
+  - type: choice
+    question: "A client calls `GET /api/events/search/?min_capacity=abc`. Which answer helps the client most?"
+    options:
+      - "200 OK with an empty list, because nothing matched"
+      - "400 Bad Request with a body that names the bad parameter"
+      - "500 Internal Server Error, because int(\"abc\") failed"
+      - "404 Not Found, because the URL is wrong"
+    answer: 1
+    explanation: The URL exists and the server is healthy - the client sent bad input. 400 plus a message keyed by the parameter name tells the client exactly what to fix. An empty 200 hides the bug and a 500 blames the server.
 exercise:
   prompt: >
     The tiny router below should behave like an API view. For each line on stdin (`METHOD PATH`) it prints the
@@ -272,6 +293,53 @@ print(201, json.dumps(data))           # what Response(..., status=201) sends
 8. The hand-written `event_to_dict` and the manual `title` check are the pain points the next module removes with
    **serializers**.
 
+## Another worked example
+
+The first example read its input from the JSON **body**. A `GET` request has no body, so options such as "only
+big events" or "at most 5 results" travel in the **query string**: `/api/events/search/?min_capacity=60&limit=1`.
+This read-only view validates those parameters, answers `400` when they are wrong and wraps the list in an
+envelope that also reports the total.
+
+```python norun
+# events/views.py (continued) - GET /api/events/search/?min_capacity=60&limit=1
+@api_view(["GET"])
+def event_search(request):
+    errors = {}
+    numbers = {"min_capacity": 0, "limit": 20}        # defaults when a parameter is absent
+    for name in numbers:
+        raw = request.query_params.get(name)
+        if raw is None:
+            continue
+        if not raw.isdigit():
+            errors[name] = ["Enter a whole number."]
+        else:
+            numbers[name] = int(raw)
+    if errors:
+        return Response(errors, status=status.HTTP_400_BAD_REQUEST)
+
+    events = Event.objects.filter(capacity__gte=numbers["min_capacity"]).order_by("starts_at")
+    page = events[:numbers["limit"]]
+    return Response({
+        "count": events.count(),
+        "results": [event_to_dict(e) for e in page],
+    })
+```
+
+What is new here:
+
+* `request.query_params` holds everything after the `?`. Its values are **always strings** (`"60"`, not `60`), so
+  the view checks `isdigit()` and converts with `int()` itself. A missing parameter gives `None` and keeps the
+  default.
+* All problems are collected in one `errors` dict before answering. `?min_capacity=abc&limit=x` returns status
+  `400` with `{"min_capacity": ["Enter a whole number."], "limit": ["Enter a whole number."]}` - the client can fix
+  both in one go.
+* The response is a dict (an **envelope**), not a bare list. `count` is the number of matches in the database and
+  `results` is only the slice that was asked for.
+* With three events of capacity 80, 40 and 120, `?min_capacity=60&limit=1` returns status `200` with `"count": 2`
+  and a `results` list that holds exactly one event - the earliest of the two big ones.
+* The route needs no special position in `urlpatterns`: `path("api/events/search/", views.event_search)` cannot
+  clash with `api/events/<int:pk>/`, because `search` is not an integer.
+
 ## Common mistakes
 
 * **Forgetting `rest_framework` in `INSTALLED_APPS`.** The JSON still works, but the browsable API fails with
@@ -284,6 +352,24 @@ print(201, json.dumps(data))           # what Response(..., status=201) sends
   first (by hand now, with a serializer soon).
 * **Mixing up trailing slashes.** Django's `APPEND_SLASH` cannot redirect a POST, so `POST /api/events` (no slash)
   to a URL defined as `api/events/` raises a `RuntimeError` in DEBUG mode. Pick one style and be consistent.
+
+## Try it yourself
+
+Three short drills. The first two need only the Playground; the third one needs your Campus Events project.
+
+1. **Body in, body out.** Parse the string `'{"title": "Career Day", "capacity": 40}'` with `json.loads`, add
+   `"id": 2` and print the status code `201` followed by the JSON text. *Expected:*
+   `201 {"title": "Career Day", "capacity": 40, "id": 2}`.
+2. **Pick the status code.** Write `status_for(method, found)` that returns `200` for `GET`, `204` for `DELETE`
+   and `405` for any other method - but `404` whenever `found` is `False` for `GET` or `DELETE`. Print the results
+   for `("GET", True)`, `("DELETE", True)`, `("DELETE", False)` and `("PUT", True)`. *Expected:* `200`, `204`,
+   `404`, `405`.
+3. **A counting endpoint.** Add `GET /api/events/count/` with `@api_view(["GET"])` that returns the number of
+   events, then call it with `curl -i`. *Expected:* the status line `HTTP/1.1 200 OK`, a
+   `Content-Type: application/json` header and a body such as `{"count":2}`.
+
+If a result differs, read the status line first - it tells you whether the problem is in the request (4xx) or in
+your code (5xx) before you read a single line of the body.
 
 ## Mini assignment
 

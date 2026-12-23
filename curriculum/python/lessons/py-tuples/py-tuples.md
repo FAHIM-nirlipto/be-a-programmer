@@ -43,6 +43,22 @@ quiz:
     options: ["[1, 2]", "(1, 2)", "{1, 2}", "{\"a\": 1}"]
     answer: 1
     explanation: Dict keys must be hashable. A tuple of immutable values is hashable; lists, sets and dicts are not.
+  - type: output
+    question: What does this print?
+    code: |
+      a, (b, c), *d = 1, (2, 3), 4, 5
+      print(a + b + c, d)
+    answer: "6 [4, 5]"
+    explanation: "The left side mirrors the shape of the data: a takes 1, the inner pair is unpacked into b = 2 and c = 3, and the starred name collects the rest as the list [4, 5]."
+  - type: choice
+    question: "After `t = ([1, 2], 3)`, what does `t[0].append(9)` do?"
+    options:
+      - "Raises TypeError, because a tuple is immutable"
+      - "Works - t is now ([1, 2, 9], 3), because the tuple still holds the same list and that list is mutable"
+      - "Creates a new tuple and leaves t unchanged"
+      - "Raises AttributeError, because tuples have no append"
+    answer: 1
+    explanation: Immutable means the tuple's slots cannot point to different objects. It does not freeze the objects inside. append is called on the list, not on the tuple, so it succeeds - and that is also why such a tuple is not hashable.
 exercise:
   prompt: >
     The function should return the name and the total of an order as a tuple, and the caller should unpack it
@@ -189,6 +205,56 @@ except AttributeError as error:
 6. `City` is a typed named tuple. It prints as `City(name='Dhaka', population_m=10.3)` and its fields are read-only,
    so the assignment raises `AttributeError`, which we catch and print.
 
+## Another worked example
+
+The first example used tuples to return and carry records. This one shows three more things tuples are quietly
+good at: **comparing** (which gives you multi-level sorting for free), **nested unpacking**, and the classic
+`namedtuple` with its "changed copy" method.
+
+```python
+from collections import namedtuple
+
+# divmod returns a tuple - unpack it straight away
+hours, minutes = divmod(135, 60)
+print(f"{hours}h {minutes}m")
+
+# tuples compare position by position: first items, then second items, ...
+print((2026, 11, 19) < (2026, 12, 1), max((3, "c"), (3, "z")))
+results = [("Mitu", 91), ("Rina", 78), ("Karim", 91), ("Sabbir", 52)]
+ranked = sorted(results, key=lambda r: (-r[1], r[0]))
+print(ranked)
+
+# nested unpacking: the shape on the left mirrors the shape of the data
+trips = [("Dhaka", (23.81, 90.41)), ("Sylhet", (24.89, 91.87))]
+for city, (lat, lon) in trips:
+    print(f"{city:<7} lat={lat} lon={lon}")
+
+# enumerate hands out (position, item) tuples; _ ignores what you do not need
+for position, (name, _) in enumerate(ranked, start=1):
+    print(position, name)
+
+# namedtuple, the classic spelling; _replace builds a changed COPY
+Point = namedtuple("Point", ["x", "y"])
+p = Point(3, 4)
+moved = p._replace(x=10)
+print(p, moved, p.x + p.y)
+```
+
+What is new here:
+
+* Built-in functions return tuples too: `divmod(135, 60)` gives `(2, 15)`, unpacked at once to print `2h 15m`.
+* **Tuples compare item by item**, like words in a dictionary. The years are equal, so the months decide:
+  `(2026, 11, 19) < (2026, 12, 1)` is `True`, and `max((3, "c"), (3, "z"))` is `(3, 'z')`. The line prints
+  `True (3, 'z')`.
+* A **tuple as a sort key** sorts on several levels at once. `(-r[1], r[0])` means "highest marks first, then
+  name A-Z", so the two students with 91 come out in a fixed order:
+  `[('Karim', 91), ('Mitu', 91), ('Rina', 78), ('Sabbir', 52)]`.
+* **Nested unpacking** `for city, (lat, lon) in trips` opens the inner tuple in the same step and prints
+  `Dhaka   lat=23.81 lon=90.41` and `Sylhet  lat=24.89 lon=91.87`. The `enumerate` loop combines it with `_` and
+  prints `1 Karim`, `2 Mitu`, `3 Rina`, `4 Sabbir`.
+* A named tuple is still immutable. `p._replace(x=10)` does not change `p`; it returns a new tuple, so the last
+  line is `Point(x=3, y=4) Point(x=10, y=4) 7`.
+
 ## Common mistakes
 
 * **The missing comma.** `("only")` is just a string. Write `("only",)`.
@@ -201,6 +267,21 @@ except AttributeError as error:
 ```python norun
 a, b = (1, 2, 3)   # ValueError: too many values to unpack (expected 2)
 ```
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, and compare with the expected result.
+
+1. **Swap.** Start with `x, y = "left", "right"`, swap the two values in one line without a third variable, and
+   print them. *Expected:* `right left`.
+2. **First and last.** Unpack `"a b c d e".split()` so that you keep only the first and the last item and ignore
+   everything in between with `*_`. Print both. *Expected:* `a e`.
+3. **Split the bill.** Write `split_bill(total, people)` that returns a tuple `(share, leftover)` of whole taka
+   (hint: `divmod`). Unpack the result of `split_bill(1000, 3)` into two names and print them.
+   *Expected:* `333 1`.
+
+If unpacking fails with `ValueError`, print the value you are unpacking and count its items - the number of
+names on the left must match exactly, unless one of them has a star.
 
 ## Mini assignment
 

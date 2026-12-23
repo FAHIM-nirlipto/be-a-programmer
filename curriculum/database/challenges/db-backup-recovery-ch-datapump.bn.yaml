@@ -1,0 +1,22 @@
+title: Data Pump নাকি RMAN?
+objective: Data Pump দিয়ে করা logical export আর RMAN দিয়ে নেওয়া physical backup-এর পার্থক্য বোঝা।
+instructions: |
+  একজন DBA প্রতি রাতে Oracle 19c-তে এই কমান্ডটি চালান এবং একেই বলেন "আমাদের backup"।
+question: এই job সম্পর্কে কোন বক্তব্যটি সত্য?
+options:
+  - "এটি পুরো ডেটাবেসের একটি physical backup; এটি দিয়ে archived log ব্যবহার করে যেকোনো point in time-এ recover করা যায়।"
+  - "এটি SHOP schema-র একটি consistent logical export; impdp দিয়ে ওই schema কপি বা restore করার জন্য এটি দারুণ, কিন্তু redo দিয়ে একে roll forward করা যায় না, তাই export-এর পরের সবকিছু হারিয়ে যায় - এটি RMAN backup-এর বিকল্প নয়।"
+  - "এটি শুধু archived redo log-গুলোর backup নেয়।"
+  - "expdp dump ফাইলটি সেই client মেশিনে লেখে যেখানে কমান্ডটি টাইপ করা হয়।"
+hints:
+  - "Data Pump লেখে row ও object-এর definition (logical), আর RMAN কপি করে data block (physical)।"
+  - "flashback_time export-টিকে একটি নির্দিষ্ট মুহূর্তের হিসাবে consistent করে - কিন্তু আপনি কোন মুহূর্তে ফিরে যেতে পারবেন?"
+  - "DATA_PUMP_DIR হলো একটি directory object, যা ডেটাবেস সার্ভারের একটি ফোল্ডারের দিকে নির্দেশ করে।"
+explanation: |
+  `expdp` একটি **logical** export তৈরি করে: `SHOP` schema-র DDL ও row ডেটা, যা `flashback_time`-এর মুহূর্ত অনুযায়ী
+  consistent। `impdp` দিয়ে schema-টি অন্য কোথাও নতুন করে তৈরি করা যায়, একটি test environment রিফ্রেশ করা যায় বা drop
+  হয়ে যাওয়া টেবিল restore করা যায় - কিন্তু এটি ফিরিয়ে আনে শুধু *export করার সময়কার* অবস্থা। **RMAN** দিয়ে নেওয়া
+  physical backup আর তার সাথে archived redo log - এগুলোই যেকোনো point in time-এ restore-and-recover করা সম্ভব করে এবং
+  datafile হারানোর হাত থেকে রক্ষা করে। পরিণত প্রতিষ্ঠানগুলো দুটিই ব্যবহার করে: recovery-র জন্য RMAN, আর migration, কপি ও
+  বাড়তি নিরাপত্তার জন্য Data Pump। ফাইলগুলো লেখা হয় সার্ভারে, সেই ফোল্ডারে যেটির দিকে `DATA_PUMP_DIR` directory object
+  নির্দেশ করে।

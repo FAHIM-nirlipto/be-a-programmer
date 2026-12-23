@@ -1,0 +1,30 @@
+title: টেস্টযোগ্য একটি timing decorator
+objective: inject করা যায় এমন clock-সহ একটি decorator factory লেখা, যা কল-এ exception উঠলেও সময় মাপে।
+instructions: |
+  বাস্তবের timing decorator `time.perf_counter()` কল করে, ফলে সেগুলো নিখুঁতভাবে টেস্ট করা অসম্ভব। পেশাদাররা যে কৌশলটি
+  ব্যবহার করেন তা হলো **dependency injection**: clock-টি বাইরে থেকে পাঠিয়ে দিন। `timed(clock)` ইমপ্লিমেন্ট করুন:
+
+  * `clock` এমন একটি ফাংশন, যা সেকেন্ডে বর্তমান সময় রিটার্ন করে (একটি float)।
+  * wrapper ফাংশনটি কল করার আগে ও পরে `clock()` পড়ে এবং
+    `<function name> took <seconds with 2 decimals>s` প্রিন্ট করে - **ফাংশন exception তুললেও** (এরপর exception-টি
+    অপরিবর্তিত অবস্থায় আবার raise করুন)।
+  * wrapper সব সময়কালের যোগফল `wrapper.total` attribute-এ রাখে (শুরু `0.0` থেকে)।
+  * `functools.wraps` ব্যবহার করুন, যাতে প্রিন্ট হওয়া নামটি আসল ফাংশনের নাম হয়।
+
+  ইনপুট (stdin): লাইন 1 হলো স্পেস দিয়ে আলাদা করা timestamp-এর তালিকা, যা নকল clock রিটার্ন করে, প্রতি `clock()` কল-এ
+  একটি। পরের প্রতিটি লাইন একটি job: `crash` দিলে `process` `RuntimeError("crashed")` তোলে; অন্য কিছু হলে সেটি বড় হাতের
+  অক্ষরে রিটার্ন হয়। `timed`-এর নিচের কোড বদলাবেন না।
+
+  উদাহরণ ইনপুট `0 1.5 2 2.25` / `report` / `crash` দিলে প্রিন্ট হয় `process took 1.50s`, `REPORT`, `process took 0.25s`,
+  `ERROR: crashed`, `total=1.75s`।
+hints:
+  - |-
+    তিনটি স্তর লাগবে - timed(clock) রিটার্ন করে decorator(func), আর সেটি রিটার্ন করে wrapper(*args, **kwargs)।
+  - আগে start = clock() পড়ুন, তারপর কলটি try-এ রাখুন এবং দ্বিতীয় clock() ও print রাখুন finally-তে।
+  - wrapper সংজ্ঞায়িত করার পর wrapper.total = 0.0 সেট করুন, আর finally-র ভেতরে পেরিয়ে যাওয়া সময় wrapper.total-এ যোগ করুন।
+explanation: |
+  decorator factory-টি clock গ্রহণ করে, তাই টেস্টে নকল clock আর production কোডে `time.perf_counter` পাঠানো যায়।
+  ফাংশন রিটার্ন করুক বা exception তুলুক, `finally` block দ্বিতীয়বার clock পড়া ও প্রিন্ট হওয়া নিশ্চিত করে, আর কোনো `except`
+  নেই বলে exception-টি অক্ষত অবস্থায় caller-এর কাছে চলে যায়। wrapper-এর attribute হিসেবে `total` রাখা যায়, কারণ ফাংশনও
+  অবজেক্ট এবং তাতে attribute রাখা যায়; `functools.wraps` নামটি কপি করে, কিন্তু attribute-টি বসে wrapper-এর নিজের উপর, আর
+  `process` নামটি এখন সেটিকেই নির্দেশ করে।

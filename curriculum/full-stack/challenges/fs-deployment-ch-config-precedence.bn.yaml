@@ -1,0 +1,37 @@
+title: আসল ফ্রেমওয়ার্কের মতো configuration resolve করুন
+objective: default, profile সেটিং ও environment variable সঠিক ক্রমে merge করা, required key যাচাই করা এবং secret আড়াল করা।
+instructions: |
+  Spring Boot profile আর Django settings মডিউল - দুটোই স্তরে স্তরে configuration সাজায়। resolver-টি লিখুন।
+
+  **ইনপুট (stdin)** কয়েকটি section নিয়ে। একটি section শুরু হয় header লাইন দিয়ে, তার পরে থাকে `KEY=value` লাইন:
+
+  * `[defaults]` - মূল মানগুলো
+  * `[profile <name>]` - একটি profile-এর মান (একাধিক profile section থাকতে পারে)
+  * `[env]` - process environment
+  * `[required]` - প্রতি লাইনে একটি key-র নাম (`=` নেই)
+
+  ফাঁকা লাইন উপেক্ষা করা হবে। প্রতিটি `KEY=value` শুধু **প্রথম** `=`-এ ভাগ করুন (JDBC URL-এর মতো মানের ভেতরে `=` থাকে)।
+
+  **নিয়ম**
+
+  1. active profile হলো `[env]`-এর `APP_PROFILE` মান, আর তা না থাকলে বা ফাঁকা হলে `dev`।
+  2. `dev` ছাড়া অন্য কোনো profile active হলে এবং তার কোনো `[profile <name>]` section না থাকলে, শুধু
+     `ERROR unknown profile <name>` প্রিন্ট করুন। (`dev` section না থাকলে সমস্যা নেই।)
+  3. অগ্রাধিকার, সবচেয়ে কম থেকে বেশি: defaults, তারপর active profile, তারপর env। উপরের স্তর নিচেরটিকে override করে -
+     **ফাঁকা মান দিয়েও**।
+  4. resolve হওয়া key হলো সেগুলো যা `[defaults]`-এ, যেকোনো `[profile ...]` section-এ বা `[required]`-এ আছে।
+     শুধু env-এ থাকা key (যেমন `PATH` বা `APP_PROFILE`) configuration-এর অংশ নয়। শুধু active profile-এর মান ব্যবহার হয়।
+  5. কোনো required key-র মান না থাকলে বা ফাঁকা হলে সেটি missing। কোনোটি missing থাকলে শুধু
+     `ERROR missing required: <keys>` প্রিন্ট করুন (সাজানো, `, ` দিয়ে জোড়া)।
+  6. অন্যথায় প্রিন্ট করুন `profile=<name>`, তারপর অ-ফাঁকা মানওয়ালা প্রতিটি resolve হওয়া key `KEY=value` আকারে, key অনুযায়ী সাজিয়ে।
+     যে key-র নামে `PASSWORD`, `SECRET` বা `TOKEN` আছে, সেগুলো `KEY=****` হিসেবে প্রিন্ট হবে।
+hints:
+  - "প্রথমে ইনপুট parse করে একটি কাঠামোয় রাখুন: একটি defaults dict, profile name -> dict-এর একটি dict, একটি env dict আর required key-র একটি list। তার পরেই কেবল নিয়মগুলো প্রয়োগ করুন।"
+  - "অগ্রাধিকারের ক্রমে dict.update দিয়ে merge করুন: result = dict(defaults); result.update(profiles[active]); তারপর configuration-এর অন্তর্ভুক্ত key-গুলোর জন্য env-এর মান কপি করুন।"
+  - "defaults, প্রতিটি profile ও required থেকে পরিচিত key-র set তৈরি করুন। required যাচাইয়ে ফাঁকা স্ট্রিং মানে 'missing', আর প্রিন্ট করার সময় তা বাদ যায়। আড়াল করুন any(word in key for word in ('PASSWORD', 'SECRET', 'TOKEN')) দিয়ে।"
+explanation: |
+  configuration resolve করা হলো স্তরভিত্তিক merge: প্রতিটি স্তর শুধু নিজে যা উল্লেখ করে তাই override করে, আর ক্রমই ঠিক করে কে জিতবে।
+  আগে parse করে পরে নিয়ম প্রয়োগ করলে কোড পড়া সহজ থাকে। hidden টেস্টগুলো সেই খুঁটিনাটিগুলো ধরে যেগুলো থেকে সত্যিকারের outage হয় -
+  profile নামের একটি টাইপোতে production নীরবে development default নিয়ে চলা (তাই এটিকে error হতেই হবে), default override করা উচিত
+  এমন ফাঁকা variable, `=`-ওয়ালা মান, আর উপস্থিত কিন্তু ফাঁকা required secret। key-র নাম দেখে আড়াল করায় startup-এর সারাংশ নিরাপদে
+  log করা যায়।

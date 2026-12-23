@@ -1,0 +1,25 @@
+title: "anonymous ভিজিটররা এখনো ইভেন্ট তৈরি করতে পারছে কেন?"
+objective: class-based view-তে mixin-এর ক্রম ও MRO কীভাবে ঠিক করে কোন dispatch() আগে চলবে তা বোঝা।
+instructions: |
+  `EventCreateView`-তে কেবল login করা ইউজারদের পৌঁছানোর কথা। অথচ একজন QA tester logout অবস্থায় `/events/new/` খুলতে
+  পারলেন এবং পেজে ফর্মটি দেখা গেল; ফর্ম submit করার পর crash হলো এই error দিয়ে:
+  `ValueError: Cannot assign "<SimpleLazyObject: <django.contrib.auth.models.AnonymousUser object at 0x...>>": "Event.organizer" must be a "User" instance.`
+question: কারণ কী এবং সমাধান কী?
+options:
+  - "LoginRequiredMixin কেবল function-based view-তে কাজ করে; এর বদলে ক্লাসের উপর @login_required decorator দিন"
+  - "LoginRequiredMixin লেখা হয়েছে CreateView-এর পরে, তাই MRO-তে CreateView-এর (View থেকে পাওয়া) dispatch() আগে পাওয়া যায় এবং login চেক কখনো চলেই না। mixin-টিকে আগে রাখুন - class EventCreateView(LoginRequiredMixin, CreateView)"
+  - "form_valid()-কে নিজেই self.request.user.is_authenticated যাচাই করে 403 response ফেরত দিতে হবে"
+  - "success_url-এ reverse-এর বদলে reverse_lazy ব্যবহার করা হয়েছে, যা login চেক বন্ধ করে দেয়"
+hints:
+  - LoginRequiredMixin কাজ করে dispatch() override করে। পাইথন কোন ক্লাসের dispatch() আগে খুঁজে পায়?
+  - পাইথন base class-গুলো বাঁ থেকে ডানে খোঁজে (Method Resolution Order)। CreateView তার dispatch() পায় View থেকে।
+  - যেসব mixin view-এর চারপাশে বাড়তি আচরণ যোগ করে, সেগুলো generic view ক্লাসের **বাঁ** পাশে বসে।
+explanation: |
+  `LoginRequiredMixin.dispatch()` প্রথমে `request.user.is_authenticated` যাচাই করে এবং `super().dispatch()` কল করার আগেই
+  `settings.LOGIN_URL`-এ redirect করে (ডিফল্টভাবে `/accounts/login/?next=/events/new/`)। পাইথন `EventCreateView.dispatch`
+  খুঁজতে গিয়ে MRO বাঁ থেকে ডানে ঘোরে; `CreateView` আগে থাকলে mixin-এর সংস্করণের আগেই `View.dispatch()` পাওয়া যায়, তাই
+  চেকটি নিঃশব্দে বাদ পড়ে এবং anonymous ইউজাররা `form_valid()` পর্যন্ত পৌঁছে যায়। সহজ নিয়ম: mixin আগে, মূল generic view
+  সবার শেষে। `@login_required` সরাসরি কোনো ক্লাসকে decorate করতে পারে না - সে ক্ষেত্রে
+  `method_decorator(login_required, name="dispatch")` ব্যবহার করবেন, অথবা `urls.py`-তে `as_view()`-কে মুড়িয়ে দেবেন।
+  class attribute-এর জন্য `reverse_lazy`-ই সঠিক পছন্দ, কারণ ক্লাসের body চলার সময় URLconf তখনো লোড হয়নি। Django 5.1 থেকে
+  `LoginRequiredMiddleware` দিয়ে প্রতিটি view-এর জন্য login-কে ডিফল্টও করে দেওয়া যায়।

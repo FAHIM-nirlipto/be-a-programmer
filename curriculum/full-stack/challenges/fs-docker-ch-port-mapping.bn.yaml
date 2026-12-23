@@ -1,0 +1,43 @@
+title: docker -p port mapping parse ও যাচাই করুন
+objective: Docker port mapping-এর প্রতিটি রূপ parse করা, যাচাই করা এবং container চালু হওয়ার আগেই host port conflict ধরা।
+instructions: |
+  দুটি service একই host port publish করলে `docker compose up` মাঝপথে "port is already allocated" বলে ব্যর্থ হয়।
+  আগেভাগেই এটি ধরে এমন একটি checker লিখুন।
+
+  **ইনপুট (stdin):** প্রতি লাইনে একটি port mapping, `-p`-এর পরে বা Compose-এর `ports:` তালিকায় যেভাবে লেখা হয়। ফাঁকা লাইন
+  উপেক্ষা করুন।
+
+  **রূপ** (ঐচ্ছিক `/tcp` বা `/udp` suffix protocol ঠিক করে, ডিফল্ট `tcp`; অন্য যেকোনো protocol অবৈধ):
+
+  | Mapping | অর্থ |
+  |---|---|
+  | `CONTAINER` | সব interface-এ একটি random host port-এ publish |
+  | `HOST:CONTAINER` | সব interface-এ (`0.0.0.0`) host port |
+  | `IP:HOST:CONTAINER` | একটি নির্দিষ্ট IP address-এ host port; `HOST` ফাঁকা থাকতে পারে (`127.0.0.1::5432`) = random port |
+
+  port বৈধ যখন তাতে শুধু অঙ্ক থাকে এবং তা 1 থেকে 65535-এর মধ্যে। IP বৈধ যখন তার ঠিক চারটি ডট দিয়ে আলাদা অংশ থাকে,
+  প্রতিটিতে শুধু অঙ্ক এবং মান 0 থেকে 255-এর মধ্যে। অন্য যেকোনো আকার (আরও বেশি colon, দুই-অংশের রূপে ফাঁকা host port,
+  অক্ষর...) অবৈধ।
+
+  **Conflict:** নির্দিষ্ট host port-ওয়ালা একটি mapping **আগে গৃহীত** কোনো mapping-এর সাথে conflict করে যখন দুটোর host port ও
+  protocol একই, এবং IP দুটো সমান অথবা যেকোনো একটি `0.0.0.0`। random host port কখনো conflict করে না। conflict করা mapping
+  গৃহীত হয় না।
+
+  **আউটপুট, প্রতিটি mapping-এর জন্য এক লাইন:**
+
+  * গৃহীত: `<ip>:<hostPort or random> -> <containerPort>/<protocol>`
+  * conflict: `conflict: <mapping> (port <hostPort>/<protocol> already bound by <earlier mapping>)`
+  * অবৈধ: `invalid: <mapping>`
+
+  সবশেষে প্রিন্ট করুন `<a> published, <c> conflicts, <i> invalid`।
+hints:
+  - "কাজটি তিনটি ফাংশনে ভাগ করুন: parse(spec) যা { ip, host, container, proto } বা null ফেরত দেয়, গৃহীত binding-এর তালিকার সাথে conflict যাচাই, আর formatting।"
+  - "আগে protocol ছাড়িয়ে নিন ('/' দিয়ে split করে), তারপর বাকিটা ':' দিয়ে split করে অংশের সংখ্যা অনুযায়ী ভাগ করুন: 1, 2 বা 3। সংখ্যায় রূপান্তরের আগে /^\\d+$/ দিয়ে যাচাই করুন।"
+  - "প্রতিটি গৃহীত binding তার মূল spec-সহ রাখুন। conflict হলো: b.host !== null && b.host === host && b.proto === proto && (b.ip === ip || b.ip === '0.0.0.0' || ip === '0.0.0.0')।"
+explanation: |
+  স্তরে স্তরে parse করা সবচেয়ে সহজ: protocol সরান, `:` দিয়ে split করুন, অংশের সংখ্যা দেখে সিদ্ধান্ত নিন, তারপর রূপান্তরের আগে
+  প্রতিটি টুকরা কড়া regular expression দিয়ে যাচাই করুন (`Number("8o80")` হলো `NaN`, কিন্তু `parseInt("8o80")` বিভ্রান্তিকরভাবে `8`)।
+  conflict-এর নিয়মটি অপারেটিং সিস্টেমেরই প্রতিফলন: `0.0.0.0`-তে bind করা মানে "প্রতিটি interface", তাই একই port ও protocol-এ যেকোনো
+  নির্দিষ্ট IP-র সাথে তার সংঘর্ষ হয়, অথচ দুটি আলাদা নির্দিষ্ট IP একই port ভাগ করতে পারে। TCP আর UDP আলাদা port space, আর তাই DNS একসাথে
+  53/tcp ও 53/udp ব্যবহার করতে পারে। random host port বেছে নেয় Docker নিজে, তাই সেগুলোতে কখনো সংঘর্ষ হয় না। `docker compose up`-এর
+  আগেই এসব সমস্যা ধরলে বিভ্রান্তিকর আধা-চালু stack-এর বদলে একটি স্পষ্ট বার্তা পাওয়া যায়।

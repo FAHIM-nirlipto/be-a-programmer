@@ -1,0 +1,27 @@
+title: সরাসরি কল করবেন, নাকি event publish করবেন?
+objective: caller-কে এই মুহূর্তেই কী জানতে হবে তা দেখে synchronous REST কল আর asynchronous messaging-এর মধ্যে সিদ্ধান্ত নেওয়া।
+instructions: |
+  library platform-এ একটি **loan service** আছে। কোনো সদস্য বই ধার নিলে দুটি জিনিস ঘটতে হবে:
+
+  1. **inventory service** একটি কপি available আছে বলে নিশ্চিত করলেই কেবল loan তৈরি করা যাবে। সদস্য স্ক্রিনে দেখেন
+     "Loan confirmed" অথবা "No copy available"।
+  2. এরপর **notification service** একটি confirmation email পাঠায়, **analytics service** তার dashboard আপডেট করে, আর
+     **loyalty service** point যোগ করে। গত মাসে email provider এক ঘণ্টা বন্ধ ছিল, এবং সেই সময়ে **একটি loan-ও তৈরি করা
+     যায়নি**, কারণ loan service তিনটিকেই সরাসরি কল করত।
+question: কোন design-টি সবচেয়ে মানানসই?
+options:
+  - "RestClient দিয়ে চারটি service-ই synchronously কল করুন, তবে timeout বাড়িয়ে 60 সেকেন্ড করুন"
+  - "synchronous RestClient কল দিয়ে inventory যাচাই করুন (ছোট timeout আর circuit breaker সহ), আর loan save করার পর Kafka বা RabbitMQ-তে একটি LoanCreated event publish করুন, যা notification, analytics ও loyalty নিজেদের মতো করে consume করবে"
+  - "inventory যাচাই-সহ প্রতিটি ধাপ event হিসেবে publish করুন, আর সদস্যকে সাথে সাথেই 'Loan confirmed' জানিয়ে দিন"
+  - "পাঁচটি service-ই loan service-এ একীভূত করুন, যাতে কিছুই ফেইল করতে না পারে"
+hints:
+  - সদস্যকে উত্তর দেওয়ার আগে কোন ধাপের জবাব loan service-এর হাতে থাকা দরকার?
+  - কোন ধাপগুলো কয়েক সেকেন্ড পরে ঘটলেও সদস্য টের পাবেন না - আর সেগুলো বন্ধ থাকলে কি ধার নেওয়া আটকে থাকা উচিত?
+explanation: |
+  ধাপ 1 হলো এমন একটি প্রশ্ন যার উত্তর loan service-এর **আগে** চাই, তারপরই সে জবাব দিতে পারে - তাই synchronous কলই ঠিক;
+  সেটিকে ছোট timeout আর circuit breaker দিয়ে সুরক্ষিত রাখুন, যাতে inventory service ধীর হলে পরিষ্কার message দিয়ে দ্রুত
+  ফেইল করে। ধাপ 2 হলো ইতিমধ্যে ঘটে যাওয়া কিছুর উপর কয়েকটি **প্রতিক্রিয়া**। একটি `LoanCreated` event publish করলে
+  service-গুলো আলগা (decoupled) হয়ে যায়: email বন্ধ থাকলেও loan নিশ্চিত হয়, consumer-রা সেরে উঠে event-টি process করে, আর
+  loan service না বদলেই নতুন consumer যোগ করা যায়। এর দাম হলো **eventual consistency** - loyalty point একটু পরে দেখা যায়।
+  লম্বা timeout কেবল বিপর্যয়কে ধীর করে, stock যাচাইয়ের আগে confirm করা business rule ভাঙে, আর সবকিছু আবার একীভূত করা ছোট
+  টিমের জন্য বৈধ পছন্দ হলেও এই design প্রশ্নের উত্তর নয়।

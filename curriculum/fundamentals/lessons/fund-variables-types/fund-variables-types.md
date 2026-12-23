@@ -52,6 +52,23 @@ quiz:
       print(x)
     answer: "15"
     explanation: "The name x is re-assigned three times: 10, then 20, then 15. Only the latest value counts."
+  - type: output
+    question: What does this print?
+    code: |
+      count = "3"
+      times = 4
+      print(count * times)
+    answer: "3333"
+    explanation: count is a str, and a str multiplied by an int is repeated - it is not arithmetic. int(count) * times would give 12.
+  - type: choice
+    question: "After `a = 5`, `b = a`, `a = 10` - what is the value of b, and why?"
+    options:
+      - "10, because b is linked to the name a and follows it"
+      - "5, because b was pointed at the value 5 and re-assigning a does not touch b"
+      - "15, because the two assignments are added together"
+      - "Python stops with an error, because a was already used"
+    answer: 1
+    explanation: "A name refers to a value, never to another name. `b = a` makes b refer to the value 5; later `a = 10` only moves the name a."
 exercise:
   prompt: >
     The program reads two whole numbers from input (one per line) and should print their sum. Right now it prints
@@ -185,6 +202,53 @@ int sum = Integer.parseInt("40") + Integer.parseInt("40");   // like int() in Py
 
 Different syntax, same concept: a name, a type and a value.
 
+## Another worked example
+
+The first example started with values that already had the right type. Real programs rarely get that luxury:
+whatever a user types into a form or a file arrives as **text**. This example takes three text values from an
+order form, turns them into the right types, and shows a few variable tricks the first example did not use.
+
+```python
+# values exactly as a web form delivers them: everything is text
+item_name = "Notebook"
+unit_price_text = "85.50"
+quantity_text = "4"
+
+unit_price = float(unit_price_text)
+quantity = int(quantity_text)
+subtotal = unit_price * quantity
+print(type(unit_price), type(quantity), type(subtotal))
+print(f"{quantity} x {item_name} = {subtotal} taka")
+
+# int() cuts, round() rounds
+vat = subtotal * 0.075
+print(vat, int(vat), round(vat), round(vat, 2))
+
+# two names in one line, then swap them without a helper variable
+small, large = "coffee", "tea"
+small, large = large, small
+print(small, large)
+
+# turn a number back into text when you need text behaviour
+order_code = str(quantity) + "-" + item_name
+print(order_code)
+print("=" * 20)
+```
+
+What is new here:
+
+* **Convert once, at the border.** The `_text` variables keep what the form sent; `unit_price` and `quantity` are
+  the real numbers. A price needs `float()` because `int("85.50")` would raise `ValueError`.
+* **Mixing `int` and `float` gives a `float`.** `85.5 * 4` is `342.0`, not `342`, so the first two lines print
+  `<class 'float'> <class 'int'> <class 'float'>` and `4 x Notebook = 342.0 taka`.
+* **Three ways to treat a fraction.** The VAT line prints `25.65 25 26 25.65`: the exact value, `int()` cutting the
+  fraction off, `round()` going to the nearest whole number, and `round(vat, 2)` keeping two decimals.
+* **Multiple assignment.** `small, large = "coffee", "tea"` fills two names in one line, and
+  `small, large = large, small` swaps them - Python reads the whole right side before it stores anything. Output:
+  `tea coffee`.
+* **Numbers can become text again.** `str(quantity) + "-" + item_name` gives `4-Notebook`, and `"=" * 20` repeats a
+  string to print a line of twenty `=` signs.
+
 ## Common mistakes
 
 * **Forgetting that `input()` returns text.** `input()` always gives a `str`, even when the user types digits.
@@ -200,6 +264,19 @@ Different syntax, same concept: a name, a type and a value.
   Python style uses lowercase words joined by underscores (*snake_case*).
 * **Trusting floats with money.** `0.1 + 0.2` prints `0.30000000000000004`, because floats are stored in
   binary. For exact money use whole cents (`int`) or the `decimal` module.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, and compare with the expected result.
+
+1. **Predict the type.** Print `type(10 / 5)`, `type(10 // 5)` and `type("10" + "5")` - but write down your guess
+   for each one first. *Expected:* `<class 'float'>`, `<class 'int'>`, `<class 'str'>`.
+2. **Text to number.** Start with `price_text = "249.75"` and `count_text = "3"`. Convert both to the right type
+   and print the total price. *Expected:* `749.25`.
+3. **Same digit, two types.** Store `a = 7` and `b = "7"`. Print `a * 3`, then `b * 3`, then convert `b` so that
+   `a + b` can be printed as a number. *Expected:* `21`, `777` and `14`.
+
+If a result surprises you, put `print(type(...))` around the value - the type almost always explains the surprise.
 
 ## Mini assignment
 

@@ -2,6 +2,7 @@ package com.beaprogrammer.execution;
 
 import com.beaprogrammer.common.error.ApiException;
 import com.beaprogrammer.config.AppProperties;
+import com.beaprogrammer.curriculum.Lang;
 import com.beaprogrammer.curriculum.model.Curriculum.SourceFile;
 import com.beaprogrammer.execution.ExecutionModels.BatchResult;
 import com.beaprogrammer.execution.ExecutionModels.Job;
@@ -74,8 +75,10 @@ public class ExecutionService {
         Map<String, RuntimeInfo> out = new LinkedHashMap<>();
         for (String lang : LANGUAGE_ORDER) {
             out.put(lang, switch (cfg.getMode()) {
-                case "disabled" -> new RuntimeInfo(lang, false, null, "Code execution is disabled (EXECUTION_MODE=disabled).");
-                case "docker" -> new RuntimeInfo(lang, true, "docker", "Runs in an isolated container");
+                case "disabled" -> new RuntimeInfo(lang, false, null, Lang.pick("Code execution is disabled (EXECUTION_MODE=disabled).",
+                        "কোড রান করা বন্ধ রাখা আছে (EXECUTION_MODE=disabled)।"));
+                case "docker" -> new RuntimeInfo(lang, true, "docker", Lang.pick("Runs in an isolated container",
+                        "আলাদা করে রাখা (isolated) একটি কন্টেইনারে রান হয়"));
                 default -> toolchain.infos().get(lang);
             });
         }
@@ -96,7 +99,7 @@ public class ExecutionService {
         if (!canRun(job.language())) {
             RuntimeInfo info = runtimes().get(job.language());
             return new BatchResult(null, List.of(RunResult.of(Status.UNAVAILABLE,
-                    info == null ? "Unsupported language" : info.detail())), cfg.getMode());
+                    info == null ? Lang.pick("Unsupported language", "এই ল্যাঙ্গুয়েজ সাপোর্ট করা হয় না") : info.detail())), cfg.getMode());
         }
         CodeRunner runner = "docker".equals(cfg.getMode()) ? docker : local;
         long start = System.nanoTime();
@@ -107,15 +110,17 @@ public class ExecutionService {
             acquired = slots.tryAcquire(30, TimeUnit.SECONDS);
             if (!acquired) {
                 return new BatchResult(null, List.of(RunResult.of(Status.UNAVAILABLE,
-                        "The code runner is busy. Please try again in a moment.")), runner.name());
+                        Lang.pick("The code runner is busy. Please try again in a moment.",
+                                "কোড রানার এখন ব্যস্ত। একটু পরে আবার চেষ্টা করুন।"))), runner.name());
             }
             jobDir = Files.createTempDirectory(workRoot, "job-");
             result = runner.execute(job, jobDir);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            result = new BatchResult(null, List.of(RunResult.of(Status.UNAVAILABLE, "Interrupted")), runner.name());
+            result = new BatchResult(null, List.of(RunResult.of(Status.UNAVAILABLE, Lang.pick("Interrupted", "কাজটি মাঝপথে থেমে গেছে"))), runner.name());
         } catch (IOException e) {
-            result = new BatchResult(null, List.of(RunResult.of(Status.UNAVAILABLE, "Could not create a workspace")), runner.name());
+            result = new BatchResult(null, List.of(RunResult.of(Status.UNAVAILABLE,
+                    Lang.pick("Could not create a workspace", "ওয়ার্কস্পেস তৈরি করা যায়নি"))), runner.name());
         } finally {
             if (acquired) {
                 slots.release();
@@ -128,27 +133,31 @@ public class ExecutionService {
 
     private void validate(Job job) {
         if (job.language() == null || !LANGUAGES.contains(job.language())) {
-            throw ApiException.badRequest("Unsupported language. Use " + String.join(", ", LANGUAGE_ORDER) + ".");
+            throw ApiException.badRequest(Lang.pick("Unsupported language. Use " + String.join(", ", LANGUAGE_ORDER) + ".",
+                    "এই ল্যাঙ্গুয়েজ সাপোর্ট করা হয় না। এগুলোর একটি ব্যবহার করুন: " + String.join(", ", LANGUAGE_ORDER) + "।"));
         }
         if (job.files() == null || job.files().isEmpty() || job.files().size() > MAX_FILES) {
-            throw ApiException.badRequest("Send between 1 and " + MAX_FILES + " source files.");
+            throw ApiException.badRequest(Lang.pick("Send between 1 and " + MAX_FILES + " source files.",
+                    "১ থেকে " + MAX_FILES + "টি সোর্স ফাইল পাঠান।"));
         }
         int total = 0;
         Set<String> names = new HashSet<>();
         for (SourceFile f : job.files()) {
             if (f.name() == null || !FILE_NAME.matcher(f.name()).matches() || !names.add(f.name())) {
-                throw ApiException.badRequest("Invalid or duplicate file name: " + f.name());
+                throw ApiException.badRequest(Lang.pick("Invalid or duplicate file name: " + f.name(),
+                        "ফাইলের নামটি সঠিক নয় অথবা একই নাম দুবার এসেছে: " + f.name()));
             }
             total += f.content() == null ? 0 : f.content().getBytes(StandardCharsets.UTF_8).length;
         }
         if (total > cfg.getMaxSourceBytes()) {
-            throw ApiException.badRequest("Source code is too large (max " + cfg.getMaxSourceBytes() / 1000 + " KB).");
+            throw ApiException.badRequest(Lang.pick("Source code is too large (max " + cfg.getMaxSourceBytes() / 1000 + " KB).",
+                    "সোর্স কোড অনেক বড় (সর্বোচ্চ " + cfg.getMaxSourceBytes() / 1000 + " KB)।"));
         }
         if (job.stdins().stream().anyMatch(s -> s != null && s.length() > MAX_STDIN)) {
-            throw ApiException.badRequest("Input is too large.");
+            throw ApiException.badRequest(Lang.pick("Input is too large.", "ইনপুট অনেক বড়।"));
         }
         if (job.dataset() != null && !job.dataset().matches("^[a-z0-9_-]{1,40}$")) {
-            throw ApiException.badRequest("Invalid dataset name.");
+            throw ApiException.badRequest(Lang.pick("Invalid dataset name.", "ডেটাসেটের নামটি সঠিক নয়।"));
         }
     }
 

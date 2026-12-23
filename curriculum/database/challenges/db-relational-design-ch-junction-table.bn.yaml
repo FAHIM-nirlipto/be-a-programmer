@@ -1,0 +1,22 @@
+title: many-to-many সম্পর্কের মডেল তৈরি করুন
+objective: কোন সম্পর্কের জন্য junction (associative) table দরকার তা চিনতে পারা।
+instructions: |
+  একটি সফটওয়্যার কোম্পানি তাদের কর্মী ও প্রজেক্টের হিসাব রাখে। একজন কর্মী একাধিক প্রজেক্টে কাজ করতে পারেন, আবার একটি
+  প্রজেক্টে একাধিক কর্মী থাকেন। প্রতিটি জোড়ার জন্য কোম্পানি আরও জানতে চায়, ওই প্রজেক্টে ব্যক্তিটির **role** কী এবং তিনি
+  কত **hours** দিয়েছেন।
+question: কোন ডিজাইনটি সঠিক?
+options:
+  - "employees-এ একটি project_id column যোগ করা।"
+  - "projects-এ একটি employee_ids column যোগ করা, যাতে '3,5,9'-এর মতো কমা দিয়ে আলাদা করা একটি তালিকা থাকে।"
+  - "assignments(employee_id, project_id, role, hours) নামে একটি টেবিল তৈরি করা, যার PRIMARY KEY (employee_id, project_id) এবং দুই টেবিলের দিকেই foreign key আছে।"
+  - "একটি বিশাল টেবিল তৈরি করা, যেখানে প্রতিটি জোড়ার জন্য employee-র সব column আর project-এর সব column বারবার লেখা থাকে।"
+hints:
+  - "employees-এর একটিমাত্র project_id column-এ কয়টি প্রজেক্ট রাখা যায়?"
+  - "কমা দিয়ে আলাদা করা তালিকাকে join করা যায় না, index করা যায় না, foreign key দিয়ে সুরক্ষিতও রাখা যায় না।"
+  - "role আর hours বর্ণনা করে জোড়াটিকে, একা কর্মীকে বা একা প্রজেক্টকে নয় - তাহলে এগুলো কোথায় থাকা উচিত?"
+explanation: |
+  many-to-many সম্পর্ক রাখা হয় একটি **junction table**-এ, যার row-গুলোই হলো জোড়াগুলো। composite primary key
+  `(employee_id, project_id)` একই জোড়া দুবার জমা হওয়া আটকায়, দুটি foreign key জোড়াগুলোকে বৈধ রাখে, আর সম্পর্কটির
+  নিজস্ব বৈশিষ্ট্যগুলো (role, hours) স্বাভাবিকভাবেই সেখানে জায়গা পায়। hr dataset-এর `assignments` টেবিলটি ঠিক এটিই।
+  কমা দিয়ে আলাদা করা তালিকা first normal form ভেঙে ফেলে; আর বারবার পুনরাবৃত্তি করা বিশাল টেবিলটি update anomaly তৈরি
+  করে।

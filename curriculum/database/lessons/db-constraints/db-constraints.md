@@ -57,6 +57,31 @@ quiz:
       - "order_items.quantity with the value 0"
     answer: 1
     explanation: Every new order starts as NEW, so a default saves every INSERT from repeating it. An email has no sensible default, ids come from the key mechanism, and a quantity of 0 would break CHECK (quantity > 0).
+  - type: output
+    question: What does this Python program print?
+    code: |
+      import sqlite3
+      db = sqlite3.connect(":memory:")
+      db.execute("CREATE TABLE p (id INTEGER PRIMARY KEY, stock INTEGER NOT NULL DEFAULT 0 CHECK (stock >= 0))")
+      db.execute("INSERT INTO p (id) VALUES (1)")
+      try:
+          db.execute("UPDATE p SET stock = stock - 5 WHERE id = 1")
+      except sqlite3.IntegrityError:
+          print("rejected")
+      print(db.execute("SELECT stock FROM p").fetchone()[0])
+    answer: |
+      rejected
+      0
+    explanation: The INSERT gives no stock, so DEFAULT 0 fills it in. The UPDATE would make it -5, which breaks CHECK (stock >= 0), so the statement is rejected and the row keeps its old value 0.
+  - type: choice
+    question: "`enrollments.student_id` is declared `REFERENCES students(id) ON DELETE CASCADE`. What happens when you delete a student who has three enrollments?"
+    options:
+      - "The DELETE is rejected because child rows still exist"
+      - "The student is deleted and the three enrollments stay as orphans"
+      - "The student and the three enrollment rows are all deleted by that one statement"
+      - "The student is deleted and student_id becomes NULL in the three enrollments"
+    answer: 2
+    explanation: ON DELETE CASCADE tells the database to remove the child rows together with the parent. Without any ON DELETE clause the delete is rejected, and ON DELETE SET NULL would keep the rows with a NULL reference. Orphans are never allowed while the foreign key is enforced.
 ---
 
 ## Why it matters
@@ -171,6 +196,60 @@ print(db.execute("SELECT id, customer_id, status, total FROM orders").fetchall()
 8. Each failed statement is rolled back on its own; the accepted row stays. Constraints protect each statement,
    transactions (next lessons) protect groups of statements.
 
+## Another worked example
+
+The first example used one-column keys and the default behaviour of a foreign key. A course-enrollment table needs
+two more ideas: a **composite primary key** (a student may take a course only once) and a decision about what
+happens to the child rows when a parent is deleted.
+
+```python
+import sqlite3
+
+db = sqlite3.connect(":memory:")
+db.execute("PRAGMA foreign_keys = ON")
+db.executescript("""
+CREATE TABLE courses  (id INTEGER PRIMARY KEY, title TEXT NOT NULL);
+CREATE TABLE students (id INTEGER PRIMARY KEY, name  TEXT NOT NULL);
+CREATE TABLE enrollments (
+    student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+    course_id  INTEGER NOT NULL REFERENCES courses(id),
+    score      INTEGER CHECK (score BETWEEN 0 AND 100),
+    PRIMARY KEY (student_id, course_id)
+);
+INSERT INTO courses  VALUES (1, 'SQL'), (2, 'Java');
+INSERT INTO students VALUES (1, 'Arif'), (2, 'Bristy');
+INSERT INTO enrollments VALUES (1, 1, 80), (1, 2, NULL), (2, 1, 95);
+""")
+
+def attempt(label, sql):
+    try:
+        db.execute(sql)
+        print(f"{label:16} accepted")
+    except sqlite3.IntegrityError as e:
+        print(f"{label:16} rejected: {e}")
+
+attempt("same pair again", "INSERT INTO enrollments VALUES (1, 1, 60)")
+attempt("score 120",       "UPDATE enrollments SET score = 120 WHERE student_id = 2")
+attempt("delete course",   "DELETE FROM courses WHERE id = 1")
+attempt("delete student",  "DELETE FROM students WHERE id = 1")
+print(db.execute("SELECT student_id, course_id, score FROM enrollments").fetchall())
+```
+
+What is new here:
+
+* `PRIMARY KEY (student_id, course_id)` is a key made of two columns. Student 1 may appear many times and course 1
+  may appear many times, but the **pair** `(1, 1)` only once: "same pair again" is rejected with
+  `UNIQUE constraint failed: enrollments.student_id, enrollments.course_id`.
+* The row `(1, 2, NULL)` was accepted although `score` has a `CHECK`. A check only rejects a row when the condition
+  is **false**; with NULL the result is "unknown", and unknown passes. A score of 120 is clearly false, so
+  "score 120" is rejected with `CHECK constraint failed: score BETWEEN 0 AND 100`.
+* `course_id` has no `ON DELETE` clause, so the default applies: "delete course" is rejected with
+  `FOREIGN KEY constraint failed` while enrollments still point at the course.
+* `student_id` says `ON DELETE CASCADE`, so "delete student" is accepted and the database removes both of Arif's
+  enrollments in the same statement. The last line prints `[(2, 1, 95)]` - only Bristy's row is left.
+* Choose per relationship: cascade when the child has no meaning without the parent (the lines of a draft, the
+  enrollments of a removed test student), reject when the child is a record you must keep (orders, payments).
+
 ## Common mistakes
 
 * **Forgetting `PRAGMA foreign_keys = ON` in SQLite.** Your tests pass with orphan rows and production breaks.
@@ -186,6 +265,26 @@ print(db.execute("SELECT id, customer_id, status, total FROM orders").fetchall()
 
 Oracle names constraints for you (`SYS_C0012345`), which makes error messages cryptic. Name them yourself:
 `CONSTRAINT orders_status_ck CHECK (status IN (...))`.
+
+## Try it yourself
+
+Three short drills. Do them in the Playground with Python's `sqlite3` module and an in-memory database
+(`sqlite3.connect(":memory:")`), then compare with the expected result.
+
+1. **Switch the turnstile off.** Copy the Python program from the Code example and delete the line with
+   `PRAGMA foreign_keys = ON`. Run it again. *Expected:* "missing parent" and "delete parent" are now `accepted`,
+   the other four rejections stay, and the final list contains two orders - one of them for customer 7, who does
+   not exist.
+2. **One seat, one booking.** Create `bookings (show_id TEXT NOT NULL, seat TEXT NOT NULL, UNIQUE (show_id, seat))`
+   and insert `('S1','A1')`, `('S1','A2')`, `('S2','A1')` and `('S1','A1')` in that order, catching
+   `sqlite3.IntegrityError`. *Expected:* the first three are accepted, the fourth fails with
+   `UNIQUE constraint failed: bookings.show_id, bookings.seat`.
+3. **Find the violators first.** Create `products (id INTEGER PRIMARY KEY, sku TEXT)` and insert the skus `A-1`,
+   `B-2`, `A-1`, `C-3`, `B-2`, `A-1`. Before anyone may add `UNIQUE (sku)`, write one query that lists every sku
+   that occurs more than once together with its count, ordered by sku. *Expected:* `[('A-1', 3), ('B-2', 2)]`.
+
+When a result surprises you, print the exception message - the database almost always names the constraint or
+the column that stopped you.
 
 ## Mini assignment
 

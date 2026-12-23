@@ -1,0 +1,36 @@
+title: সঠিক error-এ retry-সহ provider fallback
+objective: সাময়িক ব্যর্থতায় exponential backoff দিয়ে retry করা, ভুল configure করা provider বাদ দেওয়া, client error-এ থেমে যাওয়া এবং ক্রম অনুযায়ী fallback করা।
+instructions: |
+  আপনার অ্যাপ একটি নির্দিষ্ট fallback ক্রমে কয়েকটি LLM provider-কে call করতে পারে। আগে থেকে ঠিক করা (scripted) ফলাফল
+  দিয়ে client-টি সিমুলেট করুন।
+
+  **ইনপুট (stdin):**
+
+  * লাইন 1: `retries <N>` - প্রথম চেষ্টার পর একটি provider-কে কতবার **retry** করা হবে (অর্থাৎ প্রতি provider-এ সর্বোচ্চ
+    N + 1 বার চেষ্টা)।
+  * পরের অ-ফাঁকা লাইনগুলো, fallback ক্রম অনুযায়ী: `<provider> <outcome1> <outcome2> ...` - ওই provider তার 1ম, 2য়, ...
+    চেষ্টায় যে ফলাফল দেয়। কোনো provider-কে তার ফলাফলের সংখ্যার চেয়ে বেশিবার call করা হলে বাড়তি চেষ্টাগুলো `timeout`।
+
+  সম্ভাব্য ফলাফল: `ok`, `429`, `500`, `502`, `503`, `timeout`, `400`, `401`, `403`।
+
+  **নিয়ম** - প্রতিটি চেষ্টার জন্য `<provider> attempt <k>: <outcome>` প্রিন্ট করুন (k গোনা হয় প্রতি provider-এ আলাদা
+  করে), তারপর:
+
+  * `ok` - `SUCCESS via <provider> after <total> attempts` প্রিন্ট করে (সব provider মিলিয়ে মোট) থেমে যান।
+  * `400` - রিকোয়েস্টটিই অবৈধ; প্রতিটি provider এটি ফিরিয়ে দেবে। `FAILED: bad request, not retried` প্রিন্ট করে থামুন।
+  * `401` বা `403` - এই provider-এর credential ভুল; retry করে লাভ নেই। `skip <provider>: auth error` প্রিন্ট করে পরের
+    provider-এ যান।
+  * `429`, `500`, `502`, `503`, `timeout` - সাময়িক। এই provider-এর retry বাকি থাকলে `wait <seconds>s` প্রিন্ট করুন, যেখানে
+    seconds = 2^(k-1) (1, 2, 4, ...), এবং আবার চেষ্টা করুন। নইলে `give up on <provider>` প্রিন্ট করে পরের provider-এ যান।
+
+  সব provider ফুরিয়ে গেলে `FAILED: all providers exhausted after <total> attempts` প্রিন্ট করুন।
+hints:
+  - "set দিয়ে ফলাফলগুলো শ্রেণিভাগ করুন: TRANSIENT = {'429', '500', '502', '503', 'timeout'} এবং AUTH = {'401', '403'}।"
+  - "প্রতি provider-এর জন্য ভেতরে `for k in range(1, retries + 2)` লুপ চালান; outcomes[k - 1] থাকলে সেটি পড়ুন, না থাকলে 'timeout'।"
+  - "সফল হলে বা 400 পেলে দুটি (TWO) লুপ থেকে বের হতে হবে - চূড়ান্ত message (বা একটি flag) ফেরত দেয় এমন ছোট একটি ফাংশন ব্যাপারটি পরিচ্ছন্ন রাখে।"
+explanation: |
+  ভালো fallback logic নির্ভর করে error ঠিকমতো পড়ার উপর। সাময়িক error (rate limit, চাপে থাকা সার্ভার, timeout) exponential
+  backoff-সহ কয়েকবার retry পাওয়ার যোগ্য - production-এ এলোমেলো jitter-ও যোগ করুন, যাতে হাজারো client একই তালে retry না
+  করে, আর `Retry-After` header থাকলে সেটি মেনে চলুন। authentication error মানে এই provider ভুলভাবে configure করা, তাই একে
+  retry করা অর্থহীন, তবে অন্য provider কাজ করতে পারে। `400` মানে আপনার রিকোয়েস্টটিই ভুল; সেটি অন্য কোথাও পাঠালে বাগের
+  খরচই শুধু বহু গুণ হয়। মোট চেষ্টার একটা সীমা রাখুন, যাতে একটি খারাপ দিন অসীম লুপে না গড়ায়।

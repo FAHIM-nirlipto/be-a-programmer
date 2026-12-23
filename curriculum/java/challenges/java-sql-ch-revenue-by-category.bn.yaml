@@ -1,0 +1,23 @@
+title: "প্রতি category-র revenue (cancelled অর্ডার বাদে)"
+objective: join করা চারটি টেবিলজুড়ে aggregate করা এবং যেসব category-তে কোনো বিক্রি নেই সেগুলোও রাখা।
+instructions: |
+  dashboard-এর `GET /api/reports/revenue-by-category` endpoint-এর এই ডেটা দরকার।
+
+  প্রতি category-র জন্য একটি করে সারি ফেরত দিন, যাতে থাকবে `category`, `items_sold` (quantity-র যোগফল) এবং `revenue`
+  (`quantity * unit_price`-এর যোগফল)। `CANCELLED` status-এর অর্ডার গোনা যাবে না।
+
+  * **প্রতিটি** category দেখাতে হবে, যেগুলোতে কোনো বিক্রি নেই সেগুলোও - সেখানে দুটি সংখ্যাতেই `0` দেখান।
+  * প্রথমে `revenue` descending, তারপর `category` ascending ক্রমে সাজান।
+
+  টেবিলগুলো (dataset `shop`): `categories(id, name)`, `products(id, category_id, ...)`,
+  `order_items(order_id, product_id, quantity, unit_price)`, `orders(id, status, ...)`।
+hints:
+  - "`categories` থেকে শুরু করুন এবং পুরো পথেই LEFT JOIN ব্যবহার করুন, যাতে বিক্রিহীন category-গুলো টিকে থাকে।"
+  - "cancelled অর্ডারের শর্তটি JOIN-এ রাখুন: `LEFT JOIN orders o ON o.id = oi.order_id AND o.status <> 'CANCELLED'` - o.status-এর উপর WHERE দিলে NULL সারিগুলো আবার বাদ পড়ে যেত। তারপর শুধু সেই আইটেমগুলো গুনুন যাদের অর্ডার মিলেছে।"
+  - "`COALESCE(SUM(CASE WHEN o.id IS NOT NULL THEN oi.quantity END), 0)` শুধু cancelled নয় এমন অর্ডারের আইটেম গোনে।"
+explanation: |
+  `categories` থেকে LEFT JOIN দিয়ে শুরু করলে প্রতিটি category থেকে যায়। কৌশলের জায়গা হলো cancelled অর্ডারের filter:
+  `WHERE o.status <> 'CANCELLED'` লিখলে যেসব সারিতে কোনো অর্ডারই নেই (status NULL) সেগুলোও বাদ পড়ত, ফলে LEFT JOIN আবার
+  INNER JOIN হয়ে যেত। শর্তটি `ON` clause-এ নিয়ে `CASE WHEN o.id IS NOT NULL ...` দিয়ে যোগ করলে শুধু বৈধ অর্ডারের আইটেম গোনা
+  হয়, আবার ফাঁকা category-ও থাকে। `COALESCE(..., 0)` "কোনো সারি নেই" অবস্থাকে এমন একটি সংখ্যায় বদলে দেয় যা আপনার Java DTO
+  একটি `int`/`double` field-এ রাখতে পারে।

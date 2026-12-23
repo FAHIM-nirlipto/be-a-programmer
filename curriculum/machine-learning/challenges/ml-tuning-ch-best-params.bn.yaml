@@ -1,0 +1,34 @@
+title: "candidate-দের rank করুন এবং mean CV score দিয়ে সেরাটি বেছে নিন"
+objective: fold-প্রতি score থেকে cv_results_-এর মতো mean, standard deviation ও rank বের করা এবং যুক্তিসঙ্গত tie-break দিয়ে বিজয়ী বেছে নেওয়া।
+instructions: |
+  একটি search শেষ হয়েছে এবং আপনার হাতে প্রতিটি candidate-এর fold-প্রতি validation score আছে (যত বেশি তত ভালো)।
+
+  **stdin**: প্রতি candidate-এ একটি লাইন, `NAME | s1 s2 s3 ...`। যে fold-এর fit ব্যর্থ হয়েছে সেটি লেখা থাকে `nan` হিসেবে।
+
+  প্রতিটি candidate-এর জন্য হিসাব করুন:
+
+  * তার fold score-গুলোর `mean` এবং `std` - **population** standard deviation (`n` দিয়ে ভাগ করুন, NumPy-র `np.std` ও
+    scikit-learn-এর `std_test_score` যেমন করে)। কোনো fold `nan` হলে দুটোই `nan`।
+  * scikit-learn-এর `rank_test_score`-এর মতো `rank`: `1 +` যতটি candidate-এর mean **কঠোরভাবে বেশি** তাদের সংখ্যা, তাই সমান
+    mean-ওয়ালারা একই rank পায়। `nan` mean-ওয়ালা সব candidate পায় rank `(বৈধ candidate-এর সংখ্যা) + 1`।
+
+  ইনপুটের ক্রমে প্রতিটি candidate-এর জন্য `NAME mean M std S rank R` প্রিন্ট করুন (`M` ও `S` তিন দশমিক ঘরে, অথবা `nan`)।
+
+  তারপর সেরা candidate বেছে নিন: সর্বোচ্চ mean; কয়েকটির mean সমান হলে যার **std সবচেয়ে কম** (fold-গুলোতে বেশি স্থিতিশীল);
+  তবুও টাই থাকলে যেটি তালিকায় আগে আছে। `best NAME` প্রিন্ট করুন, অথবা সব candidate `nan` হলে `best none`। তুলনার আগে mean ও
+  std-কে 9 দশমিক ঘরে round করে নিন, যাতে অতি সামান্য floating-point পার্থক্য (0.1 + 0.2 + 0.3 বনাম 0.2 + 0.2 + 0.2) টাই
+  হিসেবে গণ্য হয়।
+hints:
+  - starter কোডটি candidate-দের বিচার করে তাদের একক সেরা fold দিয়ে। বাছাই করতে হবে সব fold-এর mean দিয়ে; std বলে দেয় fold-গুলো কতটা দ্বিমত করছে।
+  - "float('nan') sum()-এর ভেতর দিয়ে ছড়িয়ে যায়, তাই ব্যর্থ fold-ওয়ালা candidate-এর mean আপনাআপনি nan হয় - কিন্তু nan যেকোনো কিছুর সাথে তুলনায় False দেয়, তাই rank বা বাছাইয়ের আগে math.isnan দিয়ে যাচাই করুন।"
+  - "Rank = 1 + sum(1 for অন্য বৈধ candidate-রা if other_mean > my_mean)। বিজয়ীর জন্য, যেসব বৈধ candidate-এর mean সর্বোচ্চ mean-এর সমান তাদের রাখুন, তারপর min(tied, key=lambda c: c_std) - সমান মানের মধ্যে min প্রথমটি রিটার্ন করে।"
+explanation: |
+  কোনো setting-এর মান হলো তার **গড়** validation score; একটি ভাগ্যবান fold তেমন কিছু বলে না। standard deviation দেখায় fold-গুলো
+  কতটা দ্বিমত করছে, আর দুটি setting-এর mean সমান হলে বেশি স্থিরটিকে পছন্দ করা একটি প্রচলিত ও যুক্তিসঙ্গত নিয়ম (আরেকটি জনপ্রিয়
+  নিয়ম হলো "সেরাটির এক standard error-এর মধ্যে থাকা সবচেয়ে সরল মডেল")।
+
+  scikit-learn-এর সাথে তুলনা: `cv_results_`-এ ঠিক এই `mean_test_score`, `std_test_score` ও `rank_test_score` column-গুলো থাকে,
+  যেখানে সমান mean-ওয়ালারা একই rank পায় এবং ব্যর্থ fit (`error_score=np.nan`) সবার শেষে থাকে। তবে এর ডিফল্ট `best_index_`
+  স্রেফ rank 1-এর **প্রথম** candidate-টি নেয় এবং std উপেক্ষা করে। এখানকার মতো নিয়ম প্রয়োগ করতে `refit=` হিসেবে একটি callable
+  pass করুন - এটি `cv_results_` পায় এবং বিজয়ীর index রিটার্ন করে। তুলনার আগে round করা একটি বাস্তবসম্মত সতর্কতা: binary
+  floating point-এ `(0.1 + 0.2 + 0.3) / 3` ঠিক `0.2` হয় না।

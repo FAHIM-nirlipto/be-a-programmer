@@ -1,0 +1,28 @@
+title: "যে সবুজ টেস্ট কিছুই প্রমাণ করে না"
+objective: "contract ভুল হওয়া সত্ত্বেও কোনো টেস্ট যখন ব্যর্থ হতেই পারে না, সেটি ধরতে পারা।"
+instructions: |
+  আপনার এক সহকর্মী দেখাতে চান যে শুধু owner-ই contract pause করতে পারে। নিচের Foundry টেস্টটি পাস করে। পরে একজন reviewer
+  দেখলেন যে `pause()`-এ **কোনো access control-ই নেই**।
+question: "টেস্টটি পাস করল কেন?"
+options:
+  - "low-level কলের সাথে vm.prank কাজ করে না, তাই কলটি owner-ই করেছিল"
+  - "contract-এ access control না থাকলে Foundry টেস্টটি skip করে"
+  - "টেস্টটি কিছুই assert করে না: low-level কল তার ফলাফল ok-তে জানায়, আর টেস্টটি সেটি শুধু log করে"
+  - "ফাংশনের কোনো প্যারামিটার না থাকলে abi.encodeWithSignature ভুল selector তৈরি করে"
+hints:
+  - "ধরে নিন কলটি সফল হলো। তাহলে কোন লাইনটি টেস্টটিকে ব্যর্থ করত?"
+  - "game.pause()-এর মতো সাধারণ কল ব্যর্থ হলে টেস্ট revert করে। address.call তার বদলে কী করে?"
+explanation: |
+  `address.call` কলকারীকে revert করায় না। ভেতরের কল ব্যর্থ হলে এটি `false` আর সফল হলে `true` রিটার্ন করে। টেস্টটি সেই মান
+  log-এ লিখে শেষ হয়ে যায়, তাই দুই অবস্থাতেই সবুজ থাকে।
+
+  ভালো টেস্ট প্রত্যাশিত ব্যর্থতাটি স্পষ্ট করে বলে, কোন error প্রত্যাশিত সেটিসহ:
+
+  ```solidity
+  vm.prank(stranger);
+  vm.expectRevert(abi.encodeWithSelector(Game.NotOwner.selector, stranger));
+  game.pause();
+  ```
+
+  এরপর `assertFalse(game.paused())` দিয়ে state যাচাই করাও ভালো। ফাঁপা টেস্ট খুঁজে বের করার একটি দ্রুত উপায় হলো ইচ্ছা করে
+  contract ভেঙে ফেলা - একটি check সরিয়ে দিন - এবং নিশ্চিত হোন যে অন্তত একটি টেস্ট লাল হয়।

@@ -1,0 +1,25 @@
+title: "ExecutorService দিয়ে কাজ ভাগ করুন"
+objective: thread pool-এ Callable task জমা দেওয়া, তাদের Future সংগ্রহ করা এবং নির্দিষ্ট ক্রমে ফলাফল একত্র করা।
+instructions: |
+  একটি রিপোর্ট job-কে পুরো বছরের দৈনিক বিক্রি যোগ করতে হবে। সব CPU core কাজে লাগাতে কাজটি কয়েকটি chunk-এ ভাগ করুন এবং
+  একটি thread pool দিয়ে প্রতিটি chunk সমান্তরালে যোগ করান।
+
+  * ইনপুট (stdin): প্রথম লাইনে `k`, chunk-এর সংখ্যা (1-8)। দ্বিতীয় লাইনে বিক্রির amount-গুলো (অঋণাত্মক পূর্ণসংখ্যা,
+    স্পেস দিয়ে আলাদা; লাইনটি না-ও থাকতে পারে বা ফাঁকা হতে পারে)।
+  * লিস্টটি প্রায় সমান আকারের `k` টি পরপর (contiguous) chunk-এ ভাগ করুন (আকার সমানভাবে ভাগ না হলে প্রথম chunk-গুলো একটি
+    করে বেশি element পায়; chunk ফাঁকাও হতে পারে)।
+  * `k` টি thread-এর একটি `ExecutorService`-এ প্রতি chunk-এর জন্য একটি `Callable<Long>` জমা দিন, তারপর ফলাফলগুলো
+    **chunk-এর ক্রমে** সংগ্রহ করুন।
+  * আউটপুট: প্রতি chunk-এ একটি লাইন `chunk <i>: <sum>` (i শুরু 1 থেকে), তারপর `total: <sum>`।
+
+  `long` ব্যবহার করুন - যোগফল `int`-এর সীমা ছাড়াতে পারে।
+hints:
+  - "chunk-এর সীমানা: n টি element হলে chunk i (0 থেকে গোনা)-এর আকার `n / k + (i < n % k ? 1 : 0)`; চলমান একটি শুরুর index রাখুন।"
+  - "try-with-resources ব্লকে `Executors.newFixedThreadPool(k)` তৈরি করুন এবং `pool.submit(() -> sum of sublist)` একটি `List<Future<Long>>`-এ যোগ করুন।"
+  - আগে সব task জমা দিন, তারপর future-গুলোর উপর লুপ চালিয়ে `get()` কল করুন - প্রতিটি submit-এর ঠিক পরেই get() কল করলে কাজটি ধারাবাহিক (sequential) হয়ে যায়।
+explanation: |
+  প্রতিটি task নিজের `subList` নিয়ে কাজ করে, তাই task-গুলোর মধ্যে কোনো ভাগাভাগি করা mutable state নেই, lock-ও লাগে না -
+  সবচেয়ে নিরাপদ ধরনের concurrency। future-গুলো chunk-এর ক্রমে লিস্টে রাখা হয় এবং সেই ক্রমেই পড়া হয়, তাই task-গুলো যে
+  ক্রমেই শেষ হোক, আউটপুট নির্দিষ্ট থাকে। `future.get()` সেই task-এর জন্য অপেক্ষা করে এবং task থেকে কোনো exception ছোড়া
+  হলে সেটি আবার ছোড়ে (`ExecutionException`-এ মোড়ানো অবস্থায়)। try-with-resources দিয়ে executor বন্ধ করলে (Java 19+) সব
+  task শেষ হওয়া পর্যন্ত অপেক্ষা করে এবং pool shut down করে, যাতে JVM বেরিয়ে যেতে পারে।

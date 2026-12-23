@@ -1,0 +1,26 @@
+title: exact match আর F1 দিয়ে একটি eval set-এর score করুন
+objective: edge case-সহ normalised exact match এবং token F1 তৈরি করা।
+instructions: |
+  ইনপুটের প্রতিটি লাইন একটি করে যাচাই করার case: `prediction|gold`। question-answering benchmark-গুলো যেভাবে score
+  করে সেভাবেই score করুন।
+
+  **Normalisation** (দুই দিকেই প্রয়োগ করুন): lowercase করুন; অক্ষর, অঙ্ক বা space নয় এমন প্রতিটি character-কে space
+  দিয়ে বদলে দিন; শব্দে ভাগ করুন; `a`, `an`, `the` শব্দগুলো বাদ দিন।
+
+  * `EM` = normalise করা শব্দের লিস্ট দুটি হুবহু এক হলে 1, না হলে 0।
+  * `F1`: ধরুন `common` = ডুপ্লিকেট গুনে দুই দিকে সাধারণ শব্দের সংখ্যা (একটি `Counter` intersection)।
+    দুটি লিস্টই ফাঁকা হলে F1 = 1। নইলে `common` 0 হলে F1 = 0। অন্যথায় precision = common / len(pred),
+    recall = common / len(gold), F1 = 2PR / (P + R)।
+
+  প্রতি case-এর জন্য এক লাইন প্রিন্ট করুন: `EM=<0|1> F1=<f1 with 2 decimals>`। সব case শেষে প্রিন্ট করুন
+  `MEAN EM=<mean em, 2 decimals> F1=<mean f1, 2 decimals>`। ফাঁকা লাইন বাদ দিন। কোনো case না থাকলে শুধু
+  `NO CASES` প্রিন্ট করুন।
+hints:
+  - এমন একটি `normalize(text)` লিখুন যা শব্দের লিস্ট ফেরত দেয়; EM ও F1 দুটোর জন্যই এটি ব্যবহার করুন।
+  - "collections.Counter(p) & collections.Counter(g) প্রতিটি শব্দের সর্বনিম্ন সংখ্যাটি রাখে; common পেতে এর মানগুলো যোগ করুন।"
+  - "'দুটিই ফাঁকা' অবস্থাটি 'common == 0'-এর আগে সামলান, আর case-এর সংখ্যা দিয়ে ভাগ করার আগে NO CASES আউটপুটটি সামলান।"
+explanation: |
+  Normalisation থাকলে তুচ্ছ পার্থক্যগুলো (বড়-ছোট হাতের অক্ষর, punctuation, article) ভুল হিসেবে গোনা হয় না। `Counter`
+  intersection-এর কারণে কোনো পুনরাবৃত্ত শব্দ gold উত্তরে যতবার আছে ততবারই গোনা হয়, তাই "days days days" লিখে recall
+  ফাঁকি দিয়ে বাড়ানো যায় না। আলাদা করে সামলানো edge case-গুলো শূন্য দিয়ে ভাগ হওয়া ঠেকায়: দুটি ফাঁকা উত্তর পুরোপুরি
+  মিলে যায়, আর gold ফাঁকা না হলেও prediction ফাঁকা থাকলে score হয় শূন্য।

@@ -61,6 +61,40 @@ quiz:
     options: ["1", "4", "It depends on the asserts", "0 - parametrized tests are skipped"]
     answer: 1
     explanation: Each parameter set becomes its own test item with its own id, e.g. test_grade[95-A].
+  - type: output
+    question: This plain-Python version of a test run is executed. What does it print?
+    code: |
+      def check(name, test):
+          try:
+              test()
+              print("PASS", name)
+          except AssertionError as e:
+              print("FAIL", name, "-", e)
+
+      def grade(score):
+          return "A" if score > 90 else "B"
+
+      def test_top():
+          assert grade(95) == "A"
+
+      def test_boundary():
+          assert grade(90) == "A", "90 should be an A"
+
+      check("top", test_top)
+      check("boundary", test_boundary)
+    answer: |
+      PASS top
+      FAIL boundary - 90 should be an A
+    explanation: The bug is > instead of >=. A test with a comfortable value (95) passes; only the boundary value 90 exposes it. That is why you always test the edges.
+  - type: choice
+    question: Two tests request the same fixture `cart`. The first test adds three items to it. What does the second test receive?
+    options:
+      - "The same cart object, now with three more items"
+      - "A fresh cart - by default the fixture function runs again for every test that requests it"
+      - "None, because a fixture can be used only once"
+      - "It depends on the alphabetical order of the test names"
+    answer: 1
+    explanation: Fixtures are function-scoped by default, so setup (and teardown) runs once per test. That keeps tests independent of each other and of execution order.
 exercise:
   prompt: >
     Below is a small function and a list of test functions using plain assert. Finish the runner loop so it calls
@@ -254,6 +288,71 @@ python -m pytest --lf         # re-run only the tests that failed last time
 The standard library also has `unittest` (class-based, `self.assertEqual`); pytest runs those tests too, so you will
 meet both styles in real codebases.
 
+## Another worked example
+
+The first example tested pure functions: value in, value out. Much real code is an **object that changes** - a
+shopping cart, an account, a queue. This example tests a small `Cart` class and shows a fixture with teardown,
+and why tests stay independent even though they all use "the same" cart. To keep it short the class and its tests
+live in one file, `test_cart.py` (it needs pytest, so run it in your own terminal).
+
+```python norun
+import pytest
+
+
+class Cart:
+    def __init__(self):
+        self.items = {}                          # name -> (price, qty)
+
+    def add(self, name, price, qty=1):
+        if qty <= 0:
+            raise ValueError("qty must be positive")
+        old_qty = self.items.get(name, (price, 0))[1]
+        self.items[name] = (price, old_qty + qty)
+
+    def total(self):
+        return sum(price * qty for price, qty in self.items.values())
+
+
+@pytest.fixture
+def cart():
+    c = Cart()                                   # setup: runs before EACH test that asks for "cart"
+    c.add("pen", 10.0, 2)
+    yield c
+    c.items.clear()                              # teardown: runs after the test, even if it failed
+
+
+def test_adding_same_item_increases_quantity(cart):
+    cart.add("pen", 10.0, 3)
+    assert cart.items["pen"] == (10.0, 5)
+    assert cart.total() == pytest.approx(50.0)
+
+
+def test_every_test_gets_a_fresh_cart(cart):
+    assert cart.items["pen"][1] == 2             # the 3 extra pens from the other test are gone
+
+
+@pytest.mark.parametrize("bad_qty", [0, -1, -50])
+def test_rejects_non_positive_quantity(cart, bad_qty):
+    with pytest.raises(ValueError, match="positive"):
+        cart.add("ink", 5.0, bad_qty)
+    assert "ink" not in cart.items               # a failed add must not change the cart
+```
+
+What is new here:
+
+* The `cart` fixture uses `yield`. Everything before it is **setup**, everything after it is **teardown**, and
+  pytest runs the teardown even when the test fails. The same shape closes database connections and deletes
+  temporary data.
+* The fixture runs again for **every** test that names it. The first test adds three pens, yet the second test
+  still sees a quantity of `2` - no test can poison another one, in whatever order they run.
+* One test may contain several asserts when they describe one behaviour: here the quantity `(10.0, 5)` and the
+  resulting total `50.0`.
+* A fixture and `parametrize` combine: the last function becomes three tests (`[0]`, `[-1]`, `[-50]`), each with
+  its own fresh cart. The assert **after** the `with` block checks a side effect - the failed `add` left the cart
+  untouched.
+* `python -m pytest -q test_cart.py` prints five dots and `5 passed`: two plain tests plus three parametrized
+  cases.
+
 ## Common mistakes
 
 * **Naming** - a file called `pricing_tests.py` or a function called `check_discount` is silently not collected.
@@ -265,6 +364,22 @@ meet both styles in real codebases.
   nothing (for example, forgetting `assert` makes the test always pass).
 * **Hitting the real network, clock or database** in unit tests. Inject dependencies or use fakes and `monkeypatch`
   so tests are fast and deterministic.
+
+## Try it yourself
+
+Three short drills. pytest does not run in the Playground, so do them in a folder on your own machine and compare
+the last line of the output with the expected result.
+
+1. **First green run.** Create `mathx.py` with `is_even(n)` and `tests/test_mathx.py` with two tests: one for an
+   even number, one for an odd number. Run `python -m pytest -q`. *Expected:* `2 passed`.
+2. **A table of cases.** Replace the two tests with one `@pytest.mark.parametrize` test that covers `0`, `1`, `2`,
+   `-3` and `10`. Run `python -m pytest -v`. *Expected:* `5 passed`, with ids such as `test_is_even[0-True]` and
+   `test_is_even[-3-False]`.
+3. **Red on purpose.** Make `is_even` raise `TypeError` when `n` is not an `int` and add a `pytest.raises` test for
+   `is_even("4")`. Then break the function deliberately (`return n % 2 == 1`) and run the suite again.
+   *Expected:* `5 failed, 1 passed`, with lines like `assert False == True` - then fix it and get `6 passed`.
+
+Read the failure report from the bottom up: the short summary first, then the one assert that shows both values.
 
 ## Mini assignment
 

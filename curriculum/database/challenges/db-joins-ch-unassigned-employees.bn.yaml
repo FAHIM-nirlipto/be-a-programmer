@@ -1,0 +1,17 @@
+title: কে কোনো প্রজেক্টেই নেই?
+objective: একটি anti-join-এর সাথে lookup table-এর দিকে একটি outer join মিলিয়ে ব্যবহার করা।
+instructions: |
+  Resourcing টিম আগামী quarter-এর পরিকল্পনা করছে। যেসব কর্মীকে **কোনো প্রজেক্টেই assign করা হয়নি**, তাঁদের প্রত্যেকের
+  তালিকা করুন।
+
+  `first_name`, `last_name` ও `department` ফেরত দিন (department-এর `name`; কর্মীর এখনো কোনো department না থাকলে
+  `NULL`)। `last_name` অনুযায়ী সাজান।
+hints:
+  - "সমস্যা দুটি: starter কোডটি assign করা লোকদের বাদ দেয় না, আর এর inner join এমন একজনকে বাদ দিয়ে দেয় যাঁর কোনো department নেই।"
+  - "LEFT JOIN departments ব্যবহার করুন, যাতে Pavel (department_id NULL) টিকে থাকেন।"
+  - "WHERE NOT EXISTS (SELECT 1 FROM assignments a WHERE a.employee_id = e.id) যোগ করুন।"
+explanation: |
+  একটি প্রশ্নের ভেতরেই "সঙ্গী নেই" ধরনের দুটি আলাদা পরিস্থিতি লুকিয়ে আছে। department ঐচ্ছিক, তাই এর জন্য `LEFT JOIN`
+  লাগবে, নইলে নতুন যোগ দেওয়া Pavel হারিয়ে যাবেন। assignment-এর যাচাইটি `NOT EXISTS` দিয়ে লেখা একটি anti-join, যা পড়তে
+  প্রায় সাধারণ ভাষার মতোই লাগে: "যেসব কর্মীর জন্য কোনো assignment-এর অস্তিত্ব নেই"। `NOT EXISTS` NULL-safe-ও বটে, আর
+  SQLite, PostgreSQL ও Oracle সাধারণত একে optimise করে একটি দক্ষ anti-join বানিয়ে নেয়।

@@ -1,0 +1,20 @@
+title: "প্রতিটি department-এর কর্মীসংখ্যা ও বেতন"
+objective: LEFT JOIN-এর সাথে COUNT(column) ব্যবহার করা, যাতে কর্মীহীন department-এ 0 দেখায়।
+instructions: |
+  HR intranet-এর জন্য department-গুলোর একটি সারসংক্ষেপ চায়।
+
+  **প্রতিটি** department-এর জন্য (ফাঁকাগুলোসহ) `department`, `location`, `headcount` এবং `avg_salary` (নিকটতম পূর্ণসংখ্যায়
+  round করা; department-এ কেউ না থাকলে `NULL`) ফেরত দিন। যেসব কর্মীর কোনো department নেই তারা এই রিপোর্টের অংশ নয়।
+
+  প্রথমে `headcount` descending, তারপর `department` ascending ক্রমে সাজান।
+
+  টেবিলগুলো (dataset `hr`): `departments(id, name, location)`, `employees(id, ..., salary, department_id)`।
+hints:
+  - INNER JOIN কর্মীহীন department বাদ দিয়ে দেয়। কোন join সেগুলো রেখে দেয়?
+  - "কর্মীর দিকটি NULL হলেও `COUNT(*)` join হওয়া সারিটি গোনে - বদলে `COUNT(e.id)` ব্যবহার করুন।"
+  - "ফাঁকা group-এর জন্য `ROUND(AVG(e.salary))` নিজে থেকেই NULL ফেরত দেয়।"
+explanation: |
+  `LEFT JOIN employees` প্রতিটি department রেখে দেয়; যে department-এ কোনো কর্মী নেই সেখানে employee কলামগুলো হয় `NULL`।
+  `COUNT(e.id)` শুধু NULL নয় এমন id গোনে, তাই সেখানে `0` দেয়; অন্যদিকে `COUNT(*)` NULL দিয়ে ভরা সেই একটিমাত্র সারিকে `1`
+  হিসেবে গুনত - রিপোর্টিংয়ের একটি ক্লাসিক বাগ। `AVG` NULL উপেক্ষা করে এবং ফাঁকা group-এর জন্য `NULL` ফেরত দেয়। Pavel-এর
+  এখনো কোনো department নেই, join যেহেতু `departments` থেকে শুরু হয়, তাই সে স্বাভাবিকভাবেই বাদ পড়ে।

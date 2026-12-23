@@ -1,0 +1,80 @@
+title: React ও REST API দিয়ে Task Manager
+summary: >
+  একটি to-do ও প্রজেক্ট task manager - React + TypeScript frontend, একটি ছোট REST API ও একটি SQLite ডেটাবেস। এতে আছে
+  CRUD, filtering, optimistic update, loading ও error state, আর component টেস্ট।
+scenario: |
+  তিনজনের একটি design studio sticky note আর একটি WhatsApp group-এ ক্লায়েন্টের কাজের হিসাব রাখে; task হারিয়ে যায় আর কোনটার
+  সময় পেরিয়ে গেছে কেউ জানে না। তারা একটি সহজ web app চায়, যেখানে প্রত্যেকে প্রজেক্ট অনুযায়ী সাজানো task দেখবে, task যোগ,
+  এডিট, সম্পন্ন ও মুছতে পারবে, status ও due date দিয়ে filter করবে, আর এক নজরে কোনটা overdue তা দেখবে।
+functional:
+  - "task তৈরি, এডিট, সম্পন্ন ও মোছা (title, description, project, priority 1-3, due date, status)"
+  - "রঙ সহ project; project অনুযায়ী task সাজানো ও filter করা"
+  - "status (todo, doing, done) ও \"overdue\" filter, URL-এ রাখা যাতে refresh-এও থেকে যায়"
+  - "open, done ও overdue task-এর counter (হিসাব করে বের করা, সংরক্ষিত নয়)"
+  - "\"done\"-এর optimistic toggle, API কল ব্যর্থ হলে rollback ও error toast সহ"
+  - "title দিয়ে search"
+nonFunctional:
+  - "কোনো `any` ছাড়া TypeScript strict mode"
+  - "প্রতিটি API রেসপন্স ব্যবহারের আগে runtime-এ validate করা"
+  - "প্রতিটি লিস্টে loading, empty ও error state"
+  - "Vitest ও Testing Library দিয়ে task list ও form-এর component টেস্ট"
+  - "ফোনের স্ক্রিনে কাজ করে"
+architecture: |
+  ```text
+   React + TypeScript (Vite)
+     pages/TasksPage --> components (TaskList, TaskItem, TaskForm, Filters)
+           |  useTasks() hook: fetch, cache, optimistic updates
+           v
+     api.ts (fetch wrapper: base URL, JSON, error shape)
+           |  HTTP JSON
+           v
+   REST API (Express, Spring Boot or Django - your choice)
+     /api/projects, /api/tasks  -->  SQLite
+  ```
+api:
+  - description: filter করা task তালিকা
+  - description: task তৈরি (201)
+  - description: কিছু field আপডেট করা, যেমন status
+  - description: task মোছা (204)
+  - description: project তালিকা
+  - description: project তৈরি
+tasks:
+  - "data model ডিজাইন করুন এবং docs/api.md-তে API contract লিখুন"
+  - "validation ও সামঞ্জস্যপূর্ণ error আকৃতি সহ API বানান"
+  - "Vite (react-ts template) ও একটি api.ts wrapper দিয়ে React অ্যাপের কাঠামো বানান"
+  - "TaskList, TaskItem, TaskForm ও Filters component বানান"
+  - "filter-গুলো URL search params-এ রাখুন"
+  - "rollback সহ optimistic toggle ইমপ্লিমেন্ট করুন"
+  - "component টেস্ট ও একটি API smoke test লিখুন"
+milestones:
+  - id: m1
+    title: API প্রস্তুত
+    description: validation সহ CRUD endpoint।
+    acceptance:
+      - "প্রতিটি endpoint documented status code ফেরত দেয়"
+      - "অবৈধ ইনপুটে field error সহ 400 আসে"
+  - id: m2
+    title: UI-তে দেখা ও তৈরি
+    description: লিস্ট, loading/error/empty state ও create form।
+    acceptance:
+      - "task তৈরি করলে পেজ reload ছাড়াই দেখা যায়"
+      - "API বন্ধ করলে ফাঁকা পেজ নয়, বন্ধুসুলভ error দেখায়"
+  - id: m3
+    title: Filter ও optimistic update
+    description: URL ভিত্তিক filter ও দ্রুত toggle।
+    acceptance:
+      - "পেজ refresh করলেও বাছাই করা filter থেকে যায়"
+      - "ব্যর্থ toggle rollback হয় এবং error toast দেখায়"
+  - id: m4
+    title: টেস্ট ও polish
+    description: Component টেস্ট ও responsive layout।
+    acceptance:
+      - "অন্তত 6টি অর্থবহ টেস্ট সহ npm test পাস করে"
+      - "360px প্রস্থেও অ্যাপটি ব্যবহার করা যায়"
+reviewChecklist:
+  - "কোনো `any` নেই; API রেসপন্স runtime-এ validate করা"
+  - "state ডুপ্লিকেট করা হয়নি; count হিসাব করে বের করা"
+  - "filter URL-এ থাকে"
+  - "প্রতিটি লিস্টে loading, empty ও error state আছে"
+  - "optimistic update ব্যর্থ হলে rollback হয়"
+  - "টেস্ট implementation-এর খুঁটিনাটি নয়, ব্যবহারকারীর আচরণ cover করে"

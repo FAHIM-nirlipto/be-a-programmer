@@ -1,0 +1,96 @@
+title: House Price Prediction API
+summary: >
+  train করা house-price pipeline-টিকে production মানের FastAPI service হিসেবে serve করুন - validate করা request,
+  একক ও batch prediction, health ও model-info endpoint, prediction-এর structured logging, automated টেস্ট, একটি
+  Docker image এবং input drift-এর প্রাথমিক monitoring - এমন একটি service, যার পুরোটা শুরু থেকে শেষ পর্যন্ত একজন ML
+  engineer-এর দায়িত্বে থাকবে বলে ধরা হয়।
+scenario: |
+  (house-price প্রজেক্টের) **Bari Properties** এখন চায় agent-রা তাদের listing app-এর ভেতরেই দামের প্রস্তাব পাক, আর একটি
+  partner website-ও একই service call করতে চায়। app team-এর দরকার পরিষ্কার error-সহ একটি স্থিতিশীল HTTP API; মালিক
+  জানতে চান প্রস্তাবগুলো সময়ের সাথেও ভরসাযোগ্য থাকছে কিনা। আপনাকে save করা scikit-learn pipeline-টি এমন একটি service-এ
+  প্যাকেজ করতে হবে, যা দ্রুত চালু হয়, ভুল ইনপুট ভদ্রভাবে ফিরিয়ে দেয়, কী predict করল তা log করে, container হিসেবে
+  deploy করা যায় এবং নতুন আসা listing যখন training ডেটা থেকে আলাদা দেখাতে শুরু করে তখন আপনাকে জানিয়ে দেয়।
+functional:
+  - POST /v1/predict একটি listing (area_sqft, bedrooms, bathrooms, ঐচ্ছিক age_years ও distance_km, city) গ্রহণ করে এবং price_k, model_version ও একটি request_id ফেরত দেয়।
+  - POST /v1/predict/batch সর্বোচ্চ 100টি listing গ্রহণ করে এবং একই ক্রমে prediction ফেরত দেয়।
+  - GET /health service-এর status এবং মডেল load হয়েছে কিনা জানায়; GET /v1/model মডেলের ভার্সন, training-এর তারিখ, feature ও test metrics ফেরত দেয়।
+  - Pydantic v2 মডেল প্রতিটি field validate করে (type, range, অনুমোদিত শহর) এবং field-ভিত্তিক message-সহ 422 ফেরত দেয়।
+  - pipeline একবারই load হয়, start-up-এ lifespan handler দিয়ে; model ফাইল না থাকলে predict 503 দেয়, crash করে না।
+  - প্রতিটি prediction একটি JSON line হিসেবে log হয় (timestamp, request_id, model_version, inputs, output, latency)।
+  - একটি drift রিপোর্ট script log করা ইনপুটের distribution-কে training ডেটার সাথে তুলনা করে (প্রতি feature-এ mean-এর সরে যাওয়া এবং আগে না-দেখা range-এর অনুপাত)।
+  - configuration (model path, log level) আসে environment variable থেকে।
+nonFunctional:
+  - একটি laptop-এ একক prediction-এর p95 latency 50 ms-এর নিচে।
+  - pytest ও FastAPI-র TestClient দিয়ে টেস্ট - happy path, validation error, batch limit, model না থাকার আচরণ; API module-এর coverage অন্তত 80%।
+  - python:3.12-slim-ভিত্তিক Docker image, non-root user হিসেবে চলে, dependency pin করা (fastapi>=0.115, uvicorn, training-এর সাথে হুবহু একই scikit-learn ভার্সন)।
+  - /docs-এর OpenAPI documentation-এ প্রতিটি endpoint-এর উদাহরণ আছে।
+  - log বা repository-তে কোনো secret বা ব্যক্তিগত ডেটা নেই।
+architecture: |
+  ```text
+            listing app / partner site
+                       |  HTTPS JSON
+                       v
+  +--------------------------------------------------+
+  | FastAPI service (uvicorn)                        |
+  |  lifespan: joblib.load(MODEL_PATH)  -> app.state  |
+  |  /health   /v1/model                             |
+  |  /v1/predict  /v1/predict/batch                  |
+  |     Pydantic validation -> DataFrame -> pipeline |
+  |     -> response + JSON log line                  |
+  +--------------------------------------------------+
+            |                         |
+   models/house_price_pipeline.joblib  logs/predictions.jsonl
+   models/model_card.json                     |
+                                              v
+                                 scripts/drift_report.py  -> reports/drift.md
+  ```
+api:
+  - { description: "Liveness ও readiness - status এবং model_loaded flag" }
+  - { description: "model card থেকে মডেলের ভার্সন, training-এর তারিখ, feature list ও test metrics" }
+  - { description: "একটি listing-এর দাম predict করে; ইনপুট অবৈধ হলে 422, মডেল load না হলে 503" }
+  - { description: "এক call-এ সর্বোচ্চ 100টি listing predict করে; list ফাঁকা বা বেশি লম্বা হলে 422" }
+tasks:
+  - house-price প্রজেক্টের train করা pipeline-টি একটি model_card.json-সহ export করুন (ভার্সন, তারিখ, feature, metrics, library-র ভার্সন)।
+  - lifespan loading এবং environment variable থেকে setting-সহ FastAPI app তৈরি করুন।
+  - উদাহরণসহ Pydantic request ও response মডেল লিখুন।
+  - request id ও latency মাপা-সহ একক ও batch prediction implement করুন।
+  - JSON-line prediction logging যোগ করুন।
+  - TestClient দিয়ে টেস্ট লিখুন, model না থাকার ক্ষেত্রটির জন্য একটি fake মডেল-সহ।
+  - Dockerfile ও একটি docker compose ফাইল লিখুন; container চালু হয় এবং /health ঠিক আছে কিনা যাচাই করুন।
+  - drift রিপোর্ট script লিখুন এবং area সরিয়ে বানানো একটি simulated log-এ চালান।
+  - ছোট একটি load test দিয়ে latency মাপুন এবং তা লিখে রাখুন।
+milestones:
+  - id: m1
+    title: কাজ করা prediction endpoint
+    description: বিদ্যমান pipeline-টি HTTP-তে serve করুন।
+    acceptance:
+      - POST /v1/predict বৈধ listing-এর জন্য একটি দাম ফেরত দেয় এবং তা সরাসরি pipeline call করার মানের সমান।
+      - মডেল প্রতি request-এ নয়, start-up-এ একবার load হয়।
+      - GET /health model_loaded true জানায়।
+  - id: m2
+    title: Validation ও error
+    description: API-টিকে নিরাপদে call করার উপযোগী করুন।
+    acceptance:
+      - ভুল type, range-এর বাইরের মান এবং অচেনা শহরে field-ভিত্তিক message-সহ 422 আসে।
+      - model ফাইল না থাকলে predict endpoint থেকে 503 এবং একটি পরিষ্কার log message আসে।
+      - 100-এর বেশি item-এর batch request 422 দিয়ে প্রত্যাখ্যান করা হয়।
+  - id: m3
+    title: টেস্ট, logging ও container
+    description: service-টিকে maintain ও deploy করার উপযোগী করুন।
+    acceptance:
+      - API module-এর অন্তত 80% coverage-সহ pytest pass করে।
+      - প্রতিটি prediction request_id, model_version, inputs, output ও latency-সহ একটি JSON log line লেখে।
+      - docker build ও docker run কাজ করে; container non-root user হিসেবে চলে।
+  - id: m4
+    title: Monitoring ও documentation
+    description: মডেলের ইনপুট কখন বদলাচ্ছে তা জানুন এবং service চালানোর নিয়ম লিখে রাখুন।
+    acceptance:
+      - simulated log-এ যে feature-এর mean লক্ষণীয়ভাবে সরেছে, drift রিপোর্ট সেটিকে চিহ্নিত করে।
+      - README-তে curl উদাহরণসহ endpoint, configuration, latency-র সংখ্যা এবং নতুন model ভার্সন কীভাবে roll out করতে হয় তা লেখা আছে।
+reviewChecklist:
+  - service হুবহু save করা pipeline-টিই ব্যবহার করে - preprocessing নতুন করে লেখা হয়নি।
+  - ভুল ইনপুটে কখনো 500 আসে না।
+  - image-এর library ভার্সন training-এ ব্যবহৃত ভার্সনের সাথে মেলে।
+  - টেস্টগুলো সফল request, validation error, batch limit ও model না থাকার আচরণ cover করে।
+  - log থেকে প্রতিটি prediction কোন model ভার্সনের তা বের করা যায়।
+  - drift check লিখে রাখা আছে এবং চালানো যায়।

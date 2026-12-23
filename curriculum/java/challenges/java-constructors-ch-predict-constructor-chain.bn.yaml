@@ -1,0 +1,17 @@
+title: "আউটপুট অনুমান করুন: constructor chaining ও initialisation-এর ক্রম"
+objective: this(...) chaining, field initialiser, static counter আর shadow করা parameter ধাপে ধাপে অনুসরণ করা।
+instructions: |
+  প্রোগ্রামটি **রান না করে** মনোযোগ দিয়ে পড়ুন এবং এটি যা প্রিন্ট করে ঠিক তা-ই লিখুন।
+hints:
+  - "this(...) কলকারী constructor-এর বাকি অংশের আগেই অন্য constructor-টি পুরোপুরি চালায়। তাহলে b-এর ক্ষেত্রে কোন লাইনটি আগে প্রিন্ট হয়?"
+  - field initialiser (seat = "GA") constructor body-র আগে চলে। Ticket(int) constructor কখনোই পূর্ণ constructor-টিকে কল করে না।
+  - "Ticket(int price)-এর ভেতরে price নামটি PARAMETER-কে বোঝায়, field-কে নয়। আর কোন constructor-গুলো issued বাড়ায়?"
+explanation: |
+  * `a` পূর্ণ constructor ব্যবহার করে: `full Rina` প্রিন্ট করে, seat `A1` আর price 1500 সেট করে; `issued` হয় 1।
+  * `b` ব্যবহার করে `Ticket(String)`। তার প্রথম statement `this(owner, "GA", 500)` পূর্ণ constructor-টি শেষ পর্যন্ত চালায়
+    (`full Arif` প্রিন্ট হয়, `issued` হয় 2), তারপরই কেবল `short Arif` প্রিন্ট হয়।
+  * `c` ব্যবহার করে `Ticket(int)`। field initialiser আগেই `seat`-কে `"GA"` করে রেখেছে, তাই প্রিন্ট হয় `price GA`।
+    `price = price * 2;` লাইনটি শুধু **parameter** বদলায় (`this.` নেই), তাই field `price`-এর default `0`-ই থাকে।
+    `owner`-এ কখনো মান দেওয়া হয়নি, তাই সেটি `null`, আর এই constructor `issued`-এ হাত দেয় না।
+  * শেষ লাইনগুলো: `A1 GA 500` আর `null 0 2`। এক প্রোগ্রামেই দুটি ক্লাসিক শিক্ষা: chain করা constructor আগে target-টি
+    চালায়, আর field-কে shadow করা parameter সেটিকে চুপচাপ আড়াল করে ফেলে, যদি না আপনি `this.` লেখেন।

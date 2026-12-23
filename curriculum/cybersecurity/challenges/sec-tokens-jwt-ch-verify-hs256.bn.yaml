@@ -1,0 +1,46 @@
+title: একটি নিরাপদ HS256 JWT verifier লিখুন
+objective: একটি JWT সঠিক ক্রমে যাচাই করা - গঠন, algorithm allow-list, constant-time HMAC signature, তারপর expiry।
+instructions: |
+  আপনার টিমের practice API `Authorization: Bearer <token>` header পায়। এমন verifier লিখুন, যা ঠিক করে কোনো token-কে
+  বিশ্বাস করা হবে কি না। টেস্টের সব token এই অনুশীলনের জন্যই একটি classroom secret দিয়ে তৈরি করা হয়েছে।
+
+  **ইনপুট** (stdin, তিনটি লাইন):
+
+  1. HS256 secret (UTF-8 টেক্সট)
+  2. সেকেন্ডে বর্তমান Unix time
+  3. token-টি
+
+  **আউটপুট** ঠিক একটি লাইন - এই ক্রমে যাচাই করে **প্রথম** যে নিয়মটি ব্যর্থ হয়:
+
+  1. `invalid: malformed` - dot দিয়ে আলাদা করা ঠিক তিনটি অংশ নেই, অথবা header বা payload বৈধ
+     base64url-encode করা JSON **object** নয়
+  2. `invalid: alg not allowed` - header-এর `alg` হুবহু `HS256` নয় (`none`-ও এর মধ্যে পড়ে)
+  3. `invalid: bad signature` - তৃতীয় অংশটি base64url(HMAC-SHA256(secret, "header.payload")) নয়,
+     যেখানে "header.payload" হলো প্রথম দুটি অংশ, **token-এ যেভাবে আছে হুবহু সেভাবে**
+  4. `invalid: missing exp` - payload-এ `exp` নেই, অথবা সেটি পূর্ণসংখ্যা নয়
+  5. `invalid: expired` - বর্তমান time `exp`-এর চেয়ে বড় অথবা সমান
+  6. অন্যথায় `valid sub=<sub>`
+
+  base64url `-` ও `_` ব্যবহার করে এবং এতে `=` padding থাকে না: decode করার আগে `"=" * (-len(s) % 4)` যোগ করুন।
+  signature তুলনা করুন `hmac.compare_digest` দিয়ে।
+hints:
+  - "decode_json(part) নামে একটি helper লিখুন, যা padding যোগ করে, base64url-decode করে, json.loads চালায় এবং ফলাফলটি dict কি না যাচাই করে - আর যেকোনো exception-এ None রিটার্ন করে।"
+  - "signature-এ হাত দেওয়ার আগে alg যাচাই করুন। তারপর expected = hmac.new(secret.encode(), f'{h}.{p}'.encode(), hashlib.sha256).digest() এবং সেটিকে decode করা তৃতীয় অংশের সাথে তুলনা করুন।"
+  - "signature decode করাও ব্যর্থ হতে পারে (সেটিকে bad signature হিসেবেই ধরুন)। exp-এর জন্য isinstance(exp, int) and not isinstance(exp, bool) ব্যবহার করুন, তারপর now >= exp মানে expired।"
+explanation: |
+  চেকগুলোর ক্রমটিই হলো security-র ডিজাইন:
+
+  1. **সবার আগে গঠন ও parsing**, `try/except`-এর ভেতরে, যাতে আবর্জনা ইনপুট ক্র্যাশের বদলে পরিচ্ছন্ন একটি প্রত্যাখ্যান পায়
+     (একটি auth filter-এর ক্র্যাশ "fail open" বাগ অথবা denial of service-এ পরিণত হতে পারে)।
+  2. **Signature-এর আগে algorithm allow-list।** `alg` header লেখে সে-ই, যে token-টি তৈরি করেছে। verifier যদি সেটিই
+     মেনে চলে, তবে `alg: none` মানে দাঁড়ায় "কোনো signature লাগবে না" এবং আক্রমণকারী যা খুশি payload লিখে ফেলে।
+     সিদ্ধান্ত নেয় সার্ভার: এখানে শুধু `HS256`।
+  3. **সার্ভারের key দিয়ে signature, constant time-এ তুলনা।** HMAC header ও payload-এর হুবহু encode করা টেক্সটকে
+     secret-এর সাথে বেঁধে দেয়; payload-এর একটি অক্ষর বদলালেই - যেমন `student` থেকে `admin` - HMAC বদলে যায়।
+     অনুমান করা secret দিয়ে sign করা token-ও একইভাবে ব্যর্থ হয়।
+  4. **Signature বৈধ হওয়ার পরেই কেবল claim।** `exp` থাকতেই হবে এবং সেটি সংখ্যা হতে হবে; `now >= exp` মানে expired
+     (expiry exclusive)। এটি না থাকলে একবার ফাঁস হওয়া token চিরকাল কাজ করে যায়।
+
+  খেয়াল করুন, starter প্রতিটি স্বাভাবিক token-এর ক্ষেত্রে "কাজ করত" - এ কারণেই এই বাগ সত্যিকারের কোডে টিকে থাকে: একটি
+  JWT decode করাকেই তা verify করা বলে মনে হয়, যতক্ষণ না কেউ একটি জাল token পাঠায়। production-এ PyJWT ব্যবহার করুন
+  `algorithms=["HS256"]` ও `options={"require": ["exp"]}` দিয়ে, এবং `iss` ও `aud`-ও যাচাই করুন।

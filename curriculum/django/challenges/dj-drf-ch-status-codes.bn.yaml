@@ -1,0 +1,21 @@
+title: সঠিক DRF response বেছে নিন
+objective: API-র বিভিন্ন পরিস্থিতির সাথে সঠিক HTTP status code ও DRF Response মেলানো।
+instructions: |
+  একজন আয়োজকের অ্যাপ কোনো শিক্ষার্থীকে একটি ইভেন্টে নিবন্ধন করাতে `POST /api/registrations/` কল করে। view ডেটা
+  validate করেছে এবং নতুন `Registration` row-টি সেভ করেছে। কোন return statement-টি সঠিক?
+question: সফলভাবে create হওয়ার পর view-টির শেষ লাইন কোনটি হওয়া উচিত?
+options:
+  - "return Response(serializer.data)"
+  - "return Response(serializer.data, status=status.HTTP_201_CREATED)"
+  - "return Response(status=status.HTTP_204_NO_CONTENT)"
+  - "return JsonResponse({'ok': True}, status=200)"
+hints:
+  - ক্লায়েন্টকে জানতে হবে যে সার্ভারে এখন নতুন কিছু একটা তৈরি হয়েছে।
+  - "204 মানে \"সফল হয়েছে, কিন্তু কোনো body নেই\"। অ্যাপটি কি নতুন registration-এর id জানতে চাইবে না?"
+  - "\"নতুন একটি resource তৈরি হয়েছে\" বোঝানোর জন্য নির্ধারিত 2xx কোডটি 200-এর ঠিক এক ঘর উপরে।"
+explanation: |
+  সফল create-এর পর **201 Created** ফেরত দেওয়া উচিত, আর body-তে নতুন resource-টি থাকা উচিত, যাতে ক্লায়েন্ট তার id জানতে
+  পারে। `Response(serializer.data)` দিলে ডিফল্টভাবে 200 যেত - এটি এতটা ভুল নয় যে ক্লায়েন্ট ক্র্যাশ করবে, কিন্তু একটি
+  resource যে তৈরি হয়েছে সেই তথ্যটি আড়াল হয়ে যায় (আর DRF-এর নিজের `CreateModelMixin`-ও 201 ব্যবহার করে)। 204 হলো
+  এমন delete বা update-এর জন্য যেগুলো কিছুই ফেরত দেয় না, আর `JsonResponse` DRF-এর content negotiation ও browsable
+  API-কে পাশ কাটিয়ে যায়।

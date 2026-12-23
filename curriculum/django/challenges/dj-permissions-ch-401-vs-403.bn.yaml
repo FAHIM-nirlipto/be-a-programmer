@@ -1,0 +1,37 @@
+title: 401 নাকি 403?
+objective: authenticated নয় এমন রিকোয়েস্ট আর অনুমতি নেই এমন রিকোয়েস্টের জন্য DRF কোন status code দেয় তা আগে থেকে বলা।
+instructions: |
+  Campus Events API এভাবে কনফিগার করা আছে:
+
+  ```python
+  REST_FRAMEWORK = {
+      "DEFAULT_AUTHENTICATION_CLASSES": [
+          "rest_framework_simplejwt.authentication.JWTAuthentication",
+      ],
+      "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
+  }
+  ```
+
+  `EventViewSet` এর পাশাপাশি `IsOrganizerOrReadOnly`-ও ব্যবহার করে (write করতে পারবেন শুধু ইভেন্টের আয়োজক)।
+
+  * রিকোয়েস্ট A: `DELETE /api/events/4/`, কোনো `Authorization` header **ছাড়া**।
+  * রিকোয়েস্ট B: `DELETE /api/events/4/`, সাথে শিক্ষার্থী `tom`-এর একটি **বৈধ** access token, যিনি আয়োজক নন।
+question: রিকোয়েস্ট A ও B কোন কোন status code পায়?
+options:
+  - "A: 403, B: 403"
+  - "A: 401, B: 403"
+  - "A: 401, B: 401"
+  - "A: 404, B: 403"
+  - "A: 403, B: 401"
+hints:
+  - "\"আপনি কে তা আমি জানি না\" আর \"আপনি কে তা জানি, কিন্তু অনুমতি নেই\" - এই দুটিকে আলাদা করে দেখুন।"
+  - "JWTAuthentication একটি WWW-Authenticate header (\"Bearer realm=...\") দিতে পারে। anonymous ব্যবহারকারীর ক্ষেত্রে 401 না 403 - সেটি DRF এই header দেখেই ঠিক করে।"
+  - Tom authenticated; তার রিকোয়েস্ট IsAuthenticated পার হয়ে যায়, কিন্তু object permission-এ আটকে যায়।
+explanation: |
+  রিকোয়েস্ট A anonymous। `IsAuthenticated` এটিকে নাকচ করে, আর প্রথম authentication class (`JWTAuthentication`) যেহেতু
+  একটি `WWW-Authenticate` header জোগায়, তাই DRF `NotAuthenticated` raise করে এবং **401** দিয়ে উত্তর দেয়।
+  রিকোয়েস্ট B authenticated, `IsAuthenticated` পার হয়ে যায়, কিন্তু `get_object()`-এর ভেতরে `has_object_permission`
+  `False` রিটার্ন করে, তাই DRF `PermissionDenied` সহ **403** দিয়ে উত্তর দেয়।
+
+  সাবধান: প্রজেক্টটি যদি **শুধু** `SessionAuthentication` ব্যবহার করত, তাহলে রিকোয়েস্ট A-ও **403** পেত, কারণ session
+  auth-এর পাঠানোর মতো কোনো `WWW-Authenticate` header নেই - টেস্ট লিখতে গিয়ে এটি একটি চেনা চমক।

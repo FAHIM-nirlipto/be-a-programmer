@@ -1,0 +1,33 @@
+title: "@contextmanager দিয়ে nested ট্যাগ"
+objective: এমন একটি generator-ভিত্তিক context manager লেখা, যার cleanup ব্লকে exception উঠলেও চলে।
+instructions: |
+  HTML-এর মতো একটি ছোট্ট renderer `tag(name)` নামের context manager ব্যবহার করে opening ট্যাগ প্রিন্ট করে, ভেতরের সবকিছু
+  indent করে এবং closing ট্যাগ প্রিন্ট করে। `@contextmanager` দিয়ে `tag` সম্পূর্ণ করুন:
+
+  * ঢোকার সময় বর্তমান depth অনুযায়ী প্রতি ধাপে দুটি স্পেস indent দিয়ে `<name>` প্রিন্ট করুন, তারপর global `depth` 1 বাড়ান।
+  * বের হওয়ার সময় `depth` কমান এবং আগের একই indentation-এ `</name>` প্রিন্ট করুন।
+  * closing ট্যাগ আর depth reset অবশ্যই হতে হবে **ব্লক exception তুললেও** - আর error-টি তবু caller-এর কাছে পৌঁছাতে হবে।
+
+  ইনপুট (stdin): `html/body/p:Hello`-এর মতো লাইন - nested ট্যাগের একটি path, একটি কোলন, এবং টেক্সট। যে টেক্সট `!` দিয়ে
+  শুরু হয়, তাতে renderer বাকি টেক্সট দিয়ে `ValueError` raise করে। `tag`-এর নিচের কোড বদলাবেন না।
+
+  উদাহরণ: `html/p:Hi` দিলে প্রিন্ট হয়
+
+  ```text
+  <html>
+    <p>
+      Hi
+    </p>
+  </html>
+  ```
+hints:
+  - |-
+    yield-এর আগে - print("  " * depth + f"<{name}>") এবং তারপর depth += 1।
+  - yield-এর পরে - depth -= 1 করুন এবং opening ট্যাগের সমান indentation-এ closing ট্যাগ প্রিন্ট করুন।
+  - yield-কে try-এর ভেতরে আর বন্ধ করার কোড finally-তে রাখুন, নইলে exception সেটি টপকে যায় এবং পরের প্রতিটি লাইন অতিরিক্ত indent হয়।
+explanation: |
+  `@contextmanager`-এর ক্ষেত্রে পাইথন ঢোকার সময় generator-টিকে `yield` পর্যন্ত চালায় এবং বের হওয়ার সময় আবার চালু করে।
+  ব্লকে exception উঠলে সেটি generator-এর ভেতরে **yield লাইনেই** ছুড়ে দেওয়া হয়। তাই `yield` ঘিরে `try/finally`-ই
+  "সফল হলে cleanup"-কে "সবসময় cleanup"-এ পরিণত করে। `finally` block exception-টি ধরে না বলে সেটি `render`-এর caller পর্যন্ত
+  যায় এবং মূল লুপ `ERROR: ...` প্রিন্ট করে। `finally` না থাকলে `depth` বেশি থেকে যেত এবং পরের প্রতিটি document ভুল
+  indentation পেত - ক্লাসিক leaked-state বাগ।

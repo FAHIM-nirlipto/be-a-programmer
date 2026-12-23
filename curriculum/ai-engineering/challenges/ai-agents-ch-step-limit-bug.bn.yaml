@@ -1,0 +1,32 @@
+title: লাগামছাড়া agent লুপটি ঠিক করুন
+objective: সঠিক step limit কার্যকর করা এবং tool-এর ব্যর্থতাকে ক্র্যাশের বদলে observation-এ পরিণত করা।
+instructions: |
+  নিচের agent-টি আগে থেকে লিখে রাখা (scripted) একটি মডেলকে replay করে। ব্যবহারকারীরা দুটি সমস্যা জানিয়েছেন: এটি
+  কখনো কখনো **limit-এর চেয়ে একটি action বেশি** করে ফেলে, আর মডেল এমন কোনো tool চাইলে যেটি নেই, তখন **ক্র্যাশ** করে।
+
+  ইনপুট (stdin):
+
+  * লাইন 1: `max_steps`
+  * পরের লাইনগুলো: ক্রম অনুযায়ী মডেলের সিদ্ধান্ত, হয় `CALL <tool> <argument>` অথবা `FINAL <answer text>`
+
+  যেভাবে কাজ করা চাই:
+
+  * প্রতিটি action একটি করে step খরচ করে। কখনো `max_steps`-এর বেশি action চালাবেন না।
+  * `CALL`-এর জন্য `step <n>: <tool>(<argument>) -> <result>` প্রিন্ট করুন। অজানা tool-এ ক্র্যাশ করা যাবে **না**:
+    তার ফলাফল হবে `error: unknown tool <tool>` (এবং এটিও একটি step খরচ করে)।
+  * `FINAL`-এর জন্য `final: <answer text>` প্রিন্ট করে থামুন।
+  * FINAL আসার আগেই limit-এ পৌঁছে গেলে `stopped: step limit <max_steps> reached` প্রিন্ট করুন।
+  * FINAL আসার আগেই (এবং limit-এর আগে) সিদ্ধান্ত ফুরিয়ে গেলে `stopped: model gave no answer` প্রিন্ট করুন।
+
+  Tool: `double` (পূর্ণসংখ্যা আর্গুমেন্ট, ফলাফল তার দ্বিগুণ) এবং `lookup` (ছোট একটি dictionary-তে আর্গুমেন্টটি
+  খোঁজে, না পেলে ফলাফল `not found`)।
+hints:
+  - "max_steps = 2 আর তিনটি CALL লাইন ধরে লুপটি trace করুন: কয়টি action চলে?"
+  - "condition-টি ঠিক max_steps সংখ্যক action-এর সুযোগ দেবে: step < max_steps।"
+  - "dictionary-তে সরাসরি index না করে TOOLS.get(tool) ব্যবহার করুন, আর এটি None হলে error-এর লেখাটি তৈরি করুন।"
+explanation: |
+  `step` 0 থেকে শুরু হলে `while step <= max_steps` আসলে `max_steps + 1` বার ঘোরার সুযোগ দেয় - সেই ক্লাসিক off-by-one,
+  যার কারণে agent তার বাজেটের চেয়ে একটি action বেশি করতে পারে। `step < max_steps` এটি ঠিক করে। মডেল নিজে থেকে বানিয়ে
+  নেওয়া কোনো tool-এর জন্য `TOOLS[tool]` index করলে `KeyError` হয়; তার বদলে একটি error স্ট্রিং ফেরত দিলে কথোপকথন চলতে
+  থাকে এবং মডেল নিজেকে শুধরে নেওয়ার সুযোগ পায়। শেষ টেস্টটি দেখায় যে limit খাটে action-এর উপর: বাজেট শেষ হলেই agent
+  থেমে যায়, পরেরটি চূড়ান্ত উত্তর হতে পারত এমন হলেও।

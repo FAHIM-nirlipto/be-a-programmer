@@ -1,0 +1,39 @@
+title: একটি scripted agent-কে সৎ একটি সমাপ্তি পর্যন্ত চালিয়ে নিন
+objective: প্রতি turn-এ একাধিক tool call, error result, দুটি সীমা এবং নাম দেওয়া outcome-সহ একটি পূর্ণাঙ্গ agent loop তৈরি করা।
+instructions: |
+  stdin হলো একটি JSON অবজেক্ট:
+
+  * `max_turns` - মডেলের কয়টি reply ব্যবহার করা যাবে
+  * `max_calls` - পুরো run-এ কয়টি tool call রান হতে পারবে
+  * `tools` - একটি tool-এর নামকে তার নির্দিষ্ট উত্তরের সাথে map করে: `{"ok": "text"}` অথবা `{"fail": "text"}`
+  * `replies` - scripted মডেল। প্রতিটি আইটেমে আছে `stop` (stop reason), আর থাকতে পারে `text` এবং `calls`
+    (`{"id": ..., "tool": ...}`-এর একটি লিস্ট)
+
+  প্রতিটি turn-এ পরের reply-টি নিন:
+
+  1. `stop` যদি `tool_use` হয়:
+     * এ পর্যন্ত রান হওয়া call আর এই reply-এর **সব** call মিলিয়ে যদি `max_calls`-এর বেশি হয়, তাহলে এর একটিও রান করবেন না
+       এবং `call limit` outcome দিয়ে শেষ করুন।
+     * অন্যথায় প্রতিটি call-এর জন্য ক্রম অনুযায়ী একটি করে লাইন প্রিন্ট করুন: `<turn>.<id> <tool>: <answer>`। ব্যর্থ হওয়া
+       tool-এর উত্তর হলো `ERROR <text>`, আর যে tool `tools`-এ নেই তার উত্তর `ERROR unknown tool`।
+  2. `stop` যদি `end_turn` হয়, `finished` outcome দিয়ে শেষ করুন।
+  3. `stop` যদি `max_tokens` হয়, `cut off` দিয়ে শেষ করুন। এই reply-এর কোনো call রান করবেন **না**।
+  4. অন্য যেকোনো stop reason run-টিকে `stopped by <reason>` দিয়ে শেষ করে।
+
+  কোনো সমাপ্তি ছাড়াই `max_turns` সংখ্যক reply ব্যবহার হয়ে গেলে outcome হবে `turn limit`। reply সব সময়ই যথেষ্ট থাকে।
+
+  শেষে প্রিন্ট করুন:
+
+  * `outcome: <outcome>`
+  * `answer: <text>` - শুধু `finished`-এর বেলায়
+  * `turns: <replies used>, calls: <calls run>, errors: <calls with an ERROR answer>`
+hints:
+  - "লুপের আগেই outcome-এ turn limit বসিয়ে দিন। অন্য প্রতিটি সমাপ্তি outcome বদলে দেয় এবং break দিয়ে লুপ থেকে বেরিয়ে যায়।"
+  - "call limit প্রতিটি reply-এর জন্য একবার যাচাই করুন, ভেতরের লুপের আগে: if calls + len(reply['calls']) > run['max_calls']।"
+  - "turn-এর সংখ্যা হলো লুপ শেষ হওয়ার সময় turn-এর মান, কারণ সব ক্ষেত্রেই শেষ reply-টি ব্যবহার হয়েছে।"
+explanation: |
+  একটি agent loop-এর বেশিরভাগ কাজই হলো সেটিকে ঠিকভাবে শেষ করা। outcome শুরু হয় `turn limit` দিয়ে, আর অন্য প্রতিটি
+  সমাপ্তিকে নিজের নামটি নিজেই বসাতে হয়, ফলে কোনো পথই তা ভুলে যেতে পারে না। কোনো কিছু রান হওয়ার আগেই পুরো reply-এর জন্য
+  call limit পরীক্ষা করা হয়। ভেতরের লুপে পরীক্ষা করলে অর্ধেক call রান হয়ে যেত, আর মডেল পেত result-এর একটি অসম্পূর্ণ সেট।
+  মাঝপথে কেটে যাওয়া reply-তে নষ্ট হয়ে যাওয়া call থাকতে পারে, তাই তার call-গুলো উপেক্ষা করা হয়। শুধু `finished`-ই answer
+  প্রিন্ট করে, কারণ অন্য যেকোনো text অসমাপ্ত হতে পারে।

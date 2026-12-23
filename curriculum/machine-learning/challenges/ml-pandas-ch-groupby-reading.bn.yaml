@@ -1,0 +1,23 @@
+title: একটি pandas group-by পড়ুন
+objective: NaN কীভাবে সামলানো হয় তাসহ pandas-এ filter, groupby ও aggregation-এর ফলাফল অনুমান করা।
+instructions: |
+  নিচের pandas কোডটি পড়ুন (শুধু পড়ার জন্য দেখানো হয়েছে - চালাতে pandas লাগে) এবং এটি যে টেবিল প্রিন্ট করে সেটি বেছে নিন।
+question: কোন আউটপুটটি সঠিক?
+options:
+  - |
+    count = Dhaka 3, Khulna 1, Sylhet 2; mean = Dhaka 4066.67, Khulna 2400.0, Sylhet 1050.0
+  - |
+    count = Dhaka 2, Khulna 1, Sylhet 1; mean = Dhaka 4650.0, Khulna 2400.0, Sylhet 2100.0
+  - |
+    count = Dhaka 2, Khulna 1, Sylhet 2; mean = Dhaka 4650.0, Khulna 2400.0, Sylhet 2100.0
+  - |
+    count = Dhaka 2, Sylhet 1, Khulna 1 (যে ক্রমে প্রথম এসেছে); mean = Dhaka 4650.0, Sylhet 2100.0, Khulna 2400.0
+hints:
+  - আগে beds >= 2 filter-টি প্রয়োগ করুন। Dhaka-র কোন row-টি বাদ পড়ে?
+  - "count ও mean দুটোই NaN বাদ দেয়। filter-এর পর Sylhet-এর কয়টি non-missing price টিকে থাকে?"
+  - groupby ডিফল্টভাবে group key-গুলোকে বর্ণানুক্রমে সাজায় (sort=True)।
+explanation: |
+  filter-টি Dhaka-র 1-bed ফ্ল্যাটটি বাদ দেয়। বাকি price: Dhaka 5200 ও 4100, Sylhet 2100 ও NaN, Khulna 2400। `count` গণনা করে
+  **non-missing** মান, তাই Sylhet-এর count 1, আর `mean`-ও NaN বাদ দেয়, ফলে আসে 2100.0 (1050 নয়, যা NaN-কে 0 ধরলে হতো)।
+  Dhaka-র mean (5200 + 4100) / 2 = 4650.0। group key-গুলো বর্ণানুক্রমে আসে - Dhaka, Khulna, Sylhet - কারণ
+  `groupby(..., sort=True)` ডিফল্ট। missing মানসহ row-এর সংখ্যা দরকার হলে `count`-এর বদলে `size()` ব্যবহার করুন।

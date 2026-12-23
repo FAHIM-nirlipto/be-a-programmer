@@ -1,0 +1,33 @@
+title: Virtual thread চালু, তবু রিকোয়েস্ট লাইনে জমছে
+objective: pool-এর metric পড়ে বোঝা যে throughput আটকে দিচ্ছে ডেটাবেস connection pool, thread model নয়।
+instructions: |
+  একটি Spring Boot 3.5 / Java 21 API-র reporting endpoint একটি SQL কুয়েরি চালায়, যা ডেটাবেসে প্রায় **200 ms** সময় নেয়।
+  300 জন একযোগী user-এর load test-এ p95 response time দাঁড়ায় **6 সেকেন্ড**। একজন developer
+  `spring.threads.virtual.enabled=true` চালু করলেন; p95 প্রায় বদলালই না। test চলাকালে Actuator metric দেখাচ্ছে:
+
+  ```text
+  hikaricp.connections.max      10
+  hikaricp.connections.active   10
+  hikaricp.connections.pending  287
+  hikaricp.connections.acquire  p95 = 5.7 s
+  jvm.threads.live              ~60
+  process.cpu.usage             0.18
+  ```
+question: এই সংখ্যাগুলোর সবচেয়ে সঠিক পাঠ কোনটি?
+options:
+  - "CPU-ই bottleneck; virtual thread থেকে সুফল পেতে আরও বড় মেশিন লাগবে"
+  - "Java 21-এ virtual thread ভাঙা; এগুলো বন্ধ করে দিন"
+  - "রিকোয়েস্টগুলো একটি ডেটাবেস connection-এর জন্য অপেক্ষা করছে: আছে মাত্র 10টি, সবগুলো ব্যস্ত, 287টি অপেক্ষায়, আর একটি পেতে লাগছে 5.7 s। virtual thread অপেক্ষা করাকে সস্তা করেছে, কিন্তু connection তৈরি করতে পারে না। কুয়েরিটিকে দ্রুত করুন (index, কম ডেটা, caching) এবং পরিমাপ ও ডেটাবেসের সীমা দেখে pool-এর size ঠিক করুন"
+  - "JVM-এ live thread খুব কম; server.tomcat.threads.max 3000 করে দিন"
+hints:
+  - CPU ব্যবহার কম মানে অ্যাপ্লিকেশনটি বেশিরভাগ সময় অপেক্ষা করছে। কীসের জন্য?
+  - connections.active-কে connections.max-এর সাথে মিলিয়ে দেখুন, আর acquire time-এর দিকে তাকান।
+  - প্রতিটি connection সেকেন্ডে 200 ms-এর প্রায় পাঁচটি কুয়েরি সামলাতে পারে। 10টি connection সেকেন্ডে কয়টি রিকোয়েস্টের সেবা দিতে পারবে?
+explanation: |
+  10টি connection আর কুয়েরিপ্রতি 200 ms হলে pool সেকেন্ডে প্রায় 50টি কুয়েরি সামলাতে পারে, তাই 300 জন user-কে তার পেছনে
+  লাইনে দাঁড়াতে হয়: `pending 287` আর 5.7 s acquire time প্রায় পুরো 6 সেকেন্ডের response time-এর ব্যাখ্যা দিয়ে দেয়। CPU অলস
+  (0.18), অর্থাৎ মেশিন সীমাবদ্ধতা নয়। virtual thread **blocking**-কে সস্তা করে - হাজার হাজার platform thread ছাড়াই হাজার
+  হাজার রিকোয়েস্ট অপেক্ষা করতে পারে - কিন্তু ডেটাবেসের ক্ষমতা বাড়ায় না; আরও Tomcat thread দিলে কেবল অপেক্ষমাণের সংখ্যাই
+  বাড়বে। আসল সমাধান হলো প্রতিটি কুয়েরিকে সস্তা করা (একটি index, কম column select করা, paging, কিংবা যে report কমই বদলায় তা
+  `@Cacheable` দিয়ে cache করা), তারপর পরিমাপ থেকে `maximum-pool-size` ঠিক করা - মনে রাখবেন, ডেটাবেসের নিজেরও একটি
+  `max_connections` সীমা আছে, যা সব instance ভাগ করে নেয়।

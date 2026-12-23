@@ -1,0 +1,15 @@
+title: "আউটপুট অনুমান করুন: একটি failure ও একটি error সহ test run"
+objective: test discovery, fixture-এর ক্রম, failure বনাম error এবং tearDown-এর আচরণ বোঝা।
+instructions: |
+  test case-টি এবং যে কোড এটি চালায় তা পড়ুন। না চালিয়েই প্রোগ্রামটি ঠিক যা প্রিন্ট করে - তিনটি লাইন - তা টাইপ করুন। টেস্টগুলো
+  মেথডের নামের বর্ণানুক্রমে চলে।
+hints:
+  - কেবল যেসব মেথডের নাম "test" দিয়ে শুরু সেগুলোই সংগ্রহ করা হয়। সে রকম কয়টি আছে?
+  - assertion ব্যর্থ হলে সেটি failure; অন্য যেকোনো exception (যেমন ZeroDivisionError) হলো error।
+  - setUp সফল হয়ে থাকলে টেস্ট fail বা error করলেও tearDown চলে। setUpClass প্রতি ক্লাসে একবারই চলে।
+explanation: |
+  তিনটি টেস্ট পাওয়া যায় (`check_helper` নামটি `test` দিয়ে শুরু হয়নি)। `test_register` পাস করে; `test_full` শেষ হয়
+  `seats == 0` দিয়ে, তাই `assertEqual` `AssertionError` raise করে - এটি **failure**; `test_ratio` raise করে
+  `ZeroDivisionError` - এটি **error** (টেস্টটিই ভাঙা, অথবা কোড crash করেছে)। তিনটি টেস্টের প্রতিটির আগে-পরে `setUp` ও
+  `tearDown` চলে, টেস্ট fail করলেও, আর `setUpClass` চলে একবার। শেষ লাইনে আগে failure, তারপর error তালিকাভুক্ত হয়, ফলে পাওয়া
+  যায় `['test_full', 'test_ratio']`। Django-র test runner-ও `FAILED (failures=1, errors=1)` আকারে একই পার্থক্য জানায়।

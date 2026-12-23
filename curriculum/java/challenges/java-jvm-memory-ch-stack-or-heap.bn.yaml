@@ -1,0 +1,30 @@
+title: "Stack নাকি heap?"
+objective: local ভেরিয়েবল, reference আর অবজেক্টকে JVM মেমোরির সঠিক এলাকায় বসানো।
+instructions: |
+  নিচের মেথডটি দেখুন এবং `total` চলার সময় কোন জিনিস কোথায় থাকে সেই প্রশ্নের উত্তর দিন।
+
+  ```java
+  static int total(List<Integer> prices) {
+      int sum = 0;
+      StringBuilder log = new StringBuilder("prices:");
+      for (Integer p : prices) {
+          sum += p;
+          log.append(' ').append(p);
+      }
+      return sum;
+  }
+  ```
+question: main thread-এ total(...) চলার সময় কোন বক্তব্যটি সঠিক?
+options:
+  - "sum, log আর StringBuilder অবজেক্ট সবই stack-এ থাকে, কারণ এগুলো মেথডের ভেতরে তৈরি হয়েছে"
+  - "sum আর reference ভেরিয়েবল log থাকে total-এর stack frame-এ; StringBuilder অবজেক্ট আর List থাকে heap-এ"
+  - "সবকিছুই heap-এ থাকে; stack কেবল মেথডের নাম রাখে"
+  - "sum থাকে metaspace-এ, কারণ এটি int"
+hints:
+  - প্রতিটি জিনিসের ক্ষেত্রে জিজ্ঞেস করুন - এটি কি local ভেরিয়েবল (stack frame), নাকি new দিয়ে তৈরি অবজেক্ট (heap)?
+  - reference টাইপের local ভেরিয়েবল কেবল একটি অবজেক্টের দিকে নির্দেশ করা তীর (reference) রাখে।
+explanation: |
+  local ভেরিয়েবলগুলো - primitive `sum`, parameter `prices` আর reference `log` - `total`-এর stack frame-এ থাকে এবং মেথডটি
+  return করলে উধাও হয়ে যায়। `StringBuilder`, `List` আর তার boxed `Integer` element-সহ প্রতিটি অবজেক্ট থাকে ভাগাভাগি করা
+  heap-এ; মেথডটি return করার পর `StringBuilder`-টি garbage হয়ে যায়, কারণ আর কিছুই সেটিকে reference করে না। Metaspace-এ
+  থাকে class metadata, ভেরিয়েবলের মান নয়।

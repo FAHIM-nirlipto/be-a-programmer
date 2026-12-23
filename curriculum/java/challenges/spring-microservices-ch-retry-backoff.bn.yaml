@@ -1,0 +1,35 @@
+title: সীমা বাঁধা exponential backoff সহ একটি retry policy
+objective: retry policy-র delay-গুলো হিসাব করা - cap সহ exponential backoff - এবং non-idempotent কল retry করতে অস্বীকার করা।
+instructions: |
+  একটি service যখন network-এর উপর দিয়ে আরেকটিকে কল করে, তখন সাময়িক ব্যর্থতা ঘটেই। **exponential backoff** সহ **retry**
+  একটু অপেক্ষা করে, তারপর তার দ্বিগুণ, তারপর আবার দ্বিগুণ - অন্য service-টিকে বারবার আঘাত না করে সেরে ওঠার সময় দেয়।
+  একটি **cap** অপেক্ষার সময়কে অনন্তকাল ধরে বাড়তে দেয় না। Resilience4j-র `IntervalFunction
+  .ofExponentialBackoff`-ও একই ধারণায় কাজ করে।
+
+  কেবল **idempotent** method-ই স্বয়ংক্রিয়ভাবে retry করা যায়: `GET`, `HEAD`, `PUT` বা `DELETE` পুনরায় চালালে সার্ভার একই
+  অবস্থায় থাকে, কিন্তু `POST` (বা `PATCH`) পুনরায় চালালে দ্বিতীয় একটি loan তৈরি হতে পারে কিংবা কার্ড থেকে দুইবার টাকা কাটা
+  যেতে পারে।
+
+  **stdin**-এর প্রতিটি অ-ফাঁকা লাইন হলো `METHOD base max retries` (milliseconds, `retries >= 0`)। প্রতি লাইনের জন্য প্রিন্ট
+  করুন:
+
+  * non-idempotent method হলে: `POST not retried (not idempotent)` (আসল method-এর নাম দিয়ে),
+  * নইলে `METHOD delays=[d1, d2, ...] total=Tms`, যেখানে *k*-তম retry-র (k = 1, 2, ...) আগের অপেক্ষা হলো
+    `base * 2^(k-1)`, তবে কখনোই `max`-এর বেশি নয়।
+
+  ```text
+  GET delays=[100, 200, 400, 800, 1600, 2000] total=5100ms
+  ```
+
+  `long` arithmetic ব্যবহার করুন - কিছু টেস্টে retry অনেকগুলো।
+hints:
+  - দুটি নিয়ম বাদ পড়েছে - cap আর idempotency যাচাই। কিছু হিসাব করার আগে যাচাইটি দিয়েই শুরু করুন।
+  - Math.min(delay, max) দিয়ে প্রতিটি delay-তে cap প্রয়োগ করুন।
+  - "1 << k একটি int, k 31-এ পৌঁছালে overflow করে (আর 32-এ ঘুরে আবার শুরু থেকে আসে)। এর বদলে একটি চলমান delay রাখুন, প্রতি রাউন্ডে দ্বিগুণ করে cap দিন: delay = Math.min(delay * 2, max)।"
+explanation: |
+  backoff অপেক্ষার সময় দ্বিগুণ করে, যাতে একসাথে retry করা অনেক client ছড়িয়ে পড়ে এবং আগে থেকেই হিমশিম খাওয়া একটি
+  service-কে চেপে না ধরে; cap সবচেয়ে খারাপ ক্ষেত্রের অপেক্ষাকে অনুমানযোগ্য রাখে। একটি চলমান `delay` রেখে প্রতিবার দ্বিগুণ
+  করার পর cap দিলে কখনো overflow হয় না, যা `1 << k`-এর ক্ষেত্রে হয় - `int`-এ সেটি ঘুরে গিয়ে 31 রাউন্ডের পর ঋণাত্মক বা
+  অতি ছোট delay দেয়। আগে method যাচাই করা ডেটাকে রক্ষা করে: timeout-এর পর `POST` retry করলে এমন একটি কাজ আবার ঘটতে পারে যা
+  আসলে সফল হয়েছিল। বাস্তব সিস্টেমে আপনি **jitter** (delay-র একটি random অংশ) যোগ করবেন এবং সামনে একটি **circuit breaker**
+  বসাবেন, যাতে কোনো dependency পরিষ্কারভাবে বন্ধ থাকলে retry পুরোপুরি থামিয়ে fallback থেকে উত্তর দেওয়া যায়।

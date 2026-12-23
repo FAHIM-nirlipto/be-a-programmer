@@ -1,0 +1,93 @@
+title: Job Portal API
+summary: >
+  দুই পক্ষের একটি job board API: কোম্পানি চাকরি পোস্ট করে, প্রার্থী CV আপলোড করে আবেদন করেন, recruiter আবেদনগুলোকে
+  নিয়োগ pipeline ধরে এগিয়ে নেন। এতে DRF serializer ও ViewSet, role-ভিত্তিক ও object permission, JWT, django-filter,
+  search, pagination, ফাইল আপলোড, background job-এ e-mail notification ও টেস্টিং অনুশীলন হবে।
+scenario: |
+  একটি আঞ্চলিক IT অ্যাসোসিয়েশন বছরে দুবার চাকরি মেলা করে এবং তাদের 60টি সদস্য কোম্পানির জন্য একটি স্থায়ী job portal
+  চায়। recruiter-দের অভিযোগ, আবেদন আসে e-mail-এ CV সংযুক্তি হিসেবে এবং হারিয়ে যায়। প্রার্থীরা দক্ষতা, শহর ও বেতন দিয়ে
+  চাকরি খুঁজতে চান এবং নিজেদের আবেদনের অবস্থা দেখতে চান। অ্যাসোসিয়েশনের স্বেচ্ছাসেবী frontend ডেভেলপার ওয়েবসাইট বানাবেন;
+  আপনি বানাবেন API।
+functional:
+  - "প্রার্থী বা recruiter হিসেবে নিবন্ধন; recruiter একটি কোম্পানির সাথে যুক্ত"
+  - "recruiter নিজের কোম্পানির চাকরি তৈরি, হালনাগাদ, বন্ধ ও মুছতে পারেন"
+  - "যে কেউ filter (শহর, remote, চাকরির ধরন, ন্যূনতম বেতন, দক্ষতা) ও search (শিরোনাম, বিবরণ, কোম্পানি) সহ খোলা চাকরির তালিকা দেখতে পারেন"
+  - "প্রার্থী প্রতি চাকরিতে একবারই cover letter ও PDF CV (সর্বোচ্চ 2 MB) সহ আবেদন করেন"
+  - "recruiter নিজের কোম্পানির চাকরির আবেদন দেখেন এবং status বদলান: applied -> screening -> interview -> offer / rejected"
+  - "প্রার্থী নিজের আবেদন ও status-এর ইতিহাস দেখেন"
+  - "status বদলালে background job দিয়ে প্রার্থীকে e-mail যায়"
+nonFunctional:
+  - "JWT authentication; role permission (candidate বনাম recruiter) ও object permission (কেবল নিজের কোম্পানি)"
+  - "প্রার্থী কখনো অন্য প্রার্থীর আবেদন দেখতে পারেন না; recruiter কেবল নিজের কোম্পানিরগুলো"
+  - "CV আপলোড extension, content type ও আকার দিয়ে যাচাই করা, web root-এর বাইরে রাখা"
+  - "চাকরির তালিকা পেজে ভাগ করা, সাজানো এবং N+1 query মুক্ত"
+  - "permission ও validation পরিস্থিতি সহ অন্তত 30টি API টেস্ট"
+architecture: |
+  `accounts` (ইউজার, role, কোম্পানি), `jobs` (চাকরি, দক্ষতা) ও `applications` অ্যাপ সহ একটি Django প্রজেক্ট।
+
+  ```text
+  SPA --JWT--> DRF routers
+                 /api/jobs/          JobViewSet        (filters, search, ordering, IsRecruiterOfCompanyOrReadOnly)
+                 /api/applications/  ApplicationViewSet (scoped get_queryset by role)
+                 /api/applications/{id}/status/  @action  -> StatusChange row -> on_commit -> task: notify_candidate
+                 /api/auth/...       Simple JWT
+               models: Company 1--* Job *--* Skill ; Job 1--* Application *--1 User(candidate) ; Application 1--* StatusChange
+               storage: MEDIA_ROOT/cvs/<uuid>.pdf     worker: Celery or django-q2 + Redis
+  ```
+api:
+  - description: "প্রার্থী বা recruiter নিবন্ধন"
+  - description: JWT জোড়া নেওয়া
+  - description: filter করা, search করা যায় এমন, পেজে ভাগ করা খোলা চাকরি
+  - description: recruiter নিজের কোম্পানির জন্য চাকরি তৈরি করেন
+  - description: কেবল সেই কোম্পানির recruiter
+  - description: "প্রার্থী আবেদন করেন (multipart: cover_letter, cv); আগেই আবেদন করা থাকলে 409"
+  - description: যিনি ডাকছেন তাঁর role অনুযায়ী সীমিত
+  - description: "recruiter status এগিয়ে নেন; অবৈধ পরিবর্তনে 400"
+tasks:
+  - "role field (বা group) সহ ইউজার এবং কোম্পানির সদস্যপদ মডেল করুন"
+  - "FilterSet, SearchFilter ও OrderingFilter সহ JobViewSet বাস্তবায়ন করুন"
+  - "IsRecruiter, IsCompanyMember ও IsApplicationParticipant permission লিখুন"
+  - "multipart parsing ও CV validation সহ apply action বাস্তবায়ন করুন"
+  - "অনুমোদিত transition ও ইতিহাস সহ status state machine বাস্তবায়ন করুন"
+  - "transaction.on_commit দিয়ে background job-এ notification e-mail পাঠান"
+  - "টেস্ট, seed ডেটা ও API documentation লিখুন"
+milestones:
+  - id: m1
+    title: অ্যাকাউন্ট, কোম্পানি ও JWT
+    description: role সহ ইউজার, কোম্পানি ও token login।
+    acceptance:
+      - "প্রার্থী ও recruiter নিবন্ধন করে token নিতে পারেন"
+      - "একজন recruiter ঠিক একটি কোম্পানির সাথে যুক্ত"
+  - id: m2
+    title: Filtering ও search সহ চাকরি
+    description: সবার জন্য চাকরি খোঁজা এবং recruiter-এর চাকরি পরিচালনা।
+    acceptance:
+      - "চাকরির তালিকা city, remote, job_type, salary_min ও skills filter এবং search ও ordering সমর্থন করে"
+      - "কেবল মালিক কোম্পানির recruiter চাকরি সম্পাদনা বা বন্ধ করতে পারেন (নইলে 403)"
+      - "চাকরির তালিকা স্থির সংখ্যক query চালায় (assertNumQueries)"
+  - id: m3
+    title: আবেদন ও আপলোড
+    description: প্রার্থী CV সহ আবেদন করেন।
+    acceptance:
+      - "দুবার আবেদন করলে 409; বন্ধ চাকরি 400 দিয়ে আবেদন প্রত্যাখ্যান করে"
+      - "PDF নয় বা 2 MB-এর বড় ফাইল field error দিয়ে প্রত্যাখ্যান হয়"
+      - "প্রার্থী কেবল নিজের আবেদন দেখেন; recruiter কেবল নিজের কোম্পানিরগুলো"
+  - id: m4
+    title: নিয়োগ pipeline ও notification
+    description: ইতিহাস ও e-mail সহ status পরিবর্তন।
+    acceptance:
+      - "অবৈধ transition (যেমন applied -> offer) 400 দেয়"
+      - "প্রতিটি পরিবর্তন একটি StatusChange row রাখে"
+      - "ট্রানজ্যাকশন commit হওয়ার পর background job প্রার্থীকে e-mail করে"
+  - id: m5
+    title: টেস্ট ও ডকুমেন্টেশন
+    description: রিভিউ করার উপযোগী করুন।
+    acceptance:
+      - "permission ও validation সহ 30+ টেস্ট পাস করে"
+      - "README এবং একটি OpenAPI schema (drf-spectacular) বা HTTP collection প্রতিটি endpoint ডকুমেন্ট করে"
+reviewChecklist:
+  - "প্রতিটি queryset get_queryset-এ role অনুযায়ী সীমিত; object permission get_object()-এর মাধ্যমে যাচাই হয়"
+  - "আপলোড ধরন ও আকারে যাচাই করা; ফাইল executable নয় এবং কোডের ডিরেক্টরি থেকে পরিবেশন করা হয় না"
+  - "(job, candidate)-এর unique constraint 409 response-কে নিশ্চিত করে"
+  - "notification transaction.on_commit ব্যবহার করে এবং job-কে id পাঠায়"
+  - "চাকরি ও আবেদনের তালিকায় N+1 query নেই"

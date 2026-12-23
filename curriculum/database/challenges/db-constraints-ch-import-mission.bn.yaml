@@ -1,0 +1,53 @@
+title: "মিশন: রাতের import বারবার ক্র্যাশ করছে"
+objective: একটি IntegrityError পড়া, কোন constraint ব্যর্থ হয়েছে তা খুঁজে বের করা এবং row-গুলোর ক্রম ঠিক করে ও ডুপ্লিকেট বাদ দিয়ে import-টি ঠিক করা।
+scenario: |
+  দোকানটির partner marketplace প্রতি রাতে নতুন গ্রাহক ও অর্ডারের একটি টেক্সট export পাঠায়। ছোট একটি পাইথন job সেটিকে
+  foreign key চালু রাখা অবস্থায় SQLite-এ লোড করে। ডেমোর সময় এটি ঠিকই কাজ করেছিল, কিন্তু live হওয়ার পর থেকে job-টি
+  প্রায় প্রতি রাতেই ক্র্যাশ করছে, আর operations টিমের ঘুম ভাঙছে একটি stack trace আর একটি ফাঁকা ডেটাবেস দেখে।
+
+  আপনি গত রাতের export-টি পেয়েছেন। গ্রাহক আর অর্ডারগুলো আসে **একসাথে মিশে, marketplace যে ক্রমে পাঠিয়েছে সেই ক্রমেই**,
+  আর কোনো গ্রাহক নিজের প্রোফাইল এডিট করলে marketplace সেই গ্রাহকের লাইনটি আবার পাঠায়।
+
+  **ইনপুটের ফরম্যাট (stdin)** - প্রতি লাইনে একটি রেকর্ড:
+
+  * `customer,<email>,<name>`
+  * `order,<order id>,<customer email>,<amount>`
+
+  **প্রত্যাশিত আচরণ**
+
+  * লাইনের ক্রম যা-ই হোক, প্রতিটি অর্ডার লোড হয়।
+  * যে গ্রাহক একাধিকবার আসে তাকে একবারই রাখা হয়, **প্রথম** দেখা নামটি রেখে।
+  * আউটপুট: প্রতি গ্রাহকের জন্য একটি লাইন, email অনুযায়ী সাজানো: `email name orders total`, তারপর একটি শেষ লাইন
+    `customers=<n> orders=<m>`।
+
+  constraint-গুলো রেখে দিন - এগুলোই ডেটাকে রক্ষা করছে। লোড করার logic-টি ঠিক করুন।
+hypotheses:
+  - text: একটি order যে customer row-কে reference করে, সেটি তৈরি হওয়ার আগেই order-টি insert করা হচ্ছে; আর customer-এর লাইন আবার এলে সেটি এরপর primary key-তে গিয়ে ধাক্কা খেত।
+  - text: SQLite foreign key সমর্থন করে না, তাই REFERENCES clause-টি সরিয়ে ফেলতে হবে।
+    why: PRAGMA foreign_keys = ON সেট করা থাকলে SQLite foreign key enforce করে - আর ঠিক সে কারণেই error-টি দেখা দিচ্ছে। constraint-টি সরিয়ে দিলে orphan order ঢুকে পড়ত।
+  - text: export-এ amount column-টি TEXT, তাই CHECK (amount > 0) constraint ব্যর্থ হচ্ছে।
+    why: "CHECK ব্যর্থ হলে সেটি \"CHECK constraint failed\" হিসেবে রিপোর্ট হয়, \"FOREIGN KEY constraint failed\" হিসেবে নয়। তা ছাড়া amount-গুলো এমনিতেই int() দিয়ে রূপান্তর করা হয়।"
+  - text: in-memory ডেটাবেসটি এই import-এর জন্য খুব ছোট।
+    why: "জায়গা ফুরিয়ে গেলে \"database or disk is full\" raise হয়, আর এই export-এ আছে মাত্র হাতে গোনা কয়েকটি row।"
+rootCause: |
+  loader-টি লাইনগুলো যে ক্রমে আসে সেই ক্রমেই insert করে। কোনো `order` লাইন তার `customer` লাইনের আগে এলে
+  `REFERENCES customers(email)` foreign key ঠিকভাবেই order-টি প্রত্যাখ্যান করে: সেই মুহূর্তে parent row-টির অস্তিত্বই নেই।
+  শুধু এটুকু ঠিক করলে দ্বিতীয় বাগটি বেরিয়ে আসে: দুবার পাঠানো একজন গ্রাহক `email`-এর `PRIMARY KEY` লঙ্ঘন করে
+  (`UNIQUE constraint failed: customers.email`)।
+
+  সমাধান হলো ডেটার dependency-র ক্রম মেনে চলা - **parent আগে, child পরে** - এবং parent-গুলো থেকে ডুপ্লিকেট বাদ দেওয়া:
+  আগে customer-এর সব লাইন লোড করুন (আগে দেখা email-গুলো বাদ দিয়ে, যাতে প্রথম নামটিই টেকে), তারপর সব order লোড করুন।
+  ডুপ্লিকেট এড়িয়ে যাওয়ার ডেটাবেস-পক্ষের উপায়গুলো হলো `INSERT OR IGNORE` (SQLite), `ON CONFLICT DO NOTHING` (PostgreSQL)
+  বা `MERGE` (Oracle)। foreign key বন্ধ করে দিলে কিংবা `IntegrityError` ধরে উপেক্ষা করলে ক্র্যাশটি "ঠিক" হতো বটে, তবে
+  নিঃশব্দে খারাপ ডেটা লোড করে অথবা অর্ডার হারিয়ে - এ কাজ কখনো করবেন না।
+hints:
+  - "traceback-এর শেষ লাইনটি পড়ুন: কোন constraint ব্যর্থ হয়েছে, আর কোন INSERT-এ? একটি order জমা রাখার আগে কীসের অস্তিত্ব থাকতে হবে?"
+  - "দুই দফায় লোড করুন: প্রথমে customer-এর প্রতিটি লাইন, তারপর order-এর প্রতিটি লাইন। এরপর এমন একটি export দিয়ে চেষ্টা করুন যেখানে একজন গ্রাহক দুবার আছে।"
+  - "customer-এর দফায় আগে insert করা email-গুলোর একটি set রাখুন এবং পুনরাবৃত্তিগুলো বাদ দিন (অথবা INSERT OR IGNORE ব্যবহার করুন) - প্রথম নামটিই টিকতে হবে।"
+instructions: |
+  ক্র্যাশটি তদন্ত করুন, সবচেয়ে সম্ভাব্য root cause বেছে নিন, তারপর `load()` এমনভাবে ঠিক করুন যাতে কোনো constraint
+  সরিয়ে বা বন্ধ **না করেই** প্রতিটি টেস্ট পাস করে।
+explanation: |
+  constraint-গুলো ঠিকই ছিল; ভুল ছিল প্রোগ্রামের এই ধারণাটি যে ফাইলটি dependency-র ক্রমেই আসে। parent-গুলো আগে লোড করলে
+  এবং সেগুলোর ডুপ্লিকেট বাদ দিলে import-টি আর লাইনের ক্রমের উপর নির্ভর করে না, আর foreign key আগের মতোই নিশ্চয়তা দিয়ে যায়
+  যে কোনো order এমন গ্রাহকের দিকে নির্দেশ করছে না যার অস্তিত্ব নেই।

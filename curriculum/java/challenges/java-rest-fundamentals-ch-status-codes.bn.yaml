@@ -1,0 +1,26 @@
+title: "চারটি বাস্তব রিকোয়েস্টের status code বেছে নিন"
+objective: রিকোয়েস্টের অর্থ ও তার ফলাফল দেখে HTTP status code বেছে নেওয়া - 201, 204, 401, 409।
+instructions: |
+  আপনি একটি shop API-র রেসপন্স ডিজাইন করছেন। প্রতিটি রিকোয়েস্টের কী ফেরত দেওয়া উচিত?
+
+  1. বৈধ body-সহ `POST /api/orders` - অর্ডারটি id 812 দিয়ে সংরক্ষিত হলো।
+  2. `{"email": "rina@example.com"}` দিয়ে `PUT /api/users/7/email` - কিন্তু ওই ঠিকানাটি ইতিমধ্যে user 3-এর।
+  3. `DELETE /api/orders/812` - অর্ডারটি ছিল এবং মুছে ফেলা হয়েছে; ফেরত পাঠানোর মতো দরকারি কিছু নেই।
+  4. login লাগে এমন একটি endpoint-এ কোনো `Authorization` header ছাড়া `GET /api/orders/812`।
+question: কোন সমন্বয়টি সেরা ডিজাইন?
+options:
+  - "1: 200 OK  2: 400 Bad Request  3: ফাঁকা body-সহ 200 OK  4: 403 Forbidden"
+  - "1: Location: /api/orders/812 header-সহ 201 Created  2: 409 Conflict  3: 204 No Content  4: 401 Unauthorized"
+  - "1: 201 Created  2: 500 Internal Server Error  3: 404 Not Found  4: 401 Unauthorized"
+  - "1: 202 Accepted  2: 409 Conflict  3: 205 Reset Content  4: 404 Not Found"
+hints:
+  - একটি নতুন resource তৈরি হলো - কোন 2xx code ঠিক সেটাই বলে, আর ক্লায়েন্ট নতুন URL জানবে কীভাবে?
+  - 2 নম্বর ক্ষেত্রে রিকোয়েস্টটি গঠনের দিক থেকে ঠিক আছে; সেটি সংঘর্ষ করছে আরেকটি resource-এর বর্তমান অবস্থার সাথে।
+  - 401 মানে "আপনি কে আমি জানি না"; 403 মানে "আপনি কে আমি জানি, কিন্তু এটি করার অনুমতি আপনার নেই"।
+explanation: |
+  resource তৈরি করলে উত্তর হয় **201 Created**, আদর্শভাবে নতুন resource-টি নির্দেশ করা একটি `Location` header-সহ, যাতে ক্লায়েন্ট
+  সেটি অনুসরণ করতে পারে। email পরিবর্তনটি syntax-এর দিক থেকে বৈধ, কিন্তু আগে থেকে থাকা ডেটার সাথে সংঘর্ষ করে - **409 Conflict**
+  (400 দিলে অন্যায়ভাবে রিকোয়েস্টের format-কে দায়ী করা হতো, আর 500 বলে সার্ভারটিই ভাঙা)। body ছাড়া সফল delete হলো **204 No
+  Content**। কোনো credential ছাড়াই আসা রিকোয়েস্ট **401 Unauthorized** - নাম যা-ই হোক, এর অর্থ "authenticated নয়"; **403
+  Forbidden** হলো সেই logged-in ব্যবহারকারীর জন্য যার permission নেই। `202 Accepted` সেই কাজের জন্য যা পরে করা হবে, যেমন queue-তে
+  রাখা একটি export।

@@ -1,0 +1,35 @@
+title: API payload রানটাইমে যাচাই করুন
+objective: TypeScript-এর type আপনার হয়ে যে রানটাইম চেক করতে পারে না, নির্ভুল error বার্তাসহ সেটি নিজে লেখা।
+instructions: |
+  frontend আশা করে, student-এর গঠন এই TypeScript type-এর মতো হবে:
+
+  ```typescript
+  type Student = { id: number; firstName: string; lastName: string; email: string; grade: number };
+  ```
+
+  stdin-এর প্রতিটি লাইন API থেকে আসা একটি করে JSON payload। প্রতিটি লাইনের জন্য ঠিক একটি লাইন প্রিন্ট করুন:
+
+  * বৈধ হলে `OK <firstName> <lastName>`
+  * লাইনটি parse করা না গেলে `INVALID JSON`
+  * অন্যথায় `INVALID <reasons>`, যেখানে কারণগুলো `; ` দিয়ে আলাদা করা এবং ফিল্ডের এই ক্রমে সাজানো:
+    `id`, `firstName`, `lastName`, `email`, `grade`
+
+  কারণগুলো:
+
+  * root মানটি সাধারণ (plain) অবজেক্ট নয় (null ও অ্যারে অবজেক্ট নয় বলেই ধরা হবে) -> একমাত্র কারণ `not an object`
+  * কোনো ফিল্ড নেই -> `<field> missing`
+  * জাভাস্ক্রিপ্টের type ভুল -> `<field> must be <number|string>`
+  * `id` অবশ্যই integer হতে হবে (`Number.isInteger`) -> `id must be an integer` (শুধু যখন এটি number)
+  * `email`-এ ঠিক একটি `@` থাকতে হবে এবং তার দুই পাশেই টেক্সট থাকতে হবে -> `email invalid` (শুধু যখন এটি string)
+  * `grade` অবশ্যই 1 থেকে 12-এর মধ্যে একটি integer হতে হবে -> `grade out of range` (শুধু যখন এটি number)
+
+  ফাঁকা লাইন বাদ দিন।
+hints:
+  - "JSON.parse-কে try/catch-এ মুড়ে নিন; তারপর যেখানেই typeof !== \"object\", value === null অথবা Array.isArray(value), তার সবই বাতিল করুন।"
+  - "কারণগুলো একটি অ্যারেতে জমা করুন, ফিল্ডগুলো নির্ধারিত ক্রমে পরীক্ষা করুন, আর কোন ফিল্ড নেই তা ধরতে `field in obj` ব্যবহার করুন।"
+  - "email পরীক্ষার একটি উপায়: const parts = email.split('@'); parts.length === 2 && parts[0] && parts[1]."
+explanation: |
+  TypeScript-এর type রানটাইমে আর থাকে না, তাই যে ডেটা কোনো trust boundary পার হয়ে আসে (API রেসপন্স, ফর্ম, localStorage)
+  তা সত্যিকারের কোড দিয়েই যাচাই করতে হয়। প্রথম সমস্যায় থেমে না গিয়ে প্রতিটি কারণ জমা করলে ইউজার ও ডেভেলপার দুজনেই
+  পুরো চিত্রটা পান। সূক্ষ্ম ক্ষেত্রগুলো খেয়াল করুন: `null` ও অ্যারের `typeof` হলো `"object"`, `3.5` একটি number কিন্তু
+  integer নয়, আর ফাঁকা স্ট্রিংও স্ট্রিং-ই - কোনো business rule-এ আটকালেও type চেকে সেটি পাস করে যায়।

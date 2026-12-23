@@ -26,8 +26,12 @@ import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
+import com.beaprogrammer.curriculum.Lang;
+
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /** Maps every exception to the contract error envelope. Internal messages are never exposed. */
 @Slf4j
@@ -43,10 +47,10 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorBody> handleInvalid(MethodArgumentNotValidException ex) {
         Map<String, String> fields = new LinkedHashMap<>();
         for (FieldError fe : ex.getBindingResult().getFieldErrors()) {
-            fields.putIfAbsent(fe.getField(), fe.getDefaultMessage() == null ? "is invalid" : fe.getDefaultMessage());
+            fields.putIfAbsent(fe.getField(), fieldMessage(fe.getDefaultMessage()));
         }
         ex.getBindingResult().getGlobalErrors().forEach(ge ->
-                fields.putIfAbsent(ge.getObjectName(), ge.getDefaultMessage() == null ? "is invalid" : ge.getDefaultMessage()));
+                fields.putIfAbsent(ge.getObjectName(), fieldMessage(ge.getDefaultMessage())));
         return build(ErrorCode.VALIDATION_FAILED, null, fields);
     }
 
@@ -56,7 +60,7 @@ public class GlobalExceptionHandler {
         ex.getParameterValidationResults().forEach(r -> {
             String name = r.getMethodParameter().getParameterName();
             r.getResolvableErrors().forEach(e -> fields.putIfAbsent(name == null ? "param" : name,
-                    e.getDefaultMessage() == null ? "is invalid" : e.getDefaultMessage()));
+                    fieldMessage(e.getDefaultMessage())));
         });
         return build(ErrorCode.VALIDATION_FAILED, null, fields);
     }
@@ -67,7 +71,7 @@ public class GlobalExceptionHandler {
         ex.getConstraintViolations().forEach(v -> {
             String path = v.getPropertyPath().toString();
             String leaf = path.contains(".") ? path.substring(path.lastIndexOf('.') + 1) : path;
-            fields.putIfAbsent(leaf, v.getMessage());
+            fields.putIfAbsent(leaf, fieldMessage(v.getMessage()));
         });
         return build(ErrorCode.VALIDATION_FAILED, null, fields);
     }
@@ -86,18 +90,18 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(MultipartException.class)
     public ResponseEntity<ErrorBody> handleMultipart(MultipartException ex) {
-        return build(ErrorCode.BAD_REQUEST, "The upload could not be read.", null);
+        return build(ErrorCode.BAD_REQUEST, Lang.pick("The upload could not be read.", "আপলোড করা ফাইলটি পড়া যায়নি।"), null);
     }
 
     @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
     public ResponseEntity<ErrorBody> handleMediaType(HttpMediaTypeNotSupportedException ex) {
-        return build(ErrorCode.UNSUPPORTED_MEDIA, "Unsupported content type.", null);
+        return build(ErrorCode.UNSUPPORTED_MEDIA, Lang.pick("Unsupported content type.", "এই কনটেন্ট টাইপ সাপোর্ট করা হয় না।"), null);
     }
 
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
     public ResponseEntity<ErrorBody> handleMethod(HttpRequestMethodNotSupportedException ex) {
         return ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED).contentType(MediaType.APPLICATION_JSON)
-                .body(ErrorBody.of(ErrorCode.BAD_REQUEST, "Method not allowed.", null));
+                .body(ErrorBody.of(ErrorCode.BAD_REQUEST, Lang.pick("Method not allowed.", "এই মেথডটি অনুমোদিত নয়।"), null));
     }
 
     @ExceptionHandler(NoResourceFoundException.class)
@@ -125,6 +129,46 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorBody> handleUnexpected(Exception ex) {
         log.error("Unhandled exception", ex);
         return build(ErrorCode.INTERNAL_ERROR, null, null);
+    }
+
+    /** Bangla for the validation messages this API produces (annotation messages are compile-time constants). */
+    private static final Map<String, String> FIELD_MESSAGES_BN = Map.ofEntries(
+            Map.entry("is invalid", "সঠিক নয়"),
+            Map.entry("must not be blank", "ফাঁকা রাখা যাবে না"),
+            Map.entry("must not be empty", "ফাঁকা রাখা যাবে না"),
+            Map.entry("must not be null", "দিতেই হবে"),
+            Map.entry("must be a well-formed email address", "সঠিক ইমেইল ঠিকানা হতে হবে"),
+            Map.entry("must be an http(s) URL", "একটি http(s) URL হতে হবে"),
+            Map.entry("may contain letters, digits, dot, dash and underscore",
+                    "এতে শুধু অক্ষর, সংখ্যা, ডট, ড্যাশ ও আন্ডারস্কোর থাকতে পারবে"),
+            Map.entry("must be at least 8 characters", "কমপক্ষে ৮ অক্ষরের হতে হবে"));
+    private static final Pattern SIZE_BETWEEN = Pattern.compile("^(?:size|length) must be between (\\d+) and (\\d+)$");
+    private static final Pattern MIN_VALUE = Pattern.compile("^must be greater than or equal to (-?\\d+)$");
+    private static final Pattern MAX_VALUE = Pattern.compile("^must be less than or equal to (-?\\d+)$");
+
+    /** A field message in the request language. English requests get exactly the original text. */
+    static String fieldMessage(String message) {
+        String en = message == null ? "is invalid" : message;
+        if (!"bn".equals(Lang.current())) {
+            return en;
+        }
+        String known = FIELD_MESSAGES_BN.get(en);
+        if (known != null) {
+            return known;
+        }
+        Matcher m = SIZE_BETWEEN.matcher(en);
+        if (m.matches()) {
+            return "দৈর্ঘ্য " + m.group(1) + " থেকে " + m.group(2) + "-এর মধ্যে হতে হবে";
+        }
+        m = MIN_VALUE.matcher(en);
+        if (m.matches()) {
+            return "কমপক্ষে " + m.group(1) + " হতে হবে";
+        }
+        m = MAX_VALUE.matcher(en);
+        if (m.matches()) {
+            return "সর্বোচ্চ " + m.group(1) + " হতে পারবে";
+        }
+        return en;
     }
 
     private ResponseEntity<ErrorBody> build(ErrorCode code, String message, Map<String, String> fields) {

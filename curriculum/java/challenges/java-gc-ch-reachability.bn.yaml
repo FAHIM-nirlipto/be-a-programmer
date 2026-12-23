@@ -1,0 +1,18 @@
+title: "কোন অবজেক্টগুলো collect করা যাবে?"
+objective: GC root থেকে reachability নির্ণয় করা, cycle এবং static field-সহ।
+instructions: |
+  কোডটি পড়ুন এবং ঠিক করুন `// HERE` চিহ্নিত লাইনে কোন অবজেক্টগুলো garbage collection-এর জন্য যোগ্য।
+question: "HERE চিহ্নিত লাইনে কোন Node অবজেক্টগুলো garbage collection-এর জন্য যোগ্য?"
+options:
+  - "কোনোটিই না - A ও B এখনো একে অন্যকে reference করছে"
+  - "শুধু A এবং B"
+  - "A, B এবং C"
+  - "A, B, C এবং D"
+hints:
+  - GC root থেকে শুরু করুন - main-এর যে লোকাল ভেরিয়েবলগুলো এখনো null নয় এবং static field-গুলো - তারপর reference ধরে এগোন।
+  - C-কে আর কোনো লোকাল ভেরিয়েবল reference করছে না, কিন্তু static CACHE লিস্টটির কী হবে? D একটি ভেরিয়েবল হারিয়েছে, তবে আরেকটি কি আছে?
+explanation: |
+  root থেকে `CACHE` (একটি static field) C পর্যন্ত পৌঁছায়, আর লোকাল ভেরিয়েবল `e` পৌঁছায় D পর্যন্ত, তাই দুটিই জীবিত। A ও B
+  একে অন্যকে reference করে, কিন্তু কোনো root থেকেই আর এদের কোনোটিতে পৌঁছানো যায় না - জাভার tracing collector এমন
+  বিচ্ছিন্ন cycle-কে গোনায় ধরে না, তাই **A এবং B** collect হওয়ার যোগ্য। reference counting দিয়ে ওই cycle কখনোই মুক্ত হতো
+  না; root থেকে reachability দিয়ে হয়।

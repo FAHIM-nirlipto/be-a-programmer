@@ -1,0 +1,32 @@
+title: একটি requirements.txt parse করুন
+objective: বাস্তবের requirements লাইন parse করা - comment, option, extras, marker ও specifier।
+instructions: |
+  একটি security scanner-এর দরকার প্রজেক্ট যেসব package declare করে তার পরিচ্ছন্ন তালিকা। stdin থেকে একটি
+  `requirements.txt` পড়ুন এবং প্রতিটি requirement-এর জন্য এক লাইন প্রিন্ট করুন: `name | specifier`।
+
+  নিয়ম:
+
+  * ফাঁকা লাইন, পুরো লাইনজুড়ে comment (`# ...`) এবং `-` দিয়ে শুরু হওয়া option লাইন (`-r base.txt`,
+    `-e .`, `--index-url ...`) উপেক্ষা করুন।
+  * লাইনের ভেতরের comment (`#` থেকে বাকি সব) এবং environment marker (`;` থেকে বাকি সব) সরিয়ে দিন।
+  * তৃতীয় বন্ধনীর extras বাদ দিন: `requests[socks]>=2.31` -> নাম `requests`।
+  * PyPI যেভাবে করে সেভাবে নামটি **normalise** করুন: ছোট হাতের অক্ষর, এবং `-`, `_` বা `.`-এর যেকোনো ধারাবাহিকতা হবে
+    একটিমাত্র `-` (`Python_Dotenv` -> `python-dotenv`, `zope.interface` -> `zope-interface`)।
+  * specifier হলো লাইনের বাকি অংশ, সব স্পেস সরিয়ে; কিছু না থাকলে `any`।
+  * শেষে `<count> requirements` প্রিন্ট করুন।
+
+  উদাহরণ ইনপুট `requests>=2.31,<3` / `# tools` / `rich~=14.0` দিলে প্রিন্ট হয় `requests | >=2.31,<3`, `rich | ~=14.0`,
+  `2 requirements`।
+hints:
+  - |-
+    আগে line.split("#")[0].split(";")[0].strip() দিয়ে প্রতিটি লাইন পরিষ্কার করুন, তারপর সেটি ফাঁকা হলে বা "-" দিয়ে শুরু হলে বাদ দিন।
+  - |-
+    একটি regular expression নাম, ঐচ্ছিক extras আর বাকি অংশ আলাদা করতে পারে: r"^([A-Za-z0-9][A-Za-z0-9._-]*)\s*(\[[^\]]*\])?\s*(.*)$"।
+  - |-
+    re.sub(r"[-_.]+", "-", name).lower() দিয়ে normalise করুন এবং .replace(" ", "") দিয়ে specifier থেকে স্পেস সরান।
+explanation: |
+  আগে পরিষ্কার করলে (প্রথমে comment, তারপর marker) regular expression কেবল `name[extras] specifier`-ই দেখে। প্রথম group
+  একটি বৈধ distribution name ধরে, ঐচ্ছিক দ্বিতীয় group extras গিলে ফেলে, আর তৃতীয়টি হলো specifier। PyPI
+  `Python_Dotenv`, `python-dotenv` ও `python.dotenv`-কে একই প্রজেক্ট ধরে, তাই টুলগুলো তুলনার আগে নাম normalise করে -
+  নইলে কেবল বানানের কারণে scanner একটি ঝুঁকিপূর্ণ package ফসকে ফেলতে পারত। বাস্তবের টুল `packaging` library
+  (`packaging.requirements.Requirement`) ব্যবহার করে, যা পুরো standard-টি ইমপ্লিমেন্ট করে।

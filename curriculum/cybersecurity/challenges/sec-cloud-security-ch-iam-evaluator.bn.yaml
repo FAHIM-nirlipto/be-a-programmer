@@ -1,0 +1,47 @@
+title: IAM-ধাঁচের policy মূল্যায়ন করুন - explicit deny জেতে
+objective: wildcard সহ deny-by-default policy evaluation ইমপ্লিমেন্ট করা, যেখানে একটি explicit Deny প্রতিটি Allow-কে বাতিল করে।
+instructions: |
+  কোনো role-এ policy যুক্ত করার আগে আপনি জানতে চান সেটি ঠিক কী কী অনুমতি দেয়। একটি ছোট offline policy simulator
+  লিখুন (cloud IAM যা করে তার একটি সরলীকৃত সংস্করণ)।
+
+  **ইনপুট (stdin)**: একটি JSON অবজেক্ট:
+
+  ```text
+  {
+    "Statement": [
+      {"Sid": "ReadReports", "Effect": "Allow", "Action": ["s3:GetObject"], "Resource": "arn:aws:s3:::reports/*"},
+      {"Sid": "NoSecrets", "Effect": "Deny", "Action": "s3:*", "Resource": "arn:aws:s3:::reports/secret/*"}
+    ],
+    "Requests": [ {"action": "s3:GetObject", "resource": "arn:aws:s3:::reports/2026/term1.pdf"} ]
+  }
+  ```
+
+  `Action` ও `Resource` একটি স্ট্রিং বা স্ট্রিংয়ের লিস্ট হতে পারে। একটি statement কোনো রিকোয়েস্টের সাথে **মেলে** যখন
+  তার অন্তত একটি action রিকোয়েস্টের action-এর সাথে মেলে **এবং** অন্তত একটি resource রিকোয়েস্টের resource-এর সাথে মেলে।
+
+  **Wildcard**: `*` যেকোনো অক্ষর-ক্রমের সাথে মেলে (ফাঁকাও, `/` ও `:`-ও), `?` ঠিক একটি অক্ষরের সাথে মেলে, বাকি প্রতিটি
+  অক্ষর আক্ষরিক (`[`, `]` ও `.` সহ)। action-এর নাম তুলনা **case-insensitive**; resource তুলনা **case-sensitive**।
+
+  প্রতিটি রিকোয়েস্টের **সিদ্ধান্ত**, ইনপুটের ক্রমে:
+
+  1. মিলে যাওয়া কোনো statement-এ `"Effect": "Deny"` থাকলে -> এমন প্রথম statement দিয়ে `DENY (explicit deny: <Sid>)`।
+  2. নাহলে, মিলে যাওয়া কোনো statement-এ `"Effect": "Allow"` থাকলে -> এমন প্রথম statement দিয়ে `ALLOW (<Sid>)`।
+  3. নাহলে -> `DENY (implicit: no matching allow)`।
+
+  **আউটপুট**: প্রতি রিকোয়েস্টে একটি লাইন: `<action> <resource> -> <decision>`, action ও resource যেমন লেখা ছিল তেমনই।
+hints:
+  - "pattern-টিকে regular expression-এ রূপান্তর করে wildcard(pattern, text) লিখুন: '*' -> '.*', '?' -> '.', আর বাকি প্রতিটি অক্ষরের জন্য re.escape()। re.fullmatch ব্যবহার করুন যাতে পুরো text মিলতে হয়।"
+  - "একটি helper দিয়ে Action/Resource normalise করুন: [value] if isinstance(value, str) else list(value)। re.IGNORECASE দিন শুধু action-এর জন্য; re.DOTALL যোগ করুন যাতে '*' সত্যিই যেকোনো অক্ষরের সাথে মেলে।"
+  - "আগে মিলে যাওয়া statement-গুলো জড়ো করুন, তারপর সিদ্ধান্ত নিন: তাদের মধ্যে যেকোনো Deny জেতে (অবস্থান যেখানেই হোক), নাহলে প্রথম Allow, নাহলে implicit deny। এখানে fnmatch এড়িয়ে চলুন - এটি [ ও ]-কে character class হিসেবে ধরে।"
+explanation: |
+  Cloud IAM evaluation **deny by default**: কিছু একটা অনুমতি না দিলে রিকোয়েস্ট প্রত্যাখ্যাত হয়, আর একটি explicit Deny
+  যত খুশি Allow-কে বাতিল করে। সেজন্যই সমাধানটি আগে মিলে যাওয়া সব statement জড়ো করে, তারপর সিদ্ধান্ত নেয় - একটি একটি
+  করে যাচাই করে প্রথম Allow-তেই থেমে গেলে admin-ধাঁচের একটি Allow তার নিচে লেখা সুরক্ষামূলক Deny-কে হারিয়ে দিত।
+
+  wildcard-গুলোকে প্রতিটি আক্ষরিক অক্ষর escape করে একটি anchored regular expression-এ অনুবাদ করা হয়। `re.fullmatch`
+  ব্যবহারের ফলে `app-?` `app-12`-এর সাথে মেলে না, আর escape করার ফলে `[2026]` আক্ষরিক লেখা, regex বা `fnmatch`-এর
+  character class নয়। আসল AWS IAM-এ action case-insensitive, resource নয় - যেকোনো একটি ভুল করলে হয় অপ্রত্যাশিত access,
+  নয়তো অপ্রত্যাশিত ব্যর্থতা তৈরি হয়।
+
+  আসল IAM evaluation-এ আরও স্তর আছে (identity ও resource policy, permission boundary, organisation পর্যায়ের guardrail,
+  condition), কিন্তু সবগুলোই আপনার ইমপ্লিমেন্ট করা সেই মূল নিয়মটি বজায় রাখে: explicit deny জেতে।

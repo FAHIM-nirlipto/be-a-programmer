@@ -1,0 +1,60 @@
+title: "ডিবাগিং মিশন: নিছক noise-এ 90% accuracy"
+objective: cross-validation-এ feature selection-এর leakage চেনা এবং selection-টিকে প্রতিটি training fold-এর ভেতরে নিয়ে যাওয়া।
+instructions: |
+  scenario আর সন্দেহজনক log পড়ুন, সবচেয়ে সম্ভাব্য root cause-টি বেছে নিন, তারপর প্রোগ্রামটি ঠিক করুন।
+
+  * ইনপুট (stdin): একটি পূর্ণসংখ্যা, random seed (যেমন `42`)।
+  * আউটপুট: প্রতি fold-এ একটি লাইন `fold K accuracy A`, তারপর `cv accuracy M` (তিন দশমিক ঘর)।
+
+  ডেটা তৈরি, scoring ফাংশন, `K_BEST`, nearest-centroid মডেল, fold-গুলো এবং আউটপুটের format হুবহু যেমন আছে তেমনই রাখুন। শুধু
+  feature-গুলো *কোথায়* এবং *কোন row-গুলোর উপর* বেছে নেওয়া হচ্ছে, সেটুকুই বদলাতে পারেন।
+scenario: |
+  একটি গবেষক দলের কাছে 40 জন রোগীর রক্তের নমুনা আছে, প্রতিটিতে 200টি করে lab measurement, এবং তারা predict করতে চান কে
+  একটি নতুন ওষুধে সাড়া দেবে। এক ছাত্র একটি pipeline লিখেছেন: যে 5টি measurement-এর গড় responder ও non-responder-দের মধ্যে
+  সবচেয়ে বেশি আলাদা সেগুলো বেছে নেওয়া, তারপর একটি nearest-centroid মডেল দিয়ে classify করা, এবং 5-fold cross-validation দিয়ে
+  যাচাই করা। ফলাফল - **80-90% CV accuracy** - একটি grant application-এ যেতে চলেছে।
+
+  দলের এক statistician এতে সন্তুষ্ট নন। তিনি আসল ডেটার জায়গায় বসালেন **random সংখ্যা আর coin-flip label** (নিচের প্রোগ্রামটি
+  ঠিক এটাই করে, তাই শেখার মতো আসল কিছুই নেই), আর pipeline তবুও 75-90% accuracy report করছে। নিছক noise-এ একটি সৎ
+  evaluation-এর ফল 50%-এর আশেপাশে থাকার কথা। leak-টি খুঁজে বের করুন।
+hypotheses:
+  - text: 40 জন রোগীর সবার label ব্যবহার করে 5টি feature একবারই বেছে নেওয়া হয়, প্রতিটি validation fold-এর রোগীসহ, তাই validation label-গুলো আগেই মডেলকে প্রভাবিত করে ফেলেছে।
+  - text: nearest-centroid খুব সরল মডেল; আরও শক্তিশালী মডেল সৎ ফলাফল দিত।
+    why: সমস্যাটি মডেলে নয় - আরও flexible মডেল leak হওয়া feature-গুলোকে আরও বেশি কাজে লাগাত। random ডেটায় কোনো মডেলেরই প্রায় 50%-এর বেশি করার কথা নয়।
+  - text: 5টি fold খুব কম; 10টি fold হলে score নেমে 50% হতো।
+    why: fold-এর সংখ্যা estimate-এর noise বদলায়, leak নয়। প্রতিটি fold তখনো নিজের validation label দিয়ে বাছা feature-ই ব্যবহার করে।
+  - text: random seed-এর কারণে label-গুলোর সাথে feature-গুলোর correlation তৈরি হয়।
+    why: label আর feature আসে আলাদা আলাদা স্বাধীন random draw থেকে। যেকোনো correlation-ই কাকতালীয় - আর leaky selection 200টি feature-এর মধ্য থেকে সেই কাকতালকেই খুঁজে বের করে।
+  - text: fold-গুলো overlap করে, তাই কিছু রোগী একই সাথে training ও validation-এ থাকে।
+    why: fold-এর index-গুলো পরস্পর আলাদা - প্রতিটি রোগী ঠিক একবার validate হয়। leak-টি আছে এমন একটি ধাপে যা লুপের আগে ঘটে।
+hints:
+  - ডেটা random, তাই যে feature class দুটোকে "আলাদা করে" সেটি করে ভাগ্যের জোরে। selection কার ভাগ্য দেখেছে - শুধু training row-গুলোর, নাকি 40 জন রোগীর সবার?
+  - centroid-গুলো fit হয় শুধু training row-এর উপর। y দেখে এমন অন্য প্রতিটি ধাপও কি training row-এই সীমাবদ্ধ?
+  - "select_k_best কলটি fold লুপের ভেতরে নিন এবং centroid fit করার আগে তাকে শুধু X_tr ও y_tr দিন।"
+rootCause: |
+  `select_k_best(X, y, K_BEST)` cross-validation লুপের **আগে একবার** চলে, 40 জন রোগীর সবার উপর। 200টি random feature আর মাত্র
+  40টি label থাকলে নিছক ভাগ্যেই কয়েকটি feature class দুটোকে ভালোভাবে আলাদা করে - আর selection ঠিক সেগুলোকেই খুঁজে পায়, সেই
+  রোগীদের label ব্যবহার করে যারা পরে validation fold-এ বসবে। এরপর প্রতিটি fold এমন feature-এ ট্রেন হয় যেগুলো বেছে নেওয়াই
+  হয়েছে তার validation রোগীদের সাথে মানিয়ে যায় *বলে*, তাই "না-দেখা" ডেটা আসলে মোটেও না-দেখা নয়। এভাবেই noise হয়ে যায়
+  90% accuracy।
+
+  সমাধান হলো selection-কে training-এর অংশ হিসেবে ধরা এবং প্রতিটি fold-এর ভেতরে শুধু training row-গুলোর উপর নতুন করে করা:
+
+  ```python
+  for f in range(N_FOLDS):
+      ...
+      X_tr, y_tr = [X[i] for i in train_idx], [y[i] for i in train_idx]
+      features = select_k_best(X_tr, y_tr, K_BEST)
+      centroids = fit_centroids(X_tr, y_tr, features)
+  ```
+
+  এখন noise-এর উপর CV accuracy প্রায় 0.4-0.7-এর মধ্যে থাকে, seed অনুযায়ী ওঠানামা করে কারণ প্রতিটি validation fold-এ রোগী
+  মাত্র 8 জন। scikit-learn-এ একই সমাধান হলো `cross_val_score`-এ `make_pipeline(SelectKBest(...), model)` pass করা, যা
+  স্বয়ংক্রিয়ভাবে প্রতিটি fold-এর ভেতরে selector-টি আবার fit করে।
+explanation: |
+  এটি applied ML-এর সবচেয়ে পরিচিত ফাঁদগুলোর একটি (প্রকাশিত genomics গবেষণাপত্রেও এটি দেখা যায়): feature যখন row-এর চেয়ে
+  অনেক বেশি, তখন label দিয়ে feature বেছে *তারপর* cross-validate করলে নিছক noise-এও চমকপ্রদ score আসে। নিয়মটি সহজ - `y` দেখে
+  এমন প্রতিটি ধাপ fold-এর ভেতরে থাকবে এবং শুধু training row-এর উপর fit হবে। যেসব unsupervised ধাপ `y` দেখে না (যেমন variance
+  threshold) সেগুলো অনেক কম leak করে, তবে সেগুলোকেও pipeline-এ রাখতে কোনো বাড়তি খরচ নেই এবং সন্দেহও দূর হয়। আরও লক্ষ করুন
+  আলাদা আলাদা fold-এর score কতটা লাফায়: validation set খুব ছোট হলে কোনো একটি সংখ্যায় ভরসা করার আগে fold-গুলোর মধ্যে
+  বিস্তারটি দেখুন।

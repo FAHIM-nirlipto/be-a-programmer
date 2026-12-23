@@ -2,30 +2,31 @@ import { Link } from "react-router-dom";
 import { BookOpen, CheckCircle2, Hourglass, Swords } from "lucide-react";
 import type { SkillNode, StageNode } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { useT } from "@/lib/i18n";
 import { COMPETENCY, COMPETENCY_ORDER, CompetencyChip } from "./meta";
 
 export function SkillLegend() {
+  const t = useT();
   return (
     <section aria-labelledby="legend-title" className="card p-4">
       <h3 id="legend-title" className="text-sm font-semibold">
-        How competency works
+        {t("learn.skillTree.legendTitle")}
       </h3>
       <p className="mt-1 text-xs text-muted">
-        Competency is <strong className="text-fg">earned by assessments</strong> - passing lesson quizzes and exercises and solving the
-        module's challenges. Opening or reading a lesson does not change it.
+        {t("learn.skillTree.legendBefore")} <strong className="text-fg">{t("learn.skillTree.legendStrong")}</strong> {t("learn.skillTree.legendAfter")}
       </p>
       <ul className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
         {COMPETENCY_ORDER.map((c) => (
           <li key={c} className="flex min-w-0 items-start gap-2 text-xs">
             <CompetencyChip value={c} className="shrink-0" />
-            <span className="text-muted">{COMPETENCY[c].meaning}</span>
+            <span className="text-muted">{t(COMPETENCY[c].meaningKey)}</span>
           </li>
         ))}
         <li className="flex min-w-0 items-start gap-2 text-xs">
           <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-dashed border-border px-2 py-0.5 text-[11px] font-semibold text-muted">
-            <Hourglass className="size-3" /> Planned
+            <Hourglass className="size-3" /> {t("learn.shared.planned")}
           </span>
-          <span className="text-muted">Module is on the roadmap but its lessons are not written yet.</span>
+          <span className="text-muted">{t("learn.skillTree.plannedMeaning")}</span>
         </li>
       </ul>
     </section>
@@ -40,6 +41,7 @@ function skillLink(s: SkillNode): string | null {
 }
 
 function SkillCard({ s }: { s: SkillNode }) {
+  const t = useT();
   const c = COMPETENCY[s.competency];
   const href = skillLink(s);
   const complete = s.lessonCount > 0 && s.lessonsCompleted === s.lessonCount;
@@ -49,7 +51,7 @@ function SkillCard({ s }: { s: SkillNode }) {
         <p className={cn("min-w-0 text-sm font-semibold leading-snug", s.planned && "text-muted")}>{s.title}</p>
         {s.planned ? (
           <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-dashed border-border px-2 py-0.5 text-[11px] font-semibold text-muted">
-            <Hourglass className="size-3" /> Planned
+            <Hourglass className="size-3" /> {t("learn.shared.planned")}
           </span>
         ) : (
           <CompetencyChip value={s.competency} className="shrink-0" />
@@ -60,11 +62,11 @@ function SkillCard({ s }: { s: SkillNode }) {
         <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
           <span className="inline-flex items-center gap-1">
             {complete ? <CheckCircle2 className="size-3.5 text-success" /> : <BookOpen className="size-3.5" />}
-            {s.lessonsCompleted}/{s.lessonCount} lessons
+            {t("learn.shared.lessonsCount", { done: s.lessonsCompleted, total: s.lessonCount })}
           </span>
           <span className="inline-flex items-center gap-1">
             <Swords className="size-3.5" />
-            {s.challengesSolved}/{s.challengeCount} challenges
+            {t("learn.shared.challengesCount", { done: s.challengesSolved, total: s.challengeCount })}
           </span>
         </div>
       )}
@@ -77,7 +79,7 @@ function SkillCard({ s }: { s: SkillNode }) {
     href && "hover:-translate-y-0.5 hover:shadow-md focus-visible:-translate-y-0.5",
   );
   return href ? (
-    <Link to={href} className={cls} aria-label={`${s.title}: ${c.label}. ${s.nextLessonId ? "Open next lesson" : "Open challenges"}`}>
+    <Link to={href} className={cls} aria-label={t(s.nextLessonId ? "learn.skillTree.ariaNextLesson" : "learn.skillTree.ariaChallenges", { title: s.title, level: t(c.labelKey) })}>
       {body}
     </Link>
   ) : (
@@ -88,6 +90,7 @@ function SkillCard({ s }: { s: SkillNode }) {
 }
 
 export function SkillTree({ stages, color }: { stages: StageNode[]; color: string }) {
+  const t = useT();
   return (
     <ol className="relative space-y-8">
       {stages.map((st, i) => {
@@ -107,8 +110,9 @@ export function SkillTree({ stages, color }: { stages: StageNode[]; color: strin
               <h3 className="text-lg font-semibold">{st.title}</h3>
               {st.summary && <p className="text-sm text-muted">{st.summary}</p>}
               <p className="mt-1 text-xs text-muted">
-                {done}/{st.skills.length} skills competent
-                {real < st.skills.length && ` · ${st.skills.length - real} planned`}
+                {real < st.skills.length
+                  ? t("learn.skillTree.stageProgressPlanned", { done, total: st.skills.length, planned: st.skills.length - real })
+                  : t("learn.skillTree.stageProgress", { done, total: st.skills.length })}
               </p>
             </div>
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">

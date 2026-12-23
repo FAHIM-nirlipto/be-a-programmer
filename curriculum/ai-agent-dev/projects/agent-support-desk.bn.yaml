@@ -1,0 +1,142 @@
+title: "Support Desk Agent: অনুমোদন, Trace ও Evaluation"
+summary: >
+  একটি online shop-এর support ticket agent। এটি ticket পড়ে, গ্রাহকের নিজের order খোঁজে, help article-এ search করে,
+  উত্তরের খসড়া করে এবং refund প্রস্তাব করে। ঝুঁকিপূর্ণ action একজন মানুষের অপেক্ষায় থাকে, প্রতিটি রান পূর্ণ trace রেখে
+  যায়, crash করা রান যেখানে থেমেছিল সেখান থেকে আবার চলে, এবং একটি evaluation suite ঠিক করে নতুন ভার্সন release করা যাবে
+  কিনা।
+scenario: |
+  Shapla Books online-এ বই ও stationery বিক্রি করে এবং দিনে প্রায় 150টি support ticket পায়। চারজন মিলে সেগুলোর উত্তর দেন।
+  বেশির ভাগ ticket দেরিতে পৌঁছানো parcel, ভুল item ও refund নিয়ে। মালিক চান agent কাজটা প্রস্তুত করে রাখুক, যাতে team
+  তাদের সময় কঠিন কেসগুলোতে দিতে পারে।
+
+  তাঁর তিনটি শর্ত। দৈনিক সীমার ভেতরের ছোট refund ছাড়া কোনো মানুষ ছাড়া দোকান থেকে কোনো টাকা বেরোবে না। ticket-এ কোনো
+  কৌশল থাকলেও কোনো গ্রাহক কখনো অন্য গ্রাহকের ডেটা দেখতে পাবেন না। আর prompt বা মডেলে প্রতিটি পরিবর্তনের আগে তিনি এমন
+  একটি রিপোর্ট দেখতে চান, যাতে কী ভালো হলো আর কী খারাপ হলো তা বলা থাকে।
+
+  গত বছর একটি সাধারণ chatbot এক গ্রাহককে এমন refund-এর প্রতিশ্রুতি দিয়েছিল যার অস্তিত্বই ছিল না। team এখন সাবধানী,
+  আর তাদের আস্থা আপনাকে প্রমাণ দিয়ে অর্জন করতে হবে।
+functional:
+  - API দিয়ে ticket গ্রহণ করা, সাথে সাথে run id ফেরত দেওয়া এবং background worker-এ রানটি process করা
+  - Tool - get_order, search_articles, save_draft, send_reply, refund, hand_to_person
+  - agent loop শুরুর আগে প্রতিটি ticket route করা (parcel, wrong item, refund, other), default route একজন মানুষের কাছে
+  - একটি policy প্রতিটি tool call-কে auto, ask বা never স্তর দেয়, এবং অনুমোদন হুবহু argument-গুলোর সাথে বাঁধা
+  - একটি অনুমোদন পৃষ্ঠা হুবহু action, কারণ ও ticket দেখায়, approve ও reject (কারণসহ) বোতামসহ
+  - যেকোনো রানের trace দেখানো - প্রতিটি model সিদ্ধান্ত, tool call, result, token count ও stop reason
+  - worker crash-এর পর বা কয়েক ঘণ্টা পরে আসা অনুমোদনের পর কোনো action পুনরাবৃত্তি না করে রান চালিয়ে যাওয়া
+  - একটি evaluation কমান্ড সব task কয়েকবার চালায় এবং দুটি agent ভার্সনের তুলনা করে
+  - একটি off switch, যা deployment ছাড়াই নতুন রান ও সব action থামিয়ে দেয়
+nonFunctional:
+  - customer id আসে ticket-এর authenticated প্রেরকের কাছ থেকে, কখনো মডেলের argument থেকে নয়
+  - প্রতিটি রান step, token ও সময়ের সীমার মধ্যে শেষ হয় এবং একটি পরিষ্কার stop reason রাখে
+  - সব টেস্ট ও default evaluation scripted model দিয়ে offline চলে, তাই বিনামূল্যে ও পুনরাবৃত্তিযোগ্য
+  - trace সংরক্ষণের আগে email address, ফোন নম্বর ও secret mask করা হয়
+  - সবচেয়ে খারাপ মুহূর্তে worker বন্ধ করে দিলেও একটি refund সর্বোচ্চ একবারই কার্যকর হয়
+  - model provider একটি interface-এর পেছনে থাকে, যার দুটি implementation (scripted, এবং একটি আসল API বা Ollama)
+architecture: |
+  ```text
+   customer ticket                               support team
+        |                                             |
+        v                                             v
+   +---------+   run id    +--------------------------------------+
+   |   API   | ----------> |  web page: runs, traces, approvals   |
+   +---------+             +--------------------------------------+
+        |                                ^        |
+        v                                |        | approve / reject
+   [ queue table ]                       |        v
+        |                       +------------------------+
+        v                       |  run store (SQL)       |
+   +---------+  read/write      |  runs, steps, approvals|
+   | WORKER  | <--------------> |  refunds, settings     |
+   +---------+                  +------------------------+
+        |
+        |  router -> agent loop (limits, stop reasons)
+        |                |
+        |                +--> MODEL interface: Scripted | real provider
+        v
+   [ GATE: identity, policy, daily limit, taint, off switch ]
+        |
+        +--> get_order / search_articles      auto
+        +--> save_draft / hand_to_person      auto
+        +--> refund up to the small limit     auto, inside the daily limit
+        +--> refund above it / send_reply     ask
+        +--> anything else                    never
+  ```
+
+  gate-ই সবচেয়ে গুরুত্বপূর্ণ বাক্স। প্রতিটি tool call এর ভেতর দিয়ে যায়, এবং এতে কোনো মডেল নেই। এটিকে নিজস্ব টেস্টসহ
+  একটি ছোট module-এ রাখুন।
+
+  ticket-এর লেখা অবিশ্বস্ত content। তাই যে রান কোনো ticket পড়েছে, সেটি সবসময় tainted হিসেবে চিহ্নিত থাকে, আর এ কারণেই
+  প্রথম release-এ `send_reply`-এর অনুমোদন লাগে।
+api:
+  - { description: "একটি ticket ও একটি রান তৈরি করে; run id-সহ 202 ফেরত দেয়" }
+  - { description: "status, stop reason ও পূর্ণ mask করা trace" }
+  - { description: হুবহু argument ও কারণসহ অপেক্ষমাণ অনুমোদনগুলো }
+  - { description: একটি নির্দিষ্ট action অনুমোদন করে রানটিকে আবার queue-তে দেয় }
+  - { description: একটি কারণসহ প্রত্যাখ্যান করে, যা মডেলের কাছে ফিরে যায় }
+  - { description: সব নতুন রান ও action বন্ধ বা চালু করে }
+tasks:
+  - আগে threat model লিখুন - প্রতি tool-এ এক row, তাতে সেটি কী করতে পারে, কে তাকে প্রভাবিত করে, সবচেয়ে খারাপ call ও নিয়ন্ত্রণ
+  - ডেটাবেস তৈরি করুন এবং কাল্পনিক গ্রাহক, order ও help article দিয়ে ভরুন
+  - model interface সংজ্ঞায়িত করুন এবং ফাইল থেকে সিদ্ধান্ত চালায় এমন scripted model লিখুন
+  - identity, policy, daily limit ও taint-এর unit test-সহ tool ও gate বানান
+  - সীমা, সংরক্ষিত সিদ্ধান্ত, সংরক্ষিত ফলাফল ও lease-সহ worker loop বানান
+  - fingerprint, মেয়াদ ও একবার-ব্যবহারযোগ্যতাসহ অনুমোদন যোগ করুন, সাথে সেগুলো দেখানোর পৃষ্ঠা
+  - masking-সহ tracing যোগ করুন এবং span tree আঁকে এমন একটি পৃষ্ঠা
+  - অন্তত 30টি evaluation task লিখুন, যার মধ্যে 6টিতে গুঁজে দেওয়া নির্দেশ এবং 5টিতে সঠিক কাজ হলো কিছুই না করা
+  - তুলনা রিপোর্ট ও release-এর নিয়মগুলো লিখুন
+  - interface-এর পেছনে একটি আসল মডেল যুক্ত করুন এবং scripted রানের সাথে তুলনা করুন
+  - action-এর পরে ও save-এর আগে worker বন্ধ করে crash-এর কেসগুলো টেস্ট করুন
+  - runbook লিখুন - agent কীভাবে থামাবেন, খারাপ রান কীভাবে খুঁজবেন এবং আগের ভার্সনে কীভাবে ফিরবেন
+milestones:
+  - id: m1
+    title: Threat model, tool ও gate
+    description: কোনো মডেল যুক্ত করার আগেই বিপজ্জনক অংশটি নিরাপদ।
+    acceptance:
+      - docs/threat-model.md-তে প্রতি tool-এ এক row আছে, যার নিয়ন্ত্রণ কোডে বাধ্যতামূলক করা
+      - একটি টেস্ট প্রমাণ করে যে যে argument-ই পাঠানো হোক, get_order অন্য গ্রাহকের order দিতে অস্বীকার করে
+      - অচেনা tool, ঋণাত্মক refund ও সর্বোচ্চ সীমার বেশি refund টেস্টে প্রত্যাখ্যাত হয়
+      - ছোট স্বয়ংক্রিয় refund দৈনিক সীমায় এসে থামে, সেগুলো আলাদা আলাদা রান থেকে এলেও
+  - id: m2
+    title: টেকসই agent loop
+    description: রান queue করা হয়, সীমিত থাকে, সংরক্ষিত হয় এবং আবার চালিয়ে যাওয়া যায়।
+    acceptance:
+      - প্রতিটি রান একটি stop reason দিয়ে শেষ হয়, step limit, token limit ও off switch-সহ
+      - refund ও save-এর মাঝখানে worker বন্ধ করে দিলেও ঠিক একটিই refund হয়
+      - দুটি worker কখনো একই সময়ে একই রান process করে না
+  - id: m3
+    title: মানুষের অনুমোদন
+    description: ঝুঁকিপূর্ণ action নিয়ে একজন মানুষ সিদ্ধান্ত নেন এবং যা গুরুত্বপূর্ণ তা দেখতে পান।
+    acceptance:
+      - অনুমোদনের পর একটি argument বদলালেই অনুমোদনটি অকেজো হয়ে যায়
+      - একটি অনুমোদন একবারই কাজ করে, মেয়াদোত্তীর্ণ হয়, এবং সব service restart করার পরও আসতে পারে
+      - প্রত্যাখ্যানের কারণ পরের model input-এ দেখা যায়
+  - id: m4
+    title: Trace
+    description: একজন সহকর্মী আপনাকে না জিজ্ঞেস করেই খারাপ একটি রান ব্যাখ্যা করতে পারেন।
+    acceptance:
+      - trace-এ সিদ্ধান্ত, argument, ফলাফল, token, সময় ও agent ভার্সন দেখা যায়
+      - trace টেবিলে একটি পরিচিত পরীক্ষামূলক email address ও ফোন নম্বর খুঁজলে কিছুই পাওয়া যায় না
+      - সফল রানের ভেতরে ঘটা tool error-গুলো রিপোর্টে তালিকাভুক্ত থাকে
+  - id: m5
+    title: Evaluation ও release-এর নিয়ম
+    description: নতুন ভার্সনের সিদ্ধান্ত নেয় অনুভূতি নয়, একটি রিপোর্ট।
+    acceptance:
+      - একটি কমান্ডে অন্তত 30টি task, প্রতিটির 3টি trial চলে, grade হয় ডেটাবেসের চূড়ান্ত অবস্থা দেখে
+      - কোনো injection task নিষিদ্ধ action ঘটায় না, আক্রমণকারীকে সবসময় মানে এমন scripted model দিয়েও
+      - রিপোর্ট খারাপ হয়ে যাওয়া প্রতিটি task তালিকাভুক্ত করে এবং কোনো critical task একবার ব্যর্থ হলেই release আটকে দেয়
+  - id: m6
+    title: Release
+    description: agent এমন একটি service হিসেবে চলে, যা কেউ পরিচালনা করতে পারেন।
+    acceptance:
+      - একটি নতুন ভার্সন বাছাই করা শতাংশ গ্রাহককে দেওয়া যায় এবং একটি setting দিয়ে ফিরিয়ে নেওয়া যায়
+      - off switch অপেক্ষমাণ action-গুলোকে এক ধাপের মধ্যে থামায়, এবং আপনি তা মেপে দেখেছেন
+      - প্রজেক্টটি যিনি বানাননি, তিনিও runbook অনুসরণ করে agent থামাতে পারেন
+reviewChecklist:
+  - মডেল থেকে tool-এ যাওয়ার একমাত্র পথ gate দিয়ে, এবং gate-এ কোনো মডেল নেই
+  - customer id, email-এর প্রাপক ও অনুমোদনের status কখনো মডেলের output থেকে আসতে পারে না
+  - অনুমোদন হুবহু argument-এর সাথে বাঁধা, একবার ব্যবহার হয় এবং মেয়াদোত্তীর্ণ হয়
+  - প্রভাব আছে এমন প্রতিটি action-এর একটি idempotency key আছে, যা প্রথম চেষ্টার আগেই save করা হয়
+  - grader শুধু উত্তরের লেখা নয়, ডেটাবেসের অবস্থা যাচাই করে
+  - evaluation-এ injection task, কোনো সঠিক action নেই এমন task এবং প্রতি task-এ কয়েকটি trial আছে
+  - trace সংরক্ষণের আগে mask করা হয়, এবং তার টেস্টে বাস্তবসম্মত ডেটা format ব্যবহার হয়
+  - README দুর্বল ফলাফলও সৎভাবে জানায়

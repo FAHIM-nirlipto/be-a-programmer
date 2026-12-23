@@ -1,0 +1,23 @@
+title: reporting app-কে যতটুকু দরকার ঠিক ততটুকুই দিন
+objective: আলাদা একটি user, একটি role ও object-level grant দিয়ে least privilege প্রয়োগ করা।
+instructions: |
+  নতুন একটি dashboard অ্যাপ্লিকেশনকে একটি Oracle 23ai ডেটাবেসের `SHOP.ORDERS` ও `SHOP.ORDER_ITEMS` টেবিল **পড়তে** হবে।
+  এটি কোনো ডেটা বদলাতে পারবে না। ডেভেলপার চাইছেন "এমন একটি login যা কাজ করে"।
+question: কোন statement-গুচ্ছটি least privilege নীতি মেনে চলে?
+options:
+  - "GRANT DBA TO dashboard_app;"
+  - "dashboard-কে SHOP schema-র owner হিসেবে connect করতে দিন, কারণ টেবিলগুলোতে তার আগে থেকেই access আছে।"
+  - "CREATE USER dashboard_app IDENTIFIED BY \"<strong password>\"; GRANT CREATE SESSION TO dashboard_app; CREATE ROLE shop_reader; GRANT SELECT ON shop.orders TO shop_reader; GRANT SELECT ON shop.order_items TO shop_reader; GRANT shop_reader TO dashboard_app;"
+  - "GRANT SELECT ANY TABLE TO dashboard_app;"
+hints:
+  - "app-টিকে ঠিক কী কী করতে হবে তার তালিকা করুন: লগইন করা, আর দুটি টেবিল পড়া। এর বেশি কিছু নয়।"
+  - "SELECT ANY TABLE-এর মতো system privilege প্রতিটি schema-র উপর খাটে, সংবেদনশীলগুলোর উপরও।"
+  - "object privilege-গুলো একটি role-এ গুছিয়ে রাখলে সেগুলো রিভিউ করা এবং পরের reporting tool-কে দেওয়া সহজ হয়।"
+explanation: |
+  আলাদা user-টি পায় শুধু `CREATE SESSION`, আর সাথে এমন একটি role যাতে তার দরকারি দুটি টেবিলের `SELECT` আছে। `DBA` ও
+  `SELECT ANY TABLE` হলো **system privilege**, যা পুরো ডেটাবেস খুলে দেয় (HR-এর salary, অন্য app-গুলোর password
+  hash...)। schema owner হিসেবে connect করলে একটি বাগ বা SQL injection owner-এর মালিকানায় থাকা যেকোনো কিছু `DROP` বা
+  `DELETE` করে ফেলতে পারে। least privilege থাকলে dashboard-এর চুরি হওয়া password দিয়ে order-এর ডেটা পড়া যায়, আর
+  কিছুই নয় - আর auditing (unified auditing-এর সাথে `CREATE AUDIT POLICY ...`) কে কী পড়েছে তা রেকর্ড করে রাখতে পারে।
+  কোনো app-এর সত্যিই পুরো একটি schema দরকার হলে Oracle 23ai schema-level grant-ও দেয়
+  (`GRANT SELECT ANY TABLE ON SCHEMA shop TO ...`)।

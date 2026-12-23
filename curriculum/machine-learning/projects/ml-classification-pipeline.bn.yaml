@@ -1,0 +1,87 @@
+title: Reproducible Classification Pipeline
+summary: >
+  একটি binary classifier-এর জন্য production-ধাঁচের training workflow বানান: একটি configurable ও টেস্ট করা পাইথন
+  package, যা ডেটা load করে, leakage-মুক্ত scikit-learn pipeline তৈরি করে, stratified cross-validation দিয়ে
+  মডেলগুলোর তুলনা করে, hyperparameter tune করে, একটি threshold বেছে নেয়, আলাদা করে তালাবদ্ধ রাখা test set-এ
+  একবারই evaluate করে এবং metrics রিপোর্টসহ একটি versioned model artifact লিখে রাখে।
+scenario: |
+  **Green Valley College**-এর data team আপনার ঝুঁকিতে থাকা শিক্ষার্থী চিহ্নিত করার notebook-টি পছন্দ করেছে, কিন্তু অন্য
+  কেউ সেটি আবার চালাতে পারে না: cell-গুলো এলোমেলো ক্রমে চালানো হয়েছিল, প্রতিবার রানে সংখ্যা বদলে যায় এবং mentor-দের কাছে
+  পাঠানো তালিকাটি কোন মডেল বানিয়েছে তা কেউ জানে না। IT প্রধান চান আপনি এটিকে একটি **reproducible pipeline**-এ রূপ
+  দিন: একটি মাত্র কমান্ড মডেল train, evaluate ও save করবে; সিদ্ধান্তগুলো নিয়ন্ত্রিত হবে একটি config ফাইল থেকে;
+  গুরুত্বপূর্ণ logic-গুলো টেস্ট দিয়ে সুরক্ষিত থাকবে; আর প্রতিটি model ফাইলের সাথে থাকবে সেটি ঠিক কীভাবে বানানো হয়েছে
+  তার রিপোর্ট। `datasets/ml/student_performance.csv` ব্যবহার করুন (target `passed`)।
+functional:
+  - "`python -m atrisk.train --config config.yaml` কমান্ডটি পুরো workflow শুরু থেকে শেষ পর্যন্ত চালায়।"
+  - config.yaml-এ data path, feature list, test size, random seed, CV fold, মডেল এবং তাদের parameter grid সংজ্ঞায়িত থাকে।
+  - training-এর আগে data validation ধাপ প্রয়োজনীয় column, মানের range এবং target-এর মানগুলো যাচাই করে।
+  - ColumnTransformer দিয়ে preprocessing - numeric ডেটায় median imputation ও scaling, সাথে categorical/binary handling।
+  - Stratified K-fold cross-validation দিয়ে অন্তত LogisticRegression, RandomForestClassifier এবং একটি DummyClassifier baseline-এর তুলনা, fail করা class-এর F1 (বা average precision) দিয়ে score করা।
+  - সেরা model family-র জন্য GridSearchCV অথবা RandomizedSearchCV।
+  - threshold বাছাই হবে out-of-fold prediction (cross_val_predict) থেকে, test set থেকে নয়।
+  - তালাবদ্ধ test set-এ একবারই চূড়ান্ত evaluation - confusion matrix, precision, recall, F1, ROC AUC, PR AUC।
+  - প্রতি রানের আউটপুট - artifacts/<run_id>/model.joblib, metrics.json, config-এর কপি, environment তথ্য (library-র ভার্সন) এবং একটি confusion-matrix PNG।
+nonFunctional:
+  - Deterministic - একই config থেকে একই metrics পাওয়া যায়।
+  - টেস্ট করা - data validation ও feature pipeline-এর pytest টেস্ট (transform-এর পর কোনো NaN নেই, প্রত্যাশিত column আছে) এবং ছোট sample-এ train করে এমন একটি smoke test।
+  - কোডের মান - type-সহ ফাংশন, শুধু notebook-এ থাকে এমন কোনো logic নেই, ruff দিয়ে lint করা।
+  - প্রতিটি stage এবং তার সময়কালের পরিষ্কার logging।
+architecture: |
+  ```text
+  config.yaml
+      |
+      v
+  atrisk/
+    data.py        load_csv(), validate(df) -> raises with clear messages
+    features.py    build_preprocessor(cfg) -> ColumnTransformer
+    models.py      build_candidates(cfg) -> {name: (estimator, param_grid)}
+    evaluate.py    cv_compare(), choose_threshold(), final_report()
+    train.py       main(): orchestrates the run, writes artifacts/<run_id>/
+  tests/
+    test_data.py  test_features.py  test_train_smoke.py
+
+  run flow:
+  load -> validate -> split (stratified, seed) -> CV compare -> tune best -> OOF threshold
+       -> fit on full train -> evaluate ONCE on test -> save model + metrics + config + versions
+  ```
+tasks:
+  - package-এর layout, pinned ভার্সনসহ pyproject.toml বা requirements.txt এবং একটি config.yaml তৈরি করুন।
+  - data validation implement ও টেস্ট করুন।
+  - preprocessing builder implement করুন এবং একটি ছোট DataFrame-এ টেস্ট করুন।
+  - model candidate-গুলো এবং StratifiedKFold দিয়ে cross-validated তুলনা implement করুন।
+  - সেরা family-র জন্য hyperparameter search যোগ করুন।
+  - out-of-fold probability থেকে threshold বেছে নিন।
+  - চূড়ান্ত evaluation এবং artifact লেখার অংশটি implement করুন (timestamp ও config-এর ছোট hash থেকে run_id)।
+  - logging, একটি README এবং Makefile বা task command (train, test, lint) যোগ করুন।
+milestones:
+  - id: m1
+    title: Package skeleton ও data validation
+    description: এমন একটি কাঠামো, যা অন্যরা চালাতে ও বাড়াতে পারে।
+    acceptance:
+      - python -m atrisk.train --config config.yaml চলে (শুধু ডেটা load ও validate করলেও চলবে)।
+      - কোনো column না থাকলে বা মান range-এর বাইরে হলে validation পরিষ্কার message দিয়ে fail করে, এবং টেস্টে তা cover করা আছে।
+  - id: m2
+    title: Leak-মুক্ত feature ও মডেল তুলনা
+    description: candidate-গুলোকে ন্যায্যভাবে cross-validate করুন।
+    acceptance:
+      - সব preprocessing cross-validation-এ পাঠানো pipeline-এর ভেতরেই থাকে।
+      - baseline-সহ অন্তত তিনটি মডেলের CV টেবিল (mean +/- std) log ও save করা হয়।
+  - id: m3
+    title: Tuning ও threshold
+    description: test set না ছুঁয়ে সেরা মডেলটি আরও ভালো করুন।
+    acceptance:
+      - hyperparameter search পুরো pipeline-এর ওপর step__param নাম ব্যবহার করে।
+      - threshold বেছে নেওয়া হয় training ডেটার out-of-fold prediction থেকে।
+  - id: m4
+    title: চূড়ান্ত evaluation ও artifact
+    description: একবার evaluate করুন এবং রানটিকে পুরোপুরি traceable করুন।
+    acceptance:
+      - artifacts/<run_id>/ ফোল্ডারে model.joblib, metrics.json, config-এর কপি, library-র ভার্সন এবং একটি confusion-matrix ছবি থাকে।
+      - একই config দুইবার চালালে হুবহু একই metrics আসে।
+      - pytest ও ruff pass করে।
+reviewChecklist:
+  - fit হওয়া কোনো ধাপ test ডেটা দেখে না; প্রতি রানে test set একবারই evaluate করা হয়।
+  - একই config একই metrics আবার তৈরি করে।
+  - টেস্টগুলো validation, feature এবং একটি end-to-end smoke run cover করে।
+  - প্রতিটি artifact থেকে তার config ও library ভার্সন খুঁজে বের করা যায়।
+  - metric ও threshold বাছাইয়ের যুক্তি README-তে দেওয়া আছে।

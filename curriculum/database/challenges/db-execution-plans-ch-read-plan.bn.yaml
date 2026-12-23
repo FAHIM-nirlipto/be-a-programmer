@@ -1,0 +1,32 @@
+title: SQLite-এর একটি query plan পড়ুন
+objective: EXPLAIN QUERY PLAN আউটপুটের SCAN, SEARCH ও temporary B-tree লাইনগুলোর অর্থ বোঝা।
+instructions: |
+  shop ডেটাবেসের একটি রিপোর্ট ধীরে চলছে। ডেভেলপার সেটির উপর `EXPLAIN QUERY PLAN` চালিয়েছেন:
+
+  ```sql
+  SELECT c.name, SUM(oi.quantity * oi.unit_price) AS revenue
+  FROM order_items oi
+  JOIN orders o    ON o.id = oi.order_id
+  JOIN customers c ON c.id = o.customer_id
+  GROUP BY c.name
+  ORDER BY revenue DESC;
+  ```
+
+  এবং নিচের plan-টি পেয়েছেন (SQLite 3.4x)।
+question: এই plan-এর কোন ব্যাখ্যাটি সঠিক?
+options:
+  - "প্রতিটি টেবিল পুরোপুরি তিনবার পড়া হয়, প্রতিটি join-এর জন্য একবার করে।"
+  - "order_items শুরু থেকে শেষ পর্যন্ত পড়া হয়; প্রতিটি লাইনের জন্য মিলে যাওয়া order ও customer খুঁজে নেওয়া হয় primary-key lookup দিয়ে; এরপর ফলাফল group ও sort করার জন্য temporary B-tree তৈরি করা হয়।"
+  - "কুয়েরিটি কোনো index-ই ব্যবহার করে না, তাই customers.name-এর উপর একটি index যোগ করলে সব SCAN চলে যাবে।"
+  - "USE TEMP B-TREE মানে একটি temporary টেবিল ডিস্কে লেখা হয়েছে, যা সবসময়ই গুরুতর সমস্যা।"
+hints:
+  - "SCAN মানে 'এই টেবিলের প্রতিটি row পড়ো'; SEARCH মানে 'index বা rowid ব্যবহার করে মিলে যাওয়া row-গুলোতে সরাসরি চলে যাও'।"
+  - "লাইনগুলো nested-loop-এর ক্রমে সাজানো: প্রথম টেবিলটিই বাইরের লুপ।"
+  - "হিসাব করে পাওয়া মান দিয়ে group ও sort করতে হলে মাঝের row-গুলো রাখার একটি জায়গা লাগে।"
+explanation: |
+  SQLite `order_items`-কে বাইরের লুপ হিসেবে বেছে নিয়েছে এবং সেটি পুরোপুরি scan করে - করতেই হবে, কারণ রিপোর্টের জন্য
+  প্রতিটি লাইনই দরকার। প্রতিটি লাইনের জন্য সে order ও customer-কে `INTEGER PRIMARY KEY` (অর্থাৎ rowid) দিয়ে seek করে,
+  lookup এর চেয়ে সস্তা আর হয় না। `USE TEMP B-TREE FOR GROUP BY` / `FOR ORDER BY` মানে SQLite `c.name` অনুযায়ী group
+  করতে এবং হিসাব করা `revenue` অনুযায়ী sort করতে temporary সাজানো structure তৈরি করে - ছোট ফলাফলের জন্য এটি স্বাভাবিক
+  ও সস্তা, বড় ফলাফলের ক্ষেত্রে নজর রাখার মতো। SCAN মানেই খারাপ নয়: যখন সব row-ই দরকার, তখন scan করাই সেরা plan।
+  `customers.name`-এর উপর index দিলেও `order_items`-এর scan বদলাত না।

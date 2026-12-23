@@ -1,0 +1,25 @@
+title: সবকিছু একসাথে (concurrently) আনুন, প্রতিটি ফলাফল জানান
+objective: একের পর এক await-এর জায়গায় asyncio.gather বসানো এবং return_exceptions দিয়ে প্রতিটি task-এর ব্যর্থতা সামলানো।
+instructions: |
+  একটি ড্যাশবোর্ড ধীরগতির কয়েকটি সার্ভিস থেকে কয়েকটি widget লোড করে। বর্তমান `fetch_all` সেগুলো একটির পর একটি await করে,
+  তাই পেজটি খুব ধীর, আর একটি সার্ভিস ব্যর্থ হলে পুরো ড্যাশবোর্ড ক্র্যাশ করে।
+
+  `fetch_all(jobs)` এমনভাবে নতুন করে লিখুন যাতে:
+
+  * সব fetch **concurrently** চলে (পুরো batch-টিকে `main`-এর বেঁধে দেওয়া 1 সেকেন্ডের বাজেটের ভেতরে শেষ হতে হবে),
+  * এটি প্রতিটি job-এর জন্য এক লাইন **ইনপুটের ক্রমে** রিটার্ন করে: সফল হলে `name: VALUE`, আর fetch `ConnectionError`
+    তুললে `name: failed (message)`।
+
+  ইনপুট (stdin): প্রতি লাইনে একটি job, `name delay outcome` - নকল সার্ভিসটি `delay` সেকেন্ড sleep করে এবং `outcome` বড় হাতের
+  অক্ষরে রিটার্ন করে, আর outcome `FAIL` হলে `ConnectionError` তোলে। `fetch` বা `main` বদলাবেন না।
+hints:
+  - আগে await না করে coroutine-গুলো তৈরি করুন, যেমন fetch(name, delay, outcome)-এর একটি generator expression।
+  - |-
+    await asyncio.gather(*coroutines, return_exceptions=True) সবগুলো একসাথে চালায় এবং exception raise না করে ফলাফলের লিস্টে রেখে দেয়।
+  - zip(jobs, results) ইনপুটের ক্রমে প্রতিটি job-কে তার ফলাফলের সাথে জোড়া দেয়; isinstance(result, Exception) যাচাই করুন।
+explanation: |
+  `for` লুপের ভেতরে await করলে প্রতিটি fetch আগেরটির জন্য অপেক্ষা করে, তাই মোট সময় হয় delay-গুলোর **যোগফল**।
+  `asyncio.gather(*coros)` সবগুলো একসাথে শুরু করে, ফলে মোট সময় দাঁড়ায় মোটামুটি **সবচেয়ে বড়** delay-টির সমান।
+  `return_exceptions=True` না দিলে প্রথম `ConnectionError`-ই `gather` থেকে বাইরে propagate হতো এবং অন্য সব ফলাফল হারিয়ে যেত;
+  এটি দিলে exception-গুলো নিজ নিজ অবস্থানে মান হিসেবে আসে, আর `gather` argument-এর ক্রম রক্ষা করে বলে কোন সার্ভিস আগে উত্তর
+  দিল তা নির্বিশেষে `zip(jobs, results)` সবকিছু ইনপুটের ক্রমে জানায়।

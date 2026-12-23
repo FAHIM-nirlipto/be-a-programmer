@@ -1,0 +1,23 @@
+title: একটি stored procedure রিভিউ করুন
+objective: একটি PL/SQL procedure-এ transaction ও error-handling সংক্রান্ত সমস্যা আছে কি না তা রিভিউ করা।
+instructions: |
+  production-এ যাওয়ার আগে এক সহকর্মী আপনাকে এই Oracle procedure-টি রিভিউ করতে বলেছেন। এটি দুটি warehouse-এর মধ্যে
+  stock সরায়।
+question: এই procedure-এর সবচেয়ে গুরুতর সমস্যা কোনটি?
+options:
+  - "procedure UPDATE statement চালাতে পারে না; পারে শুধু function।"
+  - "WHEN OTHERS THEN NULL প্রতিটি error লুকিয়ে ফেলে, আর SQL%ROWCOUNT কোথাও যাচাই করা হয় না, তাই কোনো ব্যর্থতা বা warehouse-এর row না থাকার কারণে stock সরানোর কাজটি অর্ধেক হয়ে পড়ে থাকতে পারে, অথচ caller কোনো error-ই পায় না।"
+  - "parameter-এর নামগুলো p_ দিয়ে শুরু হয়েছে, যা Oracle অনুমোদন করে না।"
+  - "procedure-টির IN OUT parameter ব্যবহার করা উচিত, নইলে UPDATE সেগুলো পড়তে পারে না।"
+hints:
+  - "দ্বিতীয় UPDATE error তুললে caller-এর ক্ষেত্রে কী ঘটে?"
+  - "p_to_wh না থাকলে কী হয় - যে UPDATE শূন্য row-এর সাথে মেলে, সেটি কি error তোলে?"
+  - "ভেবে দেখুন, কোন error-গুলোর কথা caller আদৌ কখনো জানতে পারবে।"
+explanation: |
+  `WHEN OTHERS THEN NULL` প্রতিটি error গিলে ফেলে: দ্বিতীয় update ব্যর্থ হলে (যেমন কোনো check constraint-এর কারণে)
+  caller-কে কিছুই জানানো হয় না, আর procedure-টি কীভাবে call করা হয়েছে তার উপর নির্ভর করে প্রথম update-টি খোলা
+  transaction-এ থেকে যেতে পারে এবং পরে commit হয়ে যেতে পারে। যে `UPDATE` **শূন্য row**-এর সাথে মেলে সেটি আদৌ কোনো error
+  নয়, তাই ভুল `p_to_wh` দিলে stock নিঃশব্দে নষ্ট হয়ে যায় - যদি না আপনি `SQL%ROWCOUNT` যাচাই করেন এবং
+  `RAISE_APPLICATION_ERROR(-20001, '...')` ডাকেন। আরও ভালো একটি সংস্করণ দুটি row count-ই যাচাই করে, error-গুলোকে উপরে
+  উঠতে দেয় (অথবা log করে `RAISE;` দিয়ে re-raise করে), এবং সাধারণত `COMMIT`-এর দায়িত্ব caller-এর হাতে ছেড়ে দেয়,
+  যাতে এই stock সরানোর কাজটি আরও বড় কোনো transaction-এর অংশ হতে পারে।

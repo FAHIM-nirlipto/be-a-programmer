@@ -70,6 +70,34 @@ quiz:
       70
       error: insufficient funds
     explanation: The first call returns 70. The second raises ValueError, which is caught and its message printed.
+  - type: output
+    question: What does this print?
+    code: |
+      def first_item(items):
+          try:
+              return items[0]
+          except IndexError:
+              return "empty"
+          finally:
+              print("checked")
+
+      print(first_item([]))
+      print(first_item([7]))
+    answer: |
+      checked
+      empty
+      checked
+      7
+    explanation: finally runs even when the try or except block returns - it runs just before the function hands back its value. So "checked" appears before each returned value is printed.
+  - type: choice
+    question: A function `parse_price(text)` receives `"abc"`, which is not a price. What is the best thing for the function to do?
+    options:
+      - "Return 0, so the program can continue"
+      - "Return -1 as a special error value"
+      - "Raise ValueError with a clear message and let the caller decide what to do"
+      - "Print an error message and return None"
+    answer: 2
+    explanation: A fake value such as 0 or -1 looks like a real price and silently corrupts totals later. Raising an exception makes the problem impossible to ignore, and the caller - who knows the context - decides whether to skip, retry or stop.
 exercise:
   prompt: >
     The program reads ages, one per line, from a fixed list of inputs and prints their total. Some lines are not
@@ -237,6 +265,60 @@ try {
 throw new IllegalArgumentException("age out of range: " + age);   // like raise
 ```
 
+## Another worked example
+
+The first example cleaned up a list of inputs. This one handles a batch of money transfers, where a mistake costs
+more: a failed request must never leave the accounts half-changed, and at the end we want a report of **how many**
+requests failed and **why**. The exception is raised deep inside a function and caught by the loop that called it.
+
+```python
+accounts = {"rina": 500, "karim": 120}
+
+def transfer(source, target, amount):
+    if amount <= 0:
+        raise ValueError(f"amount must be positive: {amount}")
+    if accounts[source] < amount:            # KeyError if source is unknown
+        raise ValueError(f"{source} has only {accounts[source]}")
+    accounts[target] += amount               # KeyError if target is unknown
+    accounts[source] -= amount
+
+requests = [("rina", "karim", 200), ("karim", "rina", 900), ("rina", "sumon", 50),
+            ("rina", "karim", "ten"), ("karim", "rina", -5)]
+errors = {}
+done = 0
+for source, target, amount in requests:
+    try:
+        transfer(source, target, amount)
+    except ValueError as e:
+        print("rejected:", e)
+        errors["ValueError"] = errors.get("ValueError", 0) + 1
+    except (KeyError, TypeError) as e:
+        name = type(e).__name__
+        print(f"bad request ({name}): {e}")
+        errors[name] = errors.get(name, 0) + 1
+    else:
+        done += 1
+print("done:", done, "errors:", errors)
+print(accounts)
+```
+
+What is new here:
+
+* **One `except` for several types.** `except (KeyError, TypeError) as e:` catches either exception with the same
+  recovery code. `type(e).__name__` gives the name of the exception that actually happened, so the message and the
+  counter still tell them apart.
+* **Exceptions travel upwards.** `transfer` has no `try` at all. The exception leaves the function and is caught by
+  the `try` in the loop that called it - the place that knows what to do with a failed request.
+* **Check first, change last.** All checks run before any balance is touched, and `accounts[target] += amount`
+  comes before `accounts[source] -= amount`. That is why the transfer to the unknown `"sumon"` fails with
+  `KeyError` *before* any money leaves rina's account.
+* **Counting errors instead of hiding them.** The `errors` dictionary is an accumulator, as in the loops lesson.
+  `else` counts only the requests that raised nothing.
+* The exact output is four lines of messages - `rejected: karim has only 320`, `bad request (KeyError): 'sumon'`,
+  `bad request (TypeError): '<=' not supported between instances of 'str' and 'int'`,
+  `rejected: amount must be positive: -5` - then `done: 1 errors: {'ValueError': 2, 'KeyError': 1, 'TypeError': 1}`
+  and `{'rina': 300, 'karim': 320}`. Only the first transfer changed any balance.
+
 ## Common mistakes
 
 * **Catching everything.** `except:` or `except Exception: pass` hides real bugs, including typos. Catch the
@@ -251,6 +333,23 @@ throw new IllegalArgumentException("age out of range: " + age);   // like raise
   that belongs to **your** code.
 * **Losing the original message.** `except ValueError: raise ValueError("bad")` throws away the cause. Use
   `raise ValueError("bad") from e` or include `e` in the new message.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, and compare with the expected result.
+
+1. **Safe conversion.** Write a function `to_int(text, default)` that returns `int(text)`, or `default` when the
+   text is not a number. Print `to_int("42", 0)` and `to_int("4x", 0)`. *Expected:* `42` and `0`.
+2. **Two different failures.** With `stock = {"pen": 12, "book": 0}`, loop over `["pen", "bag", "book"]` and print
+   `120 / stock[name]` for each name. Catch `KeyError` and print `unknown item`; catch `ZeroDivisionError` and
+   print `out of stock`. *Expected:* `10.0`, then `unknown item`, then `out of stock`.
+3. **Reject bad data.** Write `set_discount(percent)` that returns `percent` when it is between 0 and 100 and
+   otherwise raises a `ValueError` with the message `discount must be between 0 and 100`. Call it for `20`, `150`
+   and `-1` inside a loop with `try` / `except` and print either `ok 20` or the message of the exception.
+   *Expected:* `ok 20`, then the message `discount must be between 0 and 100` twice.
+
+If a drill surprises you, remove the `try` for a moment and read the raw traceback from the bottom up - it tells
+you exactly which exception type you need to catch.
 
 ## Mini assignment
 

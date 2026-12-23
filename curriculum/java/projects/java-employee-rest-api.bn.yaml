@@ -1,0 +1,125 @@
+title: Employee Directory REST API
+summary: >
+  একটি কোম্পানির কর্মী ডিরেক্টরির জন্য Spring Boot 3.5 REST API - department, কর্মী ও তাদের manager - সাথে
+  Spring Data JPA, validation, সুসংগত error, pagination ও filtering, OpenAPI docs আর টেস্ট। এটি আপনার প্রথম
+  সম্পূর্ণ layered Spring Boot সার্ভিস এবং Spring পর্যায়ের লেসনগুলোর সরাসরি প্রয়োগ।
+scenario: |
+  BrightPath Logistics দুই বছরে 40 জন থেকে 350 জন কর্মীর প্রতিষ্ঠান হয়েছে। HR কর্মীদের তালিকা রাখে একটা শেয়ার করা
+  spreadsheet-এ, যেটা পাঁচজন একসাথে সম্পাদনা করেন; ফোন নম্বর পুরনো হয়ে গেছে, কে কার অধীনে কাজ করেন কেউ জানে না, আর নতুন
+  intranet দলের কর্মী খোঁজার পেজ বানাতে একটা ঠিকঠাক API দরকার। HR প্রধান এমন একটি ব্যাকএন্ড সার্ভিস চান যা department ও
+  কর্মীর তথ্যের একমাত্র নির্ভরযোগ্য উৎস হবে, পরিচ্ছন্ন validation সহ যাতে ডেটা বিশ্বাসযোগ্য থাকে। Authentication পরে
+  platform দল যোগ করবে, তাই API সহজে সুরক্ষিত করার মতো হতে হবে।
+functional:
+  - department তৈরি, পড়া, হালনাগাদ ও মোছা (অনন্য নাম, ঐচ্ছিক cost centre code)
+  - নাম, অফিসের e-mail, ফোন, পদবি, যোগদানের তারিখ, বেতন ও department সহ কর্মী তৈরি, পড়া, হালনাগাদ ও মোছা
+  - কর্মীর manager নির্ধারণ; কেউ নিজের manager হতে পারবেন না এবং cycle (A manage করে B, B manage করে A) আটকাতে হবে
+  - department, পদবি (contains) ও hired-after তারিখের filter সহ পেজে ভাগ করা, সাজানো কর্মী তালিকা
+  - নাম বা e-mail দিয়ে কর্মী খোঁজা, অক্ষর ছোট-বড় উপেক্ষা করে
+  - একজন কর্মীর direct report দেখানো
+  - department সারাংশ - প্রতি department-এ কর্মীসংখ্যা ও গড় বেতন
+  - row মুছে না ফেলে কর্মীকে soft-delete করা (status LEFT), এবং ডিফল্টভাবে তালিকা থেকে বাদ রাখা
+nonFunctional:
+  - request/response DTO সহ layered architecture (controller, service, repository); entity কখনো service layer-এর বাইরে যায় না
+  - প্রতিটি request DTO-তে Bean Validation; field error সহ একটি সুসংগত JSON ফরম্যাটে error ফেরত
+  - সঠিক status code - 200, Location সহ 201, 204, 400, 404, 409
+  - schema-র জন্য Flyway migration; ddl-auto validate করা
+  - error response ডকুমেন্ট করা সহ /swagger-ui.html-এ OpenAPI documentation
+  - service-এর unit test এবং @WebMvcTest/@DataJpaTest slice; mvn verify পাস করে
+  - create, update ও delete অপারেশনের structured logging, বেতন log না করে
+architecture: |
+  একটি layered Spring Boot অ্যাপ্লিকেশন, feature অনুযায়ী package করা।
+
+  ```text
+  HTTP ──> DispatcherServlet
+            │
+            v
+  department/DepartmentController   employee/EmployeeController     common/ApiExceptionHandler
+            │                               │                         (@RestControllerAdvice)
+            v                               v
+  department/DepartmentService      employee/EmployeeService  ── manager-cycle check, soft delete
+            │                               │
+            v                               v
+  DepartmentRepository (JPA)        EmployeeRepository (JPA + Specifications for filters)
+            └──────────────┬────────────────┘
+                           v
+              PostgreSQL 16 (H2 in tests/dev)   schema by Flyway: db/migration/V1__init.sql
+  ```
+api:
+  - description: department-এর তালিকা
+  - description: "একটি department তৈরি (201; নাম আগে থেকে থাকলে 409)"
+  - description: একটি department প্রতিস্থাপন
+  - description: "একটি department মোছা (সক্রিয় কর্মী থাকলে 409)"
+  - description: পেজে ভাগ করা, filter করা ও সাজানো কর্মী তালিকা
+  - description: "একজন কর্মী (না থাকলে 404)"
+  - description: "একজন কর্মী তৈরি (201 + Location; validation-এ 400; duplicate e-mail-এ 409)"
+  - description: একজন কর্মী প্রতিস্থাপন
+  - description: "manager নির্ধারণ; cycle তৈরি হলে 409"
+  - description: একজন কর্মীর direct report
+  - description: "Soft delete করা হয় (status LEFT), 204"
+  - description: প্রতি department-এর কর্মীসংখ্যা ও গড় বেতন
+tasks:
+  - start.spring.io থেকে প্রজেক্ট তৈরি করুন - Spring Web, Spring Data JPA, Validation, Flyway, PostgreSQL, H2, Actuator; Java 21, Boot 3.5.x
+  - V1__init.sql এবং Department ও Employee entity লিখুন (LAZY ManyToOne association)
+  - request/response record ও mapper তৈরি করুন
+  - manager-cycle যাচাই সহ DepartmentService ও EmployeeService বাস্তবায়ন করুন
+  - সঠিক status code ও Location header সহ controller বাস্তবায়ন করুন
+  - error JSON ফরম্যাট ও field error সহ ApiExceptionHandler যোগ করুন
+  - JPA Specification (বা ঐচ্ছিক parameter সহ @Query) দিয়ে filter করা paging ও স্থিতিশীল sort বাস্তবায়ন করুন
+  - department সারাংশ JPQL projection query হিসেবে লিখুন
+  - springdoc-openapi যোগ করুন এবং error response ডকুমেন্ট করুন
+  - unit test, @WebMvcTest ও @DataJpaTest (Testcontainers PostgreSQL) টেস্ট লিখুন
+  - PostgreSQL সহ Dockerfile ও compose.yaml যোগ করুন, তারপর README লিখুন
+milestones:
+  - id: m1
+    title: Schema ও entity
+    description: Flyway ও JPA mapping সহ ডেটাবেস ডিজাইন।
+    acceptance:
+      - V1__init.sql constraint ও index সহ দুটি টেবিল তৈরি করে
+      - PostgreSQL-এর বিপরীতে ddl-auto=validate দিয়ে অ্যাপ্লিকেশন চালু হয়
+      - association LAZY এবং entity diagram docs/ ফোল্ডারে আছে
+  - id: m2
+    title: CRUD endpoint
+    description: DTO সহ department ও কর্মী।
+    acceptance:
+      - সব CRUD endpoint ডকুমেন্ট করা status code ফেরত দেয় (curl বা HTTP ফাইল দিয়ে যাচাই করা)
+      - controller method signature-এ কোনো entity ক্লাস নেই
+      - কর্মী মুছলে status LEFT হয় এবং ডিফল্ট তালিকা থেকে লুকিয়ে যায়
+  - id: m3
+    title: Validation ও error
+    description: পরিচ্ছন্ন ইনপুট ও সুসংগত error body।
+    acceptance:
+      - অবৈধ e-mail, ফাঁকা নাম, ঋণাত্মক বেতন ও ভবিষ্যতের যোগদানের তারিখ fieldErrors সহ 400 দেয়
+      - duplicate e-mail 409 দেয়; অজানা id 404 দেয়; সব error-এর JSON আকার একই
+      - অপ্রত্যাশিত exception সাধারণ 500 বার্তা দেয় এবং একবারই log হয়
+  - id: m4
+    title: Manager ও report
+    description: cycle থেকে সুরক্ষা সহ manager সম্পর্ক।
+    acceptance:
+      - কর্মীকে নিজেরই manager করা প্রত্যাখ্যান করা হয়
+      - যেকোনো দৈর্ঘ্যের cycle তৈরি 409 দিয়ে প্রত্যাখ্যান করা হয় (তিনজন কর্মী দিয়ে টেস্ট করা)
+      - GET /api/employees/{id}/reports কেবল direct report দেখায়
+  - id: m5
+    title: Paging, filtering ও সারাংশ
+    description: কার্যকর list endpoint।
+    acceptance:
+      - filter একসাথে ব্যবহার করা যায়; response-এ content, page, size, totalElements, totalPages থাকে
+      - whitelist-এ নেই এমন property দিয়ে sort করলে 400 আসে
+      - list endpoint সর্বোচ্চ দুটি SQL statement চালায় (SQL log-এ যাচাই করা)
+  - id: m6
+    title: ডকুমেন্ট, টেস্ট ও container
+    description: রিভিউ করা ও চালানোর উপযোগী করা।
+    acceptance:
+      - Swagger UI error response সহ প্রতিটি endpoint ডকুমেন্ট করে
+      - unit, web-slice ও repository টেস্ট সহ mvn verify পাস করে
+      - docker compose up API ও PostgreSQL চালু করে এবং README তা ব্যাখ্যা করে
+reviewChecklist:
+  - controller পাতলা; business rule (cycle যাচাই, soft delete, uniqueness) service-এ থাকে
+  - API-র সীমায় DTO; entity কখনো serialise করা হয় না
+  - প্রতিটি endpoint সঠিক status code দেয় এবং error ফরম্যাট সর্বত্র হুবহু এক
+  - schema-র মালিক Flyway; টেস্টের বাইরে ddl-auto validate
+  - list endpoint-এ N+1 query নেই (SQL log-এ যাচাই করা)
+  - log-এ কখনো বেতন আসে না
+  - টেস্ট validation error, 404/409 পরিস্থিতি ও manager-cycle নিয়ম কভার করে
+  - OpenAPI docs সম্পূর্ণ ও নির্ভুল
+  - Dockerfile multi-stage build ও non-root user ব্যবহার করে
+  - README চালানো, টেস্ট করা ও প্রধান ডিজাইন সিদ্ধান্তগুলো ব্যাখ্যা করে

@@ -1,0 +1,30 @@
+title: "দুটি build ফাইল পড়ুন - api নাকি implementation?"
+objective: implementation কীভাবে consumer-দের কাছ থেকে একটি dependency লুকিয়ে রাখে এবং কখন library module-এর api দরকার তা ব্যাখ্যা করা।
+instructions: |
+  একটি multi-project Gradle build-এ দুটি module আছে। `core`-এর একটি public মেথড Guava-র একটি type ফেরত দেয়:
+
+  ```java norun
+  // core/src/main/java/com/example/core/Catalog.java
+  public ImmutableList<String> titles() { ... }
+  ```
+
+  `app`-এর একটি ক্লাস `catalog.titles()` কল করে ফলাফলটি একটি `ImmutableList<String>` ভেরিয়েবলে রাখে।
+  `./gradlew :app:compileJava` চালালে `package com.google.common.collect does not exist` দিয়ে ফেল করে। দুটি build ফাইলই
+  (Kotlin DSL) নিচে দেওয়া হলো:
+question: কারণ কী, এবং সবচেয়ে পরিচ্ছন্ন সমাধান কোনটি?
+options:
+  - "Guava-র version-টি Java 21-এর জন্য বেশি নতুন; downgrade করুন"
+  - "implementation, core-এর উপর নির্ভরশীল module-গুলোর compile classpath থেকে Guava-কে দূরে রাখে। Guava যেহেতু core-এর public API-র অংশ, তাই core-এ java-library plugin apply করুন এবং api(\"com.google.guava:guava:33.4.8-jre\") দিয়ে declare করুন"
+  - "app-এ implementation-এর বদলে compileOnly(project(\":core\")) ব্যবহার করতে হবে"
+  - "app-এর testImplementation dependency-টিকে override করছে; JUnit-এর লাইনটি সরান"
+hints:
+  - Gradle দুই ধরনের dependency আলাদা করে দেখে - যেগুলো module ভেতরে ভেতরে ব্যবহার করে, আর যেগুলো তার public মেথডের signature-এ দেখা যায়।
+  - কোন plugin api configuration যোগ করে - java নাকি java-library?
+explanation: |
+  `implementation` মানে "core ভেতরে ভেতরে Guava ব্যবহার করে": consumer-রা run time-এ Guava পায়, কিন্তু সেটি তাদের compile
+  classpath-এ থাকে **না**। সাধারণত আপনি এটাই চান - এতে build দ্রুত হয় এবং ভেতরের খুঁটিনাটি আড়ালে থাকে - কিন্তু এখানে
+  `core` একটি public মেথডে `ImmutableList` প্রকাশ করছে, তাই `app` সেটির বিপরীতে compile করতে পারছে না। `api` configuration
+  (**java-library** plugin থেকে আসে) একটি dependency-কে module-এর API-র অংশ হিসেবে declare করে এবং consumer-দের compile
+  classpath-এ পৌঁছে দেয়। বিকল্প হলো type-টি বাইরে ফাঁস হওয়া বন্ধ করা - `core` থেকে `List<String>` ফেরত দেওয়া - এতে
+  `implementation` রাখা যায় এবং প্রায়ই এটি ভালো ডিজাইন। `compileOnly` দিলে runtime classpath থেকে `core`-ই বাদ পড়ত, আর
+  JUnit-এর লাইনটি শুধু `app`-এর টেস্টে প্রভাব ফেলে।

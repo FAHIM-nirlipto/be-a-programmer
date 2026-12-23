@@ -1,0 +1,35 @@
+title: "আপনার প্রথম ক্লাস - Rectangle"
+objective: field আর instance মেথডসহ একটি ছোট ক্লাস ডিজাইন করা, কয়েকটি অবজেক্ট তৈরি করা এবং সেগুলোর তুলনা করা।
+instructions: |
+  একটি ফ্লোরিং কোম্পানি ঘরগুলোকে আয়তক্ষেত্র ধরে মাপে। (একই ফাইলে, `Main`-এর উপরে) `Rectangle` নামে একটি ক্লাস লিখুন,
+  যাতে থাকবে:
+
+  * `width` ও `height` field (`double`),
+  * একটি constructor `Rectangle(double width, double height)`,
+  * মেথড `double area()`, `double perimeter()` আর `boolean isSquare()`,
+  * একটি `toString()` যা যেমন `3.0x4.0` ফেরত দেয়।
+
+  তারপর `main`-এ:
+
+  * ইনপুট (stdin): `n`, তারপর `n` টি জোড়া `width height` (`n >= 1`)।
+  * প্রতিটি আয়তক্ষেত্রের জন্য দুই দশমিক ঘরে প্রিন্ট করুন: `<toString>: area <area>, perimeter <perimeter>`, আর সেটি
+    বর্গক্ষেত্র হলে পরে ` (square)` যোগ করুন।
+  * সবশেষে সবচেয়ে বড় ক্ষেত্রফলের আয়তক্ষেত্রটির জন্য `Largest: <toString>` প্রিন্ট করুন (সমান হলে প্রথমটি)।
+
+  উদাহরণ - ইনপুট `2` / `3 4` / `5 5`:
+
+  ```text
+  3.0x4.0: area 12.00, perimeter 14.00
+  5.0x5.0: area 25.00, perimeter 20.00 (square)
+  Largest: 5.0x5.0
+  ```
+hints:
+  - "আয়তক্ষেত্রগুলো একটি অ্যারেতে রাখুন, Rectangle[] rooms = new Rectangle[n];, আর প্রতিটি new Rectangle(w, h) দিয়ে তৈরি করুন।"
+  - |-
+    String.format("%s: area %.2f, perimeter %.2f", r, r.area(), r.perimeter()) %s-এর জন্য নিজে থেকেই toString() ব্যবহার করে।
+  - সবচেয়ে বড়টি খুঁজতে এ পর্যন্ত সেরা আয়তক্ষেত্রটির reference রাখুন, আর অন্য কারও ক্ষেত্রফল কঠোরভাবে বড় হলেই কেবল সেটি বদলান।
+explanation: |
+  প্রতিটি `Rectangle` অবজেক্ট নিজের width ও height বহন করে, আর তার মেথডগুলো *নিজের* field থেকেই উত্তর হিসাব করে - অবজেক্টের
+  মূল ধারণাটি এটাই। `toString()` প্রতিটি অবজেক্টকে পড়ার মতো একটি রূপ দেয়, যা `%s` আর স্ট্রিং concatenation নিজে থেকেই
+  ব্যবহার করে। সেরা অবজেক্টটির (তার index বা area-র বদলে) reference রাখা একটি প্রচলিত pattern; `>=` নয়, `>` ব্যবহার
+  করলে সমান হলে প্রথম আয়তক্ষেত্রটিই থেকে যায়।

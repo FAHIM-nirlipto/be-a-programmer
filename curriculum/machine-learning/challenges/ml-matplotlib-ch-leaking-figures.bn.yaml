@@ -1,0 +1,33 @@
+title: বারোটি chart, কিন্তু সব লাইন সব chart-এ
+objective: প্রতিটি chart-এর জন্য আলাদা, স্পষ্ট একটি Figure ও Axes ব্যবহার করা এবং লুপে figure বন্ধ করা।
+instructions: |
+  একটি স্ক্রিপ্ট প্রতিটি product-এর জন্য মাসিক বিক্রির একটি করে chart সেভ করে (এতে matplotlib লাগে, তাই শুধু পড়ার জন্য
+  দেখানো হয়েছে):
+
+  ```python norun
+  import matplotlib.pyplot as plt
+
+  for product, monthly in sales.items():          # 12 products
+      plt.plot(range(1, 13), monthly, label=product)
+      plt.legend()
+      plt.savefig(f"charts/{product}.png")
+  ```
+
+  প্রথম PNG-টি ঠিকই দেখায়। দ্বিতীয়টিতে দুটি লাইন, তৃতীয়টিতে তিনটি, আর শেষটিতে বারোটিই দেখা যায়। একটি notebook-এ কয়েকবার
+  চালানোর পর matplotlib সতর্কও করে: `More than 20 figures have been opened`।
+question: সবচেয়ে ভালো সমাধান কোনটি?
+options:
+  - "plt.plot()-এর আগে plt.legend() কল করুন, যাতে প্রতিটি chart নিজের legend পায়"
+  - "প্রতিটি iteration-এ নতুন Figure ও Axes বানান - fig, ax = plt.subplots() - ax.plot, ax.legend ও fig.savefig দিয়ে আঁকুন, তারপর plt.close(fig) দিয়ে সেটি মুক্ত করুন"
+  - "chart-গুলো .png-এর বদলে .svg হিসেবে সেভ করুন"
+  - "plt.savefig-এর বদলে plt.show() ব্যবহার করুন, যাতে figure নিজে থেকেই reset হয়"
+hints:
+  - "plt.plot বর্তমান Axes-এ আঁকে। লুপের কোনো কিছু কি নতুন Axes বানায়?"
+  - সতর্কবার্তাটি বলছে figure-গুলো memory-তে থেকে যাচ্ছে। কোন কলটি একটি figure ছেড়ে দেয়?
+explanation: |
+  pyplot-এর ফাংশনগুলো **বর্তমান** Figure ও Axes-এ আঁকে, আর লুপের কোনো কিছুই কখনো নতুন একটি বানায় না, তাই প্রতিটি iteration সেভ
+  করার আগে একই chart-এ আরেকটি লাইন যোগ করে। লুপের ভেতরে `fig, ax = plt.subplots()` বানালে প্রতিটি product নিজের পরিষ্কার
+  canvas পায়, আর `ax.` ও `fig.` মেথড ব্যবহার করলে কোন chart-এ আঁকছেন তা স্পষ্ট থাকে - স্ক্রিপ্টের জন্য এই object-oriented
+  style-ই সুপারিশ করা হয়। `plt.close(fig)` memory ছেড়ে দেয়; এটি ছাড়া লম্বা লুপ আর notebook-এ খোলা figure জমতে থাকে (তাই 20-এর
+  বেশি হওয়ার সতর্কবার্তা)। ফাইল ফরম্যাট বা `legend`-এর ক্রমে কিছু যায় আসে না, আর `plt.show()` হলো interactive দেখার জন্য,
+  ফাইল সেভ করার জন্য নয়।

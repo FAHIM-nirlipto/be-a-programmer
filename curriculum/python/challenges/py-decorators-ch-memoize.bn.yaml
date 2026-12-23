@@ -1,0 +1,26 @@
+title: নিজের memoize decorator লিখুন
+objective: কল-এর argument দিয়ে key করা একটি closure dictionary ব্যবহার করে caching decorator তৈরি করা।
+instructions: |
+  `functools.cache` তো আছেই, কিন্তু ইন্টারভিউয়াররা আপনাকে সেটি নিজে লিখতে বলতে ভালোবাসেন। `functools.cache` বা
+  `lru_cache` **ছাড়া** `memoize` ইমপ্লিমেন্ট করুন।
+
+  প্রোগ্রামটি global `calls`-এ গুনে রাখে `fib`-এর বডি আসলে কতবার চলল। memoize ঠিক থাকলে প্রতিটি আলাদা `n` মাত্র একবার
+  হিসাব হয় - একাধিক query জুড়েও।
+
+  * ইনপুট (stdin): এক লাইনে 0 থেকে 30-এর মধ্যে এক বা একাধিক পূর্ণসংখ্যা, স্পেস দিয়ে আলাদা।
+  * আউটপুট: প্রতিটি query-র জন্য ক্রমানুসারে `fib(n) = value`, তারপর `calls=<number of real executions>`।
+
+  উদাহরণ: ইনপুট `10 5 12` দিলে প্রিন্ট হয় `fib(10) = 55`, `fib(5) = 5`, `fib(12) = 144`, `calls=13`
+  (প্রথম query-তে 0..10 হিসাব হয়, দ্বিতীয়টিতে নতুন কিছু না, আর তৃতীয়টিতে শুধু 11 ও 12)।
+
+  `fib` এবং তার নিচের কোড বদলাবেন না।
+hints:
+  - cache dictionary-টি অবশ্যই wrapper-এর বাইরে (memoize-এর scope-এ) থাকবে, যাতে এক কল থেকে আরেক কলে টিকে থাকে।
+  - args tuple-কে dictionary key হিসেবে ব্যবহার করুন। key না থাকলেই কেবল func কল করুন।
+  - |-
+    কাঠামো: cache = {} / @functools.wraps(func) def wrapper(*args): if args not in cache: cache[args] = func(*args); return cache[args]
+explanation: |
+  `cache` dictionary-টি প্রতিটি decorate করা ফাংশনের জন্য একবারই তৈরি হয়, যখন `memoize(fib)` চলে। wrapper সেটিকে closure-এ
+  ধরে রাখে, তাই প্রতিটি কল - recursive কলগুলোসহ, কারণ সেগুলোও `fib` নাম হয়ে wrapper-এর মধ্য দিয়েই যায় - আগে cache দেখে।
+  প্রতিটি আলাদা argument ঠিক একবার হিসাব হয়, ফলে একটি exponential অ্যালগরিদম linear হয়ে যায়। int hashable বলে argument-এর
+  tuple key হিসেবে কাজ করে; যে memoize করা ফাংশন লিস্ট নেয় তার জন্য অন্য key কৌশল লাগত।

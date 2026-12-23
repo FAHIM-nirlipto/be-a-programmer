@@ -1,0 +1,31 @@
+title: "Go নাকি no-go?"
+objective: টেস্টের প্রমাণ ব্যবহার করে রিলিজের সিদ্ধান্তে exit criteria প্রয়োগ করা।
+instructions: |
+  একটি বিশ্ববিদ্যালয়ের রেজাল্ট পোর্টালের test plan-এ system testing-এর জন্য এই **exit criteria** নির্ধারণ করা হয়েছে:
+
+  1. পরিকল্পিত high-priority test case-এর 100% execute হতে হবে
+  2. execute করা টেস্টগুলোর সামগ্রিক pass rate অন্তত 95% হতে হবে
+  3. কোনো critical বা major defect খোলা থাকবে না (minor-গুলো product owner-এর অনুমোদন নিয়ে পিছিয়ে দেওয়া যাবে)
+
+  রিলিজের দিনের test summary বলছে:
+
+  * পরিকল্পিত টেস্ট 320টি (60টি high priority); execute হয়েছে 312টি, যার মধ্যে 60টি high-priority টেস্টের সবগুলোই আছে
+  * 301টি pass করেছে, 11টি fail করেছে
+  * খোলা defect: 0টি critical, 1টি major ("যেসব শিক্ষার্থীর retake আছে, তাদের result PDF-এ আগের সেমিস্টারের GPA দেখায়"),
+    6টি minor (layout সমস্যা), 6টি minor-এর সবগুলোই পিছিয়ে দেওয়ার অনুমোদন পেয়েছে
+question: সঠিক সুপারিশ কোনটি?
+options:
+  - "রিলিজ করুন - pass rate 95%-এর বেশি এবং সব high-priority টেস্ট চালানো হয়েছে।"
+  - "এখনই রিলিজ করবেন না - খোলা major defect-টি criterion 3 ভঙ্গ করছে; সেটি ঠিক করে আবার টেস্ট করুন (সাথে result-সংশ্লিষ্ট অংশের regression), অথবা ঝুঁকি লিখিতভাবে নথিভুক্ত করে stakeholder-দের দিয়ে criteria আনুষ্ঠানিকভাবে বদলান।"
+  - "রিলিজ করবেন না - পরিকল্পিত 8টি টেস্ট execute হয়নি, তাই criterion 1 পূরণ হয়নি।"
+  - "রিলিজ করুন, কারণ minor defect-গুলো পিছিয়ে দেওয়ার অনুমোদন পেয়েছে।"
+hints:
+  - execute করা টেস্টের pass rate হিসাব করুন - 312টির মধ্যে 301টি।
+  - Criterion 1 শুধু high-priority টেস্টের কথা বলে। 60টির সবগুলো কি execute হয়েছে?
+  - defect-এর তালিকাটি criterion 3-এর সাথে ভালো করে মিলিয়ে দেখুন - কোন severity-র defect এখনো খোলা আছে?
+explanation: |
+  pass rate হলো 301 / 312 = 96.5%, তাই criterion 2 পূরণ হয়েছে, আর 60টি high-priority টেস্টের সবগুলো চলেছে, তাই
+  criterion 1-ও পূরণ হয়েছে (যে 8টি টেস্ট execute হয়নি সেগুলো high priority নয়)। কিন্তু খোলা থাকা একটি **major** defect
+  criterion 3 ভঙ্গ করে - আর defect-টি বেশ বিশ্রী: শিক্ষার্থীরা ভুল GPA দেখছে। tester-এর কাজ হলো বিষয়টি পরিষ্কারভাবে
+  জানানো এবং সুপারিশ করা যে এটি ঠিক করে আবার টেস্ট করার আগে, অথবা stakeholder-রা স্পষ্টভাবে ঝুঁকি মেনে নিয়ে criteria
+  না বদলানো পর্যন্ত রিলিজ করা উচিত নয়। exit criteria তখনই মূল্যবান, যখন সেগুলো সততার সাথে প্রয়োগ করা হয়।

@@ -1,0 +1,32 @@
+title: "একটি collection resource-এর pagination link"
+objective: paginated collection response ডিজাইন করা - আইটেমের range, মোট page, prev/next link - এবং অবৈধ paging 400 দিয়ে বাতিল করা।
+instructions: |
+  `GET /api/books?page=P&size=S` বইয়ের collection-এর একটি page ফেরত দেয়। page গোনা শুরু **শূন্য থেকে** (page 0 হলো প্রথম
+  page, যেমন Spring Data-তে)। আপনার কাজ হলো API আইটেমগুলোর পাশে যে metadata দেয় সেটি তৈরি করা।
+
+  **stdin**-এর প্রতিটি ফাঁকা নয় এমন লাইন `total page size` - ডেটাবেসে বইয়ের সংখ্যা, চাওয়া page এবং চাওয়া page size। প্রতিটি
+  লাইনের জন্য একটি করে লাইন প্রিন্ট করুন:
+
+  * `page < 0`, `size < 1` অথবা `size > 100` হলে: প্রিন্ট করুন `400 Bad Request`।
+  * নইলে `pages` = page-এর সংখ্যা হিসাব করুন (total ভাগ size, **উপরের দিকে round করা**; total 0 হলে 0) এবং প্রিন্ট করুন
+
+    ```text
+    200 items 21-30 of 95 | pages 10 | prev /api/books?page=1&size=10 | next /api/books?page=3&size=10
+    ```
+
+    * `items a-b`-তে 1 থেকে শুরু হওয়া অবস্থান ব্যবহার হয়: a = page * size + 1, b = (page + 1) * size এবং total-এর মধ্যে ছোটটি।
+      page যদি শেষ page পেরিয়ে যায় (`page >= pages`), তবে বদলে `items none` প্রিন্ট করুন।
+    * 0 < page < pages হলে `prev` page - 1-এর link দেয়, নইলে `prev none`।
+    * page + 1 < pages হলে `next` page + 1-এর link দেয়, নইলে `next none`।
+    * প্রতিটি link-এ একই `size` রাখুন।
+hints:
+  - আগে validate করুন - size 0 হলে ভাগটি ক্র্যাশ করবে। query string-এ ক্লায়েন্টের ভুল মানে 400, 500 নয়।
+  - "10টি করে 95টি বইয়ের জন্য 10টি page লাগে, 9টি নয়। Math.ceilDiv(total, size) (Java 18+) অথবা (total + size - 1) / size ব্যবহার করুন।"
+  - শেষ page-টি সাধারণত ছোট হয় - b = Math.min((page + 1) * size, total)। if statement আর "none" fallback দিয়ে prev ও next বানান।
+explanation: |
+  pagination একটি collection endpoint-কে দ্রুত ও তার response-কে ছোট রাখে, আর ক্লায়েন্টরা নিজে হিসাব না করেই metadata-র উপর
+  ভরসা করে "Previous / Next" বাটন বানায়। তিনটি খুঁটিনাটি এটিকে সঠিক করে: page-এর সংখ্যা একটি **ceiling** division (95টি
+  আইটেমের জন্য 10টি page), শেষ page ছোট হয় বলে শেষ অবস্থানটি total-এ সীমিত রাখা হয়, আর লক্ষ্য page থাকলে তবেই link দেওয়া
+  হয়। শেষ পেরিয়ে যাওয়া ফাঁকা page-ও একটি বৈধ `200` উত্তর - collection-টি আছে, শুধু সেখানে কিছু নেই - অথচ ঋণাত্মক page বা
+  size 0 হলো ক্লায়েন্টের ভুল, তাই API `500` দিয়ে ক্র্যাশ না করে `400 Bad Request` দেয়। `size`-কে 100-তে সীমিত রাখলে ডেটাবেস
+  `size=1000000`-এর হাত থেকে বাঁচে।

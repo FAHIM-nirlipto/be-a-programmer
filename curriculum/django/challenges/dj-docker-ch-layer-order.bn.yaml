@@ -1,0 +1,21 @@
+title: "প্রতিটি build-এ আট মিনিট লাগছে কেন?"
+objective: একটি Dockerfile পড়া, তার cache আচরণ ব্যাখ্যা করা এবং rebuild দ্রুত রাখে এমন instruction-এর ক্রম বেছে নেওয়া।
+instructions: |
+  Campus Events টিমের অভিযোগ: কোনো view-তে একটিমাত্র লাইন বদলালেও `docker compose build` আট মিনিট সময় নেয়, যার বেশির ভাগ
+  যায় `psycopg` ও অন্যান্য dependency compile করতে। Dockerfile-টি পড়ুন।
+question: কোন নতুন ক্রমটি শুধু application কোড বদলালে ধীর ধাপগুলোকে cached রাখে?
+options:
+  - "CMD-কে ফাইলের একেবারে উপরে নিন, যাতে Docker দ্রুত চালু হয়"
+  - "ক্রম একই রাখুন, কিন্তু pip install-এ --no-cache-dir যোগ করুন"
+  - "FROM, ENV, WORKDIR, RUN apt-get ..., COPY requirements.txt ., RUN pip install ..., COPY . ., RUN collectstatic, CMD"
+  - "FROM, ENV, WORKDIR, COPY . ., RUN pip install ..., RUN apt-get ..., RUN collectstatic, CMD"
+hints:
+  - কোনো layer আবার build হয় যখন তার নিজের ইনপুট বদলায়, অথবা আগের কোনো layer আবার build হয়।
+  - প্রতিবার কোড এডিট করলে কোন instruction-এর ইনপুট বদলায়? তার পরের সবকিছুও আবার build হয়।
+  - system package ও পাইথনের dependency খুব কম বদলায়; কোড কপি করার আগেই সেগুলো build হওয়া উচিত।
+explanation: |
+  `COPY . .` পুরো প্রজেক্ট কপি করে, তাই যেকোনো কোড এডিট সেই layer **এবং তার পরের প্রতিটি layer** বাতিল করে দেয় - এর মধ্যে
+  আছে `apt-get` ও `pip install`, যেগুলোই ধীর ধাপ। আগে system package-গুলো বসিয়ে, তারপর কেবল `requirements.txt` কপি করে
+  dependency ইনস্টল করে, বাকি কোড পরে কপি করলে কোড বদলালে শুধু `COPY . .` ও `collectstatic` আবার build হয়।
+  `--no-cache-dir` image ছোট করে, কিন্তু build দ্রুত করে না; `CMD`-এর অবস্থান caching-এ কোনো প্রভাব ফেলে না; আর option D
+  এখনো কোডই আগে কপি করছে। একটি multi-stage build বাড়তি হিসেবে `build-essential`-কে চূড়ান্ত image-এর বাইরে রাখতে পারে।

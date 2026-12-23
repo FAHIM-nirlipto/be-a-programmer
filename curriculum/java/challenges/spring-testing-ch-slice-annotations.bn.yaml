@@ -1,0 +1,27 @@
+title: সঠিক test slice বেছে নিন
+objective: নির্দিষ্ট testing লক্ষ্যের জন্য @WebMvcTest, @DataJpaTest আর @SpringBootTest-এর মধ্য থেকে সঠিকটি বেছে নেওয়া।
+instructions: |
+  আপনি Library API-র এই আচরণটি **দ্রুত**, কোনো ডেটাবেস ছাড়া প্রমাণ করতে চান:
+
+  > খালি title সহ `POST /api/books` দিলে `400` উত্তর আসে, JSON body-তে `fieldErrors.title` থাকে, এবং service কখনো কল হয়
+  > না।
+
+  `BookController` নির্ভর করে `BookService`-এর উপর। আপনার error format আসে `ApiExceptionHandler`
+  (একটি `@RestControllerAdvice`) থেকে। Security চালু আছে।
+question: কোন test setup-টি সবচেয়ে মানানসই?
+options:
+  - "Testcontainers PostgreSQL ডেটাবেস সহ @SpringBootTest, TestRestTemplate দিয়ে endpoint কল করা"
+  - "MockMvc সহ @WebMvcTest(BookController.class), @MockitoBean BookService, @WithMockUser(roles = \"ADMIN\"), তারপর verify(bookService, never()).create(any())"
+  - "@DataJpaTest, খালি title সহ একটি Book save করে exception আশা করা"
+  - "একটি সাধারণ JUnit test যা সরাসরি new BookController(null).create(request) কল করে"
+hints:
+  - আচরণটি থাকে web layer-এ - request parsing, validation, exception handler, JSON আউটপুট। কোন slice ঠিক সেই layer-টুকুই load করে?
+  - service-এর জায়গায় অবশ্যই একটি mock বসাতে হবে, যাতে আপনি verify করতে পারেন যে সেটি কখনো কল হয়নি।
+explanation: |
+  `@WebMvcTest(BookController.class)` শুধু MVC slice চালু করে: controller, `@RestControllerAdvice` class, Jackson,
+  validation আর security filter chain - কোনো repository নেই, ডেটাবেস নেই, তাই এক-দুই সেকেন্ডেই চলে যায়। `@MockitoBean`
+  (Spring Framework 6.2 / Boot 3.4+; এটি deprecated `@MockBean`-এর জায়গা নিয়েছে) context-এ `BookService`-এর একটি Mockito
+  mock বসায়, আর spring-security-test-এর `@WithMockUser(roles = "ADMIN")` আপনাকে authorization rule পার করিয়ে দেয়।
+  Testcontainers সহ পূর্ণ `@SpringBootTest`-ও কাজ করত, তবে সেটি সবচেয়ে ধীর পথ, তাই অল্প কিছু end-to-end test-এর জন্য রাখাই
+  ভালো। `@DataJpaTest` repository test করে, HTTP validation নয়। controller মেথড সরাসরি কল করলে যা যা test করতে চেয়েছিলেন
+  তার সবটাই বাদ পড়ে: `@Valid` নেই, JSON নেই, exception handler-ও নেই।

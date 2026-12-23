@@ -1,0 +1,120 @@
+title: Student Management কনসোল অ্যাপ
+summary: >
+  একটি ছোট কোচিং সেন্টারের জন্য menu-চালিত Java 21 কনসোল প্রোগ্রাম, যা শিক্ষার্থী, কোর্স আর enrolment মেমোরিতে এবং
+  একটি CSV ফাইলে রাখে। এতে আপনি ক্লাস, record, কালেকশন, exception, ফাইল I/O আর JUnit 5 অনুশীলন করবেন - এবং কোনো
+  framework ছাড়াই, ঠিক একটি আসল ব্যাকএন্ডের মতো কোডকে স্তরে (model, repository, service, UI) সাজাবেন।
+scenario: |
+  রহমান সাহেব প্রায় 80 জন শিক্ষার্থীর একটি সান্ধ্যকালীন কোচিং সেন্টার চালান। আজও তিনি সবকিছু একটা কাগজের রেজিস্টারে
+  রাখেন: নাম, e-mail ঠিকানা, কে কোন ক্লাসে পড়ে আর কোন কোন কোর্সে আসে। এই মাসেই তিনি একই শিক্ষার্থীকে দুবার ভর্তি করেছেন,
+  আর একবার একটা পাতা হারিয়ে ফেলেছেন। তিনি আপনার কাছে এমন একটি সহজ প্রোগ্রাম চান যা অফিসের ল্যাপটপে চলবে - ইন্টারনেট
+  লাগবে না, জাভা ছাড়া অন্য কিছু ইনস্টল করতে হবে না - যা দিয়ে তিনি শিক্ষার্থী যোগ, খোঁজা, হালনাগাদ ও মুছে ফেলা এবং
+  কোর্সে ভর্তি করাতে পারবেন, আর ডেটা এমন একটি ফাইলে নিরাপদে থাকবে যা প্রোগ্রাম বন্ধ করে আবার চালু করলেও টিকে থাকে।
+functional:
+  - নম্বর দেওয়া একটি প্রধান menu দেখানো এবং ইউজার Exit বেছে না নেওয়া পর্যন্ত লুপ চালানো
+  - first name, last name, e-mail ও grade (1-12) দিয়ে শিক্ষার্থী যোগ করা; প্রোগ্রাম নিজে একটি অনন্য id দেয়
+  - সব শিক্ষার্থীর তালিকা last name, তারপর first name অনুযায়ী সাজিয়ে দেখানো
+  - নাম বা e-mail-এর অংশবিশেষ দিয়ে শিক্ষার্থী খোঁজা, অক্ষর ছোট-বড় উপেক্ষা করে
+  - id দিয়ে শিক্ষার্থীর তথ্য হালনাগাদ করা
+  - yes/no নিশ্চিতকরণের পর id দিয়ে শিক্ষার্থী মুছে ফেলা
+  - নির্দিষ্ট কোর্স তালিকা থেকে শিক্ষার্থীকে কোর্সে enrol করা; একই enrolment দুবার হলে প্রত্যাখ্যান
+  - একজন শিক্ষার্থীর বিস্তারিত তথ্য তার enrol করা কোর্সের তালিকা সহ দেখানো
+  - প্রতিটি পরিবর্তনের পর সব ডেটা CSV ফাইলে save করা এবং চালু হওয়ার সময় load করা
+nonFunctional:
+  - ভুল ইনপুট (সংখ্যার জায়গায় অক্ষর, ফাঁকা নাম, ভুল ধাঁচের e-mail, সীমার বাইরের grade) কখনো প্রোগ্রাম ক্র্যাশ করায় না; ইউজার স্পষ্ট বার্তা পান এবং আবার চেষ্টা করতে পারেন
+  - e-mail ঠিকানা অনন্য (অক্ষর ছোট-বড় উপেক্ষা করে)
+  - ডেটা ফাইল নিরাপদভাবে লেখা হয় (আগে একটি temporary ফাইলে লিখে তারপর move), যাতে ক্র্যাশে ফাইল নষ্ট না হয়
+  - কোড model, repository, service ও ui package-এ ভাগ করা; UI কখনো সরাসরি ফাইল ছোঁয় না
+  - business rule-গুলো JUnit 5 টেস্টে কভার করা, যা mvn test দিয়ে চলে
+architecture: |
+  সাদামাটা Java 21, কোনো framework নেই। স্তরগুলো interface-এর মাধ্যমে যোগাযোগ করে, তাই in-memory ও CSV repository একটির
+  বদলে আরেকটি বসানো যায় এবং ফাইল ছাড়াই service টেস্ট করা যায়।
+
+  ```text
+  App (main) ── wires everything together
+     │
+     v
+  ui/ConsoleMenu ── reads Scanner input, prints results, catches StudentAppException
+     │ calls
+     v
+  service/StudentService ── validation, uniqueness, enrolment rules, sorting/searching (streams)
+     │ uses
+     v
+  repository/StudentRepository (interface)
+     ├── InMemoryStudentRepository   TreeMap<Integer, Student>
+     └── CsvFileStudentRepository    wraps the in-memory one + reads/writes data/students.csv
+  model/   Student, Course (record), CourseCatalog, StudentForm (record)
+  exception/ StudentAppException -> ValidationException, DuplicateEmailException, StudentNotFoundException, StorageException
+  ```
+api:
+  - description: "প্রতিটি field জিজ্ঞেস করা, যাচাই করা, save করা, নতুন id প্রিন্ট করা"
+  - description: "last name তারপর first name অনুযায়ী সাজানো টেবিল"
+  - description: "নাম বা e-mail-এ অক্ষর ছোট-বড় উপেক্ষা করে মিল খোঁজা"
+  - description: "id জিজ্ঞেস করা, বর্তমান মান দেখানো, Enter চাপলে আগের মান থেকে যায়"
+  - description: "id ও নিশ্চিতকরণ চাওয়া"
+  - description: "একটি কোর্স কোড বেছে নেওয়া; duplicate প্রত্যাখ্যান"
+  - description: "শিক্ষার্থীর field ও enrol করা কোর্স"
+  - description: "কোর্সের তালিকা প্রিন্ট করা"
+  - description: "save করে বেরিয়ে যাওয়া"
+tasks:
+  - Java 21 ও JUnit 5 সহ একটি Maven প্রজেক্ট তৈরি করুন (অথবা দেওয়া implementation থেকে শুরু করুন এবং আগে সেটি পড়ে নিন)
+  - private field, constructor, getter, id-ভিত্তিক equals/hashCode আর toString সহ Student ক্লাস লিখুন
+  - Course record এবং পাঁচটি নির্দিষ্ট কোর্স সহ একটি CourseCatalog লিখুন
+  - StudentRepository interface সংজ্ঞায়িত করুন এবং TreeMap দিয়ে InMemoryStudentRepository বাস্তবায়ন করুন
+  - add, update, delete, search, list ও enrol সহ StudentService লিখুন, যা custom exception ছোড়ে
+  - লুপ, arrow-ধাঁচের switch আর নিরাপদ সংখ্যা parsing সহ ConsoleMenu বানান
+  - java.nio.file দিয়ে CsvFileStudentRepository বাস্তবায়ন করুন, comma ও quote-এর escaping সহ
+  - service (duplicate, validation, enrolment) এবং @TempDir দিয়ে CSV round trip-এর JUnit টেস্ট লিখুন
+  - mvn package দিয়ে package করে JAR চালান; README লিখুন
+milestones:
+  - id: m1
+    title: ডেটা মডেল করা
+    description: model ক্লাস এবং exception hierarchy তৈরি করুন।
+    acceptance:
+      - Student, Course ও CourseCatalog compile হয় এবং id-র কোনো public setter নেই
+      - ফাঁকা নাম বা 1-12-এর বাইরের grade দিয়ে Student তৈরি করা যায় না (constructor validation)
+      - exception ক্লাসগুলো একটি সাধারণ StudentAppException extend করে
+  - id: m2
+    title: service-এর মাধ্যমে in-memory CRUD
+    description: repository interface, in-memory repository এবং service বাস্তবায়ন করুন।
+    acceptance:
+      - একই e-mail (অক্ষর ছোট-বড় ভিন্ন) দিয়ে দুজন শিক্ষার্থী যোগ করলে DuplicateEmailException হয়
+      - তালিকায় শিক্ষার্থীরা last name, তারপর first name অনুযায়ী সাজানো থাকে
+      - "\"kha\" খুঁজলে \"Ayesha Khan\" এবং \"khalid@example.org\" দুটোই পাওয়া যায়"
+  - id: m3
+    title: কনসোল menu
+    description: একটি menu লুপকে service-এর সাথে যুক্ত করুন।
+    acceptance:
+      - প্রতিটি menu অপশন শুরু থেকে শেষ পর্যন্ত কাজ করে
+      - সংখ্যার জায়গায় "abc" লিখলে ক্র্যাশ না করে বার্তা দেখায় এবং আবার জিজ্ঞেস করে
+      - Exit বিদায়বার্তা দিয়ে পরিচ্ছন্নভাবে প্রোগ্রাম বন্ধ করে
+  - id: m4
+    title: Enrolment
+    description: শিক্ষার্থীদের কোর্সে enrol করুন এবং বিস্তারিত দেখান।
+    acceptance:
+      - একজন শিক্ষার্থী একাধিক কোর্সে enrol হতে পারে
+      - একই শিক্ষার্থীকে একই কোর্সে দুবার enrol করলে স্পষ্ট বার্তা দিয়ে প্রত্যাখ্যান করা হয়
+      - শিক্ষার্থীর বিস্তারিত তথ্যে কোর্স কোড ও শিরোনাম দেখায়
+  - id: m5
+    title: CSV-তে সংরক্ষণ
+    description: প্রতিটি পরিবর্তনের পর save করুন এবং চালু হওয়ার সময় load করুন।
+    acceptance:
+      - প্রোগ্রাম আবার চালু করলে সব শিক্ষার্থী ও enrolment আগের মতোই থাকে
+      - comma বা quote থাকা নাম save/load round trip-এর পরও অক্ষত থাকে
+      - ডেটা ফাইল মুছে প্রোগ্রাম চালু করলে কোনো error ছাড়াই ফাঁকা store তৈরি হয়
+  - id: m6
+    title: টেস্ট ও README
+    description: স্বয়ংক্রিয় টেস্ট ও ডকুমেন্টেশন।
+    acceptance:
+      - service rule ও CSV round trip কভার করা অন্তত 10টি টেস্ট সহ mvn test পাস করে
+      - README-তে build, run ও test করার নিয়ম আর একটি নমুনা session দেখানো আছে
+      - কোড একটি public Git repository-তে push করা হয়েছে
+reviewChecklist:
+  - ভুল ইনপুটে প্রোগ্রাম কখনো ক্র্যাশ করে না; প্রতিটি error বার্তা ইউজারকে বলে দেয় কী করতে হবে
+  - ConsoleMenu-তে কোনো business rule নেই; UI শুধু ইনপুট পড়ে আর আউটপুট প্রিন্ট করে
+  - field-গুলো private; বাইরে থেকে id বদলানো যায় না
+  - কালেকশন ভেবেচিন্তে বেছে নেওয়া হয়েছে (ক্রমানুসারী id-র জন্য TreeMap, enrolment-এর জন্য Set)
+  - CSV writer comma ও quote escape করে এবং temporary ফাইলের মাধ্যমে লেখে
+  - custom exception-এ স্পষ্ট বার্তা আছে; কোনো ফাঁকা catch ব্লক নেই
+  - mvn test পাস করে এবং টেস্টগুলো duplicate-email ও duplicate-enrolment নিয়ম কভার করে
+  - README-তে নমুনা session সহ build, run ও test করার নিয়ম আছে
+  - কোড সুসংগতভাবে format করা এবং ছোট, সুন্দর নামের commit-এ জমা দেওয়া

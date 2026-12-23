@@ -1,0 +1,106 @@
+title: Concurrent Data Processing Pipeline
+summary: >
+  প্রোডাকশন-মানের একটি ডেটা pipeline বানান যা বড় log বা event ফাইল এবং একটি HTTP API থেকে বাড়তি তথ্য নেয়, generator
+  দিয়ে streaming ভঙ্গিতে প্রক্রিয়া করে, asyncio দিয়ে I/O concurrently চালায়, ফলাফল SQLite বা PostgreSQL-এ রাখে, আর
+  configuration, structured logging, profiling ও সম্পূর্ণ test suite সহ একটি CLI দেয়। এতে মাঝারি ও পেশাদার পর্যায়ের
+  সবকিছু একসাথে কাজে লাগে।
+scenario: |
+  ঢাকার একটি ডেলিভারি স্টার্টআপ "ParcelGo" তাদের rider অ্যাপ থেকে প্রতি ঘণ্টায় একটি JSON-lines event ফাইল লেখে:
+  পার্সেল তোলা হলো, rider-এর অবস্থান ping, ডেলিভারি হলো, ডেলিভারি ব্যর্থ হলো। ব্যস্ত দিনে ফাইল 2 GB পর্যন্ত হয়।
+  অপারেশন ম্যানেজারদের প্রতিদিন একটি dashboard টেবিল দরকার: এলাকাভিত্তিক ডেলিভারি, গড় ডেলিভারি সময়, ব্যর্থতার কারণ আর
+  সবচেয়ে ধীর rider। এলাকার নাম আসে আলাদা একটি geo API থেকে, যা ধীর এবং rate-limited (একসাথে সর্বোচ্চ 5টি request)।
+  বর্তমান Jupyter notebook সবকিছু মেমোরিতে তোলে এবং ক্র্যাশ করে। আপনাকে বলা হয়েছে এমন একটি শক্তপোক্ত pipeline বানাতে, যা
+  একটি cron job প্রতি ঘণ্টায় চালাতে পারবে।
+functional:
+  - "generator দিয়ে JSON-lines ফাইল (ঐচ্ছিকভাবে .gz) লাইন ধরে ধরে stream করা; পুরো ফাইল কখনো মেমোরিতে না তোলা।"
+  - "প্রতিটি event যাচাই করা (schema, timestamp, জানা event type); অবৈধ event কারণ সহ একটি dead-letter ফাইলে পাঠানো।"
+  - "asyncio দিয়ে concurrency সীমা, timeout, retry এবং মেমোরি ও ডিস্ক cache সহ একটি HTTP API থেকে এলাকার নাম যোগ করে event সমৃদ্ধ করা।"
+  - "প্রতিদিন ও এলাকাভিত্তিক হিসাব: ডেলিভারি, কারণভেদে ব্যর্থতা, ডেলিভারি সময়ের median ও 95তম percentile, সবচেয়ে ধীর rider।"
+  - aggregate ফলাফল idempotent upsert দিয়ে ডেটাবেসে রাখা (ডিফল্টে SQLite, DATABASE_URL দিলে PostgreSQL)।
+  - "CLI: `pipeline run --input events/ --since 2026-11-01`, `pipeline report --day 2026-11-19`, `pipeline replay-dead-letters`।"
+  - "Checkpointing: প্রক্রিয়া করা ফাইল রেকর্ড রাখা হয়, যাতে আবার চালালে সেগুলো বাদ যায়; --force দিলে আবার প্রক্রিয়া হয়।"
+nonFunctional:
+  - "2 GB ইনপুট ফাইলেও মেমোরি সমান থাকে (প্রায় 200 MB-এর নিচে) - tracemalloc বা OS monitor দিয়ে মাপুন।"
+  - "Throughput লক্ষ্য: ল্যাপটপে parsing ও aggregation-এ প্রতি সেকেন্ডে অন্তত 50,000 event; cProfile দিয়ে profile করে hot spot ডকুমেন্ট করুন।"
+  - "TOML ফাইল ও environment variable দিয়ে configuration, চালুর সময়েই যাচাই করা।"
+  - "run id, ফাইলের নাম ও গণনা সহ structured logging (key=value বা JSON); ERROR log-এ traceback থাকে।"
+  - "Type-check (mypy --strict), lint ও format (ruff) করা, async টেস্ট ও একটি fake API সহ pytest দিয়ে টেস্ট করা।"
+  - "pyproject.toml, src layout ও console script সহ package করা; ঐচ্ছিক Dockerfile।"
+architecture: |
+  generator দিয়ে জোড়া ছোট, টেস্টযোগ্য ধাপের একটি streaming pipeline, সাথে একটি async enrichment ধাপ।
+
+  ```text
+   events/*.jsonl(.gz)
+        │  reader.py        generator: (file, line_no, raw)
+        ▼
+   parser.py / validator.py ──────────────> dead_letters.jsonl (reason, file, line)
+        │  Event dataclasses
+        ▼
+   enricher.py  asyncio + Semaphore(5) + timeout + retry + cache ──> geo API (HTTP)
+        │  EnrichedEvent
+        ▼
+   aggregator.py  rolling per-(day, area) state, percentile sketch
+        │
+        ▼
+   store.py  repository: SQLite (default) | PostgreSQL (psycopg)  ── idempotent upsert
+        │
+        ▼
+   cli.py   run | report | replay-dead-letters      config.py (tomllib + env)   logging setup
+  ```
+api:
+  - description: "বাইরের geo API: একটি coordinate-এর জন্য {area, city} ফেরত দেয় (একসাথে সর্বোচ্চ 5টি request)"
+tasks:
+  - যেকোনো আকারের বাস্তবসম্মত টেস্ট ফাইল বানাতে নকল event-এর একটি generator লিখুন (error হার configurable)।
+  - streaming reader (সাধারণ ও gzip) বাস্তবায়ন করুন এবং বড় generated ফাইলে tracemalloc দিয়ে সমান মেমোরি প্রমাণ করুন।
+  - Event dataclass ও validation সংজ্ঞায়িত করুন; dead-letter আউটপুট লিখুন।
+  - Semaphore, timeout, backoff সহ retry ও caching দিয়ে async enricher বাস্তবায়ন করুন; একটি fake async API-র বিরুদ্ধে টেস্ট করুন।
+  - aggregation (percentile সহ) বাস্তবায়ন করুন এবং হাতে হিসাব করা ছোট উদাহরণের সাথে মিলিয়ে দেখুন।
+  - upsert সহ SQLite-এর repository বাস্তবায়ন করুন, তারপর DATABASE_URL দিয়ে বাছাই হওয়া PostgreSQL সংস্করণ।
+  - checkpointing, CLI, configuration ও structured logging যোগ করুন।
+  - 10 লাখ event-এর একটি রান profile করুন, সবচেয়ে বড় hot spot optimise করুন এবং আগে-পরের সংখ্যা ডকুমেন্ট করুন।
+  - প্রজেক্ট package করুন এবং README ও একটি architecture decision record লিখুন।
+milestones:
+  - id: m1
+    title: Streaming ingestion
+    description: মেমোরি শেষ না করে বিশাল ফাইল পড়ুন।
+    acceptance:
+      - 10 লাখ event-এর generated ফাইল সমান মেমোরিতে প্রক্রিয়া হয় (tracemalloc peak ডকুমেন্ট করা)।
+      - অবৈধ লাইন ফাইল, লাইন নম্বর ও কারণ সহ dead-letter ফাইলে যায়; রান চলতে থাকে।
+      - reader, parser ও validator-এর unit test আছে, gzip ইনপুট ও ভাঙা JSON সহ।
+  - id: m2
+    title: Async enrichment
+    description: ধীর, rate-limited API-কে দক্ষতার সাথে ও ভদ্রভাবে ডাকুন।
+    acceptance:
+      - একসাথে কখনো 5টির বেশি request চলে না (টেস্টে fake API দিয়ে assert করা)।
+      - timeout ও 5xx response backoff সহ retry হয়; 4xx হয় না।
+      - একই coordinate আবার এলে cache থেকে দেওয়া হয় (request counter টেস্ট)।
+  - id: m3
+    title: Aggregation ও সংরক্ষণ
+    description: অপারেশন দল যে সংখ্যার ওপর ভরসা করতে পারে, তা তৈরি করুন।
+    acceptance:
+      - ছোট fixture-এর aggregate হাতে হিসাব করা টেবিলের সাথে মেলে (median ও p95 সহ)।
+      - একই ইনপুট আবার চালালে ডেটাবেসের বিষয়বস্তু হুবহু একই থাকে (idempotent upsert)।
+      - একই কোড SQLite ও PostgreSQL দুটোতেই চলে (CI অথবা Docker দিয়ে ডকুমেন্ট করা manual রান)।
+  - id: m4
+    title: Operability
+    description: প্রতি ঘণ্টায় কারও নজরদারি ছাড়া চালানো নিরাপদ করুন।
+    acceptance:
+      - checkpointing আগে প্রক্রিয়া করা ফাইল বাদ দেয়; --force সেগুলো আবার প্রক্রিয়া করে।
+      - log-এ run id, প্রতি ফাইলের গণনা ও সময় থাকে; ব্যর্থতায় traceback থাকে।
+      - অবৈধ configuration চালুর সময়েই স্পষ্ট বার্তা দিয়ে প্রোগ্রাম থামায়।
+  - id: m5
+    title: Performance ও মান
+    description: প্রমাণ করুন যে এটি যথেষ্ট দ্রুত এবং রক্ষণাবেক্ষণযোগ্য।
+    acceptance:
+      - একটি optimisation-এর আগে ও পরের cProfile আউটপুট মাপা গতিবৃদ্ধি সহ docs/ ফোল্ডারে আছে।
+      - mypy --strict, ruff check ও ruff format --check পাস করে; async টেস্ট সহ অন্তত 40টি টেস্ট পাস করে।
+      - "pip দিয়ে package ইনস্টল হয় এবং `pipeline run ...` হিসেবে চলে; README architecture ও অপারেশন ব্যাখ্যা করে।"
+reviewChecklist:
+  - কোনো ধাপ পুরো ইনপুট ফাইল মেমোরিতে তোলে না; generator ধাপগুলোকে জুড়ে রাখে।
+  - async enricher concurrency সীমিত করে, timeout দেয় এবং শুধু retry-যোগ্য ব্যর্থতা retry করে।
+  - ডেটাবেসে লেখা parameterised, transactional ও idempotent।
+  - aggregation logic pure এবং হাতে হিসাব করা fixture-এর বিরুদ্ধে টেস্ট করা।
+  - configuration চালুর সময় যাচাই হয়; secret শুধু environment variable-এ।
+  - logging structured এবং একবারই configure করা; library কোডে কোনো print statement নেই।
+  - performance-এর দাবিগুলোর পেছনে profiler আউটপুট ও মাপ আছে।
+  - mypy --strict, ruff ও পুরো test suite পাস করে; README pipeline চালানোর নিয়ম ব্যাখ্যা করে।

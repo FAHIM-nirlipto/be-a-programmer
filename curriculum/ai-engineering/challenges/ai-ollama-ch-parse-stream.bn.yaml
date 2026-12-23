@@ -1,0 +1,25 @@
+title: Ollama-র streaming chat response জোড়া লাগান
+objective: streaming LLM API থেকে আসা newline-delimited JSON parse করা এবং generation-এর গতি জানানো।
+instructions: |
+  Ollama-র `/api/chat` প্রতি লাইনে একটি করে JSON object stream করে। প্রতিটি object-এ থাকে `message.content` (টেক্সটের
+  পরবর্তী টুকরো) এবং `done`। শেষ object-টিতে (`"done": true`) আরও থাকে `eval_count` (কয়টি token তৈরি হয়েছে) এবং
+  `eval_duration` (nanosecond-এ)।
+
+  stdin-এ আছে record করা একটি stream (ফাঁকা লাইন থাকতে পারে, সেগুলো উপেক্ষা করতে হবে)। প্রিন্ট করুন:
+
+  1. assistant-এর পুরো লেখা (সব `content` টুকরো ক্রম অনুযায়ী জোড়া)
+  2. `tokens: <eval_count>`
+  3. `speed: <tokens per second with 1 decimal>` (`eval_duration` 0 হলে `speed: n/a` প্রিন্ট করুন)
+
+  কোনো object-এই `"done": true` না থাকলে এ পর্যন্ত জমা হওয়া লেখাটি প্রিন্ট করুন, তারপর `ERROR stream ended early`।
+  কোনো লাইন বৈধ JSON না হলে `ERROR bad line <n>` প্রিন্ট করে থেমে যান (n = ফাঁকা লাইনগুলোসহ গোনা 1 থেকে শুরু হওয়া
+  লাইন নম্বর)।
+hints:
+  - লাইন নম্বর জানতে enumerate(sys.stdin, start=1) ব্যবহার করুন, আর line.strip() ফাঁকা হলে লাইনটি বাদ দিন।
+  - শেষ object-টির জন্য একটি ভেরিয়েবল রাখুন; chunk.get("done") true হলে সেটিতে মান দিয়ে break করুন।
+  - "speed = eval_count / (eval_duration / 1_000_000_000), ফরম্যাট করুন f'{speed:.1f}' দিয়ে।"
+explanation: |
+  Streaming API পাঠায় newline-delimited JSON (NDJSON): প্রতিটি লাইন একটি সম্পূর্ণ JSON ডকুমেন্ট, তাই পুরো body একসাথে
+  নয়, লাইন ধরে ধরে parse করতে হয়। বাস্তবের একটি client-কে ফাঁকা keep-alive লাইন, শেষ object আসার আগেই connection কেটে
+  যাওয়া এবং নষ্ট ডেটা - সবই সামলাতে হয়। শেষ object-এর nanosecond-এর সময় থেকে পাওয়া যায় tokens per second, যা local
+  মডেল তুলনা করার প্রচলিত মাপকাঠি।

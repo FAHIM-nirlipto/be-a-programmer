@@ -1,0 +1,541 @@
+title: Python Django Developer ইন্টারভিউ
+questions:
+  - id: django-iq-1
+    question: একটি রিকোয়েস্ট সার্ভারে পৌঁছানোর মুহূর্ত থেকে Django-র request/response cycle ব্যাখ্যা করুন।
+    keyPoints:
+      - "WSGI/ASGI সার্ভার"
+      - "middleware (request পর্ব)"
+      - "URL resolver"
+      - "view"
+      - "middleware (response পর্ব)"
+    answer: |
+      application server (Gunicorn/Uvicorn) Django-র WSGI অথবা ASGI handler-কে call করে। রিকোয়েস্টটি **middleware**
+      stack-এর ভেতর দিয়ে ওপর থেকে নিচে যায় (security, sessions, CSRF, authentication...)। **URL resolver** path-টিকে
+      `urlpatterns`-এর সাথে মেলায় এবং রিকোয়েস্ট ও capture করা argument-গুলো দিয়ে **view**-কে call করে। view মডেল,
+      forms/serializers ও template ব্যবহার করে একটি `HttpResponse` রিটার্ন করে (অথবা DRF-এর `Response`, যা পরে render
+      হয়)। রেসপন্সটি middleware-এর ভেতর দিয়ে নিচ থেকে ওপরে ফিরে যায় এবং ক্লায়েন্টের কাছে পাঠানো হয়। পথে কোনো exception
+      ঘটলে সেটি 404/500 (অথবা DRF error) রেসপন্সে রূপান্তরিত হয়।
+
+  - id: django-iq-2
+    question: migration কী, আর makemigrations ও migrate-এর মধ্যে পার্থক্য কী?
+    keyPoints:
+      - "schema-র version control"
+      - "makemigrations ফাইল লেখে"
+      - "migrate সেগুলো apply করে"
+      - "django_migrations টেবিল"
+    answer: |
+      migration হলো একটি পাইথন ফাইল, যা schema-র (অথবা ডেটার) একটি পরিবর্তন বর্ণনা করে - অর্থাৎ ডেটাবেসের version control।
+      `makemigrations` আপনার মডেলগুলোকে সর্বশেষ migration state-এর সাথে তুলনা করে এবং নতুন migration ফাইল **লেখে**;
+      ডেটাবেসে কিছুই স্পর্শ করে না। `migrate` যে migration-গুলো এখনো apply হয়নি সেগুলো dependency-র ক্রম অনুযায়ী
+      ডেটাবেসে **apply করে** এবং `django_migrations` টেবিলে তা লিখে রাখে। migration ফাইলগুলো git-এ commit করা হয়, যাতে
+      প্রতিটি environment একই schema পায়; CI-তে `makemigrations --check` চালালে ভুলে যাওয়া migration ধরা পড়ে।
+
+  - id: django-iq-3
+    question: N+1 query সমস্যা কী এবং Django-তে আপনি এটি কীভাবে ঠিক করেন?
+    keyPoints:
+      - "1টি list কুয়েরি + N টি lazy load"
+      - "FK/one-to-one-এর জন্য select_related (JOIN)"
+      - "reverse FK/M2M-এর জন্য prefetch_related"
+      - "count-এর জন্য annotate"
+      - "assertNumQueries"
+    answer: |
+      queryset সম্পর্কিত অবজেক্টগুলো lazily লোড করে, তাই N টি event-এর ওপর লুপ চালিয়ে `event.venue` স্পর্শ করলে list-এর
+      জন্য 1টি কুয়েরি আর venue-গুলোর জন্য আরও N টি কুয়েরি চলে। সমাধান: forward foreign key ও one-to-one-এর জন্য
+      `select_related("venue")` (একটি JOIN), reverse FK ও many-to-many-এর জন্য `prefetch_related("registrations")`
+      (একটি বাড়তি `IN (...)` কুয়েরি, যা পাইথনে জোড়া লাগানো হয়), প্রতি row-র aggregate-এর জন্য
+      `annotate(n=Count("registrations"))`, আর filter করা relation-এর জন্য `Prefetch(..., queryset=...,
+      to_attr=...)`। সমস্যাটি ধরুন django-debug-toolbar বা logging দিয়ে, আর সমাধানটি `assertNumQueries` দিয়ে পাকা করে
+      রাখুন।
+
+  - id: django-iq-4
+    question: একটি DRF serializer কী কাজ করে?
+    keyPoints:
+      - "মডেল থেকে primitive ডেটা (আউটপুট)"
+      - "ইনপুট validate করে"
+      - "validated_data"
+      - "save()-এর মাধ্যমে create/update"
+    answer: |
+      serializer জটিল ডেটাকে (মডেল instance, queryset) পাইথনের primitive-এ রূপান্তর করে, যেগুলোকে renderer JSON বানায়;
+      আর উল্টো দিকে untrusted ইনপুটকে validate করে `validated_data`-তে পরিণত করে। `ModelSerializer` মডেল থেকেই field ও
+      validator তৈরি করে নেয়। ইনপুটের ক্ষেত্রে প্রবাহটি হলো `serializer = S(data=request.data)`,
+      `serializer.is_valid(raise_exception=True)`, `serializer.save(extra=...)`, যা `create()` অথবা `update()`-কে call করে।
+
+  - id: django-iq-5
+    question: DRF কোন ক্রমে serializer validation চালায়, আর কখন validate() চলে না?
+    keyPoints:
+      - "field-এর to_internal_value ও validator"
+      - "validate_<field>"
+      - "সব field valid হলেই কেবল validate(attrs)"
+      - "serializer validator"
+    answer: |
+      প্রতিটি field-এর জন্য DRF প্রথমে মানটি রূপান্তর করে এবং field-এর নিজস্ব validator-গুলো চালায় (required, max_length,
+      uniqueness...), তারপর `validate_<field_name>` call করে। **প্রতিটি** field পাস করলে তবেই সে object-level
+      `validate(self, attrs)` call করে, আর তার পরে চলে `UniqueTogetherValidator`-এর মতো serializer-level validator-গুলো।
+      তাই যে payload-এ title ফাঁকা এবং end date শুরুর তারিখের আগে, সেখানে প্রথমে শুধু title-এর error-টিই রিপোর্ট হয়।
+
+  - id: django-iq-6
+    question: DRF কখন 401 আর কখন 403 রিটার্ন করে?
+    keyPoints:
+      - "401 authenticated নয়"
+      - "প্রথম auth class থেকে WWW-Authenticate header"
+      - "403 authenticated কিন্তু অনুমতি নেই"
+      - "শুধু session auth হলে 403"
+    answer: |
+      কোনো permission check ব্যর্থ হলে এবং রিকোয়েস্টটি **authenticated না হলে** DRF `NotAuthenticated` raise করে। প্রথম
+      authentication class যদি একটি `WWW-Authenticate` header দিতে পারে (Token, JWT, Basic), তাহলে উত্তর হয় **401**; শুধু
+      `SessionAuthentication` থাকলে সে তা দিতে পারে না, তাই উত্তর হয় **403**। ইউজার যদি authenticated **হয়**, কিন্তু কোনো
+      permission class (অথবা `has_object_permission`) কাজটি নাকচ করে, তাহলে DRF `PermissionDenied` raise করে -> **403**।
+
+  - id: django-iq-7
+    question: has_permission আর has_object_permission-এর মধ্যে পার্থক্য কী?
+    keyPoints:
+      - "has_permission প্রতিটি রিকোয়েস্টে"
+      - "has_object_permission শুধু get_object()-এর মাধ্যমে"
+      - "list filter হয় না"
+      - "visibility-র জন্য get_queryset ব্যবহার করুন"
+    answer: |
+      `has_permission(request, view)` প্রতিটি রিকোয়েস্টে handler-এর আগে চলে। `has_object_permission(request, view,
+      obj)` চলে কেবল তখনই, যখন view `get_object()` call করে (retrieve, update, destroy এবং detail action)। এটি list-এর
+      ফলাফল filter করে না, তাই "ইউজাররা শুধু নিজেদের registration-গুলোই দেখবে" - এই নিয়মের জায়গা হলো `get_queryset()`।
+      যেসব custom action নিজে হাতে অবজেক্ট fetch করে, সেগুলোকে অবশ্যই `self.check_object_permissions(request, obj)` call
+      করতে হবে।
+
+  - id: django-iq-8
+    question: access ও refresh token দিয়ে JWT authentication কীভাবে কাজ করে ব্যাখ্যা করুন।
+    keyPoints:
+      - "header.payload.signature"
+      - "signed, encrypted নয়"
+      - "স্বল্পমেয়াদি access token"
+      - "refresh token endpoint"
+      - "rotation ও blacklist"
+    answer: |
+      একটি JWT হলো `header.payload.signature`, যার প্রতিটি অংশ base64url-encoded। সার্ভার একটি secret দিয়ে (HS256) header ও
+      payload sign করে, ফলে কেউ বদলালে ধরা পড়ে; কিন্তু payload যে কেউ পড়তে পারে - তাই claim-এ কোনো গোপন তথ্য রাখা যাবে না।
+      login-এর সময় ক্লায়েন্ট একটি স্বল্পমেয়াদি **access** token পায় (কয়েক মিনিটের), যা প্রতিটি call-এ
+      `Authorization: Bearer <token>` হিসেবে পাঠানো হয় এবং stateless-ভাবে verify করা হয়; সাথে পায় একটি দীর্ঘমেয়াদি
+      **refresh** token, যা শুধু refresh endpoint-এ পাঠানো হয় নতুন access token নেওয়ার জন্য। Simple JWT-তে
+      `ROTATE_REFRESH_TOKENS` ও `BLACKLIST_AFTER_ROTATION` চুরি হওয়া refresh token-এর ক্ষতি সীমিত রাখে। access token সহজে
+      revoke করা যায় না, আর সে কারণেই এগুলো স্বল্পমেয়াদি রাখা হয়।
+
+  - id: django-iq-9
+    question: APIView, generic view আর ViewSet-এর মধ্যে পার্থক্য কী?
+    keyPoints:
+      - "APIView: প্রতি HTTP method-এর জন্য handler"
+      - "generic view: queryset + serializer_class + mixin"
+      - "ViewSet: action + router"
+      - "ModelViewSet পূর্ণ CRUD"
+    answer: |
+      `APIView` HTTP method-গুলোকে আপনার লেখা মেথডের সাথে জুড়ে দেয় (`get`, `post`) - ব্যতিক্রমী endpoint-এর জন্য সবচেয়ে
+      ভালো। `ListCreateAPIView`-এর মতো generic view-গুলো `GenericAPIView`-কে mixin-এর সাথে মিলিয়ে দেয়, ফলে আপনাকে শুধু
+      `queryset` আর `serializer_class` সেট করতে হয়। ViewSet একটি resource-এর action-গুলোকে (`list`, `create`,
+      `retrieve`, `update`, `partial_update`, `destroy`) একসাথে রাখে এবং একটি router সেগুলোকে URL-এর সাথে যুক্ত করে;
+      `ModelViewSet` পূর্ণ CRUD দেয়, `ReadOnlyModelViewSet` দেয় list + retrieve। custom endpoint-এর জন্য
+      `@action(detail=True|False)` ব্যবহার করা হয়।
+
+  - id: django-iq-10
+    question: router.register("events", EventViewSet, basename="event")-এর জন্য DefaultRouter কোন কোন URL name তৈরি করে?
+    keyPoints:
+      - "event-list"
+      - "event-detail"
+      - "event-<action>"
+      - "queryset না থাকলে basename আবশ্যক"
+    answer: |
+      `/events/`-এর জন্য `event-list`, `/events/{pk}/`-এর জন্য `event-detail`, আর প্রতিটি `@action`-এর জন্য
+      `event-<url_name>` (যেমন `event-register`)। `DefaultRouter` একটি API root view-ও যোগ করে। ViewSet-এ `queryset`
+      attribute না থাকলে (শুধু `get_queryset()` থাকলে) `basename` দেওয়া আবশ্যক, কারণ router তখন মডেল থেকে সেটি বের করতে
+      পারে না।
+
+  - id: django-iq-11
+    question: page-number, limit/offset ও cursor pagination-এর তুলনা করুন।
+    keyPoints:
+      - "OFFSET-এর খরচ বাড়তে থাকে"
+      - "cursor ব্যবহার করে WHERE key > last"
+      - "স্থিতিশীল ordering আবশ্যক"
+      - "cursor-এ ইচ্ছেমতো page-এ যাওয়া যায় না"
+    answer: |
+      page-number (`?page=3`) আর limit/offset (`?limit=20&offset=40`) - দুটোই শেষ পর্যন্ত `LIMIT/OFFSET` এবং সাথে একটি
+      `COUNT(*)` হয়ে দাঁড়ায়। এগুলোতে যেকোনো page-এ লাফ দিয়ে যাওয়া যায়, কিন্তু offset গভীর হলে ধীর হয়ে পড়ে, আর দুটি
+      রিকোয়েস্টের মাঝখানে row insert হলে কোনো item দুবার আসতে পারে বা বাদ পড়তে পারে। cursor pagination সর্বশেষ দেখা
+      ordering মানটি encode করে রাখে এবং `WHERE key > ...` দিয়ে কুয়েরি করে; এটি যেকোনো গভীরতায় দ্রুত এবং insert হলেও
+      স্থিতিশীল, কিন্তু এতে মোট count নেই এবং সরাসরি N নম্বর page-এ যাওয়া যায় না। সবগুলোর জন্যই unique field-এর ওপর একটি
+      deterministic `order_by` দরকার।
+
+  - id: django-iq-12
+    question: ইউজাররা জানাচ্ছে, একটি API-তে page ধরে এগোতে গিয়ে কিছু item দুবার আসছে আর কিছু বাদ পড়ছে। আপনি কীভাবে তদন্ত করবেন?
+    keyPoints:
+      - "ORDER BY নেই"
+      - "off-by-one slice"
+      - "রিকোয়েস্টের মাঝখানে ডেটা বদলে যায়"
+      - "সীমানার ক্ষেত্রগুলো টেস্ট করুন"
+    answer: |
+      প্রথমে দেখুন queryset-এ একটি unique key-র ওপর deterministic `order_by` আছে কি না - না থাকলে ডেটাবেস প্রতিটি কুয়েরিতে
+      row-গুলো ভিন্ন ক্রমে সাজাতে পারে (Django `UnorderedObjectListWarning` দিয়ে সতর্ক করে)। এরপর custom slicing-এ
+      off-by-one error আছে কি না দেখুন (`[start:start+size+1]`, 0-based ও 1-based page মিশিয়ে ফেলা) - ঠিক page size-এর
+      গুণিতকে duplicate দেখা গেলে সেটিই আসল সূত্র। ইউজাররা page ধরে এগোনোর সময় যদি item insert হয়, তাহলে cursor pagination
+      বিবেচনা করুন। ঠিক গুণিতক, size 1 এবং ফাঁকা list-এর জন্য টেস্ট যোগ করুন।
+
+  - id: django-iq-13
+    question: DRF-এর SearchFilter একাধিক শব্দ কীভাবে মেলায়?
+    keyPoints:
+      - "term-এ ভাগ করা হয়"
+      - "প্রতিটি term মিলতে হবে"
+      - "যেকোনো search field"
+      - "prefix ^ = $ @"
+    answer: |
+      `?search=`-এর মানটিকে whitespace ও কমা ধরে term-এ ভাগ করা হয়। প্রতিটি term-কে `search_fields`-এর **অন্তত একটির**
+      সাথে মিলতে হবে (field-গুলোর মধ্যে OR), এবং **সব** term-কেই মিলতে হবে (term-গুলোর মধ্যে AND) - case-insensitive-ভাবে।
+      prefix দিলে lookup বদলে যায়: `^` istartswith, `=` iexact, `$` iregex, `@` PostgreSQL full-text search। `icontains`
+      সাধারণ index ব্যবহার করতে পারে না, তাই বড় dataset-এ full-text search দরকার হয়।
+
+  - id: django-iq-14
+    question: একটি DRF API-তে আপনি কীভাবে filtering যোগ করেন এবং সেটিকে নিরাপদ রাখেন?
+    keyPoints:
+      - "django-filter DjangoFilterBackend"
+      - "filterset_fields / FilterSet"
+      - "ইনপুট validate হয়, ভুল হলে 400"
+      - "নিরাপত্তা get_queryset-এ"
+    answer: |
+      django-filter install করুন, `INSTALLED_APPS`-এ `django_filters` আর filter backend-গুলোতে `DjangoFilterBackend` যোগ
+      করুন, তারপর `filterset_fields` অথবা `lookup_expr` ও `method` filter-সহ একটি `FilterSet` declare করুন। ভুল মান দিলে
+      crash-এর বদলে 400 আসে, আর ফাঁকা মান উপেক্ষা করা হয়। filter হলো ক্লায়েন্টের ইনপুট, তাই এগুলো শুধু queryset-কে ছোট করে -
+      access-এর নিয়মগুলোর জায়গা `get_queryset()`, আর ordering সীমিত করা হয় `ordering_fields` দিয়ে।
+
+  - id: django-iq-15
+    question: Django signal কী, আর কখন এগুলো এড়িয়ে চলা উচিত?
+    keyPoints:
+      - "observer pattern"
+      - "post_save/pre_delete"
+      - "AppConfig.ready-তে connect করা"
+      - "update()/bulk_create-এ পাঠানো হয় না"
+      - "লুকানো business logic"
+    answer: |
+      signal-এর মাধ্যমে sender-রা বিভিন্ন event (`post_save`, `post_delete`, `m2m_changed`, `user_logged_in`) broadcast
+      করতে পারে decoupled receiver-দের কাছে, যেগুলো `@receiver` দিয়ে connect করা হয় এবং `AppConfig.ready()`-তে import করা
+      হয়; `dispatch_uid` দুবার connect হওয়া ঠেকায়। মূল business logic-এর জন্য এগুলো এড়িয়ে চলুন: যে কোড থেকে call হচ্ছে তা
+      পড়ার সময় এগুলো চোখে পড়ে না, transaction-এর ভেতরেই synchronously চলে, এবং `QuerySet.update()`, `bulk_create()` বা raw
+      SQL-এ পাঠানো হয় না। এর বদলে একটি স্পষ্ট service ফাংশন বেছে নিন; signal ব্যবহার করুন cache invalidation-এর মতো
+      decoupled, ছোট side effect-এর জন্য, আর বাইরের side effect-গুলো `transaction.on_commit`-এ মুড়ে দিন।
+
+  - id: django-iq-16
+    question: Django-র cache framework এবং একটি ভালো invalidation কৌশল বর্ণনা করুন।
+    keyPoints:
+      - "CACHES backend"
+      - "timeout সেকেন্ডে"
+      - "get_or_set / cache_page"
+      - "write-এর সময় delete + TTL"
+      - "ইউজারভিত্তিক key"
+    answer: |
+      `CACHES` একটি backend বেছে নেয় (production-এ Redis বা Memcached, টেস্টের জন্য LocMem)। low-level API-তে আছে `get`,
+      `set(key, value, timeout_seconds)`, `get_or_set`, `delete`; `cache_page` পুরো রেসপন্স cache করে; template-এর
+      fragment-ও cache করা যায়। একটি মজবুত কৌশল হলো: namespace ও version-যুক্ত key, যাতে মানটি যা যা কিছুর ওপর নির্ভর করে
+      তার সবই থাকে; ডেটা বদলালে স্পষ্টভাবে delete করা (write path-এ অথবা একটি signal-এ); আর নিরাপত্তা-জাল হিসেবে একটি TTL।
+      ইউজারভিত্তিক রেসপন্স কখনোই একটি shared key-র নিচে cache করবেন না; hot key-গুলোকে stampede থেকে রক্ষা করুন।
+
+  - id: django-iq-17
+    question: যে cached মানটির 60 সেকেন্ড পরে expire হওয়ার কথা, সেটি কয়েক ঘণ্টা পরেও serve হচ্ছে। আপনি কী কী দেখবেন?
+    keyPoints:
+      - "একক: সেকেন্ড বনাম মিলিসেকেন্ড"
+      - "timeout None মানে চিরকাল"
+      - "invalidation নেই"
+      - "প্রতিটি process-এর আলাদা LocMem cache"
+    answer: |
+      এককগুলো দেখুন: Django-র timeout সেকেন্ডে, অথচ জাভাস্ক্রিপ্টের ঘড়ি এবং Redis-এর `PX`/`PEXPIRE` মিলিসেকেন্ড ব্যবহার
+      করে - একটি `* 1000` এক মিনিটকে 17 ঘণ্টা বানিয়ে দেয়। দেখুন `timeout=None` (চিরকাল) পাঠানো হয়েছে কি না, কোনো code path
+      প্রতিটি রিকোয়েস্টে key-টি আবার set করছে কি না (ফলে সেটি refresh হয়ে যাচ্ছে), এবং কয়েকটি process আলাদা আলাদা
+      `LocMemCache` ব্যবহার করছে কি না - তাহলে এক process-এ delete করলে অন্যটিতে তার প্রভাব পড়ে না। একটি fake clock এবং
+      সেটিকে timeout পার করিয়ে এগিয়ে দেয় এমন একটি টেস্ট দিয়ে সমস্যাটি reproduce করুন।
+
+  - id: django-iq-18
+    question: একটি Django application-এ কেন এবং কীভাবে background job চালান?
+    keyPoints:
+      - "রিকোয়েস্ট দ্রুত রাখা"
+      - "broker + worker"
+      - "id পাঠানো"
+      - "on_commit"
+      - "idempotent"
+      - "backoff-সহ retry"
+    answer: |
+      ধীর বা অনির্ভরযোগ্য কাজ (e-mail, PDF, import, webhook) রিকোয়েস্টের বাইরে সরিয়ে নেওয়া হয়, যাতে রেসপন্স দ্রুত থাকে এবং
+      ব্যর্থ হলে আবার চেষ্টা করা যায়। একটি producer একটি broker-এ (Redis/RabbitMQ) মেসেজ enqueue করে, আর আলাদা worker
+      process সেটি execute করে - Celery, RQ, django-q2 অথবা Django 6.0-র tasks API ও একটি worker backend দিয়ে। নিয়মগুলো:
+      অবজেক্ট নয়, id পাঠান; `transaction.on_commit`-এ enqueue করুন; job-গুলো idempotent করুন, কারণ delivery হয়
+      at-least-once; সাময়িক ব্যর্থতায় exponential backoff ও একটি limit-সহ retry করুন; আর স্থায়ী ব্যর্থতাগুলো একটি
+      dead-letter path-এ পাঠান।
+
+  - id: django-iq-19
+    question: Celery-তে delay() আর apply_async()-এর মধ্যে পার্থক্য কী, আর bind=True আপনাকে কী দেয়?
+    keyPoints:
+      - "delay হলো args/kwargs-এর shortcut"
+      - "apply_async-এর option: countdown eta queue"
+      - "bind দেয় self"
+      - "self.retry / self.request.retries"
+    answer: |
+      `task.delay(*args, **kwargs)` হলো `task.apply_async(args, kwargs)`-এর সংক্ষিপ্ত রূপ। `apply_async` এর পাশাপাশি
+      execution option-ও নেয়: `countdown`, `eta`, `expires`, `queue`, `priority`। `delay()`-তে `countdown=` দিলে সেটি
+      উল্টো task-এর কাছে একটি keyword argument হিসেবে চলে যায়। `bind=True` দিলে task instance-টি প্রথম argument (`self`)
+      হয়ে আসে, ফলে `self.request` (id, retries) এবং `self.retry(exc=..., countdown=...)` ব্যবহার করা যায়;
+      `retry_backoff`-সহ `autoretry_for` এই কাজটি স্বয়ংক্রিয় করে দেয়।
+
+  - id: django-iq-20
+    question: Celery beat কী, আর দুটি beat চালালে কী সমস্যা হয়?
+    keyPoints:
+      - "scheduler"
+      - "periodic task broker-এ পাঠায়"
+      - "worker-রা execute করে"
+      - "দুটি beat হলে duplicate"
+    answer: |
+      Celery beat হলো একটি scheduler process, যা `CELERY_BEAT_SCHEDULE` (অথবা django-celery-beat-এর ডেটাবেস schedule) পড়ে
+      এবং নির্ধারিত সময়ে task-গুলো broker-এ পাঠায়; worker-রা সেগুলো execute করে। beat নিজে কোনো কাজ করে না। দুটি beat
+      process চালালে প্রতিটি periodic task দুবার করে পাঠানো হয় - reminder e-mail দুবার করে যায় - তাই ঠিক একটি beat instance
+      deploy করুন (অথবা lock-ভিত্তিক scheduler ব্যবহার করুন)।
+
+  - id: django-iq-21
+    question: একটি সাধারণ Django stack-এ Redis কী কাজে ব্যবহার হয়?
+    keyPoints:
+      - "cache backend"
+      - "Celery broker"
+      - "session"
+      - "rate limiting-এর counter"
+      - "atomic command"
+      - "source of truth নয়"
+    answer: |
+      Redis হলো একটি in-memory data-structure সার্ভার। Django প্রজেক্টে এটি cache backend
+      (`django.core.cache.backends.redis.RedisCache`), Celery/RQ-র broker, একটি session store, এবং counter (rate limit,
+      view), leaderboard (sorted set), expiry-সহ স্বল্পমেয়াদি কোড ও lock রাখার জায়গা। command-গুলো atomic, কারণ Redis সেগুলো
+      একটিমাত্র thread-এ execute করে। এটি memory-first, তাই source of truth থাকে PostgreSQL-ই।
+
+  - id: django-iq-22
+    question: প্রতি ইউজারের জন্য এমন একটি rate limiter implement করুন, যা প্রতি window-তে N টি রিকোয়েস্ট অনুমোদন করে।
+    keyPoints:
+      - "INCR"
+      - "প্রথম increment-এ EXPIRE"
+      - "atomic"
+      - "Retry-After"
+      - "429"
+    answer: |
+      Redis দিয়ে: `count = INCR rl:<user>`; যদি `count == 1` হয়, তাহলে `EXPIRE rl:<user> <window>`; `count <= N` হলে
+      অনুমতি দিন, নইলে 429 দিয়ে উত্তর দিন, সাথে `Retry-After` = key-টির TTL। INCR সব worker জুড়েই atomic; INCR ও EXPIRE একই
+      pipeline-এ পাঠান (অথবা আগে `SET key 0 EX window NX` ব্যবহার করুন), যাতে crash হলেও কোনো key expiry ছাড়া পড়ে না থাকে।
+      DRF-এ সাধারণত আপনি `UserRateThrottle`/`ScopedRateThrottle` configure করবেন, যেগুলো তাদের history cache-এ রাখে।
+
+  - id: django-iq-23
+    question: একটি DRF API আপনি কীভাবে টেস্ট করেন, আর কী একটি test suite-কে নির্ভরযোগ্য করে তোলে?
+    keyPoints:
+      - "APITestCase/APIClient"
+      - "reverse()"
+      - "force_authenticate"
+      - "4xx path-গুলো টেস্ট করা"
+      - "setUpTestData"
+      - "বাইরের service mock করা"
+    answer: |
+      `APITestCase` ব্যবহার করুন (অথবা `APIClient`-সহ pytest-django), `reverse()` দিয়ে URL বানান, `force_authenticate`
+      দিয়ে authenticate করুন (এবং আসল JWT flow আলাদাভাবে টেস্ট করুন), আর status code **এবং** তার প্রভাব - দুটোই assert করুন
+      (row তৈরি হয়েছে নাকি অপরিবর্তিত আছে, `mail.outbox`-এ e-mail এসেছে কি না)। unhappy path-গুলো cover করুন: 400
+      validation, 401, 403, 404, duplicate। shared fixture-এর জন্য `setUpTestData`, performance-এর জন্য
+      `assertNumQueries`, on-commit কাজের জন্য `captureOnCommitCallbacks` ব্যবহার করুন, আর বাইরের service-গুলো mock করুন।
+      টেস্টগুলো যেন চালানোর ক্রম ও আসল ঘড়ির ওপর নির্ভর না করে।
+
+  - id: django-iq-24
+    question: test failure আর test error-এর মধ্যে পার্থক্য কী?
+    keyPoints:
+      - "failure = assertion ব্যর্থ"
+      - "error = অপ্রত্যাশিত exception"
+      - "tearDown তবুও চলে"
+    answer: |
+      **failure** মানে একটি assertion মিথ্যা হয়েছে - কোড চলেছে, কিন্তু ভুল ফলাফল দিয়েছে। **error** মানে একটি অপ্রত্যাশিত
+      exception ঘটেছে (যেমন `ZeroDivisionError`, `DoesNotExist`) - কোড অথবা টেস্ট নিজেই crash করেছে। দুটোতেই run লাল হয়ে
+      যায়। `setUp` সফল হয়ে থাকলে failure বা error-এর পরেও `tearDown` চলে।
+
+  - id: django-iq-25
+    question: Django কীভাবে XSS, CSRF ও SQL injection থেকে সুরক্ষা দেয়?
+    keyPoints:
+      - "template-এর auto-escaping"
+      - "CSRF middleware + token"
+      - "ORM-এর parameterisation"
+      - "ঝুঁকি: mark_safe, raw, f-string"
+    answer: |
+      **XSS:** template ভেরিয়েবলগুলোকে auto-escape করে; বিপদ আসে `|safe`, `mark_safe` অথবা ইউজারের ইনপুট দিয়ে HTML স্ট্রিং
+      বানানো থেকে। **CSRF:** cookie দিয়ে authenticated রিকোয়েস্টে unsafe method-গুলোর জন্য `CsrfViewMiddleware` একটি গোপন
+      token দাবি করে; DRF এটি `SessionAuthentication`-এর ক্ষেত্রে প্রয়োগ করে, আর header-ভিত্তিক JWT একইভাবে ঝুঁকিতে থাকে
+      না। **SQL injection:** ORM মানগুলো parameter হিসেবে পাঠায়; `raw()`/`cursor.execute()`-এ অবশ্যই params list-সহ `%s`
+      placeholder ব্যবহার করতে হবে - কখনোই f-string নয়।
+
+  - id: django-iq-26
+    question: DEBUG=False দিয়ে deploy করার পর প্রতিটি রিকোয়েস্ট 400 Bad Request রিটার্ন করছে। সম্ভাব্য কারণ কী?
+    keyPoints:
+      - "DisallowedHost"
+      - "ALLOWED_HOSTS"
+      - "proxy থেকে আসা Host header"
+      - "কখনোই * ব্যবহার নয়"
+    answer: |
+      রিকোয়েস্টের `Host` header-এ যে domain আছে তা `ALLOWED_HOSTS`-এ নেই, তাই Django `DisallowedHost` raise করে এবং 400
+      দিয়ে উত্তর দেয় (log-এ host-টির নাম থাকে)। আসল domain-গুলো যোগ করুন (`www.` বা API subdomain-সহ), নিশ্চিত করুন nginx
+      `proxy_set_header Host $host` পাঠাচ্ছে, আর `["*"]` দিয়ে এটি "ঠিক" করতে যাবেন না। এর কাছাকাছি আরেকটি production error
+      হলো `CSRF_TRUSTED_ORIGINS`-এর entry-তে `https://` scheme না থাকা।
+
+  - id: django-iq-27
+    question: Django কীভাবে password সংরক্ষণ করে?
+    keyPoints:
+      - "কখনোই plain text নয়"
+      - "ডিফল্ট PBKDF2-SHA256"
+      - "salt"
+      - "iteration"
+      - "algorithm$iterations$salt$hash"
+      - "login-এর সময় upgrade"
+    answer: |
+      Django সংরক্ষণ করে `algorithm$iterations$salt$hash`; ডিফল্ট হলো একটি random salt ও অনেক বেশি iteration count-সহ
+      PBKDF2-SHA256 (Django 5.2-তে 1,000,000); Argon2 ও bcrypt-ও ব্যবহার করা যায়। salt rainbow table-কে অকেজো করে দেয়, আর
+      iteration-গুলো অনুমান করে মেলানোকে ধীর করে। `check_password` hash-টি আবার derive করে এবং constant time-এ তুলনা করে;
+      ডিফল্ট algorithm বা iteration count বদলালে Django পরের সফল login-এ আবার hash করে নেয়।
+
+  - id: django-iq-28
+    question: একটি Django API-র production deployment বর্ণনা করুন।
+    keyPoints:
+      - "nginx TLS reverse proxy"
+      - "Gunicorn/Uvicorn worker"
+      - "PostgreSQL"
+      - "Redis + Celery"
+      - "WhiteNoise/collectstatic"
+      - "release: migrate, collectstatic, restart"
+    answer: |
+      nginx (অথবা একটি cloud load balancer) HTTPS terminate করে, HTTP-কে redirect করে, body-র size সীমিত রাখে, media serve
+      করে এবং private-ভাবে bind করা Gunicorn (WSGI) অথবা Gunicorn/Uvicorn worker-এর (ASGI) কাছে proxy করে। Django চলে
+      environment variable থেকে নেওয়া production settings দিয়ে, সাথে থাকে PostgreSQL, cache/broker-এর জন্য Redis, Celery
+      worker এবং একটি beat process। static ফাইলগুলো `STATIC_ROOT`-এ collect করা হয় এবং WhiteNoise বা একটি CDN সেগুলো serve
+      করে। একটি release-এ CI-তে টেস্ট ও `check --deploy` চলে, একটি image build হয়, `migrate` একবার চলে, `collectstatic`
+      চলে, app server ও worker-গুলো restart হয় এবং একটি health endpoint-এ smoke test করা হয় - সাথে থাকে একটি rollback
+      plan।
+
+  - id: django-iq-29
+    question: production-এ admin-এ কোনো style নেই এবং collectstatic ব্যর্থ হচ্ছে। আপনি কী করবেন?
+    keyPoints:
+      - "DEBUG=False হলে static serve বন্ধ"
+      - "STATIC_ROOT নেই"
+      - "collectstatic"
+      - "WhiteNoise middleware/storage"
+    answer: |
+      `DEBUG=False` থাকলে Django আর static ফাইল serve করে না। `STATIC_ROOT` সেট করুন (`STATICFILES_DIRS`-এর বাইরের একটি
+      ফোল্ডার), প্রতিটি release-এ `collectstatic --noinput` চালান, এবং ফোল্ডারটি WhiteNoise দিয়ে (middleware ঠিক
+      `SecurityMiddleware`-এর পরে, `CompressedManifestStaticFilesStorage`) অথবা nginx দিয়ে serve করুন।
+      "You're using the staticfiles app without having set the STATIC_ROOT setting" error-টিই বলে দেয় কোন setting-টি নেই।
+
+  - id: django-iq-30
+    question: একটি Django প্রজেক্টের জন্য ভালো Dockerfile কীভাবে লেখেন?
+    keyPoints:
+      - "pin করা slim base"
+      - "layer cache-এর জন্য কোডের আগে requirements"
+      - ".dockerignore"
+      - "non-root ইউজার"
+      - "image-এ কোনো secret নয়"
+      - "gunicorn CMD"
+    answer: |
+      একটি pin করা slim base (`python:3.12-slim`) থেকে শুরু করুন, `PYTHONUNBUFFERED=1` সেট করুন, `COPY . .`-এর **আগে**
+      `requirements.txt` copy করে dependency-গুলো install করুন, যাতে কোড বদলালেও cache করা dependency layer আবার ব্যবহার
+      হয়; `.git`, virtualenv ও `.env` বাদ দিতে `.dockerignore` ব্যবহার করুন, build-এর সময় `collectstatic` চালান, একটি
+      non-root ইউজারে চলে যান এবং Gunicorn চালু করুন। secret-গুলো run time-এ inject করা হয়, কখনোই `ENV` বা copy করা `.env`
+      দিয়ে নয়। Compose web, worker, PostgreSQL ও Redis-কে service name দিয়ে জুড়ে দেয়, আর ডেটার জন্য থাকে volume।
+
+  - id: django-iq-31
+    question: development, testing ও production-এর জন্য settings কীভাবে সামলান?
+    keyPoints:
+      - "settings module ভাগ করা"
+      - "DJANGO_SETTINGS_MODULE"
+      - "environment variable"
+      - "type স্পষ্টভাবে parse করা"
+      - "secret না থাকলে fail fast"
+      - "check --deploy"
+    answer: |
+      একটি settings package ব্যবহার করুন: shared configuration-এর জন্য `base.py`, আর `dev.py`, `test.py`, `prod.py` -
+      যেগুলো সেটি import করে প্রয়োজনমতো override করে। কোনটি চলবে তা বেছে নিন `DJANGO_SETTINGS_MODULE` দিয়ে। production-এর
+      মানগুলো আসে environment variable থেকে (twelve-factor): boolean ও list স্পষ্টভাবে parse করুন (`bool("False")` হলো
+      True), `SECRET_KEY` পড়ুন `os.environ[...]` দিয়ে যাতে secret না থাকলে শুরুতেই fail করে, ডেটাবেসের তথ্য পড়ুন
+      `DATABASE_URL` থেকে, log পাঠান stdout-এ, variable-গুলো `.env.example`-এ document করুন, এবং CI-তে `check --deploy`
+      চালান।
+
+  - id: django-iq-32
+    question: এমন একটি custom DRF permission লিখুন, যাতে শুধু event-এর organiser সেটি edit বা delete করতে পারে, অথচ সবাই পড়তে পারে।
+    keyPoints:
+      - "BasePermission"
+      - "SAFE_METHODS"
+      - "has_object_permission"
+      - "organizer_id তুলনা করা"
+      - "IsAuthenticatedOrReadOnly-এর সাথে মিলিয়ে ব্যবহার"
+    answer: |
+      ```python
+      from rest_framework import permissions
+
+      class IsOrganizerOrReadOnly(permissions.BasePermission):
+          message = "Only the organiser can change this event."
+
+          def has_object_permission(self, request, view, obj):
+              if request.method in permissions.SAFE_METHODS:
+                  return True
+              return obj.organizer_id == request.user.id
+      ```
+      এটি ব্যবহার করুন `permission_classes = [IsAuthenticatedOrReadOnly, IsOrganizerOrReadOnly]` হিসেবে, কারণ
+      `BasePermission.has_permission` ডিফল্টভাবে True রিটার্ন করে এবং তাতে anonymous ইউজাররাও create করতে পারত। organiser
+      সেট করুন `perform_create`-এ, কখনোই ক্লায়েন্টের ইনপুট থেকে নয়।
+
+  - id: django-iq-33
+    question: transaction.on_commit কী, আর signal ও background job-এর ক্ষেত্রে এটি কেন গুরুত্বপূর্ণ?
+    keyPoints:
+      - "সফল commit-এর পরে চলে"
+      - "rollback হলে চলে না"
+      - "worker row-টি খুঁজে পেত না"
+      - "rollback হওয়া ডেটার জন্য e-mail"
+    answer: |
+      `transaction.on_commit(func)` এমন একটি callback register করে, যা চলতি transaction commit হওয়ার পরেই কেবল চলে (আর
+      কোনো transaction না থাকলে সাথে সাথেই চলে)। `post_save` এবং `atomic()`-এর ভেতরের কোড চলে commit-এর **আগে**, তাই
+      সেখানে enqueue করা একটি Celery task row-টি দৃশ্যমান হওয়ার আগেই শুরু হয়ে যেতে পারে (`DoesNotExist`), আর এমন ডেটার
+      জন্য e-mail চলে যেতে পারে যা পরে rollback হয়ে যায়। enqueue ও বাইরের side effect-গুলো `on_commit`-এ মুড়ে দিলে দুটো
+      সমস্যাই মিটে যায়। টেস্টে `captureOnCommitCallbacks(execute=True)` ব্যবহার করুন।
+
+  - id: django-iq-34
+    question: registration-এর সপ্তাহে load-এর চাপে events list endpoint ধীর হয়ে যাচ্ছে। আপনি কীভাবে এগোবেন, ধাপে ধাপে বলুন।
+    keyPoints:
+      - "আগে মাপুন"
+      - "কুয়েরির সংখ্যা ও ধীর কুয়েরি"
+      - "select_related/prefetch/annotate"
+      - "index"
+      - "pagination"
+      - "invalidation-সহ caching"
+      - "background-এ কাজ"
+      - "worker বাড়ানো"
+    answer: |
+      মাপুন: response time, কুয়েরির সংখ্যা (debug toolbar, logging, APM) এবং `EXPLAIN` দিয়ে সবচেয়ে ধীর SQL। N+1 ঠিক করুন
+      `select_related`/`prefetch_related`/`annotate` দিয়ে এবং `assertNumQueries` দিয়ে তা পাকা করে রাখুন। যেসব column-এ
+      সাধারণত filter ও ordering হয় সেগুলোতে index যোগ করুন, আর নিশ্চিত করুন list-টি একটি যুক্তিসংগত `max_page_size`-সহ
+      paginate করা আছে (feed-এর জন্য cursor pagination)। যে ডেটা বানানো ব্যয়বহুল, ঘন ঘন পড়া হয় কিন্তু কদাচিৎ বদলায়, তা
+      স্পষ্ট invalidation ও ছোট TTL-সহ Redis-এ cache করুন, side effect-গুলো background job-এ সরিয়ে নিন, এবং কেবল তার পরেই
+      horizontally scale করুন (আরও Gunicorn worker/instance, একটি read replica)। প্রতিটি পরিবর্তনের পর আবার মাপুন।
+
+  - id: django-iq-35
+    question: এমন একটি ঘটনার কথা বলুন, যখন আপনি একটি production bug খুঁজে বের করে ঠিক করেছিলেন। আপনি কীভাবে এগিয়েছিলেন?
+    keyPoints:
+      - "reproduce করা"
+      - "log/metrics"
+      - "hypothesis"
+      - "ন্যূনতম fix"
+      - "regression test"
+      - "post-mortem"
+    answer: |
+      একটি জোরালো উত্তর একটি কাঠামো মেনে চলে: পরিস্থিতি ও তার প্রভাব (কারা ক্ষতিগ্রস্ত হয়েছিল), আপনি কীভাবে সেটি
+      **reproduce** করেছিলেন (log, error tracking, একটি ব্যর্থ টেস্ট বা fake clock), কোন কোন hypothesis বাতিল করেছিলেন, root
+      cause, ন্যূনতম fix, যে **regression test** যোগ করেছিলেন, এবং এই ধরনের বাগ ঠেকাতে কী বদলেছিলেন (CI-তে একটি check,
+      এককের আরও ভালো নামকরণ, monitoring)। ইন্টারভিউয়াররা খোঁজেন ঠান্ডা মাথায়, প্রমাণের ভিত্তিতে ডিবাগ করা আর দায়িত্ব নেওয়ার
+      মানসিকতা - বীরত্ব নয়।
+
+  - id: django-iq-36
+    question: WSGI আর ASGI-র মধ্যে পার্থক্য কী, আর কখন ASGI দরকার হয়?
+    keyPoints:
+      - "WSGI synchronous, প্রতি worker thread-এ একটি রিকোয়েস্ট"
+      - "ASGI async protocol"
+      - "websocket/দীর্ঘস্থায়ী connection"
+      - "async view"
+      - "Uvicorn"
+    answer: |
+      WSGI হলো পাইথনের synchronous web-server interface: প্রতিটি রিকোয়েস্ট শেষ না হওয়া পর্যন্ত একটি worker-কে (process বা
+      thread) আটকে রাখে। ASGI হলো তার asynchronous উত্তরসূরি, যা WebSocket ও server-sent events-এর মতো দীর্ঘস্থায়ী
+      connection-ও সমর্থন করে। Django দুটোই সমর্থন করে (`config/wsgi.py`, `config/asgi.py`); ASGI দরকার হয় যখন আপনি async
+      view অনেক বেশি ব্যবহার করেন, WebSocket (Channels) ব্যবহার করেন, অথবা একসাথে অনেক ধীর I/O call থাকে। ASGI serve করুন
+      Uvicorn, Daphne অথবা Uvicorn worker-সহ Gunicorn দিয়ে। বেশির ভাগ CRUD API Gunicorn-সহ WSGI-তেই দিব্যি চলে।

@@ -1,4 +1,7 @@
 /** Scripted agent runs for the agent lab. No model is called: the script plays the model so every run is repeatable. */
+import { practice } from "@/lib/i18n/practice";
+import { tr, type MessageKey, type Translator } from "@/lib/i18n";
+
 export interface Guards {
   stepLimit: boolean;
   repeatCheck: boolean;
@@ -83,6 +86,24 @@ export const SCENARIOS: Scenario[] = [
     },
   },
 ];
+
+let keyByEnglish: Map<string, MessageKey> | null = null;
+
+/**
+ * The scripted run keeps its texts in English, so the logic and its tests never depend on the UI language.
+ * Call this where a text is shown: it finds the "practice.agent.*" message with that English text and
+ * returns it in the learner's language. A text it does not know comes back unchanged.
+ */
+export function agentText(text: string, t: Translator = tr): string {
+  if (!keyByEnglish) {
+    keyByEnglish = new Map();
+    for (const [key, english] of Object.entries(practice.en)) {
+      if (key.startsWith("practice.agent.")) keyByEnglish.set(english, key as MessageKey);
+    }
+  }
+  const key = keyByEnglish.get(text);
+  return key ? t(key) : text;
+}
 
 export const START: RunState = { status: "ready", trace: [], pending: null, reason: "" };
 

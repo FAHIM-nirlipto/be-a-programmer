@@ -42,17 +42,17 @@ def load():
     for v in lessons.values():
         v.sort(key=lambda m: (m.get("order", 1), m.get("id", "")))
     challenges = defaultdict(list)
-    for cf in CUR.glob("*/challenges/*.yaml"):
+    for cf in (p for p in CUR.glob("*/challenges/*.yaml") if not p.name.endswith(".bn.yaml")):
         c = yaml.safe_load(cf.read_text(encoding="utf-8"))
         if c and c.get("module"):
             challenges[c["module"]].append(c)
     projects = defaultdict(list)
-    for pf in CUR.glob("*/projects/*.yaml"):
+    for pf in (p for p in CUR.glob("*/projects/*.yaml") if not p.name.endswith(".bn.yaml")):
         p = yaml.safe_load(pf.read_text(encoding="utf-8"))
         if p:
             projects[p.get("track")].append(p)
     interviews = {}
-    for qf in (CUR / "interview").glob("*.yaml"):
+    for qf in (p for p in (CUR / "interview").glob("*.yaml") if not p.name.endswith(".bn.yaml")):
         q = yaml.safe_load(qf.read_text(encoding="utf-8"))
         interviews[q.get("id", qf.stem)] = len(q.get("questions") or [])
     return tracks, lessons, challenges, projects, interviews

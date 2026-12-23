@@ -1,0 +1,34 @@
+title: একটি পাইথন .gitignore রিভিউ করুন
+objective: পাইথন প্রজেক্টের কোন ফাইলগুলো version control-এ থাকা উচিত তা ঠিক করা।
+instructions: |
+  একজন নতুন সহকর্মী তাঁর প্রথম পাইথন প্রজেক্টে `git status` চালিয়ে নিচের untracked ফাইলগুলো দেখলেন। কোন সেটটি
+  **commit** করা উচিত, আর বাকি সব `.gitignore` দিয়ে ঢেকে রাখা উচিত?
+
+  ```text
+  .env
+  .venv/
+  __pycache__/
+  .pytest_cache/
+  pyproject.toml
+  requirements.txt
+  src/tracker/__init__.py
+  src/tracker/cli.py
+  tests/test_cli.py
+  dist/tracker-0.1.0-py3-none-any.whl
+  .env.example
+  ```
+question: কোন ফাইলগুলো commit করা উচিত?
+options:
+  - "সবকিছু - Git-এ পুরো working folder থাকা উচিত, যাতে অন্যরা সঙ্গে সঙ্গে রান করতে পারে।"
+  - "pyproject.toml, requirements.txt, src/, tests/ এবং .env.example। .env, .venv/, __pycache__/, .pytest_cache/ ও dist/ ignore করুন।"
+  - "শুধু src/ - configuration ও টেস্ট ব্যক্তিগত জিনিস।"
+  - "src/, tests/, .env ও .venv/, যাতে secret আর ইনস্টল করা package কোডের সাথে সাথে যায়।"
+hints:
+  - প্রতিটি ফাইল নিয়ে প্রশ্ন করুন - এটি কি মানুষের লেখা এবং প্রজেক্ট আবার build করতে লাগে, নাকি generate হওয়া বা মেশিন-নির্দিষ্ট?
+  - secret কখনো Git-এ যায় না। নকল উদাহরণ মানসহ একটি ফাইল রাখা ঠিক আছে, বরং সহায়ক।
+explanation: |
+  একজন সহকর্মীর প্রজেক্টটি **আবার গড়ে তুলতে** যা লাগে তা commit করুন: source code, টেস্ট, dependency declaration এবং
+  প্রয়োজনীয় setting-গুলো নথিভুক্ত করা একটি `.env.example`। যা **generate হয়** (`__pycache__/`, `.pytest_cache/`, `dist/` -
+  যেকোনো সময় আবার build করা যায়), যা **মেশিন-নির্দিষ্ট** (`.venv/`-এ absolute path আর প্ল্যাটফর্মের binary থাকে) অথবা যা
+  **গোপন** (`.env`), সেগুলো ignore করুন। venv commit করলে হাজার হাজার ফাইল যোগ হতো যা অন্য মেশিনে ভেঙে যায়; `.env`
+  commit করলে credential চিরকালের জন্য history-তে ফাঁস হয়ে যায়।

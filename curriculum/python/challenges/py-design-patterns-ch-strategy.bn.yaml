@@ -1,0 +1,29 @@
+title: Strategy pattern দিয়ে মূল্য নির্ধারণের নিয়ম
+objective: বাড়তে থাকা if/elif শিকলের জায়গায় অদলবদলযোগ্য strategy ফাংশনের একটি dict বসানো।
+instructions: |
+  একটি দোকানের checkout কয়েক ধরনের মূল্য নির্ধারণের নিয়ম সমর্থন করে, আর মার্কেটিং প্রতি মাসে নতুন নিয়ম যোগ করে।
+  প্রতিটি নিয়মকে এমন একটি **ফাংশন** হিসেবে ইমপ্লিমেন্ট করুন যা cart পায় এবং discount-এর পরিমাণ রিটার্ন করে, আর সেগুলো
+  `STRATEGIES` নামের একটি dict-এ রেজিস্টার করুন। checkout-কে অবশ্যই dict থেকে নিয়মটি বেছে নিতে হবে - কোনো
+  `if kind == ...` শিকল নয়।
+
+  নিয়মগুলো (cart হলো `(name, price, qty)` tuple-এর একটি লিস্ট):
+
+  * `regular` - কোনো discount নেই
+  * `member` - subtotal-এর উপর 10% ছাড়
+  * `bulk` - যেসব লাইনের qty 10 বা তার বেশি, সেগুলোর প্রতিটিতে 20% ছাড়
+  * `festival` - subtotal কমপক্ষে 1000 হলে 100 ছাড়
+
+  ইনপুট: লাইন 1 হলো নিয়মের নাম; পরের প্রতিটি লাইন `name price qty`।
+  আউটপুট: `subtotal: X`, `discount: Y`, `total: Z` (প্রতিটি 2 দশমিক ঘরে)। অচেনা নিয়মের ক্ষেত্রে
+  `unknown pricing 'NAME'` প্রিন্ট করুন, আর কিছু নয়।
+hints:
+  - |-
+    def member(cart): return 0.10 * subtotal_of(cart) লিখুন - প্রতি নিয়মে একটি ছোট ফাংশন, সবগুলোর signature একই।
+  - |-
+    STRATEGIES = {"regular": regular, "member": member, ...}। STRATEGIES.get(kind) দিয়ে নিয়মটি খুঁজুন এবং None সামলান।
+  - bulk-এর জন্য শুধু qty >= 10 লাইনগুলো যোগ করুন এবং তার 20% নিন।
+explanation: |
+  প্রতিটি নিয়ম একই signature-ওয়ালা একটি ছোট, আলাদাভাবে টেস্টযোগ্য ফাংশন - এই অভিন্ন signature-টিই *হলো* strategy
+  interface। dict-টি ইনপুট বা configuration থেকে আসা একটি নামকে এক lookup-এ আচরণে পরিণত করে, আর পরের মাসে একটি নিয়ম যোগ করা
+  মানে checkout কোড না ছুঁয়ে একটি ফাংশন আর dict-এ একটি entry যোগ করা (open/closed principle)। `STRATEGIES.get(kind)`
+  `None` রিটার্ন করায় `KeyError`-এর বদলে অচেনা-নিয়মের বার্তা দেখানোর একটি পরিচ্ছন্ন জায়গা পাওয়া যায়।

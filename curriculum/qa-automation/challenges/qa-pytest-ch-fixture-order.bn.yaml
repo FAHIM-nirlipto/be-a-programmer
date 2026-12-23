@@ -1,0 +1,14 @@
+title: "আউটপুট অনুমান করুন: fixture-এর setup ও teardown-এর ক্রম"
+objective: yield fixture কীভাবে টেস্টকে ঘিরে রাখে, কোন ক্রমে teardown হয়, এবং ব্যর্থতার পরেও যে teardown চলে তা বোঝা।
+instructions: |
+  নিচের প্রোগ্রামটি অনুকরণ করে pytest কীভাবে প্রতিটি টেস্টকে ঘিরে দুটি **yield fixture** চালায় (pytest নিজে ব্যবহার করা হয়নি,
+  তাই যেকোনো জায়গায় চলে)। `user` নির্ভর করে `db`-এর উপর। কোডটি **না চালিয়ে** পড়ুন এবং এটি যা প্রিন্ট করে হুবহু তা লিখুন।
+hints:
+  - "next(generator) একটি fixture-কে তার yield পর্যন্ত চালায়; আবার next call করলে yield-এর পরের কোড চলে।"
+  - setup হয় dependency-র ক্রমে (user-এর আগে db); teardown হয় উল্টো ক্রমে।
+  - টেস্ট পাস করুক বা fail করুক, finally block চলবেই।
+explanation: |
+  প্রতিটি yield fixture `yield` পর্যন্ত তার setup চালায়, মানটি টেস্টের হাতে দেয়, এবং পরে কাজ শেষ করে (teardown)। `user`
+  `db`-এর উপর নির্ভরশীল বলে setup-এ আগে db চলে, আর teardown চলে উল্টো ক্রমে - আগে user, তারপর db - ঠিক pytest-এর মতো।
+  `test_bad`-এর assertion fail করলেও `finally` block teardown-এর নিশ্চয়তা দেয়। function scope-এ দ্বিতীয় টেস্টের জন্য সবকিছু
+  আবার নতুন করে setup হয়, আর এটিই টেস্টগুলোকে স্বাধীন রাখে।

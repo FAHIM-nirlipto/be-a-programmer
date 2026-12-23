@@ -1,0 +1,22 @@
+title: index-টি উপেক্ষিত হচ্ছে কেন?
+objective: non-sargable predicate চিনতে পারা এবং সেগুলোকে index-বান্ধব range হিসেবে নতুন করে লেখা।
+instructions: |
+  HR সিস্টেমে `employees(hire_date)`-এর উপর একটি index আছে, তবু এই বার্ষিক রিপোর্টটি প্রতিবারই পুরো টেবিল scan করে।
+question: নতুন করে লেখা কোন রূপটি একই row-গুলো ফেরত দেয় এবং ডেটাবেসকে index ব্যবহার করতেও দেয়?
+options:
+  - "WHERE CAST(strftime('%Y', hire_date) AS INTEGER) = 2022"
+  - "WHERE hire_date LIKE '%2022%'"
+  - "WHERE hire_date >= '2022-01-01' AND hire_date < '2023-01-01'"
+  - "WHERE upper(hire_date) BETWEEN '2022' AND '2023'"
+hints:
+  - "একটি index hire_date-এর মানগুলো ক্রমানুসারে জমা রাখে। strftime(...)-এর যে মানগুলো সে কখনো জমাই রাখেনি, সেগুলো কি সে খুঁজে পাবে?"
+  - "কৌশলটি হলো index করা কলামটিকে যেমন আছে তেমনই রেখে হিসাবটি constant-এর দিকে সরিয়ে নেওয়া।"
+  - "'2022 সাল'-কে তারিখের একটি range হিসেবে প্রকাশ করুন।"
+explanation: |
+  একটি predicate তখনই **sargable** (Search ARGument ABLE), যখন index করা কলামটি খালি অবস্থায় থাকে, ফলে engine B-tree-তে
+  seek করতে পারে। কলামটিকে কোনো ফাংশনে (`strftime`, `CAST`, `upper`) মুড়ে দিলে সেটি আড়ালে চলে যায়: ডেটাবেসকে তখন
+  প্রতিটি row-এর জন্য ফাংশনটি হিসাব করতে হয় - অর্থাৎ full scan। শুরুতে wildcard থাকা `LIKE '%2022%'`-ও scan করতে বাধ্য
+  করে। half-open range `>= '2022-01-01' AND < '2023-01-01'` sargable, আর যেসব timestamp-এ সময়ও থাকে সেগুলোর জন্যও
+  সঠিক। SQLite-এ `EXPLAIN QUERY PLAN` তখন `SCAN employees` থেকে বদলে হয়ে যায়
+  `SEARCH employees USING INDEX idx_employees_hire_date`; Oracle-এ একইভাবে নতুন করে লিখলে `TABLE ACCESS FULL` হয়ে যায়
+  `INDEX RANGE SCAN` (নইলে আপনার `EXTRACT(YEAR FROM hire_date)`-এর উপর একটি function-based index লাগত)।

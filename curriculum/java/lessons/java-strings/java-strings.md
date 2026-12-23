@@ -53,6 +53,23 @@ quiz:
       System.out.println("[" + s + "]");
     answer: "[  Java  ]"
     explanation: Strings are immutable. trim() returns a NEW String, which was thrown away here. Write s = s.trim(); to keep the result.
+  - type: output
+    question: What does this print?
+    code: |
+      String s = "a-b-c";
+      String t = s.replace("-", "");
+      System.out.println(s.length() + " " + t.length() + " " + t.toUpperCase().indexOf("C"));
+    answer: "5 3 2"
+    explanation: replace returns a new String "abc" and leaves s untouched, so s still has 5 characters and t has 3. toUpperCase gives "ABC", in which "C" sits at index 2.
+  - type: choice
+    question: "A user typed ` 42 ` with spaces around it and `Integer.parseInt(text)` throws NumberFormatException. What is the best fix?"
+    options:
+      - "Compare the text with == before parsing"
+      - "Call Integer.parseInt(text.strip()) so the surrounding spaces are removed first"
+      - "Use text.length() instead, because it is always a number"
+      - "Call text.strip(); on its own line and then parse text"
+    answer: 1
+    explanation: parseInt accepts only the characters of a number, so the spaces must go first. strip() returns the cleaned String and that result has to be passed on - calling text.strip(); alone changes nothing, because Strings are immutable.
 exercise:
   prompt: >
     Turn a full name into initials. The input line is `rahim uddin ahmed`; print `R.U.A.` The starter only prints
@@ -212,6 +229,70 @@ public class Main {
 7. The loop walks through each `char` with `charAt(i)`. `"aeiou".indexOf(c) >= 0` is a neat trick to test whether
    `c` is a vowel. "level" has 2 vowels and 5 letters.
 
+## Another worked example
+
+The first example cleaned one email address. Here a shop program receives a raw line from a file -
+product, quantity and unit price separated by semicolons - and has to turn text into numbers, build a product
+code, hide most of a phone number and pick the extension out of a file name. The String work is moved into small
+methods, the way you would write it in a real project.
+
+```java
+public class Main {
+
+    static String maskPhone(String phone) {
+        String digits = phone.replace("-", "").replace(" ", "");
+        int visible = 3;
+        return "*".repeat(digits.length() - visible) + digits.substring(digits.length() - visible);
+    }
+
+    static boolean isAllDigits(String text) {
+        if (text.isEmpty()) {
+            return false;
+        }
+        for (int i = 0; i < text.length(); i++) {
+            if (!Character.isDigit(text.charAt(i))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    public static void main(String[] args) {
+        String line = " Basmati Rice ; 2 ; 185.50 ";
+        String[] fields = line.split(";");
+        String product = fields[0].strip();
+        int quantity = Integer.parseInt(fields[1].strip());
+        double unitPrice = Double.parseDouble(fields[2].strip());
+        System.out.println(String.format("%s x%d = %.2f", product, quantity, quantity * unitPrice));
+
+        String code = product.substring(0, 3).toUpperCase() + "-" + product.length();
+        System.out.println("Code: " + code);
+
+        System.out.println(maskPhone("017-1234 5678"));
+        System.out.println(isAllDigits("01712345678") + " " + isAllDigits("0171-234") + " " + isAllDigits(""));
+
+        String file = "report.final.pdf";
+        System.out.println("Extension: " + file.substring(file.lastIndexOf('.') + 1));
+    }
+}
+```
+
+What is new here:
+
+* **Split, then strip each piece, then parse.** `split(";")` leaves the spaces inside the pieces (`" 2 "`), and
+  `Integer.parseInt` would throw on them, so every field is stripped first. `Double.parseDouble` handles the
+  price. The first line printed is `Basmati Rice x2 = 371.00`.
+* **Building a new String from parts.** The code is the first three letters in upper case, a dash and the length
+  of the name: `Code: BAS-12`. The `int` from `length()` is turned into text automatically by `+`.
+* **Counting from the end.** `digits.length() - visible` is the index where the last three digits start, so
+  `maskPhone` works for a number of any length. Two chained `replace` calls first remove the dashes and spaces.
+  Output: `********678`.
+* **Checking characters with `Character.isDigit`.** `isAllDigits` returns `false` as soon as one character is not
+  a digit. The empty String needs its own check - the loop would run zero times and wrongly answer `true`. Output:
+  `true false false`.
+* **`lastIndexOf`** searches from the right. `indexOf('.')` would find the first dot and give `final.pdf`;
+  `lastIndexOf('.')` finds the last one: `Extension: pdf`.
+
 ## Common mistakes
 
 * **Using `==` for content.** Use `equals`. Put the literal first (`"yes".equals(input)`) to be safe when `input`
@@ -223,6 +304,20 @@ public class Main {
 * **`split` with special characters.** `split(".")` and `split("|")` treat the argument as a *regular expression*.
   Escape them: `split("\\.")`, `split("\\|")`. Use `split("\\s+")` to split on any run of spaces.
 * **Parsing without validation.** `Integer.parseInt(" 42")` with a space throws; `strip()` first.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground and compare with the expected result.
+
+1. **Last character.** Store `"Bangladesh"` in a variable and print its last character with `charAt` and
+   `length()` - do not type the number 9. *Expected:* `h`.
+2. **Count a letter.** Loop over `"banana bread"` and count how many times the character `'a'` appears.
+   *Expected:* `4`.
+3. **Reverse the words.** Split `"java is fun"` on spaces, then build a new String with the words in reverse
+   order, separated by single spaces and with no space at the end. *Expected:* `fun is java`.
+
+If you see a `StringIndexOutOfBoundsException`, print the String's `length()` and the index you used next to each
+other - the index is almost always exactly one too big.
 
 ## Mini assignment
 

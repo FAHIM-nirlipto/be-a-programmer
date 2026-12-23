@@ -48,6 +48,25 @@ quiz:
       - "pandas is required to read any file"
     answer: 1
     explanation: Everything is possible in plain Python, but NumPy and pandas run the heavy loops in optimised C code and save you a lot of typing.
+  - type: output
+    question: What does this print?
+    code: |
+      rows = [["a", 4], ["b", 10], ["a", 6]]
+      groups = {}
+      for name, value in rows:
+          groups.setdefault(name, []).append(value)
+      print({k: sum(v) / len(v) for k, v in groups.items()})
+    answer: "{'a': 5.0, 'b': 10.0}"
+    explanation: "setdefault creates an empty list the first time a name appears, so groups becomes {'a': [4, 6], 'b': [10]}. Dividing with / always gives a float, so the averages are 5.0 and 10.0."
+  - type: choice
+    question: "You filter a table to homes with 6 or more bedrooms and no row is left. What happens when the next line runs `sum(prices) / len(prices)`?"
+    options:
+      - "It prints 0, because the sum of an empty list is 0"
+      - "It raises ZeroDivisionError, because len of an empty list is 0 - check the length before dividing"
+      - "It prints None"
+      - "Python skips the line automatically when the list is empty"
+    answer: 1
+    explanation: sum([]) is 0 and len([]) is 0, so the division is 0 / 0 and Python raises ZeroDivisionError. Real data produces empty groups all the time, so guard the division with a length check.
 exercise:
   prompt: >
     Print the **average price per city**, but only for homes with **2 or more bedrooms**. Print one line per city,
@@ -195,6 +214,56 @@ df["points_per_hour"] = (df["score"] / df["hours"]).round(1)
 7. Finally the data is split into `X` (a list of feature rows - even one feature goes in its own inner list) and
    `y` (one target per row). Every scikit-learn model you meet later expects exactly this shape.
 
+## Another worked example
+
+The first example kept the table as a list of dictionaries and never grouped anything. This time the data arrives
+the way a CSV file or a spreadsheet export usually does - as a **list of lists** - and the manager asks a
+group question: *how much does each city sell, and which city is on top?*
+
+```python
+sales = [
+    ["Dhaka", "rice", 12, 720],
+    ["Sylhet", "tea", 5, 450],
+    ["Dhaka", "tea", 8, 760],
+    ["Khulna", "rice", 20, 1100],
+    ["Sylhet", "rice", 9, 540],
+    ["Dhaka", "rice", 15, 900],
+]
+CITY, ITEM, QTY, AMOUNT = 0, 1, 2, 3            # column positions, named once
+
+groups = {}                                      # city -> list of amounts
+for row in sales:
+    groups.setdefault(row[CITY], []).append(row[AMOUNT])
+
+for city in sorted(groups):
+    amounts = groups[city]
+    print(city, len(amounts), "sales, average", round(sum(amounts) / len(amounts), 1))
+
+totals = {city: sum(amounts) for city, amounts in groups.items()}
+ranking = sorted(totals.items(), key=lambda pair: pair[1], reverse=True)
+print("ranking:", ranking)
+
+rice = [row for row in sales if row[ITEM] == "rice"]
+unit_prices = [round(row[AMOUNT] / row[QTY], 1) for row in rice]
+print("rice unit prices:", unit_prices)
+print("Dhaka share:", round(totals["Dhaka"] / sum(totals.values()) * 100, 1), "%")
+```
+
+What is new here:
+
+* A list of lists has no column names, so the positions get names once (`CITY, ITEM, QTY, AMOUNT = 0, 1, 2, 3`).
+  `row[AMOUNT]` is as readable as `row["amount"]`, and nobody has to remember that position 3 means "amount".
+* `groups.setdefault(key, []).append(value)` is the hand-made **group-by**: the first time a city appears it gets
+  an empty list, after that the amount is added to the list that is already there. The loop prints
+  `Dhaka 3 sales, average 793.3`, `Khulna 1 sales, average 1100.0` and `Sylhet 2 sales, average 495.0`.
+* A **dictionary comprehension** turns every group into one number, and `sorted(..., key=..., reverse=True)` ranks
+  the `(city, total)` pairs from largest to smallest:
+  `ranking: [('Dhaka', 2380), ('Khulna', 1100), ('Sylhet', 990)]`.
+* Filter and transform are chained: first keep the rice rows, then compute amount / quantity for each of them.
+  Output: `rice unit prices: [60.0, 55.0, 60.0, 60.0]` - the 55.0 is the kind of odd value an analyst would ask
+  about.
+* A share is one group's total divided by the grand total: `Dhaka share: 53.2 %`.
+
 ## Common mistakes
 
 * **Mixing up a row and a column.** `rows["score"]` fails because `rows` is a list. Loop over the rows and pick
@@ -207,6 +276,20 @@ df["points_per_hour"] = (df["score"] / df["hours"]).round(1)
   at the end, when printing.
 * **Mutating while iterating carelessly.** Adding keys to each dict is fine; removing items from a list while you
   loop over it skips elements. Build a new filtered list instead.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, and compare with the expected result.
+
+1. **Filter and select.** Copy the `rows` list of students from the code example and build a list with the names
+   of the students who scored below 70. *Expected:* `['Tanvir', 'Arif']`.
+2. **Count per group.** For `cities = ["Dhaka", "Sylhet", "Dhaka", "Khulna", "Dhaka", "Sylhet"]`, build a
+   dictionary that counts how often each city appears. *Expected:* `{'Dhaka': 3, 'Sylhet': 2, 'Khulna': 1}`.
+3. **Average per group.** Copy the `sales` table from the second example and print the average **quantity** per
+   item, sorted by item name. *Expected:* `rice 14.0` and `tea 6.5`.
+
+If a number looks wrong, print the `groups` dictionary before you aggregate it - seeing which values landed in
+which group shows the mistake almost every time.
 
 ## Mini assignment
 

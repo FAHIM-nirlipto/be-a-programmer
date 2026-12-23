@@ -1,0 +1,33 @@
+title: HS256 token হাতে-কলমে sign ও verify করুন
+objective: Base64URL আর javax.crypto-র HMAC-SHA256 দিয়ে একটি JWT-র তিনটি অংশ তৈরি করা, এবং constant-time তুলনা করে কারচুপি করা token বাতিল করা।
+instructions: |
+  jjwt-এর মতো library আপনার হয়ে এই কাজটি করে দেয়, কিন্তু ভেতরে ঠিক কী হয় তা আপনার জানা উচিত। HS256 দিয়ে sign করা একটি
+  JWT দেখতে এমন:
+
+  ```text
+  base64url(header) + "." + base64url(payload) + "." + base64url( HMAC-SHA256(secret, base64url(header) + "." + base64url(payload)) )
+  ```
+
+  * header সবসময় হুবহু `{"alg":"HS256","typ":"JWT"}` (কোনো স্পেস নেই)।
+  * base64url = UTF-8 byte-গুলোর উপর `Base64.getUrlEncoder().withoutPadding()` প্রয়োগ।
+  * secret-এর UTF-8 byte দিয়ে `HmacSHA256` algorithm-এর একটি `SecretKeySpec` বানানো হয়।
+
+  **ইনপুট (stdin)**: লাইন 1-এ secret। এরপরের প্রতিটি অ-ফাঁকা লাইন একটি কমান্ড:
+
+  * `SIGN <payload JSON>` - ওই payload-এর token প্রিন্ট করুন (JSON লেখাটি যেমন দেওয়া আছে হুবহু তেমনই ব্যবহার করুন)।
+  * `VERIFY <token>` - token-এর ঠিক তিনটি অংশ থাকলে এবং signature মিললে `VALID`, নইলে `INVALID` প্রিন্ট করুন।
+    signature বৈধ base64url না হলেও `INVALID` (কখনো ক্র্যাশ করা চলবে না)।
+
+  signature তুলনা করুন `MessageDigest.isEqual(...)` দিয়ে, `Arrays.equals` বা `String.equals` দিয়ে নয় - constant-time তুলনা
+  সময়ের হেরফের থেকে ফাঁস করে দেয় না শুরুর কতগুলো byte মিলেছিল।
+hints:
+  - প্রথমে দুটি helper লিখুন - padding ছাড়া URL encoder দিয়ে `b64(byte[])`, আর `SecretKeySpec` দিয়ে initialise করা `Mac.getInstance("HmacSHA256")` ব্যবহার করে `hmac(secret, data)`।
+  - signature হিসাব করা হয় একটি ডট দিয়ে জোড়া **encode করা** header আর payload-এর উপর, কাঁচা JSON-এর উপর নয়।
+  - "verify-এর জন্য: `token.split(\"\\\\.\", -1)`-এ অবশ্যই 3টি অংশ আসতে হবে; IllegalArgumentException-এর try/catch-এর ভেতরে `Base64.getUrlDecoder()` দিয়ে তৃতীয় অংশটি decode করুন, তারপর `MessageDigest.isEqual(expected, actual)`।"
+explanation: |
+  sign করা দুই ধাপের কাজ: header আর payload encode করা, তারপর secret দিয়ে হুবহু `header.payload` স্ট্রিংটির MAC বের করা।
+  Base64URL (`+` আর `/`-এর বদলে `-` আর `_`, এবং কোনো `=` padding ছাড়া) token-কে HTTP header-এ রাখার জন্য নিরাপদ রাখে।
+  verify করার সময় তৃতীয় অংশটিকে কখনো বিশ্বাস করা হয় না - অংশ 1 ও 2 থেকে MAC আবার হিসাব করে তুলনা করা হয়। কেউ payload
+  বদলালে (যেমন নিজেকে ADMIN বানাতে) MAC আর মেলে না। খেয়াল করুন এটি কী **করে না**: payload শুধু encode করা থাকে, encrypt
+  নয়, তাই যে কেউ পড়তে পারে - JWT-তে কখনো password বা secret রাখবেন না। আসল verifier (jjwt-এর
+  `Jwts.parser().verifyWith(key)`) `exp`, `nbf` আর `alg` header-ও যাচাই করে।

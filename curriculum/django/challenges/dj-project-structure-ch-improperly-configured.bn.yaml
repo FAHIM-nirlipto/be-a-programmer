@@ -1,0 +1,36 @@
+title: "ImproperlyConfigured: settings are not configured"
+objective: manage.py কীভাবে settings module খুঁজে পায় এবং সাধারণ স্ক্রিপ্ট কেন সরাসরি model import করতে পারে না তা বোঝা।
+instructions: |
+  একজন স্বেচ্ছাসেবী একটি লিস্ট থেকে venue-গুলো লোড করার জন্য প্রজেক্টের root-এ (`manage.py`-এর পাশে) একবার চালানোর মতো
+  একটি স্ক্রিপ্ট লিখেছেন। তিনি সেটি `python import_venues.py` দিয়ে রান করেন এবং পান:
+
+  ```text
+  Traceback (most recent call last):
+    File "/home/rina/campus/import_venues.py", line 2, in <module>
+      from events.models import Venue
+    ...
+  django.core.exceptions.ImproperlyConfigured: Requested setting INSTALLED_APPS, but settings are not
+  configured. You must either define the environment variable DJANGO_SETTINGS_MODULE or call
+  settings.configure() before accessing settings.
+  ```
+
+  অথচ একই ফোল্ডারে `python manage.py runserver` দিব্যি কাজ করে। নিচের স্ক্রিপ্টটি ও `manage.py` পড়ুন।
+question: manage.py কাজ করলেও স্ক্রিপ্টটি কেন ব্যর্থ হয়, আর সবচেয়ে পরিচ্ছন্ন সমাধান কী?
+options:
+  - "Venue admin.py-তে register করা নেই; register করে দিলেই import কাজ করবে"
+  - "Django কিছু লোড করার আগেই manage.py DJANGO_SETTINGS_MODULE-কে campus.settings-এ সেট করে দেয়; স্ক্রিপ্টটি তা কখনোই করে না। এটিকে একটি management command-এ পরিণত করুন (events/management/commands/import_venues.py, রান হবে python manage.py import_venues দিয়ে), অথবা model import করার আগে ভেরিয়েবলটি সেট করে django.setup() কল করুন"
+  - "INSTALLED_APPS-এ events অ্যাপটি নেই; campus/settings.py-তে সেটি যোগ করুন"
+  - "campus/settings.py-তে SECRET_KEY ফাঁকা, যার কারণে model-এর প্রতিটি import ব্যর্থ হয়"
+hints:
+  - manage.py-তে main()-এর ভেতরের প্রথম লাইনটি দেখুন। তার বদলে স্ক্রিপ্টটি কী করে?
+  - error message-এ একটি environment variable-এর নাম আছে। এই প্রজেক্টে সেই ভেরিয়েবলটি কোথায় সেট করা হয়?
+  - কোন settings ফাইল পড়তে হবে তা Django জেনে নেওয়ার এবং app registry লোড করার পরেই কেবল model import করা যায়।
+explanation: |
+  `manage.py` একটি পাতলা wrapper মাত্র: এটি `DJANGO_SETTINGS_MODULE`-কে `campus.settings`-এর দিকে তাক করায়, তারপর
+  নিয়ন্ত্রণ তুলে দেয় Django-র হাতে, আর Django settings পড়ে app registry ভরে নেয়। খালি একটি স্ক্রিপ্ট এই দুটি ধাপই বাদ
+  দিয়ে যায়, তাই প্রথম model import-ই `INSTALLED_APPS` চেয়ে বসে এবং কোনো settings পায় না। এর idiomatic সমাধান হলো একটি
+  custom management command, যেটি settings, app registry আর argument parsing - সবই বিনা খাটুনিতে পেয়ে যায়। চটজলদি
+  একটি স্ক্রিপ্টের বেলায় এর বদলে আপনি `os.environ.setdefault("DJANGO_SETTINGS_MODULE", "campus.settings")`,
+  `import django`, `django.setup()` করে নিতে পারেন এবং কেবল তার পরেই model-টি import করবেন। `INSTALLED_APPS`-এ কোনো
+  অ্যাপ না থাকলে ভিন্ন একটি error আসে (*Model class ... doesn't declare an explicit app_label and isn't in an
+  application in INSTALLED_APPS*), আর `SECRET_KEY` ফাঁকা থাকলে raise হয় *The SECRET_KEY setting must not be empty*।

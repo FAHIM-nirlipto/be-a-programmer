@@ -1,0 +1,23 @@
+title: "গড় নম্বরে সেরা পাঁচ শিক্ষার্থী"
+objective: একটি ranking কুয়েরিতে JOIN, GROUP BY, HAVING, ORDER BY ও LIMIT একসাথে ব্যবহার করা।
+instructions: |
+  স্কুল পুরস্কার বিতরণী অনুষ্ঠানের জন্য একটি "সেরা পাঁচ" তালিকা চায়।
+
+  `student_id`, `full_name` (first ও last name, মাঝে একটি স্পেস), `graded_courses` (নম্বর আছে এমন enrolment-এর সংখ্যা) এবং
+  `avg_score` (নম্বর দেওয়া score-গুলোর গড়, দশমিকের পর 1 ঘর পর্যন্ত round করা) ফেরত দিন।
+
+  * যেসব enrolment-এর `score` `NULL` (এখনো নম্বর দেওয়া হয়নি) সেগুলো উপেক্ষা করুন।
+  * শুধু **অন্তত 3টি** নম্বর পাওয়া course আছে এমন শিক্ষার্থীরাই যোগ্য।
+  * প্রথমে `avg_score` descending, তারপর `student_id` ascending ক্রমে সাজান এবং **5**টি সারি ফেরত দিন।
+
+  টেবিলগুলো (dataset `school`): `students(id, first_name, last_name, ...)`,
+  `enrollments(student_id, course_id, term, score)`।
+hints:
+  - "SQLite-এ নাম জোড়া দিন `s.first_name || ' ' || s.last_name` দিয়ে।"
+  - NULL score বাদ দিন WHERE-এ (group করার আগে), আর "অন্তত 3টি" শর্তটি দিন HAVING-এ (group করার পরে)।
+  - "গড়ের জন্য `ROUND(AVG(e.score), 1)`; শেষে `ORDER BY avg_score DESC, student_id LIMIT 5`।"
+explanation: |
+  `WHERE e.score IS NOT NULL` group করার আগেই নম্বরহীন সারিগুলো সরিয়ে দেয়, তাই `COUNT(*)` ও `AVG` দুটোই শুধু আসল score
+  দেখে (খেয়াল করুন, `AVG` এমনিতেই NULL উপেক্ষা করে, কিন্তু `COUNT(*)` করত না)। `HAVING COUNT(*) >= 3` পুরো group filter করে,
+  যা WHERE পারে না। `student_id`-র উপর দ্বিতীয় sort-টি tie-কে deterministic করে - এটি না থাকলে একই গড়ের দুজন শিক্ষার্থী এক
+  রান থেকে আরেক রানে জায়গা অদলবদল করতে পারত, আর কোনো Java টেস্টের ফলাফলও তাই করত।

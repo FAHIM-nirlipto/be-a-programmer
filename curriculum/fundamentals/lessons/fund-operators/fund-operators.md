@@ -43,6 +43,25 @@ quiz:
     options: ["5", "10", "15", "105"]
     answer: 2
     explanation: score += 5 is shorthand for score = score + 5.
+  - type: output
+    question: What does this print?
+    code: |
+      x = 7
+      x += 3
+      x //= 4
+      x **= 2
+      print(x)
+    answer: "4"
+    explanation: "x goes 7 -> 10 (add 3) -> 2 (10 // 4 keeps the whole part) -> 4 (2 squared). Every augmented assignment reads x, applies the operator and stores the result back."
+  - type: choice
+    question: "`count` is 0. Why does `count != 0 and total / count > 10` not raise ZeroDivisionError?"
+    options:
+      - "Dividing by zero is allowed inside a comparison"
+      - "Python evaluates the right side first and catches the error"
+      - "The left side is False, so `and` stops there and never evaluates the division"
+      - "`and` turns every error into False"
+    answer: 2
+    explanation: "`and` short-circuits: once the left side is False the result is already known, so the right side is not evaluated at all. Put the safety check on the left."
 exercise:
   prompt: >
     A shop gives 10% discount and then charges 5% tax on the discounted price. For a price of 200 the customer
@@ -176,6 +195,59 @@ boolean canEnter = age >= 18 && hasTicket;   // && is Python's and, || is or, ! 
 int power = (int) Math.pow(2, 8);  // no ** operator in Java
 ```
 
+## Another worked example
+
+The first example was a shopping calculation. This one collects five small patterns that working developers type
+almost every week: splitting a quantity into units, taking a number apart digit by digit, writing a business rule
+as one boolean expression, protecting a division, and rounding up without a library.
+
+```python
+# 1) split a duration into hours, minutes and seconds
+total_seconds = 7384
+hours = total_seconds // 3600
+minutes = total_seconds % 3600 // 60
+seconds = total_seconds % 60
+print(hours, "h", minutes, "min", seconds, "s")
+
+# 2) pull a number apart with % and //
+pin = 4829
+last_digit = pin % 10
+first_digit = pin // 1000
+print(last_digit, first_digit, last_digit + first_digit)
+
+# 3) a business rule written as one boolean expression
+year = 2024
+is_leap = year % 4 == 0 and (year % 100 != 0 or year % 400 == 0)
+print(year, "leap year:", is_leap)
+
+# 4) short-circuit: the right side is skipped when the left side already decides
+people = 0
+bill = 1200
+safe_to_split = people != 0 and bill / people < 500
+print("safe to split:", safe_to_split)
+
+# 5) round UP with whole numbers: pages needed for 53 items, 10 per page
+item_count = 53
+per_page = 10
+pages = (item_count + per_page - 1) // per_page
+print("pages:", pages)
+```
+
+What is new here:
+
+* **`%` and `//` chained.** `total_seconds % 3600` is what is left after the full hours (184 seconds), and `// 60`
+  turns that into minutes. `%` and `//` share a precedence level, so they run left to right. Output:
+  `2 h 3 min 4 s`.
+* **Digits are just remainders.** `% 10` gives the last digit of any whole number and `// 1000` removes the last
+  three digits. The second line prints `9 4 13`.
+* **Parentheses inside a logical expression.** `and` binds tighter than `or`, so without the parentheses the leap
+  year rule would mean something else. 2024 is divisible by 4 and not by 100: `2024 leap year: True`.
+* **Short-circuit evaluation.** `people != 0` is `False`, so Python already knows the whole `and` is `False` and
+  never runs `bill / people`. That is why there is no `ZeroDivisionError`, only `safe to split: False`. Swap the two
+  sides and the program crashes.
+* **Rounding up.** Adding `per_page - 1` before the floor division pushes any partial page over the edge:
+  `(53 + 9) // 10` is `6`, while a plain `53 // 10` would lose the last three items. Output: `pages: 6`.
+
 ## Common mistakes
 
 * **`=` vs `==`.** `if score = 10:` is a `SyntaxError` in Python. Use `==` to compare.
@@ -188,6 +260,20 @@ int power = (int) Math.pow(2, 8);  // no ** operator in Java
   `-1`. If you port code between languages, test negative inputs.
 * **Writing `x == 1 or 2`.** This does not mean "x is 1 or 2"; it is `(x == 1) or 2`, which is always truthy.
   Write `x == 1 or x == 2`, or `x in (1, 2)`.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, and compare with the expected result.
+
+1. **Notes and coins.** Store `amount = 87`. Print how many 10-taka notes fit into it and how many taka are left
+   over. *Expected:* `8` and `7`.
+2. **A correct average.** Store the scores `70`, `85` and `91` in three variables and print their average. Write it
+   once without parentheses, look at the wrong answer, then fix it. *Expected:* `82.0`.
+3. **One rule, one expression.** For `n = 36` write a single boolean expression that is `True` when `n` is
+   divisible by 4 **and** by 9 but **not** by 5. *Expected:* `True` for 36 and `False` for 180.
+
+If an expression gives a strange result, print its parts one by one - `print(n % 4 == 0)`, `print(n % 5 != 0)` -
+and you will see which piece is not what you thought.
 
 ## Mini assignment
 

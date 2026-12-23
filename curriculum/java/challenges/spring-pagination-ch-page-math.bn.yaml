@@ -1,0 +1,36 @@
+title: Page metadata ক্যালকুলেটর
+objective: Spring Data-র Page যেভাবে হিসাব করে ঠিক সেভাবে, edge case সহ, offset, মোট পৃষ্ঠা, page size আর hasNext বের করা।
+instructions: |
+  Library API যখন `GET /api/books?page=2&size=20`-এর উত্তর দেয়, তখন Spring Data `page` আর `size`-কে SQL-এর
+  `OFFSET`/`LIMIT`-এ রূপান্তর করে এবং সেই metadata বানায় যা দিয়ে client "Next" ও "Previous" বাটন আঁকে। সেই হিসাবটি নিজে
+  তৈরি করুন।
+
+  **ইনপুট (stdin)**: প্রতি লাইনে একটি রিকোয়েস্ট: `<totalElements> <page> <size>` (সবগুলোই পূর্ণসংখ্যা; `totalElements`
+  `int`-এর সীমার চেয়ে বড়ও হতে পারে)।
+
+  **নিয়ম**
+
+  * `page` শুরু হয় শূন্য থেকে। `page < 0` বা `size < 1` হলে `400 Bad Request` প্রিন্ট করুন।
+  * সার্ভারের সর্বোচ্চ page size **100** (`spring.data.web.pageable.max-page-size`-এর মতো): এর চেয়ে বড় size চুপচাপ 100-তে
+    নামিয়ে আনা হয়।
+  * `offset = page * size`
+  * `totalPages = ceil(totalElements / size)` (কোনো element না থাকলে 0)
+  * `elements` = এই পৃষ্ঠায় কয়টি row আছে (পৃষ্ঠাটি শেষের বাইরে হলে 0)
+  * `hasNext` = `page + 1 < totalPages`
+
+  **আউটপুট**, প্রতি রিকোয়েস্টে এক লাইন:
+
+  ```text
+  offset=40 size=20 elements=17 totalPages=3 hasNext=false
+  ```
+hints:
+  - আগে 400-এর ক্ষেত্রগুলো যাচাই করুন, তারপর size-কে সীমার মধ্যে আনুন, আর তার পরেই কোনো হিসাব করুন।
+  - "integer ভাগ নিচের দিকে round করে। double ছাড়াই উপরের দিকে round করা যায়: `(total + size - 1) / size`।"
+  - "শেষ পৃষ্ঠাটি সাধারণত পুরো ভরা থাকে না: `elements = max(0, min(size, total - offset))`। আর hasNext-কে অবশ্যই `page + 1`-এর সাথে totalPages-এর তুলনা করতে হবে।"
+explanation: |
+  starter কোডে paging-এর তিনটি ক্লাসিক বাগ আছে: `total / size` নিচের দিকে round করে (57 / 20 = 2, অথচ দরকার 3 পৃষ্ঠা),
+  প্রতিটি পৃষ্ঠা নিজেকে ভরা বলে দাবি করে, আর পৃষ্ঠা শূন্য থেকে গোনা হয় বলে `hasNext`-এ এক ঘরের ভুল থাকে। validation আর
+  সীমায় আনার কাজটি আগে করতে হবে, নইলে `size = 0` হলে শূন্য দিয়ে ভাগে ক্র্যাশ করবে। `long` ব্যবহার করা জরুরি, কারণ বড়
+  টেবিলে offset `int`-এ overflow করে। Spring Data `PageImpl`-এ এই সবই আপনার হয়ে করে, কিন্তু লগে কোনো ধীর
+  `OFFSET 6000000` কুয়েরি পড়ার সময় আপনাকে ঠিক এই যুক্তিই খাটাতে হয় - গভীর offset ব্যয়বহুল, আর তাই খুব বড় লিস্টে
+  keyset ("seek") pagination ব্যবহার করা হয়।

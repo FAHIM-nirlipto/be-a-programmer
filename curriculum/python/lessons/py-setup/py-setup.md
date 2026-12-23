@@ -43,6 +43,24 @@ quiz:
     options: ["python2", "python3", "py -2", "pip"]
     answer: 1
     explanation: On many Unix systems `python` is missing or points to something else; `python3` is the safe choice. On Windows, `py` (the launcher) or `python` is used.
+  - type: output
+    question: Version numbers are compared as tuples of numbers, not as text. What does this print?
+    code: |
+      print((3, 12) >= (3, 9))
+      print("3.12" >= "3.9")
+    answer: |
+      True
+      False
+    explanation: Tuples are compared number by number, so 12 >= 9 gives True. Text is compared character by character, and "1" comes before "9", so the string comparison wrongly says 3.12 is older. That is why scripts use sys.version_info and not the version text.
+  - type: choice
+    question: "`python --version` works, but `python report.py` answers \"can't open file ... [Errno 2] No such file or directory\". What is the most likely cause?"
+    options:
+      - "The folder containing python.exe is not on PATH"
+      - "The terminal's current folder is not the folder where report.py is saved"
+      - "report.py contains a syntax error"
+      - "Scripts can only be started from VS Code"
+    answer: 1
+    explanation: Python itself was found (so PATH is fine) - it is the script that was not found. A file name without a folder is looked up in the terminal's current folder, so cd into the right folder or give the full path.
 exercise:
   prompt: >
     Every developer's first script on a new machine checks the environment. Complete the program so it prints
@@ -173,6 +191,59 @@ python check_env.py
 4. Open a `.py` file and press the play button, or open the built-in terminal (`` Ctrl+` ``) and run
    `python file.py` yourself - knowing the manual way matters when the button misbehaves.
 
+## Another worked example
+
+`check_env.py` answered "which Python do I have?". The second classic setup problem is "Python works, but it cannot
+find my file" - or the terminal and VS Code seem to live in different worlds. This small diagnostic script,
+`where_am_i.py`, prints the three facts that solve almost every such case: which interpreter is running, in which
+folder the terminal is standing, and what PATH contains.
+
+```python
+import os
+import sys
+
+# 1) Which interpreter is really running this file?
+print("Interpreter:", sys.executable)
+print("Version OK:", sys.version_info >= (3, 12))
+
+# 2) In which folder is the terminal "standing" right now?
+print("Current folder:", os.getcwd())
+
+# 3) Is the file I want to run in this folder?
+print("hello.py found here:", os.path.exists("hello.py"))
+
+# 4) How many folders does the terminal search for commands?
+folders = os.environ["PATH"].split(os.pathsep)
+print("Folders on PATH:", len(folders))
+print("First one:", folders[0])
+```
+
+On a Windows machine the output looks like this (your paths and numbers will be different - that is the point):
+
+```text
+Interpreter: C:\Python312\python.exe
+Version OK: True
+Current folder: C:\Users\you\python-practice
+hello.py found here: False
+Folders on PATH: 25
+First one: C:\Python312\Scripts\
+```
+
+What is new here:
+
+* `os` is another standard-library module. `os.getcwd()` returns the **current working directory** - the folder
+  the terminal was in when you started Python. Every file name without a folder in front of it is looked up there.
+* `os.path.exists("hello.py")` answers `True` or `False` without crashing. `False` together with the
+  `Current folder` line tells you immediately that you must `cd` somewhere else (or that the file has another name,
+  such as `hello.py.txt`).
+* `os.environ["PATH"]` is the PATH variable as one long text. `os.pathsep` is the character that separates the
+  folders in it - `;` on Windows, `:` on macOS and Linux - so `.split(os.pathsep)` turns the text into a list of
+  folders, and `len(...)` counts them.
+* `folders[0]` is the **first** folder the terminal searches. When two Python versions are installed, the one
+  whose folder comes earlier on PATH wins.
+* Only two lines are the same on every correctly set up machine: `Version OK: True`, and
+  `hello.py found here: False` until you create that file in the current folder.
+
 ## Common mistakes
 
 * **Not ticking "Add python.exe to PATH" on Windows.** Re-run the installer, choose *Modify*, enable the option, or
@@ -186,6 +257,22 @@ python check_env.py
 * **Saving as `hello.py.txt`.** Windows may hide extensions. Turn on *File name extensions* in Explorer.
 * **Naming your file after a module**, for example `random.py` or `json.py`. Your file then shadows the standard
   library module and imports break in confusing ways.
+
+## Try it yourself
+
+Three short drills. Do them in a real terminal on your own machine and compare with the expected result.
+
+1. **REPL as a calculator.** Start the REPL, calculate how many minutes there are in a day with `24 * 60`, then
+   leave with `exit()`. *Expected:* `1440`, and after `exit()` the normal terminal prompt is back.
+2. **Right folder, wrong folder.** Create `hello.py` containing `print("Hello from a script")` and run it with
+   `python hello.py`. Then type `cd ..` and run exactly the same command again. *Expected:* the first run prints
+   `Hello from a script`; the second fails with `can't open file ... [Errno 2] No such file or directory`.
+3. **One interpreter or two?** Put `import sys` and `print(sys.executable)` into a script. Run it once from the
+   terminal and once with the VS Code play button. *Expected:* the same path both times. If the paths differ, run
+   **Python: Select Interpreter** and choose the one the terminal printed.
+
+When a setup problem appears, do not reinstall first. Ask the three questions from the worked example - which
+interpreter, which folder, what is on PATH - and the answer is usually visible in a minute.
 
 ## Mini assignment
 

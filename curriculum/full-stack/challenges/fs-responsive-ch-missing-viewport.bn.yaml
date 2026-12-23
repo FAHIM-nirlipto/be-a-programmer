@@ -1,0 +1,39 @@
+title: ফোনে media query কখনোই কাজ করে না
+objective: viewport meta tag না থাকার সমস্যাটি নির্ণয় করা - বাস্তব ফোনে responsive layout ব্যর্থ হওয়ার সবচেয়ে সাধারণ কারণ।
+instructions: |
+  একটি portfolio পেজে mobile-first CSS ব্যবহার করা হয়েছে:
+
+  ```css
+  .projects { display: grid; grid-template-columns: 1fr; }
+  @media (min-width: 600px) {
+    .projects { grid-template-columns: repeat(3, 1fr); }
+  }
+  ```
+
+  আর এর `<head>`-এ আছে শুধু এটুকু:
+
+  ```html
+  <meta charset="utf-8">
+  <title>Rafi - Portfolio</title>
+  <link rel="stylesheet" href="styles.css">
+  ```
+
+  ডেস্কটপ ব্রাউজারে window টেনে সরু করলে layout ঠিকঠাক এক কলামে চলে আসে। কিন্তু 390px প্রস্থের একটি বাস্তব ফোনে পেজটি
+  দেখায় **তিনটি ছোট্ট কলাম**, আর ইউজারকে pinch করে zoom করতে হয়।
+question: এর কারণ কী?
+options:
+  - "মোবাইল ব্রাউজারে media query কাজ করে না; ফোন শনাক্ত করতে JavaScript লাগে"
+  - "min-width-এর জায়গায় max-width হওয়া উচিত - mobile-first CSS-টাই ভুল"
+  - "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"> না থাকলে ফোন পেজটিকে প্রায় 980px-এর একটি virtual viewport-এ সাজিয়ে তারপর ছোট করে দেখায়, তাই min-width: 600px সত্য হয়ে যায়"
+  - "এক কলামে নেমে আসতে grid-এর flex-wrap: wrap দরকার"
+hints:
+  - ডেস্কটপের window ছোট-বড় করলে কাজ করছে, অর্থাৎ CSS নিজে ঠিকই আছে। ফোন তার প্রস্থ যেভাবে জানায়, সেখানে তফাতটা কোথায়?
+  - পেজ নিজে head-এ অন্য কিছু না বললে ফোন ধরে নেয় পেজটি ডেস্কটপের জন্য বানানো।
+explanation: |
+  মোবাইল ব্রাউজার ধরে নেয় এটি পুরোনো আমলের কোনো ডেস্কটপ পেজ, তাই সেটিকে **প্রায় 980px-এর একটি layout viewport**-এ
+  render করে, তারপর স্ক্রিনে আঁটানোর জন্য zoom out করে। 980px-এ `min-width: 600px` মিলে যায়, তাই তিন কলামের layout
+  ব্যবহার হয় এবং সবকিছু খুব ছোট দেখায়। viewport meta tag `width=device-width, initial-scale=1` ব্রাউজারকে ডিভাইসের আসল
+  প্রস্থ (এখানে 390 CSS px) ব্যবহার করতে বলে, ফলে media query মিথ্যাই থাকে এবং এক কলামের layout দেখা যায়। mobile-first
+  CSS ঠিকই ছিল; `flex-wrap` Flexbox-এর property, Grid-এর বেলায় এটি কিছুই করে না; আর কোনো JavaScript-ও লাগে না।
+  DevTools-এর device emulation (ফোনের কোনো preset দিয়ে) এই 980px-এর আচরণটি হুবহু দেখিয়ে দেয়, তাই বাস্তব ফোনে ধরা পড়ার
+  আগেই আপনি সমস্যাটি ধরে ফেলতে পারেন।

@@ -1,0 +1,89 @@
+title: শিক্ষার্থী রেকর্ড ডেটাবেস
+summary: >
+  একটি tutoring centre-এর জন্য ছোট, normalised SQLite ডেটাবেস ডিজাইন করে বানান: শিক্ষার্থী, অভিভাবক, কোর্স,
+  enrolment ও উপস্থিতি। বাস্তবসম্মত ডেটা দিয়ে seed করুন এবং SQL কুয়েরি দিয়ে সেন্টারের প্রতিদিনের প্রশ্নগুলোর
+  উত্তর দিন, যেগুলো আপনি সেভ ও document করবেন।
+scenario: |
+  চট্টগ্রামের "Bright Path Tutoring"-এ 60 জন শিক্ষার্থী আছে। এখন তাদের রেকর্ড থাকে তিনটি spreadsheet-এ, যেগুলো একে অপরের
+  সাথে মেলে না: একজন শিক্ষার্থীর ফোন নম্বর প্রতিটিতে আলাদা, আর কে কোন কোর্সের টাকা দিয়েছে কেউ জানে না। মালিক মিসেস সুলতানা
+  এমন একটি ডেটাবেস চান যার উপর তিনি ভরসা করতে পারেন। তিনি সহজ কিছু প্রশ্নের উত্তরও চান:
+  "এই মাসে কে দুটির বেশি ক্লাস মিস করেছে?", "প্রতিটি কোর্সে কতজন শিক্ষার্থী?" আর "কোন অভিভাবকরা ইমেইল দেননি?"।
+functional:
+  - "শিক্ষার্থী, অভিভাবক (একজন অভিভাবকের একাধিক সন্তান থাকতে পারে), কোর্স, enrolment ও উপস্থিতির রেকর্ড রাখা।"
+  - "ডুপ্লিকেট শিক্ষার্থী (একই নাম ও জন্মতারিখ) এবং একই কোর্স ও টার্মে ডুপ্লিকেট enrolment আটকানো।"
+  - "প্রতি ক্লাসের তারিখে PRESENT, ABSENT বা LATE status সহ উপস্থিতি রেকর্ড করা।"
+  - "মালিকের প্রশ্নের উত্তর দেয় এমন অন্তত 10টি সেভ করা কুয়েরি দিন (কোর্সভিত্তিক সংখ্যা, অনুপস্থিত, অনুপস্থিত যোগাযোগ তথ্য, ...)।"
+  - "অন্তত 30 জন শিক্ষার্থী, 5টি কোর্স ও 3 সপ্তাহের উপস্থিতি সহ একটি seed স্ক্রিপ্ট দিন।"
+nonFunctional:
+  - "schema অন্তত third normal form-এ; প্রতিটি টেবিলে primary key আছে।"
+  - "Foreign key ঘোষিত ও প্রয়োগ করা (PRAGMA foreign_keys = ON)।"
+  - "অনুমোদিত মানের জন্য CHECK constraint (উপস্থিতির status, grade)।"
+  - "স্ক্রিপ্টগুলো খালি ডেটাবেস থেকে বারবার চালানো যায় (drop/create, তারপর seed)।"
+  - "শুধু মৌলিক, কাল্পনিক ডেটা - কোনো আসল ব্যক্তিগত তথ্য নয়।"
+architecture: |
+  সবকিছুই সাধারণ SQL ফাইল, যা `sqlite3` command-line tool (বা অ্যাকাডেমির SQL playground) দিয়ে চালানো হয়।
+
+  ```text
+   schema.sql  --->  creates tables, constraints, indexes
+        |
+   seed.sql    --->  inserts sample data (parents before children)
+        |
+   queries/    --->  01_headcount_per_course.sql ... 10_*.sql
+        |
+   README.md   --->  ER diagram (text), how to run, what each query answers
+
+   guardians 1---* students 1---* enrollments *---1 courses
+                         |                     |
+                         +---* attendance *----+   (per class date)
+  ```
+tasks:
+  - "\"client\"-এর সাক্ষাৎকার নিন (scenario থেকে প্রশ্নগুলো লিখে রাখুন) এবং entity, attribute ও নিয়মের তালিকা করুন।"
+  - "cardinality সহ একটি text ER diagram আঁকুন এবং README-তে commit করুন।"
+  - "primary key, foreign key, UNIQUE ও CHECK constraint সহ schema.sql লিখুন।"
+  - "seed.sql লিখুন, parent-এর পর child insert করুন; বারবার চালানো যায় তা প্রমাণ করতে শূন্য থেকে দুবার চালান।"
+  - "অবৈধ ডেটা insert করার চেষ্টা করুন (অজানা অভিভাবক, ভুল status, ডুপ্লিকেট enrolment) এবং error message-গুলো লিখে রাখুন।"
+  - "10টি কুয়েরি লিখুন, প্রতিটি নিজের ফাইলে, ব্যবসায়িক প্রশ্নটি উল্লেখ করা comment সহ।"
+  - "README লিখুন।"
+milestones:
+  - id: m1
+    title: ডেটা model করা
+    description: spreadsheet-এর বিশৃঙ্খলাকে entity, relationship ও নিয়মে রূপ দিন।
+    acceptance:
+      - "text ER diagram-এ প্রতিটি টেবিল, তার key ও 1-to-many relationship দেখানো আছে।"
+      - "scenario-র প্রতিটি ব্যবসায়িক নিয়ম, সেটি প্রয়োগ করে এমন constraint সহ তালিকাভুক্ত।"
+      - "কোনো টেবিল অন্য টেবিলের একই তথ্য রাখে না (যেমন অভিভাবকের ফোন শুধু guardians-এ)।"
+  - id: m2
+    title: Schema তৈরি করা
+    description: schema.sql লিখে খালি ডেটাবেসে চালান।
+    acceptance:
+      - "নতুন ডেটাবেসে schema.sql কোনো error ছাড়া চলে।"
+      - "প্রতিটি টেবিলে primary key এবং প্রতিটি relationship-এ FOREIGN KEY আছে।"
+      - "'HOLIDAY' status দিয়ে উপস্থিতির row insert করলে CHECK error সহ ব্যর্থ হয়।"
+  - id: m3
+    title: বাস্তবসম্মত ডেটা seed করা
+    description: কাল্পনিক কিন্তু বিশ্বাসযোগ্য ডেটা দিয়ে ডেটাবেস ভরুন।
+    acceptance:
+      - "অন্তত 30 জন শিক্ষার্থী, 5টি কোর্স, 40টি enrolment ও 3 সপ্তাহের উপস্থিতি আছে।"
+      - "অন্তত একজন অভিভাবকের দুই সন্তান আছে এবং অন্তত একজন অভিভাবকের ইমেইল নেই।"
+      - "পরপর দুবার schema.sql তারপর seed.sql চালালে একই row count হয়।"
+  - id: m4
+    title: প্রশ্নগুলোর উত্তর দেওয়া
+    description: রিপোর্টিং কুয়েরিগুলো লিখে টেস্ট করুন।
+    acceptance:
+      - "অন্তত 10টি কুয়েরি, প্রতিটি সহজ ভাষায় প্রশ্নটি লেখা comment দিয়ে শুরু।"
+      - "অন্তত 3টি কুয়েরি JOIN, 2টি GROUP BY, আর 1টি \"অনুপস্থিত\" ডেটার জন্য LEFT JOIN বা NOT EXISTS ব্যবহার করে।"
+      - "প্রতিটি কুয়েরির ফলাফল অন্তত একটি row-এর জন্য seed data-র সাথে হাতে মিলিয়ে দেখা হয়েছে।"
+  - id: m5
+    title: Document করে হস্তান্তর
+    description: এমনভাবে README লিখুন যাতে মিসেস সুলতানার ভাতিজাও এটি চালাতে পারে।
+    acceptance:
+      - "README ধাপে ধাপে বুঝিয়ে দেয় কীভাবে ডেটাবেস তৈরি, seed ও কুয়েরি চালাতে হয়।"
+      - "README প্রতিটি কুয়েরি ও সেটি যে প্রশ্নের উত্তর দেয় তার তালিকা দেয়।"
+reviewChecklist:
+  - "প্রতিটি টেবিলে primary key আছে; প্রতিটি relationship ঘোষিত foreign key।"
+  - "ডেটা insert করার আগে PRAGMA foreign_keys = ON সেট করা হয়।"
+  - "কোনো তথ্যের পুনরাবৃত্তি নেই (নাম/ফোন একবারই রাখা)।"
+  - "seed স্ক্রিপ্ট parent-এর পর child insert করে এবং আবার চালানো যায়।"
+  - "কুয়েরিগুলো NULL ঠিকভাবে সামলায় (IS NULL, COUNT(col) বনাম COUNT(*))।"
+  - "প্রতিটি কুয়েরিতে তার ব্যবসায়িক প্রশ্ন সহ comment আছে।"
+  - "README দেখে একজন অচেনা মানুষ 5 মিনিটের কম সময়ে ডেটাবেসটি আবার তৈরি করতে পারেন।"

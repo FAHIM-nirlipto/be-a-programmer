@@ -1,0 +1,91 @@
+title: স্বয়ংক্রিয় বিক্রয় রিপোর্ট জেনারেটর
+summary: >
+  এমন একটি টুল বানান যা কাঁচা বিক্রয় CSV ফাইল পড়ে, যাচাই করে SQLite-এ load করে, SQL ও পাইথন দিয়ে KPI হিসাব করে এবং
+  মাসিক রিপোর্ট Markdown ও HTML আকারে তৈরি করে (string.Template বা Jinja2 দিয়ে)। এতে CSV validation, sqlite3,
+  aggregation, templating, logging, packaging ও টেস্টিং অনুশীলন হবে।
+scenario: |
+  "Green Leaf Grocers"-এর পাঁচটি শাখা। প্রতিটি শাখা ম্যানেজার দৈনিক বিক্রয়ের CSV ই-মেইল করেন; প্রধান কার্যালয়ের
+  হিসাবরক্ষক প্রতি মাসে দুই দিন ধরে মালিকের জন্য সংখ্যাগুলো spreadsheet-এ কপি করেন। অর্ধেক ফাইলেই ছোটখাটো সমস্যা থাকে -
+  দাম নেই, তারিখ ভুল ফরম্যাটে, শাখার নাম অন্যভাবে লেখা। মালিক প্রতি মাসের 1 তারিখে একটি রিপোর্ট চান: শাখাভিত্তিক আয়,
+  সবচেয়ে বেশি বিক্রি হওয়া পণ্য, আগের মাসের তুলনায় প্রবৃদ্ধি আর ডেটায় পাওয়া সমস্যার তালিকা।
+functional:
+  - "একটি ইনপুট ফোল্ডারের প্রতিটি CSV পড়া (কলাম: date, branch, product, category, qty, unit_price)।"
+  - "row যাচাই করা: আবশ্যক field, সংখ্যার qty/price > 0, ISO তারিখ, জানা শাখা (alias mapping সহ); অবৈধ row ফাইলের নাম, লাইন নম্বর ও কারণ সহ জমা করা হয়।"
+  - বৈধ row প্রতি ফাইলে একটি ট্রানজ্যাকশনে SQLite-এ load করা; একই ফাইল আবার চালালে ডেটা ডুপ্লিকেট হয় না।
+  - "KPI হিসাব: মোট আয়, শাখাভিত্তিক আয়, শীর্ষ 10 পণ্য, category-ভিত্তিক আয়, শাখাভিত্তিক month-over-month প্রবৃদ্ধি।"
+  - data-quality অংশ সহ template থেকে Markdown ও HTML রিপোর্ট তৈরি করা।
+  - "CLI: `report build --month 2026-11 --input data/ --out reports/`।"
+nonFunctional:
+  - "আয়ের হিসাব Decimal বা integer cent দিয়ে; মোট অঙ্ক নমুনা ডেটার হাতে করা যাচাইয়ের সাথে মেলে।"
+  - "console ও log ফাইলে logging; debug আউটপুটের জন্য --verbose।"
+  - validation ও KPI ফাংশন pure এবং টেস্টে কভার করা; একটি end-to-end টেস্ট fixture ফাইল থেকে রিপোর্ট তৈরি করে।
+  - "100,000 row প্রক্রিয়া করতে 10 সেকেন্ডের কম লাগে (মেপে ডকুমেন্ট করুন)।"
+  - "pyproject.toml ও console script সহ ইনস্টলযোগ্য package।"
+architecture: |
+  একটি ETL pipeline: Extract -> Validate -> Load -> Aggregate -> Render।
+
+  ```text
+   data/*.csv ──> reader.py (csv.DictReader, generator of rows with file/line info)
+                     │
+                     ▼
+                validator.py ──> problems: list[Problem]
+                     │ valid rows
+                     ▼
+                loader.py (sqlite3, executemany, one transaction per file, UNIQUE source key)
+                     │
+                     ▼
+                kpis.py (SQL GROUP BY + Python for growth %)  ──> ReportData dataclass
+                     │
+                     ▼
+                render.py (templates/report.md.tmpl, report.html.tmpl) ──> reports/2026-11.md / .html
+  ```
+tasks:
+  - টেস্ট fixture হিসেবে বাস্তবসম্মত নমুনা CSV ফাইল (ইচ্ছাকৃত ভুল সহ) তৈরি করুন।
+  - ফাইলের নাম ও লাইন নম্বর সহ row দেয় এমন একটি generator হিসেবে row reader লিখুন।
+  - Problem dataclass দিয়ে validation নিয়ম লিখুন এবং প্রতিটি নিয়ম টেস্ট করুন।
+  - একটি ট্রানজ্যাকশনের ভেতরে executemany দিয়ে বৈধ row load করুন; আবার চালানো idempotent করুন।
+  - KPI query ও প্রবৃদ্ধির হিসাব লিখুন; fixture-এর সংখ্যা হাতে মিলিয়ে দেখুন।
+  - Markdown ও HTML template এবং render ধাপ তৈরি করুন।
+  - CLI, logging, packaging এবং 100,000 generated row দিয়ে performance মাপা যোগ করুন।
+milestones:
+  - id: m1
+    title: পড়া ও যাচাই করা
+    description: spreadsheet থেকে আসা কিছুই চোখ বুজে বিশ্বাস করবেন না।
+    acceptance:
+      - প্রতিটি অবৈধ row ফাইল, লাইন ও মানুষের বোঝার মতো কারণ সহ জানানো হয়।
+      - শাখার alias ("Dhanmondi Br.", "dhanmondi") একটি মূল নামে map হয়।
+      - validation টেস্ট অনুপস্থিত মান, খারাপ সংখ্যা, খারাপ তারিখ ও অজানা শাখা কভার করে।
+  - id: m2
+    title: SQLite-এ load করা
+    description: সব শাখার জন্য একটি নির্ভরযোগ্য ভাণ্ডার।
+    acceptance:
+      - একই ফোল্ডার দুবার load করলে row সংখ্যা বদলায় না।
+      - ফাইলের মাঝখানে ক্র্যাশ হলে সেই ফাইলের আংশিক ডেটা থেকে যায় না।
+  - id: m3
+    title: KPI
+    description: মালিকের প্রশ্নের উত্তর দিন এমন সংখ্যা দিয়ে, যার যোগ মেলে।
+    acceptance:
+      - মোট আয় শাখাগুলোর আয়ের যোগফলের সমান (টেস্টে assert করা)।
+      - আগের মাসে বিক্রি নেই এমন শাখার month-over-month প্রবৃদ্ধি সামলানো হয় ("new" দেখানো হয়)।
+      - fixture ডেটার শীর্ষ পণ্য সঠিক (একবার হাতে, তারপর টেস্ট দিয়ে যাচাই করা)।
+  - id: m4
+    title: রিপোর্ট তৈরি
+    description: এমন কিছু যা মালিক সত্যিই পড়তে চাইবেন।
+    acceptance:
+      - Markdown ও HTML রিপোর্টে সারাংশ, শাখার টেবিল, শীর্ষ পণ্য, category ও ডেটার সমস্যা আছে।
+      - সংখ্যা হাজারের বিভাজক ও 2 ঘর দশমিক সহ ফরম্যাট করা।
+      - একটি end-to-end টেস্ট fixture ফাইল থেকে রিপোর্ট বানিয়ে প্রধান লাইনগুলো মিলিয়ে দেখে।
+  - id: m5
+    title: Package ও পরিমাপ
+    description: এটিকে সত্যিকারের একটি টুল বানান।
+    acceptance:
+      - "pip install -e .-এর পর `report build ...` কাজ করে।"
+      - README-তে 100,000 row-এর মাপা সময় এবং কোথায় সময় যায় (cProfile আউটপুট) ডকুমেন্ট করা।
+reviewChecklist:
+  - অবৈধ ডেটায় রান কখনো ক্র্যাশ করে না; ফাইল ও লাইন সহ জানানো হয়।
+  - টাকার হিসাব শুরু থেকে শেষ পর্যন্ত integer cent বা Decimal।
+  - SQL parameterised; load করা transactional ও idempotent।
+  - KPI সংখ্যা পরস্পর মেলে (অংশগুলোর যোগফল মোটের সমান) এবং টেস্ট করা।
+  - template-এ কোনো business logic নেই; logic থাকে টেস্ট করা পাইথন ফাংশনে।
+  - logging একবারই configure করা; --verbose কাজ করে।
+  - performance অনুমান নয়, মেপে ডকুমেন্ট করা।

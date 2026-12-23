@@ -1,0 +1,38 @@
+title: known plaintext দিয়ে ঘরে বানানো একটি XOR cipher ভাঙুন
+objective: জানা থাকা কয়েকটি plaintext byte থেকে একটি repeating-key XOR cipher-এর key উদ্ধার করা, এবং তাতে প্রমাণ করা ঘরে বানানো cipher কেন ব্যর্থ হয়।
+instructions: |
+  আপনার নিজের টিমের লেখা ছোট একটি internal tool **repeating-key XOR** দিয়ে মেসেজ "encrypt" করে: মেসেজের `i` নম্বর
+  byte-কে ছোট একটি key-এর `i % len(key)` নম্বর byte-এর সাথে XOR করা হয়। security review-তে আপনাকে দেখাতে বলা হয়েছে,
+  এটি কেন গ্রহণযোগ্য নয়। এখানকার সবকিছুই চলে আপনার নিজের টিমের tool-এর নমুনা ডেটার উপর।
+
+  XOR নিজেই নিজের বিপরীত, তাই `ciphertext ^ plaintext == key`। একটি মেসেজের প্রথম কয়েকটি অক্ষর জানা থাকলে (memo শুরু
+  হয় "Meeting" দিয়ে, ইমেইল শুরু হয় "From: " দিয়ে...), আপনি key উদ্ধার করে সবকিছু পড়ে ফেলতে পারেন।
+
+  **ইনপুট** (stdin, তিনটি লাইন):
+
+  1. hex আকারে ciphertext (বড় বা ছোট হাতের অক্ষরে)
+  2. key-এর দৈর্ঘ্য `k` (একটি ধনাত্মক পূর্ণসংখ্যা)
+  3. plaintext-এর জানা থাকা শুরুর অংশ (ASCII টেক্সট)
+
+  **আউটপুট**:
+
+  * জানা টেক্সটটি `k` byte-এর চেয়ে ছোট হলে হুবহু `error: need at least <k> known bytes` প্রিন্ট করুন।
+  * অন্যথায় দুটি লাইন প্রিন্ট করুন:
+    `key=<key as lowercase hex>` এবং `plaintext=<the full decrypted message>`।
+
+  উদাহরণ: ciphertext `1b0e0e1b19117a1b0e7a1e1b0d14`, `k=1`, জানা অংশ `A` হলে প্রিন্ট হয় `key=5a` এবং
+  `plaintext=ATTACK AT DAWN`।
+hints:
+  - "XOR নিজেই নিজের বিপরীত: c = p ^ k হলে c ^ p = k। ciphertext-এর কোন byte-গুলো জানা plaintext-এর সাথে এক সারিতে পড়ে?"
+  - "শুধু প্রথম k টি byte-ই দরকার: key[i] = ciphertext[i] ^ known[i] for i in range(k)। আগে len(known) < k যাচাই করে নিন।"
+  - "bytes(b ^ key[i % k] for i, b in enumerate(ciphertext)) দিয়ে decrypt করুন, তারপর .decode() করুন এবং key.hex() প্রিন্ট করুন।"
+explanation: |
+  এই আক্রমণে কোনো চালাকি লাগে না, লাগে শুধু XOR-এর অভেদ `c ^ p = k`। জানা plaintext-কে ciphertext-এর শুরুর সাথে এক
+  সারিতে বসালে key-এর প্রথম `k` টি byte পাওয়া যায়, আর key যেহেতু ঘুরে ঘুরে ফিরে আসে, ওই `k` টি byte দিয়েই পুরো মেসেজ
+  decrypt হয়ে যায়। সত্যিকারের আক্রমণকারীদের নিখুঁত অনুমানও লাগে না: ছোট repeating key হলে তারা প্রতিটি অবস্থানে
+  সম্ভাব্য শব্দ বসিয়ে দেখতে পারে, অথবা অক্ষরের frequency ব্যবহার করতে পারে, যতক্ষণ না পড়ার মতো টেক্সট বেরিয়ে আসে।
+
+  এ কারণেই নিজের cipher কখনো নিজে ডিজাইন করতে নেই। AES-এর মতো standard cipher এমনভাবে তৈরি যে plaintext ও ciphertext-এর
+  জোড়া জানা থাকলেও key প্রকাশ পায় না, আর AES-GCM-এর মতো authenticated mode tampering-ও ধরে ফেলে। সত্যিকারের fix-এ XOR
+  কোডটির জায়গায় রক্ষণাবেক্ষণ করা হয় এমন একটি library বসান (যেমন `cryptography`-র Fernet বা AESGCM) এবং key-কে source
+  code-এর বাইরে রাখুন।

@@ -1,0 +1,471 @@
+title: Machine Learning Engineer ইন্টারভিউ
+questions:
+  - id: ml-iq-1
+    question: supervised আর unsupervised learning-এর পার্থক্য কী? প্রতিটির একটি করে উদাহরণ দিন।
+    keyPoints:
+      - "supervised-এ target/label থাকে"
+      - "unsupervised label ছাড়াই ডেটার structure খুঁজে বের করে"
+      - "regression/classification বনাম clustering"
+      - "বাস্তব উদাহরণ"
+    answer: |
+      **supervised** learning-এ প্রতিটি training example-এর সাথে উত্তরটিও (target বা label) দেওয়া থাকে, আর মডেল
+      feature থেকে সেই উত্তরে পৌঁছানোর একটি mapping শেখে - যেমন একটি ফ্ল্যাটের দাম অনুমান করা (regression) অথবা একটি
+      SMS spam কি না তা বলা (classification)। **unsupervised** learning-এ কোনো target থাকে না; অ্যালগরিদম নিজে থেকেই
+      ডেটার ভেতরের structure খোঁজে - যেমন k-means দিয়ে ক্রেতাদের কয়েকটি segment-এ ভাগ করা, অথবা PCA দিয়ে অনেকগুলো
+      কলামকে অল্প কয়েকটিতে নামিয়ে আনা। একটি কাজের পরীক্ষা: "আমার কাছে কি এমন কোনো কলাম আছে যেটা আমি predict করতে
+      চাই?" উত্তর হ্যাঁ হলে সেটি supervised।
+
+  - id: ml-iq-2
+    question: overfitting আর underfitting ব্যাখ্যা করুন। কোনটি হচ্ছে তা কীভাবে ধরবেন?
+    keyPoints:
+      - "train বনাম validation/test score তুলনা করা"
+      - "overfit = train error কম, test error অনেক বেশি"
+      - "underfit = দুই error-ই বেশি"
+      - "bias-variance trade-off"
+    answer: |
+      **Overfitting**: মডেল training ডেটার noise মুখস্থ করে ফেলে - training error কম থাকে, কিন্তু validation/test
+      error অনেক বেশি হয়। **Underfitting**: মডেল এতই সরল যে আসল pattern ধরতেই পারে না - training ও validation দুই
+      error-ই বেশি থাকে এবং কাছাকাছি থাকে। training ও validation score তুলনা করে (অথবা মডেলের complexity বাড়ার সাথে
+      learning/validation curve দেখে) এগুলো ধরা যায়। overfitting-এর সমাধান: আরও ডেটা, আরও সরল মডেল, regularisation,
+      early stopping, ensemble। underfitting-এর সমাধান: আরও ভালো feature, আরও flexible মডেল, কম regularisation।
+
+  - id: ml-iq-3
+    question: data leakage কী? তিনটি বাস্তব উদাহরণ দিন।
+    keyPoints:
+      - "এমন তথ্য যা prediction-এর সময় হাতে থাকে না"
+      - "split-এর আগেই preprocessing fit করা"
+      - "target leakage ঘটানো feature"
+      - "duplicate বা test-এর row training-এ চলে আসা"
+      - "time leakage"
+    answer: |
+      data leakage হলো এমন অবস্থা যেখানে training প্রক্রিয়া এমন তথ্য ব্যবহার করে, যা মডেল বাস্তবে prediction করার
+      সময় হাতে পাবে না; ফলে evaluation score বাস্তবের চেয়ে অনেক বেশি আশাব্যঞ্জক দেখায়। উদাহরণ:
+
+      1. **Preprocessing leakage** - train/test split করার আগেই পুরো dataset-এর ওপর scaler, imputer বা feature
+         selector fit করা।
+      2. **Target leakage** - এমন feature যা আসলে target-এরই ফলাফল, যেমন অভিযোগ predict করতে গিয়ে `refund_issued`,
+         অথবা `passed` predict করতে গিয়ে `final_score` ব্যবহার করা।
+      3. **Train-test contamination** - একই row-এর duplicate (অথবা একই কাস্টমার) দুই সেটেই থাকা, অথবা এমন কোড যা
+         prediction-এর সময় ভুল করে পুরো dataset-এ খোঁজ চালায়।
+      4. **Time leakage** - অতীত predict করতে ভবিষ্যতের ডেটা দিয়ে train করা।
+
+      সতর্ক সংকেত: score এতই ভালো যে বিশ্বাস করা কঠিন। প্রতিরোধ: আগে split করুন, fit হওয়া প্রতিটি ধাপ pipeline-এর
+      ভেতরে রাখুন, group/time-aware split ব্যবহার করুন এবং নিজেকে জিজ্ঞেস করুন "prediction-এর সময় কি এই মানটা আমার জানা
+      থাকবে?"।
+
+  - id: ml-iq-4
+    question: accuracy কেন বিভ্রান্তিকর metric হতে পারে? এর বদলে আপনি কী ব্যবহার করবেন?
+    keyPoints:
+      - "class imbalance"
+      - "majority-class baseline"
+      - "precision/recall/F1"
+      - "PR AUC"
+      - "confusion matrix"
+    answer: |
+      imbalanced ডেটায় একটি মডেল সবসময় majority class predict করেই উঁচু accuracy পেয়ে যেতে পারে: fraud যদি 1% হয়,
+      তাহলে "কখনোই fraud নয়" বলা মডেল 99% accurate, অথচ একটি fraud-ও ধরে না। এর বদলে **confusion matrix** দেখুন এবং
+      বিরল class-টির জন্য **precision, recall ও F1** রিপোর্ট করুন, অথবা threshold-নিরপেক্ষ metric যেমন **PR AUC**
+      (average precision) বা ROC AUC ব্যবহার করুন, আর সবসময় `DummyClassifier(strategy="most_frequent")` এর মতো একটি
+      baseline-এর সাথে তুলনা করুন।
+
+  - id: ml-iq-5
+    question: precision ও recall-এর সংজ্ঞা দিন। কখন কোনটিকে optimise করবেন?
+    keyPoints:
+      - "precision = TP/(TP+FP)"
+      - "recall = TP/(TP+FN)"
+      - "false positive বনাম false negative-এর খরচ"
+      - "threshold-এর trade-off"
+      - "উদাহরণ"
+    answer: |
+      **Precision** = TP / (TP + FP): যতগুলোকে positive বলে predict করা হয়েছে, তার মধ্যে আসলে কতগুলো positive।
+      **Recall** = TP / (TP + FN): আসল positive-গুলোর মধ্যে আমরা কতগুলো খুঁজে পেয়েছি।
+      false positive-এর খরচ বেশি হলে **precision** optimise করুন - যেমন spam filter আসল মেসেজ লুকিয়ে ফেলছে, কিংবা একটি
+      বৈধ কার্ড পেমেন্ট ব্লক হয়ে যাচ্ছে। false negative-এর খরচ বেশি হলে **recall** optimise করুন - যেমন screening
+      টেস্টে ক্যান্সার ধরা না পড়া, অথবা নিরাপত্তাজনিত কোনো ত্রুটি চোখ এড়িয়ে যাওয়া। decision threshold সরালে একটি বাড়ে
+      তো অন্যটি কমে; দুটোই গুরুত্বপূর্ণ হলে F1 এদের মধ্যে ভারসাম্য আনে।
+
+  - id: ml-iq-6
+    question: ROC AUC কী মাপে, আর কখন PR AUC বেশি ভালো পছন্দ?
+    keyPoints:
+      - "সব threshold জুড়ে ranking-এর মান"
+      - "একটি random positive একটি random negative-এর চেয়ে উপরে rank পাওয়ার সম্ভাবনা"
+      - "0.5 মানে random, 1.0 মানে নিখুঁত"
+      - "তীব্র imbalance-এ PR AUC"
+    answer: |
+      ROC AUC হলো সব threshold জুড়ে true-positive rate বনাম false-positive rate-এর curve-এর নিচের ক্ষেত্রফল।
+      অন্যভাবে বললে, এটি সেই সম্ভাবনা যে random-ভাবে বেছে নেওয়া একটি positive, random-ভাবে বেছে নেওয়া একটি negative-এর
+      চেয়ে বেশি score পাবে: 0.5 মানে random ranking, 1.0 মানে নিখুঁত। false-positive rate যেহেতু negative-এর (বিশাল)
+      সংখ্যা দিয়ে ভাগ করে, তাই positive খুব বিরল হলে বেশিরভাগ alert ভুল হওয়া সত্ত্বেও ROC AUC চমৎকার দেখাতে পারে।
+      **precision-recall curve** ও তার ক্ষেত্রফল (average precision) positive class-এর দিকে নজর রাখে এবং এই সমস্যাটি
+      সামনে এনে দেয়, তাই fraud-এর মতো তীব্র imbalanced কাজে PR AUC-কেই প্রাধান্য দেওয়া হয়।
+
+  - id: ml-iq-7
+    question: আমরা ডেটাকে training, validation ও test সেটে ভাগ করি কেন?
+    keyPoints:
+      - "train দিয়ে parameter fit হয়"
+      - "validation দিয়ে মডেল/hyperparameter বাছাই হয়"
+      - "test দেয় নিরপেক্ষ চূড়ান্ত estimate"
+      - "test একবারই ব্যবহার হয়"
+    answer: |
+      **training** সেট দিয়ে মডেলের parameter fit করা হয়। **validation** সেট (অথবা training ডেটার ওপর
+      cross-validation) দিয়ে মডেলগুলোর তুলনা, hyperparameter tune করা এবং threshold বাছাই করা হয়। **test** সেট একদম
+      শেষ পর্যন্ত আলাদা করে রাখা হয় এবং **একবারই** ব্যবহার করা হয় - বাছাই করা মডেলটি অদেখা ডেটায় কেমন করবে তা estimate
+      করতে। test সেট দেখে সিদ্ধান্ত নিলে সেটি আর নিরপেক্ষ থাকে না - কার্যত আপনি তার ওপরেই train করে ফেলেছেন।
+
+  - id: ml-iq-8
+    question: k-fold cross-validation কীভাবে কাজ করে, আর imbalanced class, grouped ডেটা ও time series-এর জন্য কোন variant ব্যবহার করবেন?
+    keyPoints:
+      - "k টি fold, প্রতিটি একবার করে test হয়"
+      - "score-গুলোর mean ও std"
+      - "StratifiedKFold"
+      - "GroupKFold"
+      - "TimeSeriesSplit"
+      - "preprocessing থাকবে pipeline-এর ভেতরে"
+    answer: |
+      training ডেটাকে k টি fold-এ ভাগ করা হয়; মডেলকে k বার train করা হয়, প্রতিবার k-1 টি fold-এ train করে বাকি
+      fold-টিতে evaluate করা হয়, ফলে প্রতিটি row ঠিক একবার test হয়। এরপর k টি score-এর mean ও standard deviation রিপোর্ট
+      করা হয়। variant-গুলো: **StratifiedKFold** প্রতিটি fold-এ class-এর অনুপাত সমান রাখে (imbalanced classification);
+      **GroupKFold** leakage এড়াতে একই group-এর (রোগী, কাস্টমার) সব row একই fold-এ রাখে;
+      **TimeSeriesSplit** সবসময় অতীতের ডেটায় train করে ভবিষ্যতের ডেটায় test করে। preprocessing অবশ্যই pipeline-এর ভেতরে
+      থাকতে হবে, যাতে প্রতিটি fold-এর ভেতরে সেটি নতুন করে fit হয়।
+
+  - id: ml-iq-9
+    question: bias-variance trade-off ব্যাখ্যা করুন।
+    keyPoints:
+      - "bias = ভুল অনুমান বা অতি সরল মডেল থেকে আসা error"
+      - "variance = training sample-এর প্রতি সংবেদনশীলতা"
+      - "complexity বাড়লে variance বাড়ে, bias কমে"
+      - "মোট error-এর U-আকৃতি"
+      - "regularisation/ensemble"
+    answer: |
+      প্রত্যাশিত prediction error-কে bias² + variance + irreducible noise হিসেবে ভাবা যায়। **Bias** হলো সেই error যা
+      আসে এমন মডেল থেকে, যেটি আসল সম্পর্কটি প্রকাশ করার পক্ষে অতি সরল (বাঁকা রেখার জন্য একটি সরলরেখা)। **Variance** হলো
+      সেই error যা আসে নির্দিষ্ট training sample-এর প্রতি অতি সংবেদনশীল মডেল থেকে - ভিন্ন ডেটায় আবার train করলে মডেলটি
+      অনেকটাই বদলে যায়। complexity বাড়ালে bias কমে কিন্তু variance বাড়ে, তাই validation error একটি U-আকৃতি তৈরি করে,
+      যার মাঝখানে থাকে সবচেয়ে ভালো জায়গাটি (sweet spot)। regularisation সামান্য bias-এর বিনিময়ে variance কমায়; bagging
+      (random forest) গড় করার মাধ্যমে variance কমায়; boosting মূলত bias কমায়।
+
+  - id: ml-iq-10
+    question: regularisation কী? L1 (Lasso) ও L2 (Ridge)-এর তুলনা করুন।
+    keyPoints:
+      - "coefficient-এর আকারের ওপর penalty"
+      - "overfitting কমায়"
+      - "L1 কিছু weight-কে একদম 0 করে দেয় - feature selection"
+      - "L2 মসৃণভাবে ছোট করে, correlated feature সামলায়"
+      - "আগে feature scale করুন"
+    answer: |
+      regularisation মডেলের বড় weight-এর জন্য loss-এ একটি penalty যোগ করে, ফলে মডেল সরল সমাধান পছন্দ করে এবং কম
+      overfit করে। **L2 / Ridge** weight-গুলোর বর্গের যোগফল যোগ করে: সব coefficient মসৃণভাবে শূন্যের দিকে ছোট হয়ে আসে,
+      যা correlated feature থাকা মডেলকেও স্থিতিশীল করে। **L1 / Lasso** weight-গুলোর পরম মানের যোগফল যোগ করে: কিছু
+      coefficient একদম শূন্য হয়ে যায়, ফলে স্বয়ংক্রিয়ভাবে feature selection হয়ে যায়। Elastic Net দুটোকে মেশায়। penalty-র
+      শক্তি একটি hyperparameter (Ridge/Lasso-তে `alpha`, LogisticRegression-এ `C = 1/strength`), যা cross-validation দিয়ে
+      tune করা হয়; আর penalty যেন সব feature-কে সমানভাবে বিচার করে, সেজন্য আগে feature-গুলো scale করে নেওয়া উচিত।
+
+  - id: ml-iq-11
+    question: decision tree কীভাবে তার split বেছে নেয়? এর শক্তি ও দুর্বলতা কী কী?
+    keyPoints:
+      - "feature ও threshold-এর ওপর greedy search"
+      - "impurity - Gini বা entropy (regression-এ MSE)"
+      - "child-গুলোর weighted impurity"
+      - "সহজে ব্যাখ্যা করা যায়, scaling লাগে না"
+      - "overfit করে, অস্থিতিশীল"
+    answer: |
+      প্রতিটি node-এ tree প্রতিটি feature ও সম্ভাব্য threshold চেষ্টা করে দেখে, row-গুলোকে দুটি child-এ ভাগ করে এবং
+      যে split-এ child-গুলোর **weighted impurity** সবচেয়ে কম হয় সেটি বেছে নেয় (classification-এ Gini বা entropy,
+      regression-এ squared error)। কোনো থামার নিয়ম (max_depth, min_samples_leaf, purity) না আসা পর্যন্ত এটি recursive-ভাবে
+      একই কাজ করে যায়। শক্তি: নিয়মগুলো সহজে ব্যাখ্যা করা যায়, non-linear pattern ও মিশ্র ধরনের feature সামলাতে পারে,
+      scaling লাগে না। দুর্বলতা: গভীর tree overfit করে, ডেটায় সামান্য পরিবর্তনেই একদম ভিন্ন tree তৈরি হতে পারে,
+      prediction-গুলো step function হওয়ায় extrapolate করতে পারে না। depth/leaf-এর আকার সীমিত করে অথবা ensemble ব্যবহার
+      করে এসব সমস্যা সামলানো যায়।
+
+  - id: ml-iq-12
+    question: random forest একটি একক decision tree থেকে কীভাবে আলাদা, আর এটি সাধারণত কেন বেশি ভালো generalise করে?
+    keyPoints:
+      - "bagging - bootstrap sample"
+      - "প্রতিটি split-এ random feature subset"
+      - "averaging/voting"
+      - "variance কমায়"
+      - "OOB score"
+    answer: |
+      random forest অনেকগুলো গভীর tree train করে - প্রতিটি tree row-গুলোর একটি **bootstrap sample**-এর ওপর, এবং প্রতিটি
+      split-এ শুধু **feature-এর একটি random subset** বিবেচনা করে; এরপর তাদের prediction-এর গড় নেয় (regression) অথবা
+      vote নেয়/probability-র গড় করে (classification)। আলাদা আলাদা tree ভিন্ন ভিন্ন দিকে overfit করে; তাদের error-গুলো
+      আংশিকভাবে স্বাধীন হওয়ায় গড় করলে variance-এর বড় অংশ কাটাকাটি হয়ে যায়, অথচ bias কমই থাকে। বাড়তি সুবিধা: কোনো
+      tree-এর bootstrap sample থেকে বাদ পড়া row-গুলো (out-of-bag) `oob_score=True` দিয়ে বিনা খরচে একটি validation
+      estimate দেয়।
+
+  - id: ml-iq-13
+    question: bagging ও boosting-এর তুলনা করুন।
+    keyPoints:
+      - "bagging - সমান্তরাল স্বাধীন মডেল, variance কমায়"
+      - "boosting - ধারাবাহিক, প্রতিটি মডেল আগের error শোধরায়, bias কমায়"
+      - "random forest বনাম gradient boosting"
+      - "boosting tuning ও noise-এর প্রতি বেশি সংবেদনশীল"
+    answer: |
+      **Bagging** bootstrap sample-এর ওপর মডেলগুলোকে স্বাধীনভাবে ও সমান্তরালে train করে এবং তাদের গড় নেয়; এটি মূলত
+      variance কমায় (random forest)। **Boosting** মডেলগুলোকে ধারাবাহিকভাবে train করে, প্রতিটি নতুন weak মডেল বর্তমান
+      ensemble-এর error-গুলোর দিকে মনোযোগ দেয় (gradient boosting residual/gradient-এর ওপর fit করে), এবং একটি learning
+      rate দিয়ে সেগুলো যোগ করে; এটি মূলত bias কমায় এবং tabular ডেটায় প্রায়ই বেশি accuracy পায় (XGBoost, LightGBM,
+      HistGradientBoosting)। boosting hyperparameter-এর (learning rate, tree-এর সংখ্যা, depth) প্রতি বেশি সংবেদনশীল এবং
+      early stopping ছাড়া noisy ডেটায় overfit করতে পারে; bagging তুলনায় বেশি সহনশীল এবং সহজে parallelise করা যায়।
+
+  - id: ml-iq-14
+    question: feature কেন ও কখন scale করবেন? কোন মডেলগুলোর এটি দরকার?
+    keyPoints:
+      - "feature-গুলো ভিন্ন ভিন্ন এককে থাকে"
+      - "distance-ভিত্তিক মডেল (kNN, k-means, SVM)"
+      - "gradient-ভিত্তিক ও regularised মডেল"
+      - "tree-এর এটি দরকার হয় না"
+      - "scaler শুধু train-এর ওপর fit করুন"
+    answer: |
+      feature-গুলো প্রায়ই একদম ভিন্ন ভিন্ন scale-এ থাকে (আয়তন হাজারের ঘরে, বেডরুম 1-5)। যেসব মডেল **distance** হিসাব
+      করে (k-NN, k-means, RBF kernel-সহ SVM) অথবা **gradient descent / regularisation** ব্যবহার করে (penalty-সহ logistic
+      ও linear regression, neural network), সেগুলোতে বড় scale-এর feature-গুলোই প্রাধান্য পেয়ে যায় অথবা মডেল ধীরে
+      converge করে; তাই এগুলোকে standardise (z-score) বা min-max scale করা হয়। **Tree-ভিত্তিক মডেল** একবারে একটি
+      feature-এর threshold ধরে split করে, তাই তাদের scaling দরকার হয় না। scaler অবশ্যই শুধু training ডেটার ওপর fit করতে
+      হবে, সবচেয়ে ভালো হয় pipeline-এর ভেতরে করলে।
+
+  - id: ml-iq-15
+    question: categorical feature কীভাবে encode করবেন? সাধারণ label encoding-এ কী সমস্যা হয়?
+    keyPoints:
+      - "nominal-এর জন্য one-hot"
+      - "ক্রম আছে এমন category-র জন্য ordinal encoding"
+      - "label encoding কৃত্রিম ক্রম ও দূরত্ব তৈরি করে"
+      - "prediction-এর সময় অজানা category"
+      - "high cardinality সামলানোর কৌশল"
+    answer: |
+      **Nominal** category (শহর, রং) সাধারণত one-hot encode করা হয়: প্রতিটি category-র জন্য একটি করে 0/1 কলাম।
+      সত্যিকারের ক্রম আছে এমন **ordinal** category-কে (small < medium < large) পূর্ণসংখ্যায় map করা যায়। কোনো nominal
+      feature-এ সাধারণ label encoding করলে (Dhaka=0, Sylhet=1, Khulna=2) linear ও distance-ভিত্তিক মডেল ধরে নেয় যে Khulna
+      হলো Sylhet-এর "দ্বিগুণ"। বাস্তব সমস্যা: training-এ দেখা যায়নি এমন category সামলানো
+      (`OneHotEncoder(handle_unknown="ignore")`) এবং খুব বেশি cardinality সামলানো (বিরল মানগুলোকে "other"-এ এক করা,
+      cross-fitting-সহ target encoding, hashing)।
+
+  - id: ml-iq-16
+    question: missing value কীভাবে সামলাবেন?
+    keyPoints:
+      - "মানগুলো কেন missing তা বোঝা"
+      - "অল্প বা অকেজো হলে row/কলাম বাদ দেওয়া"
+      - "median/mode/constant দিয়ে impute করা"
+      - "missing indicator"
+      - "imputer শুধু train-এর ওপর fit করা"
+      - "যেসব মডেল নিজেই NaN সামলাতে পারে"
+    answer: |
+      প্রথমে বের করুন মানগুলো **কেন** missing (random, সিস্টেমের বাগ, "প্রযোজ্য নয়"), কারণ এর ওপরই পদ্ধতি বাছাই নির্ভর
+      করে। বিকল্পগুলো: খুব অল্প কয়েকটি missing হলে সেই row-গুলো বাদ দেওয়া; যে কলাম প্রায় ফাঁকা এবং গুরুত্বহীন সেটি বাদ
+      দেওয়া; median (numeric, robust), সবচেয়ে বেশিবার আসা মান অথবা "unknown"-এর মতো একটি constant (categorical) দিয়ে
+      **impute** করা; একটি "was missing" indicator যোগ করা, যেটি নিজেই predictive হতে পারে; অথবা এমন মডেল ব্যবহার করা যা
+      নিজে থেকেই NaN সামলায়, যেমন `HistGradientBoostingClassifier`। imputer-এর statistics অবশ্যই শুধু training ডেটা থেকে
+      আসতে হবে - অর্থাৎ pipeline-এর ভেতরে `SimpleImputer`।
+
+  - id: ml-iq-17
+    question: scikit-learn-এর Pipeline কী, আর কেন এটি ব্যবহার করা উচিত?
+    keyPoints:
+      - "transformer-গুলো ও চূড়ান্ত estimator-কে এক শিকলে জোড়ে"
+      - "শুধু training ডেটার ওপর fit হয়"
+      - "prediction-এর সময়ও একই ধাপ"
+      - "cross-validation ও grid search-এর সাথে কাজ করে"
+      - "একটিই artifact সেভ করা"
+      - "ColumnTransformer"
+    answer: |
+      `Pipeline` preprocessing-এর ধাপগুলো (imputer, encoder, scaler, selector) এবং একটি চূড়ান্ত মডেলকে জুড়ে একটি
+      estimator বানায়। `fit` প্রতিটি ধাপকে ক্রমানুসারে training ডেটার ওপর fit করে; `predict` শেখা statistics দিয়ে নতুন
+      ডেটাকে শুধু transform করে, তারপর predict করে। সুবিধা: cross-validation-এ leakage হয় না (প্রতিটি fold-এ preprocessing
+      নতুন করে fit হয়), production-এ কোনো ধাপ বাদ পড়ে না বা অসামঞ্জস্য হয় না, যেকোনো ধাপের hyperparameter
+      `step__param` দিয়ে tune করা যায়, আর পুরো জিনিসটি একটি artifact হিসেবে সেভ হয়। এর ভেতরে `ColumnTransformer` numeric
+      ও categorical কলামে আলাদা আলাদা preprocessing প্রয়োগ করে।
+
+  - id: ml-iq-18
+    question: scikit-learn-এ fit, transform, fit_transform ও predict-এর মধ্যে পার্থক্য কী?
+    keyPoints:
+      - "fit ডেটা থেকে parameter শেখে"
+      - "transform সেগুলো প্রয়োগ করে"
+      - "fit_transform শুধু training ডেটায়"
+      - "মডেলের জন্য predict"
+      - "underscore দিয়ে শেষ হওয়া attribute"
+    answer: |
+      `fit(X, y)` ডেটা থেকে শেখে এবং শেখা মানগুলো `_` দিয়ে শেষ হওয়া attribute-এ রাখে (`mean_`, `coef_`)।
+      `transform(X)` একটি fit হওয়া transformer-কে যেকোনো ডেটার ওপর প্রয়োগ করে। `fit_transform(X)` হলো **একই** ডেটাকে fit
+      ও transform করার shortcut - এটি শুধু training সেটে ব্যবহার করুন। `predict(X)` হলো মডেলের ক্ষেত্রে transform-এর
+      সমতুল্য। test ডেটায় `fit_transform` কল করলে transformer নীরবে test সেটের ওপর আবার fit হয়ে যায়, যা তথ্য leak করে
+      এবং test ডেটাকে ভিন্ন scale-এ নিয়ে ফেলে।
+
+  - id: ml-iq-19
+    question: logistic regression কীভাবে probability তৈরি করে, আর সেগুলোকে কীভাবে সিদ্ধান্তে রূপ দেবেন?
+    keyPoints:
+      - "linear score z"
+      - "sigmoid একে 0..1-এ map করে"
+      - "log loss minimise করে train হয়"
+      - "খরচ বিবেচনা করে threshold বাছাই"
+      - "coefficient মানে log-odds"
+    answer: |
+      logistic regression একটি linear score `z = b + w·x` হিসাব করে এবং সেটিকে sigmoid
+      `1 / (1 + e^-z)` এর ভেতর দিয়ে পাঠিয়ে 0 থেকে 1-এর মধ্যে একটি probability পায়। এটি log loss (cross-entropy) minimise
+      করে train হয়। প্রতিটি coefficient হলো তার feature-এর প্রতি এককে **log-odds**-এর পরিবর্তন। সিদ্ধান্ত নিতে আপনাকে
+      একটি threshold বেছে নিতে হয় - default 0.5, কিন্তু বাস্তবে এটি আসা উচিত false positive বনাম false negative-এর
+      ব্যবসায়িক খরচ থেকে, এবং validation ডেটায় tune করে (যেমন এমন threshold যা precision-কে 0.98-এর ওপরে রাখে)।
+
+  - id: ml-iq-20
+    question: k-means কীভাবে কাজ করে এবং k কীভাবে বাছাই করবেন?
+    keyPoints:
+      - "centroid initialise করা"
+      - "সবচেয়ে কাছেরটিতে assign করা"
+      - "mean-এ সরিয়ে update করা"
+      - "স্থির না হওয়া পর্যন্ত পুনরাবৃত্তি"
+      - "inertia minimise করে"
+      - "elbow, silhouette, ব্যবসায়িক বিবেচনা"
+      - "feature scale করুন, n_init"
+    answer: |
+      k-means শুরুতে k টি centroid বেছে নেয় (scikit-learn-এ k-means++), প্রতিটি point-কে তার সবচেয়ে কাছের centroid-এ
+      assign করে, প্রতিটি centroid-কে তার point-গুলোর mean-এ সরিয়ে নেয়, এবং assignment বদলানো বন্ধ না হওয়া পর্যন্ত
+      এটি চালিয়ে যায়। এটি inertia (centroid পর্যন্ত দূরত্বের বর্গের যোগফল) minimise করে, কিন্তু local optimum-এ আটকে
+      যেতে পারে, তাই এটিকে কয়েকবার চালানো হয় (`n_init`)। k বাছাই করতে: কয়েকটি k-এর জন্য inertia plot করে elbow খুঁজুন,
+      silhouette score হিসাব করুন, এবং দেখুন cluster-গুলো অর্থবহ ও কাজে লাগানোর মতো কি না। আগে feature scale করে নিন,
+      কারণ k-means Euclidean distance ব্যবহার করে; আর মনে রাখুন এটি মোটামুটি গোলাকার ও কাছাকাছি আকারের cluster পছন্দ
+      করে।
+
+  - id: ml-iq-21
+    question: কোনো লাইব্রেরি ছাড়া least squares দিয়ে simple linear regression implement করুন।
+    keyPoints:
+      - "x ও y-এর mean"
+      - "slope = cov(x,y)/var(x)"
+      - "intercept = mean_y - slope*mean_x"
+      - "zero variance সামলানো"
+    answer: |
+      ```python
+      def fit_line(xs, ys):
+          n = len(xs)
+          mx, my = sum(xs) / n, sum(ys) / n
+          sxx = sum((x - mx) ** 2 for x in xs)
+          if sxx == 0:
+              raise ValueError("all x values are equal")
+          slope = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / sxx
+          return slope, my - slope * mx
+      ```
+      slope হলো x ও y-এর covariance-কে x-এর variance দিয়ে ভাগ করলে যা পাওয়া যায়; রেখাটি mean-গুলোর বিন্দু দিয়ে যায়।
+      zero-variance-এর edge case-টি উল্লেখ করুন, আর বলুন যে scikit-learn একাধিক feature-এর সংস্করণটি linear algebra দিয়ে
+      সমাধান করে।
+
+  - id: ml-iq-22
+    question: এমন একটি ফাংশন লিখুন যা true ও predicted label-এর লিস্ট থেকে precision, recall ও F1 রিটার্ন করে।
+    keyPoints:
+      - "TP FP FN গোনা"
+      - "নিরাপদ ভাগ"
+      - "F1 হলো harmonic mean"
+      - "কোনো positive না থাকার edge case"
+    answer: |
+      ```python
+      def prf(y_true, y_pred, positive=1):
+          tp = sum(t == positive and p == positive for t, p in zip(y_true, y_pred))
+          fp = sum(t != positive and p == positive for t, p in zip(y_true, y_pred))
+          fn = sum(t == positive and p != positive for t, p in zip(y_true, y_pred))
+          precision = tp / (tp + fp) if tp + fp else 0.0
+          recall = tp / (tp + fn) if tp + fn else 0.0
+          f1 = 2 * precision * recall / (precision + recall) if precision + recall else 0.0
+          return precision, recall, f1
+      ```
+      ইন্টারভিউয়ার দেখতে চান হরগুলো (denominator) ঠিক আছে কি না, শূন্য দিয়ে ভাগ সামলানো হয়েছে কি না, এবং আপনি জানেন কি
+      না যে F1 হলো harmonic mean - দুই metric-এর যেকোনো একটি কম হলেই যা কম থাকে।
+
+  - id: ml-iq-23
+    question: আপনার মডেল offline-এ 0.99 AUC পায়, কিন্তু deploy করার পর random-এর চেয়ে সামান্যই ভালো করে। আপনি কী কী খতিয়ে দেখবেন?
+    keyPoints:
+      - "leakage - target অথবা train/test contamination"
+      - "serving-এর সময় feature পাওয়া যায় না বা ভিন্নভাবে হিসাব হয়"
+      - "training-serving skew"
+      - "distribution shift"
+      - "evaluation split যাচাই করা"
+    answer: |
+      offline ও online-এর মধ্যে বিশাল ফারাক সাধারণত বোঝায় offline evaluation ভুল ছিল, অথবা input-গুলো আলাদা। খতিয়ে দেখুন:
+      (1) **leakage** - target থেকে বা ভবিষ্যৎ থেকে বানানো feature, train ও test-এ duplicate বা একই entity, split-এর আগে
+      fit করা preprocessing; (2) **training-serving skew** - production-এ feature ভিন্নভাবে হিসাব হচ্ছে (আলাদা কোড, একক,
+      missing value সামলানোর পদ্ধতি, পুরোনো lookup); সমাধান হলো সেভ করা একই pipeline দিয়েই serve করা;
+      (3) **distribution shift** - production-এর ডেটা training-এর সময়কালের ডেটা থেকে আলাদা; input-এর distribution তুলনা
+      করুন; (4) split-এর কৌশল - এটি কি time- বা group-ভিত্তিক হওয়া উচিত ছিল? পার্থক্যটি কোথায় তা খুঁজে পেতে production-এর
+      input-গুলো log করুন এবং offline-এ সেগুলোকে আবার score করুন।
+
+  - id: ml-iq-24
+    question: এমন একটি সার্ভিস ডিজাইন করুন যা একটি train করা price-prediction মডেলকে একটি মোবাইল অ্যাপে serve করে।
+    keyPoints:
+      - "সেভ করা pipeline একবারই load করা"
+      - "validation-সহ API (FastAPI/Pydantic)"
+      - "মডেল ও API-র versioning"
+      - "prediction log করা"
+      - "drift ও latency monitor করা"
+      - "container-এ deployment"
+      - "rollback"
+    answer: |
+      offline-এ train করুন এবং **পুরো pipeline**-টি (preprocessing + মডেল) একটি model card-সহ (version, metric,
+      লাইব্রেরির version) সেভ করুন। এটি serve করুন একটি ছোট stateless HTTP সার্ভিস দিয়ে (FastAPI + uvicorn), যেটি
+      start-up-এ মডেলটি একবারই load করে, Pydantic দিয়ে রিকোয়েস্ট validate করে (type, range, অনুমোদিত category -> ভুল
+      ইনপুটে 422), `/health`, `/v1/predict` এবং প্রয়োজনে একটি batch endpoint দেয়, আর prediction-এর সাথে `model_version`
+      রিটার্ন করে। pinned version-সহ এটিকে একটি Docker image হিসেবে package করুন, একটি load balancer-এর পেছনে কয়েকটি
+      replica চালান এবং horizontally scale করুন। latency, error ও input drift monitor করতে প্রতিটি prediction (input,
+      output, version, latency) log করুন; আসল accuracy track করতে পরে ground truth সংগ্রহ করুন। নতুন মডেল deploy করুন
+      versioned artifact-এর মাধ্যমে, canary/shadow release দিয়ে, এবং roll back করার সুযোগ রেখে।
+
+  - id: ml-iq-25
+    question: parameter ও hyperparameter-এর পার্থক্য কী? hyperparameter ঠিকভাবে কীভাবে tune করবেন?
+    keyPoints:
+      - "parameter fit-এর সময় শেখা হয়"
+      - "hyperparameter training-এর আগে ঠিক করা হয়"
+      - "CV-সহ grid/random search"
+      - "শুধু training ডেটায় tune করা"
+      - "চূড়ান্ত test একবারই"
+    answer: |
+      **Parameter** `fit`-এর সময় ডেটা থেকে শেখা হয় - linear regression-এর coefficient, tree-এর split threshold।
+      **Hyperparameter** training-এর আগে বেছে নেওয়া হয় এবং শেখার প্রক্রিয়াটি নিয়ন্ত্রণ করে - `max_depth`, `n_estimators`,
+      regularisation-এর শক্তি `alpha`/`C`, k-NN-এর `k`। training ডেটার ওপর cross-validation দিয়ে এগুলো tune করুন -
+      `GridSearchCV` (ছোট grid) অথবা `RandomizedSearchCV` (বড় space) ব্যবহার করে, এবং পুরো pipeline-এর ওপর। এরপর বাছাই
+      করা একটিমাত্র configuration-কে আলাদা করে রাখা test সেটে একবার evaluate করুন; সেরা CV score নিজেই কিছুটা বেশি
+      আশাব্যঞ্জক, কারণ সেটি অনেকগুলোর মধ্য থেকে বেছে নেওয়া।
+
+  - id: ml-iq-26
+    question: machine learning-এর সাথে প্রাসঙ্গিক একটি উদাহরণ দিয়ে Bayes' rule ব্যাখ্যা করুন।
+    keyPoints:
+      - "P(A|B) = P(B|A)P(A)/P(B)"
+      - "prior/base rate"
+      - "likelihood"
+      - "posterior"
+      - "Naive Bayes spam filter"
+      - "base-rate fallacy"
+    answer: |
+      Bayes' rule: `P(A | B) = P(B | A) · P(A) / P(B)`। এটি একটি **prior** বিশ্বাস P(A)-কে প্রমাণ B দিয়ে হালনাগাদ করে -
+      **likelihood** P(B | A) ব্যবহার করে **posterior** P(A | B) বের করে। উদাহরণ: SMS-এর 2% হলো spam (prior); "free"
+      শব্দটি 60% spam-এ এবং 4% সাধারণ মেসেজে থাকে। তাহলে P(spam | "free") = 0.6·0.02 / (0.6·0.02 +
+      0.04·0.98) ≈ 0.23 - 60%-এর চেয়ে অনেক কম, কারণ spam বিরল (base-rate effect)। একটি Naive Bayes classifier এরকম
+      অনেকগুলো শব্দের likelihood একসাথে মেলায় - এটা ধরে নিয়ে যে class জানা থাকলে শব্দগুলো পরস্পর স্বাধীন।
+
+  - id: ml-iq-27
+    question: এমন একটি সময়ের কথা বলুন যখন আপনার মডেলের ফলাফল অবিশ্বাস্য রকম ভালো দেখাচ্ছিল। তখন আপনি কী করেছিলেন?
+    keyPoints:
+      - "পরিস্থিতি ও ঝুঁকি"
+      - "একটি sanity check থেকে সন্দেহ জাগা"
+      - "ধাপে ধাপে গোছানো অনুসন্ধান"
+      - "root cause (যেমন leakage)"
+      - "যোগাযোগ ও প্রতিরোধ"
+    answer: |
+      STAR কাঠামো ব্যবহার করুন। একটি জোরালো উত্তর: *Situation* - যেমন একটি প্রজেক্টে churn বা exam-risk মডেল 98%
+      accuracy দেখাল। *Task* - এটি উপস্থাপন করা হবে কি না সেই সিদ্ধান্ত নেওয়া। *Action* - একটি baseline ও একটি pilot-এর
+      সাথে তুলনা করলাম, split-গুলোর মধ্যে duplicate entity আছে কি না দেখলাম, feature importance দেখলাম (একটি feature-ই
+      সব দখল করে ছিল), সব preprocessing pipeline-এর ভেতরে নিয়ে আবার চালালাম, এবং leak-টি খুঁজে পেলাম (ফলাফলের পরে
+      তৈরি হওয়া একটি feature, অথবা test-এর row মডেলের কাছে পৌঁছে যাওয়া)। *Result* - সৎ score দাঁড়াল 80%-এর কাছাকাছি,
+      তবুও কাজের; stakeholder-দের কাছে সংশোধনটি খোলাখুলি ব্যাখ্যা করলাম এবং টিমের workflow-তে একটি leakage checklist ও
+      pipeline-ভিত্তিক template যোগ করলাম। ইন্টারভিউয়ার নিখুঁত গল্প নয়, বরং সংশয়ী মনোভাব, পদ্ধতি ও সৎ যোগাযোগ দেখতে
+      চান।
+
+  - id: ml-iq-28
+    question: আপনি কোন কোন regression metric জানেন, আর একজন non-technical stakeholder-কে সেগুলো কীভাবে বোঝাবেন?
+    keyPoints:
+      - "MAE target-এর এককে"
+      - "RMSE বড় error-কে বেশি শাস্তি দেয়"
+      - "R² বনাম mean baseline"
+      - "MAPE ও তার শূন্যের সমস্যা"
+      - "baseline-এর সাথে তুলনা"
+    answer: |
+      **MAE** - target-এর এককে গড় পরম error: "আমরা সাধারণত প্রায় 3 লাখ টাকা এদিক-ওদিক হই"।
+      **RMSE** - mean squared error-এর বর্গমূল; এটিও target-এর এককে, কিন্তু বড় ভুলকে বেশি শাস্তি দেয়, তাই RMSE ও
+      MAE-র মধ্যে বড় ফারাক মানে কিছু prediction খুবই ভুল। **R²** - সবসময় mean predict করার তুলনায় variance-এর কত অংশ
+      ব্যাখ্যা করা গেছে: 1 নিখুঁত, 0 মানে mean-এর চেয়ে ভালো নয়, negative মানে তার চেয়েও খারাপ। **MAPE** - গড় শতকরা
+      error; সহজে বোঝা যায়, কিন্তু আসল মান শূন্যের কাছাকাছি হলে অস্থিতিশীল। stakeholder-দের জন্য সাধারণত সবচেয়ে পরিষ্কার
+      হলো baseline-এর সাথে তুলনাসহ MAE ("পুরোনো rule of thumb-এ ভুল হতো 9 লাখ, মডেলে হয় 3 লাখ")।

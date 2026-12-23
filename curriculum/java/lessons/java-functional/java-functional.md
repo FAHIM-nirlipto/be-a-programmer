@@ -54,6 +54,22 @@ quiz:
       System.out.println(product);
     answer: "24"
     explanation: "reduce starts at the identity 1 and multiplies each element in, giving 1*1*2*3*4 = 24."
+  - type: output
+    question: What does this print?
+    code: |
+      Optional<String> city = Optional.of("dhaka");
+      System.out.println(city.filter(c -> c.length() > 5).map(String::toUpperCase).orElse("SHORT"));
+    answer: "SHORT"
+    explanation: "\"dhaka\" has 5 characters, so the filter fails and the Optional becomes empty. map does nothing on an empty Optional and orElse supplies the fallback."
+  - type: choice
+    question: "`void applyDiscount(Order o)` changes `o.total` and returns nothing. `double discounted(double total)` returns the new total and changes nothing. Why is the second one easier to test and to reuse?"
+    options:
+      - "Because methods that return double run faster than void methods"
+      - "Because its whole effect is the return value: the same input always gives the same output and no other code is affected"
+      - "Because void methods cannot be called from a test"
+      - "Because the second method does not need a parameter"
+    answer: 1
+    explanation: A pure function can be checked with one line - call it and compare the result. A method that mutates its argument forces you to build an object, call the method and then inspect the object, and every other holder of that object silently sees the change.
 exercise:
   prompt: >
     `findCity` returns `null` when a user is unknown, and the caller crashes with a NullPointerException for the
@@ -209,6 +225,65 @@ public class Main {
 6. `reduce(0.0, Double::sum)` folds the amounts into `6000.0`. (For numbers, `mapToDouble(...).sum()` is the
    more efficient everyday choice.)
 
+## Another worked example
+
+The first example had one lookup that could fail. Real code often has **two in a row**: find the customer, then
+find the customer's coupon - and either step may come back empty. This example chains them without a single `if`,
+and then builds a checkout calculation out of a *list* of small functions.
+
+```java
+import java.util.*;
+import java.util.function.*;
+
+public class Main {
+    record Customer(String name, String coupon) {}           // coupon may be null
+
+    static final Map<String, Customer> CUSTOMERS = Map.of(
+            "rina", new Customer("Rina", "EID10"),
+            "omar", new Customer("Omar", null),
+            "mim", new Customer("Mim", "OLD99"));
+    static final Map<String, Integer> COUPONS = Map.of("EID10", 10, "NEW5", 5);
+
+    static Optional<Customer> findCustomer(String key) {
+        return Optional.ofNullable(CUSTOMERS.get(key));
+    }
+
+    static Optional<Integer> couponPercent(Customer c) {
+        return Optional.ofNullable(c.coupon()).map(COUPONS::get);   // a null result becomes empty
+    }
+
+    public static void main(String[] args) {
+        // 1) flatMap chains two lookups that may each find nothing
+        for (String key : List.of("rina", "omar", "mim", "zara")) {
+            int percent = findCustomer(key).flatMap(Main::couponPercent).orElse(0);
+            System.out.println(key + " -> " + percent + "%");
+        }
+
+        // 2) reduce folds a list of small functions into one pipeline
+        List<Function<Double, Double>> steps = List.of(
+                p -> p - 100,                                // fixed discount
+                p -> p * 0.90,                               // 10% coupon
+                p -> p * 1.15);                              // VAT
+        Function<Double, Double> checkout = steps.stream().reduce(Function.identity(), Function::andThen);
+        System.out.println(String.format("%.2f BDT", checkout.apply(1100.0)));
+    }
+}
+```
+
+What is new here:
+
+* **`flatMap` instead of `map`.** `couponPercent` itself returns an `Optional`. With `map` you would get an
+  `Optional<Optional<Integer>>`; `flatMap` keeps it flat, so the chain reads "customer, then coupon, else 0".
+* **Three different ways to be empty, one fallback.** `zara` is not a customer, `omar` has no coupon (`null`), and
+  `mim`'s coupon `OLD99` is not in the coupon table - `COUPONS.get` returns `null` and `map` turns that into an
+  empty Optional. The loop prints `rina -> 10%`, `omar -> 0%`, `mim -> 0%`, `zara -> 0%`.
+* **`Optional.ofNullable` at the boundary.** `Map.get` and old APIs return `null`; wrap the result once, right
+  where it enters your code, and everything after that is null-free.
+* **Functions in a list, folded with `reduce`.** `Function.identity()` (a function that returns its input) is the
+  identity value, and `Function::andThen` is the combiner - the same `reduce` you used for numbers, now applied to
+  functions. Adding a new pricing rule is one more list element, not a change to the calculation.
+* The pipeline computes `(1100 - 100) * 0.90 * 1.15`, so the last line prints `1035.00 BDT`.
+
 ## Common mistakes
 
 * **`optional.get()` without a check.** It throws `NoSuchElementException` when empty. Use `orElseThrow(() ->
@@ -222,6 +297,21 @@ public class Main {
 * **Mixing up `andThen` and `compose`.** Read `f.andThen(g)` left to right; `f.compose(g)` right to left.
 * **Pretending a list is immutable.** `Collections.unmodifiableList(list)` is a read-only *view*; changes to the
   original still show through. `List.copyOf(list)` makes a true immutable copy.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, and compare with the expected result.
+
+1. **Compose two functions.** Create `Function<String, String> trim = String::trim` and combine it with
+   `String::toUpperCase` using `andThen`. Apply the result to `"  dhaka "`. *Expected:* `DHAKA`.
+2. **Combine predicates.** With `isEven` (`x % 2 == 0`) and `isBig` (`x > 20`), count the numbers in
+   `List.of(5, 12, 18, 21, 30)` that are even **and not** big. *Expected:* `2` (12 and 18).
+3. **Optional from reduce.** `Stream.of("java", "sql", "python").reduce((a, b) -> a.length() >= b.length() ? a : b)`
+   has no identity value, so it returns an `Optional<String>`. Print the longest word in upper case, or `NONE` when
+   there is no word - then run the same code on `Stream.<String>empty()`. *Expected:* `PYTHON`, then `NONE`.
+
+If a result surprises you, split the chain into separate variables and print each step - a pure pipeline is easy
+to inspect piece by piece.
 
 ## Mini assignment
 

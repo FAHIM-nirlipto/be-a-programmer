@@ -62,6 +62,17 @@ public final class CurriculumSnapshot {
         }
     }
 
+    /** The same content with more issues attached (problems found while loading translations). */
+    CurriculumSnapshot withExtraIssues(List<Issue> extra) {
+        if (extra.isEmpty()) {
+            return this;
+        }
+        List<Issue> all = new ArrayList<>(issues);
+        all.addAll(extra);
+        return new CurriculumSnapshot(tracks, modules, lessons, challenges, projects, interviews, resources,
+                gamification, List.copyOf(all));
+    }
+
     static CurriculumSnapshot empty(List<Issue> issues) {
         return new CurriculumSnapshot(Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(),
                 new Gamification(List.of(new Level(1, "Curious Beginner", 0)), List.of(), Map.of()), List.copyOf(issues));

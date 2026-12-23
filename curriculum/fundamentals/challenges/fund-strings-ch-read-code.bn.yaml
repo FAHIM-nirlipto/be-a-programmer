@@ -1,0 +1,19 @@
+title: "কোড পড়ুন: রহস্যময় formatter"
+objective: একটি অচেনা ফাংশনের ভেতর দিয়ে স্ট্রিং মেথড, slicing এবং join-এর কাজ trace করা।
+instructions: |
+  আপনি একটি টিমে যোগ দিয়ে এই helper ফাংশনটি পেলেন, যার কোনো comment নেই, কোনো টেস্টও নেই। মন দিয়ে পড়ুন এবং ঠিক করুন শেষ
+  লাইনটি কী প্রিন্ট করবে। কাগজে trace করুন - ফাংশনের নাম দেখে আন্দাজ করবেন না।
+question: প্রোগ্রামটি কী প্রিন্ট করে?
+options:
+  - "The_Quick_Brown_Fox"
+  - "the_Quick_Brown_fox"
+  - "THE_quick_BROWN_fox"
+  - "the Quick Brown fox"
+hints:
+  - "strip আর split থেকে [\"THE\", \"quick\", \"BROWN\", \"fox\"] লিস্টটি পাওয়া যায়।"
+  - শুধু 3 ক্যারেক্টারের চেয়ে লম্বা শব্দগুলোর প্রথম অক্ষর বড় হাতের হয়; বাকিগুলো পুরোপুরি lowercase হয়ে যায়।
+explanation: |
+  `strip().split()`-এর পর শব্দগুলো হলো `THE`, `quick`, `BROWN`, `fox`। `THE` আর `fox`-এর দৈর্ঘ্য 3, তাই সেগুলো lowercase
+  হয়ে `the` ও `fox` হয়। `quick` আর `BROWN` লম্বা, তাই হয় `Quick` ও `Brown` (প্রথম অক্ষর বড় হাতের, বাকিগুলো ছোট)।
+  `"_".join(...)` সেগুলোকে underscore দিয়ে জোড়া লাগায়: `the_Quick_Brown_fox`। খেয়াল করুন, `len(w) > 3` মানে কঠোরভাবে
+  বড় - তিন অক্ষরের শব্দের প্রথম অক্ষর বড় হাতের হয় না।

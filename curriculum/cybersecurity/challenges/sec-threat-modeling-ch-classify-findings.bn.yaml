@@ -1,0 +1,33 @@
+title: "কোড পড়া: review-এর ছয়টি finding-কে STRIDE-এর সাথে মেলান"
+objective: বাস্তবের মতো দেখতে কোডে STRIDE-এর প্রতিটি category চিনতে পারা এবং সেটিকে লঙ্ঘিত security property-র সাথে যুক্ত করা।
+instructions: |
+  কোম্পানির নিজস্ব refund সার্ভিসের একটি design review-এর সময় একজন reviewer নম্বর দেওয়া কমেন্ট দিয়ে ছয়টি জায়গা
+  চিহ্নিত করেছেন। কোডটি Flask-ধাঁচের একটি সরলীকৃত খসড়া (এটি রান করার জন্য লেখা নয়)। প্রতিটি finding STRIDE-এর কোন
+  category-তে পড়ে, তা ঠিক করুন।
+question: কোন mapping-টি সঠিক?
+options:
+  - "(1) Tampering, (2) Information disclosure, (3) Spoofing, (4) Denial of service, (5) Repudiation, (6) Elevation of privilege"
+  - "(1) Spoofing, (2) Denial of service, (3) Tampering, (4) Repudiation, (5) Information disclosure, (6) Elevation of privilege"
+  - "(1) Spoofing, (2) Information disclosure, (3) Tampering, (4) Repudiation, (5) Denial of service, (6) Elevation of privilege"
+  - "(1) Elevation of privilege, (2) Information disclosure, (3) Tampering, (4) Repudiation, (5) Denial of service, (6) Spoofing"
+hints:
+  - প্রতিটি finding-এর ক্ষেত্রে জিজ্ঞেস করুন, কোন security property ভাঙা হয়েছে - authenticity, integrity, non-repudiation, confidentiality, availability নাকি authorisation।
+  - "(1)-এর কারণে একজন caller নিজেকে যে-কেউ বলে দাবি করতে পারে: এটি আপনি কে (WHO), সেই প্রশ্ন। (6) হলো authenticated একজন ব্যবহারকারীর কী (WHAT) করার অনুমতি আছে, সেই প্রশ্ন।"
+  - traceback ভেতরের খুঁটিনাটি ফাঁস করে (confidentiality); সীমাহীন upload memory বা disk শেষ করে দিতে পারে (availability)।
+explanation: |
+  * **(1) Spoofing** - যেকোনো ক্লায়েন্ট `X-User-Id: 1` পাঠাতে পারে। পরিচয় আসতে হবে যাচাই করা session বা signed
+    token থেকে, কখনোই ক্লায়েন্টের বেছে নেওয়া কোনো মান থেকে নয় (authenticity)।
+  * **(2) Information disclosure** - traceback ফাইলের path, library-র version এবং কখনো কখনো SQL বা secret দেখিয়ে
+    দেয়। এটি একটি correlation id-সহ সার্ভারে log করুন এবং সাধারণ একটি বার্তা ফেরত দিন (confidentiality)।
+  * **(3) Tampering** - ক্লায়েন্ট amount বদলে দিয়ে যত টাকা পরিশোধ করা হয়েছিল তার চেয়ে বেশি refund নিতে পারে।
+    সার্ভারকে amount নিতে হবে নিজের ডেটা থেকে, অথবা `order.total`-এর সাথে মিলিয়ে দেখতে হবে (integrity)।
+  * **(4) Repudiation** - audit entry (কে, কখন, কোন order, কত টাকা) না থাকলে একজন কর্মী জালিয়াতির refund দেওয়ার কথা
+    অস্বীকার করতে পারেন, আর কেউ তার উল্টোটা প্রমাণ করতে পারে না (non-repudiation)।
+  * **(5) Denial of service** - বিশাল বা অন্তহীন একটি upload-ই memory বা disk শেষ করে দিতে পারে। body-র সর্বোচ্চ
+    আকার, timeout এবং rate limit বাধ্যতামূলক করুন (availability)।
+  * **(6) Elevation of privilege** - authentication যাচাই করা হয়, কিন্তু authorisation নয়, তাই একজন সাধারণ
+    ব্যবহারকারী নিজেকেই admin বানিয়ে ফেলতে পারে। সার্ভারে caller-এর role যাচাই করুন এবং least privilege প্রয়োগ করুন
+    (authorisation)।
+
+  finding (1) বনাম (6) - এটাই ক্লাসিক বিভ্রান্তি: Spoofing হলো আপনি *কে*, তা নিয়ে মিথ্যা বলা; Elevation of privilege
+  হলো আপনার আসল পরিচয় যতটুকু অনুমতি দেয় তার চেয়ে *বেশি* কিছু করা।

@@ -1,0 +1,32 @@
+title: "একটি Celery task review করুন"
+objective: code review-তে Celery task design-এর সবচেয়ে গুরুত্বপূর্ণ নিয়মগুলো চিনতে পারা।
+instructions: |
+  একজন সহকর্মী Campus Events-এর reminder-এর জন্য একটি pull request খুলেছেন:
+
+  ```python
+  @shared_task
+  def send_reminder(registration):
+      send_mail("Tomorrow!", "Your event is tomorrow.", None, [registration.student.email])
+
+  # in the view, inside @transaction.atomic
+  registration = Registration.objects.create(event=event, student=request.user)
+  send_reminder.delay(registration)
+  send_reminder.delay(registration, countdown=86400)
+  ```
+question: কোন review মন্তব্যটি সমস্যাগুলো সঠিকভাবে তুলে ধরেছে?
+options:
+  - "ঠিক আছে - Celery model instance নিজে থেকেই serialize করে, আর delay()-এর সাথে countdown কাজ করে।"
+  - "instance-এর বদলে registration.pk পাঠান; transaction.on_commit-এর ভেতরে enqueue করুন; apply_async(args=[pk], countdown=86400) ব্যবহার করুন, কারণ delay() countdown-কে keyword argument হিসেবে task-এর কাছে পাঠিয়ে দেয়; SMTP error-এর জন্য bind=True সহ retry যোগ করার কথা ভাবুন।"
+  - "delay()-এর বদলে সরাসরি ফাংশন কল করুন, যাতে e-mail সাথে সাথে চলে যায়।"
+  - "একমাত্র সমস্যা হলো return value নেই - Celery task-কে অবশ্যই কিছু return করতে হয়।"
+hints:
+  - Celery কলটিকে একটি JSON message-এ রূপান্তর করলে model instance-টির কী হয়?
+  - "delay(*args, **kwargs) প্রতিটি keyword সরাসরি task ফাংশনের কাছেই পাঠায়। countdown-এর মতো execution option তাহলে কোথায় দিতে হয়?"
+  - task-টি enqueue করা হচ্ছে একটি atomic block-এর ভেতরে - worker যখন সারিটি খুঁজবে, তখন কি সেটি commit হয়েছে?
+explanation: |
+  তিনটি আসল বাগ: (1) ডিফল্ট JSON serializer একটি `Registration` instance encode করতে পারে না (আর pickle করা instance বাসি
+  হয়ে যায়), তাই `registration.pk` পাঠান এবং task-এর ভেতরে আবার লোড করুন; (2) transaction-এর ভেতরে enqueue করলে commit-এর
+  আগেই worker চলতে পারে - তাই এটিকে `transaction.on_commit(lambda: ...)` দিয়ে মুড়িয়ে দিন; (3) `delay(x, countdown=86400)`
+  task-টিকে একটি অপ্রত্যাশিত `countdown` keyword argument সহ কল করে - execution option-গুলোর জায়গা হলো
+  `apply_async(args=[pk], countdown=86400)`। `autoretry_for`/`retry_backoff` সহ `bind=True` যোগ করলে সাময়িক SMTP
+  ব্যর্থতা থেকে সামলে ওঠা যায়। Celery task-এর কোনো return value দরকার হয় না।

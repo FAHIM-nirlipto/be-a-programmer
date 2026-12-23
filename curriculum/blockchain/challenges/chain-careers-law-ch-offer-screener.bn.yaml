@@ -1,0 +1,29 @@
+title: "একটি চাকরির অফার যাচাই করুন"
+objective: "ব্যক্তিগত নিরাপত্তা checklist-কে এমন কোডে রূপ দেওয়া, যা অনুপস্থিত তথ্যকে সুখবর না ধরে একটি প্রশ্ন হিসেবে দেখে।"
+instructions: |
+  stdin-এর প্রতিটি লাইন JSON অবজেক্ট আকারে একটি করে অফার। `title` সবসময় থাকে। অন্য সব field নাও থাকতে পারে।
+
+  | Field | অর্থ | সমস্যা | স্তর |
+  |---|---|---|---|
+  | `asksSeedPhrase` | true বা false | true হলে `seed phrase` | STOP |
+  | `upfrontFee` | সংখ্যা | 0-এর বেশি হলে `upfront fee` | STOP |
+  | `guaranteedReturn` | true বা false | true হলে `guaranteed return` | STOP |
+  | `runUnknownCode` | true বা false | true হলে `unknown code` | CHECK |
+  | `payment` | লেখা | মান `crypto` হলে (ছোট-বড় হাতের যেকোনো অক্ষরে) `crypto-only pay` | CHECK |
+  | `writtenContract` | true বা false | true না হলে, **অথবা অনুপস্থিত থাকলে** `no written contract` | CHECK |
+
+  প্রতিটি অফারের জন্য এক লাইন প্রিন্ট করুন:
+
+  * অন্তত একটি STOP সমস্যা থাকলে: `<title>: STOP (<only the STOP problems>)`
+  * নইলে অন্তত একটি CHECK সমস্যা থাকলে: `<title>: CHECK (<the CHECK problems>)`
+  * নইলে `<title>: no flag found`
+
+  সমস্যাগুলো টেবিলের ক্রমে লিখুন, মাঝে একটি কমা ও একটি স্পেস দিয়ে। ফাঁকা লাইন বাদ দিন।
+hints:
+  - "offer.get(name) ব্যবহার করুন যাতে কোনো field অনুপস্থিত থাকলেও প্রোগ্রাম ক্র্যাশ না করে।"
+  - "দুটি লিস্ট বানান, stops আর checks। দুটোই পূর্ণ হওয়ার পর ঠিক করুন কী প্রিন্ট করবেন।"
+  - "`offer.get('writtenContract') is not True` false আর অনুপস্থিত দুটোই ধরে। payment-এর জন্য str(offer.get('payment', '')).lower() ব্যবহার করুন।"
+explanation: |
+  গুরুত্বপূর্ণ সিদ্ধান্তটি হলো নীরবতাকে কীভাবে দেখবেন। contract-এর কথা কেউ না তুললে সেটি জিজ্ঞেস করার মতো একটি প্রশ্ন, সব ঠিক
+  আছে তার লক্ষণ নয়। STOP সমস্যাগুলো একাই দেখানো হয়, কারণ এর একটিই যথেষ্ট, আর লম্বা তালিকা সেটিকে আড়াল করে ফেলত। শেষ ফলাফলটি
+  বলে "no flag found", "safe" নয়: একটি checklist কেবল সেইসব সমস্যাই খুঁজে পায় যেগুলো তার লেখকের জানা ছিল।

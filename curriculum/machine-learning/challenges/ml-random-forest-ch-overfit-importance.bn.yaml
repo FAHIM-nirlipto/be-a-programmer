@@ -1,0 +1,39 @@
+title: একটি random forest-এর report card পড়ুন
+objective: random forest-এর train/test score ও impurity-based feature importance ব্যাখ্যা করা এবং যুক্তিসঙ্গত পরবর্তী পদক্ষেপ বেছে নেওয়া।
+instructions: |
+  এক সহকর্মী 8,000টি loan application-এ `RandomForestClassifier(n_estimators=300, random_state=42)` (বাকি সব setting ডিফল্ট)
+  train করে এই রিপোর্টটি শেয়ার করলেন:
+
+  ```text
+  train accuracy        1.000
+  OOB accuracy          0.842
+  test accuracy         0.838
+
+  feature_importances_  (impurity-based)
+    application_id      0.31
+    income              0.22
+    debt_ratio          0.19
+    age                 0.12
+    employment_years    0.09
+    has_guarantor       0.07
+  ```
+
+  তিনি বলছেন: "forest-টা মারাত্মক overfit করছে - 1.000 দেখুন। আর application_id আমাদের সেরা predictor, তাই এটা রেখে দিই।"
+question: কোন উত্তরটি সবচেয়ে সঠিক?
+options:
+  - "দুটি কথাতেই একমত হোন: overfitting থামাতে n_estimators কমিয়ে 20 করুন এবং application_id রেখে দিন"
+  - "পুরোপুরি বেড়ে ওঠা tree-র ক্ষেত্রে training accuracy 1.0 স্বাভাবিক; OOB ও test দুটোই প্রায় 0.84-এ একমত, যেটি সৎ estimate। impurity importance অনেক unique মানের feature-কে বেশি সুবিধা দেয় বলে application_id উপরে আছে - এটি একটি identifier, তাই বাদ দিন এবং held-out ডেটায় permutation_importance দিয়ে importance যাচাই করুন। regularise করতে cross-validation দিয়ে max_depth, min_samples_leaf বা max_features tune করুন"
+  - "OOB accuracy training set-এ হিসাব হয়, তাই এটি অর্থহীন; শুধু test score গণ্য, আর importance সবসময় নির্ভরযোগ্য"
+  - "n_estimators বাড়িয়ে 3000 করুন - বেশি tree সবসময় training ও test accuracy-র ব্যবধান ঠিক করে দেয়"
+hints:
+  - প্রতিটি tree তার leaf pure না হওয়া পর্যন্ত বাড়ে। forest যে row-গুলোতে train হয়েছে সেগুলোর accuracy-র জন্য এর মানে কী?
+  - impurity-based importance হিসাব হয় training ডেটা থেকে। কোন ধরনের feature কোনো আসল প্যাটার্ন ছাড়াই অনেক split তৈরি করতে পারে?
+explanation: |
+  ডিফল্ট setting-এ প্রতিটি tree তার leaf pure না হওয়া পর্যন্ত বাড়ে, তাই forest প্রায় পুরো training set মুখস্থ করে ফেলে - 1.0 train
+  accuracy তেমন কিছু বলে না। **OOB** score কেবল সেই tree-গুলো ব্যবহার করে যারা সংশ্লিষ্ট row কখনো দেখেনি, আর এটি test score-এর
+  (0.84) সাথে মিলে যায়, তাই generalisation estimate-টি বিশ্বাসযোগ্য। tree যোগ করা বা কমানো সেই ব্যবধান খুব একটা বদলায় না: বেশি
+  tree variance কমায়, কিন্তু bias বা regularisation যোগ করে না। impurity-based `feature_importances_` ID-র মতো
+  **high-cardinality** feature-এর দিকে পক্ষপাতী, কারণ এগুলো training ডেটাকে খুব সূক্ষ্মভাবে ভাগ করতে পারে; validation set-এ
+  `permutation_importance` মাপে feature-টি ছাড়া score আসলে কতটা পড়ে। identifier এমন কোনো প্যাটার্ন বহন করে না যা নতুন
+  আবেদনকারীদের ক্ষেত্রে খাটে, তাই এটি বাদ দিতেই হবে। cross-validation দিয়ে বেছে নেওয়া `max_depth`, `min_samples_leaf` ও
+  `max_features`-এর মতো সীমাগুলোই forest নিয়ন্ত্রণের আসল হাতল।

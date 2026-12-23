@@ -1,0 +1,43 @@
+title: invoice API-র IDOR বন্ধ করুন
+objective: এমন একটি authorisation ফাংশন ঠিক করা, যা role যাচাই করে কিন্তু ownership করে না এবং default হিসেবে অনুমতি দিয়ে দেয়।
+instructions: |
+  আপনার নিজের টিমের billing service-এর review চলাকালে একজন tester customer `rina` হিসেবে login করে স্রেফ URL-এর id
+  বদলে `karim`-এর invoice পড়ে ফেলেন। `authorize` ফাংশনটি ঠিক করুন।
+
+  ইনপুটের প্রতিটি লাইন একটি রিকোয়েস্ট, যা সার্ভার আগেই authenticate করে রেখেছে: `<user> <role> <ACTION> <invoice_id>`।
+  প্রতিটি রিকোয়েস্টের জন্য একটি করে HTTP status code প্রিন্ট করুন।
+
+  access policy (তালিকায় যা নেই তা `403` দিয়ে **প্রত্যাখ্যাত**):
+
+  | Role | GET | PAY | DELETE |
+  |---|---|---|---|
+  | `admin` | যেকোনো invoice | যেকোনো invoice | যেকোনো invoice |
+  | `support` | যেকোনো invoice | - | - |
+  | `customer` | শুধু নিজের invoice | শুধু নিজের invoice | - |
+
+  * যে invoice id-র অস্তিত্বই নেই, তার জন্য `404` রিটার্ন হয় (এটি সবার আগে যাচাই করা হয়)।
+  * অজানা role ও অজানা action `403` পায়। role ও action case-sensitive।
+  * অনুমোদিত রিকোয়েস্টে `200` রিটার্ন হয়।
+
+  invoice-গুলো ও তাদের owner-রা আছে `INVOICES` dict-এ। ইনপুট/আউটপুটের format অপরিবর্তিত রাখুন।
+hints:
+  - "'rina customer GET 1042' ধরে ধরে অনুসরণ করুন। কোন লাইনটি 200 রিটার্ন করে - আর কোথাও কি INVOICES[1042]-কে 'rina'-র সাথে তুলনা করা হয়?"
+  - "তিনটি ফাঁক: GET কখনোই role বা owner যাচাই করে না, PAY কখনোই owner যাচাই করে না, আর 'role != customer' support-কে (এবং বানিয়ে নেওয়া যেকোনো role-কে) delete করতে দেয়।"
+  - "owner = INVOICES[invoice_id] বের করুন। তারপর: admin -> 200; support এবং GET -> 200; customer এবং action in ('GET', 'PAY') এবং owner == user -> 200; বাকি সবকিছু -> 403।"
+explanation: |
+  মূল ফাংশনটি access control-এর দুটি ক্লাসিক ভুল করেছিল।
+
+  **এটি role যাচাই করত, কিন্তু ownership করত না।** `GET /invoices/{id}` কল করার জন্য login করা customer হওয়াই যথেষ্ট,
+  কিন্তু প্রতিটি রিকোয়েস্টকে এ প্রশ্নও করতে হবে: "এটি কি *আপনার* invoice?"। সেই চেক না থাকলে id-গুলোই হয়ে ওঠে সবার
+  ডেটার চাবি - এটিই Insecure Direct Object Reference (IDOR)। 1041, 1042-এর মতো ক্রমিক id থাকলে সব record একে একে ঘুরে
+  দেখা একেবারেই সহজ; random id (UUID) অনুমান করা কঠিন করে তোলে, কিন্তু সেটি ownership চেকের বিকল্প **নয়**।
+
+  **এটি default হিসেবে অনুমতি দিত।** `role != "customer"` দিয়ে বোঝাতে চাওয়া হয়েছিল "staff", কিন্তু এটি `guest`,
+  `superuser` এবং আগামী বছর যোগ হওয়া যেকোনো role-এর সাথেও মেলে, আর `action == "GET"` প্রতিটি role-এর জন্যই 200 রিটার্ন
+  করত। নিরাপদ authorisation ঠিক কী কী অনুমোদিত তার তালিকা করে এবং বাকি সবকিছু প্রত্যাখ্যান করে, ফলে নতুন role ও action
+  শুরু করে কোনো access ছাড়াই।
+
+  সত্যিকারের service-এ `user` ও `role` অবশ্যই আসতে হবে server-side session অথবা যাচাই করা token থেকে - কখনোই request
+  body থেকে নয় - এবং আপনি এ ধরনের টেস্ট (user A চাইছে user B-র অবজেক্ট) test suite-এ যোগ করে রাখতেন, যাতে বাগটি আর
+  ফিরে আসতে না পারে। কিছু API অন্যের অবজেক্টের জন্য `403`-এর বদলে `404` রিটার্ন করে, যাতে সেগুলো যে আছে তা নিশ্চিত না
+  হয়ে যায়; ডেটা রিটার্ন না হলেই হলো, দুটোর যেকোনোটিই ঠিক আছে।

@@ -1,0 +1,47 @@
+title: এই target কি লিখিত scope-এর ভেতরে?
+objective: একটি লিখিত scope-কে এমন কঠোর, default-deny চেকে রূপ দেওয়া যাকে দেখতে-একই-রকম host name দিয়ে বোকা বানানো যায় না।
+instructions: |
+  কোনো test tool একটি host-কে স্পর্শ করার আগে তাকে স্বাক্ষরিত scope-টি যাচাই করতেই হবে। আপনার প্রোগ্রাম stdin থেকে
+  প্রথমে scope এবং তারপর host-এর একটি তালিকা পড়ে:
+
+  ```text
+  IN app.shop.test
+  IN *.lab.test
+  OUT admin.lab.test
+  ---
+  api.lab.test
+  admin.lab.test
+  lab.test
+  ```
+
+  * `---`-এর আগের লাইনগুলো হলো rule। `IN <pattern>` scope-এ যোগ করে, `OUT <pattern>` বাদ দেয়।
+  * একটি pattern হয় হুবহু একটি host name, নয়তো `*.<domain>`, যা **`.<domain>` দিয়ে শেষ হওয়া** যেকোনো host-এর সাথে
+    মেলে (এক বা একাধিক বাড়তি label), কিন্তু খোদ `<domain>`-এর সাথে মেলে **না**।
+  * `OUT` rule সব সময় `IN` rule-এর উপরে জেতে। যে host কোনো `IN` rule-এর সাথেই মেলে না, সেটি scope-এর বাইরে
+    (default deny)।
+  * `---`-এর পরের লাইনগুলো হলো যাচাই করার host (ফাঁকা লাইন বাদ দিন)। প্রতিটি host ও প্রতিটি pattern-কে একই নিয়মে
+    normalise করুন: স্পেস trim করুন, lower-case করুন এবং শেষের dot থাকলে সরিয়ে দিন।
+
+  প্রতিটি host-এর জন্য `<normalised host>: IN SCOPE` অথবা `<normalised host>: OUT OF SCOPE` প্রিন্ট করুন।
+
+  উপরের উদাহরণটির আউটপুট হলো:
+
+  ```text
+  api.lab.test: IN SCOPE
+  admin.lab.test: OUT OF SCOPE
+  lab.test: OUT OF SCOPE
+  ```
+
+  সব নামেই `.test` ও `.example` domain ব্যবহার করা হয়েছে, যেগুলো testing ও documentation-এর জন্য সংরক্ষিত।
+hints:
+  - "একটি `normalise(name)` ফাংশন লিখুন এবং pattern ও host - দুটোর জন্যই সেটি ব্যবহার করুন। তারপর `matches(host, pattern)` লিখুন।"
+  - "`*.lab.test`-এর জন্য `host.endswith('.lab.test')` যাচাই করুন - শুরুর dot-সহ। সেটি না থাকলে `evillab.test`-ও মিলে যেত।"
+  - "প্রতিটি host-এর জন্য দুটি boolean হিসাব করুন: matched_in (কোনো একটি IN rule মেলে) এবং matched_out (কোনো একটি OUT rule মেলে)। উত্তর IN SCOPE হবে কেবল তখনই, যখন matched_in সত্য এবং matched_out মিথ্যা।"
+explanation: |
+  একটি scope চেককে অবশ্যই fail closed হতে হবে: যা স্পষ্টভাবে অনুমোদিত নয় তা প্রত্যাখ্যাত হয়, আর লাইনগুলো যে ক্রমেই
+  থাকুক, একটি স্পষ্ট exclusion প্রতিটি inclusion-কে হারিয়ে দেয়। সূক্ষ্ম অংশটি হলো matching। সরল একটি
+  `endswith("lab.test")` `evillab.test`-কে মেনে নেয় - সম্পূর্ণ আলাদা একটি domain, যার মালিক অন্য কেউ হতে পারে - সেটি
+  test করা হতো unauthorised access। শুরুর dot (`.lab.test`) বাধ্যতামূলক করলে শুধু আসল sub-domain-গুলোই মেলে, আর
+  `lab.test.attacker.example` ব্যর্থ হয় কারণ সেটি scope-এর domain দিয়ে শেষই হয় না। case ও শেষের dot normalise করা
+  জরুরি, কারণ DNS `API.lab.test.` আর `api.lab.test`-কে একই নাম হিসেবে ধরে; চেক আর tool যদি বানান নিয়ে একমত না হয়,
+  তাহলে ভুলবশতই চেকটি bypass হয়ে যেতে পারে।

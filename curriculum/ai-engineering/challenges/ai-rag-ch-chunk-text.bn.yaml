@@ -1,0 +1,25 @@
+title: overlap-সহ sliding-window chunker
+objective: শেষের দিকে ডুপ্লিকেট chunk তৈরি না করে টেক্সটকে overlap-ওয়ালা শব্দের window-তে ভাগ করা।
+instructions: |
+  ডকুমেন্ট embed করার আগে সেগুলোকে chunk-এ ভাগ করা হয়। শব্দভিত্তিক একটি sliding window বানান।
+
+  ইনপুট (stdin):
+
+  * লাইন 1: `size overlap` (পূর্ণসংখ্যা)
+  * stdin-এর বাকি অংশ: টেক্সট (কয়েক লাইনজুড়ে থাকতে পারে; সব ধরনের whitespace-কে একই ধরুন)
+
+  নিয়ম:
+
+  * `overlap >= size` বা `size <= 0` হলে `ERROR overlap must be smaller than size` প্রিন্ট করে থেমে যান।
+  * Chunk 0 শুরু হয় শব্দ 0 থেকে। পরের প্রতিটি chunk শুরু হয় `size - overlap` শব্দ পরে।
+  * কোনো chunk শেষ শব্দে পৌঁছালেই থামুন (এমন কোনো শেষ chunk বানাবেন না যা শুধু overlap-এর শব্দগুলোই আবার দেখায়)।
+  * প্রতিটি chunk `[i] word word word` আকারে প্রিন্ট করুন (i শুরু হয় 0 থেকে)। টেক্সট ফাঁকা হলে কিছুই প্রিন্ট হবে না।
+hints:
+  - "পরপর দুই chunk-এর শুরুর মধ্যে ব্যবধান হলো size - overlap।"
+  - একটি start index নিয়ে while লুপ চালান এবং words[start:start + size] দিয়ে slice করুন।
+  - একটি chunk প্রিন্ট করার পর start + size >= len(words) হলে break করুন; না হলে start-কে ওই ব্যবধান পরিমাণ বাড়ান।
+explanation: |
+  window-টি `size - overlap` করে এগোয়, তাই পরপর দুটি chunk-এ `overlap` সংখ্যক শব্দ সাধারণ থাকে, আর সীমানায় কাটা
+  পড়া কোনো বাক্য তাদের একটিতে পুরোটা পাওয়া যায়। কোনো chunk শেষ শব্দ ছোঁয়ামাত্র break করলে আগে দেখা শব্দ দিয়ে
+  বানানো অদরকারি শেষ chunk আর তৈরি হয় না। শুরুতেই প্যারামিটারগুলো যাচাই করলে ব্যবধান 0 বা ঋণাত্মক হলে যে অসীম লুপ
+  হতো তা এড়ানো যায়।

@@ -50,6 +50,27 @@ quiz:
       System.out.println("DataSource configured: " + configure);
     answer: "DataSource configured: false"
     explanation: The class condition fails (no hikari on the classpath), so the auto-configuration is skipped.
+  - type: output
+    question: "A plain-Java model of component scanning: is a package inside the base package? What does it print?"
+    code: |
+      String base = "com.example.library";
+      for (String pkg : List.of("com.example.library.book", "com.example.libraryutils", "com.example")) {
+          System.out.println(pkg + " -> " + (pkg.equals(base) || pkg.startsWith(base + ".")));
+      }
+    answer: |
+      com.example.library.book -> true
+      com.example.libraryutils -> false
+      com.example -> false
+    explanation: Only the base package and the packages below it are scanned. libraryutils merely starts with the same letters - it is a sibling, not a sub-package - and com.example is the parent, which is above the base package.
+  - type: choice
+    question: The app starts without any error, but GET /api/books answers 404. LibraryApplication is in com.example.library and BookController (with @RestController) is in com.example.catalog. What is the cause?
+    options:
+      - "@RestController needs an extra @Component annotation"
+      - "Tomcat was not started because no port was configured"
+      - "The controller is outside the scanned package, so it never became a bean and no mapping was registered"
+      - "Jackson could not convert the record to JSON"
+    answer: 2
+    explanation: "@ComponentScan covers the application class's package and everything below it. com.example.catalog is not below com.example.library, so Spring never sees the controller - there is no error, just no endpoint."
 exercise:
   prompt: >
     This model of Spring Boot's auto-configuration checks two conditions for each candidate: the required library
@@ -259,6 +280,57 @@ curl http://localhost:8080/api/books
 8. Want to see Boot's decisions? Start with `--debug` (or `debug: true` in `application.yml`) and read the
    **CONDITIONS EVALUATION REPORT**: "Positive matches" were applied, "Negative matches" were skipped and why.
 
+## Another worked example
+
+The exercise models how Boot decides which **auto-configurations** apply. The other half of startup is deciding
+which of **your own** classes become beans - component scanning. This plain-Java model runs the scan twice: once
+with the application class in the root package, and once after someone "tidied" it into a sub-package.
+
+```java
+import java.util.List;
+
+public class Main {
+    record Candidate(String className, String pkg, boolean stereotype) {}
+
+    static String scan(String basePackage, Candidate c) {
+        boolean below = c.pkg().equals(basePackage) || c.pkg().startsWith(basePackage + ".");
+        if (!below) return "ignored (outside " + basePackage + ")";
+        if (!c.stereotype()) return "ignored (no stereotype annotation)";
+        return "bean";
+    }
+
+    public static void main(String[] args) {
+        List<Candidate> classes = List.of(
+                new Candidate("BookController", "com.example.library.book", true),
+                new Candidate("BookResponse", "com.example.library.book", false),
+                new Candidate("LoanService", "com.example.library.loan", true),
+                new Candidate("AuditService", "com.example.audit", true),
+                new Candidate("LibraryHelper", "com.example.libraryutils", true));
+
+        for (String base : List.of("com.example.library", "com.example.library.app")) {
+            System.out.println("@SpringBootApplication in " + base);
+            for (Candidate c : classes) {
+                System.out.println("  " + c.className() + ": " + scan(base, c));
+            }
+        }
+    }
+}
+```
+
+What is new here:
+
+* A class becomes a bean only when **both** conditions hold: it lives in the base package or below it, **and** it
+  carries a stereotype annotation (`@RestController`, `@Service`, `@Component`...). `BookResponse` is in the right
+  package but is a plain record, so it is ignored - which is correct, a response object is not a bean.
+* `basePackage + "."` matters: `com.example.libraryutils` starts with the same letters as `com.example.library`
+  but is a sibling package, not a sub-package, so `LibraryHelper` is ignored.
+* With the application class in `com.example.library` the first block prints `BookController: bean`,
+  `BookResponse: ignored (no stereotype annotation)`, `LoanService: bean`, and
+  `ignored (outside com.example.library)` for `AuditService` and `LibraryHelper`.
+* After moving it to `com.example.library.app`, **all five** lines of the second block say
+  `ignored (outside com.example.library.app)`. The real application would still start without an error - it would
+  simply have no controllers, and every request would answer 404.
+
 ## Common mistakes
 
 * **Putting `LibraryApplication` in a sub-package** such as `com.example.library.app`. Then `com.example.library.book`
@@ -271,6 +343,25 @@ curl http://localhost:8080/api/books
   `server.port` to something else.
 * **Using `javax.*` imports from old tutorials.** Boot 3 is built on Jakarta EE 10: `jakarta.persistence`,
   `jakarta.validation`, `jakarta.servlet`.
+
+## Try it yourself
+
+Three short drills. The first two are answered by reading the lesson's code; the third runs in the Playground.
+
+1. **Who chose the version?** In the `pom.xml` above, `spring-boot-starter-web` has no `<version>` tag. Which
+   element decides its version, and which version of the starter do you get? *Expected:* the `<parent>`
+   (`spring-boot-starter-parent`) manages it, so the starter is `3.5.0` - the same as the parent.
+2. **Predict the JSON.** Add `new BookResponse(3L, "Refactoring", "978-0134757599", 2018)` to the list in
+   `findAll()`. Write down the third element of the response. *Expected:*
+   `{"id":3,"title":"Refactoring","isbn":"978-0134757599","publishedYear":2018}` - Jackson writes one JSON field
+   per record component, in the order they are declared.
+3. **Scan one more class.** Copy the worked example and add
+   `new Candidate("ReportJob", "com.example.library", true)` to the list. *Expected:* in the first block
+   `ReportJob: bean` (the base package itself is scanned too), in the second block
+   `ReportJob: ignored (outside com.example.library.app)`.
+
+When a real application behaves differently from your prediction, start it with `--debug` and read the conditions
+report before changing any code.
 
 ## Mini assignment
 

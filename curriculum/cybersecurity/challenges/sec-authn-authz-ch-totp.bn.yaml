@@ -1,0 +1,47 @@
+title: TOTP implement করুন এবং RFC 6238-এর test vector পাস করুন
+objective: hmac ও struct দিয়ে HOTP-র dynamic truncation ও TOTP-র time step implement করা, যা RFC-র অফিসিয়াল test vector দিয়ে যাচাই করা হয়।
+instructions: |
+  আপনার টিম তাদের নিজেদের login service-এ authenticator-app code যোগ করছে। RFC 6238 (TOTP)-এর code generator-টি
+  implement করুন, যা RFC 4226 (HOTP)-এর উপর তৈরি।
+
+  **ইনপুট** (stdin):
+
+  1. সাধারণ ASCII টেক্সট হিসেবে shared secret (RFC-র test secret-গুলো ASCII স্ট্রিং)
+  2. সেকেন্ডে Unix time (একটি পূর্ণসংখ্যা)
+  3. *(ঐচ্ছিক)* digit-এর সংখ্যা, `6` থেকে `8` - লাইনটি না থাকলে বা ফাঁকা হলে default `6`
+  4. *(ঐচ্ছিক)* hash algorithm: `sha1`, `sha256` অথবা `sha512` - default `sha1`
+
+  **আউটপুট**: code-টি, চাওয়া digit-সংখ্যা পূরণ করতে সামনে শূন্য বসিয়ে। time ঋণাত্মক হলে প্রিন্ট করুন
+  `error: time must not be negative`।
+
+  **Algorithm** (time step 30 সেকেন্ড, start time 0):
+
+  ```text
+  counter = time // 30
+  mac     = HMAC(secret, counter as 8-byte big-endian, algorithm)
+  offset  = last byte of mac & 0x0F
+  number  = 4 bytes of mac starting at offset, big-endian, & 0x7FFFFFFF
+  code    = number % 10**digits, zero-padded
+  ```
+
+  উদাহরণ: secret `12345678901234567890`, time `59`, `8` digit দিলে পাওয়া যায় `94287082`।
+hints:
+  - "counter-কে হতে হবে 8টি কাঁচা byte, টেক্সট নয়: struct.pack('>Q', counter) অথবা counter.to_bytes(8, 'big')।"
+  - "offset = mac[-1] & 0x0F; number = int.from_bytes(mac[offset:offset + 4], 'big') & 0x7FFFFFFF। নাম দিয়ে একটি dict থেকে hashlib.sha1/sha256/sha512 বেছে নিন।"
+  - "শেষ করুন str(number % 10 ** digits).zfill(digits) দিয়ে। digits পড়ুন এভাবে: int(lines[2]) if len(lines) > 2 and lines[2].strip() else 6।"
+explanation: |
+  TOTP হলো সেই HOTP, যেখানে counter-এর জায়গায় বসেছে "আমরা এখন 30 সেকেন্ডের কোন window-তে আছি"। দুই পক্ষই একই
+  counter-এর উপর একই HMAC হিসাব করে, তাই secret আবার না পাঠিয়েই তারা code নিয়ে একমত হয়।
+
+  যে খুঁটিনাটিগুলোতে মানুষ হোঁচট খায়, টেস্টগুলো ঠিক সেগুলোই যাচাই করে:
+
+  * counter হলো **8টি big-endian byte**, সংখ্যাটির decimal টেক্সট নয়। RFC-তে `20000000000` (2603 সাল) time-টি রাখা হয়েছে,
+    যা 32 bit-এ আঁটে না - যেসব implementation খুব ছোট integer type ব্যবহার করে তাদের ধরার জন্য।
+  * **Dynamic truncation** MAC-এর *শেষ* byte-এর নিচের 4টি bit-কে offset হিসেবে ব্যবহার করে, তারপর 4-byte সংখ্যাটির
+    সবচেয়ে উপরের bit মুছে দেয়, যাতে সেটি প্রতিটি platform-এই ধনাত্মক থাকে।
+  * **সামনের শূন্যগুলো** code-এরই অংশ। `07081804` যদি `7081804` হিসেবে প্রিন্ট হয়, তবে তা প্রত্যাখ্যাত হবে।
+  * 1111111109 ও 1111111080 time দুটি একই window-তে পড়ে (counter 37037036), তাই এরা একই code তৈরি করে।
+
+  crypto কোডের উপর ভরসা করার আগে সব সময় সেটিকে প্রকাশিত vector-গুলোর সাথে মিলিয়ে টেস্ট করুন, যেমনটা এখানে করা হয়েছে।
+  production-এ এক ধাপ clock drift-ও মেনে নিন, চেষ্টার সংখ্যায় rate limit বসান, আগে ব্যবহৃত counter প্রত্যাখ্যান করুন এবং
+  secret তৈরি করুন `secrets` দিয়ে।

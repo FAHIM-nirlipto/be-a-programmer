@@ -1,0 +1,34 @@
+title: serializer-এর মতো করে ইভেন্টের payload validate করুন
+objective: DRF যে ক্রমে করে ঠিক সেই ক্রমে field স্তরের ও object স্তরের validation ইমপ্লিমেন্ট করা।
+instructions: |
+  Campus Events-এর import টুলটি একটি spreadsheet থেকে ইভেন্টের row পায়। প্রতিটি row ঠিক সেভাবে validate করুন যেভাবে
+  একটি `EventSerializer` করত।
+
+  **ইনপুট (stdin):** প্রতি লাইনে একটি ইভেন্ট, `;` দিয়ে আলাদা করা চারটি field: `title;capacity;start;end`
+  (`start`/`end` হলো একই দিনের `HH:MM` সময়)।
+
+  **নিয়মগুলো, এই ক্রমেই যাচাই হবে:**
+
+  1. `title` (দুই পাশের স্পেস বাদ দেওয়ার পর): ফাঁকা হলে -> `title=required`; 60 অক্ষরের বেশি হলে -> `title=too long`
+  2. `capacity`: পূর্ণসংখ্যা না হলে -> `capacity=not an integer`; 1..500-এর বাইরে হলে -> `capacity=out of range`
+  3. প্রথমে `start`, তারপর `end`: `H:MM` বা `HH:MM` হতে হবে, যেখানে ঘণ্টা 0-23 এবং মিনিট 0-59, নইলে
+     `start=invalid time` / `end=invalid time`
+  4. **শুধু যদি নিয়ম 1-3 থেকে কোনো error না আসে:** end-কে অবশ্যই start-এর পরে হতে হবে (সমান হলেও চলবে না), নইলে
+     `non_field=end must be after start`
+
+  **আউটপুট:** প্রতি ইভেন্টের জন্য একটি লাইন: `OK`, অথবা `ERR ` এবং তার পরে নিয়মের ক্রমে `, ` দিয়ে জোড়া লাগানো সব error।
+
+  ```text
+  Input:  ;0;18:00;22:00
+  Output: ERR title=required, capacity=out of range
+  ```
+hints:
+  - "error-গুলো স্ট্রিংয়ের একটি লিস্টে জমা করুন, তারপর লিস্ট ফাঁকা হলে \"OK\" প্রিন্ট করুন, নইলে \"ERR \" + \", \".join(errors)।"
+  - "\"abc\"-এর মতো লেখার জন্য int() ValueError raise করে - সেটি catch করে \"not an integer\" জানান। parse_time() নামে একটি helper লিখুন, যা মধ্যরাত থেকে কত মিনিট পেরিয়েছে তা রিটার্ন করে, অথবা None।"
+  - "একাধিক field-এর মধ্যকার নিয়মটি আসলে শুধু `if not errors and end_minutes <= start_minutes:` - মনে রাখবেন, দুটি সময় সমান হলেও সেটি error।"
+explanation: |
+  সমাধানটি DRF-এর ক্রমটিই অনুসরণ করে: প্রতিটি field যাচাই করা হয় এবং field-এর **সব** error জমা করা হয় (ব্যবহারকারী
+  সব সমস্যা একসাথে দেখতে পান), আর একাধিক field-এর মধ্যকার নিয়মটি চলে শুধু তখনই যখন আলাদা আলাদা field-গুলো valid - ঠিক
+  যেভাবে কোনো field ব্যর্থ হলে `validate(self, attrs)` বাদ পড়ে যায়। এই পাহারাটি না থাকলে আপনি এমন একটি সময়ের তুলনা
+  করে বসতেন যেটি parse-ই করা যায়নি। সময়গুলোকে "মধ্যরাত থেকে পেরোনো মিনিট"-এ রূপান্তর করা হয়, যাতে তুলনাটি সাধারণ
+  পূর্ণসংখ্যার তুলনা হয়ে যায়।

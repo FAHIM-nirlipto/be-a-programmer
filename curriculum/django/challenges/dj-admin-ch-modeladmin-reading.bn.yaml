@@ -1,0 +1,24 @@
+title: "একটি EventAdmin configuration পড়ুন"
+objective: ModelAdmin-এর option-গুলো admin-এর change list, search ও ফর্মকে কীভাবে গড়ে তোলে তা অনুমান করা।
+instructions: |
+  নিচে Campus Events-এর admin configuration দেওয়া হলো। এটি পড়ে ঠিক করুন, তৈরি হওয়া admin site সম্পর্কে কোন বক্তব্যটি
+  **সত্য**।
+question: কোন বক্তব্যটি সত্য?
+options:
+  - "list_display-তে থাকা registration_count একটি system check error (admin.E108) তৈরি করে, কারণ এটি কোনো model field নয়"
+  - "main hall লিখে search করলে সেই ইভেন্টগুলো আসে যেগুলোর title অথবা venue-র নামে প্রতিটি শব্দ (main এবং hall) বড়-ছোট হাতের অক্ষর নির্বিশেষে পাওয়া যায় - একেকটি শব্দ একেকটি ভিন্ন ফিল্ডে মিলতে পারে"
+  - "publish action নির্বাচিত প্রতিটি ইভেন্টের উপর save() কল করে, তাই প্রতিটির জন্য signal ও মডেলের save() logic চলে"
+  - "prepopulated_fields-এর কারণে কোনো বিদ্যমান ইভেন্টের title বদলালেই Django প্রতিবার সার্ভারে slug নতুন করে হিসাব করে"
+hints:
+  - list_display ফিল্ডের নাম তো নেয়ই, সাথে @admin.display দিয়ে সাজানো ModelAdmin-এর মেথডও নেয়।
+  - "admin search box-এর টেক্সটকে শব্দে ভাগ করে এবং প্রতিটি শব্দের জন্য সব search_fields জুড়ে একটি icontains filter বানায়।"
+  - QuerySet.update() একটিমাত্র SQL UPDATE চালায়। এটি কি প্রতিটি instance-এর save() কল করে?
+explanation: |
+  admin-এর search query-টিকে whitespace ধরে ভাগ করে; প্রতিটি শব্দকে `search_fields`-এর অন্তত একটি ফিল্ডে মিলতে হয়
+  (ডিফল্টভাবে `icontains`, আর `venue__name` ForeignKey অনুসরণ করে), এবং ভিন্ন ভিন্ন শব্দের শর্তগুলো AND দিয়ে জোড়া হয়।
+  `list_display`-এ callable ও ModelAdmin-এর মেথড থাকতে পারে; `@admin.display(ordering="num_regs")` কলামটিকে sort করার
+  সুযোগও দেয়, কারণ `get_queryset()` গণনাটি annotate করে - প্রতি সারিতে একটি COUNT-এর বদলে মাত্র একটি কুয়েরি, আর
+  `list_select_related` প্রতি venue-র জন্য আলাদা কুয়েরিও বাঁচায়। `publish` action ব্যবহার করে `queryset.update()`, যা একটি
+  একক SQL UPDATE: দ্রুত, কিন্তু এটি `save()` কল করে **না** এবং `pre_save`/`post_save` signal-ও পাঠায় না।
+  `prepopulated_fields` হলো admin ফর্মের একটি JavaScript সুবিধা, যা নতুন title টাইপ করার সময় slug ভরে দেয়; সার্ভারে থাকা
+  বিদ্যমান অবজেক্টে এটি হাত দেয় না।

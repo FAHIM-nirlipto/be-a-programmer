@@ -1,0 +1,48 @@
+title: ডেটাবেস ডেভেলপার / DBA
+tagline: যে ডেটার উপর সবকিছু দাঁড়িয়ে আছে, তার ডিজাইন, কুয়েরি, tuning ও সুরক্ষা।
+description: >
+  প্রতিটি গুরুতর অ্যাপ্লিকেশনই একটি ডেটাবেসের উপর দাঁড়িয়ে থাকে। এই ট্র্যাকে শেখানো হয় relational design, সাধারণ
+  SELECT থেকে window-style রিপোর্টিং পর্যন্ত SQL, constraint, index, transaction, normalisation ও query tuning,
+  তারপর Oracle SQL ও PL/SQL, backup ও recovery, নিরাপত্তা আর performance-এর কাজ। অনুশীলন চলে আপনার ব্রাউজারেই
+  SQLite-এ; Oracle-নির্দিষ্ট লেসনগুলোতে Oracle syntax দেখানো হয় এবং Oracle Database Free-তে কীভাবে তা রান করতে
+  হয় তা বুঝিয়ে দেওয়া হয়।
+outcomes:
+  - "সঠিক key, constraint ও index সহ একটি normalised schema ডিজাইন করা।"
+  - "সঠিক join, subquery ও aggregation লেখা এবং সেগুলোর ফলাফল ব্যাখ্যা করা।"
+  - "execution plan পড়ে একটি ধীর কুয়েরি ঠিক করা।"
+readiness:
+  - "লিখিত বিবরণ থেকে আপনি একটি ছোট ব্যবসার schema ডিজাইন করতে পারেন।"
+  - "ACID, isolation level আর একটি index-এর খরচ কী - তা আপনি বুঝিয়ে বলতে পারেন।"
+portfolio:
+  - "seed data ও এক গুচ্ছ রিপোর্টিং কুয়েরি সহ একটি documented schema।"
+  - "আগে-পরের plan সহ একটি performance investigation-এর লিখিত প্রতিবেদন।"
+stages:
+  - id: db-sql
+    title: SQL
+    modules:
+      - { id: db-fundamentals, title: ডেটাবেসের মৌলিক বিষয় }
+      - { id: db-relational-design, title: Relational ডেটাবেস ডিজাইন }
+      - { id: db-sql-basics, title: "SQL-এর মৌলিক বিষয়" }
+      - { id: db-joins, title: "Join (টেবিল জোড়া লাগানো)" }
+      - { id: db-subqueries, title: "Subquery (কুয়েরির ভেতরে কুয়েরি)" }
+      - { id: db-aggregations, title: "Aggregation (ডেটার সারসংক্ষেপ)" }
+      - { id: db-constraints, title: "Constraint (ডেটার নিয়ম)" }
+      - { id: db-indexes, title: "Index (দ্রুত খোঁজা)" }
+      - { id: db-transactions, title: "Transaction (লেনদেন)" }
+      - { id: db-normalization, title: "Normalization (ডেটা গোছানো)" }
+  - id: db-performance
+    title: Performance
+    modules:
+      - { id: db-query-optimization, title: কুয়েরি optimization }
+      - { id: db-execution-plans, title: "Execution plan পড়া" }
+  - id: db-oracle
+    title: Oracle ও administration
+    modules:
+      - { id: db-oracle-sql, title: "Oracle-এর SQL" }
+      - { id: db-plsql, title: "PL/SQL প্রোগ্রামিং" }
+      - { id: db-procedures, title: "Stored procedure লেখা" }
+      - { id: db-functions, title: ফাংশন }
+      - { id: db-triggers, title: "Trigger (স্বয়ংক্রিয় কাজ)" }
+      - { id: db-backup-recovery, title: Backup ও recovery }
+      - { id: db-security, title: ডেটাবেস নিরাপত্তা }
+      - { id: db-tuning, title: "Performance tuning (গতি বাড়ানো)" }

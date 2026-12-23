@@ -1,0 +1,27 @@
+title: কার্টের reducer লিখুন
+objective: এমন একটি pure reducer লেখা, যা কয়েক ধরনের action immutable ভাবে সামলায়।
+instructions: |
+  একটি শপিং কার্টের জন্য `cartReducer(state, action)` লিখুন। State: `{ items: [{ id, price, qty }] }`।
+
+  Action-গুলো (stdin-এর প্রতি লাইনে একটি):
+
+  | লাইন | action | ফলাফল |
+  |---|---|---|
+  | `add <id> <price>` | `{ type: "add", id, price }` | id আগে থেকে থাকলে qty + 1 (তার আগের price-ই থাকবে), না থাকলে qty 1 দিয়ে শেষে যোগ হবে |
+  | `remove <id>` | `{ type: "remove", id }` | আইটেমটি সরিয়ে দেয় (না থাকলে কিছুই করে না) |
+  | `qty <id> <n>` | `{ type: "qty", id, qty: n }` | quantity সেট করে; `n <= 0` হলে আইটেমটি সরিয়ে দেয়; না থাকলে কিছুই করে না |
+  | `clear` | `{ type: "clear" }` | কার্ট খালি করে দেয় |
+  | অন্য যেকোনো কিছু | অচেনা | **একই** state অবজেক্টটি return করে |
+
+  **প্রতিটি** লাইনের পর প্রোগ্রামটি (যা আগে থেকেই লেখা আছে) প্রিন্ট করে: কমা দিয়ে আলাদা করা `id:qty` জোড়া হিসেবে কার্ট
+  (অথবা `empty`), total, এবং reducer নতুন অবজেক্ট return করেছে কি না। আপনি শুধু reducer-টি লিখবেন, আর যে state সে পায়
+  সেটি কখনোই mutate করা চলবে না - প্রোগ্রামটি সেটাও পরীক্ষা করে।
+hints:
+  - action.type-এর উপর একটি switch দিয়ে শুরু করুন; default branch state-কেই return করবে।
+  - "add: state.items.some(i => i.id === action.id) সত্য হলে ওই আইটেমটিকে map করে { ...i, qty: i.qty + 1 } বানান; নইলে [...state.items, { id, price, qty: 1 }]।"
+  - "qty: action.qty <= 0 হলে remove-এর মতো আচরণ করুন; remove/qty-র বেলায় id না থাকলেও একই items নিয়ে নতুন একটি অবজেক্ট return করতে পারেন।"
+explanation: |
+  প্রতিটি branch spread, `map` ও `filter` দিয়ে নতুন অ্যারে ও অবজেক্ট তৈরি করে, তাই আগের state অক্ষত থাকে - harness
+  state-কে freeze করে রাখে, ফলে যেকোনো mutation হয় error throw করত, নয়তো ধরা পড়ে যেত। অচেনা action-এর জন্য হুবহু
+  সেই একই অবজেক্ট return করলে React re-render এড়িয়ে যেতে পারে। বারবার add হলেও আগের price রেখে দিলে একটি সূক্ষ্ম বাগ
+  এড়ানো যায়, যেখানে পরের কোনো "add" নিঃশব্দে কার্টের দাম বদলে দেয়।

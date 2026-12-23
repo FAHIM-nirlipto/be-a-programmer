@@ -56,6 +56,31 @@ quiz:
       - "An abstract class with a single constructor"
     answer: 0
     explanation: A functional interface has exactly one abstract method (default and static methods do not count), so it can be implemented with a lambda.
+  - type: output
+    question: What does this print?
+    code: |
+      interface Shape {
+          double area();
+          default String info() { return "area=" + area(); }
+      }
+      class Sq implements Shape {
+          public double area() { return 4.0; }
+          public String info() { return "square " + Shape.super.info(); }
+      }
+      // in main:
+      Shape s = new Sq();
+      System.out.println(s.info());
+    answer: "square area=4.0"
+    explanation: Sq overrides the default method, so its version runs even though the variable type is Shape. Inside it, Shape.super.info() calls the interface's default, which uses Sq's area().
+  - type: choice
+    question: "`OrderService` must send a confirmation. There is an `EmailNotifier`, an `SmsNotifier` and, in tests, a fake that sends nothing. All three implement `Notifier`. Which field should `OrderService` declare?"
+    options:
+      - "private final EmailNotifier notifier;"
+      - "private final Notifier notifier;"
+      - "One field for each of the three classes"
+      - "private final Object notifier;"
+    answer: 1
+    explanation: Depending on the interface lets any implementation be passed in - email in production, SMS for another customer, the fake in tests - without changing OrderService. Object would compile, but then send() could not be called without a cast.
 exercise:
   prompt: >
     Make `Rectangle` implement the `Measurable` interface so the program prints `Total: 30.0` (a square of 3 has

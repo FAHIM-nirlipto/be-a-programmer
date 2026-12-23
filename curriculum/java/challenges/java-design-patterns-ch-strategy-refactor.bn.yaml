@@ -1,0 +1,33 @@
+title: "Refactor: Strategy pattern দিয়ে late fee"
+objective: বাড়তে থাকা if/else chain-এর জায়গায় একটি Strategy interface ও registry বসানো, তারপর পুরনোগুলো না ছুঁয়ে একটি নতুন policy যোগ করা।
+instructions: |
+  due date-এর পরে ধার ফেরত দিলে library একটি late fee নেয়। fee নির্ভর করে সদস্যের membership type-এর উপর। এখন সব নিয়ম একটি
+  `if / else if` chain-এ আছে, আর product owner কয়েক মাস পরপরই একটি নতুন membership type চান।
+
+  1. Refactor করুন: একটি interface আনুন (যেমন `long fee(long daysLate)` সহ `LateFeePolicy`), প্রতিটি membership type-এর
+     জন্য একটি করে class বা lambda, আর একটি `Map<String, LateFeePolicy>` registry। হিসাবের কোডে আর কোনো `else if` chain
+     থাকা চলবে না।
+  2. নতুন `SENIOR` membership যোগ করুন: প্রথম **7**টি late day ফ্রি, তারপরের প্রতিটি দিনের খরচ **2**।
+
+  বিদ্যমান নিয়মগুলো (হুবহু রাখুন):
+
+  | ধরন | Fee |
+  |---|---|
+  | `STANDARD` | প্রতি late day-তে 10 |
+  | `STUDENT` | প্রতি late day-তে 5, সর্বোচ্চ 100 |
+  | `PREMIUM` | প্রথম 3টি late day ফ্রি, তারপর দিনে 8 |
+
+  সব ধরনের ক্ষেত্রেই `daysLate <= 0` হলে খরচ 0।
+
+  **ইনপুট (stdin)**: `<TYPE> <daysLate>` আকারের লাইন। **আউটপুট** প্রতি লাইনে: `<TYPE> <daysLate> -> <fee>`, অথবা type-টি
+  register করা না থাকলে `unknown membership: <TYPE>`।
+hints:
+  - "interface দিয়ে শুরু করুন: `interface LateFeePolicy { long fee(long daysLate); }`। পুরনো chain-এর প্রতিটি শাখা হয়ে যাবে একটি করে implementation।"
+  - implementation-গুলো একটি `Map<String, LateFeePolicy>`-তে রাখুন; type খোঁজা এখন `policies.get(type)`, আর `null` মানে অজানা।
+  - "ফ্রি মেয়াদওয়ালা policy লেখা যায় `days -> Math.max(0, days - 7) * 2` আকারে। খেয়াল করুন, SENIOR যোগ করা এখন কেবল map-এ একটি নতুন entry।"
+explanation: |
+  প্রতিটি fee-নিয়ম এখন একটিমাত্র কাজের ছোট একটি অবজেক্ট, আর কোন নিয়ম খাটবে তা ঠিক করে registry। `SENIOR` যোগ করা মানে map-এ
+  এক লাইন - বিদ্যমান কোনো নিয়ম এডিট করা হয় না, যা বাস্তবে Open/Closed principle। Spring অ্যাপ্লিকেশনে একই ধারণা দেখতে এমন:
+  প্রতিটি policy একটি `@Component`, যা `LateFeePolicy` implement করে, আর service constructor injection দিয়ে একটি
+  `Map<String, LateFeePolicy>` পায় - Spring সেই map-টি সব implementation দিয়ে ভরে দেয়, key হয় bean-এর নাম। তখন নতুন policy
+  যোগ করা মানে শুধু একটি নতুন class যোগ করা, আর কিছু নয়।

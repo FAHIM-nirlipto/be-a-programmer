@@ -1,0 +1,109 @@
+title: Production performance অনুসন্ধান
+summary: >
+  নিজে বড় করা একটি ডেটাবেসে বাস্তবসম্মত "সিস্টেম ধীর হয়ে গেছে" ঘটনা আবার তৈরি করুন, তারপর একজন পেশাদার DBA বা
+  senior developer যেভাবে করতেন সেভাবে অনুসন্ধান করুন। আগে মাপবেন, hypothesis দাঁড় করাবেন, execution plan পড়বেন,
+  মূল কারণগুলো (অনুপস্থিত ও ভুল index, non-sargable predicate, N+1 access, OFFSET pagination) ঠিক করবেন এবং আগে-পরের
+  plan ও timing সহ প্রমাণভিত্তিক একটি লিখিত প্রতিবেদন প্রকাশ করবেন।
+scenario: |
+  একটি school-management SaaS কোম্পানি 400টি স্কুলের জন্য `school` schema চালায়। টার্ম শুরু হওয়ার পর থেকে শিক্ষকরা অভিযোগ
+  করছেন যে "student results" পেজ লোড হতে 8 সেকেন্ড লাগে, আর রাতের রিপোর্ট job সকালের ট্রাফিকের সাথে মিলে যাচ্ছে।
+  CTO শুক্রবারের মধ্যে একটি লিখিত অনুসন্ধান চান: কী ধীর, কেন, কী বদলানো হলো, কতটা দ্রুত হলো, আর কোন monitoring থাকলে
+  এটি আগেই ধরা পড়ত। প্রমাণ ছাড়া "আরো hardware যোগ করুন" গ্রহণযোগ্য উত্তর নয়।
+functional:
+  - "একটি data generator যা school schema-কে অন্তত 200,000 শিক্ষার্থী ও 2,000,000 enrollment পর্যন্ত বড় করে (deterministic seed)।"
+  - "নিচে দেওয়া 6টি ধীর কুয়েরি সহ একটি workload স্ক্রিপ্ট, এবং timing পরিমাপ (5 বার রানের median)।"
+  - "একটি baseline: কোনো পরিবর্তনের আগে প্রতিটি workload কুয়েরির timing টেবিল ও EXPLAIN QUERY PLAN আউটপুট।"
+  - "অন্তত 4টি সমাধান: index ডিজাইন, কুয়েরি পুনর্লিখন (sargable), N+1 প্রতিস্থাপন, keyset pagination।"
+  - "প্রতিটি কুয়েরির সমাধান-পরবর্তী timing ও plan, সাথে bulk insert-এ নতুন index-গুলোর write-cost প্রভাব।"
+  - "ঐচ্ছিক: দুটি কুয়েরি Oracle Database Free-তে (DBMS_XPLAN.DISPLAY_CURSOR, ALLSTATS LAST সহ) বা PostgreSQL-এ (EXPLAIN (ANALYZE, BUFFERS)) আবার চালান।"
+  - "একটি লিখিত রিপোর্ট: সমস্যার বিবরণ, পদ্ধতি, পর্যবেক্ষণ, পরিবর্তন, ফলাফল, ঝুঁকি, monitoring সুপারিশ।"
+nonFunctional:
+  - "রিপোর্টের প্রতিটি দাবি একটি পরিমাপ বা plan-এর অংশ দিয়ে সমর্থিত।"
+  - "পরিমাপগুলো পুনরুৎপাদনযোগ্য (স্ক্রিপ্ট করা, স্থির random seed, একই মেশিন, warm cache উল্লেখ করা)।"
+  - "সমাধানগুলো কুয়েরির ফলাফল বদলায় না - আগে ও পরের result set তুলনা করে যাচাই করা।"
+  - "DBA নন এমন একজন ম্যানেজারও রিপোর্টের প্রথম পৃষ্ঠা (executive summary) পড়ে বুঝতে পারেন।"
+architecture: |
+  ```text
+   generate.py --seed 42 --schools 400   -->  perf.db (SQLite, scaled school schema)
+           |
+   workload/q1..q6.sql  -->  bench.py  -->  results/baseline.csv + plans/baseline/*.txt
+           |                                 (EXPLAIN QUERY PLAN per query)
+           v
+   fixes/001_indexes.sql, rewritten queries, app-side N+1 fix
+           |
+   bench.py again  -->  results/after.csv + plans/after/*.txt
+           |
+   compare.py  -->  report/REPORT.md (tables, plan diffs, write-cost numbers)
+
+   optional: same q1, q4 on Oracle Free / PostgreSQL with DBMS_XPLAN or EXPLAIN ANALYZE
+  ```
+
+  ছয়টি workload কুয়েরি (দেওয়া আছে, ইচ্ছা করেই ত্রুটিপূর্ণ):
+
+  ```text
+   q1  results page:   WHERE substr(e.term,1,4) = '2025' AND e.student_id = ?
+   q2  search:         WHERE lower(s.last_name) LIKE '%rahman%'
+   q3  course roster:  join enrollments -> students with no index on course_id
+   q4  teacher report: correlated sub-query per course computing AVG(score) twice
+   q5  student list:   ORDER BY last_name LIMIT 50 OFFSET 150000
+   q6  app loop:       one SELECT per student to fetch their enrollments (N+1)
+  ```
+tasks:
+  - "generate.py লিখুন (শুধু stdlib, deterministic) এবং row count ও ফাইলের আকার লিখে রাখুন।"
+  - "bench.py লিখুন, যেটি প্রতিটি কুয়েরি 5 বার চালায়, median রেকর্ড করে এবং EXPLAIN QUERY PLAN আউটপুট সেভ করে।"
+  - "baseline রেকর্ড করুন; কিছু বদলানোর আগে প্রতিটি কুয়েরির জন্য একটি করে hypothesis লিখুন।"
+  - "q1 ঠিক করুন: predicate-টিকে sargable করুন (term range বা equality) এবং SEARCH ... USING INDEX আসছে কিনা নিশ্চিত করুন।"
+  - "q2 ঠিক করুন: শুরুতে wildcard থাকলে কেন B-tree ব্যবহার করা যায় না তা ব্যাখ্যা করুন; FTS5 বা prefix search প্রস্তাব করুন এবং মেপে দেখুন।"
+  - "q3/q4 ঠিক করুন: composite বা covering index ডিজাইন করুন; q4-কে একটিমাত্র GROUP BY বা window function দিয়ে আবার লিখুন।"
+  - "q5 ঠিক করুন: keyset pagination ইমপ্লিমেন্ট করুন এবং page 1 বনাম page 3000-এর timing তুলনা করুন।"
+  - "q6 ঠিক করুন: লুপের জায়গায় একটি join বা IN batch ব্যবহার করুন এবং 500 শিক্ষার্থীর জন্য মোট সময় মাপুন।"
+  - "100,000 enrollment insert করার সময় নতুন index-গুলোর খরচ মাপুন।"
+  - "ঐচ্ছিক: q1 ও q4 Oracle Database Free-তে DBMS_XPLAN.DISPLAY_CURSOR(format => 'ALLSTATS LAST') দিয়ে অথবা PostgreSQL-এ EXPLAIN (ANALYZE, BUFFERS) দিয়ে চালান এবং estimated বনাম actual row তুলনা করুন।"
+  - "executive summary, প্রমাণের টেবিল ও monitoring সুপারিশ সহ REPORT.md লিখুন।"
+milestones:
+  - id: m1
+    title: পুনরুৎপাদনযোগ্য environment
+    description: বড় করা ডেটাবেস ও benchmark harness তৈরি করুন।
+    acceptance:
+      - "একই seed দিয়ে generate.py দুবার চালালে হুবহু একই row count ও checksum আসে।"
+      - "bench.py q1-q6-এর median timing প্রিন্ট করে এবং plan-গুলো টেক্সট ফাইলে রাখে।"
+  - id: m2
+    title: Baseline ও hypothesis
+    description: কিছুতে হাত দেওয়ার আগে মাপুন।
+    acceptance:
+      - "baseline টেবিলে প্রতিটি কুয়েরি, median সময় ও plan-এর মূল লাইন (SCAN / SEARCH / TEMP B-TREE) আছে।"
+      - "প্রতিটি কুয়েরির একটি লিখিত hypothesis আছে, যা পরে নিশ্চিত বা বাতিল করা হয়।"
+  - id: m3
+    title: Index ও কুয়েরির সমাধান
+    description: একটি একটি করে সমাধান প্রয়োগ করুন এবং প্রতিটির পর আবার মাপুন।
+    acceptance:
+      - "প্রতিটি নতুন index যে কুয়েরি ও plan-এর লাইনকে উন্নত করে তার সাথে যুক্ত করে দেখানো।"
+      - "q1, q3 ও q4-এর আগে-পরের EXPLAIN QUERY PLAN অংশ পাশাপাশি দেখানো।"
+      - "নতুন করে লেখা প্রতিটি কুয়েরির result set মূল ফলাফলের সমান (স্ক্রিপ্টে তুলনা করা)।"
+  - id: m4
+    title: অ্যাপ্লিকেশন পক্ষের সমাধান
+    description: Pagination ও N+1।
+    acceptance:
+      - "keyset pagination-এর সময় page 1 থেকে page 3000 পর্যন্ত মোটামুটি স্থির থাকে (সংখ্যা দেখানো)।"
+      - "N+1-এর প্রতিস্থাপন শিক্ষার্থীর সংখ্যা যা-ই হোক, স্থির সংখ্যক কুয়েরি চালায়।"
+  - id: m5
+    title: Trade-off ও একাধিক engine-এর প্রমাণ
+    description: সমাধানগুলোর খরচ কত তা দেখান, আর চাইলে অন্য engine কীভাবে তা রিপোর্ট করে সেটাও।
+    acceptance:
+      - "নতুন index সহ ও ছাড়া bulk insert-এর খরচ মেপে আলোচনা করা হয়েছে।"
+      - "ঐচ্ছিক অংশে DBMS_XPLAN বা EXPLAIN ANALYZE আউটপুট আছে এবং estimated বনাম actual row ব্যাখ্যা করা হয়েছে।"
+  - id: m6
+    title: লিখিত প্রতিবেদন
+    description: অনুসন্ধান রিপোর্ট প্রকাশ করুন।
+    acceptance:
+      - "প্রথম পৃষ্ঠাটি একটি executive summary, যেখানে 3টি সবচেয়ে বড় সাফল্য সহজ কথায় ও সংখ্যায় আছে।"
+      - "রিপোর্টে ঝুঁকি, বাতিল করা ধারণা এবং কোন monitoring (slow query log, pg_stat_statements, AWR) regression ধরবে তা উল্লেখ আছে।"
+      - "একজন reviewer README দেখে 30 মিনিটের কম সময়ে সবকিছু আবার চালাতে পারেন।"
+reviewChecklist:
+  - "কোনো পরিবর্তনের আগে baseline নেওয়া; একবারে একটি পরিবর্তন।"
+  - "প্রতিটি সমাধানের আগে-পরের plan প্রমাণ ও timing আছে (একবারের রান নয়, median)।"
+  - "নতুন করে লেখা কুয়েরিগুলো হুবহু একই ফলাফল দেয়।"
+  - "index-এর write cost অনুমান নয়, মেপে দেখা।"
+  - "প্রমাণ ছাড়া কোনো দাবি নয়; সংখ্যার সাথে unit ও environment উল্লেখ আছে।"
+  - "executive summary একজন অ-বিশেষজ্ঞও বুঝতে পারেন।"
+  - "স্থির seed সহ স্ক্রিপ্ট থেকে সবকিছু পুনরুৎপাদন করা যায়।"

@@ -1,0 +1,24 @@
+title: metadata filter-সহ top-k search
+objective: filtering এবং deterministic tie-breaking-সহ brute-force nearest-neighbour search ইমপ্লিমেন্ট করা।
+instructions: |
+  ছোট্ট একটি vector database-এর search ধাপটি তৈরি করুন।
+
+  ইনপুট (stdin):
+
+  * লাইন 1: `k tag` - কয়টি ফলাফল return করতে হবে এবং কোন tag দিয়ে filter করতে হবে (`*` মানে কোনো filter নেই)
+  * লাইন 2: query vector, স্পেস দিয়ে আলাদা করা সংখ্যা
+  * এর পরের প্রতিটি লাইন: `id tag v1 v2 ...` - সংরক্ষিত একটি করে রেকর্ড
+
+  যেসব রেকর্ডের tag মেলে (অথবা tag `*` হলে প্রতিটি রেকর্ড), তাদের প্রতিটিকে **cosine similarity** দিয়ে score করুন।
+  সেরা `k`টি রেকর্ড প্রতি লাইনে একটি করে `id score` আকারে প্রিন্ট করুন, score-এর format হবে `f"{score:.3f}"`।
+  বেশি score আগে; score সমান হলে ছোট id আগে আসবে। যেসব রেকর্ডের vector-এর দৈর্ঘ্য শূন্য, সেগুলো বাদ যাবে।
+  কিছুই না মিললে `NO RESULTS` প্রিন্ট করুন।
+hints:
+  - "প্রতিটি রেকর্ডের লাইন split করুন: parts[0] হলো id (int), parts[1] হলো tag, parts[2:] হলো vector।"
+  - "key=lambda r: (-score, rec_id) দিয়ে sort করুন, তাহলে এক ধাক্কাতেই দুই রকম ক্রম পেয়ে যাবেন।"
+  - শূন্য দৈর্ঘ্যের guard-টি এবং filter করা লিস্ট ফাঁকা হলে NO RESULTS-এর অবস্থাটি মনে রাখুন।
+explanation: |
+  brute-force search প্রতিটি candidate-কে score করে, তারপর sort করে। filtering হয় score করার *আগে*, ঠিক যেভাবে একটি
+  আসল vector database কুয়েরির ভেতরেই `where` clause প্রয়োগ করে। `(-score, id)` দিয়ে sort করলে ফলাফল deterministic
+  হয়, যা টেস্ট ও caching-এর জন্য গুরুত্বপূর্ণ। `[:k]` দিয়ে slice করলে `k` মিলে যাওয়া রেকর্ডের সংখ্যার চেয়ে বড় হলেও
+  তা এমনিতেই সামলে যায়।

@@ -1,0 +1,22 @@
+title: মাসিক বিক্রির রিপোর্ট
+objective: তারিখ থেকে হিসাব করা একটি মান দিয়ে গ্রুপ করা এবং revenue-র যোগফলের পাশে distinct অর্ডার গোনা।
+instructions: |
+  Finance টিমের 2025 সালের একটি মাসিক বিক্রির রিপোর্ট দরকার, বাতিল হওয়া অর্ডারগুলো বাদ দিয়ে।
+
+  ফেরত দিন:
+
+  * `month` - `YYYY-MM` আকারে (`strftime('%Y-%m', ordered_at)` ব্যবহার করুন)
+  * `orders` - ওই মাসের **ভিন্ন ভিন্ন** অর্ডারের সংখ্যা
+  * `revenue` - `quantity * unit_price`-এর যোগফল
+
+  `month` অনুযায়ী সাজিয়ে।
+hints:
+  - "January-র দিকে তাকান: অর্ডার আছে দুটি, কিন্তু order line কয়টি? COUNT(*) আপনাকে কোন সংখ্যাটি দেয়?"
+  - "COUNT(DISTINCT o.id) প্রতিটি অর্ডার একবারই গোনে, সেটির একাধিক line থাকলেও।"
+  - "সাথে একটি WHERE clause-এ o.status = 'CANCELLED' বাদ দিন।"
+explanation: |
+  `order_items` join করার পর row থাকে **প্রতি line-এ** একটি, প্রতি অর্ডারে নয়, তাই `COUNT(*)` বেশি গুনে ফেলে। `COUNT(DISTINCT
+  o.id)` এটি ঠিক করে দেয়। `strftime('%Y-%m', ...)` একটি timestamp-কে মাসের bucket-এ বদলে দেয়; Oracle-এ এর সমতুল্য
+  `TO_CHAR(ordered_at, 'YYYY-MM')` বা `TRUNC(ordered_at, 'MM')`, আর PostgreSQL-এ `date_trunc('month', ordered_at)`।
+  SQLite (PostgreSQL-এর মতোই) `GROUP BY`-তে `month` alias-টি আবার ব্যবহার করতে দেয়; 23ai-এর আগের Oracle দেয় না, তাই
+  সেখানে আপনাকে expression-টি আবার লিখতে হতো।

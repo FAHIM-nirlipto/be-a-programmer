@@ -1,0 +1,60 @@
+title: "ডিবাগিং মিশন: যে drift monitor কখনো বাজে না"
+objective: একটি PSI drift check কেন সবসময় নিখুঁত স্থিতিশীল distribution report করে তা খুঁজে বের করা, এবং binning ঠিক করা যাতে আসল drift ধরা পড়ে।
+instructions: |
+  scenario আর log পড়ুন, সবচেয়ে সম্ভাব্য root cause-টি বেছে নিন, তারপর প্রোগ্রামটি ঠিক করুন।
+
+  * ইনপুট (stdin): লাইন 1 = একটি feature-এর reference মান (training ডেটা), লাইন 2 = এই সপ্তাহের live মান,
+    দুটোই স্পেস দিয়ে আলাদা করা সংখ্যা।
+  * আউটপুট: `reference rows N`, `live rows M`, `live share per bin: ...` (2 দশমিক ঘর), `PSI x.xxxx` এবং
+    `status OK` বা `status ALERT` (PSI >= 0.2 হলে ALERT)।
+
+  5টি quantile bin, epsilon, PSI-র সূত্র, threshold এবং আউটপুটের format হুবহু যেমন আছে তেমনই রাখুন। শুধু bug-টিই বদলাতে
+  পারেন।
+scenario: |
+  একটি microfinance কোম্পানি এমন একটি মডেল দিয়ে ঋণের আবেদন score করে যা আবেদনকারীর মাসিক আয়ের উপর অনেকখানি নির্ভর করে।
+  তিন মাস আগে দল একটি সাপ্তাহিক drift monitor যোগ করেছে: এটি আয়কে 5টি quantile bin-এ ভাগ করে, training ডেটা ও শেষ সপ্তাহের
+  আবেদনগুলোর মধ্যে PSI হিসাব করে, আর PSI 0.2-এ পৌঁছালে on-call engineer-কে page করে।
+
+  monitor-টি কখনো বাজেনি। একবারও না। এদিকে credit টিম লক্ষ করেছে, সরকারি বেতন বৃদ্ধি এবং একটি গার্মেন্টস কারখানার সাথে নতুন
+  partnership আবেদনকারীদের মিশ্রণ পুরোপুরি বদলে দিয়েছে - আয় training ডেটার চেয়ে স্পষ্টতই বেশি - এবং approval rate 31% থেকে
+  বেড়ে 52% হয়েছে। কেউ একজন একেবারে আলাদা দুটি সপ্তাহের monitor আউটপুট incident channel-এ পেস্ট করেছেন। আপনাকে বলা হয়েছে
+  monitor-টি কেন অন্ধ তা খুঁজে বের করতে।
+hypotheses:
+  - text: live ডেটাকে bin করা হচ্ছে live ডেটা থেকেই হিসাব করা edge দিয়ে, তাই প্রতিটি live bin-এ সবসময় প্রায় 20% থাকে এবং reference-এর সাথে নিখুঁতভাবে মিলে যায়।
+  - text: 0.0001-এর epsilon অনেক বড় এবং share-গুলোর পার্থক্য ঢেকে দেয়।
+    why: epsilon কেবল ঠিক 0 হওয়া share-গুলোকে প্রতিস্থাপন করে। এখানে প্রতিটি share 0.20 - সমস্যাটি সূত্র প্রয়োগের আগেই ঘটে।
+  - text: 0.2-এর alert threshold অনেক উঁচু; 0.05-এ নামালে monitor ঠিক হয়ে যেত।
+    why: সম্পূর্ণ আলাদা দুটি সপ্তাহের জন্য PSI ঠিক 0.0000। শূন্যের উপরের কোনো threshold-ই একে alert-এ পরিণত করতে পারবে না।
+  - text: পাঁচটি bin খুব কম; 10টি bin হলে drift ধরা পড়ত।
+    why: edge যদি live ডেটা থেকেই নেওয়া হয়, তাহলে 10টি bin কেবল 0.10-এর দশটি share দিত। edge ডেটার সাথে সাথে সরতে থাকলে bin-এর সংখ্যায় কিছু আসে যায় না।
+  - text: PSI mean-এর পরিবর্তন ধরতে পারে না; তার বদলে KS test দরকার।
+    why: দুই window একই bin ব্যবহার করলে PSI mean-এর পরিবর্তন ভালোই ধরে। সন্দেহজনক লক্ষণ হলো প্রতি সপ্তাহে live share-গুলো অভিন্ন।
+hints:
+  - দুটি log-এর live share দেখুন। খুব আলাদা দুটি সপ্তাহেই প্রতিটি bin-এ ঠিক 0.20। এমনটি হতে হলে bin edge-গুলো সম্পর্কে কী সত্য হতে হবে?
+  - quantile edge বানানোই হয় *নিজের* ডেটাকে সমান ভাগে ভাগ করার জন্য। live মানগুলো ভাগ করা হচ্ছে কোন ডেটার edge দিয়ে?
+  - যে লাইনটি `live_counts` হিসাব করে সেটি খুঁজুন। live ডেটা কোন edge-এর সাথে তুলনা হওয়া উচিত - training ডেটা থেকে শেখাগুলোর সাথে, নাকি নতুনগুলোর সাথে?
+rootCause: |
+  live count-গুলো হিসাব করা হয়েছিল **live ডেটা থেকে নতুন করে বের করা quantile edge** দিয়ে:
+
+  ```python
+  live_counts = bin_counts(live, quantile_edges(live, BINS))
+  ```
+
+  quantile edge সবসময় নিজের ডেটাকে সমান ভাগে কাটে, তাই আয়ের যা-ই ঘটুক, প্রতি সপ্তাহে live share আসে প্রতি bin-এ প্রায় 0.20 -
+  reference-এর সমান। ফলে PSI হয় 0.0000 এবং monitor-টি গঠনগতভাবেই অন্ধ। সমাধান হলো **reference ডেটা থেকে একবার শেখা** edge দিয়ে
+  live মানগুলো bin করা:
+
+  ```python
+  live_counts = bin_counts(live, edges)
+  ```
+
+  এখন বেশি আয়গুলো সবচেয়ে উপরের bin-এ জমা হয় (0.20-র বদলে 0.50) এবং PSI লাফিয়ে 0.44 হয়।
+
+  বাস্তব monitor-এর জন্য শিক্ষা: scaler-এর mean-এর মতোই bin edge হলো reference-এর অংশ - training ডেটা থেকে হিসাব করুন, মডেলের
+  সাথে সংরক্ষণ করুন, এবং live ডেটায় কখনো আবার fit করবেন না। আর ভরসা করার আগে ইচ্ছাকৃতভাবে সরিয়ে দেওয়া একটি sample দিয়ে
+  monitor-টি test করুন: যে alarm কখনো বাজেনি, সেটির হয়তো সংযোগই নেই।
+explanation: |
+  PSI-র সূত্র আর threshold ঠিকই ছিল। bug-টি ছিল monitoring কোডের ভেতরেই একটি *fit করার* ভুল - test ডেটায় `fit_transform` কল করার
+  মতো একই ভুল। reference পরিসংখ্যান (quantile edge, mean, category লিস্ট) reference window থেকে একবার শিখতে হবে, তারপর নতুন
+  window-তে কেবল প্রয়োগ করতে হবে। লক্ষ করুন, ঠিক করার পরেও "repeated values" টেস্টটি PSI 0.0000-ই report করে: সেখানে live ডেটার
+  distribution সত্যিই একই, যা দেখায় সংশোধিত monitor অকারণে হইচইও করে না।

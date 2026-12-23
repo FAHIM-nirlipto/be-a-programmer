@@ -1,0 +1,40 @@
+title: early-stopping simulator-টি ঠিক করুন
+objective: Keras EarlyStopping-এর হুবহু আচরণ তৈরি করা - strict improvement, patience গোনা এবং restore_best_weights।
+instructions: |
+  আপনার টিম এই script-টি দিয়ে পুরোনো training log আবার চালিয়ে দেখে এই প্রশ্নের উত্তর খোঁজে: "
+  `EarlyStopping(monitor="val_loss", patience=P, restore_best_weights=R)` কোথায় থামত, আর আমরা কোন weight-গুলো
+  রেখে দিতাম?"। তিনটি bug report এসেছে:
+
+  1. `patience=2` দিলে script-টি থামার আগে **তিনটি** খারাপ epoch অপেক্ষা করে।
+  2. validation loss যখন একটি plateau-তে আটকে থাকে (একই মান বারবার আসে), তখন এটি কখনোই থামে না।
+  3. `restore_best_weights` চালু থাকলেও এটি **শেষ** epoch-এর weight-ই জানায়।
+
+  **ইনপুট (stdin)**
+
+  * লাইন 1: `<patience> <yes|no>` - patience এবং best weight ফিরিয়ে আনা হবে কি না।
+  * লাইন 2: validation loss-গুলো, প্রতি epoch-এ একটি করে, স্পেস দিয়ে আলাদা করা (এটিই epoch-এর সর্বোচ্চ সংখ্যাও)।
+
+  **যে আচরণ দরকার (Keras 3-এর নিয়ম)**
+
+  * best মান শুরু হয় infinity থেকে। কোনো epoch তখনই **improve** করে, যখন তার loss এ পর্যন্ত পাওয়া best-এর চেয়ে
+    strictly কম। improve করলে wait counter আবার 0 হয়ে যায়; নইলে counter 1 করে বাড়ে।
+  * `epoch <n>: val_loss=<loss> improved` অথবা `epoch <n>: val_loss=<loss> wait=<counter>` প্রিন্ট করুন।
+  * counter যখনই `patience`-এ পৌঁছায়, সেই epoch-এর পরেই থামুন এবং `stopped early at epoch <n>` প্রিন্ট করুন।
+    সব epoch চললে `finished all <n> epochs` প্রিন্ট করুন।
+  * সবশেষে `final weights from epoch <k>` প্রিন্ট করুন: restore চালু থাকলে best epoch (training আগেভাগে না থামলেও
+    Keras 3 restore করে), নইলে শেষ যে epoch-টি চলেছে।
+
+  বাগগুলো ঠিক করুন; আউটপুট ফরম্যাট অপরিবর্তিত রাখুন।
+hints:
+  - "ইনপুট `2 yes` এবং loss `1.0 0.8 0.85 0.9 0.7` নিয়ে কাগজে trace করুন। epoch 4-এর পরে counter হয় 2 - training কি চলতে থাকা উচিত?"
+  - "এক token বা এক লাইনের তিনটি আলাদা সমস্যা আছে: improvement-এর তুলনা, patience-এর তুলনা, এবং `final` কীভাবে বেছে নেওয়া হয়।"
+  - "`loss < best` ব্যবহার করুন, `wait >= patience` হলে থামুন, আর `best_epoch if restore_best else last_epoch` বেছে নিন।"
+explanation: |
+  Keras-এর `EarlyStopping` improvement ছাড়া কাটানো epoch গোনে এবং সেই সংখ্যা `patience`-এ **পৌঁছালেই** থেমে যায়, তাই
+  `wait > patience` লিখলে বাড়তি একটি খারাপ epoch পার পেয়ে যায়। loss-এর বেলায় "improvement" মানে strictly কম (Keras
+  একটি `less` তুলনা ব্যবহার করে, চাইলে `min_delta`-সহ); `<=` দিলে সমতল plateau বারবার counter রিসেট করতে থাকে এবং
+  training কখনোই থামে না। সবশেষে, `restore_best_weights=True` আছেই ঠিক এই কারণে যে শেষ epoch-টি, গঠনগতভাবেই, best
+  epoch থেকে `patience` সংখ্যক epoch পরে - তাই জানানো weight-গুলো অবশ্যই `best_epoch` থেকে আসতে হবে। Keras 3-এ এই
+  restore training-এর শেষে চলে, callback training থামাক বা না থামাক - "restore even without stopping early" টেস্টটি
+  এটিই যাচাই করে। পুরোনো Keras 2 release-গুলো restore করত শুধু তখনই, যখন callback নিজে training থামাত - পুরোনো
+  কোড পড়ার সময় এই পার্থক্যটি জানা থাকলে কাজে দেয়।

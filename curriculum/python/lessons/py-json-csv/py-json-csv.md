@@ -47,6 +47,23 @@ quiz:
       - "It removes the header row"
     answer: 1
     explanation: The csv docs recommend newline="" for both reading and writing so that quoted newlines and \r\n are handled correctly.
+  - type: output
+    question: What does this print?
+    code: |
+      import csv
+      rows = list(csv.reader(['name,note', 'Rina,"likes tea, coffee"']))
+      print(len(rows[1]), rows[1][1])
+    answer: "2 likes tea, coffee"
+    explanation: The comma inside the quotes belongs to the text, so the row has 2 fields, not 3. The reader also removes the surrounding quotes.
+  - type: choice
+    question: "What does `json.loads(json.dumps({1: \"x\", \"t\": (1, 2)}))` return?"
+    options:
+      - "{1: 'x', 't': (1, 2)} - exactly the original object"
+      - "{'1': 'x', 't': [1, 2]} - the key became a string and the tuple became a list"
+      - "It raises TypeError because of the integer key"
+      - "{1: 'x', 't': '(1, 2)'} - the tuple became a string"
+    answer: 1
+    explanation: JSON object keys are always strings and JSON has only one sequence type, the array. A round trip through JSON therefore does not always give back the same Python types - remember that when you save and reload data.
 exercise:
   prompt: >
     Parse the JSON text, add a new skill "sql" to the list, and print the updated object as compact JSON with
@@ -186,6 +203,63 @@ print(json.dumps(loaded, sort_keys=True))
 7. Reading it back with `json.loads` gives an ordinary dict, so `loaded["totals"]["Tea"]` is `227.5`.
 8. The last line prints compact JSON with sorted keys - deterministic output is useful for tests and diffs.
 
+## Another worked example
+
+The first example read a clean file that the program had written itself. Real exports are messy: a mark is missing,
+somebody typed `abc` into a number column. This time the CSV arrives as text (as it would from a web form or an
+API), bad rows are collected instead of crashing the import, and the result is a **nested** JSON report.
+
+```python
+import csv
+import json
+
+export = """name,city,amount
+Rina,"Dhaka, Mirpur",1200
+Tamim,Sylhet,abc
+Sadia,Dhaka,850.50
+Karim,Khulna,
+"""
+
+good, bad = [], []
+for number, row in enumerate(csv.DictReader(export.splitlines()), start=2):
+    try:
+        row["amount"] = float(row["amount"])
+        good.append(row)
+    except ValueError:
+        bad.append({"line": number, "name": row["name"], "value": row["amount"]})
+
+summary = {
+    "accepted": len(good),
+    "rejected": bad,
+    "total": sum(row["amount"] for row in good),
+    "biggest": max(good, key=lambda row: row["amount"]),
+}
+text = json.dumps(summary, indent=2)
+print(text)
+
+again = json.loads(text)
+print(again["biggest"]["city"], "|", again["rejected"][0]["line"], "|", again["rejected"][1]["value"] == "")
+
+try:
+    json.loads("{'name': 'Rina'}")
+except json.JSONDecodeError as e:
+    print("bad JSON:", e.msg)
+```
+
+What is new here:
+
+* `csv.DictReader(export.splitlines())` reads CSV from a string - no file needed. `enumerate(..., start=2)` gives
+  the real line number of each data row, because line 1 is the header.
+* `float("abc")` and `float("")` both raise `ValueError`. The `try/except` sits **inside** the loop, so one bad row
+  is recorded in `bad` and the loop continues; 2 rows are accepted and 2 rejected.
+* `summary` contains a list of dicts and a dict inside a dict. `json.dumps` writes that nesting as it is, so the
+  printed report has `"accepted": 2`, `"total": 2050.5` and a `"biggest"` object for Rina whose `"amount"` is
+  `1200.0`.
+* After `json.loads` you walk the structure with chained indexes. The line prints `Dhaka, Mirpur | 3 | True`: the
+  quoted city kept its comma, the first rejected row was line 3, and Karim's empty field came back as `""`.
+* Single quotes are Python, not JSON. `json.loads("{'name': 'Rina'}")` raises `JSONDecodeError`, and the last line
+  is `bad JSON: Expecting property name enclosed in double quotes`.
+
 ## Common mistakes
 
 * **Mixing up `dump`/`dumps` and `load`/`loads`.** The `s` versions work with strings; the others with files.
@@ -197,6 +271,21 @@ print(json.dumps(loaded, sort_keys=True))
 * **One bad row crashing the whole import.** Wrap per-row conversion in `try/except ValueError`, count or log the
   bad rows, and continue.
 * **Serialising unsupported types.** `json.dumps({"when": date.today()})` raises `TypeError`. Convert to strings.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, and compare with the expected result.
+
+1. **Round trip.** Turn `{"name": "Rina", "langs": ["python", "sql"], "active": True}` into JSON text with
+   `indent=2`, print it, load it back with `json.loads` and print the first language and the value of `active`.
+   *Expected:* the last line is `python True` (and the JSON text shows `true` in lower case).
+2. **Sum a column.** Put the CSV text `item,qty` / `Pen,10` / `Book,3` / `Bag,2` (four lines) in a string, read it
+   with `csv.DictReader(text.splitlines())` and print the total quantity. *Expected:* `15`.
+3. **CSV to JSON.** Write the same three rows to `stock.csv` with `csv.DictWriter`, read the file back, build a dict
+   that maps each item to its quantity as an `int`, and print it with `json.dumps(..., sort_keys=True)`.
+   *Expected:* `{"Bag": 2, "Book": 3, "Pen": 10}`.
+
+If drill 2 prints `1032` or raises `TypeError`, you added strings - convert each `qty` with `int()` first.
 
 ## Mini assignment
 

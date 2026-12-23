@@ -1,0 +1,112 @@
+title: Library Management System (কনসোল, OOP ও কালেকশন)
+summary: >
+  একটি কমিউনিটি লাইব্রেরির জন্য কনসোল অ্যাপ্লিকেশন: বই ও কপির catalogue, সদস্য, ফেরতের তারিখ সহ loan, late fee সহ
+  বই ফেরত, আর রিপোর্ট। এটি student manager-এর চেয়ে এক ধাপ এগিয়ে - এখানে আছে inheritance ও interface, java.time,
+  রিপোর্টের জন্য stream, fee-র জন্য strategy, JSON ছাড়া টেক্সট ফাইলে persistence আর একটি শক্ত JUnit 5 + Mockito
+  টেস্ট স্যুট। Spring পর্যায়ে আপনি যে Library API বানাবেন, এটি তার কনসোল পূর্বসূরি।
+scenario: |
+  শাপলা কমিউনিটি লাইব্রেরি একটিমাত্র ঘর থেকে 300 জন সদস্যকে প্রায় 2,000টি বই ধার দেয়। স্বেচ্ছাসেবকেরা loan লিখে রাখেন
+  একটা খাতায়, তাই কোন বই ফেরত দেওয়ার সময় পেরিয়ে গেছে কেউ জানে না, সদস্যরা late fee নিয়ে তর্ক করেন, আর জনপ্রিয় বইগুলো
+  "উধাও" হয়ে যায়। লাইব্রেরি কমিটি সামনের ডেস্কের PC-তে একটি ছোট প্রোগ্রাম চায়: বই খোঁজা, কপি ধার দেওয়া ও ফেরত নেওয়া,
+  কার সময় পেরিয়েছে তা দেখা, আর কমিটির সভার জন্য মাসিক রিপোর্ট প্রিন্ট করা। বিভিন্ন ধরনের সদস্য বিভিন্ন হারে late fee দেন,
+  আর কমিটি প্রতি বছর সেই নিয়ম বদলায়।
+functional:
+  - বই (ISBN, title, authors, year) ও কপি নম্বর এবং status (AVAILABLE, ON_LOAN, LOST) সহ বাস্তব কপি পরিচালনা
+  - membership type STANDARD, STUDENT বা SENIOR সহ সদস্য পরিচালনা, প্রতি ধরনে সক্রিয় loan-এর সর্বোচ্চ সীমা সহ
+  - আজ থেকে 14 দিন পরের ফেরত তারিখ দিয়ে একজন সদস্যকে একটি available কপি ধার দেওয়া
+  - সদস্য সীমায় পৌঁছে গেলে বা 100-এর বেশি বকেয়া fee থাকলে loan প্রত্যাখ্যান করা
+  - কপি ফেরত নেওয়া, কত দিন দেরি হলো এবং সদস্যের fee policy অনুযায়ী late fee হিসাব করা
+  - title, author বা ISBN দিয়ে catalogue খোঁজা (অক্ষর ছোট-বড় উপেক্ষা করে)
+  - সময় পেরোনো loan-এর তালিকা, যত বেশি দিন দেরি তত উপরে সাজিয়ে
+  - মাসিক রিপোর্ট - প্রতিদিনের loan, সবচেয়ে বেশি ধার নেওয়া শীর্ষ 5টি title, আদায় হওয়া মোট fee
+  - সব ডেটা একটি data ফোল্ডারের টেক্সট ফাইলে save ও load করা
+nonFunctional:
+  - তারিখ সামলানো হয় java.time (LocalDate) এবং এমন একটি Clock দিয়ে, যা টেস্টে স্থির করে দেওয়া যায়
+  - fee policy-গুলো অদলবদলযোগ্য অবজেক্ট (Strategy pattern); নতুন সদস্য ধরন যোগ করলে LoanService বদলায় না
+  - সব business rule JUnit 5 টেস্টে কভার করা; যেখানে কাজে লাগে সেখানে collaborator Mockito দিয়ে mock করা
+  - প্রোগ্রাম প্রতিটি ইনপুট যাচাই করে এবং কোনো স্বেচ্ছাসেবককে কখনো stack trace দেখায় না
+  - রিপোর্ট stream ও collector দিয়ে হিসাব করা, nested loop দিয়ে নয়
+architecture: |
+  স্তরভিত্তিক কনসোল অ্যাপ্লিকেশন, storage-এর সীমায় interface আর fee-র জন্য strategy।
+
+  ```text
+  App ──> ui/MainMenu ──> ui/BookMenu, MemberMenu, LoanMenu, ReportMenu
+                │
+                v
+  service/CatalogService   service/MemberService   service/LoanService ── uses Clock, FeePolicyRegistry
+                │                    │                      │
+                v                    v                      v
+  repository/BookRepository   MemberRepository       LoanRepository     (interfaces)
+        └── FileBookRepository   FileMemberRepository   FileLoanRepository (text files in data/)
+  domain/  Book, Copy, CopyStatus, Member (abstract) -> StandardMember, StudentMember, SeniorMember, Loan
+  fee/     FeePolicy (interface) -> StandardFeePolicy, StudentFeePolicy, SeniorFeePolicy
+  report/  MonthlyReport (streams: groupingBy, counting, sorted, limit)
+  ```
+api:
+  - description: "Catalogue পরিচালনা"
+  - description: "সদস্য পরিচালনা"
+  - description: "সামনের ডেস্কের দৈনন্দিন কাজ"
+  - description: "প্রতিদিনের loan, শীর্ষ title, আদায় হওয়া fee"
+tasks:
+  - Book, Copy ও Member hierarchy মডেল করুন; কোনটি abstract আর কোনটি সবার জন্য সাধারণ তা ঠিক করুন
+  - FeePolicy interface ও তিনটি implementation লিখুন, membership type অনুযায়ী একটি Map-এ নিবন্ধিত
+  - প্রথমে in-memory সংস্করণ দিয়ে repository-গুলো interface হিসেবে বাস্তবায়ন করুন
+  - inject করা java.time.Clock দিয়ে LoanService (lend, return, overdue) বাস্তবায়ন করুন
+  - fixed Clock ব্যবহার করে প্রতিটি loan rule-এর JUnit 5 টেস্ট লিখুন; repository call যাচাই করতে Mockito ব্যবহার করুন
+  - menu ও ইনপুট helper (readInt, readNonBlank, readIsbn) যোগ করুন
+  - ফাইল repository এবং চালু হওয়ার সময় চলে এমন একটি loader বাস্তবায়ন করুন
+  - stream ও Collectors.groupingBy দিয়ে মাসিক রিপোর্ট বানান
+  - README লিখুন এবং একটি ছোট demo রেকর্ড করুন
+milestones:
+  - id: m1
+    title: Domain model
+    description: বই, কপি, সদস্য ও loan-এর জন্য ক্লাস, inheritance ও interface।
+    acceptance:
+      - Member abstract; প্রতিটি subtype সক্রিয় loan-এর নিজস্ব সর্বোচ্চ সীমা ঠিক করে
+      - Copy-র status শুধু lendOut() ও receiveBack()-এর মতো মেথড দিয়ে বদলায়, কখনো public setter দিয়ে নয়
+      - একটি class diagram (টেক্সট বা ছবি) docs/ ফোল্ডারে commit করা
+  - id: m2
+    title: ধার দেওয়ার নিয়ম
+    description: সীমা, ফেরত তারিখ ও fee সহ ধার দেওয়া ও ফেরত নেওয়া।
+    acceptance:
+      - ON_LOAN বা LOST কপি ধার দেওয়া প্রত্যাখ্যান করা হয়
+      - loan সীমায় থাকা বা 100-এর বেশি বকেয়া fee থাকা সদস্য ধার নিতে পারেন না
+      - 5 দিন দেরিতে ফেরত দিলে প্রতিটি সদস্য ধরনে সঠিক fee ধরা হয় (fixed Clock দিয়ে টেস্ট করা)
+  - id: m3
+    title: Fee-র জন্য Strategy
+    description: fee-র নিয়মগুলো সহজে বদলানোর মতো করুন।
+    acceptance:
+      - LoanService-এ membership type নিয়ে কোনো if/else নেই
+      - নতুন policy যোগ করতে কেবল একটি নতুন ক্লাস ও একটি registration লাইন লাগে
+      - প্রতিটি policy-র নিজস্ব unit test আছে, শূন্য দিন দেরির পরিস্থিতি সহ
+  - id: m4
+    title: Console UI
+    description: প্রতিটি কাজের জন্য menu।
+    acceptance:
+      - প্রতিটি functional requirement menu থেকে ব্যবহার করা যায়
+      - ভুল ইনপুটে সহায়ক বার্তা দিয়ে আবার জিজ্ঞেস করা হয়
+      - overdue তালিকায় সদস্য, title, ফেরত তারিখ ও কত দিন দেরি দেখায়
+  - id: m5
+    title: Persistence ও রিপোর্ট
+    description: টেক্সট ফাইলে সংরক্ষণ ও মাসিক রিপোর্ট।
+    acceptance:
+      - প্রোগ্রাম আবার চালু করলেও ডেটা থাকে; data ফোল্ডার না থাকলে নিজে থেকেই তৈরি হয়
+      - রিপোর্টের শীর্ষ 5 title হাতে যাচাই করা একটি উদাহরণ ডেটার সাথে মেলে
+      - রিপোর্টের কোডে stream ও collector ব্যবহার করা হয়েছে
+  - id: m6
+    title: মান ও ডকুমেন্টেশন
+    description: টেস্ট, README, demo।
+    acceptance:
+      - অন্তত 25টি টেস্ট সহ mvn test পাস করে; service package-এর line coverage 80%-এর বেশি
+      - README-তে setup, ব্যবহার, ডিজাইন সিদ্ধান্ত ও জানা সীমাবদ্ধতা আছে
+      - ধার দেওয়া-ফেরত নেওয়ার session-এর দুই মিনিটের screen recording বা GIF-এর link দেওয়া
+reviewChecklist:
+  - inheritance কেবল সত্যিকারের "is-a" সম্পর্কে ব্যবহার করা হয়েছে; স্বাধীনভাবে বদলায় এমন আচরণে strategy
+  - তারিখের সব logic java.time ও inject করা যায় এমন Clock ব্যবহার করে; কোনো new Date() নেই
+  - LoanService কনসোল বা ফাইল ফরম্যাট সম্পর্কে কিছুই জানে না
+  - টেস্টে fixed Clock ব্যবহৃত এবং সীমা, fee, overdue সাজানো ও error পরিস্থিতি কভার করা
+  - রিপোর্টে stream ব্যবহৃত এবং তা পড়া যায় (নাম দেওয়া helper মেথড, 10 লাইনের lambda নয়)
+  - সব menu-তে ইনপুট validation একই ধাঁচের
+  - ফাইল পড়া ও লেখা হয় try-with-resources ও UTF-8 দিয়ে
+  - README শুধু command নয়, ডিজাইন সিদ্ধান্তও ব্যাখ্যা করে
+  - commit history-তে milestone-গুলো ক্রমানুসারে দেখা যায়

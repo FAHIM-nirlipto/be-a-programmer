@@ -1,0 +1,30 @@
+title: একটি list endpoint-এর কুয়েরির সংখ্যা অনুমান করুন
+objective: select_related, prefetch_related ও annotate কীভাবে SQL কুয়েরির সংখ্যা বদলে দেয় তার একটি মডেল তৈরি করা।
+instructions: |
+  ইভেন্ট লিস্টের serializer প্রতিটি ইভেন্টের জন্য **দুটি** relation পড়ে: `event.venue.name` (forward FK) এবং
+  `event.registrations.count()` (reverse FK, অথবা annotation থাকলে সেটি)। এমন একটি calculator লিখুন যা আগে থেকে বলে
+  দেয়, একটি রিকোয়েস্টে কয়টি SQL কুয়েরি চলবে।
+
+  **ইনপুট (stdin):** প্রতি লাইনে একটি পরিস্থিতি: `N options`, যেখানে `N` হলো ফেরত আসা ইভেন্টের সংখ্যা, আর `options`
+  হলো `none` অথবা কমা দিয়ে আলাদা করা এই মানগুলোর একটি লিস্ট: `select:venue`, `prefetch:venue`,
+  `prefetch:registrations`, `annotate:registrations`।
+
+  **নিয়ম:**
+
+  * ইভেন্টের লিস্ট আনতে সবসময় 1টি কুয়েরি লাগে (0টি row ফেরত এলেও)।
+  * Venue: `select:venue` -> বাড়তি 0; নইলে `prefetch:venue` -> `N > 0` হলে বাড়তি 1; নইলে বাড়তি `N`।
+  * Registration-এর সংখ্যা: `annotate:registrations` অথবা `prefetch:registrations` -> প্রতি row-তে 0টি কুয়েরি; নইলে `N`।
+  * প্রতিটি `prefetch:registrations`-এর জন্য `N > 0` হলে বাড়তি 1টি কুয়েরি খরচ হয় - কোনো annotation আগে থেকেই সংখ্যাটি
+    দিয়ে দিলে**ও** (অপচয় হওয়া কাজ, যা তবুও চলে)।
+
+  **আউটপুট:** প্রতি লাইনে `queries=<total>`।
+hints:
+  - "options.split(\",\") দিয়ে option-গুলো ভাগ করে একটি set বানিয়ে নিন; \"none\" তখন স্রেফ {\"none\"} হয়ে যায়।"
+  - venue-র খরচ আর registration-এর খরচ দুটি আলাদা সংখ্যা হিসেবে হিসাব করুন, তারপর লিস্টের কুয়েরির জন্য 1 যোগ করুন।
+  - annotate থাকুক বা না থাকুক, registrations-এর prefetch কুয়েরিটি আলাদাভাবে যোগ করুন - তবে শুধু n > 0 হলে।
+explanation: |
+  calculator-টি প্রতিটি optimisation-এর চেহারা চোখের সামনে এনে দেয়: lazy loading-এ প্রতি relation-এ **N**টি কুয়েরি
+  খরচ হয়, `select_related` একটি forward relation-কে মূল JOIN-এর ভেতরে ঢুকিয়ে নেয় (0), `prefetch_related`-এ N যা-ই
+  হোক ঠিক **একটি** বাড়তি কুয়েরি লাগে (আর prefetch করার মতো কিছু না থাকলে একটিও নয়), এবং annotation মূল কুয়েরির
+  ভেতরেই aggregate হিসাব করে ফেলে। "অপচয় হওয়া prefetch"-এর ঘটনাটি code review-তে সত্যিই ধরা পড়ে: কেউ serializer-কে
+  annotation-এ সরিয়ে নেওয়ার পরও ফেলে রাখা একটি `prefetch_related` চলতেই থাকে।

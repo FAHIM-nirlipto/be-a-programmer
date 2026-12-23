@@ -1,0 +1,20 @@
+title: injection-টি খুঁজে বের করুন
+objective: স্ট্রিং জোড়া দিয়ে বানানো কুয়েরিতে SQL injection চিনতে পারা এবং bind parameter দিয়ে তা ঠিক করা।
+instructions: |
+  এই login check-টি sqlite3 ব্যবহার করা ছোট একটি পাইথন সার্ভিসের অংশ। মন দিয়ে পড়ুন।
+question: কী ঘটে, আর সঠিক সমাধান কী?
+options:
+  - "খারাপ কিছুই না: quote-টি শুধু ইমেইলটিকে অবৈধ করে দেয় এবং কুয়েরি কোনো row ফেরত দেয় না।"
+  - "ইনপুটটি স্ট্রিংটি বন্ধ করে দেয় এবং -- password যাচাইয়ের অংশটিকে comment বানিয়ে ফেলে, ফলে attacker admin হিসেবে লগইন করে ফেলে। সমাধান: db.execute(\"SELECT id, role FROM users WHERE email = ? AND password_hash = ?\", (email, password_hash))।"
+  - "সার্ভিসটি যতক্ষণ ' মুছে ফেলে quote escape করছে, ততক্ষণ এটি নিরাপদ।"
+  - "SQL injection শুধু Oracle ও PostgreSQL-কে আক্রান্ত করে, SQLite-কে নয়।"
+hints:
+  - "attacker-এর লেখাটি স্ট্রিংয়ের ভেতরে বসিয়ে দেখুন এবং যে SQL তৈরি হয় তা পড়ুন।"
+  - "SQL-এ -- একটি comment শুরু করে, যা লাইনের শেষ পর্যন্ত চলে।"
+  - "সমাধানটি SQL-এর লেখা অপরিবর্তিত রাখে এবং মানগুলো আলাদাভাবে পাঠায়।"
+explanation: |
+  তৈরি হওয়া SQL দাঁড়ায় `... WHERE email = 'admin@shop.example' --' AND password_hash = '...'`: `--`-এর পরের সবকিছুই
+  comment, তাই password কখনো যাচাই-ই হয় না। **Bind parameter** (sqlite3-এ `?`, Oracle-এ `:name`, psycopg-এ `%s`)
+  মানগুলোকে SQL-এর লেখা থেকে আলাদা করে পাঠায়, ফলে ইনপুট কখনোই কুয়েরির কাঠামো বদলাতে পারে না। ঘরে বানানো escaping-এ
+  অনেক ক্ষেত্র বাদ পড়ে যায় (অন্য ধরনের quote অক্ষর, encoding, সংখ্যার জায়গা) - এর উপর ভরসা করবেন না। Oracle-এ bind
+  variable performance-এও সাহায্য করে, কারণ statement-এর লেখা একই থাকে এবং একবার parse করে বারবার ব্যবহার করা যায়।

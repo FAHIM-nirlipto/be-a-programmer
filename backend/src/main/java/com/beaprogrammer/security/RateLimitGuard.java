@@ -16,7 +16,9 @@ public class RateLimitGuard {
 
     public void check(String action, String key, int perMinute) {
         if (!limiter.tryAcquire(action + "|" + key, perMinute)) {
-            throw new ApiException(ErrorCode.RATE_LIMITED, "Too many requests - please wait a few seconds and try again.");
+            throw new ApiException(ErrorCode.RATE_LIMITED, com.beaprogrammer.curriculum.Lang.pick(
+                    "Too many requests - please wait a few seconds and try again.",
+                    "খুব বেশি রিকোয়েস্ট পাঠানো হয়েছে - অনুগ্রহ করে কয়েক সেকেন্ড অপেক্ষা করে আবার চেষ্টা করুন।"));
         }
     }
 }

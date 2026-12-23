@@ -1,0 +1,23 @@
+title: "নতুন Windows ল্যাপটপে \"Python was not found\""
+objective: একটি Windows টার্মিনাল সেশন পড়ে পাইথন ইনস্টলের পরের PATH / Store-alias সমস্যা ঠিক করা।
+instructions: |
+  সুমি একটি নতুন Windows 11 ল্যাপটপে python.org থেকে Python 3.12 ইনস্টল করেছেন, কোনো অপশন না বদলেই **Install Now**
+  ক্লিক করে। তারপর তিনি একটি নতুন PowerShell উইন্ডো খুলে নিচের কমান্ডগুলো টাইপ করেছেন।
+question: আসলে কী ঘটছে, আর সবচেয়ে ভালো সমাধান কোনটি?
+options:
+  - "পাইথন ঠিকভাবে ইনস্টল হয়নি; এটি আনইনস্টল করে Microsoft Store থেকে ইনস্টল করুন"
+  - "পাইথন ইনস্টল হয়েছে (py launcher সেটি খুঁজে পাচ্ছে), কিন্তু এর ফোল্ডার PATH-এ নেই, তাই Windows একমাত্র যে python.exe খুঁজে পায় তা হলো WindowsApps-এর Store alias। ইনস্টলারটি আবার চালান, Modify বেছে নিন, 'Add Python to environment variables' চালু করুন (অথবা নতুন করে ইনস্টলের সময় 'Add python.exe to PATH'-এ টিক দিন), চাইলে python-এর App execution aliases বন্ধ করুন, তারপর একটি নতুন টার্মিনাল খুলুন"
+  - "PowerShell পাইথন চালাতে পারে না; পুরোনো Command Prompt ব্যবহার করুন"
+  - "python কমান্ডটি শুধু VS Code-এর ভেতরে কাজ করে"
+hints:
+  - কোন কমান্ডটি কাজ করছে, আর পাইথন আসলে কোথায় আছে সে সম্পর্কে sys.executable কী বলছে?
+  - where.exe PATH-এ থাকা প্রতিটি python.exe ক্রম অনুযায়ী দেখায়। সেই তালিকায় কি Python312 আছে?
+  - টার্মিনাল চালু হওয়ার সময় PATH পড়ে। PATH বদলানোর পর তাহলে আপনাকে কী করতে হবে?
+explanation: |
+  ইনস্টলেশনে কোনো সমস্যা নেই: **py launcher** (যা এমন একটি Windows ফোল্ডারে ইনস্টল হয় যেটি সবসময় PATH-এ থাকে)
+  `...\Programs\Python\Python312`-এ আসল interpreter-টি খুঁজে পায়। কিন্তু ইনস্টলারের "Add python.exe to PATH" বক্সে টিক
+  দেওয়া হয়নি, তাই Windows যে একমাত্র `python.exe` খুঁজে পায় তা হলো `WindowsApps`-এর **App execution alias** - একটি
+  stub, যার একমাত্র কাজ আপনাকে Microsoft Store-এ পাঠানো। ইনস্টলারের *Modify* অপশন দিয়ে পাইথন ফোল্ডার (এবং `pip`-এর
+  জন্য এর `Scripts` ফোল্ডার) PATH-এ যোগ করলে সমস্যা মিটে যায়, আর alias বন্ধ করলে বিভ্রান্তিকর মেসেজটিও আর আসে না।
+  পুরোনো টার্মিনালগুলোতে পুরোনো PATH-ই থেকে যায়, তাই নতুন একটি খুলে `python --version` আর `where.exe python` আবার
+  যাচাই করুন। ততক্ষণ পর্যন্ত Windows-এর সব জায়গায় `py` কাজ করবে।

@@ -21,6 +21,7 @@ import {
   Trophy,
   type LucideIcon,
 } from "lucide-react";
+import { useT } from "@/lib/i18n";
 import type { AchievementView, LevelView } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -50,6 +51,7 @@ export function achievementIcon(name: string): LucideIcon {
 }
 
 export function AchievementBadge({ a, compact }: { a: AchievementView; compact?: boolean }) {
+  const t = useT();
   const Icon = a.earned ? achievementIcon(a.icon) : Lock;
   return (
     <div
@@ -71,7 +73,7 @@ export function AchievementBadge({ a, compact }: { a: AchievementView; compact?:
         <p className="truncate text-sm font-semibold">{a.title}</p>
         {!compact && <p className="mt-0.5 text-xs text-muted">{a.description}</p>}
         <p className="mt-0.5 text-[11px] font-medium text-muted">
-          {a.earned ? (a.earnedAt ? `Earned ${new Date(a.earnedAt).toLocaleDateString()}` : "Earned") : "Locked"}
+          {a.earned ? (a.earnedAt ? t("projects.achievement.earnedOn", { date: new Date(a.earnedAt).toLocaleDateString() }) : t("projects.achievement.earned")) : t("projects.achievement.locked")}
         </p>
       </div>
     </div>

@@ -1,0 +1,13 @@
+title: "আউটপুট অনুমান করুন: comprehension-এর কোণার ক্ষেত্রগুলো"
+objective: filter, conditional expression, nested লুপ ও generator সহ comprehension পড়তে পারা।
+instructions: |
+  প্রোগ্রামটি **না চালিয়ে** পড়ুন এবং এটি যা প্রিন্ট করে ঠিক তা-ই টাইপ করুন।
+hints:
+  - for-এর পরের if আইটেম ছেঁটে ফেলে; for-এর আগের if/else সব আইটেমই রাখে, কিন্তু মান বদলে দেয়।
+  - set প্রতিটি মানের একটি কপি রাখে, আর dict প্রতি key-তে একটি entry - comprehension সেটি দুবার তৈরি করলেও।
+  - generator একবারই ব্যবহার করে শেষ করা যায় - দ্বিতীয় sum() একটি খালি generator পায়।
+explanation: |
+  filter ধনাত্মক সংখ্যাগুলো রাখে; conditional expression ঋণাত্মকগুলোর জায়গায় `0` বসায়। `-1`-এর বর্গ দুবার `1` দেয়, কিন্তু
+  set সেটি একবারই রাখে, তাই ভিন্ন বর্গ হয় চারটি। dict comprehension key `-1` দুবার লেখে; দ্বিতীয়বার লেখা কেবল প্রথমটিকে
+  একই count `2` দিয়ে overwrite করে। দুটি `for` clause nested লুপের মতো বাম থেকে ডানে সাজে। generator প্রথমবার দেয়
+  `6 - 2 + 8 - 2 + 10 = 20` আর দ্বিতীয়বার কিছুই না। শেষ লাইনটি একটি 2 x 2 গুণের টেবিল বানায়।

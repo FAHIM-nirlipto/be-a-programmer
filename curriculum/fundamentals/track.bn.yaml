@@ -1,0 +1,111 @@
+title: প্রোগ্রামিংয়ের ভিত্তি
+tagline: একেবারে শূন্য থেকে শুরু করুন। কোনো পূর্ব অভিজ্ঞতা লাগবে না।
+description: >
+  প্রতিটি ক্যারিয়ার পথের সাধারণ শুরুর জায়গা। Stage 0-তে বোঝানো হয় প্রোগ্রামিং আসলে কী, Stage 1-এ আপনি
+  ডেভেলপারের প্রতিদিনের ব্যবহারের কম্পিউটারে (terminal, ফাইল, Git, HTTP) স্বচ্ছন্দ হয়ে উঠবেন, আর Stage 2-তে
+  শিখবেন প্রোগ্রামিংয়ের সেই ধারণাগুলো যা সব ভাষাতেই আছে - পাইথন দিয়ে, কারণ এটি পড়তে প্রায় ইংরেজির মতো।
+  এই ট্র্যাক শেষ করলে যেকোনো ক্যারিয়ার পথই আপনার নাগালে চলে আসবে।
+outcomes:
+  - "প্রোগ্রাম, অ্যালগরিদম, compiler আর API কী, তা নিজের ভাষায় বুঝিয়ে বলা।"
+  - "কোনো ভয় ছাড়াই terminal, file system আর Git ব্যবহার করা।"
+  - "ভেরিয়েবল, condition, লুপ, ফাংশন আর collection দিয়ে ছোট ছোট প্রোগ্রাম লেখা।"
+  - "error message পড়ে যে লাইনটি সমস্যা তৈরি করেছে সেটি খুঁজে বের করা।"
+readiness:
+  - "উত্তর কপি না করেই আপনি একটি ছোট সমস্যা সমাধান করতে পারেন (যেমন \"একটি বাক্যে কয়টি vowel আছে গুনুন\")।"
+  - "আপনি একটি Git repository তৈরি করতে, কাজ commit করতে এবং তা GitHub-এ push করতে পারেন।"
+  - "URL টাইপ করা থেকে পেজটি দেখা পর্যন্ত, একটি ওয়েবসাইট খুললে কী কী ঘটে তা আপনি বুঝিয়ে বলতে পারেন।"
+portfolio:
+  - "একটি GitHub repository, যেখানে আপনার নিজের লেখা অন্তত পাঁচটি ছোট প্রোগ্রাম আছে এবং প্রতিটির সাথে একটি ছোট README।"
+stages:
+  - id: stage-0
+    title: "Stage 0 · প্রোগ্রামিং অভিযাত্রী"
+    summary: যাঁরা কখনো এক লাইন কোডও লেখেননি, তাঁদের জন্য।
+    modules:
+      - id: fund-what-is-programming
+        title: প্রোগ্রামিং কী?
+        summary: প্রোগ্রাম, নির্দেশনা, আর কেন কম্পিউটারকে সবকিছু খুলে বলতে হয়।
+      - id: fund-how-computers-work
+        title: কম্পিউটার কীভাবে কাজ করে
+        summary: CPU, memory, storage আর operating system - সহজ কথায়।
+      - id: fund-algorithms
+        title: অ্যালগরিদম
+        summary: সমস্যা সমাধানের ধাপে ধাপে রেসিপি।
+      - id: fund-source-code-languages
+        title: Source code ও প্রোগ্রামিং ভাষা
+        summary: Compiled বনাম interpreted ভাষা, আর কেন এত ভাষা আছে।
+      - id: fund-how-software-works
+        title: সফটওয়্যার অ্যাপ্লিকেশন কীভাবে কাজ করে
+        summary: Frontend, backend, ডেটাবেস আর API কীভাবে একসাথে কাজ করে।
+      - id: fund-developer-life
+        title: একজন ডেভেলপারের দৈনন্দিন কাজ
+        summary: Ticket, code review, মিটিং, ডিবাগিং আর শেখা।
+      - id: fund-first-program
+        title: আপনার প্রথম ছোট্ট প্রোগ্রাম
+        summary: একটি সত্যিকারের প্রোগ্রাম লিখুন, রান করুন আর বদলে দেখুন।
+  - id: stage-1
+    title: "Stage 1 · কম্পিউটার ও ডেভেলপারের মৌলিক বিষয়"
+    summary: কর্মরত একজন ডেভেলপার প্রতিদিন যেসব টুল আর ধারণার উপর নির্ভর করেন।
+    modules:
+      - id: fund-operating-systems
+        title: Operating system, Windows ও Linux
+        summary: Process, user, permission আর যে পার্থক্যগুলো গুরুত্বপূর্ণ।
+      - id: fund-command-line
+        title: Command line ও file system
+        summary: terminal থেকেই ফোল্ডারে ঘোরা, ফাইল তৈরি, সরানো ও খোঁজা।
+      - id: fund-editors-ides
+        title: IDE ও code editor
+        summary: VS Code, IntelliJ IDEA আর একটি IDE আপনার জন্য কী কী করে।
+      - id: fund-git
+        title: Git ও GitHub
+        summary: Version control, commit, branch, merge আর pull request।
+      - id: fund-http-json
+        title: HTTP, HTTPS ও JSON
+        summary: ব্রাউজার আর সার্ভার কীভাবে কথা বলে, আর তাদের সাধারণ ডেটা format।
+      - id: fund-networking
+        title: নেটওয়ার্কিংয়ের মৌলিক বিষয়
+        summary: IP address, DNS, port আর localhost।
+      - id: fund-security-basics
+        title: নিরাপত্তার মৌলিক ধারণা
+        summary: Password, hashing, HTTPS, least privilege আর সাধারণ আক্রমণগুলো।
+      - id: fund-sdlc
+        title: সফটওয়্যার ডেভেলপমেন্ট lifecycle
+        summary: একটি ধারণা থেকে production-এর সফটওয়্যার পর্যন্ত, আর agile পদ্ধতিতে কাজ করা।
+      - id: fund-debugging-mindset
+        title: ডিবাগিং মানসিকতা
+        summary: error পড়ুন, একটি hypothesis দাঁড় করান, তারপর যাচাই করুন।
+  - id: stage-2
+    title: "Stage 2 · প্রোগ্রামিংয়ের মৌলিক বিষয়"
+    summary: সব ভাষাতেই থাকা মূল building block গুলো, পাইথন দিয়ে শেখানো।
+    modules:
+      - id: fund-variables-types
+        title: ভেরিয়েবল ও ডেটা টাইপ
+      - id: fund-operators
+        title: Operator ও expression
+      - id: fund-input-output
+        title: ইনপুট ও আউটপুট
+      - id: fund-conditions
+        title: কন্ডিশন (শর্ত)
+      - id: fund-loops
+        title: লুপ
+      - id: fund-functions
+        title: ফাংশন
+      - id: fund-arrays-lists
+        title: অ্যারে ও লিস্ট
+      - id: fund-strings
+        title: স্ট্রিং
+      - id: fund-collections
+        title: Collection (dictionary ও set)
+      - id: fund-error-handling
+        title: Error handling (ভুল সামলানো)
+      - id: fund-files
+        title: ফাইল অপারেশন
+      - id: fund-oop
+        title: Object-oriented প্রোগ্রামিং
+      - id: fund-recursion
+        title: রিকার্শন
+      - id: fund-data-structures
+        title: ডেটা স্ট্রাকচার (stack, queue, linked list, hash map)
+      - id: fund-algorithms-search-sort
+        title: Searching ও sorting অ্যালগরিদম
+      - id: fund-complexity
+        title: Complexity বিশ্লেষণ (Big-O)

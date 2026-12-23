@@ -1,0 +1,92 @@
+title: নিজের ত্রুটিপূর্ণ Contract-এর Security Review
+summary: |
+  ইচ্ছাকৃত বাগসহ একটি ছোট contract system লিখুন, কিছুদিন ফেলে রাখুন, তারপর পেশাদারের মতো রিভিউ করুন - scope, threat
+  model, proof-of-concept টেস্ট, মাত্রা নির্ধারিত finding, সমাধান ও fix review - এবং রিপোর্টটি প্রকাশ করুন।
+scenario: |
+  আপনি security review-র কাজে আবেদন করতে চান, কিন্তু ক্লায়েন্টের গোপন রিপোর্ট দেখাতে পারবেন না, আর অনুমতি ছাড়া অন্যের
+  contract টেস্টও করা যাবে না। তাই নিজেই নিজের target বানান: "StudyVault", একটি vault যেখানে শিক্ষার্থীরা একটি test token
+  জমা রাখে, point অর্জন করে, আর একজন owner একটি fee নির্ধারণ করেন। আপনি বিভিন্ন ধরনের বাগ বসাবেন, সম্ভব হলে এক বন্ধুকে
+  দিয়ে এমন দুটি বাগ যোগ করাবেন যা আপনি জানেন না। তারপর ক্লায়েন্ট যে রিপোর্ট পেতেন সেটি লিখবেন।
+
+  সবকিছু চলে local chain-এ। ত্রুটিপূর্ণ সংস্করণটি কখনো public network-এ deploy করবেন না, এবং স্পষ্টভাবে চিহ্নিত করুন, যাতে
+  কেউ ভুল করে কপি না করে।
+functional:
+  - deposit, withdraw, point ও fee-সহ দুই বা তিনটি contract-এর একটি StudyVault system, প্রায় 150 থেকে 300 লাইন
+  - "বিভিন্ন শ্রেণি থেকে অন্তত ছয়টি বসানো বাগ: access control, reentrancy, rounding বা decimals, oracle ব্যবহার, ইনপুট check-এর অভাব, unchecked call বা upgrade ভুল"
+  - commit hash, scope-এর ফাইল, অনুমান (assumption) এবং scope-এর বাইরে কী আছে, এসব নিয়ে একটি scope ডকুমেন্ট
+  - asset, role, বিশ্বস্ত পক্ষ ও entry point-সহ একটি threat model
+  - প্রতিটি finding-এর জন্য একটি fail করা proof-of-concept টেস্ট, যা সমাধানের পর pass করে
+  - সারাংশ, পদ্ধতি, finding, severity টেবিল ও সীমাবদ্ধতাসহ একটি রিপোর্ট
+  - একটি সংশোধিত সংস্করণ, এবং প্রতিটি পরিবর্তন যাচাই করে এমন একটি fix review
+nonFunctional:
+  - সব আক্রমণ শুধু local chain-এ, আপনার নিজের কোডের বিরুদ্ধে চলে
+  - প্রজেক্টে ছিলেন না এমন developer-ও প্রতিটি finding বুঝতে পারেন
+  - severity ঠিক হয় অনুভূতি দিয়ে নয়, impact ও likelihood-এর লিখিত টেবিল অনুসারে
+  - tool-এর আউটপুট হাতে যাচাই করা হয়; false positive কারণসহ তালিকাভুক্ত
+  - ত্রুটিপূর্ণ কোডের ফাইল header, ফোল্ডারের নাম ও README-তে সতর্কবার্তা আছে
+architecture: |
+  ```text
+   scope.md --> threat-model.md --> manual review --> findings
+                                        ^    |
+                        static analysis |    v
+                        fuzz/invariants +-- proof-of-concept tests
+                                             |
+                                             v
+                        report.md --> fixes (one commit each) --> fix review --> final report
+  ```
+
+  Severity টেবিল:
+
+  ```text
+                     likelihood low    medium     high
+   impact high         Medium          High       Critical
+   impact medium       Low             Medium     High
+   impact low          Info            Low        Medium
+  ```
+tasks:
+  - প্রথমে StudyVault-এর সঠিক নিয়মগুলো লিখুন, যাতে কোনো বাগকে সেগুলোর সাপেক্ষে মাপা যায়
+  - বসানো বাগসহ contract-গুলো লিখুন, এবং বাগের তালিকা একটি সিল করা ফাইলে রাখুন
+  - এক বন্ধুকে দুটি অজানা বাগ যোগ করতে বলুন, অথবা রিভিউ শুরুর আগে অন্তত এক সপ্তাহ অপেক্ষা করুন
+  - লাইন ধরে কোড পড়ার আগেই scope ও threat model লিখুন
+  - প্রতিটি public ও external function-এর caller, ইনপুট, state পরিবর্তন ও external call তালিকাভুক্ত করুন
+  - একটি static analyser ও একটি invariant campaign চালান, এবং কমান্ড ও version লিপিবদ্ধ করুন
+  - প্রতিটি finding-এর জন্য একটি proof-of-concept টেস্ট লিখুন
+  - রিপোর্ট লিখুন, তারপর সিল করা ফাইলটি খুলে মিলিয়ে দেখুন
+  - প্রতিটি finding আলাদা commit-এ ঠিক করুন, এবং সমাধানগুলো রিভিউ করুন
+  - আপনার ফসকে যাওয়া বাগ এবং কেন ফসকাল, তা নিয়ে একটি সৎ অংশ লিখুন
+milestones:
+  - id: m1
+    title: Target ও scope
+    description: ত্রুটিপূর্ণ system, তার নিয়ম এবং scope তৈরি আছে।
+    acceptance:
+      - নিয়মগুলো টেস্টযোগ্য বাক্যে লেখা, যার মধ্যে অন্তত চারটি invariant আছে
+      - scope-এ commit hash, compiler version ও ফাইলগুলোর নাম আছে
+      - ত্রুটিপূর্ণ কোড তিন জায়গায় অনিরাপদ হিসেবে চিহ্নিত
+  - id: m2
+    title: প্রমাণসহ finding
+    description: একটি পদ্ধতি মেনে বাগ খোঁজা হয় এবং টেস্ট দিয়ে প্রমাণ করা হয়।
+    acceptance:
+      - প্রতিটি external function ফাংশন টেবিলে আছে
+      - Medium বা তার ওপরের প্রতিটি finding-এর একটি proof-of-concept টেস্ট আছে
+      - tool-এর ফলাফল কারণসহ real, false positive ও accepted-এ ভাগ করা
+  - id: m3
+    title: রিপোর্ট
+    description: ক্লায়েন্ট এটি ধরে ব্যবস্থা নিতে পারেন।
+    acceptance:
+      - প্রতিটি finding-এ title, severity, অবস্থান, ব্যাখ্যা, impact, প্রমাণ ও সুপারিশ আছে
+      - সারাংশটি একজন অ-কারিগরি manager পড়তে পারেন
+      - limitations অংশে বলা আছে যে রিভিউ বাগ না থাকার নিশ্চয়তা দেয় না
+  - id: m4
+    title: সমাধান ও সততা
+    description: সমাধানগুলো রিভিউ করা হয়, এবং ফলাফল সিল করা তালিকার সাথে মেলানো হয়।
+    acceptance:
+      - প্রতিটি proof-of-concept টেস্ট regression টেস্টে রূপান্তরিত হয়েছে এবং pass করে
+      - অন্তত একটি সমাধান যাচাই করা হয়েছে, সেটি নতুন কোনো সমস্যা তৈরি করতে পারে কি না
+      - ফসকে যাওয়া বাগগুলো তালিকাভুক্ত, রিভিউয়ের কোন ধাপে সেগুলো ধরা উচিত ছিল তা-সহ
+reviewChecklist:
+  - রিপোর্টের প্রতিটি দাবির পক্ষে কোডের একটি লাইন বা একটি টেস্ট আছে
+  - severity impact ও likelihood-এর টেবিলের সাথে মেলে
+  - সুপারিশগুলো শুধু উদাহরণের ইনপুট নয়, মূল কারণ ঠিক করে
+  - নিজের প্রজেক্টের বাইরের কোনো contract, address বা ব্যক্তি target হিসেবে নেই
+  - রিপোর্টে তারিখ, commit, scope ও সীমাবদ্ধতা উল্লেখ আছে
+  - missed-bugs অংশটি আছে এবং সৎভাবে লেখা

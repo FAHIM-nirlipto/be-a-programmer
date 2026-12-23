@@ -3,6 +3,7 @@ package com.beaprogrammer.execution;
 import com.beaprogrammer.common.error.ApiException;
 import com.beaprogrammer.config.AppProperties;
 import com.beaprogrammer.curriculum.CurriculumLoader;
+import com.beaprogrammer.curriculum.Lang;
 import com.beaprogrammer.curriculum.model.Curriculum.SourceFile;
 import com.beaprogrammer.execution.ExecutionModels.BatchResult;
 import com.beaprogrammer.execution.ExecutionModels.Job;
@@ -102,10 +103,11 @@ public class ExecutionController {
     @ResponseStatus(HttpStatus.CREATED)
     public SavedSnippet create(@Valid @RequestBody SnippetRequest req) {
         if (!ExecutionService.LANGUAGES.contains(req.language())) {
-            throw ApiException.badRequest("Unsupported language");
+            throw ApiException.badRequest(Lang.pick("Unsupported language", "এই ল্যাঙ্গুয়েজ সাপোর্ট করা হয় না"));
         }
         if (snippets.countByUserId(CurrentUser.id()) >= 200) {
-            throw ApiException.badRequest("You can keep up to 200 snippets. Delete some first.");
+            throw ApiException.badRequest(Lang.pick("You can keep up to 200 snippets. Delete some first.",
+                    "আপনি সর্বোচ্চ ২০০টি স্নিপেট রাখতে পারবেন। আগে কয়েকটি মুছে ফেলুন।"));
         }
         SavedSnippet s = new SavedSnippet();
         s.setUserId(CurrentUser.id());

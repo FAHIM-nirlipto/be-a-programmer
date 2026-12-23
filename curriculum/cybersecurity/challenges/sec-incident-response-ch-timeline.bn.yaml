@@ -1,0 +1,47 @@
+title: মিশ্র log format থেকে incident timeline তৈরি করুন
+objective: ISO 8601, syslog এবং Unix-epoch timestamp-কে UTC-তে normalise করা এবং সঠিক ক্রমে সাজানো একটি timeline তৈরি করা।
+instructions: |
+  **আপনার কোম্পানির নিজস্ব সিস্টেমে** ঘটা একটি incident-এর সময় আপনি পাঁচটি tool থেকে event সংগ্রহ করেছেন। প্রতিটি
+  tool সময় লেখে আলাদাভাবে। এগুলোকে মিলিয়ে একটিই timeline বানান।
+
+  **ইনপুট (stdin):** প্রতি লাইনে একটি event: `<timestamp> | <source> | <message>`। শুধু প্রথম দুটি `|` অক্ষর ধরে
+  ভাগ করুন - message-এর নিজের ভেতরেও `|` থাকতে পারে। প্রতিটি অংশের চারপাশের স্পেস ছেঁটে ফেলুন। ফাঁকা লাইন উপেক্ষা
+  করুন।
+
+  timestamp নিচের যেকোনো একটি:
+
+  | Format | উদাহরণ | অর্থ |
+  |---|---|---|
+  | offset বা `Z`-সহ ISO 8601 | `2026-12-23T08:41:00+06:00` | UTC-তে রূপান্তর করুন |
+  | offset ছাড়া ISO 8601 | `2026-12-23T10:00:00` | আগে থেকেই UTC |
+  | syslog | `Dec 23 02:31:10` | সাল 2026, UTC |
+  | `@`-সহ Unix epoch | `@1797991500` | 1970-01-01 UTC থেকে সেকেন্ড |
+
+  **আউটপুট:**
+
+  * parse করা event-গুলো UTC সময় অনুযায়ী সাজিয়ে, প্রতি লাইনে একটি: `YYYY-MM-DD HH:MM:SSZ | <source> | <message>`।
+    একই সময়ের event-গুলো তাদের ইনপুটের ক্রমেই থাকবে।
+  * তারপর যে লাইনগুলো parse করা যায়নি (তিনটির কম অংশ, অথবা timestamp কোনো format-এই পড়ে না) তার প্রতিটি, ইনপুটের
+    ক্রমে, `UNPARSED: <original line, stripped>` আকারে।
+  * ইনপুটে ফাঁকা নয় এমন কোনো লাইনই না থাকলে `no events` প্রিন্ট করুন।
+
+  উদাহরণ: `@1797991500 | mail | phishing email delivered` হয়ে যায়
+  `2026-12-23 02:05:00Z | mail | phishing email delivered`।
+hints:
+  - "parse_ts(text) নামে একটি ফাংশন লিখুন যা একটি aware UTC datetime ফেরত দেয় অথবা ValueError raise করে। format-গুলো একটির পর একটি চেষ্টা করুন।"
+  - "'@' -> datetime.fromtimestamp(int(...), tz=timezone.utc)। নইলে datetime.fromisoformat() চেষ্টা করুন; সেটি ব্যর্থ হলে datetime.strptime('2026 ' + text, '%Y %b %d %H:%M:%S') চেষ্টা করুন। ফলাফল naive হলে .replace(tzinfo=timezone.utc) দিন; aware হলে .astimezone(timezone.utc) দিন।"
+  - "(utc_time, index, source, message) tuple রাখুন - অথবা sorted(..., key=lambda e: e[0]) ব্যবহার করুন, যা stable। ব্যর্থ লাইনগুলো আলাদা একটি লিস্টে জমা করুন এবং timeline-এর পরে প্রিন্ট করুন।"
+explanation: |
+  একটি timeline ততটুকুই ভালো, যতটুকু ভালো তার ঘড়ি। সমাধানটি sort করার আগে প্রতিটি format-কে একটি **aware UTC
+  datetime**-এ রূপান্তর করে:
+
+  * `@<seconds>` হলো Unix epoch, যা সংজ্ঞা অনুযায়ীই UTC: `datetime.fromtimestamp(n, tz=timezone.utc)`।
+  * ISO 8601 স্ট্রিংগুলো `datetime.fromisoformat()`-এর মধ্য দিয়ে যায়। offset (`+06:00`, `-05:00`, `Z`) থাকলে ফলাফল
+    aware হয় এবং `.astimezone(timezone.utc)` সেটিকে রূপান্তর করে; না থাকলে আমরা নথিভুক্ত অনুমানটি (UTC) প্রয়োগ করি।
+  * ক্লাসিক syslog-এ সাল বা zone কোনোটিই থাকে না, তাই সাল ও zone আসতে হয় উৎসটি সম্পর্কে আপনি যা জানেন তা থেকে -
+    সার্ভারগুলোকে UTC-তে ISO 8601 log করার মতো করে configure করার এটি একটি ভালো কারণ।
+
+  কাঁচা স্ট্রিংগুলো sort করলে (starter যা করে) `2026-12-23T08:41:00+06:00` চলে যায় `2026-12-23T03:10:00Z`-এর পরে,
+  অথচ সেটি ঘটেছিল আগে - ঠিক এভাবেই কারণ ও ফলাফল উল্টে গিয়ে তদন্তকারীদের বিভ্রান্ত করে। পাইথনের `sorted` stable, তাই
+  একই timestamp-এর event-গুলো আপনি যে ক্রমে সংগ্রহ করেছিলেন সেই ক্রমেই থাকে। parse করা যায়নি এমন লাইনগুলো তালিকায়
+  দেখানো হয়, নীরবে ফেলে দেওয়া হয় না: তদন্তে একটি হারিয়ে যাওয়া event-ই সবচেয়ে গুরুত্বপূর্ণটি হতে পারে।

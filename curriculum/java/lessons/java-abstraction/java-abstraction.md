@@ -57,6 +57,31 @@ quiz:
       - "Public methods"
     answer: 1
     explanation: Interfaces can have default and static methods with bodies, but no per-object state and no constructors. Abstract classes can have both.
+  - type: output
+    question: What does this print?
+    code: |
+      abstract class Animal {
+          Animal() { System.out.print("A"); }
+          abstract String sound();
+          void speak() { System.out.print(sound()); }
+      }
+      class Dog extends Animal {
+          Dog() { System.out.print("D"); }
+          String sound() { return "Woof"; }
+      }
+      // in main:
+      new Dog().speak();
+    answer: "ADWoof"
+    explanation: An abstract class cannot be instantiated, but its constructor still runs first whenever a subclass object is created - so "A", then "D". speak() then calls the abstract sound(), which Dog supplies.
+  - type: choice
+    question: In the template method pattern, why is the template method (such as `export()`) usually declared `final`?
+    options:
+      - "Because abstract classes may only contain final methods"
+      - "So that subclasses can change the individual steps but cannot reorder or skip the fixed workflow"
+      - "Because final methods run faster than abstract ones"
+      - "So that the method can be called without creating an object"
+    answer: 1
+    explanation: The whole point of the pattern is that the workflow lives in one place. final stops a subclass from overriding the skeleton; it can only fill in the abstract steps and optional hooks.
 exercise:
   prompt: >
     `Employee` is abstract with an abstract method `double monthlyPay()`. Implement the two concrete subclasses so
@@ -303,6 +328,72 @@ public class Main {
    a CSV block and a JSON block, each followed by `(2 rows)`.
 6. Adding an `XmlExporter` means writing one new subclass; the counting logic and step order come for free.
 
+## Another worked example
+
+The exporter showed a template method. This example shows the other everyday use of an abstract class: a family of
+bank accounts that share **state and a constructor**, where one rule (the monthly fee) differs per account type.
+It also shows that an abstract class may extend another abstract class without finishing the job.
+
+```java
+abstract class Account {
+    private final String owner;
+    protected double balance;
+
+    Account(String owner, double balance) {          // runs for every subclass through super(...)
+        this.owner = owner;
+        this.balance = balance;
+    }
+
+    abstract double monthlyFee();                    // each account type decides
+
+    void closeMonth() {                              // shared rule, written once
+        double fee = monthlyFee();
+        balance -= fee;
+        System.out.println(owner + ": fee " + fee + ", balance " + balance);
+    }
+}
+
+abstract class SavingsAccount extends Account {      // still abstract: monthlyFee() is not implemented here
+    SavingsAccount(String owner, double balance) { super(owner, balance); }
+
+    void addInterest() { balance += balance * 0.01; }
+}
+
+class StudentSavings extends SavingsAccount {
+    StudentSavings(String owner, double balance) { super(owner, balance); }
+    @Override double monthlyFee() { return 0; }
+}
+
+class PremiumSavings extends SavingsAccount {
+    PremiumSavings(String owner, double balance) { super(owner, balance); }
+    @Override double monthlyFee() { return balance >= 50000 ? 0 : 200; }
+}
+
+public class Main {
+    public static void main(String[] args) {
+        SavingsAccount[] accounts = { new StudentSavings("Tania", 8000), new PremiumSavings("Karim", 30000) };
+        for (SavingsAccount a : accounts) {
+            a.addInterest();
+            a.closeMonth();
+        }
+    }
+}
+```
+
+What is new here:
+
+* **An abstract class has a real constructor.** You can never write `new Account(...)`, yet `Account`'s constructor
+  runs for every concrete account, because each subclass constructor calls `super(owner, balance)`. That is how
+  the shared fields get initialised in one place.
+* **An abstract class can extend an abstract class.** `SavingsAccount` adds `addInterest()` but leaves
+  `monthlyFee()` open, so it must stay `abstract`. Only the classes at the bottom of the tree are concrete.
+* **An abstract method can use inherited state.** `PremiumSavings.monthlyFee()` reads the `protected` field
+  `balance` to decide the fee - the parent does not need to know the rule, it just calls `monthlyFee()`.
+* `closeMonth()` stores the fee in a local variable first. Calling `monthlyFee()` twice would be risky, because the
+  balance changes between the two calls.
+* The output is `Tania: fee 0.0, balance 8080.0` and `Karim: fee 200.0, balance 30100.0` (1% interest first, then
+  the fee).
+
 ## Common mistakes
 
 * **Trying to instantiate an abstract class.** Create a concrete subclass instead (or an anonymous class, which
@@ -315,6 +406,25 @@ public class Main {
 * **Huge abstract base classes.** A parent full of unrelated helper methods couples every subclass to it. Keep
   abstract classes focused, and prefer interfaces for pure contracts.
 * **Calling abstract methods from the constructor.** The subclass's fields are not initialised yet at that moment.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, and compare with the expected result.
+
+1. **A new shape.** Take the `Shape` and `Circle` classes from the simple explanation and add a concrete class
+   `Square` (side 4). Print `new Square(4).describe()`. *Expected:* `Square with area 16.0`.
+2. **Two discounts.** Write an abstract class `Discount` with an abstract method `double apply(double price)` and
+   a concrete method `String label(double price)` that returns `price + " -> " + apply(price)`. Add
+   `PercentDiscount` (computes `price - price * percent / 100`) and `FlatDiscount` (computes `price - amount`).
+   Print the label of a 10 percent discount and of a flat 50 discount for the price 400. *Expected:*
+   `400.0 -> 360.0` and `400.0 -> 350.0`.
+3. **A third exporter.** Add a `TsvExporter` to the code example that separates the two columns with a tab
+   (`"\t"`) instead of a comma, and put it into the `exporters` array. Do not touch `DataExporter`.
+   *Expected:* three more lines - `name`/`city`, `Rina`/`Dhaka` and `Arif`/`Sylhet`, each pair separated by a tab -
+   followed by `(2 rows)`.
+
+If the compiler complains that a class "is not abstract and does not override abstract method", read the method
+name in the message - it tells you exactly which step you still owe.
 
 ## Mini assignment
 

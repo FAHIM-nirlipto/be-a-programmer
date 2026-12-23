@@ -1,0 +1,35 @@
+title: প্রথম ভুল ধাপটি খুঁজে বের করুন
+objective: একটি structured trace পড়ে সবচেয়ে আগের সন্দেহজনক ধাপ এবং run-এর খরচ রিপোর্ট করা।
+instructions: |
+  stdin-এ একটি trace থাকে JSON Lines আকারে, প্রতি লাইনে একটি event। event-গুলো ভুল ক্রমে আসতে পারে। `step` অনুযায়ী
+  সেগুলো সাজান; প্রতিটি step নম্বর অনন্য।
+
+  * মডেল event: `{"step": 1, "type": "model", "tokens": 120}`
+  * tool event: `{"step": 2, "type": "tool", "name": "get_order", "args": {...}, "status": "ok", "result": ...}`
+
+  নিচের কারণগুলোর মধ্যে প্রথম যেটি সত্য, সেটির জন্য একটি tool event **সন্দেহজনক**:
+
+  1. `null argument <key>`: কোনো argument-এর মান `null` (JSON-এর ক্রমে প্রথম এমন key-টি ব্যবহার করুন);
+  2. `tool error`: status `ok` নয়;
+  3. `empty result`: result অনুপস্থিত, `null`, `""`, `[]` অথবা `{}`। `0` এবং `false` ফাঁকা **নয়**;
+  4. `repeated call`: আগের কোনো tool event-এর একই name ও একই argument আছে (key-এর ক্রম কোনো ব্যাপার নয়)।
+
+  প্রিন্ট করুন:
+
+  ```text
+  steps: <number of events>, tokens: <sum of tokens of model events>
+  first suspicious: step <step> <tool name>: <reason>
+  suspicious steps: <all suspicious step numbers, separated by spaces>
+  ```
+
+  কিছুই সন্দেহজনক না হলে প্রথম লাইনটি এবং তারপর `no suspicious step` প্রিন্ট করুন। যে লাইন বৈধ JSON নয় সেটি গুনে রাখুন
+  এবং অন্যভাবে উপেক্ষা করুন: `<n>` 0-এর বেশি হলে শেষে `unreadable lines: <n>` প্রিন্ট করুন। ফাঁকা লাইন বাদ দিন।
+hints:
+  - reason(event, seen) নামে একটি ফাংশন লিখুন যা একটি টেক্সট অথবা None ফেরত দেয়, এবং চারটি নিয়ম ক্রমানুসারে যাচাই করুন।
+  - "ফাঁকা কিনা একটি স্পষ্ট নিয়ম দিয়ে যাচাই করুন, যেমন `result is None or result in (\"\", [], {})`। `not result` দিলে 0 এবং false-ও মিলে যেত।"
+  - "json.dumps(args, sort_keys=True) repeated call যাচাইয়ের জন্য একটি স্থিতিশীল key দেয়। প্রতিটি tool call seen-এ যোগ করতে ভুলবেন না, সন্দেহজনকগুলোও।"
+explanation: |
+  নিয়মগুলো শুধু error নয়, আগাম লক্ষণও খোঁজে। দ্বিতীয় টেস্টে refund ব্যর্থ হয় step 4-এ, কিন্তু গল্পটা শুরু হয় step 2-এ,
+  যেখানে user search কিছুই ফেরত দেয়নি। সাজানো দরকার, কারণ সমান্তরাল কাজের event প্রায়ই দেরিতে পৌঁছায়। ফাঁকার স্পষ্ট
+  নিয়মটি গুরুত্বপূর্ণ: stock-এ `0` টি আইটেম একটি প্রকৃত উত্তর, অথচ user search থেকে `[]` আসা সাধারণত বোঝায় পরের ধাপের
+  কাজ করার মতো কিছুই নেই।

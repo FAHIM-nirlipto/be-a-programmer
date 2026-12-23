@@ -1,0 +1,36 @@
+title: প্রতি ব্যবহারকারীর জন্য token-bucket rate limiter
+objective: প্রতি ব্যবহারকারীর token bucket দিয়ে মডেল সার্ভারকে রক্ষা করা, যা অল্প সময়ের burst মেনে নেয় কিন্তু গড় হার বেঁধে রাখে।
+instructions: |
+  একজন ব্যবহারকারীর script আপনার মডেল সার্ভারকে রিকোয়েস্টে ভাসিয়ে দিচ্ছে। প্রতি ব্যবহারকারীর জন্য একটি **token bucket**
+  তৈরি করুন।
+
+  **ইনপুট (stdin):**
+
+  * লাইন 1: `<capacity> <refill_per_second>` (দশমিক হতে পারে)।
+  * পরের অ-ফাঁকা লাইনগুলো: `<time_seconds> <user> <cost>`, সময় অনুযায়ী সাজানো। `cost` হলো রিকোয়েস্টটির bucket থেকে
+    কয়টি token লাগবে (LLM API-র ক্ষেত্রে এটি প্রায়ই রিকোয়েস্টের আনুমানিক আকার থেকে ঠিক হয়)।
+
+  **নিয়ম:**
+
+  * প্রতি ব্যবহারকারী নিজের একটি bucket পান, যা তার প্রথম রিকোয়েস্টের সময় **ভরা** অবস্থায় (`capacity` token) তৈরি হয়।
+  * রিকোয়েস্ট সামলানোর আগে refill করুন: `tokens = min(capacity, tokens + (now - last_time) * refill_per_second)`,
+    তারপর `last_time = now` করুন।
+  * `cost > capacity` হলে রিকোয়েস্টটি কখনোই সফল হতে পারে না: প্রিন্ট করুন
+    `t=<time> <user>: REJECT cost <cost> exceeds capacity <capacity>`।
+  * নইলে `tokens >= cost` হলে: cost বিয়োগ করে `t=<time> <user>: ALLOW (left <tokens>)` প্রিন্ট করুন।
+  * অন্যথায় `t=<time> <user>: 429 retry after <seconds>s` প্রিন্ট করুন, যেখানে seconds =
+    `(cost - tokens) / refill_per_second`।
+  * প্রত্যাখ্যাত রিকোয়েস্ট (429 বা REJECT) কোনো token খরচ করে **না**।
+
+  `<time>`, `<user>`, `<cost>` আর `<capacity>` ইনপুটে যেমন আছে ঠিক তেমনই প্রিন্ট করুন; `left` আর retry-র সেকেন্ড প্রিন্ট
+  করুন দশমিকের পর 1 ঘর পর্যন্ত।
+hints:
+  - "প্রতি ব্যবহারকারীর state একটি dictionary-তে রাখুন: buckets[user] = [tokens, last_time]। প্রথম রিকোয়েস্টে এটি ভরা অবস্থায় তৈরি করুন।"
+  - "আগে refill করুন, এই (THIS) ব্যবহারকারীর শেষ রিকোয়েস্টের পর যত সময় গেছে তা ধরে, আর min() দিয়ে ফলাফলকে capacity-তে সীমিত রাখুন।"
+  - "সাধারণ case-এর আগে অতিরিক্ত বড় cost-এর case যাচাই করুন, আর শুধু ALLOW পথেই cost বিয়োগ করুন।"
+explanation: |
+  token bucket `capacity` পর্যন্ত burst করার সুযোগ দেয়, তারপর প্রতি ব্যবহারকারীকে গড়ে `refill_per_second`-এ সীমিত রাখে।
+  lazy refill - রিকোয়েস্ট এলে তবেই অতিবাহিত সময় থেকে token হিসাব করা - করলে কোনো background timer লাগে না; বাস্তবের বেশিরভাগ
+  limiter (প্রায়ই Redis-নির্ভর) এভাবেই কাজ করে। client-কে ঠিক কতক্ষণ অপেক্ষা করতে হবে জানালে (`Retry-After` header)
+  ভদ্র client-গুলো সার্ভারে বারবার আঘাত না করে পিছিয়ে যায়, আর অতিরিক্ত বড় রিকোয়েস্ট সরাসরি ফিরিয়ে দিলে client এমন কিছু
+  বারবার চেষ্টা করে না যা কখনো সফল হবে না।

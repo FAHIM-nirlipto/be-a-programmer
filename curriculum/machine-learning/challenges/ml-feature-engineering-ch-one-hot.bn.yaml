@@ -1,0 +1,38 @@
+title: একটি category কলাম one-hot encode করুন
+objective: OneHotEncoder যেভাবে করে, সেভাবে একটি categorical কলামকে 0/1 indicator কলামে রূপান্তর করা।
+instructions: |
+  **stdin**-এর প্রতিটি অ-ফাঁকা লাইন একটি করে category মান (যেমন কোনো শহর বা রং)। চারপাশের স্পেস গণ্য নয়, তাই ` Dhaka` আর
+  `Dhaka ` একই মান; তবে letter case গণ্য **হয়**।
+
+  1. ভিন্ন ভিন্ন category-গুলো **sorted** ক্রমে, কমা দিয়ে জুড়ে প্রিন্ট করুন - এগুলোই কলামের নাম।
+  2. প্রতিটি ইনপুট লাইনের জন্য, ক্রম অনুযায়ী, তার one-hot row প্রিন্ট করুন: প্রতি category কলামে একটি `0` বা `1`, কমা দিয়ে
+     আলাদা।
+
+  উদাহরণ ইনপুট:
+
+  ```text
+  red
+  green
+  red
+  blue
+  ```
+
+  আউটপুট:
+
+  ```text
+  blue,green,red
+  0,0,1
+  0,1,0
+  0,0,1
+  1,0,0
+  ```
+hints:
+  - আর কিছু করার আগে প্রতিটি লাইন strip করুন এবং ফাঁকাগুলো বাদ দিন।
+  - sorted(set(values)) ইনপুটের ক্রম যা-ই হোক, কলামের একটি স্থির ক্রম দেয়।
+  - "প্রতিটি মানের জন্য [\"1\" if value == cat else \"0\" for cat in categories] বানিয়ে কমা দিয়ে join করুন।"
+explanation: |
+  one-hot encoding প্রতিটি category-র জন্য একটি করে indicator কলাম বানায়, ফলে মডেল কখনো `blue=0 < green=1 < red=2`-এর মতো
+  ভুয়া ক্রম দেখে না। category-গুলো sort করলে কলামের ক্রম deterministic হয় - যা অপরিহার্য, কারণ মডেলের weight কলামের অবস্থানের
+  সাথে বাঁধা। scikit-learn-এর `OneHotEncoder`-ও ডিফল্টভাবে category sort করে এবং `fit` থেকে সেগুলো মনে রাখে, তাই prediction-এর
+  সময়ও একই কলাম তৈরি হয়। খেয়াল করুন, পাইথন sort করার সময় upper-case অক্ষর lower-case-এর আগে রাখে, তাই শেষ টেস্টে `B` সবার আগে
+  আসে।

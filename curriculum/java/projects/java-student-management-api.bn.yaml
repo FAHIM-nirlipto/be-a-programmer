@@ -1,0 +1,157 @@
+title: Student Management REST API
+summary: >
+  শিক্ষার্থী, কোর্স ও enrolment-এর জন্য একটি সুরক্ষিত, ডকুমেন্ট করা ও টেস্ট করা REST API, যা একাডেমির সাধারণ API
+  contract (starter-projects/API_CONTRACT.md) বাস্তবায়ন করে। contract স্থির বলে একই React client আপনার Java + Spring
+  Boot সংস্করণ এবং Python + Django রেফারেন্স - দুটোর সাথেই কাজ করে; API contract কেন গুরুত্বপূর্ণ, তার হাতে-কলমে পাঠ।
+  JWT authentication, ADMIN/USER role, validation, paging, সুসংগত error, logging, OpenAPI docs ও টেস্ট।
+scenario: |
+  Greenfield School (গ্রেড 1-12) 2009 সালের একটি ডেস্কটপ প্রোগ্রামের বদলে একটি ওয়েব পোর্টাল আনছে। একজন frontend
+  ডেভেলপার সম্মত API contract অনুযায়ী React পোর্টাল ইতিমধ্যে বানিয়ে ফেলেছেন; আপনার কাজ ব্যাকএন্ড। অফিস administrator-রা
+  শিক্ষার্থী নিবন্ধন, কোর্স তৈরি ও শিক্ষার্থী enrol করতে পারবেন; শিক্ষকেরা (সাধারণ ইউজার) তথ্য দেখতে পারবেন, কিন্তু কিছু
+  বদলাতে পারবেন না। স্কুলের IT-র লোক চান সবকিছু একটি মেশিনে এক command-এ চলুক, আর প্রধান শিক্ষকের জোর দাবি - শিক্ষার্থীর
+  e-mail ঠিকানা যেন কখনো ডুপ্লিকেট না হয় এবং প্রতিটি পরিবর্তন log থেকে খুঁজে বের করা যায়।
+functional:
+  - "POST /api/auth/register একটি USER অ্যাকাউন্ট তৈরি করে (password অন্তত 8 অক্ষর) এবং 201 { id, username } ফেরত দেয়"
+  - "POST /api/auth/login 200 { accessToken, tokenType: \"Bearer\", expiresIn } ফেরত দেয়"
+  - "page, size, sort (যেমন lastName,asc) ও search সহ পেজে ভাগ করা শিক্ষার্থী তালিকা; search first name, last name বা e-mail-এ অক্ষর ছোট-বড় উপেক্ষা করে মিল খোঁজে"
+  - একজন শিক্ষার্থী দেখা, তৈরি, সম্পূর্ণ হালনাগাদ ও মোছা; অজানা id-তে 404, duplicate e-mail-এ 409
+  - কোর্সের তালিকা (পেজে ভাগ করা নয়) এবং কোর্স তৈরি (ADMIN)
+  - শিক্ষার্থীকে কোর্সে enrol করা (ADMIN) - 201, আগে থেকেই enrol থাকলে 409; একজন শিক্ষার্থীর enrolment কোর্স কোড, title ও enrolledAt সহ দেখানো
+  - প্রতিটি /api/students/** ও /api/courses/** call-এ Bearer token লাগে - token না থাকলে বা অবৈধ হলে 401, USER POST/PUT/DELETE করলে 403
+  - ডেভেলপমেন্টের seed অ্যাকাউন্ট admin / admin12345 (ADMIN) ও student / student12345 (USER)
+nonFunctional:
+  - starter-projects/API_CONTRACT.md হুবহু বাস্তবায়ন করে - path, JSON field-এর নাম, status code, paged response ও error body
+  - "Validation: firstName ও lastName আবশ্যক (1-50 অক্ষর), e-mail আবশ্যক, বৈধ ও অনন্য, dateOfBirth অতীতের, grade 1-12"
+  - "প্রতিটি error { status, error, message, fieldErrors?, path } ব্যবহার করে; fieldErrors শুধু validation error-এ থাকে"
+  - port 8000-এ চলে; CORS http://localhost:5173-এর React dev server-কে অনুমতি দেয়
+  - password BCrypt hash হিসেবে রাখা হয়; JWT secret configuration থেকে আসে, কখনো commit করা হয় না
+  - schema Flyway migration দিয়ে পরিচালিত; টেস্টের বাইরে ddl-auto create/update নয়
+  - OpenAPI/Swagger UI documentation; অন্তত 30টি স্বয়ংক্রিয় টেস্ট; request id সহ structured request logging
+architecture: |
+  স্তরভিত্তিক Spring Boot 3.5 সার্ভিস (Java 21)। Django রেফারেন্স implementation-এ Django-র ভাষায় একই স্তরগুলো আছে
+  (urls -> views/viewsets -> serializers -> models), তাই দুটির তুলনা করা সহজ।
+
+  ```text
+  React portal (localhost:5173) ── HTTP + Bearer JWT ──> :8000
+     │
+     v
+  SecurityFilterChain: CORS -> JwtAuthFilter -> authorizeHttpRequests (GET: authenticated, writes: ADMIN)
+     │
+     v
+  auth/AuthController   student/StudentController   course/CourseController   enrollment/EnrollmentController
+     │                         │                           │                          │
+     v                         v                           v                          v
+  auth/UserService        student/StudentService     course/CourseService     enrollment/EnrollmentService
+     │                         │                           │                          │
+     v                         v                           v                          v
+  AppUserRepository       StudentRepository          CourseRepository         EnrollmentRepository  (Spring Data JPA)
+     └────────────────────────────── H2 file DB (./data) or PostgreSQL ── Flyway db/migration ─────┘
+  common/ApiExceptionHandler (@RestControllerAdvice) produces the contract's error JSON for every error
+  ```
+api:
+  - description: "Body { username, password } - 201 { id, username }; password 8 অক্ষরের কম হলে 400"
+  - description: "Body { username, password } - 200 { accessToken, tokenType, expiresIn }; ভুল credential-এ 401"
+  - description: "পেজে ভাগ করা তালিকা { content, page, size, totalElements, totalPages }"
+  - description: "একজন শিক্ষার্থী; না থাকলে 404"
+  - description: "ADMIN - 201 + body; validation-এ 400; duplicate e-mail-এ 409"
+  - description: "ADMIN - সম্পূর্ণ হালনাগাদ; উপরের মতোই 404 / 400 / 409"
+  - description: "ADMIN - মুছে ফেলে 204 দেয়"
+  - description: "{ id, code, title, credits }-এর তালিকা"
+  - description: "ADMIN - একটি কোর্স তৈরি"
+  - description: "ADMIN - body { courseId } - 201; আগেই enrol থাকলে 409"
+  - description: "[ { courseId, code, title, enrolledAt } ] আকারের তালিকা"
+tasks:
+  - starter-projects/API_CONTRACT.md দুবার পড়ুন এবং এতে যত status code চাওয়া হয়েছে সব লিখে রাখুন
+  - একটি Spring Boot 3.5 প্রজেক্ট (Web, Data JPA, Validation, Security, Flyway, H2/PostgreSQL, Actuator) তৈরি করুন এবং server.port=8000 দিন
+  - entity diagram আঁকুন এবং V1__init.sql লিখুন
+  - entity, repository ও contract-এর JSON-এর সাথে হুবহু মিলিয়ে DTO record বাস্তবায়ন করুন
+  - শিক্ষার্থী, কোর্স ও enrolment-এর service ও controller বাস্তবায়ন করুন
+  - Bean Validation এবং contract-এর error body তৈরি করা ApiExceptionHandler যোগ করুন
+  - BCrypt সহ Spring Security, JWT (jjwt 0.12) login/register, role rule ও 401 entry point যোগ করুন; localhost:5173-এর জন্য CORS configure করুন
+  - dev profile-এ দুটি ডেভেলপমেন্ট অ্যাকাউন্ট seed করুন
+  - contract-এর প্রতিটি status code-এর জন্য Mockito unit test ও MockMvc integration test লিখুন
+  - request-id logging filter যোগ করুন এবং create/update/delete ঘটনা log করুন
+  - bearer security scheme সহ springdoc-openapi যোগ করুন
+  - আপনার API-র বিরুদ্ধে, তারপর Django রেফারেন্সের বিরুদ্ধে React পোর্টাল চালান এবং তুলনা করুন
+milestones:
+  - id: m1
+    title: ডেটা মডেল ডিজাইন
+    description: contract-কে entity ও সম্পর্কে রূপ দিন।
+    acceptance:
+      - app_user, student, course ও enrollment-এর entity-relationship diagram docs/ ফোল্ডারে commit করা
+      - contract-এর প্রতিটি JSON field কোনো কলাম বা হিসাব করা মানের সাথে map করা
+      - unique নিয়মগুলো (শিক্ষার্থীর e-mail, কোর্স কোড, প্রতি শিক্ষার্থী-কোর্সে একটি enrolment) চিহ্নিত
+  - id: m2
+    title: ডেটাবেস তৈরি
+    description: versioned migration হিসেবে schema।
+    acceptance:
+      - V1__init.sql primary key, foreign key, unique ও check constraint সহ চারটি টেবিলই তৈরি করে
+      - Flyway প্রয়োগ হয়ে ও ddl-auto=validate দিয়ে অ্যাপ্লিকেশন চালু হয়
+      - flyway_schema_history টেবিলে প্রয়োগ করা migration দেখা যায়
+  - id: m3
+    title: CRUD
+    description: শিক্ষার্থী ও কোর্স তৈরি, পড়া, হালনাগাদ ও মোছা যায়।
+    acceptance:
+      - service layer-এর মাধ্যমে শিক্ষার্থী তৈরি, পড়া, সম্পূর্ণ হালনাগাদ ও মোছা কাজ করে
+      - কোর্সের তালিকা ও তৈরি করা যায়; enrolment তৈরি ও তালিকা করা যায়
+      - entity কখনো service layer-এর বাইরে যায় না; controller কেবল DTO record ব্যবহার করে
+  - id: m4
+    title: Validation
+    description: contract-এর error body দিয়ে ভুল ইনপুট প্রত্যাখ্যান করুন।
+    acceptance:
+      - contract-এর প্রতিটি validation নিয়মের একটি টেস্ট আছে, যা সঠিক fieldErrors key সহ 400 দেয়
+      - duplicate e-mail 409 দেয় এবং duplicate enrolment 409 দেয়
+      - ভাঙা JSON ও অজানা id একই আকারের error সহ 400 ও 404 দেয়
+  - id: m5
+    title: Authentication
+    description: register, login, JWT ও role।
+    acceptance:
+      - register ও login হুবহু contract-এর JSON ফেরত দেয়; password BCrypt hash হিসেবে রাখা
+      - token না থাকলে বা অবৈধ/মেয়াদোত্তীর্ণ হলে 401; USER POST/PUT/DELETE করলে 403
+      - dev profile-এ seed করা admin ও student অ্যাকাউন্ট কাজ করে
+  - id: m6
+    title: REST API
+    description: সম্পূর্ণ, contract-এর সাথে হুবহু মিলযুক্ত endpoint।
+    acceptance:
+      - paged তালিকা নির্দেশ অনুযায়ী page, size, sort ও search সমর্থন করে, sort field whitelist করা
+      - contract-এর প্রতিটি endpoint ডকুমেন্ট করা status code ও JSON ফেরত দেয়
+      - client-এ কোনো পরিবর্তন ছাড়াই React পোর্টাল API-র সাথে কাজ করে
+  - id: m7
+    title: টেস্ট
+    description: contract যে ঠিক আছে, তার স্বয়ংক্রিয় প্রমাণ।
+    acceptance:
+      - অন্তত 30টি টেস্ট সহ mvn test পাস করে
+      - contract-এ তালিকাভুক্ত প্রতিটি status code-এর অন্তত একটি টেস্ট আছে
+      - service rule Mockito দিয়ে; HTTP আচরণ MockMvc ও আসল security configuration দিয়ে টেস্ট করা
+  - id: m8
+    title: Logging
+    description: secret ফাঁস না করে অনুসরণযোগ্য অপারেশন।
+    acceptance:
+      - প্রতিটি request-এর MDC ও X-Request-Id response header-এ একটি request id থাকে
+      - create, update, delete ও enrol অপারেশন id সহ INFO-তে log হয়, password বা token কখনো নয়
+      - অপ্রত্যাশিত error stack trace সহ ERROR-এ একবারই log হয়
+  - id: m9
+    title: Documentation
+    description: ইউজার ও ডেভেলপারদের জন্য ডকুমেন্ট।
+    acceptance:
+      - /swagger-ui.html-এর Swagger UI প্রতিটি endpoint ডকুমেন্ট করে এবং token দিয়ে authorize করতে দেয়
+      - README setup, configuration, seed করা অ্যাকাউন্ট ও error ফরম্যাট ব্যাখ্যা করে
+      - ডিজাইন সিদ্ধান্ত (DTO, JWT, Flyway) docs/ বা README-তে ব্যাখ্যা করা
+  - id: m10
+    title: লোকালে চালানো ও demo
+    description: চালানোর এক command এবং একটি ছোট demo।
+    acceptance:
+      - fresh clone বাড়তি সেটআপ ছাড়াই mvn spring-boot:run (বা docker compose up) দিয়ে port 8000-এ চলে
+      - একটি demo (ভিডিও বা ধাপে ধাপে curl script) login, তৈরি, search সহ তালিকা, enrol, একটি 403 ও একটি 401 দেখায়
+      - একই demo Django implementation-এর বিরুদ্ধেও কাজ করে, যা প্রমাণ করে contract-টি সাধারণ
+reviewChecklist:
+  - প্রতিটি path, field নাম ও status code API_CONTRACT.md-এর সাথে মেলে (React client-এর সাথে যাচাই করা)
+  - 400, 401, 403, 404, 409 ও 500-এ error JSON হুবহু একই আকারের
+  - write অপারেশন configuration দিয়ে ADMIN-এর মধ্যে সীমিত এবং 403 টেস্টে কভার করা
+  - password BCrypt-hash করা; JWT secret commit করা হয়নি; token-এর মেয়াদ শেষ হয়
+  - schema-র মালিক Flyway; ডেটাবেসের constraint validation নিয়মগুলোকে বাড়তি সুরক্ষা দেয়
+  - paging-এ whitelist করা sort field ও page size-এর সর্বোচ্চ সীমা আছে
+  - কোনো controller entity ফেরত দেয় না; list endpoint-এ N+1 query নেই
+  - log-এ request id থাকে, কখনো password বা token থাকে না
+  - mvn test-এ অন্তত 30টি টেস্ট পাস করে
+  - Swagger UI ও README দেখে একজন নতুন মানুষ পাঁচ মিনিটে API চালিয়ে পরীক্ষা করতে পারেন

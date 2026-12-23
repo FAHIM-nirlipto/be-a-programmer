@@ -1,0 +1,104 @@
+title: জাভা ডেভেলপার
+tagline: প্রথম ক্লাস থেকে প্রোডাকশন-মানের Spring Boot সার্ভিস পর্যন্ত।
+description: >
+  ব্যাংকিং সিস্টেম, সরকারি প্ল্যাটফর্ম, Android অ্যাপ আর এন্টারপ্রাইজ দুনিয়ার বিরাট একটা অংশ জাভাতে চলে।
+  এই ট্র্যাক আপনাকে `Hello World` থেকে শুরু করে অবজেক্ট-ওরিয়েন্টেড ডিজাইন, কালেকশন, stream, concurrency,
+  টেস্টিং, SQL ও JDBC পার করে Spring ইকোসিস্টেমে নিয়ে যাবে: Spring Boot, Spring MVC, Spring Data JPA,
+  JWT সহ Spring Security, টেস্টিং, Docker আর deployment। ব্যবহৃত ভার্সন: **Java 21 (LTS)**, **Spring Boot 3.5.x**,
+  **Maven 3.9**, **JUnit 5**, **Mockito 5**।
+outcomes:
+  - কালেকশন, generics, stream আর lambda ব্যবহার করে পরিচ্ছন্ন, অবজেক্ট-ওরিয়েন্টেড Java 21 কোড লেখা।
+  - JUnit 5 ও Mockito দিয়ে জাভা কোড টেস্ট করা এবং Maven বা Gradle দিয়ে বিল্ড করা।
+  - SQL, JDBC আর Spring Data JPA দিয়ে রিলেশনাল ডেটাবেসের সাথে কাজ করা।
+  - একটি Spring Boot REST API তৈরি, সুরক্ষিত, টেস্ট, ডকুমেন্ট এবং containerise করা।
+readiness:
+  - কোনো টিউটোরিয়াল ছাড়াই আপনি validation, error handling, pagination আর টেস্ট সহ একটি CRUD REST API বানাতে পারেন।
+  - dependency injection, bean lifecycle আর @Transactional কী করে তা আপনি বুঝিয়ে বলতে পারেন।
+  - আপনি stack trace পড়ে NullPointerException বা ব্যর্থ bean তৈরির মূল কারণ খুঁজে বের করতে পারেন।
+  - JVM-এর মেমোরি এলাকাগুলো এবং garbage collection কখন হয় তা আপনি ব্যাখ্যা করতে পারেন।
+  - আপনি Spring Security আর JWT দিয়ে API সুরক্ষিত করতে পারেন এবং 401 বনাম 403-এর পার্থক্য বোঝাতে পারেন।
+portfolio:
+  - OOP ও কালেকশন ব্যবহার করা একটি console প্রজেক্ট (Student বা Library management), JUnit টেস্ট সহ।
+  - JPA, validation, security, টেস্ট, OpenAPI docs আর Dockerfile সহ একটি Spring Boot REST API।
+  - প্রতিটি প্রজেক্টের জন্য একটি README, যেখানে সেটি কীভাবে চালাতে হয় এবং আপনি কোন ডিজাইন সিদ্ধান্ত নিয়েছেন তা বলা আছে।
+stages:
+  - id: java-core
+    title: জাভার মূল ভিত্তি
+    summary: ভাষাটি নিজে - সিনট্যাক্স, কন্ট্রোল ফ্লো আর মেথড।
+    modules:
+      - { id: java-intro, title: জাভা পরিচিতি }
+      - { id: java-jdk-jvm-jre, title: "JDK, JVM আর JRE" }
+      - { id: java-setup, title: জাভা ইনস্টলেশন ও সেটআপ }
+      - { id: java-hello-world, title: হ্যালো ওয়ার্ল্ড }
+      - { id: java-variables, title: ভেরিয়েবল ও ডেটা টাইপ }
+      - { id: java-operators, title: অপারেটর }
+      - { id: java-conditions, title: কন্ডিশনাল স্টেটমেন্ট }
+      - { id: java-loops, title: লুপ }
+      - { id: java-methods, title: মেথড }
+      - { id: java-arrays, title: অ্যারে }
+      - { id: java-strings, title: স্ট্রিং }
+  - id: java-oop
+    title: অবজেক্ট-ওরিয়েন্টেড জাভা
+    summary: ক্লাস, অবজেক্ট আর OOP-র চারটি স্তম্ভ।
+    modules:
+      - { id: java-classes-objects, title: ক্লাস ও অবজেক্ট }
+      - { id: java-constructors, title: কনস্ট্রাক্টর }
+      - { id: java-encapsulation, title: এনক্যাপসুলেশন }
+      - { id: java-inheritance, title: ইনহেরিট্যান্স }
+      - { id: java-polymorphism, title: পলিমরফিজম }
+      - { id: java-abstraction, title: অ্যাবস্ট্র্যাকশন }
+      - { id: java-interfaces, title: ইন্টারফেস }
+      - { id: java-exceptions, title: এক্সেপশন হ্যান্ডলিং }
+  - id: java-advanced
+    title: অ্যাডভান্সড জাভা
+    summary: কালেকশন, generics, ফাংশনাল ধাঁচ, ফাইল, সময় আর concurrency।
+    modules:
+      - { id: java-collections, title: কালেকশন ফ্রেমওয়ার্ক }
+      - { id: java-generics, title: জেনেরিকস }
+      - { id: java-streams, title: জাভা স্ট্রিম }
+      - { id: java-lambdas, title: ল্যাম্বডা এক্সপ্রেশন }
+      - { id: java-functional, title: ফাংশনাল প্রোগ্রামিংয়ের ভিত্তি }
+      - { id: java-files, title: ফাইল নিয়ে কাজ }
+      - { id: java-date-time, title: তারিখ ও সময়ের API }
+      - { id: java-multithreading, title: মাল্টিথ্রেডিং }
+      - { id: java-concurrency, title: Concurrency-র মৌলিক ধারণা }
+      - { id: java-jvm-memory, title: JVM মেমোরি }
+      - { id: java-gc, title: গার্বেজ কালেকশন }
+  - id: java-tooling
+    title: টুলিং, টেস্টিং ও ডেটা
+    summary: ডিবাগিং, টেস্টিং, build tool, Git, SQL আর JDBC।
+    modules:
+      - { id: java-debugging, title: জাভা ডিবাগিং }
+      - { id: java-junit, title: JUnit দিয়ে Unit Testing }
+      - { id: java-mockito, title: Mockito দিয়ে মকিং }
+      - { id: java-maven, title: Maven দিয়ে বিল্ড }
+      - { id: java-gradle, title: Gradle দিয়ে বিল্ড }
+      - { id: java-git, title: জাভা প্রজেক্টে Git ও GitHub }
+      - { id: java-jdbc, title: JDBC দিয়ে ডেটাবেস }
+      - { id: java-sql, title: জাভা ডেভেলপারদের জন্য SQL }
+      - { id: java-transactions, title: ডেটাবেস ট্রানজ্যাকশন }
+      - { id: java-rest-fundamentals, title: REST API-র মৌলিক ধারণা }
+  - id: java-spring
+    title: Spring Boot ব্যাকএন্ড
+    summary: Spring ইকোসিস্টেম দিয়ে প্রোডাকশন-মানের REST সার্ভিস তৈরি।
+    modules:
+      - { id: spring-framework, title: Spring ফ্রেমওয়ার্ক }
+      - { id: spring-di, title: ডিপেন্ডেন্সি ইনজেকশন }
+      - { id: spring-boot-basics, title: Spring Boot-এর ভিত্তি }
+      - { id: spring-mvc, title: Spring MVC দিয়ে ওয়েব }
+      - { id: spring-data-jpa, title: Spring Data JPA দিয়ে ডেটা }
+      - { id: spring-hibernate, title: Hibernate ORM-এর ব্যবহার }
+      - { id: spring-security, title: Spring Security দিয়ে সুরক্ষা }
+      - { id: spring-jwt, title: JWT অথেনটিকেশন }
+      - { id: spring-validation, title: ভ্যালিডেশন }
+      - { id: spring-api-errors, title: API-তে Exception Handling }
+      - { id: spring-pagination, title: Pagination ও Sorting }
+      - { id: spring-api-docs, title: API ডকুমেন্টেশন }
+      - { id: spring-logging, title: লগিং }
+      - { id: spring-testing, title: Spring অ্যাপ্লিকেশন টেস্টিং }
+      - { id: spring-docker, title: Docker ও কনটেইনার }
+      - { id: spring-deployment, title: ডিপ্লয়মেন্ট }
+      - { id: spring-performance, title: Performance ও Optimization }
+      - { id: java-design-patterns, title: ডিজাইন প্যাটার্ন }
+      - { id: java-clean-architecture, title: ক্লিন আর্কিটেকচার }
+      - { id: spring-microservices, title: Microservices-এর মৌলিক ধারণা }

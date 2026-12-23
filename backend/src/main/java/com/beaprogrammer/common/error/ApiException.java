@@ -1,5 +1,7 @@
 package com.beaprogrammer.common.error;
 
+import com.beaprogrammer.curriculum.Lang;
+
 import java.util.Map;
 
 /**
@@ -29,8 +31,25 @@ public class ApiException extends RuntimeException {
         return fields;
     }
 
+    /** Bangla names of the things that can be "not found"; an unknown name is shown as it is. */
+    private static final Map<String, String> NOUNS_BN = Map.ofEntries(
+            Map.entry("Track", "ট্র্যাক"),
+            Map.entry("Lesson", "লেসন"),
+            Map.entry("Challenge", "চ্যালেঞ্জ"),
+            Map.entry("Project", "প্রজেক্ট"),
+            Map.entry("Snippet", "স্নিপেট"),
+            Map.entry("Question", "প্রশ্ন"),
+            Map.entry("Interview bank", "ইন্টারভিউ প্রশ্নব্যাংক"),
+            Map.entry("Exercise", "এক্সারসাইজ"),
+            Map.entry("Resource", "রিসোর্স"),
+            Map.entry("Conversation", "কথোপকথন"),
+            Map.entry("Scheduled item", "সূচির আইটেম"),
+            Map.entry("Profile", "প্রোফাইল"),
+            Map.entry("Milestone", "মাইলস্টোন"));
+
     public static ApiException notFound(String what) {
-        return new ApiException(ErrorCode.NOT_FOUND, what + " not found.");
+        return new ApiException(ErrorCode.NOT_FOUND, Lang.pick(what + " not found.",
+                NOUNS_BN.getOrDefault(what, what) + " পাওয়া যায়নি।"));
     }
 
     public static ApiException forbidden(String message) {

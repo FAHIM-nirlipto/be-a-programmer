@@ -1,0 +1,354 @@
+title: AI Engineer ইন্টারভিউ
+questions:
+  - id: ai-iq-1
+    question: একটি neural network-এর neuron কী হিসাব করে, সহজ ভাষায় ব্যাখ্যা করুন।
+    keyPoints:
+      - "ইনপুটগুলোর weighted sum"
+      - "সাথে একটি bias"
+      - "activation function"
+      - "weight-গুলো শেখা হয়"
+    answer: |
+      একটি neuron প্রতিটি ইনপুটকে একটি weight দিয়ে গুণ করে, ফলাফলগুলো আর একটি bias যোগ করে, তারপর সেই সংখ্যাটিকে
+      ReLU বা sigmoid-এর মতো একটি activation function-এর ভেতর দিয়ে পাঠায়। weight আর bias-ই হলো শেখা parameter:
+      training এগুলোকে এমনভাবে বদলায় যাতে network-এর আউটপুট training target-গুলোর সাথে মিলে যায়। অনেকগুলো neuron-কে
+      layer-এ layer-এ সাজালে network জটিল, non-linear ফাংশনও প্রকাশ করতে পারে।
+  - id: ai-iq-2
+    question: backpropagation কী, আর gradient descent-এর সাথে এর সম্পর্ক কী?
+    keyPoints:
+      - "loss function"
+      - "chain rule"
+      - "প্রতিটি weight-এর জন্য gradient"
+      - "optimiser weight আপডেট করে"
+      - "backprop হিসাব করে, gradient descent আপডেট করে"
+    answer: |
+      training-এর কাজ হলো একটি loss-কে যতটা সম্ভব কমানো। gradient descent প্রতিটি weight-কে তার gradient-এর (যে দিকে
+      loss বাড়ে) উল্টো দিকে একটি ছোট ধাপ সরায়। backpropagation হলো সেই অ্যালগরিদম, যা এই সব gradient দক্ষভাবে হিসাব
+      করে: এটি আউটপুটের loss থেকে শুরু করে এবং chain rule প্রয়োগ করে layer ধরে ধরে পেছনে ইনপুট পর্যন্ত যায়, মাঝের
+      ফলাফলগুলো বারবার কাজে লাগিয়ে। অর্থাৎ backprop উত্তর দেয় "error-এ প্রতিটি weight-এর অবদান কতটুকু ছিল", আর
+      optimiser (SGD, Adam) সেই উত্তর ব্যবহার করে weight-গুলো আপডেট করে।
+  - id: ai-iq-3
+    question: token কী, আর AI engineer-রা token-এর সংখ্যা নিয়ে এত মাথা ঘামান কেন?
+    keyPoints:
+      - "tokenizer থেকে পাওয়া sub-word একক"
+      - "limit মাপা হয় token-এ"
+      - "pricing ও latency"
+      - "ভাষার ওপর নির্ভরশীল"
+    answer: |
+      token হলো সেই একক, যা একটি language model পড়ে ও লেখে - সাধারণত মডেলের tokenizer-এর তৈরি করা শব্দের একটি টুকরো।
+      context window-এর limit, API-র দাম এবং generation-এর গতি - সবই token-এ মাপা হয়। তাই prompt-এর budget ঠিক করতে,
+      কথোপকথনের history-কে limit-এর ভেতরে রাখতে এবং খরচ আগে থেকে আন্দাজ করতে একজন engineer-কে token-এর হিসাব করতেই হয়।
+      token আর শব্দের অনুপাত ভাষা ও বিষয়বস্তু অনুযায়ী বদলায়; কোড এবং ইংরেজি ছাড়া অনেক ভাষায় প্রতি শব্দে বেশি token লাগে।
+  - id: ai-iq-4
+    question: context window কী, আর কথোপকথন এর চেয়ে বড় হয়ে গেলে আপনি কীভাবে সামলান?
+    keyPoints:
+      - "ইনপুট আর আউটপুট মিলিয়ে আঁটতে হবে"
+      - "মডেল stateless"
+      - "system prompt রেখে দেওয়া"
+      - "পুরোনো turn ছেঁটে ফেলা বা summarise করা"
+      - "উত্তরের জন্য জায়গা রেখে দেওয়া"
+    answer: |
+      context window হলো একটি call-এ মডেল সর্বোচ্চ যত token প্রসেস করতে পারে তার সংখ্যা - prompt আর তৈরি হওয়া উত্তর
+      দুটো মিলিয়ে। দুটি call-এর মাঝে মডেলের কোনো memory থাকে না, তাই অ্যাপ্লিকেশনকেই history আবার পাঠাতে হয়। history
+      বেশি বড় হয়ে গেলে আপনি system prompt রেখে দেন, সবচেয়ে সাম্প্রতিক turn-গুলো রাখেন, পুরোনো turn-গুলোর জায়গায় একটি
+      চলমান summary বসান, আর পুরোনো তথ্য দরকারমতো retrieve করেন (কথোপকথনের ওপর RAG)। উত্তরের জন্য সবসময় যথেষ্ট token
+      আলাদা করে রাখুন, নইলে উত্তর মাঝপথে কেটে যায়।
+  - id: ai-iq-5
+    question: temperature কী করে, আর data extraction ও brainstorming-এর জন্য আপনি কোন মান ব্যবহার করবেন?
+    keyPoints:
+      - "softmax-এর আগে logit-গুলোকে scale করে"
+      - "কম = focused"
+      - "বেশি = বৈচিত্র্যময়"
+      - "extraction-এ 0-র কাছাকাছি"
+      - "brainstorming-এ 0.7-1.0"
+      - "তথ্যগত ভুল ঠিক করে না"
+    answer: |
+      temperature softmax-এর আগে logit-গুলোকে ভাগ করে। 1-এর নিচের মান distribution-কে তীক্ষ্ণ করে, ফলে সবচেয়ে সম্ভাব্য
+      token-গুলোই প্রাধান্য পায়; 1-এর ওপরের মান এটিকে সমতল করে, ফলে কম সম্ভাব্য token-ও বেশিবার বেছে নেওয়া হয়।
+      extraction, classification ও কোডের ক্ষেত্রে ধারাবাহিকতার জন্য 0 বা তার কাছাকাছি মান ব্যবহার করুন। brainstorming
+      বা সৃজনশীল লেখার জন্য 0.7-1.0 বেশি বৈচিত্র্য দেয়। কম temperature আউটপুটকে পুনরাবৃত্তিযোগ্য করে, সঠিক করে না -
+      hallucination ঠেকাতে তখনও grounding লাগে।
+  - id: ai-iq-6
+    question: LLM কেন hallucinate করে, আর এটি কমানোর তিনটি বাস্তবসম্মত উপায় কী?
+    keyPoints:
+      - "বিশ্বাসযোগ্য শোনায় এমন টেক্সট তৈরির জন্য train করা"
+      - "ভেতরে কোনো fact checking নেই"
+      - "RAG দিয়ে grounding"
+      - "I don't know বলার অনুমতি"
+      - "হুবহু ডেটার জন্য tool"
+      - "citation ও evaluation"
+    answer: |
+      একটি LLM-কে train করা হয় সম্ভাব্য পরের token অনুমান করতে, তথ্য যাচাই করতে নয়। দরকারি তথ্যটি training data-তে
+      না থাকলে বা খুব কম থাকলেও এটি সাবলীল, বিশ্বাসযোগ্য শোনায় এমন একটি ধারাবাহিক লেখা তৈরি করে ফেলে। এটি কমাতে:
+      উত্তরকে retrieve করা ডকুমেন্টের ওপর ground করুন (RAG) এবং মডেলকে নির্দেশ দিন যেন শুধু সেগুলো থেকেই উত্তর দেয়;
+      স্পষ্টভাবে "I don't know" বলার অনুমতি দিন; হুবহু তথ্যের জন্য tool ব্যবহার করুন (ডেটাবেস কুয়েরি, calculator);
+      citation বাধ্যতামূলক করুন এবং সেগুলো যাচাই করুন; আর একটি evaluation set দিয়ে hallucination-এর হার মাপুন।
+  - id: ai-iq-7
+    question: embedding কী, আর দুটি embedding-এর তুলনা আপনি কীভাবে করেন?
+    keyPoints:
+      - "অর্থকে প্রকাশ করে এমন vector"
+      - "দুটোর জন্যই একই মডেল"
+      - "cosine similarity"
+      - "normalise করা থাকলে dot product"
+    answer: |
+      embedding হলো একটি মডেলের তৈরি করা নির্দিষ্ট দৈর্ঘ্যের vector, যেখানে কাছাকাছি অর্থের ইনপুটগুলো কাছাকাছি vector
+      পায়। এগুলোর তুলনা করা হয় cosine similarity দিয়ে (dot product-কে দুই দৈর্ঘ্যের গুণফল দিয়ে ভাগ), অথবা সব vector
+      দৈর্ঘ্য 1-এ normalise করা থাকলে সাধারণ dot product দিয়েই। দুটি vector-ই একই embedding মডেল থেকে আসতে হবে, নইলে
+      তুলনাটির কোনো অর্থ থাকে না।
+  - id: ai-iq-8
+    question: কোনো library ব্যবহার না করে এমন একটি ফাংশন লিখুন যা দুটি vector-এর cosine similarity রিটার্ন করে। কোন কোন edge case গুরুত্বপূর্ণ?
+    keyPoints:
+      - "dot / (norm_a * norm_b)"
+      - "zero vector"
+      - "dimension না মেলা"
+      - "zip নীরবে ছেঁটে ফেলে"
+    answer: |
+      ```python
+      import math
+
+      def cosine(a, b):
+          if len(a) != len(b):
+              raise ValueError("dimension mismatch")
+          dot = sum(x * y for x, y in zip(a, b))
+          na = math.sqrt(sum(x * x for x in a))
+          nb = math.sqrt(sum(x * x for x in b))
+          if na == 0 or nb == 0:
+              return 0.0
+          return dot / (na * nb)
+      ```
+      edge case-গুলো: শূন্য দৈর্ঘ্যের vector (শূন্য দিয়ে ভাগ), ভিন্ন dimension (`zip` বাড়তি মানগুলো নীরবে উপেক্ষা করত)
+      এবং খালি ইনপুট।
+  - id: ai-iq-9
+    question: একটি RAG সিস্টেমের component-গুলো ধাপে ধাপে বুঝিয়ে বলুন।
+    keyPoints:
+      - "ingest ও পরিষ্কার করা"
+      - "overlap ও metadata-সহ chunk করা"
+      - "embed করে সংরক্ষণ"
+      - "filter-সহ top-k retrieve করা"
+      - "citation-সহ grounded prompt"
+      - "retrieval ও উত্তর evaluate করা"
+    answer: |
+      ingestion ডকুমেন্টগুলো লোড করে, টেক্সট পরিষ্কার করে এবং সেটিকে chunk-এ ভাগ করে (overlap-সহ কয়েকশ token, সম্ভব হলে
+      heading ধরে ধরে), সাথে source, section ও permission-এর মতো metadata রেখে দেয়। প্রতিটি chunk-কে embed করে একটি
+      vector index-এ রাখা হয়, প্রায়ই পাশাপাশি একটি keyword index-ও থাকে। কুয়েরির সময় প্রশ্নটিকে embed করা হয়, top-k
+      chunk retrieve করা হয় (vector, keyword বা hybrid; permission filter-সহ, চাইলে re-rank করে), আর একটি grounded
+      prompt মডেলকে বলে শুধু ওই context থেকে citation-সহ উত্তর দিতে এবং না জানলে তা বলে দিতে। এর চারপাশে আপনার লাগবে
+      evaluation (retrieval hit rate ও উত্তরের মান), incremental re-indexing এবং logging।
+  - id: ai-iq-10
+    question: RAG-এর জন্য chunk size আর overlap আপনি কীভাবে ঠিক করেন?
+    keyPoints:
+      - "বেশি বড় হলে বিষয় মিশে যায়, context নষ্ট হয়"
+      - "বেশি ছোট হলে context হারায়"
+      - "আগে structure ধরে ভাগ করা"
+      - "সীমানার বাক্যগুলোর জন্য overlap"
+      - "eval set দিয়ে মাপা"
+    answer: |
+      বড় chunk-এ কয়েকটি বিষয় মিশে যায়, retrieval-এর precision কমে এবং context window দ্রুত ভরে যায়; আবার খুব ছোট chunk
+      সেই আশপাশের context হারিয়ে ফেলে, যা ছাড়া সেটিকে বোঝাই যায় না। প্রথমে ডকুমেন্টের structure (heading, paragraph)
+      ধরে ভাগ করুন, তারপর size কয়েকশ token-এ সীমিত রাখুন এবং মোটামুটি 10-20% overlap দিন, যাতে সীমানায় কাটা পড়া
+      বাক্যগুলোও কোথাও না কোথাও পুরোটা পাওয়া যায়। প্রতিটি chunk-এর শুরুতে title ও heading জুড়ে দিন। এরপর একটি
+      evaluation set-এ দুই-তিনটি size-এর জন্য hit@k মাপুন এবং সেরাটি বেছে নিন - সঠিক size নির্ভর করে ডকুমেন্ট ও প্রশ্নের
+      ওপর।
+  - id: ai-iq-11
+    question: কখন keyword search (BM25/TF-IDF) embedding search-এর চেয়ে ভালো করে, আর hybrid search কী?
+    keyPoints:
+      - "হুবহু identifier, code, নাম"
+      - "বিরল শব্দ"
+      - "paraphrase-এর জন্য embedding"
+      - "hybrid দুটোকে মেলায়"
+      - "reciprocal rank fusion"
+    answer: |
+      হুবহু শব্দ মেলানোর ক্ষেত্রে keyword search জেতে: error code, product SKU, নাম, আইনি ধারার নম্বর এবং এমন বিরল
+      পরিভাষা, যা embedding ঝাপসা করে ফেলতে পারে। embedding জেতে paraphrase ও সমার্থক শব্দে ("time off" বনাম "annual
+      leave")। hybrid search দুটোই চালায় এবং ranking-গুলো মিলিয়ে দেয় - সাধারণত reciprocal rank fusion দিয়ে (সব তালিকা
+      জুড়ে 1 / (k + rank)-এর যোগফল), কখনো কখনো এর পরে একটি re-ranker মডেলও চলে। production RAG-এর জন্য এটি একটি
+      নির্ভরযোগ্য default।
+  - id: ai-iq-12
+    question: HNSW-এর মতো approximate nearest neighbour index কী, আর এটি কোন trade-off করে?
+    keyPoints:
+      - "প্রতিটি vector-এর সাথে তুলনা এড়ায়"
+      - "graph-ভিত্তিক navigation"
+      - "গতি বনাম recall"
+      - "টিউন করা যায় এমন parameter"
+      - "ছোট সেটের জন্য brute force-ই যথেষ্ট"
+    answer: |
+      brute-force search কুয়েরিকে সংরক্ষিত প্রতিটি vector-এর সাথে তুলনা করে - ফলাফল নির্ভুল, কিন্তু লাখ লাখ vector-এর
+      ক্ষেত্রে ধীর। HNSW একটি বহু-স্তরের graph তৈরি করে, যেখানে প্রতিটি vector তার কাছের প্রতিবেশীদের সাথে যুক্ত থাকে;
+      search ওপরের মোটা দাগের layer থেকে নিচের বিস্তারিত layer পর্যন্ত graph ধরে greedy পদ্ধতিতে এগোয় এবং vector-গুলোর
+      খুব ছোট একটি অংশই ছুঁয়ে দেখে। এটি recall-এ সামান্য ক্ষতির (মাঝে মাঝে একটি আসল প্রতিবেশী বাদ পড়ে) বিনিময়ে গতিতে
+      বিশাল লাভ দেয়, যা ef_search ও M-এর মতো parameter দিয়ে নিয়ন্ত্রণ করা হয়। কয়েক হাজার vector-এর জন্য brute force
+      সহজতর এবং নির্ভুল।
+  - id: ai-iq-13
+    question: tool-calling-এর round trip ব্যাখ্যা করুন। tool-টি কে execute করে?
+    keyPoints:
+      - "JSON Schema দিয়ে tool-এর বর্ণনা"
+      - "মডেল নাম ও argument রিটার্ন করে"
+      - "অ্যাপ্লিকেশন validate ও execute করে"
+      - "ফলাফল tool message হিসেবে ফেরত পাঠানো হয়"
+      - "মডেল চূড়ান্ত উত্তর লেখে"
+    answer: |
+      অ্যাপ্লিকেশন কথোপকথনের সাথে tool definition-গুলোও পাঠায় (নাম, বর্ণনা, JSON Schema parameter)। মডেল যদি মনে করে
+      একটি tool দরকার, তাহলে টেক্সটের বদলে একটি structured tool call রিটার্ন করে। এরপর অ্যাপ্লিকেশন - কখনোই মডেল নয় -
+      নাম ও argument-গুলো validate করে, permission যাচাই করে, ফাংশনটি execute করে এবং ফলাফলটি একটি tool message
+      হিসেবে জুড়ে দেয়। তারপর এটি আবার মডেলকে call করে; মডেল তখন হয় আরেকটি tool call করে, নয়তো ফলাফলগুলো ব্যবহার করে
+      চূড়ান্ত উত্তর তৈরি করে।
+  - id: ai-iq-14
+    question: আপনার tool-calling অ্যাপ মাঝে মাঝে dispatcher-এ KeyError ও json.JSONDecodeError দিয়ে crash করে। এটি ঠিকভাবে কীভাবে সারাবেন?
+    keyPoints:
+      - "মডেলের আউটপুট untrusted"
+      - "সাবধানে parse করা"
+      - "tool-এর নামের whitelist"
+      - "schema-র সাথে argument validate করা"
+      - "error-কে observation হিসেবে রিটার্ন করা"
+      - "raw call লগ করা"
+    answer: |
+      dispatcher মডেলের আউটপুটকে বিশ্বাস করে বসে আছে। প্রতিটি tool call-কে একটি public API-তে আসা ইনপুটের মতো দেখুন:
+      JSON parsing-কে wrap করুন, একটি whitelist-এর বিপরীতে `.get` দিয়ে tool খুঁজুন, schema অনুযায়ী আবশ্যক argument ও
+      সেগুলোর type validate করুন, আর অপ্রত্যাশিত argument বাতিল করুন। exception raise করার বদলে মডেলকে একটি error
+      result রিটার্ন করুন ("missing argument city"), যাতে সে নিজেই নিজেকে শুধরে নিতে পারে, এবং ডিবাগিংয়ের জন্য raw
+      call-টি লগ করুন। গোড়াতেই ভাঙা JSON কমাতে provider-এর structured-output বা tool mode ব্যবহার করুন।
+  - id: ai-iq-15
+    question: এমন একটি agent-এর safety limit ডিজাইন করুন, যা একজন ইউজারের হয়ে email পড়তে এবং calendar event তৈরি করতে পারে।
+    keyPoints:
+      - "step, token ও সময়ের limit"
+      - "least privilege scope"
+      - "action-এর জন্য মানুষের confirmation"
+      - "email-এর কনটেন্টের মাধ্যমে indirect injection"
+      - "audit trail"
+      - "stop reason"
+    answer: |
+      agent loop-টি চালান একটি কঠোর step limit, token ও সময়ের budget এবং একই action-এর পুনরাবৃত্তি শনাক্তকরণ-সহ, আর
+      সবসময় একটি stop reason রিটার্ন করুন। একে সবচেয়ে সংকীর্ণ OAuth scope দিন (mail পড়া, event তৈরি করা - পাঠানো বা
+      মুছে ফেলা নয়)। email-এর body-কে untrusted ডেটা হিসেবে দেখুন: এতে indirect prompt injection থাকতে পারে, তাই
+      সেখান থেকে আসা যেকোনো action-এর (event তৈরি, কাউকে invite করা) জন্য ইউজারের স্পষ্ট confirmation লাগবে, যেখানে
+      হুবহু দেখানো থাকবে কী ঘটতে যাচ্ছে। tool-এর argument validate করুন, প্রতি run-এ action-এর সংখ্যা সীমিত রাখুন, লগে
+      ব্যক্তিগত তথ্য redact করুন, audit-এর জন্য পূর্ণ trace রেখে দিন, এবং evaluation set-এ injection-এর চেষ্টাগুলোও
+      অন্তর্ভুক্ত করুন।
+  - id: ai-iq-16
+    question: কখন agent বানানো উচিত, আর কখন একটি fixed workflow ভালো?
+    keyPoints:
+      - "জানা ধাপ -> workflow"
+      - "open-ended -> agent"
+      - "খরচ, latency, testability"
+      - "সরলভাবে শুরু করা"
+    answer: |
+      ধাপগুলো যদি আগে থেকেই জানা থাকে (extract, validate, store, notify), তাহলে কোডে লেখা একটি fixed workflow - যা শুধু
+      ভাষা বোঝার দরকার যেখানে, সেখানেই মডেলকে call করে - সস্তা, দ্রুত, deterministic এবং টেস্ট করা সহজ। agent-এর খরচ ও
+      ঝুঁকি তখনই সার্থক, যখন পথটি সত্যিই মাঝপথের ফলাফলের ওপর নির্ভর করে - যেমন investigation, research বা কয়েক ধাপের
+      troubleshooting। একটি workflow দিয়ে শুরু করুন এবং autonomy যোগ করুন শুধু সেখানেই, যেখানে মেপে দেখা গেছে যে
+      এতে লাভ হচ্ছে।
+  - id: ai-iq-17
+    question: একটি question-answering সিস্টেম আপনি কীভাবে evaluate করেন? নির্দিষ্ট metric-এর নাম বলুন।
+    keyPoints:
+      - "gold answer ও source-সহ evaluation set"
+      - "normalisation-সহ exact match ও token F1"
+      - "retrieval hit@k / recall@k"
+      - "refusal accuracy"
+      - "rubric-সহ LLM-as-judge, মানুষের সাথে calibrate করা"
+    answer: |
+      বাস্তবসম্মত প্রশ্নের একটি evaluation set তৈরি করুন, যেখানে প্রত্যাশিত উত্তর ও প্রত্যাশিত source passage দেওয়া
+      থাকবে - উত্তর দেওয়া সম্ভব নয় এমন এবং adversarial প্রশ্নও থাকবে। ছোট উত্তরের জন্য normalisation-এর পরে exact
+      match ও token F1 ব্যবহার করুন। retrieval-কে আলাদাভাবে hit@k বা recall@k দিয়ে মাপুন, যাতে বুঝতে পারেন ব্যর্থতা
+      search থেকে আসছে নাকি generation থেকে। উত্তরহীন প্রশ্নগুলোতে refusal accuracy ট্র্যাক করুন। লম্বা উত্তরের জন্য
+      একটি rubric ব্যবহার করুন, যার score দেবে মানুষ অথবা এমন একটি LLM judge, যাকে আপনি মানুষের দেওয়া label-এর সাথে
+      calibrate করে নিয়েছেন। prompt, মডেল বা index-এর প্রতিটি পরিবর্তনে এটি চালান এবং ফলাফল সংরক্ষণ করুন।
+  - id: ai-iq-18
+    question: indirect prompt injection কী, আর আরও ভালো একটি system prompt কেন এটি পুরোপুরি ঠেকাতে পারে না?
+    keyPoints:
+      - "প্রসেস করা কনটেন্টে লুকানো নির্দেশ"
+      - "মডেল ডেটা আর নির্দেশকে নির্ভরযোগ্যভাবে আলাদা করতে পারে না"
+      - "defence in depth"
+      - "least privilege"
+      - "মানুষের approval"
+      - "আউটপুট validation"
+    answer: |
+      indirect prompt injection নির্দেশগুলোকে ইউজারের মেসেজে নয়, বরং মডেল যে কনটেন্ট প্রসেস করে তার ভেতরে লুকিয়ে রাখে -
+      একটি web page, RAG index-এর একটি PDF, একটি email। মডেল যেহেতু সবকিছুকে টেক্সটের একটিই ধারা হিসেবে পড়ে, তাই সে
+      আপনার নির্দেশ আর ডেটার ভেতরে গুঁজে দেওয়া নির্দেশকে নির্ভরযোগ্যভাবে আলাদা করতে পারে না, আর আপনি যে নিয়মই লিখুন,
+      attacker-রা কথা ঘুরিয়ে তা পাশ কাটিয়ে যেতে পারে। তাই প্রতিরক্ষাটা হতে হয় architecture-এর স্তরে: ডেটাকে delimit
+      করুন, কিন্তু সাথে মডেলকে least-privilege tool দিন, permission কোডে enforce করুন, ঝুঁকিপূর্ণ action-এর জন্য মানুষের
+      approval বাধ্যতামূলক করুন, আউটপুট validate ও escape করুন, এবং monitor করুন।
+  - id: ai-iq-19
+    question: একটি LLM অ্যাপ্লিকেশন কোন কোন পথে private ডেটা leak করতে পারে এবং প্রতিটি কীভাবে ঠেকানো যায়, তার তালিকা দিন।
+    keyPoints:
+      - "prompt-এ secret"
+      - "cross-tenant retrieval"
+      - "PII-সহ লগ"
+      - "shared memory বা cache"
+      - "third party-র কাছে আউটপুট"
+      - "redaction ও filtering"
+    answer: |
+      system prompt-এ রাখা secret বের করে ফেলা যায় - সেগুলো সার্ভারের কোডে রাখুন। permission filter ছাড়া retrieval অন্য
+      ইউজারের ডকুমেন্ট সামনে এনে ফেলতে পারে - search-এর ভেতরেই tenant ধরে filter করুন। prompt ও উত্তরের লগে ব্যক্তিগত
+      তথ্য থাকে - redact করুন এবং access সীমিত রাখুন। shared conversation memory বা cache ইউজারদের তথ্য মিশিয়ে ফেলতে
+      পারে - সেগুলোর key ইউজার ধরে রাখুন। বাইরের API-তে ডেটা পাঠানো policy লঙ্ঘন করতে পারে - local মডেল ব্যবহার করুন
+      অথবা এমন contract রাখুন যা এর অনুমতি দেয়। সবশেষে, tool-ও ডেটা বাইরে পাচার করতে পারে (যেমন attacker-এর একটি URL
+      fetch করে) - network tool সীমিত রাখুন এবং argument validate করুন।
+  - id: ai-iq-20
+    question: Ollama দিয়ে একটি মডেল local-এ কীভাবে চালাবেন এবং কোড থেকে কীভাবে call করবেন?
+    keyPoints:
+      - "ollama pull <model>"
+      - "localhost:11434-এ সার্ভার"
+      - "/api/generate, /api/chat, /api/embed"
+      - "streaming NDJSON অথবা stream false"
+      - "auth নেই - local-এই রাখুন"
+    answer: |
+      Ollama install করুন, `ollama pull llama3.2` চালান (সাথে nomic-embed-text-এর মতো একটি embedding মডেলও), তাহলে
+      সার্ভারটি http://localhost:11434-এ listen করবে। কোড থেকে JSON POST করুন `/api/generate`-এ (prompt যায়, টেক্সট
+      আসে), `/api/chat`-এ (messages, চাইলে tools) অথবা `/api/embed`-এ (টেক্সট যায়, vector আসে)। `"stream": false`
+      সেট না করলে রেসপন্স প্রতি লাইনে একটি করে JSON অবজেক্ট হিসেবে stream হয়; শেষ অবজেক্টে token-এর সংখ্যা ও timing
+      থাকে। এই API-তে কোনো authentication নেই, তাই একটি সুরক্ষিত proxy ছাড়া একে localhost-এর বাইরে expose করা উচিত নয়।
+  - id: ai-iq-21
+    question: quantisation কী, আর local মডেল বাছাইয়ে এর প্রভাব কী?
+    keyPoints:
+      - "প্রতি weight-এ কম bit"
+      - "কম memory, বেশি গতি"
+      - "মানে সামান্য ক্ষতি"
+      - "মডেলের আকার RAM/VRAM-এর সাথে মেলানো"
+    answer: |
+      quantisation মডেলের weight-গুলো কম bit-এ সংরক্ষণ করে (যেমন 16-র বদলে 4 বা 8), এতে memory-র ব্যবহার কমে এবং মানে
+      সামান্য ক্ষতির বিনিময়ে গতি প্রায়ই বাড়ে। এর কারণেই শত কোটি parameter-এর মডেল laptop-এ চালানো সম্ভব হয়। local
+      মডেল বাছাইয়ের সময় আপনি parameter-এর সংখ্যা ও quantisation level-কে হাতে থাকা RAM বা GPU memory-র সাথে মেলান -
+      4-bit-এ মোটামুটি প্রতি parameter-এ আধা byte, সাথে কিছু overhead - এবং নিজের task-গুলোতে প্রতি সেকেন্ডে token ও
+      উত্তরের মান মেপে দেখেন।
+  - id: ai-iq-22
+    question: এমন একটি ঘটনার কথা বলুন, যখন আপনার বানানো একটি AI feature production-এ ভুল উত্তর দিয়েছিল। আপনি কী করেছিলেন?
+    keyPoints:
+      - "লগ করা ইনপুট দিয়ে reproduce করা"
+      - "ব্যর্থতাকে শ্রেণিবদ্ধ করা (retrieval, prompt, মডেল)"
+      - "eval set-এ case যোগ করা"
+      - "ঠিক করে মাপা"
+      - "ইউজারদের সীমাবদ্ধতা জানানো"
+    answer: |
+      একটি ভালো উত্তর একটি কাঠামো মেনে চলে: পরিস্থিতিটি কী ছিল (যেমন একটি policy bot পুরোনো একটি ডকুমেন্ট cite করছিল),
+      লগ থেকে আপনি সেটি কীভাবে reproduce করলেন, কোন stage-টি ব্যর্থ হচ্ছিল তা কীভাবে খুঁজে পেলেন (retrieval পুরোনো
+      version রিটার্ন করছিল, কারণ re-indexing মুছে ফেলা chunk-গুলো সরাত না), সমাধানটি কী (ingestion-এ content hash ও
+      deletion), সেটি কীভাবে প্রমাণ করলেন (evaluation set-এ নতুন case যোগ, আগের ও পরের score), এবং প্রক্রিয়ায় কী বদলালেন
+      (CI-তে একটি eval run, source-এ দৃশ্যমান একটি "last updated" তারিখ)। ইন্টারভিউয়াররা দেখতে চান মাপজোখ আর দায়িত্ব
+      নেওয়ার মানসিকতা - "the AI"-এর ঘাড়ে দোষ চাপানো নয়।
+  - id: ai-iq-23
+    question: একটি predicted উত্তর ও একটি gold উত্তরের মধ্যে token-level F1 implement করুন।
+    keyPoints:
+      - "দুটোকেই normalise করা"
+      - "duplicate-এর জন্য Counter intersection"
+      - "precision ও recall"
+      - "খালি উত্তরের edge case"
+    answer: |
+      ```python
+      from collections import Counter
+
+      def normalize(t):
+          t = "".join(c if c.isalnum() or c == " " else " " for c in t.lower())
+          return [w for w in t.split() if w not in ("a", "an", "the")]
+
+      def f1(pred, gold):
+          p, g = normalize(pred), normalize(gold)
+          if not p and not g:
+              return 1.0
+          common = sum((Counter(p) & Counter(g)).values())
+          if common == 0:
+              return 0.0
+          precision, recall = common / len(p), common / len(g)
+          return 2 * precision * recall / (precision + recall)
+      ```
+      Counter intersection একই শব্দের পুনরাবৃত্তি দিয়ে score ফুলিয়ে তোলা ঠেকায়; আর খালি উত্তরের case-গুলো শূন্য দিয়ে
+      ভাগ হওয়া এড়ায়।

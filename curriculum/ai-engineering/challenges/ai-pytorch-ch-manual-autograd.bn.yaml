@@ -1,0 +1,32 @@
+title: ছোট্ট একটি autograd engine-এর backward pass তৈরি করুন
+objective: একটি reverse-mode autograd engine-এ গুণ ও ReLU-র local gradient ইমপ্লিমেন্ট করা, gradient সঠিকভাবে জমিয়ে।
+instructions: |
+  `requires_grad=True` থাকা প্রতিটি tensor-এর জন্য PyTorch যা করে, `Value` তারই একটি ক্ষুদ্র সংস্করণ: প্রতিটি অপারেশন
+  নতুন একটি `Value` তৈরি করে, যা তার parent-দের মনে রাখে এবং একটি `_backward` ফাংশন রাখে, যা আউটপুটের gradient-কে
+  parent-দের কাছে পৌঁছে দেয়। `backward()` graph-টিকে topological ক্রমে সাজায় এবং loss থেকে leaf-এর দিকে প্রতিটি
+  `_backward` call করে।
+
+  যোগ ও বিয়োগ করা আছে। দুটি `TODO` সম্পূর্ণ করুন:
+
+  * `__mul__`: প্রতিটি factor-এর local gradient হলো **অন্য** factor-টি।
+  * `relu`: ইনপুট যেখানে `> 0`, সেখানে gradient অপরিবর্তিত অবস্থায় পার হয়ে যায়, নইলে `0`
+    (ঠিক `0`-তে gradient হলো `0`, PyTorch-এর মতোই)।
+
+  gradient-কে অবশ্যই **জমাতে** হবে (`+=`), কখনো overwrite করা চলবে না: প্রোগ্রামটি `loss = d * d` হিসাব করে, যেখানে একই
+  `Value` দুবার ব্যবহৃত হয়, আর প্রতিটি ব্যবহার তার নিজের ভাগটুকু যোগ করে।
+
+  **ইনপুট (stdin):** প্রতি লাইনে একটি sample: `x w b t`। ফাঁকা লাইন বাদ দিন।
+
+  **আউটপুট:** প্রতিটি sample-এর জন্য নতুন `Value` দিয়ে `loss = (relu(w*x + b) - t) ** 2` তৈরি করুন, `loss.backward()`
+  call করুন এবং 4 দশমিক ঘরসহ `loss=<..> dw=<..> db=<..> dx=<..>` প্রিন্ট করুন (`fmt` helper-টি দেওয়া আছে)।
+hints:
+  - "__add__-এর ধরনটিই অনুসরণ করুন: ভেতরে একটি _backward() লিখুন যা out.grad পড়ে, তারপর out._backward = _backward বসান।"
+  - "out = a * b-এর জন্য: a.grad += b.data * out.grad এবং b.grad += a.data * out.grad। += ব্যবহার করুন - d * d-তে দুটি factor-ই একই অবজেক্ট।"
+  - ReLU-র local slope হলো self.data > 0 হলে 1.0, নইলে 0.0; এটিকে out.grad দিয়ে গুণ করে self.grad-এ যোগ করুন।
+explanation: |
+  reverse-mode autograd-এর জন্য প্রতিটি অপারেশনে মাত্র দুটি উপাদান লাগে: forward মান এবং gradient পেছনে পাঠানোর একটি
+  local নিয়ম। গুণফলের বেলায় প্রতিটি factor পায় অন্য factor-টি গুণ আসা gradient; ReLU-র বেলায় gradient শুধু সেখানেই
+  প্রবাহিত হয় যেখানে ইনপুট ধনাত্মক ছিল। `backward()` node-গুলোতে উল্টো topological ক্রমে যায় বলে, প্রতিটি node কিছু
+  সামনে পাঠানোর আগেই তার সব ব্যবহারকারীর কাছ থেকে gradient পেয়ে যায়। `+=` দিয়ে জমানো অপরিহার্য: `d * d`-তে একই node
+  দুটি factor-ই, আর overwrite করলে `2 * d`-এর অর্ধেক হারিয়ে যেত। ঠিক এই একই কারণে PyTorch `.grad`-এ জমায় - এবং একই
+  কারণে optimizer-এর step-গুলোর মাঝে আপনাকে এটি শূন্য করতেই হয়।

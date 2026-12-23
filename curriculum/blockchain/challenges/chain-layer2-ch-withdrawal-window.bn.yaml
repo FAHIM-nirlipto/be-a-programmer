@@ -1,0 +1,27 @@
+title: "withdrawal window সম্পূর্ণ করুন"
+objective: "একটি optimistic rollup থেকে withdrawal কখন পরিশোধ করা যাবে সেই নিয়মগুলো বাস্তবায়ন করা।"
+instructions: |
+  একটি মডেল optimistic rollup-এর bridge contract সম্পূর্ণ করুন।
+
+  **ইনপুট:** লাইন 1 হলো সেকেন্ডে challenge period। বাকি লাইনগুলো কমান্ড, যেগুলোর সময় কখনো পেছনে যায় না:
+
+  * `post <batch> <time> <withdrawal id> ...` শূন্য বা একাধিক withdrawal-সহ একটি batch প্রকাশ করে। `posted` প্রিন্ট করুন।
+  * `dispute <batch> <time>` হলো batch-টি যে ভুয়া তার একটি **সঠিক** প্রমাণ। সময়টি যদি period শেষ হওয়ার **আগে** হয়
+    (`posted time + period`), তবে batch-টি সরিয়ে ফেলা হয়: `removed` প্রিন্ট করুন। period শেষ হয়ে গেলে `too late` প্রিন্ট
+    করুন। batch-টি না থাকলে বা আগেই সরানো হয়ে থাকলে `unknown batch` প্রিন্ট করুন।
+  * `claim <withdrawal id> <time>` টাকা চায়। যে নিয়মটি প্রথমে প্রযোজ্য হয় সেটি প্রিন্ট করুন:
+    1. আগেই পরিশোধ করা হয়েছে: `already paid`
+    2. বর্তমান কোনো batch-এ নেই: `not posted`
+    3. period এখনো শেষ হয়নি: `wait <seconds left>`
+    4. নইলে: `paid`
+
+  যে withdrawal-এর batch সরানো হয়েছে, সেটি নতুন একটি batch-এ নতুন period নিয়ে আবার post করা যায়।
+hints:
+  - "window-র শেষ হলো posted + PERIOD। dispute-এর জন্য লাগে now < end, আর claim-এর জন্য now >= end।"
+  - "কোনো batch সরাতে ডিকশনারি থেকে সেটি delete করুন। তখন claim তার withdrawal-গুলো আর খুঁজে পাবে না।"
+  - "claim-এ আগে paid set যাচাই করুন। তারপর batches.values()-এর উপর লুপ চালিয়ে id-টি খুঁজুন।"
+explanation: |
+  সময়ের দুটি যাচাই অবশ্যই একে অপরের হুবহু বিপরীত হতে হবে। যে সেকেন্ডে claim পরিশোধ হয় সেই একই সেকেন্ডে dispute অনুমোদিত হলে,
+  টাকা বেরিয়ে যাওয়ার পরেও batch সরানো যেত। একটি নিয়ম `now < end` আর অন্যটি `now >= end` রাখলে কোনো overlap বা ফাঁক থাকে না।
+  আগে `paid` যাচাই করলে নিশ্চিত হয় যে কোনো withdrawal দুবার পরিশোধ হবে না, সেটি দ্বিতীয় কোনো batch-এ এলেও। সম্পন্ন হওয়া
+  মেসেজের এই রেকর্ডটি বাস্তব bridge-এর সবচেয়ে গুরুত্বপূর্ণ অংশগুলোর একটি।

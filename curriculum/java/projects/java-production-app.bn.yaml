@@ -1,0 +1,133 @@
+title: প্রোডাকশন-মানের Library প্ল্যাটফর্ম
+summary: >
+  জাভা ট্র্যাকের capstone: Spring পর্যায়ে ধীরে ধীরে যে Library API বানিয়েছেন, সেটিকে এমন অবস্থায় নিন যাতে একটি
+  প্রতিষ্ঠান সত্যিই চালাতে পারে - বই, কপি, সদস্য, loan, reservation ও fine সহ বহু-শাখার লাইব্রেরি প্ল্যাটফর্ম;
+  Flyway, Testcontainers, JWT security, OpenAPI, structured log, metrics ও tracing, Docker Compose, CI/CD,
+  performance budget, একটি আসল host-এ deployment, আর পেশাদার দল যে অপারেশনাল ডকুমেন্টগুলো (runbook, ADR) আশা করে।
+scenario: |
+  একটি মাঝারি আকারের শহরের সিটি কাউন্সিল ছয়টি পাবলিক লাইব্রেরি শাখা চালায়, যেখানে মিলিয়ে 120,000টি item আর 25,000 জন
+  সদস্য। তাদের বর্তমান ব্যবস্থা একটি সাপোর্টবিহীন ডেস্কটপ প্রোডাক্ট, যা কেবল শাখার নেটওয়ার্কের ভেতরে চলে। কাউন্সিল একটি
+  আধুনিক প্ল্যাটফর্ম চায়: সদস্যরা অনলাইনে বই reserve করে যেকোনো শাখা থেকে তুলবেন, গ্রন্থাগারিকেরা loan ও শাখার মধ্যে
+  transfer পরিচালনা করবেন, fine সব জায়গায় একই নিয়মে হিসাব হবে, আর কাউন্সিলের IT দল - মাত্র দুজন - মূল ডেভেলপারকে ছাড়াই
+  এটি deploy, monitor ও পুনরুদ্ধার করতে পারবে। আপনি সেই ডেভেলপার; আপনাকে দিতে হবে চালু সিস্টেম, আর IT দল যাতে সেটির পুরো
+  দায়িত্ব নিতে পারে তার জন্য প্রয়োজনীয় সবকিছু।
+functional:
+  - title-এর catalogue ও প্রতি শাখার বাস্তব কপি, full-text search ও শাখাভিত্তিক availability সহ
+  - JWT authentication (refresh token) সহ সদস্য অ্যাকাউন্ট, role MEMBER, LIBRARIAN ও ADMIN, আর গ্রন্থাগারিকদের শাখা নির্ধারণ
+  - যেকোনো শাখায় loan ও ফেরত; renewal (সর্বোচ্চ 2) করা যায়, যদি না title-টির reservation থাকে
+  - প্রতি title-এ reservation queue; কোনো কপি ফেরত এলে পরের সদস্যের জন্য 3 দিন ধরে রাখা হয় এবং তাঁকে জানানো হয়
+  - শাখার মধ্যে কপি transfer, in-transit status সহ
+  - সদস্যের ধরন অনুযায়ী configurable policy দিয়ে fine হিসাব, payment রেকর্ড, আর নির্দিষ্ট সীমার উপরে ধার নেওয়া বন্ধ
+  - scheduled job - overdue reminder, মেয়াদ শেষ হওয়া hold, রাতের পরিসংখ্যান - একাধিক instance-এ চালানো নিরাপদ (ShedLock বা database lock)
+  - Admin dashboard API - প্রতি শাখায় প্রতিদিনের loan, সবচেয়ে বেশি reserve হওয়া title, overdue হার, বকেয়া fine
+  - বিদ্যমান catalogue (120,000 row) CSV থেকে import, মাঝপথে থেমে গেলে আবার শুরু করা যায় এমন batch job হিসেবে
+nonFunctional:
+  - "Performance budget: 2 vCPU / 4 GB host-এ 50 requests/second-এ search ও loan endpoint-এর p95 200 ms-এর নিচে, CI-তে k6 load test বা ডকুমেন্ট করা রান দিয়ে যাচাই"
+  - schema-র মালিক Flyway; zero-downtime-বান্ধব migration (expand, migrate, contract) একটি ADR-এ ডকুমেন্ট করা
+  - Security - OWASP Top 10 রিভিউ, dependency scanning (OWASP Dependency-Check বা GitHub Dependabot), secret শুধু environment-এ, reverse proxy-র পেছনে HTTPS
+  - "Observability: request ও trace id সহ structured JSON log, Prometheus endpoint সহ Micrometer metrics, health/readiness probe, এবং অন্তত দুটি dashboard ও তিনটি alert সংজ্ঞায়িত"
+  - টেস্ট কৌশল - unit, slice ও Testcontainers integration test, domain ও application কোডে অন্তত 80% line coverage; public API-র contract test
+  - পুনরুৎপাদনযোগ্য build - প্রতি push-এ CI (build, test, scan, image), version ও commit দিয়ে tag করা image, Docker Compose দিয়ে এক command-এ লোকাল চালু
+  - Operability - সাধারণ incident-এর runbook, অন্তত একবার পরীক্ষা করা PostgreSQL backup ও restore পদ্ধতি, rollback পদ্ধতি
+  - C4-ধাঁচের context ও container diagram এবং অন্তত পাঁচটি Architecture Decision Record দিয়ে architecture ডকুমেন্ট করা
+architecture: |
+  hexagonal module সহ একটি modular monolith, reverse proxy-র পেছনে একটি container হিসেবে deploy করা, সাথে PostgreSQL ও একটি
+  observability stack। module-গুলো application service ও event দিয়ে যোগাযোগ করে বলে পরে আলাদা করা সম্ভব।
+
+  ```text
+                Internet ── HTTPS ──> Caddy / Nginx (TLS, gzip, rate limit)
+                                             │
+                               ┌─────────────v──────────────────────────────────┐
+                               │ library-platform (Spring Boot 3.5, Java 21)    │
+                               │  modules: catalog | membership | circulation   │
+                               │           reservations | fines | branches      │
+                               │           reporting | importer | notifications │
+                               │  each: domain / application(ports) / adapters  │
+                               │  cross-cutting: security(JWT), errors, logging │
+                               └──────┬───────────────┬──────────────┬─────────┘
+                                      │ JDBC (Hikari) │ SMTP port     │ /actuator/prometheus
+                                      v               v               v
+                            PostgreSQL 16 (+ daily   Mail service   Prometheus ──> Grafana dashboards + alerts
+                            pg_dump backups)                         Loki / log files <── JSON logs
+  CI (GitHub Actions): build -> unit/slice/IT tests (Testcontainers) -> dependency scan -> image -> deploy staging -> smoke test -> manual approve -> prod
+  ```
+api:
+  - description: প্রতি শাখার availability সহ full-text catalogue search
+  - description: "Access ও refresh token ফেরত দেয়"
+  - description: "LIBRARIAN - barcode দিয়ে একটি কপি সদস্য কার্ডে ধার দেওয়া; blocked, সীমায় বা কপি unavailable হলে 409"
+  - description: "LIBRARIAN - যেকোনো শাখায় ফেরত; hold, transfer ও fine চালু করে"
+  - description: "MEMBER (নিজের loan) - অন্যরা reserve করে থাকলে বা renewal সীমা শেষ হলে 409"
+  - description: "MEMBER - একটি শাখায় তোলার জন্য title reserve করা"
+  - description: "MEMBER - নিজের reservation বাতিল"
+  - description: সদস্যের সক্রিয় loan, hold ও fine
+  - description: "LIBRARIAN - একটি কপি অন্য শাখায় পাঠানো"
+  - description: "LIBRARIAN - payment রেকর্ড করা"
+  - description: "ADMIN - catalogue CSV আপলোড; job id ফেরত দেয়; GET /api/admin/imports/{id} অগ্রগতি দেখায়"
+  - description: "ADMIN - প্রতি শাখায় প্রতিদিনের loan, overdue হার, শীর্ষ reserve হওয়া title, বকেয়া fine"
+tasks:
+  - context ও container diagram এবং প্রথম ADR-গুলো (modular monolith, PostgreSQL, JWT, Flyway, hosting) লিখুন
+  - repository সেটআপ করুন - Maven wrapper, formatting, CI pipeline-এর কাঠামো, PostgreSQL সহ Docker Compose
+  - feature লেখার আগেই module সীমা ও ArchUnit rule ঠিক করুন
+  - full-text search সহ catalogue ও কপি বাস্তবায়ন করুন; তারপর membership ও security
+  - কপিতে optimistic locking ও partial unique index দিয়ে circulation (loan, ফেরত, renewal) বাস্তবায়ন করুন
+  - reservation ও hold, transfer এবং fine আলাদা module হিসেবে বাস্তবায়ন করুন, যারা event দিয়ে যোগাযোগ করে
+  - ShedLock সহ scheduled job যোগ করুন; অগ্রগতি ট্র্যাকিং সহ পুনরায় শুরু করা যায় এমন CSV importer যোগ করুন
+  - observability যোগ করুন - JSON log, trace id, নিজস্ব business metric (loans_created_total, holds_expired_total), Prometheus endpoint, Grafana dashboard, alert rule
+  - k6 load test লিখুন, প্রধান bottleneck খুঁজে ঠিক করুন এবং performance budget-এর সাথে ফলাফল রেকর্ড করুন
+  - security শক্ত করুন - dependency scanning, proxy-তে security header, auth-এ rate limiting, OWASP রিভিউ checklist
+  - HTTPS সহ একটি আসল VM বা container প্ল্যাটফর্মে deploy করুন; production-এর জন্য manual approval সহ CI থেকে deployment স্বয়ংক্রিয় করুন
+  - runbook, backup/restore পদ্ধতি (এবং একবার restore পরীক্ষা করুন), rollback পদ্ধতি ও চূড়ান্ত README লিখুন
+milestones:
+  - id: m1
+    title: ভিত্তি ও সিদ্ধান্ত
+    description: feature-এর আগে repository, pipeline, architecture ও ADR।
+    acceptance:
+      - প্রতি push-এ CI চলে এবং টেস্ট বা formatting error-এ ব্যর্থ হয়
+      - docker compose up PostgreSQL আর Flyway প্রয়োগ করা একটি ফাঁকা অ্যাপ চালু করে
+      - Context/container diagram ও অন্তত তিনটি ADR commit করা
+  - id: m2
+    title: Catalogue, সদস্য ও security
+    description: authentication ও role সহ ভিত্তির module-গুলো।
+    acceptance:
+      - full-text search শাখাভিত্তিক availability সহ ranked ফলাফল দেয়
+      - refresh token সহ JWT login; MEMBER, LIBRARIAN ও ADMIN নিয়ম 401 ও 403-এর জন্য টেস্ট করা
+      - 120,000 row-এর CSV import সম্পন্ন হয়, বাধা পেলে আবার শুরু করা যায় এবং অগ্রগতি জানায়
+  - id: m3
+    title: Circulation, reservation, transfer ও fine
+    description: মূল business প্রক্রিয়াগুলো।
+    acceptance:
+      - একই কপি একসাথে ধার দেওয়ার একাধিক চেষ্টায় ঠিক একটি loan তৈরি হয় (টেস্ট করা)
+      - অপেক্ষমাণ reservation থাকা কপি ফেরত এলে পরের সদস্যের জন্য ON_HOLD হয় এবং notification যায়
+      - fine সদস্যের ধরন অনুযায়ী configured policy মেনে হয় এবং সীমার উপরে ধার নেওয়া বন্ধ করে
+  - id: m4
+    title: Background job ও observability
+    description: নির্ভরযোগ্য job এবং সিস্টেম কী করছে তা দেখার ক্ষমতা।
+    acceptance:
+      - দুটি app instance থাকলেও scheduled job প্রতি schedule-এ ঠিক একবার চলে (দেখানো হয়েছে)
+      - log JSON আকারে request ও trace id সহ; business metric Prometheus-এ দেখা যায়
+      - দুটি Grafana dashboard ও তিনটি alert rule (error rate, p95 latency, ব্যর্থ job) কোড হিসেবে commit করা
+  - id: m5
+    title: Performance ও security শক্তিশালীকরণ
+    description: budget পূরণ করুন এবং সাধারণ ফাঁকগুলো বন্ধ করুন।
+    acceptance:
+      - k6 রিপোর্টে search ও loan endpoint-এ 50 req/s-এ p95 200 ms-এর নিচে, আগে-পরের সংখ্যা সহ
+      - dependency scan-এ কোনো high বা critical finding নেই; OWASP Top 10 checklist নোট সহ সম্পন্ন
+      - ডকুমেন্টে curl উদাহরণ দিয়ে rate limiting ও security header যাচাই করা
+  - id: m6
+    title: Deployment ও অপারেশন
+    description: আসল পরিবেশে চালানো এবং হস্তান্তর করা।
+    acceptance:
+      - pipeline থেকে manual approval ধাপ সহ deploy হয়ে প্ল্যাটফর্মটি একটি public HTTPS URL-এ চলে
+      - একটি backup নতুন ডেটাবেসে restore করা হয়েছে এবং ধাপগুলো runbook-এ লেখা
+      - runbook অন্তত পাঁচটি incident (DB down, disk full, ধীর response, ফাঁস হওয়া secret, ব্যর্থ migration) ও একটি rollback কভার করে
+reviewChecklist:
+  - fresh clone থেকে এক command-এ এবং pipeline থেকে public HTTPS URL-এ সিস্টেমটি চলে
+  - টেস্ট module সীমা বাধ্যতামূলক করে; domain-এ কোনো framework import নেই
+  - concurrency-সংবেদনশীল অপারেশন (lend, hold, কপির stock) সুরক্ষিত ও টেস্ট করা
+  - migration-গুলো zero-downtime নিরাপত্তার জন্য রিভিউ করা এবং একটি ADR-এ ডকুমেন্ট করা
+  - প্রতিটি alert-এর runbook entry আছে; dashboard-এ technical metric-এর পাশাপাশি business metric-ও দেখায়
+  - প্রমাণ সহ performance budget পূরণ হয়েছে, আর প্রধান bottleneck-এর সমাধান ব্যাখ্যা করা
+  - repository বা image-এ কোনো secret নেই; dependency scan পরিষ্কার, অথবা ব্যতিক্রমের যুক্তি দেওয়া
+  - backup অন্তত একবার restore করা হয়েছে
+  - log structured, পরস্পর সম্পর্কিত করা যায় এবং প্রয়োজনের বাইরে কোনো ব্যক্তিগত তথ্য নেই
+  - ADR-গুলো সৎভাবে trade-off ব্যাখ্যা করে, ইচ্ছাকৃতভাবে কী বাদ দেওয়া হয়েছে তা সহ

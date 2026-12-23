@@ -1,0 +1,106 @@
+title: Shop dataset-এর উপর সেলস রিপোর্টিং সিস্টেম
+summary: >
+  অ্যাকাডেমির `shop` dataset-কে একটি রিপোর্টিং layer-এ রূপ দিন। আপনি documented view, CTE ও window-function কুয়েরি
+  লিখবেন যা ম্যানেজমেন্টের প্রশ্নের উত্তর দেয়, ধাপে ধাপে (incrementally) refresh হওয়া একটি ছোট star-schema ধাঁচের
+  summary টেবিল বানাবেন, আর প্রতিটি রিপোর্টের আগে চলে এমন data-quality check রাখবেন। একটি পাইথন স্ক্রিপ্ট রিপোর্টগুলো
+  CSV-তে export করবে।
+scenario: |
+  `shop` dataset-এর অনলাইন দোকানটি বড় হচ্ছে। প্রতি সোমবার প্রতিষ্ঠাতারা একজন ডেভেলপারকে "কিছু সংখ্যা বের করে দিতে" বলেন:
+  মাসভিত্তিক revenue, সেরা গ্রাহক, যে পণ্য কখনো বিক্রি হয় না, মানুষ কীভাবে payment করে, আর payment হওয়া order শিপিংয়ের
+  আগে কতদিন অপেক্ষা করে। প্রত্যেক ডেভেলপার কুয়েরি আলাদাভাবে লেখেন, তাই সংখ্যা কখনো মেলে না আর কেউ সেগুলো বিশ্বাস করে না।
+  আপনাকে একটি বিশ্বস্ত রিপোর্টিং layer বানাতে বলা হয়েছে: সর্বসম্মত সংজ্ঞা, পুনর্ব্যবহারযোগ্য view, ডেটা ভাঙা থাকলে রিপোর্ট
+  থামিয়ে দেয় এমন check, আর বারবার করা যায় এমন export।
+functional:
+  - "একটি metric dictionary: revenue, order count, active customer, AOV (average order value), repeat rate-এর লিখিত সংজ্ঞা।"
+  - "View: v_order_totals, v_monthly_sales, v_customer_lifetime, v_category_sales (সব category, শূন্য সহ)।"
+  - "Window-function রিপোর্ট: revenue অনুযায়ী গ্রাহকের rank, running monthly revenue, LAG দিয়ে month-over-month growth, প্রতি category-র সেরা 3টি পণ্য।"
+  - "Cohort রিপোর্ট: joined_on মাস অনুযায়ী গ্রাহকদের দল এবং পরের মাসগুলোতে কতজন order করেছেন।"
+  - "Data-quality check: order total-এর সাথে না মেলা payment, payment ছাড়া paid/shipped order, list price থেকে ভিন্ন দামের order line।"
+  - "daily_sales(day, category_id, units, revenue) নামে একটি summary টেবিল, যা শুধু নতুন দিনগুলোর জন্য incrementally refresh হয়।"
+  - "একটি পাইথন sqlite3 স্ক্রিপ্ট যা check চালায়, ব্যর্থ হলে থেমে যায় এবং প্রতিটি রিপোর্ট CSV-তে export করে।"
+nonFunctional:
+  - "প্রতিটি রিপোর্ট v_order_totals-এর সাথে মেলে (মোট যোগফল poisha পর্যন্ত মিলবে)।"
+  - "প্রতিটি view ও রিপোর্ট ফাইলের শুরুতে সংজ্ঞা ও owner সহ একটি header comment থাকে।"
+  - "cancelled order প্রতিটি metric-এ ধারাবাহিকভাবে ও স্পষ্টভাবে সামলানো হয়।"
+  - "100x বড় করা dataset-এও (synthetic row তৈরি করুন) রিপোর্ট 1 সেকেন্ডের কম সময়ে চলে - plan সংগ্রহ করা।"
+  - "সম্ভব হলে কুয়েরিগুলো portable SQL-এ লেখা; dialect-নির্দিষ্ট অংশ documented।"
+architecture: |
+  ```text
+   datasets/sql/shop.sql (source tables)
+          |
+          v
+   +--------------------+     +------------------------+
+   | checks/*.sql       |---->| run_reports.py         |  stops if any check returns rows
+   +--------------------+     |  1. run checks         |
+          |                   |  2. refresh daily_sales|
+          v                   |  3. export CSV         |
+   +--------------------+     +-----------+------------+
+   | views/*.sql        |                 |
+   | v_order_totals     |                 v
+   | v_monthly_sales    |          reports/*.csv
+   | v_customer_lifetime|
+   +--------------------+
+          |
+          v
+   daily_sales (summary table, incremental refresh)
+  ```
+tasks:
+  - "\"প্রতিষ্ঠাতাদের\" সাক্ষাৎকার নিন (প্রশ্নগুলো লিখে রাখুন) এবং কোনো SQL লেখার আগে metric dictionary তৈরি করুন।"
+  - "v_order_totals বানান এবং প্রমাণ করুন যে এটি order_items-এর সাথে মেলে।"
+  - "CTE দিয়ে বাকি view-গুলো বানান; প্রতিটিকে ছোট ও টেস্ট করা রাখুন।"
+  - "window-function রিপোর্টগুলো লিখুন (rank, running total, LAG growth, প্রতি group-এ top-N)।"
+  - "cohort রিপোর্ট লিখুন।"
+  - "data-quality check-গুলো এমন কুয়েরি হিসেবে লিখুন যা ত্রুটিপূর্ণ row ফেরত দেয় (খালি = পাস)।"
+  - "নতুন দিনগুলোর জন্য INSERT ... ON CONFLICT DO UPDATE দিয়ে daily_sales-এর incremental refresh ইমপ্লিমেন্ট করুন।"
+  - "parameterised SQL, report_runs log row ও CSV export সহ run_reports.py লিখুন।"
+  - "100x synthetic dataset তৈরি করুন, সবচেয়ে ধীর রিপোর্টের EXPLAIN QUERY PLAN নিন এবং index যোগ করুন।"
+milestones:
+  - id: m1
+    title: সংজ্ঞাগুলোতে একমত হওয়া
+    description: metric dictionary লিখুন এবং "sign off" করিয়ে নিন।
+    acceptance:
+      - "প্রতিটি metric-এর সহজ ভাষার সংজ্ঞা, SQL expression এবং cancelled order কীভাবে ধরা হয় তা আছে।"
+      - "অন্তত 5টি ব্যবসায়িক প্রশ্ন, প্রতিটির উত্তর দেয় এমন রিপোর্ট সহ তালিকাভুক্ত।"
+  - id: m2
+    title: মূল view
+    description: base view-গুলো বানান ও যাচাই করুন।
+    acceptance:
+      - "v_order_totals-এর SUM(total) আর order_items-এর SUM(quantity*unit_price) সমান।"
+      - "v_category_sales পাঁচটি category-ই দেখায়, শূন্য বিক্রিওয়ালাগুলোও।"
+      - "প্রতিটি view ফাইল একটি comment block (উদ্দেশ্য, grain, সংজ্ঞা) দিয়ে শুরু হয়।"
+  - id: m3
+    title: বিশ্লেষণমূলক রিপোর্ট
+    description: Window function, cohort ও প্রতি group-এ top-N।
+    acceptance:
+      - "গ্রাহক ranking-এ DENSE_RANK ব্যবহার করা হয়েছে এবং tie ব্যাখ্যা করা আছে।"
+      - "month-over-month growth LAG ব্যবহার করে এবং প্রথম মাস (NULL) স্পষ্টভাবে সামলায়।"
+      - "কোনো category-তে 3টির কম পণ্য বিক্রি হলেও প্রতি category-র সেরা 3 পণ্য সঠিক আসে।"
+  - id: m4
+    title: Data-quality gate
+    description: ভুল রিপোর্ট আটকায় এমন check।
+    acceptance:
+      - "অন্তত 4টি check আছে, প্রতিটি ত্রুটিপূর্ণ row ফেরত দেয়।"
+      - "কোনো check row ফেরত দিলে run_reports.py export করতে অস্বীকার করে এবং FAILED_CHECKS রেকর্ড করে।"
+      - "ইচ্ছা করে ভাঙা একটি row (টেস্টে insert করা) gate-কে ব্যর্থ করায়।"
+  - id: m5
+    title: Incremental summary ও export
+    description: daily_sales incrementally refresh করুন এবং CSV export করুন।
+    acceptance:
+      - "refresh দুবার চালালে কোনো সংখ্যা দ্বিগুণ হয় না (idempotent)।"
+      - "শুধু শেষ refresh হওয়া দিনের পরের দিনগুলো আবার হিসাব হয়, সাথে একটি documented late-data window।"
+      - "CSV ফাইলগুলো header সহ spreadsheet-এ ঠিকভাবে খোলে।"
+  - id: m6
+    title: বড় ডেটায় performance
+    description: প্রমাণ করুন যে 100x ডেটাতেও রিপোর্টগুলো দ্রুত চলে।
+    acceptance:
+      - "সবচেয়ে ধীর রিপোর্টের আগে-পরের EXPLAIN QUERY PLAN timing সহ commit করা আছে।"
+      - "যোগ করা প্রতিটি index সেটি ব্যবহার করে এমন একটি কুয়েরি দিয়ে যৌক্তিক প্রমাণিত।"
+reviewChecklist:
+  - "প্রতিটি রিপোর্টের প্রতিটি সংখ্যা v_order_totals-এর সাথে মেলে।"
+  - "cancelled order সব জায়গায় একইভাবে সামলানো হয়।"
+  - "যেখানে \"শূন্য\" row দেখাতে হবে সেখানে outer join ব্যবহার করা হয়েছে, এবং WHERE clause তা বাতিল করে দেয় না।"
+  - "window function-গুলোর ORDER BY deterministic (tie-breaker column সহ)।"
+  - "refresh idempotent।"
+  - "পাইথন স্ক্রিপ্ট ? placeholder এবং explicit transaction সহ একটিমাত্র connection ব্যবহার করে।"
+  - "ডেটা ভাঙা থাকলে check export আটকে দেয়।"
+  - "আগে-পরের plan ও timing যুক্ত আছে।"

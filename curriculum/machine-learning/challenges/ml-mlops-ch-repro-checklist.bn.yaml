@@ -1,0 +1,44 @@
+title: "এই training run কি reproduce করা যাবে?"
+objective: randomness, ডেটা, কোড ও environment জুড়ে একটি reproducibility checklist-এর বিপরীতে training run-এর manifest যাচাই করা।
+instructions: |
+  কোনো মডেল promote করার আগে platform training স্ক্রিপ্টের log করা **run manifest** যাচাই করে। checklist-টি লিখুন। parsing
+  starter কোডে করা আছে: `manifest`-এ প্রতিটি key-র শেষ মানটি থাকে, আর প্রতিটি `requirement=` লাইন জমা হয় `requirements`-এ।
+
+  **ইনপুট (stdin)**: `key=value` লাইন (key ও value-র চারপাশের স্পেস ছেঁটে ফেলা হয়; ফাঁকা লাইন এবং `#` দিয়ে শুরু হওয়া লাইন
+  উপেক্ষা করা হয়)।
+
+  **ছয়টি যাচাই, সবসময় এই ক্রমে প্রিন্ট হবে**
+
+  | যাচাই | PASS হয় যখন | FAIL বার্তা |
+  |---|---|---|
+  | `seed` | আছে এবং শুধু digit | `missing` / `not a non-negative integer (<value>)` |
+  | `data_version` | আছে এবং কোনো চলমান reference নয়: `latest`, `head`, `main`, `master`, `current` (যেকোনো অক্ষরের case) | `missing` / `moving reference <value>` |
+  | `git_commit` | 7 থেকে 40টি character, সবই lowercase hex `0-9a-f` | `missing` / `not a commit hash (<value>)` |
+  | `git_dirty` | `false` (যেকোনো অক্ষরের case) | `missing` / `uncommitted changes` (`true` হলে, যেকোনো case) / `unknown value <value>` |
+  | `requirements` | অন্তত একটি আছে, এবং প্রতিটি pinned | `none listed` / `<requirement> is not pinned` (প্রতিটি খারাপ requirement-এ একটি লাইন, ইনপুটের ক্রমে) |
+  | `python` | ঠিক তিনটি dot দিয়ে আলাদা করা সংখ্যা, যেমন `3.12.4` | `missing` / `not an exact version (<value>)` |
+
+  একটি requirement **pinned** যখন সেটি `name==version` আকারের, name ও version দুটোই ফাঁকা নয়, এবং ওই একটিমাত্র `==` বাদে এতে
+  `< > = ~ ! , *` character-গুলোর কোনোটি নেই।
+
+  **আউটপুট**: `PASS <check>` বা `FAIL <check>: <message>` লাইনগুলো, তারপর `verdict: reproducible` অথবা
+  `verdict: not reproducible, <n> problem` (n > 1 হলে `problems`), যেখানে n হলো FAIL লাইনের সংখ্যা।
+hints:
+  - ফলাফলগুলো `(check, problem_or_None)` জোড়ার একটি লিস্টে জমা করুন, প্রতি যাচাইয়ে একটি `if/elif` block, এবং শেষে সব প্রিন্ট করুন। তখন সমস্যা গোনা সহজ হয়ে যায়।
+  - "কাজের string টুল - `s.isdigit()` (লক্ষ করুন `'-7'.isdigit()` False), `s.lower()`, `set(s) <= set('0123456789abcdef')`, এবং version-এর অংশ গুনতে `s.split('.')`।"
+  - "pinning-এর জন্য `name, sep, version = req.partition('==')`; এটি pinned যদি `sep`, `name` ও `version` কোনোটিই ফাঁকা না হয় এবং `name + version`-এ `<>=~!,*`-এর কোনোটি না থাকে।"
+explanation: |
+  একটি মডেল reproduce করা মানে একই উপকরণ থেকে একই artefact আবার তৈরি করা। প্রতিটি যাচাই একটি করে উপকরণ পাহারা দেয়:
+
+  * **seed** - split, initialisation ও sampling-এর randomness স্থির করে। অনেক library (যেমন NumPy-র `default_rng`) কেবল
+    অঋণাত্মক seed গ্রহণ করে।
+  * **data_version** - `latest` বা `main` নির্দেশ করে *আজকে* ডেটা যা আছে তাকে; একটি content hash বা DVC/S3 version সবসময় একই
+    byte বোঝায়।
+  * **git_commit** ও **git_dirty** - একটি commit কোডকে চিহ্নিত করে, তবে কেবল যদি training চলার সময় কোনো commit না করা
+    পরিবর্তন না থাকে। dirty tree মানে log করা commit-টি সেই কোড নয় যা মডেলটি তৈরি করেছে।
+  * **requirements** - `scikit-learn>=1.5` আগামী বছর অন্য একটি version install করবে; `numpy==2.*` এবং `~=`-ও version সরতে
+    দেয়। কেবল পূর্ণ version-সহ `==`-ই library-কে জমাট রাখে।
+  * **python** - `3.12` হলো release-এর একটি পরিবার; `3.12.4` একটিমাত্র release।
+
+  বাস্তব platform-গুলো এ ধরনের যাচাইকে promotion gate হিসেবে চালায়: MLflow স্বয়ংক্রিয়ভাবে Git commit ও environment রেকর্ড করে,
+  DVC `dvc.lock`-এ ডেটার hash রাখে, আর একটি CI job checklist-এ ব্যর্থ run-এর মডেল register করতে অস্বীকার করে।

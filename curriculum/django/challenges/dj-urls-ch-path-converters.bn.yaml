@@ -1,0 +1,29 @@
+title: ছোট্ট একটি router-কে int ও slug converter শেখান
+objective: Django-র ধাঁচের path converter তৈরি করা, যেগুলো URL-এর অংশ match-ও করে আবার রূপান্তরও করে।
+instructions: |
+  starter-এ Campus Events-এর জন্য Django-র `path()` routing-এর একটি ক্ষুদ্র সংস্করণ আছে। এটি শুধু `str` converter-ই
+  বোঝে, তাই `/venues/abc/` ভুলভাবে `venues/<int:pk>/`-এর সাথে match করে এবং `pk` সংখ্যা `7`-এর বদলে টেক্সট `'7'` হয়ে
+  পৌঁছায়।
+
+  `int` ও `slug` converter এমনভাবে যোগ করুন যাতে সেগুলো Django-র built-in converter-গুলোর মতোই আচরণ করে:
+
+  | Converter | যা match করে | পাইথনের মান |
+  |---|---|---|
+  | `str` (`<name>`-এর জন্য এটিই default) | `/` ছাড়া যেকোনো অ-ফাঁকা টেক্সট | `str` |
+  | `int` | এক বা একাধিক অঙ্ক `0-9` (কোনো চিহ্ন ছাড়া) | `int` |
+  | `slug` | ASCII অক্ষর, অঙ্ক, `-` ও `_` | `str` |
+
+  **ইনপুট (stdin):** প্রতি লাইনে একটি করে path, যা `/` দিয়ে শুরু হয়।
+  **আউটপুট:** প্রতিটি path-এর জন্য match হওয়া view-এর নাম ও keyword argument-এর dict, যেমন
+  `venue_detail {'pk': 7}`, অথবা কোনো প্যাটার্ন match না করলে `404`। প্যাটার্নগুলো উপর থেকে নিচে চেষ্টা করা হয় এবং পুরো
+  path-টিকেই match করতে হবে (Django-র মতো)। প্যাটার্নের লিস্টটি বদলাবেন না।
+hints:
+  - routing engine আগে থেকেই কাজ করছে - আপনার দরকার শুধু CONVERTERS dict-এ আরও দুটি entry।
+  - "প্রতিটি entry হলো একটি regex স্ট্রিং আর সাথে সেই ফাংশন, যা match হওয়া টেক্সটকে রূপান্তর করে। কোন built-in \"7\"-কে 7 বানায়?"
+  - "int হলো `(r\"[0-9]+\", int)`; slug-এর জন্য অক্ষর, অঙ্ক, hyphen ও underscore নিয়ে একটি character class ব্যবহার করুন, রূপান্তর হবে `str` দিয়ে।"
+explanation: |
+  Django-র একটি path converter আসলে দুটি জিনিস: একটি regular expression, যা ঠিক করে URL-এর কোনো segment match করছে
+  কি না, আর একটি `to_python()` ধাপ, যা টেক্সটটি আপনার view-তে পৌঁছানোর আগে সেটিকে রূপান্তর করে। এ কারণেই
+  `def venue_detail(request, pk)` একটি `int` পায়, আর `/venues/abc/` আপনার view-কে ক্র্যাশ না করিয়ে 404 দেয়। Django-র
+  built-in converter-গুলো হলো `str` (`[^/]+`), `int` (`[0-9]+`), `slug` (`[-a-zA-Z0-9_]+`), `uuid` এবং `path` (`.+`,
+  slash চলে)। `register_converter()` দিয়ে আপনি নিজের converter-ও register করতে পারেন।

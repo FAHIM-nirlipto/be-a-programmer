@@ -1,0 +1,34 @@
+title: টাকা উধাও হওয়া চলবে না
+objective: BEGIN, COMMIT ও ROLLBACK দিয়ে দুই statement-এর একটি টাকা transfer-কে atomic করা।
+instructions: |
+  ছোট্ট একটি wallet সার্ভিস SQLite-এ balance জমা রাখে। একটি transfer মানে দুটি `UPDATE`: এক account থেকে টাকা কেটে
+  নেওয়া, আরেকটিতে যোগ করা। Finance টিম জানিয়েছে, কিছু ব্যর্থ transfer-এর পর **সিস্টেমে থাকা মোট টাকার পরিমাণ কমে
+  গেছে**।
+
+  **ইনপুট (stdin)**
+
+  * লাইন 1: account-এর সংখ্যা `N`
+  * পরের `N` লাইন: `name balance`
+  * বাকি প্রতিটি লাইন: একটি transfer `from to amount`
+
+  **আউটপুট (stdout)**
+
+  * প্রতিটি transfer-এর জন্য এক লাইন: `OK from->to amount` অথবা `FAILED from->to amount`
+  * এরপর প্রতিটি account `name balance` আকারে, name অনুযায়ী সাজানো
+
+  উৎস account-এ যথেষ্ট টাকা না থাকলে (`CHECK (balance >= 0)` constraint) অথবা দুটি account-এর কোনো একটি না থাকলে
+  transfer ব্যর্থ হয়। **ব্যর্থ transfer-এর পর প্রতিটি balance হুবহু আগের মতোই থাকতে হবে।** `transfer()` এমনভাবে ঠিক করুন
+  যাতে প্রতিটি transfer একটি atomic transaction হয়। connection খোলা হয়েছে `isolation_level=None` দিয়ে, তাই পাইথন
+  আপনার হয়ে transaction শুরু করে না - `BEGIN`, `COMMIT` ও `ROLLBACK` দিয়ে সেগুলো আপনিই নিয়ন্ত্রণ করেন।
+hints:
+  - "যে account-এর অস্তিত্ব নেই সেখানে করা transfer-টি ধাপে ধাপে অনুসরণ করুন। error ওঠার সময় কোন UPDATE ইতিমধ্যে চলে গেছে?"
+  - "দুটি UPDATE-ই একসাথে সফল হতে হবে, নয়তো একটিও নয়। প্রথমটির আগে একটি transaction শুরু করুন।"
+  - "update-গুলোর আগে db.execute('BEGIN'), return True-এর আগে db.execute('COMMIT'), আর except ব্লকে db.execute('ROLLBACK')।"
+explanation: |
+  transaction না থাকলে প্রতিটি `UPDATE` আলাদাভাবে commit হয়ে যায় (autocommit)। প্রাপক account না থাকলে প্রথম `UPDATE`
+  ততক্ষণে টাকা কেটে ফেলেছে, আর সেটি ফিরিয়ে দেওয়ার মতো কিছুই নেই - এটিই ক্লাসিক **atomicity** বাগ। দুটি statement-কে
+  `BEGIN ... COMMIT`-এর ভেতরে রাখলে এবং যেকোনো ব্যর্থতায় `ROLLBACK` ডাকলে transfer-টি হয়ে যায় all-or-nothing।
+  টাকা কম থাকার ক্ষেত্রটি আগে থেকে "কাজ করছিল" নিছক ভাগ্যের জোরে: `CHECK` constraint একেবারে প্রথম statement-টিকেই
+  প্রত্যাখ্যান করে দিত। পাইথনে ডিফল্ট মোডের connection-এ `with db:`-ও লেখা যায়, যা সফল হলে commit করে আর exception হলে
+  rollback করে; Oracle PL/SQL-এ দুটি update একটি procedure-এ রেখে exception handler-এ `ROLLBACK` করতেন (অথবা error-টি
+  উপরে উঠতে দিতেন, যা শুধু ব্যর্থ statement-টিকেই rollback করে - আগেরটিকে নয়!)।

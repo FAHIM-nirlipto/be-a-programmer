@@ -1,0 +1,32 @@
+title: "CSV ডেটা ফাইল দিয়ে data-driven রান"
+objective: একটি রিকোয়েস্টকে অনেক সারি টেস্ট ডেটা দিয়ে চালানো, header-এর নাম ধরে কলাম পড়া এবং Collection Runner-এর মতো iteration-গুলোর সারাংশ দেওয়া।
+instructions: |
+  Collection Runner-এ (বা `newman run ... -d grades.csv`) CSV-র প্রতিটি সারি একটি **iteration**: সেই সারির মানগুলোকে
+  data variable হিসেবে নিয়ে রিকোয়েস্টটি একবার চলে। `POST /api/students`-এর জন্য এমন একটি রান simulate করুন।
+
+  starter-এর `fakeApi(row)` ফাংশনটি সার্ভারের জায়গায় কাজ করছে - **এটি বদলাবেন না**। এতে সত্যিকারের একটি defect আছে,
+  আপনার report-এর সেটি সামনে আনা উচিত, লুকানো নয়।
+
+  **ইনপুট (stdin)**: একটি CSV ডেটা ফাইল। প্রথম অফাঁকা লাইনটি header। কলামগুলো **যেকোনো ক্রমে** আসতে পারে এবং অতিরিক্ত
+  কলামও থাকতে পারে; আপনার দরকার `name`, `grade` আর `expectedStatus`। প্রতিটি header ও মানের আশেপাশের স্পেস trim করুন।
+  মানের ভেতরে কখনো comma বা quote থাকে না। অনুপস্থিত মান ফাঁকা স্ট্রিং হিসেবে গণ্য হবে। ফাঁকা লাইন বাদ দিন।
+
+  **আউটপুট**
+
+  * header-এ `expectedStatus` কলাম না থাকলে শুধু `ERROR: data file has no expectedStatus column` প্রিন্ট করুন।
+  * প্রতিটি ডেটা সারি n-এর জন্য (1-ভিত্তিক): `Iteration <n>: PASS`, অথবা
+    `Iteration <n>: FAIL - expected <expectedStatus> but got <actual>`।
+  * শেষ লাইন: `<total> iterations, <passed> passed, <failed> failed`।
+hints:
+  - "header-কে trim করা কলাম নামের অ্যারেতে রূপ দিন, তারপর প্রতিটি সারিকে অবজেক্ট হিসেবে গড়ুন: row[header[k]] = (values[k] ?? '').trim()।"
+  - "কোনো সারি প্রসেস করার আগে headers.includes('expectedStatus') যাচাই করুন। String(actual)-কে trim করা expectedStatus লেখাটির সাথে তুলনা করুন।"
+  - "লুপের সময় দুটি counter রাখুন; সারাংশে মোট সংখ্যার জন্য rows.length ব্যবহার করুন, যাতে শুধু header থাকা ফাইলে 0 iterations প্রিন্ট হয়।"
+explanation: |
+  Data-driven testing আলাদা করে ফেলে আপনি **কী** টেস্ট করছেন (ডেটা ফাইলের সারি) আর **কীভাবে** টেস্ট করছেন (একটি
+  রিকোয়েস্ট ও তার assertion)। একটি boundary case যোগ করা তখন এক লাইনের পরিবর্তন, যা প্রোগ্রামার নন এমন কেউও review
+  করতে পারেন। কলামের অবস্থান নয়, header-এর নাম ধরে পড়লে spreadsheet-এ কেউ কলামের ক্রম বদলালে বা নতুন কলাম যোগ করলেও
+  রান ঠিকঠাক চলে।
+
+  এই রান সার্ভারের defect-টি ফাঁস করে দেয়: নিয়ম 1-12 বললেও grade 13 গ্রহণ করে 201 দেওয়া হচ্ছে। ঠিক এই ধরনের
+  off-by-one বাগ ধরার জন্যই boundary data ডিজাইন করা হয়। Postman-এ একই সারির মানগুলো স্ক্রিপ্টে পড়া হয়
+  `pm.iterationData.get("expectedStatus")` দিয়ে।

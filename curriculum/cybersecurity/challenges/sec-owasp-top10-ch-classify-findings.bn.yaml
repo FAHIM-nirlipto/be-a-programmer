@@ -1,0 +1,55 @@
+title: review-এর finding-গুলোকে OWASP Top 10:2025 category অনুযায়ী সাজান
+objective: code review থেকে পাওয়া নির্দিষ্ট weakness tag-গুলোকে OWASP Top 10:2025 category-র সাথে মেলানো এবং category অনুযায়ী সাজানো একটি সারাংশ তৈরি করা।
+instructions: |
+  **আপনার টিমের নিজস্ব** অ্যাপ্লিকেশনের একটি code review-এর পর প্রতিটি finding-কে ছোট একটি weakness নাম দিয়ে tag করা
+  হয়েছে। এমন একটি প্রোগ্রাম লিখুন, যা finding-গুলোকে OWASP Top 10:2025 category অনুযায়ী ভাগ করে, যাতে রিপোর্টটি category
+  ধরে ধরে পড়া যায়।
+
+  **ইনপুট (stdin):** প্রতি লাইনে একটি finding: `<finding-id> <tag>`, whitespace দিয়ে আলাদা করা। ফাঁকা লাইন উপেক্ষা করুন।
+  tag-গুলো case-insensitive (`SQL-Concat` = `sql-concat`)।
+
+  | Category | Tag |
+  |---|---|
+  | `A01 Broken Access Control` | `missing-authz-check`, `idor`, `path-traversal`, `ssrf` |
+  | `A02 Security Misconfiguration` | `debug-enabled`, `default-credentials` |
+  | `A03 Software Supply Chain Failures` | `vulnerable-dependency`, `unpinned-dependency` |
+  | `A04 Cryptographic Failures` | `weak-hash`, `no-tls`, `hardcoded-key` |
+  | `A05 Injection` | `sql-concat`, `xss`, `command-injection` |
+  | `A06 Insecure Design` | `trusted-client-price` |
+  | `A07 Authentication Failures` | `no-login-rate-limit`, `weak-password-policy` |
+  | `A08 Software or Data Integrity Failures` | `unsigned-update`, `unsafe-deserialization` |
+  | `A09 Security Logging and Alerting Failures` | `no-audit-log`, `no-alerting` |
+  | `A10 Mishandling of Exceptional Conditions` | `fail-open`, `stack-trace-to-user` |
+
+  **আউটপুট:** যেসব category-তে অন্তত একটি finding আছে, সেগুলোর প্রতিটির জন্য, A01 থেকে A10 ক্রমে, প্রিন্ট করুন
+  `<category>: <ids>` - id-গুলো ইনপুটে যে ক্রমে এসেছে সেই ক্রমে, `, ` দিয়ে আলাদা করে।
+  কিছু tag টেবিলে না থাকলে শেষে একটি লাইন প্রিন্ট করুন: `UNMAPPED: <ids>` (ইনপুটের ক্রমে)।
+  কোনো finding-ই না থাকলে হুবহু `no findings` প্রিন্ট করুন।
+
+  উদাহরণ ইনপুট:
+
+  ```text
+  F1 sql-concat
+  F2 idor
+  F3 XSS
+  ```
+
+  উদাহরণ আউটপুট:
+
+  ```text
+  A01 Broken Access Control: F2
+  A05 Injection: F1, F3
+  ```
+hints:
+  - "আগে tag থেকে category নামের একটি dictionary বানান, যাতে প্রতিটি finding-এর জন্য মাত্র একবার lookup করতে হয়। tag-টিকে lower-case করতে ভুলবেন না।"
+  - "category নাম থেকে id-র লিস্টের একটি dictionary রাখুন। তারপর CATEGORIES-এর উপর ক্রম অনুযায়ী লুপ চালান (dictionary-র উপর নয়), যাতে আউটপুট সব সময় A01 থেকে A10 ক্রমে থাকে।"
+  - "অজানা tag-গুলো আলাদা একটি লিস্টে জমা করুন এবং সবার শেষে `UNMAPPED: ` + ', '.join(ids) প্রিন্ট করুন। `no findings` প্রিন্ট করুন কেবল তখনই, যখন finding-এর লিস্টটি ফাঁকা।"
+explanation: |
+  প্রোগ্রামটি টেবিলটিকে একবারই একটি lookup dictionary `tag -> category`-তে রূপান্তর করে, তারপর finding-গুলোর উপর দিয়ে
+  মাত্র একবার যায় এবং প্রতিটি id-কে তার category-র লিস্টে (অথবা `unmapped`-এ) যোগ করে। প্রিন্ট করার কাজটি চলে ক্রম-বাঁধা
+  `CATEGORIES` লিস্ট ধরে, dictionary ধরে নয়, তাই ইনপুটের ক্রম যা-ই হোক রিপোর্ট সব সময় A01-A10 ক্রমে থাকে।
+
+  সত্যিকারের review রিপোর্টে finding-গুলো ঠিক এভাবেই ভাগ করা হয়, সাধারণত প্রতিটি finding-এর সাথে একটি CWE নম্বরও থাকে
+  (যেমন SQL injection-এর জন্য CWE-89, path traversal-এর জন্য CWE-22)। 2025-এর নিজস্ব দুটি mapping খেয়াল করুন: SSRF এখন
+  A01-এর অন্তর্গত, আর user-কে দেখানো stack trace-এর মতো বিস্তারিত error message পড়ে A10-এ। স্পষ্ট একটি `UNMAPPED` bucket
+  রাখা ভালো অভ্যাস: যে finding তালিকায় খাপ খায় না সেটিও একটি finding, এবং তার চুপচাপ হারিয়ে যাওয়া চলবে না।

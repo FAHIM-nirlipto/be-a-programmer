@@ -1,0 +1,24 @@
+title: প্রোডাক্ট ফিল্টারকে comprehension-এ refactor করুন
+objective: আচরণ না বদলে লুপের ভেতরে append করা কোডকে list ও dict comprehension দিয়ে বদলানো।
+instructions: |
+  একটি প্রোডাক্ট listing স্ক্রিপ্ট লম্বা, পুনরাবৃত্তিমূলক লুপ দিয়ে তিনটি collection বানায়। চিহ্নিত অংশটি **refactor**
+  করুন যাতে প্রতিটি collection একটিমাত্র **comprehension** দিয়ে তৈরি হয় (দুটি list comprehension আর একটি dict
+  comprehension)। কোনো `.append(` কল থাকা চলবে না, আর আউটপুট হুবহু একই থাকতে হবে।
+
+  * ইনপুট (stdin): `name,price,in_stock` আকারের লাইন, যেখানে `in_stock` হলো `yes` বা `no`।
+  * আউটপুট (প্রোগ্রামের নিচের অংশ আগে থেকেই প্রিন্ট করে):
+    1. `Available: ...` - স্টকে থাকা প্রোডাক্টের নাম, ইনপুটের ক্রমে, `, ` দিয়ে আলাদা করা (না থাকলে `none`)
+    2. `Discounted: ...` - **স্টকে থাকা** প্রোডাক্টের 10% ডিসকাউন্টের পরের দাম, দুই দশমিকে, `, ` দিয়ে আলাদা করা
+    3. `Lookup: ...` - **100 বা তার বেশি** দামের প্রোডাক্টগুলোর upper case নাম থেকে দামের dict
+
+  বর্তমান কোডে একটি বাগও আছে, যা একটি টেস্টে চোখে পড়বে: নাম বা `yes`-এর **আগে-পরে স্পেস** থাকা প্রোডাক্ট ভুলভাবে
+  রিপোর্ট হয়। refactor করার সময় প্রতিটি field strip করুন।
+hints:
+  - "প্রতিটি লুপের আকার: for x in data: if cond: result.append(expr)। সেটি হয়ে যায় [expr for x in data if cond]।"
+  - "dict-এর রূপটি হলো {key_expr: value_expr for name, price, stock in products if price >= 100}।"
+  - "স্পেসের সমস্যা ঠিক করতে products বানানোর সময়ই field-গুলো strip করুন: (name.strip(), float(price), stock.strip())।"
+explanation: |
+  প্রতিটি "খালি collection + লুপ + if + append" ব্লক হুবহু একটি comprehension-এ রূপ নেয়:
+  `[name for name, price, stock in products if stock == "yes"]`। dict-এর রূপে `for`-এর আগে থাকে `key: value`।
+  `products` বানানোর সময় একবার field-গুলো strip করলেই তিনটি ফলের whitespace বাগ একসাথে ঠিক হয়ে যায় - প্রোগ্রামের
+  প্রবেশমুখেই ডেটা normalise করার একটি ভালো উদাহরণ।

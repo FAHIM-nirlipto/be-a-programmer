@@ -1,0 +1,36 @@
+title: "TestNG রানের ফল অনুমান করুন - priority, dependency ও skip"
+objective: priority ও dependsOnMethods থেকে execution order এবং PASS/FAIL/SKIP ফলাফল হিসাব করা, আর ভাঙা dependency graph ধরা।
+instructions: |
+  রিলিজের আগে আপনার lead এমন একটি টুল চান যা দেখাবে একটি TestNG ক্লাস কীভাবে চলবে। scheduler-টিকে এভাবে মডেল করুন:
+
+  1. একটি মেথড **ready** হয়, যখন সেটি যেসব মেথডের উপর নির্ভর করে তার সবগুলো প্রসেস হয়ে গেছে।
+  2. বারবার সবচেয়ে **কম priority**-র ready মেথডটি প্রসেস করুন; সমান হলে যেটির নাম বর্ণানুক্রমে আগে আসে
+     (`String.compareTo`)।
+  3. কোনো মেথডের কোনো dependency `PASS` না হলে (fail বা skip হয়েছে) মেথডটি `SKIP`। অন্যথায় তার ফলাফল হলো ইনপুটে দেওয়াটি।
+
+  **ইনপুট (stdin):** প্রতি লাইনে একটি মেথড: `<name> <priority> <result> <deps>`, যেখানে result হলো `PASS` বা `FAIL` এবং
+  deps হলো `-` অথবা comma দিয়ে আলাদা করা নামের তালিকা। ফাঁকা লাইন উপেক্ষা করা হয়।
+
+  **আউটপুট:** execution order অনুযায়ী প্রতি মেথডে একটি লাইন `<name> <status>`, তারপর
+  `Total tests run: <n>, Passes: <p>, Failures: <f>, Skips: <s>`।
+
+  ভাঙা graph - TestNG কিছুই চালাতে রাজি হয় না, তাই শুধু একটি লাইন প্রিন্ট করুন:
+
+  * ইনপুটে নেই এমন কোনো নামের উপর dependency: `error: <name> depends on nonexistent method <dep>` (ইনপুটের ক্রমে প্রথম
+    যে সমস্যাটি পাবেন সেটি report করুন);
+  * অন্যথায়, কোনো এক পর্যায়ে মেথড বাকি আছে অথচ একটিও ready নয়: `error: cyclic dependency between <names>`, যেখানে names
+    হলো বাকি থাকা মেথডগুলো বর্ণানুক্রমে সাজিয়ে `, ` দিয়ে জোড়া।
+
+  এটি একটি সরলীকৃত মডেল; আসল TestNG কিছু edge case-এ priority ও dependency ভিন্নভাবে মেলাতে পারে - টেস্টকে ক্রমের উপর
+  নির্ভরশীল না করার আরও একটি কারণ।
+hints:
+  - আগে সবকিছু পড়ে ছোট record-এর (name, priority, result, deps) একটি লিস্ট এবং নাম থেকে record-এর একটি map বানান; কিছু schedule করার আগেই dependency-র নামগুলো যাচাই করুন।
+  - "Scheduling একটি লুপ: যতক্ষণ মেথড বাকি আছে, ready-গুলো জড়ো করুন (যাদের সব dep 'done' map-এ আছে), Comparator.comparingInt(priority).thenComparing(name) দিয়ে সবচেয়ে ছোটটি বেছে নিন। মেথড বাকি থাকতেও কোনো ready মেথড না থাকা মানে cycle।"
+  - "বেছে নেওয়া মেথডের status SKIP হবে, যদি done map-এ কোনো dep-এর status PASS না হয়; অন্যথায় তার নিজের result। এটি একটি LinkedHashMap<String, String>-এ রাখুন, তাহলে execution order-এ প্রিন্ট করা এমনিতেই হয়ে যায়।"
+explanation: |
+  মডেলটি আসলে একটি topological sort, যেখানে সমান অবস্থার মীমাংসা করে priority queue: কোনটি *চলতে পারবে* তা ঠিক করে
+  dependency, আর *পরে কোনটি* চলবে তা ঠিক করে priority এবং তারপর নাম। এ কারণেই `report` (priority -5) তবুও সবার শেষে চলে -
+  `export`-এর আগে এটি চলতেই পারে না। skip ছড়িয়ে পড়ে: `orders` একটি skip হওয়া মেথডের উপর নির্ভরশীল, তাই সেটিও skip হয়,
+  অথচ `audit`-এর দরকার শুধু `seed`, তাই সেটি ঠিকই চলে। failure-এর বদলে skip report করলে রিপোর্ট সৎ থাকে - একটি আসল
+  ব্যর্থতা, তার কারণে তৈরি হওয়া লালের দেয়াল নয়। আগে graph যাচাই করাটা TestNG-এর আচরণেরই অনুকরণ: dependency অনুপস্থিত বা
+  cycle থাকলে সে অর্ধেক suite না চালিয়ে error দিয়ে থেমে যায়।

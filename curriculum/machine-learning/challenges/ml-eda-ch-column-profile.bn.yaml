@@ -1,0 +1,37 @@
+title: একটি CSV-র প্রতিটি কলামের profile বানান
+objective: standard library দিয়ে raw CSV text থেকে প্রথম EDA টেবিল - missing value, অনুমান করা type, range বা cardinality, constant কলাম - তৈরি করা।
+instructions: |
+  প্রতিটি EDA checklist-এর প্রথম ধাপ হলো কলামভিত্তিক profile। pandas ছাড়া, `csv` module দিয়ে সেটি লিখুন।
+
+  **ইনপুট (stdin):** header row-সহ CSV text। field quote করা থাকতে পারে (`"Road 5, Dhaka"` একটিই field)। পুরোপুরি ফাঁকা লাইন
+  উপেক্ষা করুন।
+
+  স্পেস strip করার পর কোনো মান ফাঁকা হলে, অথবা `NA`, `N/A`, `null`, `?`-এর কোনো একটি হলে (case-insensitive) সেটি
+  **missing**। একটি কলাম **numeric** যদি তার প্রতিটি non-missing মান `float()` দিয়ে রূপান্তর করা যায়।
+
+  **আউটপুট:** প্রথমে `rows N` (ডেটা row-এর সংখ্যা)। N যদি 0 হয়, `no data` প্রিন্ট করে থামুন। নইলে header-এর ক্রমে প্রতিটি
+  কলামের জন্য প্রিন্ট করুন
+
+  ```text
+  age: missing 1/5 (20.0%) numeric min=19 max=44
+  city: missing 0/5 (0.0%) text distinct=3
+  ```
+
+  * শতাংশে এক দশমিক ঘর; সংখ্যা প্রিন্ট হবে `f"{x:g}"` দিয়ে (19.0 -> `19`, 12.25 -> `12.25`),
+  * text কলাম দেখায় ভিন্ন ভিন্ন non-missing মানের সংখ্যা,
+  * যে কলামে কোনো মানই নেই, সেটি শতাংশের ঠিক পরে ` empty` দিয়ে শেষ হয়,
+  * কোনো কলামে ঠিক **একটি** ভিন্ন non-missing মান থাকলে ` CONSTANT` যোগ করুন - সেটি কখনোই মডেলের কাজে আসবে না।
+
+  starter কোডটি কমায় ভাগ করে, শুধু ফাঁকা স্ট্রিংকে missing ধরে এবং `isdigit()` দিয়ে সংখ্যা চেনে।
+hints:
+  - "csv.reader(text.splitlines()) quote বোঝে, তাই 'Road 5, Dhaka' একটি field হিসেবেই থাকে। যে row ফাঁকা আসে সেটি বাদ দিন।"
+  - "প্রতিটি মান v.strip() দিয়ে normalise করুন এবং v.lower()-কে {'', 'na', 'n/a', 'null', '?'}-এর মতো একটি set-এর সাথে তুলনা করুন।"
+  - "'3.5'.isdigit() আর '-2'.isdigit() দুটোই False। তার বদলে try/except ValueError-এর ভেতরে প্রতিটি উপস্থিত মানে float() চেষ্টা করুন। ভাগ করার আগে n == 0 সামলান।"
+explanation: |
+  কোনো chart আঁকার আগেই column profile EDA-র প্রথম প্রশ্নগুলোর উত্তর দেয়: কতটুকু missing, প্রতিটি কলামের আসল type কী, আর
+  মানগুলো বিশ্বাসযোগ্য দেখায় কি না। বাস্তবের CSV ফাইল `NA` বা `?`-এর মতো marker-এর আড়ালে missing value লুকিয়ে রাখে, আর একটিমাত্র
+  text marker একটি numeric কলামকে চুপচাপ text বানিয়ে দেয় - তাই marker-গুলো সরানোর **পরেই** type ঠিক করা হয়। `csv` module quote
+  করা কমা সামলায়, যা সরল `split(",")`-কে ভেঙে দিত, আর `float()` ঋণাত্মক ও দশমিক সংখ্যা নেয় যা `isdigit()` বাতিল করে। সংখ্যার
+  একটি `phone` কলামে যদি `unknown`-ও থাকে, সেটি text হিসেবে রিপোর্ট হয় - লিখে রাখার মতো একটি আসল finding। constant কলাম কোনো
+  তথ্য বহন করে না, তাই বাদ দেওয়া হয়; 100% missing কলাম হয় বাদ যায়, নয়তো খতিয়ে দেখা হয়। কী খুঁজতে হবে তা জেনে গেলে pandas-এ
+  একই টেবিল পাবেন `df.isna().mean()`, `df.dtypes`, `df.nunique()` ও `df.describe()` দিয়ে।

@@ -1,0 +1,105 @@
+title: আপনার চেনা একটি Data Source-এর MCP Server
+summary: >
+  একটি ছোট library, clinic, দোকান বা আপনার ভালো করে চেনা অন্য কোনো data source-এর জন্য ভালোভাবে document করা একটি MCP
+  server। এতে থাকবে যত্ন করে ডিজাইন করা কয়েকটি tool, resource ও একটি prompt, সীমিত access অধিকার, টেস্ট এবং পরিবর্তনের
+  জন্য একটি অনুমোদন ধাপ। অন্য একজন developer দশ মিনিটে এটি যুক্ত করে নিতে পারবেন।
+scenario: |
+  একটি শহরের library তার catalogue ও ধার দেওয়ার হিসাব একটি SQLite ডেটাবেসে রাখে। কর্মীরা ইতিমধ্যে নানা AI application
+  ব্যবহার করেন: একজন একটি chat প্রোগ্রামে কাজ করেন, আরেকজন editor-এ, আর একজন স্বেচ্ছাসেবক নিজের একটি agent লিখেছেন।
+  সবাই চান "library-র সাথে একটা সংযোগ"।
+
+  আপনি সেটি একবারই লিখবেন, একটি MCP server হিসেবে। গ্রন্থাগারিকের তিনটি চাওয়া। assistant-কে "এই লেখকের কোন বইগুলো এখন
+  খালি আছে?" এ ধরনের প্রশ্নের উত্তর দিতে পারতে হবে। এটি বই reserve করতে পারবে, তবে একজন মানুষ সম্মতি দেওয়ার পরই। আর কে
+  কোন বই ধার নিয়েছেন তা কখনোই দেখানো চলবে না, কারণ তা ব্যক্তিগত।
+functional:
+  - "Tool search_books(text, only_available, limit), ছোট row ও মোট hit-এর সংখ্যাসহ"
+  - "Tool get_book(book_id), বিস্তারিত ও availability-সহ, ধারগ্রহীতাদের কোনো ডেটা ছাড়া"
+  - "Tool reserve_book(book_id, card_number, request_id), যা বারবার চালানো নিরাপদ - একই request_id কখনো দ্বিতীয় reservation তৈরি করে না"
+  - "Resource library://opening-hours এবং resource template library://books/{book_id}"
+  - "Prompt reading_list(topic, age), যা ব্যবহারকারী menu থেকে বেছে নিতে পারেন"
+  - "মডেলকে কী বদলাতে হবে তা জানায় এমন tool error, যেমন অনুমোদিত মানগুলো বা কাছাকাছি একটি title"
+  - "একটি ছোট client, যা tool-গুলোর তালিকা নেয়, model API-র জন্য রূপান্তর করে এবং reserve_book call করার আগে একজন মানুষকে জিজ্ঞেস করে"
+nonFunctional:
+  - "server official SDK এবং specification revision 2026-07-28 বা বর্তমানটি ব্যবহার করে; README দুটো ভার্সনই উল্লেখ করে"
+  - "পড়ার কাজে read-only database connection ব্যবহার হয়; কেবল reserve_book-এর connection লিখতে পারে, তাও একটি টেবিলে"
+  - "standard output-এ protocol message ছাড়া কিছুই লেখা হয় না; log যায় standard error-এ এবং তাতে কোনো card number থাকে না"
+  - "সব ইনপুট server-এ validate করা হয়, client আগে যাচাই করে থাকলেও"
+  - "টেস্টগুলো memory-তেই চলে, কোনো subprocess, port বা মডেল ছাড়া"
+architecture: |
+  ```text
+   host A: chat program      host B: editor      host C: your client
+          |                       |                    |  approval before
+          | stdio                 | stdio              |  reserve_book
+          +-----------+-----------+--------------------+
+                      v
+          server.py    tools, resources, prompt - thin functions
+                      |
+          library.py   rules: limits, private fields, reservations
+                      |
+             +--------+-----------------+
+             v                          v
+      read-only connection       write connection
+      (books, authors)           (reservations only)
+             +--------+-----------------+
+                      v
+                  library.db
+  ```
+
+  `server.py`-তে থাকে শুধু MCP স্তরটি। সব নিয়ম থাকে `library.py`-তে, যা MCP ছাড়াই টেস্ট করা যায়। প্রতিটি host server
+  process-এর নিজস্ব একটি কপি চালু করে, তাই দুটি কপি একই সময়ে ডেটাবেসে লিখতে পারে।
+api:
+  - { description: "title বা লেখক দিয়ে বই খোঁজে; read only" }
+  - { description: "একটি বইয়ের বিস্তারিত ও availability; read only" }
+  - { description: "একটি কপি reserve করে; ডেটা বদলায় এবং host-এ অনুমোদন লাগে" }
+  - { description: "সাধারণ text হিসেবে খোলা থাকার সময়" }
+  - { description: "পড়ার উপযোগী text হিসেবে একটি বই" }
+  - { description: "পড়ার তালিকার template, ব্যবহারকারী বেছে নেন" }
+tasks:
+  - tool, resource ও security-র বর্তমান specification পৃষ্ঠাগুলো পড়ুন এবং কোন revision ব্যবহার করছেন তা টুকে রাখুন
+  - প্রায় 100টি কাল্পনিক বই ও 30টি কাল্পনিক ধারের রেকর্ডসহ ডেটাবেস তৈরি করুন
+  - নিয়মগুলোসহ library.py ও unit test লিখুন
+  - আগে tool-এর বর্ণনা লিখুন, অন্য একজনকে দেখান এবং যা ভুল বোঝা গেল তা ঠিক করুন
+  - official SDK দিয়ে MCP স্তর যোগ করুন
+  - SDK-র client দিয়ে memory-তে server টেস্ট করুন, তারপর MCP Inspector দিয়ে হাতে
+  - name prefix ও অনুমোদন ধাপসহ ছোট client-টি লিখুন
+  - বিদ্যমান একটি host-এর সাথে server যুক্ত করুন এবং setup guide লিখুন
+  - প্রতিটি tool-এর জন্য এক row করে একটি ছোট threat model লিখুন
+milestones:
+  - id: m1
+    title: protocol ছাড়া নিয়মগুলো
+    description: library-র logic কাজ করে এবং আলাদাভাবে টেস্ট করা।
+    acceptance:
+      - "একটি টেস্ট প্রমাণ করে যে কোনো ফাংশন card number বা ধারগ্রহীতার তথ্য ফেরত দেয় না"
+      - "একই request_id দিয়ে reserve_book-এর দুটি call একটিই reservation তৈরি করে"
+      - "একই সময়ে আসা দুটি আলাদা request শেষ কপিটি দুইবার reserve করতে পারে না"
+      - "read-only connection দিয়ে লেখার চেষ্টা ব্যর্থ হয়"
+  - id: m2
+    title: নিজেকে নিজে ব্যাখ্যা করে এমন server
+    description: tool, resource ও prompt MCP-র মাধ্যমে পাওয়া যায়।
+    acceptance:
+      - "in-memory টেস্ট প্রতিটি tool, resource ও prompt cover করে, সাথে প্রতিটি tool-এর অন্তত একটি ব্যর্থতার ঘটনা"
+      - "মডেল নিজে ঠিক করতে পারে এমন সমস্যা protocol error নয়, error চিহ্নসহ result হিসেবে আসে"
+      - "Inspector সবকিছু কাজের বর্ণনাসহ দেখায়"
+      - "একটি টেস্ট server-টিকে process হিসেবে চালু করে যাচাই করে যে standard output-এর প্রতিটি লাইন বৈধ JSON"
+  - id: m3
+    title: সাবধানী client
+    description: আপনার নিজের agent MCP-র মাধ্যমে server ব্যবহার করে।
+    acceptance:
+      - "tool definition-গুলো server থেকে পড়ে রূপান্তর করা হয়; client-এ কোনোটি হাতে লেখা নেই"
+      - "একজন মানুষ argument দেখে সম্মতি দিলেই কেবল reserve_book চলে; প্রত্যাখ্যান করলে তা মডেলকে জানানো হয়"
+      - "একই নামের tool থাকা দ্বিতীয় একটি server যুক্ত থাকলেও client কাজ করে"
+  - id: m4
+    title: অন্যদের জন্য প্রস্তুত
+    description: অন্য কেউ server-টি ইনস্টল, ব্যবহার ও বিচার করতে পারেন।
+    acceptance:
+      - "অন্য একজন শুধু README দেখে server-টি একটি host-এ যুক্ত করেছেন, এবং যে সমস্যাগুলো হয়েছে সেগুলো ঠিক করা হয়েছে"
+      - "threat model প্রতিটি tool-এর জন্য বলে আক্রমণকারী কী চেষ্টা করতে পারে এবং কী তা থামায়"
+      - "README-তে SDK ভার্সন, specification revision ও টেস্ট করা host-গুলোর নাম আছে"
+reviewChecklist:
+  - "tool-এর সংখ্যা কম, এবং প্রতিটি কোনো টেবিল নয়, একটি কাজের সাথে মেলে"
+  - "ব্যক্তিগত ডেটা বাদ দেওয়া হয় library.py-তে, বর্ণনার কোনো বাক্য দিয়ে নয়"
+  - "পড়ার ডেটাবেস connection সত্যিই read-only"
+  - "standard output-এ কিছুই প্রিন্ট করা হয় না"
+  - "reservation call বারবার করা নিরীহ"
+  - "error-এর লেখা মডেলকে সাহায্য করে এবং কোনো path, SQL বা card number প্রকাশ করে না"
+  - "README-র ভার্সনগুলো official সাইটে যাচাই করা হয়েছে"

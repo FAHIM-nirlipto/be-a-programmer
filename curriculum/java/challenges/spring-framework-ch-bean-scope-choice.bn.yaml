@@ -1,0 +1,22 @@
+title: "counter আসলে কয়টি?"
+objective: দুটি অন্য bean-এ inject করা একটি default (singleton) bean কেমন আচরণ করবে তা অনুমান করা।
+instructions: |
+  নিচের Spring কোডটি পড়ুন। নিচের দিকের মন্তব্যে দেখানো ক্রমে দুটি controller-ই একবার করে কল হয়। দ্বিতীয় কলটি কী ফেরত দেবে
+  তা ঠিক করুন।
+question: দ্বিতীয় রিকোয়েস্টের response body কী হবে, এবং কেন?
+options:
+  - "1 - প্রতিটি controller নিজের আলাদা RequestCounter অবজেক্ট পায়"
+  - "2 - একটিই shared RequestCounter আছে, কারণ default scope হলো singleton"
+  - "0 - প্রতিটি HTTP রিকোয়েস্টের শুরুতে counter reset হয়"
+  - "startup ফেল করে, কারণ দুটি bean একই bean-এর উপর নির্ভর করতে পারে না"
+hints:
+  - "@Component-এ এখানে কোনো @Scope annotation নেই। Spring-এর default scope কী?"
+  - singleton bean মানে প্রতি application context-এ একটিই অবজেক্ট, যে-ই inject করুক সবাই সেটিই ভাগ করে নেয়।
+explanation: |
+  `@Scope` না থাকলে একটি Spring bean হয় **singleton**: container ঠিক একটি `RequestCounter` তৈরি করে এবং সেই একই অবজেক্ট
+  দুটি controller-এই inject করে। প্রথম রিকোয়েস্টে মান হয় 1, দ্বিতীয়টিতে 2।
+
+  এই ছোট্ট উদাহরণে দুটি শিক্ষা লুকিয়ে আছে। প্রথমত, Spring-এ শেয়ার করাটাই স্বাভাবিক, তাই bean সাধারণত **stateless** হওয়া
+  উচিত। দ্বিতীয়ত, এই counter-টি thread-safe নয়: একসাথে আসা দুটি রিকোয়েস্ট `count`-এর একই মান পড়তে পারে। সত্যিই shared
+  counter দরকার হলে `AtomicInteger` ব্যবহার করুন। প্রতিবার inject করার সময় নতুন অবজেক্ট চাইলে `@Scope("prototype")`; প্রতি
+  HTTP রিকোয়েস্টে একটি করে চাইলে `@RequestScope`।

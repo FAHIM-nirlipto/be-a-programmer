@@ -1,0 +1,45 @@
+title: "Connection refused: ডেটাবেস তো localhost-এ... নাকি নয়?"
+objective: compose-এর service name দিয়ে container-গুলোকে যুক্ত করা, এবং শুধু চালু নয়, healthy ডেটাবেসের জন্য অপেক্ষা করা।
+instructions: |
+  টিম `docker compose up` দিয়ে Library API আর PostgreSQL চালায়:
+
+  ```yaml
+  services:
+    db:
+      image: postgres:17
+      environment:
+        POSTGRES_DB: library
+        POSTGRES_USER: library
+        POSTGRES_PASSWORD: ${DB_PASSWORD}
+      ports: ["5432:5432"]
+    api:
+      build: .
+      ports: ["8080:8080"]
+      environment:
+        SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/library
+        SPRING_DATASOURCE_USERNAME: library
+        SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD}
+      depends_on: [db]
+  ```
+
+  `api` container চালু হওয়ার সময়ই এই error দিয়ে থেমে যায়:
+  `org.postgresql.util.PSQLException: Connection to localhost:5432 refused`। একজন সহকর্মী বললেন, "কিন্তু ডেটাবেস তো চলছে,
+  আমার laptop-এর DBeaver থেকে আমি localhost:5432-এ connect করতে পারছি।"
+question: সঠিক রোগ নির্ণয় আর সমাধান কোনটি?
+options:
+  - "PostgreSQL 17 JDBC connection গ্রহণ করে না; postgres:16 ব্যবহার করুন"
+  - "api container-এর ভেতরে localhost মানে api container নিজেই। service name ব্যবহার করুন - jdbc:postgresql://db:5432/library - এবং db-তে একটি healthcheck (pg_isready) ও depends_on: db: condition: service_healthy যোগ করুন, যাতে ডেটাবেস connection নিতে প্রস্তুত না হওয়া পর্যন্ত API অপেক্ষা করে"
+  - "db থেকে ports mapping সরিয়ে দিন; map করা port অন্য container-দের আটকে দেয়"
+  - "production-এ api container --network host দিয়ে চালান, যাতে localhost সব জায়গায় কাজ করে"
+hints:
+  - প্রতিটি container-এর নিজস্ব network namespace আছে - নিজস্ব localhost। api-এর ভেতরের একটি process-এর কাছে localhost মানে কী?
+  - Compose দুটি service-কে একই network-এ রাখে এবং প্রত্যেককে একটি DNS নাম দেয়। সেখানে ডেটাবেসের নাম কী?
+  - সাধারণ depends_on শুধু db container চালু হওয়া পর্যন্ত অপেক্ষা করে, PostgreSQL প্রস্তুত হওয়া পর্যন্ত নয়।
+explanation: |
+  `localhost` সবসময় মানে "এই মেশিন", আর container-এর ভেতরের process-এর কাছে সেই মেশিন হলো **container-টি নিজেই**। আপনার
+  laptop PostgreSQL-এ পৌঁছায় publish করা port `5432:5432` দিয়ে, কিন্তু `api` container-এর ভেতরে কোনো ডেটাবেস নেই, তাই তার
+  connection refused হয়। Compose একটি shared network তৈরি করে, যেখানে প্রতিটি service-কে তার **service name** দিয়ে পাওয়া
+  যায়, তাই URL হতে হবে `jdbc:postgresql://db:5432/library`। আরও একটি সময়ের ফাঁদ আছে: `depends_on: [db]` কেবল db container
+  *start* হওয়া পর্যন্ত অপেক্ষা করে; PostgreSQL তখনো initialise হতে থাকতে পারে। `pg_isready` চালানো একটি `healthcheck` আর
+  `condition: service_healthy` API-কে প্রস্তুত ডেটাবেসের জন্য অপেক্ষা করায়। `ports` লাইনটি কেবল host-এর tool-গুলোর জন্য
+  দরকার - ডেটাবেসকে private রাখতে চাইলে এটি সরিয়েও দিতে পারেন।

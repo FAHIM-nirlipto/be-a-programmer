@@ -1,0 +1,51 @@
+title: "ডিবাগিং মিশন: যে newsletter দুবার পৌঁছাল"
+objective: ভাঙা equals/hashCode contract খুঁজে বের করা, যার কারণে HashSet "duplicate" element রেখে দেয়, এবং সেটি ঠিক করা।
+scenario: |
+  স্কুল প্রতি মাসে একটি newsletter পাঠায়। অভিভাবকেরা কাগজের ফর্মে আর ওয়েবসাইটে সাইন আপ করেন, তাই import job দুটি লিস্ট
+  একটি `LinkedHashSet<Subscriber>`-এ মিশিয়ে duplicate সরায়। email address case-insensitive, তাই ডেভেলপার
+  `Subscriber.equals`-এ `equalsIgnoreCase` দিয়ে email তুলনা করেছেন।
+
+  এ মাসে নাসরিন আক্তার অভিযোগ করলেন, তিনি newsletter দুবার পেয়েছেন। তিনি কাগজে সাইন আপ করেছিলেন
+  `Nasrin.Akter@example.org` দিয়ে আর ওয়েবসাইটে `nasrin.akter@example.org` দিয়ে। job-এর নিজের log নিচে দেওয়া আছে: সেটি
+  এমনকি দেখাচ্ছে যে দুটি এন্ট্রি "equal", তবু set দুটিকেই রেখে দিয়েছে।
+
+  set কেন duplicate সরাচ্ছে না তা বের করুন এবং `Subscriber` ক্লাসটি ঠিক করুন। একটি email-এর প্রথম দেখা বানানটিই রাখুন, আর
+  মূল ক্রম বজায় রাখুন।
+hypotheses:
+  - text: equals case উপেক্ষা করে কিন্তু hashCode কাঁচা email ব্যবহার করে, তাই সমান subscriber-রা ভিন্ন hash code পায় এবং আলাদা bucket-এ পড়ে, যেখানে equals কখনো কলই হয় না।
+  - text: LinkedHashSet duplicate রাখতে দেয়; একটি TreeSet লাগত।
+    why: |-
+      প্রতিটি Set implementation-ই duplicate নিষিদ্ধ করে - তবে HashSet/LinkedHashSet "duplicate" ঠিক করে আগে hashCode আর পরে equals দিয়ে। set-এর টাইপ বদলালে Subscriber-এর আসল ত্রুটি আড়াল হয়ে যায়।
+  - text: ওয়েবসাইট email-এর শেষে বাড়তি স্পেসসহ সেভ করে।
+    why: log দেখাচ্ছে দুটি email-এর পার্থক্য কেবল অক্ষরের case-এ, আর equals তাদের জন্য আগেই true দিচ্ছে।
+  - text: collection-এ ব্যবহার করতে হলে equals-কে equals(Subscriber other) হিসেবে ডিক্লেয়ার করতে হবে।
+    why: উল্টোটা - collection-গুলো কল করে equals(Object)। equals(Subscriber) নামের মেথড override না করে overload করত, আর set সেটি কখনোই কল করত না।
+rootCause: |
+  `HashSet` (এবং `LinkedHashSet`, `HashMap`-এর key) একটি element খোঁজে দুই ধাপে: `hashCode()` একটি bucket বেছে নেয়, তারপর
+  `equals()` কেবল সেই bucket-এর element-গুলোর সাথে তুলনা করে। contract বলে **সমান অবজেক্টের hash code-ও সমান হতে হবে**।
+  `Subscriber.equals` case উপেক্ষা করে, কিন্তু `hashCode()` ফেরত দিচ্ছিল `email.hashCode()`, যা case-sensitive -
+  `"Nasrin.Akter@..."` আর `"nasrin.akter@..."` ভিন্ন সংখ্যা দেয়, ভিন্ন bucket-এ যায়, আর `equals`-এর কাছে কখনো জিজ্ঞেসই করা
+  হয় না।
+
+  সমাধান হলো `equals` যে normalise করা মানটি তুলনা করে, hash code-ও সেখান থেকেই হিসাব করা:
+  `email.toLowerCase(Locale.ROOT).hashCode()`। (আরও ভালো: constructor-এ email একবার normalise করে নিন এবং দেখানোর জন্য
+  আলাদা field রাখুন, অথবা normalise করা key থেকে বানানো record ব্যবহার করুন।) `equals` বদলালেই একই commit-এ `hashCode`
+  বদলান - এবং একই field একইভাবে ব্যবহার করুন।
+instructions: |
+  `Subscriber` এমনভাবে ঠিক করুন যাতে কেবল অক্ষরের case-এ ভিন্ন email-ওয়ালা subscriber-দের set সরিয়ে দেয়।
+
+  * ইনপুট (stdin): প্রতি লাইনে একজন subscriber `name,email` হিসেবে। ফাঁকা লাইন উপেক্ষা করা হয়।
+  * আউটপুট: প্রথম দেখার ক্রমে অনন্য subscriber-রা, প্রতি লাইনে `name <email>` (প্রথম বানানটিই টিকে থাকে), তারপর একটি লাইন
+    `unique: <count>`।
+
+  `main` বদলাবেন না - বাগটি আছে `Subscriber`-এ।
+hints:
+  - log প্রমাণ করে equals true দেয়। তাহলে set equals-কে জিজ্ঞেসই করবে না কেন? ভাবুন, HashSet কীভাবে সঠিক bucket খুঁজে পায়।
+  - equals কী ব্যবহার করে (case উপেক্ষা করা email) তার সাথে hashCode কী ব্যবহার করে (case-sensitive email) মিলিয়ে দেখুন। contract বলে সমান অবজেক্টের hash code সমান হতে হবে।
+  - |-
+    hashCode-কে equals-এর মতো একই normalisation ব্যবহার করান: `return email.toLowerCase(Locale.ROOT).hashCode();`
+explanation: |
+  set কেবল সেই অবজেক্টগুলোর জন্যই `equals` কল করে যাদের hash code তাদের একই bucket-এ রাখে। ছোট হাতের email থেকে `hashCode`
+  বের করলে একই address-এর প্রতিটি বানান একই hash code পায়, set তাদের `equals` দিয়ে তুলনা করে, সমান পায় এবং প্রথমটি রাখে।
+  `Locale.ROOT` তুর্কি-র মতো locale-এর চমক থেকে বাঁচায়, যেখানে `I`-এর ছোট হাতের রূপ `i` নয়। "সমান" অবজেক্ট একটি
+  `HashSet`-এ রেখে তার size যাচাই করা টেস্ট এই পুরো গোত্রের বাগ ধরার সস্তা উপায়।

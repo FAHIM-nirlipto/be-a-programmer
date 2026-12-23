@@ -1,0 +1,48 @@
+title: একটি CSV export-কে JSON রিপোর্টে রূপান্তর করুন
+objective: csv মডিউল দিয়ে CSV parse করা, ফিল্ডগুলো convert ও validate করা, aggregate করা এবং JSON তৈরি করা।
+instructions: |
+  অ্যাকাউন্টস টিম একটি স্প্রেডশিট থেকে অর্ডারগুলো CSV হিসেবে export করে, আর একটি ড্যাশবোর্ডের জন্য তাদের JSON সারাংশ দরকার।
+
+  * ইনপুট (stdin): `order_id,customer,city,amount` হেডার রো-সহ CSV টেক্সট। ফিল্ডগুলো quote করা থাকতে পারে এবং তাতে
+    কমা থাকতে পারে (যেমন `"Dhaka, Gulshan"`)। কিছু রো ভাঙা: `amount` সংখ্যা নয়, কিংবা ফাঁকা।
+  * আউটপুট: এক লাইনের JSON, যা `json.dumps(report, sort_keys=True)` দিয়ে তৈরি, যেখানে `report` হলো:
+
+  ```json
+  {
+    "orders": <number of valid rows>,
+    "invalid": [<order_id of every row whose amount is not a valid number, in input order>],
+    "total": <sum of valid amounts, rounded to 2 decimals>,
+    "by_city": {<city>: <sum of amounts for that city, rounded to 2 decimals>, ...},
+    "top_customer": <customer with the highest total; ties go to the alphabetically first; null if no valid rows>
+  }
+  ```
+
+  উদাহরণ ইনপুট:
+
+  ```text
+  order_id,customer,city,amount
+  A1,Rina,Dhaka,450.50
+  A2,Karim,"Dhaka, Gulshan",1200
+  A3,Rina,Dhaka,abc
+  A4,Mitu,Sylhet,300
+  ```
+
+  উদাহরণ আউটপুট:
+
+  ```text
+  {"by_city": {"Dhaka": 450.5, "Dhaka, Gulshan": 1200.0, "Sylhet": 300.0}, "invalid": ["A3"], "orders": 3, "top_customer": "Karim", "total": 1950.5}
+  ```
+hints:
+  - |-
+    কমা দিয়ে ভাগ করলে "Dhaka, Gulshan"-এ গিয়ে ভেঙে যায়। csv.DictReader(sys.stdin) quote সামলায় এবং প্রতিটি রো-কে হেডার অনুযায়ী key করা একটি dict হিসেবে দেয়।
+  - |-
+    float(row["amount"])-কে try/except ValueError দিয়ে মুড়ে দিন - ফাঁকা স্ট্রিংও ValueError তোলে। শহরভিত্তিক ও গ্রাহকভিত্তিক মোটের জন্য defaultdict(float) ব্যবহার করুন।
+  - |-
+    টাই ভাঙার নিয়মসহ সেরা গ্রাহক: min(by_customer, key=lambda c: (-by_customer[c], c)) if by_customer else None।
+explanation: |
+  `csv.DictReader` quoting বোঝে, তাই `"Dhaka, Gulshan"` একটি ফিল্ডই থাকে, আর রো-গুলো পড়ার সুবিধাজনক dict হিসেবে পাওয়া যায়।
+  প্রতিটি amount `try/except ValueError`-এর ভেতরে convert করা হয়, ফলে ক্র্যাশ না করে ভাঙা রো-গুলোর ID জমা হয়।
+  দুটি `defaultdict(float)` accumulator শহর ও গ্রাহক অনুযায়ী মোট হিসাব রাখে। শেষে rounding করলে
+  `0.30000000000000004`-এর মতো float-এর গোলমাল আড়াল হয়। সেরা গ্রাহক বাছতে `(-total, name)` key ব্যবহার হয়, তাই
+  সর্বোচ্চ মোট জেতে আর টাই হলে বর্ণানুক্রমে মীমাংসা হয়; কোনো বৈধ রো না থাকলে পাইথনের `None` JSON-এ `null` হয়ে যায়।
+  লক্ষ করুন, কোনো অর্ডার না থাকলে `total` হয় পূর্ণসংখ্যা `0`, কারণ `round(sum([]), 2)` হলো `0`।

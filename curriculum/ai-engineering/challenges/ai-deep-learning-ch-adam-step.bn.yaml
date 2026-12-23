@@ -1,0 +1,33 @@
+title: Adam optimizer-এর step ইমপ্লিমেন্ট করুন
+objective: Adam-এর moment estimate, bias correction এবং প্রতিটি প্যারামিটারের আলাদা update হুবহু framework-গুলোর মতো করে ইমপ্লিমেন্ট করা।
+instructions: |
+  নিচের `Adam` ক্লাসটি এখনো সাদামাটা SGD-ই করছে। `step`-এর body বদলে আসল Adam update বসান, এবং প্রতিটি প্যারামিটারের
+  জন্য আলাদা state রাখুন।
+
+  প্রতিটি প্যারামিটার `i`-এর জন্য, যার gradient `g` এবং step counter `t` (প্রথম call-এ 1 থেকে শুরু):
+
+  ```text
+  m[i] = beta1 * m[i] + (1 - beta1) * g
+  v[i] = beta2 * v[i] + (1 - beta2) * g * g
+  m_hat = m[i] / (1 - beta1 ** t)
+  v_hat = v[i] / (1 - beta2 ** t)
+  w = w - lr * m_hat / (sqrt(v_hat) + eps)
+  ```
+
+  **ইনপুট (stdin):** লাইন 1-এ `lr beta1 beta2 eps`; লাইন 2-এ শুরুর weight-গুলো; এর পরের প্রতিটি অ-ফাঁকা লাইনে একটি
+  step-এর gradient-গুলো (প্রতিটি weight-এর জন্য একটি সংখ্যা)।
+
+  **আউটপুট:** প্রতিটি step-এর পরে `step <t>: <weights with 6 decimals, separated by spaces>` প্রিন্ট করুন। gradient-এর
+  কোনো লাইন না থাকলে কোনো আউটপুটও থাকবে না।
+hints:
+  - step()-এর প্রতিটি call-এ কিছু হিসাব করার আগেই self.t একবার বাড়ান - bias correction-এর জন্য প্রথম step-এ t = 1 হওয়া দরকার।
+  - enumerate(zip(weights, grads)) দিয়ে লুপ চালান এবং self.m[i] ও self.v[i] জায়গাতেই update করুন; weight-গুলোর জন্য নতুন একটি লিস্ট বানান।
+  - "মিলিয়ে দেখার উপায়: একদম প্রথম step-এ m_hat = g এবং v_hat = g * g, তাই প্রতিটি weight তার gradient-এর চিহ্নের উল্টো দিকে প্রায় হুবহু lr পরিমাণ সরে।"
+explanation: |
+  Adam প্রতিটি প্যারামিটারের জন্য দুটি চলমান গড় রাখে: `m` (দিক, momentum-এর মতো) এবং `v` (বর্গ করা মানের সাধারণ
+  আকার)। দুটিই শূন্য থেকে শুরু হয়, তাই শুরুর দিকের গড়গুলো শূন্যের দিকে ঝুঁকে থাকে; `1 - beta ** t` দিয়ে ভাগ করলে
+  সেটি শুধরে যায়, আর এ কারণেই প্রথম step-এ প্রতিটি weight প্রায় হুবহু `lr` পরিমাণ সরে - gradient-এর মাপ যা-ই হোক (100
+  কিংবা 0.5)। step-টিকে `sqrt(v_hat)` দিয়ে ভাগ করা হয় বলে, যেসব প্যারামিটারের gradient বড় বা noisy, তারা তুলনামূলকভাবে
+  ছোট ধাপ নেয়। hidden টেস্টগুলো এর দুটি ফল দেখায়: gradient শূন্যে নেমে যাওয়ার পরেও একটি weight সরতে থাকে (`m` গড়টি
+  তখনো দিকটি মনে রাখে), এবং বড় `eps` খুব ছোট gradient-এর update-কে দমিয়ে দেয়। বাস্তবে আপনি
+  `torch.optim.Adam`/`AdamW` ব্যবহার করবেন, যাদের default হলো `lr=1e-3`, `betas=(0.9, 0.999)`, `eps=1e-8`।

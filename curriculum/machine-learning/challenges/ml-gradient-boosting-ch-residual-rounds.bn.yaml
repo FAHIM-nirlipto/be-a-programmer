@@ -1,0 +1,48 @@
+title: "Residual-এর উপর decision stump boost করুন"
+objective: decision stump, learning rate এবং squared error দিয়ে regression-এর জন্য gradient boosting implement করা।
+instructions: |
+  একটি মাত্র feature-ওয়ালা regression সমস্যার জন্য gradient boosting implement করুন, weak learner হিসেবে **decision stump**
+  (একটি split) ব্যবহার করে।
+
+  **stdin**-এ তিনটি লাইন থাকে:
+
+  1. `learning_rate rounds` - যেমন `0.5 3`
+  2. feature-এর মান `x` (সংখ্যা, যেকোনো ক্রমে, duplicate থাকতে পারে)
+  3. target `y` (সংখ্যায় `x`-এর সমান)
+
+  অ্যালগরিদম:
+
+  * শুরুতে প্রতিটি row-এর জন্য `mean(y)` predict করুন।
+  * প্রতিটি round-এ residual `y - prediction` হিসাব করুন এবং সেগুলোর উপর একটি stump fit করুন:
+    * candidate threshold `t` হলো **সবচেয়ে বড়টি বাদে** `x`-এর ভিন্ন ভিন্ন মানগুলো (ছোট থেকে বড় সাজানো);
+    * যেসব row-তে `x <= t` সেগুলো বামে যায়, বাকিগুলো ডানে; প্রতিটি পাশ তার row-গুলোর **গড় residual** predict করে;
+    * residual-গুলোর squared error-এর যোগফল যে threshold-এ সবচেয়ে ছোট, সেটি বেছে নিন। টাই হলে **সবচেয়ে ছোট**
+      threshold-টি রাখুন (`1e-9`-এর মধ্যে থাকা SSE মানগুলোকে সমান ধরুন)।
+  * প্রতিটি prediction আপডেট করুন: `prediction += learning_rate * stump_output`।
+  * কোনো candidate threshold না থাকলে (সব `x` সমান, অথবা মাত্র একটি row), সেই round-এ কোনো পরিবর্তন হয় না।
+
+  আউটপুট (সব দশমিক সংখ্যার জন্য starter কোডের `fmt` helper-টি ব্যবহার করুন - এটি তিন দশমিক ঘর প্রিন্ট করে এবং কখনো
+  `-0.000` দেখায় না):
+
+  ```text
+  start mean 5.000 mse 5.000
+  round 1: x <= 2 left -2.000 right 2.000 mse 2.000
+  round 2: x <= 1 left -2.000 right 0.667 mse 1.000
+  ```
+
+  `mse` হলো সেই round-এর আপডেটের **পরে** ট্রেনিং mean squared error। threshold-টি `{t:g}` দিয়ে প্রিন্ট করুন (যাতে `2.0`
+  প্রিন্ট হয় `2` হিসেবে)। যে round-এ কোনো split নেই তার জন্য `round K: no split mse M` প্রিন্ট করুন।
+hints:
+  - প্রতিটি round-এ তিনটি ধাপ - বর্তমান prediction থেকে residual, সেই residual-এর জন্য সেরা stump, তারপর প্রতিটি prediction-এ ছোট একটি আপডেট।
+  - "একটি fit_stump(residuals) helper লিখুন যা sorted(set(x))[:-1]-এর উপর লুপ চালায়, residual-গুলোকে left/right লিস্টে ভাগ করে, এবং (threshold, left_mean, right_mean) রিটার্ন করে, অথবা লুপে কোনো candidate না থাকলে None।"
+  - "সেরাটি (sse, t, lv, rv) হিসেবে রাখুন এবং কেবল sse < best_sse - 1e-9 হলে বদলান; threshold-গুলো ছোট থেকে বড় ক্রমে দেখা হয় বলে টাই হলে আপনাআপনি সবচেয়ে ছোটটিই থেকে যায়। তারপর pred = [p + learning_rate * (lv if xi <= t else rv) for p, xi in zip(pred, x)]।"
+explanation: |
+  প্রতিটি round দেখে বর্তমান মডেল এখনো কোথায় ভুল করছে (residual), এবং সেই error-এর উপর সম্ভাব্য সবচেয়ে সরল tree-টি fit করে।
+  আপডেটটি learning rate দিয়ে scale করা হয় বলে মডেল ছোট ছোট ধাপে target-এর দিকে এগোয়, আর প্রতিটি round-এ বেছে নেওয়া split
+  সরে যায় সেদিকে যেখানে বাকি থাকা error-এর বেশিরভাগ রয়েছে - সরলরেখার টেস্টটিতে threshold যায় 2, 1, 3।
+
+  প্রতিটি round-এ **বর্তমান** prediction থেকে residual নতুন করে হিসাব করতে হবে; প্রথম দিকের residual-এর উপর fit করা stump একই
+  সংশোধন বারবার চাপিয়ে দিত। squared error-এর ক্ষেত্রে residual হলো ঠিক loss-এর negative gradient - "gradient boosting"
+  নামটি সেখান থেকেই এসেছে। scikit-learn-এর `GradientBoostingRegressor(max_depth=1)` একই পদ্ধতি অনুসরণ করে, সাথে কিছু
+  বাড়তি সুবিধা থাকে (যেমন, এটি পাশাপাশি দুটি মানের ঠিক মাঝখানে split point বেছে নেয়, এবং অন্য loss ও row subsampling
+  সমর্থন করে)।

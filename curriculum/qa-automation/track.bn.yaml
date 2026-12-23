@@ -1,0 +1,41 @@
+title: সফটওয়্যার QA ও অটোমেশন ইঞ্জিনিয়ার
+tagline: ব্যবহারকারীর আগে বাগ খুঁজে বের করুন - আর যন্ত্রকে দিয়ে সেগুলো খোঁজান।
+description: >
+  QA ইঞ্জিনিয়াররা মান রক্ষা করেন: তাঁরা test case ডিজাইন করেন, পরিষ্কারভাবে বাগ রিপোর্ট করেন, API টেস্ট করেন,
+  ডেটা যাচাই করতে SQL লেখেন এবং Selenium, Playwright, Cypress, JUnit, TestNG ও pytest দিয়ে এমন automated suite
+  বানান যা CI-তে চলে।
+outcomes:
+  - "equivalence partitioning ও boundary value analysis দিয়ে test case ডিজাইন করা।"
+  - "পরিষ্কার বাগ রিপোর্ট ও API test suite লেখা।"
+  - "রক্ষণাবেক্ষণযোগ্য একটি UI automation framework বানিয়ে CI-তে চালানো।"
+readiness:
+  - "একটি requirement-কে আপনি অগ্রাধিকার সাজানো test case-এর সেটে রূপ দিতে পারেন।"
+  - "আপনি Page Object ভিত্তিক Playwright বা Selenium suite বানাতে পারেন।"
+portfolio:
+  - "CI badge সহ একটি public repository-তে একটি API test suite ও একটি UI automation framework।"
+stages:
+  - id: qa-foundations
+    title: টেস্টিংয়ের ভিত্তি
+    modules:
+      - { id: qa-fundamentals, title: সফটওয়্যার টেস্টিংয়ের মৌলিক বিষয় }
+      - { id: qa-test-design, title: Test case ডিজাইন }
+      - { id: qa-bug-reporting, title: বাগ রিপোর্টিং }
+      - { id: qa-sdlc-stlc, title: SDLC ও STLC }
+  - id: qa-api
+    title: API ও ডেটা টেস্টিং
+    modules:
+      - { id: qa-api-testing, title: API টেস্টিং }
+      - { id: qa-postman, title: "Postman-এর ব্যবহার" }
+      - { id: qa-sql, title: QA-র জন্য SQL }
+      - { id: qa-programming, title: অটোমেশনের জন্য জাভা/পাইথন }
+  - id: qa-automation-tools
+    title: অটোমেশন টুল
+    modules:
+      - { id: qa-selenium, title: "Selenium অটোমেশন" }
+      - { id: qa-playwright, title: "Playwright অটোমেশন" }
+      - { id: qa-cypress, title: "Cypress অটোমেশন" }
+      - { id: qa-junit, title: "JUnit টেস্টিং" }
+      - { id: qa-testng, title: "TestNG টেস্টিং" }
+      - { id: qa-pytest, title: "Pytest টেস্টিং" }
+      - { id: qa-performance, title: Performance টেস্টিংয়ের মৌলিক বিষয় }
+      - { id: qa-cicd, title: CI/CD টেস্টিং }

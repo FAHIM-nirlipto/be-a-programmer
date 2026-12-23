@@ -110,7 +110,7 @@ function SideNav({ onNavigate }: { onNavigate?: () => void }) {
   const beginner = me.data?.profile.experienceLevel === "NONE";
   let hiddenCount = 0;
   return (
-    <nav aria-label="Main" className="flex flex-col gap-5 px-3 py-4">
+    <nav aria-label={t("shell.nav.main")} className="flex flex-col gap-5 px-3 py-4">
       {GROUPS.map((g) => (
         <div key={g.key}>
           <p className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">{t(g.key)}</p>
@@ -150,7 +150,7 @@ function SideNav({ onNavigate }: { onNavigate?: () => void }) {
           className="mx-3 flex cursor-pointer items-center gap-1 text-xs font-medium text-muted hover:text-fg"
         >
           <ChevronDown className={cn("size-3.5 transition-transform", showAll && "rotate-180")} />
-          {showAll ? "Show fewer tools" : `Show all tools (${hiddenCount} more)`}
+          {showAll ? t("shell.nav.showFewer") : t("shell.nav.showAll", { n: hiddenCount })}
         </button>
       )}
     </nav>
@@ -158,12 +158,13 @@ function SideNav({ onNavigate }: { onNavigate?: () => void }) {
 }
 
 function StatChips() {
+  const t = useT();
   const token = useAuth((s) => s.token);
   const dash = useQuery({ queryKey: ["dashboard"], queryFn: () => http.get<Dashboard>("/dashboard"), enabled: !!token, staleTime: 30_000 });
   if (!dash.data) return null;
   const s = dash.data.stats;
   return (
-    <Link to="/portfolio" className="hidden items-center gap-2 sm:flex" aria-label="Your XP and streak">
+    <Link to="/portfolio" className="hidden items-center gap-2 sm:flex" aria-label={t("shell.stats.label")}>
       <span className="inline-flex items-center gap-1 rounded-full bg-lime-soft px-2.5 py-1 text-xs font-semibold text-lime">
         <Sparkles className="size-3.5" /> {s.totalXp} XP
       </span>
@@ -175,6 +176,7 @@ function StatChips() {
 }
 
 function TopBarControls() {
+  const t = useT();
   const { theme, setTheme, lang, setLang } = usePrefs();
   const dark = theme === "dark" || (theme === "system" && document.documentElement.classList.contains("dark"));
   return (
@@ -183,7 +185,7 @@ function TopBarControls() {
         type="button"
         onClick={() => setLang(lang === "en" ? "bn" : "en")}
         className="h-9 cursor-pointer rounded-lg px-2.5 text-xs font-semibold text-muted hover:bg-surface-2 hover:text-fg"
-        aria-label="Switch explanation language"
+        aria-label={t("shell.lang.switch")}
         title="English / বাংলা"
       >
         {lang === "en" ? "বাংলা" : "EN"}
@@ -192,7 +194,7 @@ function TopBarControls() {
         type="button"
         onClick={() => setTheme(dark ? "light" : "dark")}
         className="grid size-9 cursor-pointer place-items-center rounded-lg text-muted hover:bg-surface-2 hover:text-fg"
-        aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
+        aria-label={dark ? t("shell.theme.toLight") : t("shell.theme.toDark")}
       >
         {dark ? <Sun className="size-4" /> : <Moon className="size-4" />}
       </button>
@@ -231,7 +233,7 @@ export function AppShell({ children }: { children?: ReactNode }) {
   return (
     <div className="min-h-dvh">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-lg focus:bg-surface focus:px-4 focus:py-2">
-        Skip to content
+        {t("shell.skipToContent")}
       </a>
       {/* Desktop sidebar */}
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-border bg-surface lg:flex">
@@ -259,12 +261,12 @@ export function AppShell({ children }: { children?: ReactNode }) {
 
       {/* Mobile drawer */}
       {mobileOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation">
+        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label={t("shell.nav.drawer")}>
           <div className="absolute inset-0 bg-black/50" onClick={() => setMobileOpen(false)} />
           <div className="absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col overflow-y-auto bg-surface">
             <div className="flex h-16 items-center justify-between px-5">
               <Logo />
-              <button type="button" onClick={() => setMobileOpen(false)} className="cursor-pointer rounded-lg p-2 hover:bg-surface-2" aria-label="Close menu">
+              <button type="button" onClick={() => setMobileOpen(false)} className="cursor-pointer rounded-lg p-2 hover:bg-surface-2" aria-label={t("shell.nav.closeMenu")}>
                 <X className="size-5" />
               </button>
             </div>
@@ -278,7 +280,7 @@ export function AppShell({ children }: { children?: ReactNode }) {
 
       <div className="lg:pl-64">
         <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-border bg-bg/85 px-4 backdrop-blur sm:px-6">
-          <button type="button" onClick={() => setMobileOpen(true)} className="cursor-pointer rounded-lg p-2 hover:bg-surface-2 lg:hidden" aria-label="Open menu">
+          <button type="button" onClick={() => setMobileOpen(true)} className="cursor-pointer rounded-lg p-2 hover:bg-surface-2 lg:hidden" aria-label={t("shell.nav.openMenu")}>
             <Menu className="size-5" />
           </button>
           <Link to="/dashboard" className="lg:hidden">
@@ -287,7 +289,7 @@ export function AppShell({ children }: { children?: ReactNode }) {
           <button
             type="button"
             onClick={() => setPaletteOpen(true)}
-            aria-label="Search"
+            aria-label={t("shell.search.open")}
             aria-keyshortcuts="Control+K Meta+K"
             className="ml-auto grid size-10 cursor-pointer place-items-center rounded-xl text-muted hover:bg-surface-2 hover:text-fg md:ml-0 md:flex md:w-full md:max-w-md md:justify-start md:gap-2.5 md:border md:border-border md:bg-surface md:px-3"
           >

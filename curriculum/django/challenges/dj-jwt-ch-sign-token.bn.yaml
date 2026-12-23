@@ -1,0 +1,39 @@
+title: JWT ধাঁচের token sign ও verify করুন
+objective: hmac ও base64url দিয়ে একটি HS256 token তৈরি ও verify করা - মেয়াদ শেষ হওয়া এবং কারসাজি ধরা সহ।
+instructions: |
+  ছোট্ট একটি HS256 token service ইমপ্লিমেন্ট করুন - Simple JWT ভেতরে ভেতরে ঠিক এই ধারণাটিই ব্যবহার করে।
+
+  **ইনপুট (stdin):**
+
+  * লাইন 1: secret key
+  * লাইন 2: বর্তমান সময় `now` (একটি পূর্ণসংখ্যা, সেকেন্ডে)
+  * এর পরের প্রতিটি লাইন একটি কমান্ড:
+    * `SIGN <sub> <exp>` - subject `sub` (একটি স্ট্রিং)-এর জন্য এমন একটি token প্রিন্ট করুন যার মেয়াদ `exp`
+      (পূর্ণসংখ্যা)-তে শেষ হয়
+    * `VERIFY <token>` - verification-এর ফলাফল প্রিন্ট করুন
+
+  **token-এর ফরম্যাট:** `header.payload.signature`, প্রতিটি অংশ base64url-এ encode করা, **`=` padding ছাড়া**:
+
+  * header: এই JSON-টি `{"alg":"HS256","typ":"JWT"}`
+  * payload: এই JSON-টি `{"sub":"<sub>","exp":<exp>}` (key-গুলো এই ক্রমেই, কোনো স্পেস ছাড়া -
+    `json.dumps(..., separators=(",", ":"))` ব্যবহার করুন)
+  * signature: secret key দিয়ে ASCII টেক্সট `header.payload`-এর HMAC-SHA256
+
+  **VERIFY-এর আউটপুট, এই ক্রমে যাচাই হবে:**
+
+  1. `malformed` - token-টিতে ঠিক তিনটি ফাঁকা-নয় এমন অংশ নেই
+  2. `bad signature` - signature মেলে না (`hmac.compare_digest` দিয়ে তুলনা করুন)
+  3. `expired` - `now >= exp`
+  4. `valid sub=<sub>`
+hints:
+  - আগে sign(sub, exp) লিখুন এবং verify লেখার আগে প্রথম public টেস্টের সাথে এর আউটপুট মিলিয়ে নিন।
+  - "কোনো অংশ decode করতে হলে padding আবার জুড়ে দিন - base64.urlsafe_b64decode(text + \"=\" * (-len(text) % 4)) - তারপর সেটিকে json.loads করুন।"
+  - verify-এর ভেতরে প্রথম দুটি অংশ থেকে signature আবার হিসাব করুন, হুবহু sign যেভাবে করে; তুলনা করুন, আর কেবল তার পরেই payload decode করে now-কে exp-এর সাথে তুলনা করুন।
+explanation: |
+  sign করার প্রক্রিয়াটি deterministic: একই header, payload ও key থেকে সবসময় একই HMAC পাওয়া যায়, তাই verifier শুধু
+  প্রথম দুটি অংশের উপর signature আবার হিসাব করে এবং `hmac.compare_digest` দিয়ে তৃতীয় অংশের সাথে তুলনা করে (এটি
+  constant time-এ চলে, ফলে আক্রমণকারী response-এর সময় মেপে এক byte এক byte করে signature বের করে ফেলতে পারে না)।
+  payload-এর উপর ভরসা করার **আগে** signature যাচাই করা হয় - পুরোনো signature-সহ `sub=1`-এর মতো জাল payload নিখুঁতভাবে
+  decode হলেও বাতিল হয়ে যায়। মেয়াদ যাচাই করা হয় শুধু আসল (authentic) token-এর ক্ষেত্রে। বাস্তব প্রজেক্টে Simple JWT বা
+  PyJWT ব্যবহার করা উচিত; এগুলো algorithm যাচাই, `nbf`/`iat` claim এবং ঘড়ির সময়ের সামান্য হেরফেরের জন্য ছাড় (leeway)
+  যোগ করে।

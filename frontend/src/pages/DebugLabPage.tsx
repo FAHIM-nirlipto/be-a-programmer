@@ -12,10 +12,12 @@ import { ChallengeCard } from "@/components/challenge/ChallengeCard";
 import { InvestigationMethod } from "@/components/debug/method";
 import { useMentor } from "@/stores/mentor";
 import { usePrefs } from "@/stores/prefs";
+import { useT } from "@/lib/i18n";
 
 type Kind = "all" | "debugging-mission" | "find-bug";
 
 function ErrorHelper() {
+  const t = useT();
   const [text, setText] = useState("");
   const ask = useMentor((s) => s.ask);
   const patch = useMentor((s) => s.patchContext);
@@ -31,13 +33,13 @@ function ErrorHelper() {
     <Card className="space-y-3">
       <div className="flex items-center gap-2">
         <Stethoscope className="size-5 text-accent" />
-        <h2 className="font-semibold">Paste an error, investigate it with the mentor</h2>
+        <h2 className="font-semibold">{t("practice.debug.helperTitle")}</h2>
       </div>
       <p className="text-sm text-muted">
-        A stack trace, a compiler message or a failing test. The mentor coaches you through the method above instead of just handing you a fix.
+        {t("practice.debug.helperDesc")}
       </p>
       <label htmlFor="paste-error" className="sr-only">
-        Error message
+        {t("practice.debug.errorLabel")}
       </label>
       <Textarea
         id="paste-error"
@@ -51,13 +53,14 @@ function ErrorHelper() {
         }}
       />
       <Button variant="accent" onClick={submit} disabled={!text.trim()}>
-        <Bot /> Investigate with the mentor
+        <Bot /> {t("practice.debug.investigate")}
       </Button>
     </Card>
   );
 }
 
 export default function DebugLabPage() {
+  const t = useT();
   const tracks = useTracks();
   const [kind, setKind] = useState<Kind>("all");
   const list = useQuery({
@@ -76,24 +79,24 @@ export default function DebugLabPage() {
 
   const total = list.data?.length ?? 0;
   const solved = list.data?.filter((c) => c.solved).length ?? 0;
-  const titleOf = (id: string) => tracks.data?.find((t) => t.id === id)?.title ?? id;
-  const colorOf = (id: string) => tracks.data?.find((t) => t.id === id)?.color;
+  const titleOf = (id: string) => tracks.data?.find((tk) => tk.id === id)?.title ?? id;
+  const colorOf = (id: string) => tracks.data?.find((tk) => tk.id === id)?.color;
 
   return (
     <div className="space-y-8">
       <PageHeader
-        eyebrow="Practice"
-        title="Debugging Lab"
-        description="Professional developers spend much of their day finding out why code misbehaves. Here you practise the investigation method on real, runnable bugs."
+        eyebrow={t("nav.groupPractice")}
+        title={t("nav.debugLab")}
+        description={t("practice.debug.description")}
       />
 
       <section aria-labelledby="method" className="space-y-3">
         <h2 id="method" className="font-display text-lg font-semibold">
-          The investigation method
+          {t("practice.debug.methodTitle")}
         </h2>
         <InvestigationMethod />
         <p className="text-sm text-muted">
-          Debugging missions walk you through every step. "Find the bug" challenges let you practise steps 3 to 6 on your own.
+          {t("practice.debug.methodNote")}
         </p>
       </section>
 
@@ -102,23 +105,23 @@ export default function DebugLabPage() {
       <section aria-labelledby="cases" className="space-y-4">
         <div className="flex flex-wrap items-center gap-3">
           <h2 id="cases" className="font-display text-lg font-semibold">
-            Cases to investigate
+            {t("practice.debug.cases")}
           </h2>
           <Segmented<Kind>
-            label="Kind"
+            label={t("practice.debug.kind")}
             size="sm"
             value={kind}
             onChange={setKind}
             options={[
-              { value: "all", label: "All" },
-              { value: "debugging-mission", label: "Missions" },
-              { value: "find-bug", label: "Find the bug" },
+              { value: "all", label: t("practice.all") },
+              { value: "debugging-mission", label: t("practice.debug.missions") },
+              { value: "find-bug", label: t("practice.type.findBug.label") },
             ]}
           />
           {total > 0 && (
             <div className="ml-auto flex min-w-40 items-center gap-2 text-sm text-muted">
-              <ProgressBar value={(solved / total) * 100} className="w-24" label="Cases solved" />
-              {solved}/{total} solved
+              <ProgressBar value={(solved / total) * 100} className="w-24" label={t("practice.debug.casesSolvedAria")} />
+              {t("practice.debug.solvedOf", { solved, total })}
             </div>
           )}
         </div>
@@ -132,7 +135,7 @@ export default function DebugLabPage() {
           <ErrorState message={errorMessage(list.error)} onRetry={() => void list.refetch()} />
         ) : groups.length === 0 ? (
           <Card>
-            <EmptyState icon={<Bug />} title="No debugging cases yet" description="New cases are added with the curriculum." />
+            <EmptyState icon={<Bug />} title={t("practice.debug.emptyTitle")} description={t("practice.debug.emptyDesc")} />
           </Card>
         ) : (
           groups.map(([trackId, items]) => (
@@ -141,8 +144,8 @@ export default function DebugLabPage() {
                 <span className="size-2.5 rounded-full" style={{ background: colorOf(trackId) ?? "var(--accent)" }} />
                 {titleOf(trackId)}
                 <span className="font-normal normal-case tracking-normal">
-                  · <Siren className="inline size-3.5" /> {items.filter((c) => c.type === "debugging-mission").length} missions ·{" "}
-                  <Bug className="inline size-3.5" /> {items.filter((c) => c.type === "find-bug").length} bugs
+                  · <Siren className="inline size-3.5" /> {t("practice.debug.nMissions", { n: items.filter((c) => c.type === "debugging-mission").length })} ·{" "}
+                  <Bug className="inline size-3.5" /> {t("practice.debug.nBugs", { n: items.filter((c) => c.type === "find-bug").length })}
                 </span>
               </h3>
               <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">

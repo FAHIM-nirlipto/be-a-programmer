@@ -1,0 +1,28 @@
+title: "একটি transaction state machine"
+objective: "wallet ও network-এর event-গুলোকে একটি সৎ status-এ রূপান্তর করা, এবং যেসব event প্রযোজ্য নয় সেগুলো উপেক্ষা করা।"
+instructions: |
+  stdin থেকে প্রতি লাইনে একটি করে event পড়ুন, আর **প্রতিটি** event-এর পর state প্রিন্ট করুন। প্রথম state হলো `idle`।
+
+  | Event | কোন state-এ অনুমোদিত | নতুন state |
+  |---|---|---|
+  | `click` | idle, rejected, failed, cancelled, confirmed | `signing` |
+  | `reject` | signing | `rejected` |
+  | `hash <h>` | signing | `pending <h>` |
+  | `speedup <old> <new>` | hash `<old>` সহ pending | `pending <new>` |
+  | `cancel <old>` | hash `<old>` সহ pending | `cancelled` |
+  | `receipt <h> success` | hash `<h>` সহ pending | `included 1/3` |
+  | `receipt <h> reverted` | hash `<h>` সহ pending | `failed` |
+  | `block` | included | আরও একটি confirmation; 3 হলে state হয় `confirmed` |
+  | `reorg` | included | একই hash নিয়ে আবার `pending <h>` |
+
+  অন্য যেকোনো সমন্বয় উপেক্ষা করা হয়: অপরিবর্তিত state-ই প্রিন্ট করুন। যেমন, পুরোনো hash-এর receipt কিছুই বদলাবে না।
+  ফাঁকা লাইন বাদ দিন।
+hints:
+  - "state-এর নাম, hash আর confirmation সংখ্যা আলাদা আলাদা ভেরিয়েবলে রাখুন, আর লেখাটি তৈরি করুন show()-এর ভেতরে।"
+  - "প্রতিটি নিয়ম একটি করে if statement হিসেবে লিখুন, যা event এবং বর্তমান state দুটোই যাচাই করে। কোনো নিয়ম না মিললে কিছুই বদলায় না।"
+  - "receipt, speedup আর cancel-এর ক্ষেত্রে event-এর hash-কে বর্তমান hash-এর সাথেও তুলনা করুন।"
+explanation: |
+  event-এর সাথে বর্তমান state মিলিয়ে যাচাই করলে পুরো এক শ্রেণির বাগ দূর হয়ে যায়। wallet খোলা থাকা অবস্থায় দ্বিতীয়বার
+  ক্লিক করলে দ্বিতীয় পেমেন্ট শুরু হতে পারে না, আর প্রতিস্থাপিত কোনো transaction-এর দেরিতে আসা receipt ভুয়া সাফল্য দেখাতে
+  পারে না। এখানে তিনটি confirmation কেবল একটি উদাহরণ। বাস্তব অ্যাপ সংখ্যাটি ঠিক করে এই প্রশ্ন থেকে যে ভুল উত্তরের দাম কত,
+  অথবা network ব্লকটিকে finalised জানানো পর্যন্ত অপেক্ষা করে।

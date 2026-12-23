@@ -57,6 +57,25 @@ quiz:
       print(db.execute("SELECT MAX(id) FROM t").fetchone()[0])
     answer: "3"
     explanation: An INTEGER PRIMARY KEY column in SQLite is filled in automatically with 1, 2, 3... when you do not give a value.
+  - type: output
+    question: What does this Python program print?
+    code: |
+      import sqlite3
+      db = sqlite3.connect(":memory:")
+      db.execute("CREATE TABLE pets (id INTEGER PRIMARY KEY, name TEXT, owner TEXT)")
+      db.execute("INSERT INTO pets (name, owner) VALUES ('Tom', 'Rina'), ('Mini', NULL), ('Kalu', 'Rina')")
+      print(db.execute("SELECT COUNT(*), COUNT(owner) FROM pets").fetchone())
+    answer: "(3, 2)"
+    explanation: COUNT(*) counts every row, so 3. COUNT(owner) counts only the rows where owner is not NULL - Mini has no owner, so 2.
+  - type: choice
+    question: "A small shop keeps its orders in one shared text file. Two employees open it, each adds an order and saves - and one of the two orders disappears. Which job of a DBMS would have prevented this?"
+    options:
+      - "Giving every table a catalogue entry such as sqlite_schema"
+      - "Coordinating changes from several users at the same time so that nobody overwrites somebody else's work"
+      - "Making SQL keywords case-insensitive"
+      - "Returning rows in primary-key order"
+    answer: 1
+    explanation: The second save replaced the whole file, including the first employee's order. A DBMS manages concurrent changes row by row, so both orders are kept. The other options are true details of SQLite but have nothing to do with lost changes.
 exercise:
   prompt: >
     The program builds a tiny in-memory library database. It should print how many books are in the table,
@@ -187,6 +206,56 @@ ORDER BY name;
 7. In the second example `sqlite_schema` is SQLite's catalogue table. Oracle has `USER_TABLES`, PostgreSQL has
    `information_schema.tables` - same idea, different name.
 
+## Another worked example
+
+On your first day in a new job nobody explains the database to you - you explore it yourself. Here is the routine
+a developer follows with an unfamiliar database, using the `hr` dataset of a software company: find the tables,
+look at a few rows, count carefully, and follow one foreign key by hand.
+
+```sql dataset=hr
+-- 1. which tables exist in this database?
+SELECT name
+FROM sqlite_schema
+WHERE type = 'table'
+ORDER BY name;
+
+-- 2. every column of a few employees (* means "all columns")
+SELECT *
+FROM employees
+LIMIT 3;
+
+-- 3. COUNT(*) counts rows, COUNT(column) counts the rows where that column has a value
+SELECT COUNT(*)             AS employees,
+       COUNT(manager_id)    AS with_manager,
+       COUNT(department_id) AS with_department
+FROM employees;
+
+-- 4. follow a foreign key by hand: which department does employee 5 work in?
+SELECT id, first_name, last_name, department_id
+FROM employees
+WHERE id = 5;
+
+SELECT id, name, location
+FROM departments
+WHERE id = 2;
+```
+
+What is new here:
+
+* `SELECT *` returns **all** columns in the order of the table definition. It is perfect for a first look at a
+  table; in real application code you list the columns you need. Query 1 finds five tables: `assignments`,
+  `departments`, `employees`, `jobs` and `projects`.
+* A box on a card can be left empty. In a database an empty value is called **NULL** - "no value", which is not the
+  same as `0` or an empty text. The first row of query 2 (the CEO Zahid Hasan) has NULL in `manager_id`, because
+  nobody manages the CEO.
+* `COUNT(*)` counts rows, `COUNT(manager_id)` counts only rows where `manager_id` is not NULL. Query 3 returns
+  `17`, `16` and `16`: seventeen employees, one without a manager (the CEO) and one who is not assigned to a
+  department yet.
+* `WHERE id = 5` picks exactly one row through its primary key: Tushar Roy, with `department_id` = `2`. That
+  number alone means nothing to a human, so the last query looks up row `2` of `departments`: `Engineering`,
+  `Dhaka`. This two-step lookup is exactly what a foreign key is for - in the Joins module the database will do
+  both steps for you in one query.
+
 ## Common mistakes
 
 * **Thinking a table has an order.** A table is a *set* of rows. Results come back in a predictable order only
@@ -199,6 +268,20 @@ ORDER BY name;
   the database it manages.
 * **Forgetting that SQL keywords are case-insensitive but data is not always.** `select` and `SELECT` are the same;
   `'dhaka'` and `'Dhaka'` are different values.
+
+## Try it yourself
+
+Three short drills on the `school` dataset. Write each query in the SQL playground, run it, and compare with the
+expected result.
+
+1. **Count a table.** How many courses does the school offer? *Expected:* `12`.
+2. **Count the gaps.** In one query, return `COUNT(*)` and `COUNT(email)` for `students`. *Expected:* `20` and
+   `13` - so 7 students have no email on file.
+3. **Follow a foreign key.** Find the `teacher_id` of the course with the code `'CS201'`, then run a second query
+   that shows that teacher's `full_name`. *Expected:* `teacher_id` is `7`, and teacher 7 is `Farhana Yasmin`.
+
+If a result differs, run `SELECT * FROM ... LIMIT 5` on the table first and look at the real rows - reading the
+data before querying it is a habit that saves hours.
 
 ## Mini assignment
 

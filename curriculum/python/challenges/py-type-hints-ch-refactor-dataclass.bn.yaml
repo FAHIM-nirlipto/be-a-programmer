@@ -1,0 +1,29 @@
+title: dict-এর জগাখিচুড়িকে typed dataclass-এ refactor করুন
+objective: আচরণ না বদলে স্ট্রিং key-ওয়ালা dict-এর জায়গায় typed @dataclass ও annotate করা ফাংশন বসানো।
+instructions: |
+  নিচের HR রিপোর্টটি স্বাভাবিক ইনপুটে কাজ করে, কিন্তু প্রতিটি ফাংশন `{"n": ..., "d": ..., "s": ...}`-এর মতো dict
+  আদান-প্রদান করে - কোন key-র মানে কী তা কেউ মনে রাখে না, আর key-তে টাইপো ধরা পড়ে কেবল রানটাইমে। ইনপুট ফাঁকা হলে এটি
+  ক্র্যাশও করে।
+
+  এটিকে refactor করুন:
+
+  * typed ফিল্ড `name: str`, `department: str`, `salary: int`-সহ `@dataclass class Employee` যোগ করুন।
+  * **প্রতিটি ফাংশনে** parameter ও return type hint (`->`) দিন।
+  * দুর্বোধ্য dict key `"n"`, `"d"`, `"s"` ব্যবহার বন্ধ করুন।
+  * আউটপুট হুবহু একই রাখুন, আর ইনপুটে কোনো বৈধ লাইন না থাকলে `no employees` প্রিন্ট করুন।
+
+  ইনপুট (stdin): `name,department,salary` আকারের লাইন। আউটপুট: বর্ণানুক্রমে প্রতি department-এর জন্য এক লাইন:
+  `<department>: count=<n> avg=<average with 2 decimals> top=<name of highest salary>` (টাই হলে: যে কর্মী আগে এসেছেন)।
+hints:
+  - |-
+    dataclass দিয়ে শুরু করুন এবং parse-কে দিয়ে list[Employee] রিটার্ন করান। তারপর p["d"] ও তার সঙ্গীদের ব্যবহার করা প্রতিটি ফাংশন ঠিক করুন।
+  - |-
+    group(people: list[Employee]) -> dict[str, list[Employee]] - key হিসেবে employee.department ব্যবহার করুন।
+  - |-
+    ফাঁকা ইনপুটে ক্র্যাশের উৎস হলো ফাঁকা sequence-এর উপর max()। অন্য কিছু প্রিন্ট করার আগে `if not groups` যাচাই করুন।
+explanation: |
+  dataclass একটি অলিখিত চুক্তিকে ("person মানে n, d আর s key-ওয়ালা একটি dict") স্পষ্ট ও যাচাইযোগ্য চুক্তিতে বদলে দেয়।
+  এডিটর `employee.department` autocomplete করে, আর কোড চলার আগেই mypy `employee.departmnet` ধরিয়ে দেয়। `group` ও
+  `summary`-র hint ফাংশনগুলোর মাঝে কোন আকারের ডেটা যাতায়াত করছে তা নথিভুক্ত করে। `max()` দেখা **প্রথম** সর্বোচ্চটি রাখে,
+  ফলে টাই-এর প্রয়োজনীয় আচরণটি পাওয়া যায়। সবশেষে, `if not groups` যাচাই ফাঁকা sequence-এর উপর ক্র্যাশ করা `max(...)`-এর
+  জায়গা নেয় - স্বাভাবিক আউটপুট অপরিবর্তিত থাকলে refactoring এমন edge case ঠিক করারও ভালো সময়।

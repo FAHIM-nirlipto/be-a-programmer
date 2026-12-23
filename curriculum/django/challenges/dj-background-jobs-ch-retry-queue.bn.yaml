@@ -1,0 +1,36 @@
+title: retry ও exponential backoff-সহ একটি job queue
+objective: এমন একটি worker সিমুলেট করা যা ব্যর্থ job-গুলোকে exponential backoff দিয়ে retry করে এবং একটি dead-letter সীমা মানে।
+instructions: |
+  Campus Events-এর job queue প্রসেস করছে এমন একটি worker সিমুলেট করুন।
+
+  **ইনপুট (stdin):**
+
+  * লাইন 1: `max_retries base_delay` (পূর্ণসংখ্যা)। একটি job সর্বোচ্চ `max_retries + 1` বার চেষ্টা করা যাবে।
+  * এর পরের প্রতিটি লাইন: `name fails` - job-টি তার প্রথম `fails`টি চেষ্টায় ব্যর্থ হয় এবং তার পরে সফল হয়।
+
+  **নিয়ম:**
+
+  * সব job সময় `0`-তে ইনপুটের ক্রমে enqueue করা হয়। একটি job চালাতে কোনো সময় লাগে না।
+  * worker সবসময় সেই job-টি চালায় যার **নির্ধারিত সময় সবচেয়ে আগে**; সময় সমান হলে যে job-টি **আগে**
+    enqueue (বা পুনরায় enqueue) হয়েছিল সেটি আগে চলে।
+  * `n` নম্বর চেষ্টা ব্যর্থ হওয়ার পর, যদি আরও চেষ্টা বাকি থাকে, job-টি `now + base_delay * 2^(n-1)` সময়ে আবার
+    enqueue হয়।
+
+  **আউটপুট:** প্রতিটি চেষ্টার জন্য একটি লাইন, তারপর একটি সারাংশ:
+
+  ```text
+  t=<time> <name> attempt <n> ok
+  t=<time> <name> attempt <n> failed, retry in <delay>s
+  t=<time> <name> attempt <n> failed, giving up
+  done=<succeeded jobs> dead=<given-up jobs>
+  ```
+hints:
+  - (time, sequence, name, attempt, fails) tuple নিয়ে heapq ব্যবহার করুন। ক্রমাগত বাড়তে থাকা একটি sequence counter সময় সমান হলে enqueue-এর ক্রম অনুযায়ী ফয়সালা করে দেয়।
+  - attempt > fails হলে job সফল হয়। নইলে, attempt <= max_retries হলে সেটি retry হয়, তা না হলে হাল ছেড়ে দেওয়া হয়।
+  - n নম্বর চেষ্টা ব্যর্থ হওয়ার পরের delay হলো base_delay * 2 ** (n - 1); (now + delay, next_seq, name, n + 1, fails) push করুন।
+explanation: |
+  `(scheduled_time, sequence)` অনুযায়ী সাজানো একটি priority queue দিয়েই বাস্তবের broker-গুলো বিলম্বিত retry সামলায়
+  (Celery-র `countdown`/`eta`, timestamp-কে key ধরে Redis sorted set)। একই মুহূর্তে একাধিক job-এর পালা এলে sequence
+  number ক্রমটিকে deterministic ও ন্যায্য রাখে। exponential backoff retry-গুলোকে দূরে দূরে ছড়িয়ে দেয় - base delay-র
+  1 গুণ, 2 গুণ, 4 গুণ - আর `max_retries` কাজের একটি সীমা বেঁধে দেয়: যে job এরপরও ব্যর্থ হয় সেটি অনন্তকাল retry না
+  করে dead-letter পথে চলে যায়।

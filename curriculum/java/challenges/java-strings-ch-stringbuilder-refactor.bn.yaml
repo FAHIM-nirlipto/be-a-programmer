@@ -1,0 +1,27 @@
+title: স্ট্রিং concatenation-কে StringBuilder-এ refactor করুন
+objective: লুপের ভেতরে বারবার String += করার বদলে StringBuilder (বা String.join) ব্যবহার করা এবং ফাঁকা কেসটি সামলানো।
+instructions: |
+  একটি export job product code-এর একটি CSV লাইন তৈরি করে। এটি লুপের ভেতরে একটি `String`-এ `+=` ব্যবহার করে, যা প্রতি
+  iteration-এ পুরো লেখাটি কপি করে - 200,000 product থাকলে রাতের export-এ কয়েক মিনিট লেগে যায়। তাছাড়া কোনো product না
+  থাকলে এটি একটি ভাঙা লাইন প্রিন্ট করে।
+
+  `buildCsv` এমনভাবে refactor করুন যাতে এটি:
+
+  * একটি `StringBuilder` ব্যবহার করে (কোথাও String-এ `+=` থাকবে না),
+  * এক বা একাধিক code-এর জন্য হুবহু একই আউটপুট দেয়: বড় হাতের অক্ষরে code, `;` দিয়ে আলাদা করা,
+  * কোনো code না থাকলে `(empty)` return করে।
+
+  * ইনপুট (stdin): `n`, তারপর স্পেস দিয়ে আলাদা করা `n`টি product code।
+  * আউটপুট: `CSV: <line>`
+
+  চেক: সমাধানে `StringBuilder` থাকতে হবে এবং `+=`-এর পরে String থাকা চলবে না।
+hints:
+  - লুপের আগে একটি StringBuilder বানান এবং += -এর বদলে append(...) কল করুন।
+  - builder-এ আগে থেকে কিছু থাকলেই শুধু separator append করুন (sb.length() > 0), অথবা বিদ্যমান i < codes.length - 1 চেকটি ব্যবহার করুন।
+  - একদম শুরুতে codes.length == 0 সামলে "(empty)" return করুন। শেষে sb.toString() return করুন।
+explanation: |
+  `String` immutable বলে `line += x` একটি নতুন String বানায় এবং এ পর্যন্ত থাকা প্রতিটি character কপি করে - n বার
+  append করতে মোটামুটি n² সংখ্যক character কপি লাগে। `StringBuilder` একটি বাড়তে থাকা buffer-এ append করে, তাই মোট কাজ
+  linear। refactor-টি বিশেষ কেসটিকেও স্পষ্ট করে: ফাঁকা ইনপুটে ফাঁকা লাইনের বদলে `(empty)` return হয়। বড় হাতে রূপান্তর
+  করা code-গুলোর উপর `String.join(";", ...)`-ও সমান ভালো, বরং আরও ছোট সমাধান - আসল কথা হলো লুপে `+=` দিয়ে লম্বা String
+  না বানানো।

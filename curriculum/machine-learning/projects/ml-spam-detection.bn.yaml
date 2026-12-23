@@ -1,0 +1,84 @@
+title: SMS Spam শনাক্তকরণ
+summary: >
+  spam ও সাধারণ SMS আলাদা করে এমন একটি text classifier বানান: standard library দিয়ে নিজে থেকে একটি bag-of-words
+  Naive Bayes মডেল implement করুন, তারপর TF-IDF-সহ একটি scikit-learn pipeline, এবং দুটোকেই এমন metric দিয়ে
+  evaluate করুন, যা class imbalance ও আসল message লুকিয়ে ফেলার ক্ষতিকে গুরুত্ব দেয়।
+scenario: |
+  **Dhoni Telecom**-এ পুরস্কার ও নগদ টাকার লোভ দেখানো scam message নিয়ে অভিযোগ বেড়েই চলেছে। product team এমন একটি
+  filter চায় যা spam-কে আলাদা ফোল্ডারে সরিয়ে দেবে - কিন্তু ব্যাংক, স্কুল বা পরিবারের আসল message লুকিয়ে ফেলার ভয়ে তারা
+  ভীষণ আতঙ্কিত, কারণ তাতে গ্রাহক হারাতে হবে। তারা 220টি label করা উদাহরণ message দিয়েছে
+  (`datasets/ml/sms_spam.csv`, প্রায় 16% spam) এবং চায় একটি prototype, একটি সৎ evaluation এবং decision threshold কী হওয়া
+  উচিত তার সুপারিশ।
+functional:
+  - message-গুলো load করুন, class balance যাচাই করুন এবং সাধারণ spam ও ham উদাহরণগুলো দেখুন।
+  - একটি text পরিষ্কার করার ফাংশন লিখুন (lower-case, অক্ষর ও digit রাখা, word-এ ভাগ করা)।
+  - শুধু standard library ব্যবহার করে Laplace smoothing-সহ multinomial Naive Bayes নিজে থেকে implement করুন।
+  - একটি scikit-learn Pipeline বানান - TfidfVectorizer-এর পর MultinomialNB অথবা LogisticRegression।
+  - stratified train/test split এবং stratified 5-fold cross-validation ব্যবহার করুন।
+  - spam class-এর confusion matrix, precision, recall ও F1 জানান, সাথে একটি "never spam" baseline।
+  - এমন probability threshold বেছে নিন যা spam precision 0.98 বা তার বেশি রাখে, এবং সেই threshold-এ recall কত তা জানান।
+  - spam ও ham-এর সবচেয়ে বেশি ইঙ্গিত দেয় এমন 15টি করে word দেখান।
+  - একটি classify.py script দিন, যা stdin থেকে message পড়ে probability-সহ spam/ham প্রিন্ট করে।
+nonFunctional:
+  - training-এ এবং classify.py-তে text preprocessing হুবহু একই (একটি shared ফাংশন অথবা save করা pipeline)।
+  - কোনো leakage নেই - vectorizer-এর vocabulary শুধু training message থেকে শেখা।
+  - নির্দিষ্ট random_state ও pinned library ভার্সন দিয়ে reproducible।
+  - গ্রাহকের কাছে একটি false positive-এর মানে কী, evaluation সহজ ভাষায় তা ব্যাখ্যা করে।
+architecture: |
+  ```text
+  datasets/ml/sms_spam.csv
+        |
+        v
+  src/text.py           clean(text) -> list of tokens          (shared)
+        |
+        +--> src/naive_bayes.py   from-scratch multinomial NB (stdlib only)
+        |
+        +--> src/train.py         Pipeline[ TfidfVectorizer(ngram_range=(1, 2), min_df=1),
+        |                                    MultinomialNB() | LogisticRegression() ]
+        |                         StratifiedKFold(5) -> choose model -> threshold on validation
+        v
+  models/spam_pipeline.joblib  ->  src/classify.py  (stdin message -> "spam 0.97")
+  ```
+tasks:
+  - dataset explore করুন - class অনুযায়ী সংখ্যা, message-এর দৈর্ঘ্য, ঘন ঘন আসা word।
+  - clean() লিখুন এবং কয়েকটি ঝামেলার message দিয়ে unit test করুন।
+  - Naive Bayes implement করুন - প্রতি class-এর word count, prior, add-one smoothing-সহ log-probability।
+  - নিজে বানানো মডেলটি stratified test split-এ evaluate করুন।
+  - TF-IDF pipeline বানান এবং stratified CV F1 দিয়ে MultinomialNB ও LogisticRegression তুলনা করুন।
+  - precision-recall curve আঁকুন এবং threshold বেছে নিন।
+  - সবচেয়ে জোরালো spam ও ham word-গুলোর তালিকা করুন।
+  - pipeline save করুন এবং classify.py লিখুন।
+milestones:
+  - id: m1
+    title: message-গুলো explore করুন
+    description: এই ডেটায় spam দেখতে কেমন তা বুঝুন।
+    acceptance:
+      - class balance জানানো হয়েছে (প্রায় 16% spam)।
+      - প্রতি class-এর message-এর দৈর্ঘ্য ও শীর্ষ word তুলনা করা হয়েছে।
+  - id: m2
+    title: নিজে থেকে Naive Bayes
+    description: শুধু stdlib দিয়ে একটি classifier implement ও evaluate করুন।
+    acceptance:
+      - implementation log-probability ও Laplace smoothing ব্যবহার করে।
+      - training-এ কখনো না-দেখা word পেলেও crash করে না।
+      - test split-এ তার confusion matrix জানানো হয়েছে।
+  - id: m3
+    title: scikit-learn pipeline
+    description: leakage ছাড়া library-র মডেলগুলো বানান ও তুলনা করুন।
+    acceptance:
+      - TfidfVectorizer Pipeline-এর ভেতরে থাকে, শুধু training ডেটায় pipe.fit-এর সময় fit হয়।
+      - অন্তত দুটি মডেলের stratified 5-fold CV F1 জানানো হয়েছে।
+      - প্রতিটি তুলনায় never-spam baseline আছে।
+  - id: m4
+    title: Threshold ও delivery
+    description: আসল message-কে সুরক্ষা দেয় এমন operating point বেছে নিন এবং ব্যবহারযোগ্য একটি script দিন।
+    acceptance:
+      - validation ডেটায় precision >= 0.98 হয় এমন threshold বেছে নেওয়া হয়েছে এবং তার recall জানানো হয়েছে।
+      - classify.py stdin-এর message-এর জন্য label ও probability প্রিন্ট করে।
+      - README গ্রাহকের ভাষায় false positive ও false negative ব্যাখ্যা করে।
+reviewChecklist:
+  - accuracy প্রধান metric নয়; spam precision ও recall-ই প্রধান।
+  - vectorizer ও মডেল একটিই pipeline হিসেবে একসাথে save করা।
+  - না-দেখা word এবং ফাঁকা message-এ classify.py crash করে না।
+  - threshold বাছাইয়ের যুক্তি precision-recall trade-off দিয়ে দেওয়া হয়েছে।
+  - নতুন clone থেকে ফলাফল আবার তৈরি করা যায়।

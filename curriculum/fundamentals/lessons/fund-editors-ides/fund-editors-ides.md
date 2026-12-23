@@ -72,6 +72,27 @@ quiz:
       - "Copy the function under the new name and keep both forever"
     answer: 1
     explanation: The rename refactoring understands the code, so it changes real usages and skips unrelated text that merely looks the same.
+  - type: output
+    question: You put a breakpoint on the last line and look at the Variables panel. What does the program print when you press Continue?
+    code: |
+      def double(n):
+          return n * 2
+
+      x = 3
+      y = double(x)
+      x = y + 1
+      print(x, y)
+    answer: "7 6"
+    explanation: "double(3) returns 6, so y is 6. Then x is replaced by y + 1 = 7. The Variables panel would show x = 7 and y = 6 just before the print runs."
+  - type: choice
+    question: A loop processes 5000 orders and only the order with id 4321 gets a wrong total. What is the most efficient way to inspect that one round?
+    options:
+      - "Put a normal breakpoint in the loop and press Continue until you reach it"
+      - "Put a conditional breakpoint in the loop with the condition order_id == 4321"
+      - "Add a print for every variable and read all 5000 blocks of output"
+      - "Run the program again and hope the total is right this time"
+    answer: 1
+    explanation: A conditional breakpoint pauses only when its condition is True, so the debugger skips the 4320 healthy rounds and stops exactly on the one you need to look at.
 ---
 
 ## Why it matters
@@ -202,6 +223,54 @@ Shortcuts worth learning in week one:
 
 (On macOS use Cmd instead of Ctrl.)
 
+## Another worked example
+
+The first example stopped on every visit to one line. Real bugs usually hide in **one** round of a loop: a cart has
+five items and the customer complains that one of them was given away for free. Stopping five times and pressing
+Continue is fine for five items, but not for five thousand - so this time we use a **conditional breakpoint** and
+the **call stack**.
+
+```python
+def apply_discount(price, percent):
+    discount = price * percent / 100
+    return price - discount
+
+
+def cart_total(items):
+    total = 0
+    for name, price, percent in items:
+        final = apply_discount(price, percent)
+        total += final
+        print(f"{name:10} {price:6} -> {final:8.1f}")
+    return total
+
+
+cart = [
+    ("keyboard", 2500, 10),
+    ("mouse", 800, 0),
+    ("monitor", 18000, 15),
+    ("cable", 150, 100),
+    ("headset", 3200, 25),
+]
+print("Total:", cart_total(cart))
+```
+
+What is new here:
+
+* **Conditional breakpoint.** Set a breakpoint on `return price - discount`, right-click the red dot and choose
+  *Edit Breakpoint* (VS Code) or *Condition* (IntelliJ/PyCharm), then type `percent >= 100`. The program now runs
+  through the keyboard, the mouse and the monitor without stopping and pauses only on the suspicious item.
+* **Call stack.** When it pauses, the *Call Stack* panel shows `apply_discount` on top, `cart_total` below it and
+  the main module at the bottom. Click `cart_total` and the Variables panel switches to that function: you see
+  `name = 'cable'` and `total = 18350.0` - the function that *called* you often holds the real clue.
+* **Watch expression.** Add `price - discount` to the *Watch* panel. It shows `0.0` before the `return` line has
+  even run, so you can test an idea without changing the code.
+* **Step Out** (Shift+F11 in VS Code, Shift+F8 in IntelliJ) finishes the current function and stops again in the
+  caller - the quick way back up after a Step Into.
+* The program is not "wrong" as code: the data is. The output ends with `cable         150 ->      0.0`, then the
+  headset line, then `Total: 20750.0`. The debugger showed you **which input** produces the strange result, and that
+  is what you report to the team.
+
 ## Common mistakes
 
 * **Installing twenty extensions on day one.** Each one slows the editor and some conflict. Start with the official
@@ -215,6 +284,23 @@ Shortcuts worth learning in week one:
 * **Find-and-replace instead of rename refactoring.** Text replace also changes comments, strings and unrelated
   names that happen to match.
 * **Opening a single file instead of the project folder** - completion and navigation then only half work.
+
+## Try it yourself
+
+Three short drills. Do them in your own editor with the code example from this lesson open as a folder.
+
+1. **Navigate without the mouse.** Put the cursor on the call `average(scores)` and press the *Go to definition*
+   shortcut, then use the *Rename symbol* shortcut on `avg` and call it `mean_score`. *Expected:* the cursor jumps
+   to line 1 (`def average`), and after the rename both places that used `avg` say `mean_score`.
+2. **Read values in the debugger.** Set a breakpoint on the line `return "B"` and start debugging. *Expected:* the
+   program pauses exactly once, and the Variables panel shows `score = 72` (91 returns earlier with "A", 58 never
+   reaches that line).
+3. **Conditional breakpoint.** Set a breakpoint on the first line inside `grade` with the condition `score < 60`.
+   *Expected:* the program pauses only once, with `score = 58`; press Step Over twice and watch it reach
+   `return "C"`.
+
+If the debugger does not stop where you expect, check that you started it with *Debug* (F5), not with a plain
+*Run* - a normal run ignores every breakpoint.
 
 ## Mini assignment
 

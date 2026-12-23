@@ -1,0 +1,26 @@
+title: ডুপ্লিকেট ছাড়া বিশ্বস্ত customer
+objective: join-এর সাথে DISTINCT-এর বদলে EXISTS দিয়ে লেখা একটি semi-join ব্যবহার করা।
+instructions: |
+  যেসব customer-এর **অন্তত একটি DELIVERED order** আছে তাদের তালিকা বের করতে এক সহকর্মী এই কুয়েরিটি লিখেছেন:
+
+  ```sql
+  SELECT c.name, c.city
+  FROM customers c
+  JOIN orders o ON o.customer_id = c.id
+  WHERE o.status = 'DELIVERED'
+  ORDER BY c.name;
+  ```
+
+  এটি Arif Chowdhury-কে তিনবার ফেরত দেয়। `EXISTS` দিয়ে কুয়েরিটি এমনভাবে নতুন করে লিখুন যাতে প্রতিটি customer একবারই
+  আসে - `DISTINCT` বা `GROUP BY` ব্যবহার না করে। `name`, `city` কলাম দুটি এবং `name` অনুযায়ী সাজানো ঠিক রাখুন।
+hints:
+  - "join প্রতিটি delivered order-এর জন্য একটি করে row তৈরি করে, তাই যাদের অনেক order আছে সেই customer-রা বারবার আসে।"
+  - "আপনার শুধু জানা দরকার একটি delivered order আছে কি না, কয়টি আছে তা নয়।"
+  - "FROM customers c WHERE EXISTS (SELECT 1 FROM orders o WHERE o.customer_id = c.id AND o.status = 'DELIVERED')"
+explanation: |
+  join row-এর সংখ্যা বাড়িয়ে দেয়, আর কপিগুলো সরাতে `DISTINCT`-কে তখন সবগুলো row sort বা hash করতে হয় - এই পরিশ্রমটা
+  শুধু ওই বাড়তি row-গুলো আবার বাদ দেওয়ার জন্যই। `EXISTS` হলো একটি **semi-join**: প্রতিটি customer-এর জন্য engine
+  প্রথম মিলে যাওয়া order-এই থেমে যায়। বড় টেবিলে এটি সাধারণত কম খরচের, আর উদ্দেশ্যটিও ("যেসব customer-এর এমন একটি
+  order আছে") হুবহু প্রকাশ করে। আধুনিক বেশিরভাগ optimiser (Oracle, PostgreSQL, SQLite) `IN (sub-query)`-কেও একই
+  semi-join-এ বদলে নেয়, তাই যেটি পড়তে ভালো লাগে সেটিই বেছে নিন - কিন্তু কোনো কিছু আছে কি নেই, এমন প্রশ্নের উত্তর দিতে
+  কখনোই join-এর সাথে `DISTINCT` ব্যবহার করবেন না।

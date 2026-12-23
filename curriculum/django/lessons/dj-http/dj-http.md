@@ -49,6 +49,22 @@ quiz:
       print(headers.get("Content-Type"), headers.get("content-type"))
     answer: "None text/html"
     explanation: A plain dict is case-sensitive. HTTP header names are case-insensitive, which is why Django offers request.headers, a case-insensitive mapping.
+  - type: output
+    question: What does this print?
+    code: |
+      body = "Café"
+      print(len(body), len(body.encode("utf-8")))
+    answer: "4 5"
+    explanation: The string has 4 characters, but in UTF-8 the letter é takes 2 bytes, so the encoded body is 5 bytes long. Content-Length counts bytes, which is why it must be computed from the encoded body.
+  - type: choice
+    question: "A browser sends a POST and receives `302 Found` with the header `Location: /events/jazz-night/`. What does it do next?"
+    options:
+      - "It shows an empty page, because the response has no body"
+      - "It sends the same POST again to /events/jazz-night/"
+      - "It sends a new GET request to /events/jazz-night/ and shows that response"
+      - "It asks the user to confirm the form submission"
+    answer: 2
+    explanation: A redirect is an instruction to make another request. After a 302 the browser fetches the Location with GET, so the page the user finally sees is the result of a GET and can be refreshed without sending the form again.
 exercise:
   prompt: >
     Write `build_response(status, reason, body)` so that it returns a raw HTTP/1.1 response string with a
@@ -206,6 +222,59 @@ def register(request, slug):
     return render(request, "events/register.html", {"slug": slug})
 ```
 
+## Another worked example
+
+The first example read a **request** the way a server does. Now switch sides: this program is a tiny "browser"
+that reads raw **responses** and follows redirects until it reaches a real page. The pretend site knows four
+URLs; everything else is a 404.
+
+```python
+SITE = {
+    ("GET", "/events"): (301, {"Location": "/events/"}, ""),
+    ("GET", "/events/"): (200, {"Content-Type": "text/html; charset=utf-8"}, "<h1>Events</h1>"),
+    ("POST", "/events/jazz-night/register/"): (302, {"Location": "/events/jazz-night/"}, ""),
+    ("GET", "/events/jazz-night/"): (200, {"Content-Type": "text/html; charset=utf-8"}, "<p>Café stage</p>"),
+}
+REASONS = {200: "OK", 301: "Moved Permanently", 302: "Found", 404: "Not Found"}
+
+def serve(method, path):
+    status, headers, body = SITE.get((method, path), (404, {"Content-Type": "text/plain"}, "Not Found"))
+    lines = [f"HTTP/1.1 {status} {REASONS[status]}"]
+    lines += [f"{name}: {value}" for name, value in headers.items()]
+    lines.append(f"Content-Length: {len(body.encode('utf-8'))}")
+    return "\r\n".join(lines) + "\r\n\r\n" + body
+
+def browse(method, path):
+    while True:
+        head, _, body = serve(method, path).partition("\r\n\r\n")
+        status_line, *header_lines = head.split("\r\n")
+        headers = dict(line.split(": ", 1) for line in header_lines)
+        print(method, path, "->", status_line[9:], "| length", headers["Content-Length"])
+        if "Location" not in headers:
+            return body
+        method, path = "GET", headers["Location"]   # a redirect is always followed with GET here
+
+browse("GET", "/events")
+print(browse("POST", "/events/jazz-night/register/"))
+browse("GET", "/nope/")
+```
+
+What is new here:
+
+* `serve` builds a complete response for **any** status: status line, the headers of that page, a
+  `Content-Length` and the blank line. A URL that is not in `SITE` falls back to a 404 with the body `Not Found`.
+* `browse` parses a response instead of a request. The first head line is the status line (`status_line[9:]` cuts
+  off `HTTP/1.1 `), the rest are headers. `line.split(": ", 1)` splits only at the **first** colon, so a value
+  such as `text/html; charset=utf-8` stays in one piece.
+* A response with a `Location` header is not the end: the loop makes a new request to that address. The first
+  call prints `GET /events -> 301 Moved Permanently | length 0` and then `GET /events/ -> 200 OK | length 15` -
+  exactly what Django's `APPEND_SLASH` redirect looks like on the wire.
+* The second call is Post/Redirect/Get seen from the browser: `POST /events/jazz-night/register/ -> 302 Found |
+  length 0`, then `GET /events/jazz-night/ -> 200 OK | length 18`, and finally the body `<p>Café stage</p>`. That
+  body has 17 characters but 18 bytes, because `é` needs two bytes in UTF-8 - `Content-Length` counts **bytes**.
+* The last call prints `GET /nope/ -> 404 Not Found | length 9`. There is no `Location`, so the browser stops and
+  would show the error page.
+
 ## Common mistakes
 
 * **Changing data on GET.** A "delete" link that works via GET can be triggered by a crawler, a prefetching
@@ -217,6 +286,21 @@ def register(request, slug):
   better, let a Django Form do it.
 * **Looking for POST data in request.POST for JSON clients.** `request.POST` only holds form-encoded or multipart
   data. A JSON body lives in `request.body` (bytes) and must be decoded with `json.loads`.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, and compare with the expected result.
+
+1. **Read a status line.** Split `"HTTP/1.1 404 Not Found"` into its three parts (use `split(" ", 2)` so the
+   reason stays together) and print the code as an `int` and the reason. *Expected:* `404 Not Found`.
+2. **Count the headers.** Take the `RAW` request of the code example and print how many header lines it has and
+   the value of its `Content-Type` header. *Expected:* `3` and `application/x-www-form-urlencoded`.
+3. **Safe or not?** Write `is_safe(method)` that returns `True` only for `GET`, `HEAD` and `OPTIONS` (in any
+   letter case), and print the result for `get`, `POST`, `DELETE` and `HEAD` on one line.
+   *Expected:* `True False False True`.
+
+If a result differs, print the raw text with `repr()` first - the `\r\n` characters you cannot normally see are
+usually where the surprise is hiding.
 
 ## Mini assignment
 

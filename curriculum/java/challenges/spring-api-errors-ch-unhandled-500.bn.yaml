@@ -1,0 +1,31 @@
+title: যে business rule 500 ফেরত দেয়
+objective: একটি প্রত্যাশিত business ফেইলিউরকে আলাদা exception আর @RestControllerAdvice handler দিয়ে অর্থপূর্ণ HTTP status-এ রূপান্তর করা।
+instructions: |
+  কোনো সদস্য আগে থেকেই ধার দেওয়া একটি বই ধার নিতে চাইলে frontend দেখায় "Something went wrong"। API 500 দিচ্ছে। service আর
+  লগটি পড়ুন।
+question: সবচেয়ে ভালো সমাধান কোনটি?
+options:
+  - "পুরো controller মেথডটিকে try/catch(Exception)-এ মুড়ে body-তে error message দিয়ে 200 ফেরত দিন"
+  - "নির্দিষ্ট একটি BookAlreadyOnLoanException throw করুন এবং ApiExceptionHandler-এ তার জন্য একটি @ExceptionHandler যোগ করুন, যা পরিষ্কার message সহ 409 Conflict ফেরত দেয়"
+  - "server.error.include-stacktrace=always সেট করুন, যাতে frontend আসল কারণটি দেখাতে পারে"
+  - "বই ধার দেওয়া থাকলে borrow() থেকে null রিটার্ন করুন"
+hints:
+  - ApiExceptionHandler কোন কোন exception চেনে? বাকি সব exception-এর কী হয়?
+  - "এটি সার্ভারের বাগ নয় - client এমন কিছু চেয়েছে যা resource-এর বর্তমান অবস্থার সাথে সাংঘর্ষিক। কোন 4xx code ঠিক এই কথাটিই বলে?"
+explanation: |
+  Spring MVC register করা handler-দের জিজ্ঞেস করে, throw হওয়া exception-টি কেউ সামলাবে কি না। `ApiExceptionHandler` চেনে
+  শুধু `BookNotFoundException`, তাই `IllegalStateException` বেরিয়ে সোজা servlet container-এ পৌঁছায় এবং 500 হয়ে যায় -
+  অর্থাৎ "সার্ভার ভেঙে গেছে", যা মিথ্যা, আর একটি স্বাভাবিক business পরিস্থিতিতেও alert বাজতে থাকে।
+
+  পরিস্থিতিটিকে নিজস্ব exception type দিন এবং সেটিকে map করুন:
+
+  ```java
+  @ExceptionHandler(BookAlreadyOnLoanException.class)
+  ProblemDetail onLoan(BookAlreadyOnLoanException ex) {
+      return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+  }
+  ```
+
+  সবকিছু catch করে 200 ফেরত দিলে client আর monitoring দুটোকেই মিথ্যা বলা হয়; stack trace ফাঁস করলে আক্রমণকারীর কাছে ভেতরের
+  খবর চলে যায়; আর `null` রিটার্ন করলে ক্র্যাশটি কেবল অন্য জায়গায় সরে যায়। সত্যিকারের অপ্রত্যাশিত ঘটনার জন্য একটি
+  catch-all `@ExceptionHandler(Exception.class)` রাখুন, যা error-টি log করে এবং একটি সাধারণ 500 body ফেরত দেয়।

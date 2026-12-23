@@ -1,0 +1,30 @@
+title: চাকরির বিজ্ঞাপনকে সঠিক role-এর সাথে মেলান
+objective: দৈনন্দিন কাজ দেখে SOC, AppSec, penetration testing ও cloud security role চিনতে পারা।
+instructions: |
+  ভিন্ন ভিন্ন কোম্পানির চারটি সংক্ষিপ্ত চাকরির বিজ্ঞাপন:
+
+  * **বিজ্ঞাপন 1** - "security সমস্যার জন্য pull request review করা, CI-তে code scanner চালানো, নতুন feature-এর জন্য
+    threat-modelling session পরিচালনা করা এবং developer-দের secure coding-এর প্রশিক্ষণ দেওয়া।"
+  * **বিজ্ঞাপন 2** - "আমাদের SIEM ও EDR tool-এর alert পর্যবেক্ষণ করা, কর্মীদের পাঠানো phishing রিপোর্ট triage করা,
+    প্রতিটি case নথিভুক্ত করা এবং নিশ্চিত incident escalate করা। Rotating shift।"
+  * **বিজ্ঞাপন 3** - "আমাদের সব account-এর IAM role ও storage policy review করা, infrastructure as code হিসেবে guardrail
+    লেখা, এবং public bucket ও ফাঁস হওয়া access key সংক্রান্ত alert-এ সাড়া দেওয়া।"
+  * **বিজ্ঞাপন 4** - "client-এর web app ও network-এর অনুমোদিত, scope-নির্ধারিত security assessment করা, তারপর risk rating
+    ও স্পষ্ট remediation ধাপসহ রিপোর্ট লেখা।"
+question: কোন মিলকরণটি সঠিক?
+options:
+  - "1: penetration tester, 2: cloud security engineer, 3: SOC analyst, 4: AppSec engineer"
+  - "1: AppSec engineer, 2: SOC analyst, 3: cloud security engineer, 4: penetration tester"
+  - "1: SOC analyst, 2: AppSec engineer, 3: penetration tester, 4: cloud security engineer"
+  - "চারটিই আলাদা নামের একই চাকরি"
+hints:
+  - "কোন বিজ্ঞাপনটি কোড আর developer নিয়ে? কোনটি alert আর shift নিয়ে?"
+  - "IAM role, bucket আর access key হলো বিশেষ একটি পরিবেশের শব্দ।"
+  - "\"অনুমোদিত, scope-নির্ধারিত assessment\" আর \"remediation সহ রিপোর্ট\" মিলে এমন একজন consultant-এর বর্ণনা, যিনি টেস্ট করেন তারপর লেখেন।"
+explanation: |
+  বিজ্ঞাপন 1-এর অবস্থান developer-দের পাশে - code review, pipeline-এ scanner, threat modelling আর প্রশিক্ষণ হলো
+  **application security**। বিজ্ঞাপন 2 হলো একটি **SOC**-এর প্রতিরক্ষার সামনের সারি: alert, phishing triage, নোট ও
+  escalation, সাধারণত shift-এ। বিজ্ঞাপন 3 হলো **cloud security**: identity ও access management, storage exposure এবং কোড
+  হিসেবে লেখা guardrail। বিজ্ঞাপন 4 হলো **penetration testing**: অনুমোদিত, scope-নির্ধারিত টেস্টিং, তারপর রিপোর্ট -
+  রিপোর্ট অংশটিকেই client-রা প্রায়ই সবচেয়ে বেশি মূল্য দেন। role-গুলোর জ্ঞান পরস্পরের সাথে মিলে যায়, কিন্তু দৈনন্দিন কাজ
+  খুবই আলাদা, সেজন্যই আগেভাগে একটি লক্ষ্য role বেছে নিলে পড়াশোনা ও চাকরি খোঁজা সহজ হয়।

@@ -1,0 +1,693 @@
+title: Python Developer ইন্টারভিউ
+questions:
+  - id: python-iq-1
+    question: list, tuple, set আর dict-এর মধ্যে পার্থক্য কী, এবং কোনটি কখন বেছে নেবেন?
+    keyPoints:
+      - "list - ordered, mutable sequence"
+      - "tuple - immutable, ভেতরের আইটেমগুলো hashable হলে এটিও hashable"
+      - "set - unique, unordered, O(1) membership"
+      - "dict - key-value mapping, O(1) lookup, 3.7 থেকে insertion order বজায় রাখে"
+    answer: |
+      * **list** - ordered, mutable, duplicate রাখা যায়। যেসব sequence-এ আপনি append করেন বা sort করেন, সেগুলোর জন্য
+        ব্যবহার করুন।
+      * **tuple** - ordered এবং **immutable**; এর আইটেমগুলো hashable হলে এটিও hashable, তাই dict-এর key হতে পারে।
+        `(lat, lng)`-এর মতো নির্দিষ্ট record এবং একসাথে কয়েকটি মান রিটার্ন করার জন্য ব্যবহার করুন।
+      * **set** - **unique** hashable আইটেমের unordered collection, যেখানে membership test গড়ে O(1)। duplicate বাদ
+        দিতে এবং "এটা কি আগে দেখেছি?" ধরনের check-এর জন্য ব্যবহার করুন।
+      * **dict** - key -> value mapping, lookup গড়ে O(1); insertion order ধরে রাখে (3.7 থেকে নিশ্চিত)।
+
+      সিদ্ধান্ত নেওয়ার প্রশ্নগুলো হলো: আমার কি order দরকার? mutation? uniqueness? key দিয়ে lookup? একটি ভালো উত্তরে
+      `x in list` (O(n)) বনাম `x in set` (O(1))-এর performance-এর পার্থক্যের কথা উল্লেখ থাকে।
+
+  - id: python-iq-2
+    question: mutable আর immutable অবজেক্টের পার্থক্য কী, এবং default argument-এর ক্ষেত্রে এটি কেন গুরুত্বপূর্ণ?
+    keyPoints:
+      - "immutable-কে in place বদলানো যায় না - int, str, tuple, frozenset"
+      - "mutable - list, dict, set, বেশিরভাগ অবজেক্ট"
+      - "default মানগুলো definition-এর সময় একবারই evaluate হয়"
+      - "default হিসেবে None দিন এবং ভেতরে তৈরি করুন"
+    answer: |
+      immutable অবজেক্ট (`int`, `float`, `str`, `tuple`, `frozenset`) in place বদলানো যায় না - প্রতিটি অপারেশন নতুন
+      অবজেক্ট তৈরি করে। mutable অবজেক্ট (`list`, `dict`, `set`, বেশিরভাগ ক্লাসের instance) সেগুলোর যেকোনো reference
+      দিয়েই বদলানো যায়।
+
+      default argument-এর মান **একবারই** evaluate হয়, যখন `def` রান হয়। `def add(item, bucket=[])` লিখলে যে call-গুলো
+      `bucket` দেয় না, তারা সবাই একই লিস্ট ভাগাভাগি করে, ফলে সেটি বাড়তেই থাকে। প্রচলিত idiom-টি হলো:
+
+      ```python
+      def add(item, bucket=None):
+          if bucket is None:
+              bucket = []
+          bucket.append(item)
+          return bucket
+      ```
+
+      Ruff-এর rule B006 এই বাগটি ধরিয়ে দেয়।
+
+  - id: python-iq-3
+    question: পাইথন ফাংশনে argument কীভাবে পাঠায়, ব্যাখ্যা করুন। এটি কি pass-by-value নাকি pass-by-reference?
+    keyPoints:
+      - "pass by object reference / assignment"
+      - "নামগুলো অবজেক্টের সাথে bind হয়"
+      - "পাঠানো mutable অবজেক্ট mutate করলে caller তা দেখতে পায়"
+      - "parameter-কে rebind করলে দেখতে পায় না"
+    answer: |
+      হুবহু কোনোটিই নয় - পাইথন ব্যবহার করে **pass by object reference** (একে "pass by assignment"-ও বলা হয়)।
+      parameter-এর নামটি caller-এর পাঠানো সেই একই অবজেক্টের সাথে bind হয়। ফাংশন যদি সেই অবজেক্টকে **mutate** করে
+      (`items.append(1)`), caller পরিবর্তনটি দেখতে পায়। আর যদি নামটিকে **rebind** করে (`items = [1]`), তাহলে শুধু
+      local নামটি নতুন কিছুর দিকে নির্দেশ করে এবং caller-এর কিছুই বদলায় না। immutable অবজেক্টে শুধু rebind-ই করা যায়,
+      তাই সেটিকে pass-by-value-এর মতো মনে হয়।
+
+  - id: python-iq-4
+    question: "`is` আর `==`-এর মধ্যে পার্থক্য কী?"
+    keyPoints:
+      - "== __eq__-এর মাধ্যমে মান তুলনা করে"
+      - "is identity তুলনা করে (একই অবজেক্ট)"
+      - "None, True/False-এর মতো singleton-এর জন্য is ব্যবহার করুন"
+      - "ছোট int / string interning একটি implementation detail"
+    answer: |
+      `==` জিজ্ঞেস করে "এই মানগুলো কি সমান?" এবং `__eq__` call করে। `is` জিজ্ঞেস করে "এরা কি **একই অবজেক্ট**?" (একই
+      identity, `id(a) == id(b)`)। `is` ব্যবহার করুন শুধু `None`-এর মতো singleton-এর জন্য (`if x is None`)। সংখ্যা
+      বা স্ট্রিংয়ের ক্ষেত্রে `is`-এর ওপর ভরসা করবেন না: CPython ছোট integer-গুলো cache করে এবং কিছু স্ট্রিং intern
+      করে, তাই `a is b` এক ক্ষেত্রে কাকতালীয়ভাবে `True` হতে পারে, আবার অন্য ক্ষেত্রে `False`।
+
+  - id: python-iq-5
+    question: iterator আর generator কী, এবং generator কেন ব্যবহার করবেন?
+    keyPoints:
+      - "iterator protocol __iter__ / __next__ / StopIteration"
+      - "generator ফাংশন yield ব্যবহার করে এবং থেমে থাকে"
+      - "lazy evaluation, স্থির memory"
+      - "একবারই ব্যবহারযোগ্য"
+    answer: |
+      একটি **iterator** `next()`-এর মাধ্যমে একটি একটি করে আইটেম দেয় এবং শেষ হলে `StopIteration` raise করে; একটি `for`
+      লুপ একবার `iter()` call করে, তারপর বারবার `next()`। **generator** হলো iterator লেখার সবচেয়ে সহজ উপায়: `yield`
+      আছে এমন একটি ফাংশন, যা প্রতিটি `yield`-এ থেমে যায় এবং নিজের local state ধরে রাখে।
+
+      generator **lazy**: এরা মান হিসাব করে চাহিদা অনুযায়ী, তাই আপনি স্থির memory-তে একটি 10 GB ফাইল বা একটি অসীম
+      stream প্রসেস করতে পারেন এবং pipeline বানাতে পারেন (`read -> filter -> transform`)। তবে একটি ফাঁদ আছে: এরা
+      **একবারই ব্যবহারযোগ্য** - একবার শেষ হয়ে গেলে আবার iterate করলে আর কিছুই পাওয়া যায় না।
+
+  - id: python-iq-6
+    question: একটি অন্তহীন Fibonacci generator লিখুন এবং generator-টি না বদলে একটি limit পর্যন্ত সংখ্যাগুলো প্রিন্ট করুন।
+    keyPoints:
+      - "while True-এর সাথে a, b = b, a + b"
+      - "yield a"
+      - "itertools.takewhile অথবা বাইরে break"
+      - "generator limit-এর কথা জানে না"
+    answer: |
+      ```python
+      import itertools
+
+      def fib():
+          a, b = 0, 1
+          while True:
+              yield a
+              a, b = b, a + b
+
+      print(list(itertools.takewhile(lambda n: n <= 100, fib())))
+      ```
+
+      generator-টি অসীম হলেও নিরাপদ, কারণ মান তৈরি হয় শুধু তখনই, যখন চাওয়া হয়। কখন থামতে হবে, তা ঠিক করে
+      consumer।
+
+  - id: python-iq-7
+    question: decorator কী? একটি সরল decorator লিখুন এবং functools.wraps ব্যাখ্যা করুন।
+    keyPoints:
+      - "এমন ফাংশন যা একটি ফাংশন নেয় এবং নতুন একটি রিটার্ন করে"
+      - "@deco মানে f = deco(f)"
+      - "*args, **kwargs-সহ wrapper, যা result রিটার্ন করে"
+      - "wraps __name__ / __doc__ কপি করে"
+    answer: |
+      decorator হলো এমন একটি callable, যা একটি ফাংশন গ্রহণ করে এবং তার বদলি একটি ফাংশন রিটার্ন করে - সাধারণত একটি
+      wrapper, যা মূল ফাংশনের আগে/পরে বাড়তি আচরণ যোগ করে। `def f`-এর ওপরে `@timed` মানে `f = timed(f)`, যা definition-এর
+      সময় একবারই execute হয়।
+
+      ```python
+      import functools, time
+
+      def timed(func):
+          @functools.wraps(func)
+          def wrapper(*args, **kwargs):
+              start = time.perf_counter()
+              try:
+                  return func(*args, **kwargs)
+              finally:
+                  print(f"{func.__name__} took {time.perf_counter() - start:.3f}s")
+          return wrapper
+      ```
+
+      `functools.wraps` মূল ফাংশনের `__name__`, `__doc__` ও অন্যান্য metadata wrapper-এ কপি করে দেয়; এটি না থাকলে
+      লগ, debugger ও framework-গুলো decorate করা প্রতিটি ফাংশনকেই `wrapper` হিসেবে দেখে।
+
+  - id: python-iq-8
+    question: functools.cache ব্যবহার না করে একটি memoize decorator implement করুন।
+    keyPoints:
+      - "enclosing scope-এ cache dict (closure)"
+      - "key হিসেবে args tuple"
+      - "call করার আগে check করা"
+      - "argument-গুলো hashable হতে হবে"
+    answer: |
+      ```python
+      import functools
+
+      def memoize(func):
+          cache = {}
+          @functools.wraps(func)
+          def wrapper(*args):
+              if args not in cache:
+                  cache[args] = func(*args)
+              return cache[args]
+          return wrapper
+      ```
+
+      dict-টি `memoize`-এর scope-এ থাকে এবং call-গুলোর মাঝেও টিকে থাকে (একটি closure)। recursive call-গুলো decorate করা
+      নামটির মধ্য দিয়েই যায়, তাই সেগুলোও cache-এর সুবিধা পায় - এতে সাদামাটা Fibonacci exponential থেকে linear হয়ে
+      যায়। সীমাবদ্ধতাগুলোও উল্লেখ করুন: argument-গুলো hashable হতে হবে, আর সীমাহীন cache অনন্তকাল বাড়তেই থাকতে পারে
+      (`lru_cache(maxsize=...)`)।
+
+  - id: python-iq-9
+    question: এমন একটি retry decorator লিখুন, যা চেষ্টার সংখ্যা এবং কোন কোন exception type-এ retry হবে তা গ্রহণ করে।
+    keyPoints:
+      - "তিনটি স্তর - factory, decorator, wrapper"
+      - "শুধু তালিকাভুক্ত exception-গুলোই catch করা"
+      - "শেষ চেষ্টার পরে re-raise বা raise করা"
+      - "বাস্তব কোডে backoff"
+    answer: |
+      ```python
+      import functools, time
+
+      def retry(times=3, exceptions=(ConnectionError,), delay=0.0):
+          def decorator(func):
+              @functools.wraps(func)
+              def wrapper(*args, **kwargs):
+                  for attempt in range(1, times + 1):
+                      try:
+                          return func(*args, **kwargs)
+                      except exceptions:
+                          if attempt == times:
+                              raise
+                          time.sleep(delay * 2 ** (attempt - 1))
+              return wrapper
+          return decorator
+      ```
+
+      মূল বিষয়গুলো: factory configuration-টি ধরে রাখে; শুধু প্রত্যাশিত, সাময়িক (transient) exception-গুলোতেই retry
+      করা হয় (`TypeError`-এ retry করা অর্থহীন); শেষ ব্যর্থতাটি re-raise করা হয়; production কোডে exponential backoff
+      যোগ করা হয় এবং non-idempotent অপারেশনের ব্যাপারে সতর্ক থাকা হয়।
+
+  - id: python-iq-10
+    question: with statement কীভাবে কাজ করে, আর নিজের context manager কীভাবে লিখবেন?
+    keyPoints:
+      - "__enter__ / __exit__"
+      - "__exit__ সবসময় রান হয়, exception-এর তথ্য পায়"
+      - "return True exception দমন করে"
+      - "yield-এর চারপাশে try/finally-সহ contextlib.contextmanager"
+    answer: |
+      `with obj as x:` প্রথমে `obj.__enter__()` call করে (এর return value যায় `x`-এ), block-টি রান করে, তারপর সবসময়
+      `obj.__exit__(exc_type, exc, tb)` call করে - block-টি exception raise করলেও বা return করলেও। `__exit__` যদি একটি
+      truthy মান রিটার্ন করে, তাহলে exception-টি দমন (suppress) হয়ে যায়।
+
+      এটি লেখার দুটি উপায়: `__enter__`/`__exit__`-সহ একটি ক্লাস, অথবা `@contextlib.contextmanager` দিয়ে decorate
+      করা একটি generator, যেখানে `yield`-এর আগের কোড হলো setup আর পরের কোড teardown - এবং সেটি `try/finally`-তে মোড়ানো
+      থাকে, যাতে error হলেও রান হয়। সাধারণ ব্যবহার: ফাইল, lock, transaction, সাময়িক directory, এবং state বদলে আবার
+      আগের অবস্থায় ফিরিয়ে আনা।
+
+  - id: python-iq-11
+    question: "@dataclass কী কী generate করে, আর কখন আপনি frozen=True বা field(default_factory=...) ব্যবহার করবেন?"
+    keyPoints:
+      - "annotation থেকে __init__, __repr__, __eq__"
+      - "তুলনার জন্য order=True"
+      - "frozen অবজেক্টকে immutable ও hashable করে"
+      - "mutable default-এর জন্য default_factory"
+      - "runtime-এ type validation নেই"
+    answer: |
+      `@dataclass` annotate করা class attribute-গুলো পড়ে এবং `__init__`, `__repr__` ও `__eq__` generate করে (আর
+      `order=True` দিলে ordering মেথডগুলোও)। `frozen=True` instance-গুলোকে immutable ও hashable করে - value object ও
+      dict-এর key-এর জন্য ভালো। mutable default-এর জন্য অবশ্যই `field(default_factory=list)` ব্যবহার করতে হবে, কারণ
+      সাধারণ `= []` লিখলে সেটি সবার মধ্যে ভাগ হয়ে যেত (dataclass এটি গ্রহণই করে না)। মনে রাখবেন, annotation-গুলো
+      runtime-এ validate হয় না; একটি type checker ব্যবহার করুন, অথবা বাইরের ইনপুট validate করার সময় Pydantic।
+
+  - id: python-iq-12
+    question: পাইথনে inheritance, super() এবং MRO ব্যাখ্যা করুন। কখন আপনি composition-কে অগ্রাধিকার দেবেন?
+    keyPoints:
+      - "subclass reuse ও override করে"
+      - "super() MRO-র পরের ক্লাসকে call করে"
+      - "C3 linearisation দিয়ে MRO, Class.__mro__"
+      - "has-a সম্পর্কের জন্য composition"
+    answer: |
+      একটি subclass attribute ও মেথড inherit করে এবং সেগুলো override করতে পারে। `super().method()` **method
+      resolution order** (MRO)-এর পরের implementation-টিকে call করে; পাইথন এই MRO হিসাব করে C3 linearisation দিয়ে এবং
+      তা `Class.__mro__`-তে দেখায়। multiple inheritance-এ `super()` সব base জুড়ে সহযোগিতামূলকভাবে কাজ করে।
+      **composition**-কে ("a Car has an Engine") অগ্রাধিকার দিন তখন, যখন সম্পর্কটি সত্যিকারের "is-a" নয়, যখন আপনি
+      runtime-এ অংশগুলো বদলাতে চান, অথবা যখন inheritance গভীর ও ভঙ্গুর hierarchy তৈরি করবে।
+
+  - id: python-iq-13
+    question: "এমন একটি Vector ক্লাস implement করুন, যা +, -, scalar *, == এবং পড়তে সুবিধাজনক একটি repr সাপোর্ট করে।"
+    keyPoints:
+      - "__add__, __sub__, __mul__, __eq__, __repr__"
+      - "নতুন অবজেক্ট রিটার্ন করা"
+      - "অজানা type-এর জন্য NotImplemented"
+      - "3 * v-এর জন্য __rmul__"
+    answer: |
+      ```python
+      class Vector:
+          def __init__(self, x, y):
+              self.x, self.y = x, y
+          def __repr__(self):
+              return f"Vector({self.x}, {self.y})"
+          def __add__(self, o):
+              return Vector(self.x + o.x, self.y + o.y)
+          def __sub__(self, o):
+              return Vector(self.x - o.x, self.y - o.y)
+          def __mul__(self, k):
+              return Vector(self.x * k, self.y * k)
+          __rmul__ = __mul__
+          def __eq__(self, o):
+              if not isinstance(o, Vector):
+                  return NotImplemented
+              return (self.x, self.y) == (o.x, o.y)
+          __hash__ = None   # mutable, so explicitly unhashable
+      ```
+
+      উল্লেখ করুন: নতুন অবজেক্ট রিটার্ন করা, `NotImplemented`, `3 * v`-এর জন্য `__rmul__`, এবং `__eq__`/`__hash__`-এর
+      নিয়মটি।
+
+  - id: python-iq-14
+    question: পাইথন যদি type hint enforce-ই না করে, তাহলে এগুলো কী কাজে লাগে?
+    keyPoints:
+      - "signature-এর ভেতরেই documentation"
+      - "static checker mypy/pyright"
+      - "editor-এর autocomplete"
+      - "FastAPI/Pydantic/dataclasses-এর মতো framework এগুলো ব্যবহার করে"
+      - "X | None, generics"
+    answer: |
+      type hint runtime-এ check হয় না, কিন্তু এগুলো উদ্দেশ্যটি সেখানেই লিখে রাখে, যেখানে সবচেয়ে বেশি পড়া হয় - অর্থাৎ
+      signature-এ - এবং static checker (mypy, pyright) ও editor-কে বাগ খুঁজে পেতে সাহায্য করে; যেমন `int` প্রত্যাশিত
+      জায়গায় `str` পাঠানো, অথবা `X | None` return-এ `None` handle করতে ভুলে যাওয়া। framework-গুলোও (dataclasses,
+      FastAPI, Pydantic, Typer) এগুলো পড়ে কোড, validation ও docs generate করে। একটি টিমে এগুলো বড় codebase-এর
+      refactoring-কে অনেক বেশি নিরাপদ করে তোলে।
+
+  - id: python-iq-15
+    question: virtual environment কী, আর প্রতিটি প্রজেক্টের কেন একটি থাকা উচিত?
+    keyPoints:
+      - "প্রতি প্রজেক্টে আলাদা site-packages"
+      - "version conflict এড়ানো"
+      - "python -m venv .venv"
+      - "commit করা হয় না; requirements/pyproject থেকে আবার তৈরি করা হয়"
+      - "sys.prefix বনাম sys.base_prefix"
+    answer: |
+      venv হলো একটি ফোল্ডার, যার নিজস্ব `site-packages` আছে এবং যা একটি base interpreter-এর সাথে যুক্ত। প্রতিটি
+      প্রজেক্ট তার দরকারি package-এর হুবহু version পায় - অন্য প্রজেক্ট বা system Python-এর সাথে কোনো conflict ছাড়াই।
+      এটি তৈরি করুন `python -m venv .venv` দিয়ে, activate করুন, এবং install করুন `python -m pip` দিয়ে। venv নিজে
+      কখনো commit করা হয় না - commit করা হয় dependency-র তালিকা (`requirements.txt` / `pyproject.toml` + lock ফাইল),
+      যাতে যে কেউ এটি আবার তৈরি করে নিতে পারে। venv-এর ভেতরে `sys.prefix != sys.base_prefix`।
+
+  - id: python-iq-16
+    question: প্রতিটি developer এবং সার্ভার যেন একই version পায়, সেভাবে dependency কীভাবে manage করেন?
+    keyPoints:
+      - "direct dependency range-সহ declare করা"
+      - "transitive-সহ হুবহু pin করা lock ফাইল"
+      - "pip freeze / pip-tools / uv / poetry"
+      - "library range ব্যবহার করে, app pin করে"
+    answer: |
+      দুটি স্তর রাখুন: যুক্তিসংগত range-সহ **direct dependency** (`pyproject.toml` বা `requirements.in`-এ), এবং একটি
+      **lock ফাইল**, যেখানে transitive dependency-সহ সবকিছুর হুবহু version থাকে (`pip freeze`, `pip-compile`,
+      `uv lock`, `poetry.lock`)। reproducible build-এর জন্য CI ও production lock ফাইল থেকে install করে; lock-টি আপনি
+      সচেতনভাবে আপডেট করেন এবং টেস্টগুলো চালান। অন্যদের জন্য publish করা library শুধু range declare করে, যাতে সেগুলো
+      ব্যবহারকারীদের environment-এর সাথে conflict না করে।
+
+  - id: python-iq-17
+    question: print-এর বদলে logging module কেন ব্যবহার করবেন, আর এটি কীভাবে configure করা উচিত?
+    keyPoints:
+      - "level ও filtering"
+      - "timestamp, logger-এর নাম, ফাইল/service-এ পাঠানোর handler"
+      - "entry point-এ একবারই configure করা"
+      - "module-এ getLogger(__name__)"
+      - "lazy % args, logger.exception"
+    answer: |
+      `logging` আপনাকে দেয় severity level (DEBUG..CRITICAL), যাতে অপ্রয়োজনীয় আওয়াজ filter করা যায়; timestamp ও
+      module-এর নামসহ একই রকম formatting; আর এমন handler, যা record-গুলো console, ফাইল বা log service-এ পাঠায় - এবং
+      এর সবই বদলানো যায় যে কোড লগ করছে তাতে হাত না দিয়েই। এটি **একবারই** configure করুন, অ্যাপ্লিকেশনের entry point-এ
+      (`basicConfig` বা `dictConfig`); module-গুলো শুধু `logging.getLogger(__name__)` call করে। lazy argument ব্যবহার
+      করুন (`log.info("user %s", uid)`), traceback ধরে রাখতে `except`-এর ভেতরে `log.exception()` ব্যবহার করুন, এবং
+      কখনোই secret লগ করবেন না।
+
+  - id: python-iq-18
+    question: pytest দিয়ে টেস্ট কীভাবে সাজান? fixture আর parametrize ব্যাখ্যা করুন।
+    keyPoints:
+      - "test_*.py, test_* ফাংশন, সাধারণ assert"
+      - "fixture yield-এর মাধ্যমে setup/teardown দেয়, নাম ধরে inject হয়"
+      - "shared fixture-এর জন্য conftest.py, scope"
+      - "অনেক case-এর জন্য parametrize"
+      - "pytest.raises, approx, tmp_path, monkeypatch"
+    answer: |
+      টেস্টগুলো থাকে `tests/test_*.py`-তে, `test_*` ফাংশন হিসেবে, সাধারণ `assert` ব্যবহার করে (ব্যর্থ হলে মানগুলো দেখানোর
+      জন্য pytest assert-গুলোকে rewrite করে)। **fixture** হলো `@pytest.fixture` দিয়ে decorate করা ফাংশন, যা ডেটা বা
+      resource প্রস্তুত করে; একটি টেস্ট সেটি চায় parameter হিসেবে তার নাম লিখে। একটি fixture পরে teardown চালানোর জন্য
+      `yield` করতে পারে, এবং এর একটি scope থাকে (default-এ function, অথবা module/session)। shared fixture-গুলো যায়
+      `conftest.py`-তে।
+      `@pytest.mark.parametrize` একটি টেস্টকে অনেকগুলো ইনপুটের ওপর চালায় এবং প্রতিটির ফলাফল আলাদাভাবে রিপোর্ট করে।
+      নিত্যদিনের অন্যান্য tool: `pytest.raises`, `pytest.approx`, `tmp_path`, `monkeypatch`।
+
+  - id: python-iq-19
+    question: pytest ছাড়া এমন একটি ছোট্ট test runner লিখুন, যা test_ ফাংশনগুলো খুঁজে বের করে এবং pass, fail ও error রিপোর্ট করে।
+    keyPoints:
+      - "globals() বা module-এর attribute দিয়ে discover করা"
+      - "try-এর ভেতরে call করা"
+      - "AssertionError = fail, অন্য exception = error"
+      - "summary-তে গণনা"
+    answer: |
+      ```python
+      def run_tests(namespace):
+          results = {"passed": 0, "failed": 0, "errors": 0}
+          for name, obj in list(namespace.items()):
+              if not (name.startswith("test_") and callable(obj)):
+                  continue
+              try:
+                  obj()
+              except AssertionError as e:
+                  results["failed"] += 1
+                  print(f"FAIL {name}: {e or 'assertion failed'}")
+              except Exception as e:
+                  results["errors"] += 1
+                  print(f"ERROR {name}: {type(e).__name__}: {e}")
+              else:
+                  results["passed"] += 1
+                  print(f"PASS {name}")
+          return results
+
+      run_tests(globals())
+      ```
+
+      ইন্টারভিউয়ার দেখতে চান নাম-ভিত্তিক discovery এবং একটি ব্যর্থ assertion (ভুল উত্তর) আর একটি error-এর (টেস্টটি
+      crash করেছে) মধ্যকার পার্থক্য।
+
+  - id: python-iq-20
+    question: পাইথনের একটি traceback আপনি কীভাবে পড়েন?
+    keyPoints:
+      - "নিচের লাইন = exception-এর type ও message"
+      - "ঠিক তার ওপরের frame = যে লাইনে ব্যর্থ হয়েছে"
+      - "আগের frame-গুলো = call chain"
+      - "নিজের কোডের শেষ frame-টি খুঁজে বের করুন"
+      - "chained exception: 'During handling...' / 'The above exception was the direct cause'"
+    answer: |
+      এটি পড়ুন **নিচ থেকে ওপরে**। শেষ লাইনটি হলো exception-এর type ও message - অর্থাৎ কী ভুল হয়েছে। ঠিক তার ওপরের
+      frame-টি দেখায় কোথায় ঘটেছে। তারও ওপরের frame-গুলো দেখায় execution কীভাবে সেখানে পৌঁছাল। library-র frame-গুলো
+      বাদ দিয়ে **আপনার নিজের** কোডের শেষ frame-টি খুঁজুন। 3.11 থেকে `~~~^^^` চিহ্নগুলো হুবহু sub-expression-টি দেখিয়ে
+      দেয়। যখন দেখবেন "During handling of the above exception, another exception occurred" অথবা "The above exception
+      was the direct cause", তখন বুঝবেন chained exception আছে - সাধারণত প্রথমটিই root cause।
+
+  - id: python-iq-21
+    question: একটি script sum(gen) দিয়ে total বের করে, তারপর একই generator থেকে count বের করে, আর count আসে 0। কী ঘটেছে এবং কীভাবে ঠিক করবেন?
+    keyPoints:
+      - "generator একবারই ব্যবহারযোগ্য iterator"
+      - "sum এটিকে শেষ করে ফেলেছে"
+      - "এক pass-এ দুটোই হিসাব, অথবা একবার list()"
+      - "অথবা generator-টি আবার তৈরি করুন"
+    answer: |
+      প্রথম `sum()` generator-টিকে শেষ পর্যন্ত iterate করে ফেলেছে; generator পেছনে ফেরানো যায় না, তাই দ্বিতীয় pass কিছুই পায়
+      না এবং 0 গোনে (আর তখন average বের করতে গেলে শূন্য দিয়ে ভাগ হয়ে যায়)। সমাধান: সবকিছু **এক pass-এ** হিসাব করুন (একটি
+      loop-এই total ও count জমা করুন), ডেটা ছোট হলে `list(...)` দিয়ে একবার materialise করে নিন, অথবা নতুন একটি generator
+      পেতে generator ফাংশনটি আবার call করুন।
+
+  - id: python-iq-22
+    question: একটি import script duplicate-এর জন্য sqlite3.IntegrityError ধরে rollback() call করে। পরে দেখা যায় আগের ভালো row-গুলো নেই। কেন?
+    keyPoints:
+      - "প্রথম INSERT থেকেই implicit transaction"
+      - "rollback শেষ commit-এর পরের সবকিছু বাতিল করে"
+      - "ব্যর্থ statement কিছু বদলায় না - rollback দরকার নেই"
+      - "সফল হওয়ার পরেই গুনুন; row ধরে undo-র জন্য SAVEPOINT"
+    answer: |
+      `sqlite3` প্রথম INSERT-এর আগে নিজে থেকেই একটি transaction খোলে এবং `commit()` পর্যন্ত সেটি খোলা রাখে। duplicate-এর
+      আগের ভালো row-গুলো তখনো uncommitted ছিল, তাই handler-এর `rollback()` শুধু ব্যর্থ statement-টি নয় (সেটি এমনিতেও টেবিল
+      বদলায়নি), **সবগুলো row-ই** বাতিল করে দিয়েছে। সমাধান: duplicate-টি শুধু গুনে পরেরটিতে চলে যান, শেষে (বা পরিকল্পিত batch
+      ধরে) commit করুন, সফল insert-এর পরেই কেবল "imported" বাড়ান, আর যদি একটি logical row-র জন্য কয়েকটি statement undo করা
+      দরকার হয় তবে `SAVEPOINT`/`ROLLBACK TO` ব্যবহার করুন।
+
+  - id: python-iq-23
+    question: Python থেকে user input-সহ একটি SQL কুয়েরি কীভাবে নিরাপদে চালাবেন?
+    keyPoints:
+      - "parameterised query"
+      - "sqlite3-এ ?, psycopg-এ %s"
+      - "কখনোই f-string/concatenation নয়"
+      - "identifier আসবে allow-list থেকে"
+    answer: |
+      সবসময় **placeholder** ব্যবহার করুন এবং মানগুলো আলাদাভাবে পাঠান: sqlite3-এ
+      `cur.execute("SELECT * FROM users WHERE email = ?", (email,))`, আর psycopg-এ `%s`। driver SQL আর মানগুলো আলাদা করে
+      পাঠায়, তাই মানের ভেতরের quote কুয়েরি বদলাতে পারে না - এতে SQL injection এবং `O'Brien`-এর মতো নামের বাগ দুটোই ঠেকে।
+      placeholder শুধু মানের জন্য কাজ করে; টেবিল বা কলামের নাম আসতে হবে আপনার কোডের একটি নির্দিষ্ট allow-list থেকে।
+
+  - id: python-iq-24
+    question: sqlite3 ব্যবহার করে একটি in-memory ডেটাবেসে row লোড করুন এবং মোট খরচের হিসাবে শীর্ষ N জন customer রিটার্ন করুন।
+    keyPoints:
+      - "connect(':memory:')"
+      - "? placeholder-সহ executemany"
+      - "GROUP BY, SUM, ORDER BY total DESC, tie-breaker"
+      - "LIMIT ? parameter"
+    answer: |
+      ```python
+      import sqlite3
+      con = sqlite3.connect(":memory:")
+      con.execute("CREATE TABLE orders (customer TEXT, amount REAL)")
+      con.executemany("INSERT INTO orders VALUES (?, ?)", rows)
+      top = con.execute(
+          "SELECT customer, SUM(amount) AS total, COUNT(*) FROM orders "
+          "GROUP BY customer ORDER BY total DESC, customer LIMIT ?", (n,)
+      ).fetchall()
+      ```
+
+      বলার মতো বিষয়: grouping আর sorting SQL-কেই করতে দিন, একটি deterministic tie-breaker যোগ করুন, `LIMIT`-সহ সবকিছু
+      parameterise করুন, এবং খালি ফলাফল সামলান।
+
+  - id: python-iq-25
+    question: কখন SQLite বেছে নেবেন, আর কখন PostgreSQL?
+    keyPoints:
+      - "SQLite embedded ফাইল, কোনো setup নেই, একজন writer"
+      - "PostgreSQL server, concurrency, role, সমৃদ্ধ type"
+      - "test/prototype/desktop বনাম multi-user web"
+      - "CI-তে production ডেটাবেসের ওপর টেস্ট"
+    answer: |
+      SQLite একটি embedded, file-ভিত্তিক ডেটাবেস, যার কোনো setup লাগে না - desktop tool, টেস্ট, prototype, ছোট সাইট ও data
+      analysis-এর জন্য চমৎকার, তবে এক সময়ে কেবল একজন writer-কে অনুমতি দেয় এবং এতে কোনো user/role নেই। PostgreSQL একটি
+      client-server ডেটাবেস, যাতে আছে শক্তিশালী concurrency (MVCC), কড়া type, সমৃদ্ধ feature (JSONB, array, full-text
+      search), role ও replication - multi-user web application-এর জন্য default পছন্দ। production-এ PostgreSQL চললে অন্তত
+      CI-এর টেস্টগুলো PostgreSQL-এর ওপরও চালান, কারণ dialect আর type-এর পার্থক্য ভোগায়।
+
+  - id: python-iq-26
+    question: Python-এ একটি মজবুত HTTP API call-এ কী কী থাকা উচিত?
+    keyPoints:
+      - "সবসময় timeout"
+      - "status যাচাই / raise_for_status"
+      - "network exception সামলানো"
+      - "শুধু সাময়িক error-এ backoff-সহ retry"
+      - "Session পুনর্ব্যবহার, env-এ secret, JSON যাচাই"
+    answer: |
+      প্রতিটি request-এ একটি timeout; parse করার আগে status যাচাই (`raise_for_status()` বা স্পষ্ট branch); সবকিছু না ধরে
+      `requests.RequestException`-এর subclass-গুলো catch করা; শুধু সাময়িক ব্যর্থতাগুলো (timeout, connection error, 429,
+      5xx) exponential backoff-সহ retry করা; একটি `Session` পুনর্ব্যবহার করা; environment থেকে credential পড়ে header-এ
+      পাঠানো; এবং key আছে ধরে না নিয়ে JSON-এর গঠন যাচাই করা। পুরোটা inject করা যায় এমন session-সহ একটি ছোট client class-এ
+      মুড়ে নিন, যাতে offline-এও টেস্ট করা যায়।
+
+  - id: python-iq-27
+    question: query parameter-সহ একটি URL সঠিকভাবে কীভাবে তৈরি করবেন?
+    keyPoints:
+      - "urllib.parse.urlencode / requests params="
+      - "space, &, =, unicode-এর encoding"
+      - "আগের query-র জন্য urlsplit/urlunsplit"
+      - "কখনোই string concatenation নয়"
+    answer: |
+      `urllib.parse.urlencode` (অথবা `requests.get(url, params=...)`) ব্যবহার করুন, যাতে space, `&`, `=`, `/` ও non-ASCII
+      character-গুলো percent-encode হয়। আগে থেকে থাকা কোনো URL বদলাতে হলে `urlsplit` দিয়ে ভাগ করুন, `parse_qsl` দিয়ে তার
+      query decode করুন, merge করুন, আবার encode করে `urlunsplit` দিয়ে জোড়া লাগান। string concatenation করলে কোনো মানে
+      special character থাকামাত্র URL ভেঙে যায় এবং request-এর অর্থই বদলে যেতে পারে।
+
+  - id: python-iq-28
+    question: asyncio ব্যাখ্যা করুন। কখন এটি কাজে আসে আর কখন আসে না?
+    keyPoints:
+      - "single-threaded event loop, cooperative"
+      - "async def / await"
+      - "অনেকগুলো concurrent I/O অপেক্ষার জন্য দারুণ"
+      - "CPU-bound কাজের জন্য নয় - process ব্যবহার করুন"
+      - "কখনো loop block করবেন না (time.sleep, requests)"
+    answer: |
+      asyncio **একটি thread-এ** অনেকগুলো coroutine চালায়। একটি `await` বর্তমান coroutine-কে থামিয়ে দেয় এবং await করা I/O
+      প্রস্তুত না হওয়া পর্যন্ত event loop-কে অন্যগুলো চালাতে দেয়। ফলে প্রচুর অপেক্ষা আছে এমন I/O-bound কাজের জন্য এটি আদর্শ -
+      অনেক HTTP call, websocket, async driver দিয়ে ডেটাবেস কুয়েরি। এটি CPU-bound কাজের গতি **বাড়ায় না**
+      (`multiprocessing`/`ProcessPoolExecutor` ব্যবহার করুন), আর coroutine-এর ভেতরে যেকোনো blocking call (`time.sleep`,
+      `requests.get`, ভারী loop) সবগুলোকেই আটকে দেয়; এ ধরনের কাজ `asyncio.to_thread` বা একটি process pool-এ সরিয়ে দিন।
+
+  - id: python-iq-29
+    question: asyncio.gather কোন ক্রমে ফলাফল রিটার্ন করে, আর একটি task ব্যর্থ হলে কীভাবে সামলাবেন?
+    keyPoints:
+      - "কোনটি আগে শেষ হলো তা নয়, argument-এর ক্রমে ফলাফল"
+      - "default-এ প্রথম exception-টি propagate হয়"
+      - "return_exceptions=True সেগুলো সংগ্রহ করে"
+      - "TaskGroup বাকি task cancel করে, ExceptionGroup / except*"
+    answer: |
+      `gather` ফলাফল রিটার্ন করে **awaitable-গুলো যে ক্রমে দেওয়া হয়েছে** সেই ক্রমে, কোনটি আগে শেষ হলো সে ক্রমে নয়। default-এ
+      প্রথম exception-টি await করা কোডে propagate হয় (cancel না করলে অন্য task-গুলো চলতেই থাকে)। `return_exceptions=True`
+      দিলে exception-গুলো নিজ নিজ অবস্থানে মান হিসেবে ফেরত আসে, ফলে আপনি আংশিক সাফল্য রিপোর্ট করতে পারেন।
+      `asyncio.TaskGroup` (3.11+) হলো এর structured বিকল্প: একটি task ব্যর্থ হলে বাকিগুলো cancel হয় এবং error-গুলো একসাথে
+      `ExceptionGroup` হিসেবে raise হয়, যা `except*` দিয়ে handle করা হয়।
+
+  - id: python-iq-30
+    question: pyproject.toml-এ কী কী থাকে, আর একটি command-line tool কীভাবে install করার উপযোগী করবেন?
+    keyPoints:
+      - "[build-system] backend"
+      - "[project] name, version, requires-python, dependencies, optional-dependencies"
+      - "[project.scripts] entry point"
+      - "src layout, pip install -e ., python -m build"
+    answer: |
+      `[build-system]` build backend-এর নাম বলে (hatchling, setuptools, ...)। `[project]`-এ থাকে metadata: name, version,
+      description, `requires-python`, `dependencies` এবং `optional-dependencies` (`dev`-এর মতো extra)।
+      `[project.scripts]` একটি command-কে একটি ফাংশনের সাথে যুক্ত করে, যেমন `tidy = "tidyfiles.cli:main"`, আর install-এর সময়
+      pip executable-টি তৈরি করে দেয়। `src/` layout ব্যবহার করুন, `pip install -e ".[dev]"` দিয়ে develop করুন,
+      `python -m build` দিয়ে wheel বানান, এবং tool-এর setting-গুলো (`[tool.ruff]`, `[tool.pytest.ini_options]`) একই ফাইলে
+      রাখুন।
+
+  - id: python-iq-31
+    question: একটি Python প্রজেক্টে কোন কোন code quality tool ব্যবহার করেন, আর সেগুলো কীভাবে enforce করেন?
+    keyPoints:
+      - "ruff check (linter), ruff format/black (formatter)"
+      - "mypy/pyright type checker"
+      - "pyproject.toml-এ config"
+      - "pre-commit hook ও CI"
+      - "noqa-র বদলে ঠিক করুন"
+    answer: |
+      একটি formatter (`ruff format` বা black), যাতে style নিয়ে কখনো তর্ক করতে না হয়; একটি linter (E, F, B, I, UP-এর মতো
+      rule set-সহ `ruff check`), যা অব্যবহৃত import, mutable default, bare except ধরে; এবং একটি type checker (mypy বা
+      pyright)। সবগুলো `pyproject.toml`-এ configure করা থাকে, প্রতিটি commit-এ pre-commit hook দিয়ে স্বয়ংক্রিয়ভাবে চলে এবং
+      CI-তে আবার চলে, যাতে যাচাই না হওয়া কিছু merge না হয়। suppression (`# noqa: CODE`, `# type: ignore[code]`) বিরল এবং
+      যুক্তিসহ হয়।
+
+  - id: python-iq-32
+    question: Python-এ অদলবদলযোগ্য pricing বা discount rule কীভাবে implement করবেন?
+    keyPoints:
+      - "ফাংশন দিয়ে Strategy pattern"
+      - "নাম থেকে ফাংশনের dict registry"
+      - "একই signature = interface"
+      - "open/closed - checkout না ছুঁয়ে rule যোগ"
+      - "টেস্টের জন্য dependency injection"
+    answer: |
+      Python-এর ধাঁচে Strategy pattern ব্যবহার করুন: প্রতিটি rule একই signature-এর একটি ফাংশন
+      (`def member(cart) -> Decimal`), যা একটি dict-এ (`STRATEGIES = {"member": member, ...}`) অথবা একটি registration
+      decorator দিয়ে register করা হয়। checkout নাম দিয়ে rule-টি খুঁজে নিয়ে call করে, তাই নতুন rule যোগ করতে checkout-এর
+      কোডে হাতই দিতে হয় না, আর প্রতিটি rule আলাদাভাবে unit test করা যায়। rule-এর configuration দরকার হলে ছোট class বা
+      `functools.partial` ব্যবহার করুন; বেছে নেওয়া strategy-টি service-এ inject করুন, যাতে টেস্টে একটি fake দেওয়া যায়।
+
+  - id: python-iq-33
+    question: একটি Python job খুব ধীর। আপনি কীভাবে এগোবেন?
+    keyPoints:
+      - "আগে মাপুন - cProfile / timeit"
+      - "hot spot খুঁজুন, Big-O যাচাই করুন"
+      - "data structure (set/dict), caching, পুনরাবৃত্ত কাজ এড়ানো"
+      - "ফলাফল অপরিবর্তিত আছে কি না যাচাই"
+      - "তারপর প্রয়োজনমতো vectorise/process/async"
+    answer: |
+      কিছু বদলানোর আগে মাপুন: বাস্তবসম্মত ডেটা দিয়ে সমস্যাটি reproduce করুন, কোন ফাংশনগুলো সবচেয়ে বেশি সময় নিচ্ছে তা বের
+      করতে `python -m cProfile -s cumulative` চালান, আর সম্ভাব্য সমাধানগুলোর জন্য `timeit`। আগে algorithm-এর সমস্যা খুঁজুন -
+      loop-এর ভেতরে O(n) lookup (`x in list`), একই কাজ বারবার, ফাইল আবার আবার পড়া - এবং set/dict, caching
+      (`functools.lru_cache`), generator ও built-in দিয়ে সেগুলো ঠিক করুন। output হুবহু একই আছে কি না নিশ্চিত করে আবার মাপুন।
+      কেবল তার পরেই বড় হাতিয়ার বিবেচনা করুন: vectorised ডেটার কাজের জন্য NumPy/pandas/Polars, CPU-bound কাজের জন্য process,
+      I/O অপেক্ষার জন্য asyncio।
+
+  - id: python-iq-34
+    question: GIL কী, আর thread, process ও asyncio-র ওপর এর প্রভাব কী?
+    keyPoints:
+      - "CPython-এ এক সময়ে একটি thread-ই Python bytecode চালায়"
+      - "I/O-তে thread ঠিক আছে, CPU-bound pure Python-এ নয়"
+      - "CPU-bound-এর জন্য multiprocessing"
+      - "free-threaded build 3.13+ experimental"
+      - "asyncio এমনিতেই single thread"
+    answer: |
+      CPython-এ Global Interpreter Lock এক সময়ে কেবল একটি thread-কে Python bytecode চালাতে দেয়। তবু **I/O-bound** কাজে
+      thread সাহায্য করে, কারণ I/O-র অপেক্ষার সময় GIL ছেড়ে দেওয়া হয়; কিন্তু CPU-bound pure-Python কোড thread দিয়ে দ্রুত চলে
+      না। CPU-bound কাজের জন্য `multiprocessing` / `ProcessPoolExecutor` ব্যবহার করুন, অথবা এমন library যা C কোডে GIL ছেড়ে
+      দেয় (NumPy)। asyncio design অনুযায়ীই single-threaded, তাই এর কাছে GIL অপ্রাসঙ্গিক। Python 3.13+ একটি experimental
+      free-threaded ("no-GIL") build দেয়; সাথে উল্লেখ করুন যে library আর performance এখনো তাল মেলাচ্ছে।
+
+  - id: python-iq-35
+    question: একটি Python প্রজেক্টে Git কীভাবে ব্যবহার করা উচিত, আর .gitignore-এ কী কী থাকবে?
+    keyPoints:
+      - ".venv, __pycache__, *.pyc, cache, dist, .env ignore করুন"
+      - "pyproject/requirements, টেস্ট, .env.example commit করুন"
+      - "ছোট ও নির্দিষ্ট commit, branch, PR"
+      - "ফাঁস হওয়া secret rotate করুন"
+    answer: |
+      প্রজেক্টটি আবার তৈরি করতে যা যা লাগে তা commit করুন: source, টেস্ট, `pyproject.toml`/requirements, documentation এবং
+      একটি `.env.example`। generated ও মেশিন-নির্দিষ্ট ফাইল ignore করুন: `.venv/`, `__pycache__/`, `*.pyc`,
+      `.pytest_cache/`, `.mypy_cache/`, `.ruff_cache/`, `dist/`, `build/`, `*.egg-info/` এবং `.env`-এর মতো secret।
+      feature branch-এ ছোট, নির্দিষ্ট commit ও পরিষ্কার message দিয়ে কাজ করুন, এবং CI-সহ pull request-এর মাধ্যমে merge
+      করুন। কোনো secret কখনো push হয়ে গেলে সাথে সাথে সেটি rotate করুন - নতুন commit-এ মুছে দিলেও history থেকে তা যায় না।
+
+  - id: python-iq-36
+    question: এমন একটি বাগের কথা বলুন, যা খুঁজে পেতে আপনার অনেক সময় লেগেছিল। কীভাবে খুঁজে পেলেন, আর পরে কী বদলালেন?
+    keyPoints:
+      - "STAR কাঠামো"
+      - "নিয়মতান্ত্রিক প্রক্রিয়া - reproduce, hypothesise, verify"
+      - "ব্যবহৃত tool (traceback, logging, debugger)"
+      - "প্রতিরোধ - test, logging, review"
+    answer: |
+      STAR কাঠামো (Situation, Task, Action, Result) ব্যবহার করুন। ইন্টারভিউয়ার ভাগ্য নয়, আপনার **পদ্ধতি** শুনতে চান: কীভাবে
+      ন্যূনতম input দিয়ে বাগটি reproduce করলেন, কী কী hypothesis দাঁড় করালেন এবং কীভাবে যাচাই করলেন (traceback পড়া,
+      logging যোগ করা, `breakpoint()`, git দিয়ে bisect করা), root cause কী ছিল, আর এটি যাতে আবার না ঘটে সে জন্য কী বদলালেন -
+      একটি regression test, আরও ভালো validation বা logging, একটি linter rule। এই track থেকে একটি ভালো উদাহরণ: দুবার consume
+      করা একটি generator, অথবা এমন একটি rollback যা নীরবে ভালো row-গুলো ফেলে দিয়েছিল। পরের বার কোন কাজটি দ্রুত করতেন, তা
+      সততার সাথে বলুন।
+
+  - id: python-iq-37
+    question: আপনার Python portfolio-র একটি প্রজেক্ট আমাকে ঘুরিয়ে দেখান। কী কী design সিদ্ধান্ত নিয়েছিলেন এবং কেন?
+    keyPoints:
+      - "সমস্যা ও ব্যবহারকারী"
+      - "architecture ও layer"
+      - "trade-off ও বিকল্প"
+      - "testing ও quality tooling"
+      - "কী উন্নত করতেন"
+    answer: |
+      একটি প্রজেক্ট বেছে নিন (যেমন expense tracker বা REST API client) এবং ব্যাখ্যা করুন: সমস্যাটি কী এবং কার জন্য; গঠনটি
+      (CLI -> service -> repository, অথবা reader -> validator -> loader); দু-তিনটি নির্দিষ্ট সিদ্ধান্ত ও তাদের trade-off
+      (float-এর বদলে integer cents, JSON ফাইলের বদলে SQLite, শুধু 5xx/timeout-এ retry); কীভাবে টেস্ট করেছেন (pytest,
+      fixture, network-এর বদলে fake); tooling (ruff, mypy, CI); এবং আরও সময় পেলে কী উন্নত করতেন। repository-টি খোলা রাখুন
+      এবং নিজের কোড জোরে পড়ে শোনাতে প্রস্তুত থাকুন।
+
+  - id: python-iq-38
+    question: একজন reviewer এমন কোড বদলাতে বলছেন, যেটি আপনার মতে ঠিকই আছে। আপনি কীভাবে সামলাবেন?
+    keyPoints:
+      - "সদিচ্ছা ধরে নিন, কারণ জানতে চান"
+      - "প্রমাণ দিয়ে আলোচনা (test, benchmark, docs)"
+      - "পছন্দ আর correctness আলাদা করুন"
+      - "team convention-এ একমত হোন, escalate করুন কদাচিৎ"
+      - "follow up"
+    answer: |
+      শুরুতে reviewer-এর উদ্বেগটি বুঝুন - জানতে চান তিনি কী সমস্যা দেখছেন। বিষয়টি correctness, security বা
+      maintainability নিয়ে হলে একসাথে প্রমাণ খুঁজুন: একটি ব্যর্থ test case, একটি benchmark, documentation। আর style-এর
+      পছন্দ হলে team-এর convention দেখুন (এবং কোনো linter/formatter rule দিয়ে এটি স্বয়ংক্রিয়ভাবে ঠিক হওয়া উচিত কি না)।
+      নিজে ভুল হতে পারেন, সেটি মেনে নিতে প্রস্তুত থাকুন; দ্বিমত হলে সংক্ষেপে আপনার যুক্তি বলুন, আর অল্প আলোচনার পরও একমত
+      না হলে team-এর সিদ্ধান্ত মেনে নিন অথবা তৃতীয় কাউকে জিজ্ঞেস করুন - ব্যাপারটিকে ব্যক্তিগত না বানিয়ে। পরে convention-টি
+      হালনাগাদ করুন, যাতে একই আলোচনা বারবার না হয়।
+
+  - id: python-iq-39
+    question: এমন একটি context manager লিখুন, যা একটি dict-এ পরিবর্তনগুলো atomically প্রয়োগ করে - হয় সবটা, নয়তো কিছুই না।
+    keyPoints:
+      - "__enter__-এ snapshot copy"
+      - "exception হলে in place ফিরিয়ে আনা (clear + update)"
+      - "কোন exception suppress করবেন তা ঠিক করা"
+      - "propagate করতে False রিটার্ন"
+    answer: |
+      ```python
+      class Transaction:
+          def __init__(self, store):
+              self.store = store
+          def __enter__(self):
+              self.snapshot = dict(self.store)
+              return self.store
+          def __exit__(self, exc_type, exc, tb):
+              if exc_type is not None:
+                  self.store.clear()
+                  self.store.update(self.snapshot)
+              return False
+      ```
+
+      **in place** ফিরিয়ে আনুন, কারণ অন্য কোডও একই dict-এর reference ধরে আছে। `False` রিটার্ন করুন, যাতে caller error-টি
+      দেখতে পায় (শুধু সেই exception-গুলোই suppress করুন যা আপনি প্রত্যাশা করেন এবং handle করেছেন)। `with conn:` দিয়ে
+      ডেটাবেস transaction যেভাবে আচরণ করে, এটি ঠিক তারই প্রতিফলন।

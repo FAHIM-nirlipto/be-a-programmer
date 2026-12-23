@@ -146,7 +146,7 @@ public class LibraryController {
     public Bookmark add(@RequestBody BookmarkRequest req) {
         if (req.itemType() == null || !BOOKMARK_TYPES.contains(req.itemType()) || req.itemId() == null
                 || req.itemId().length() > 100) {
-            throw ApiException.badRequest("Invalid bookmark");
+            throw ApiException.badRequest(com.beaprogrammer.curriculum.Lang.pick("Invalid bookmark", "বুকমার্কটি সঠিক নয়"));
         }
         Long uid = CurrentUser.id();
         return bookmarks.findByUserIdAndItemTypeAndItemId(uid, req.itemType(), req.itemId()).orElseGet(() -> {

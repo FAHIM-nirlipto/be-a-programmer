@@ -1,0 +1,32 @@
+title: কোন কলামটি উত্তর ফাঁস করছে?
+objective: মডেলিংয়ের আগেই EDA-র finding ব্যবহার করে target leakage ধরা।
+instructions: |
+  একটি telecom কোম্পানি **প্রতি মাসের শুরুতে** অনুমান করতে চায় কোন গ্রাহকরা সেই মাসে সেবা বাতিল করবেন (churn)। আপনি এমন একটি
+  টেবিলে EDA করছেন যেখানে প্রতিটি customer-month-এর জন্য একটি row। এ পর্যন্ত আপনার নোট:
+
+  | কলাম | EDA থেকে নোট |
+  |---|---|
+  | `customer_id` | প্রতি গ্রাহকের জন্য unique, কোনো missing value নেই |
+  | `tenure_months` | 0-96, right-skewed, churn-এর সাথে মাঝারি correlation |
+  | `support_calls_last_30d` | 0-14, churn করা গ্রাহকরা বেশি কল করেন |
+  | `cancellation_reason` | 92% missing; churn করা **প্রত্যেক** গ্রাহকের জন্য পূরণ করা, বাকি সবার ফাঁকা |
+  | `monthly_fee` | তিনটি ভিন্ন মান (plan), কোনো missing value নেই |
+  | `churned` | target, 8% positive |
+
+  সব কলাম দিয়ে বানানো প্রথম মডেলটি test set-এ 0.99 ROC-AUC পায়।
+question: আপনার কী সিদ্ধান্তে আসা উচিত?
+options:
+  - "মডেলটি চমৎকার; 0.99 প্রমাণ করে feature-গুলো তথ্যবহুল"
+  - "cancellation_reason কেবল গ্রাহক বাতিল করলেই রেকর্ড হয়, তাই prediction-এর সময় এটি জানা থাকে না এবং target ফাঁস করে। এটি বাদ দিন (এর missing হওয়া-না-হওয়াই churn বলে দেয়), identifier হিসেবে customer_id-ও বাদ দিন, তারপর আবার evaluate করুন"
+  - "cancellation_reason-এর 92% missing value সবচেয়ে বেশি আসা মানটি দিয়ে impute করে কলামটি রেখে দিন"
+  - "tenure_months বাদ দিন, কারণ এর distribution skewed"
+hints:
+  - প্রতিটি কলামের ক্ষেত্রে জিজ্ঞেস করুন - মাসের শুরুতে, যখন prediction করা হচ্ছে, তখন কি এই মানটি থাকবে?
+  - যে কলামের missing / not-missing প্যাটার্ন target-এর সাথে হুবহু মিলে যায়, তার মান যা-ই হোক, সেটি একটি সতর্কসংকেত।
+explanation: |
+  `cancellation_reason` লেখা হয় যে ঘটনাটি আপনি অনুমান করতে চান তার **পরে**, তাই মডেল production-এ চলার সময় এটি কখনোই পাওয়া যাবে
+  না। এর missing থাকার প্যাটার্ন `churned`-এর সাথে পুরোপুরি মিলে যায়, তাই score-টি সত্যি হওয়ার পক্ষে অতিরিক্ত ভালো দেখায় - মডেল
+  শিখেছে "reason আছে -> churned"। impute করলে কোনো লাভ হয় না: churn না করাদের জন্য বসানো constant মানটি তখনো class দুটোকে
+  আলাদা করে দেয়। এটি বাদ দিলে (সাথে identifier `customer_id`-ও, যা কোনো সাধারণ প্যাটার্ন বহন করে না) সৎ score পাওয়া যায়।
+  `tenure_months`-এর মতো skewed feature স্বাভাবিক ব্যাপার, মডেল বা কোনো transformation তা সামলায়, বাদ দেওয়া হয় না। প্রতিটি
+  কলামের পাশে "prediction-এর সময় পাওয়া যাবে?" লিখে রাখা একটি ভালো EDA রিপোর্টের অংশ।

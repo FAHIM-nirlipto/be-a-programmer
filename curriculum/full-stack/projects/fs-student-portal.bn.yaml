@@ -1,0 +1,105 @@
+title: Student Portal - Student Management API-র React client
+summary: >
+  অ্যাকাডেমির সাধারণ Student Management API-র জন্য একটি React + TypeScript single-page application। Spring Boot বা
+  Django - যে backend-ই হোক, এটি কোনো পরিবর্তন ছাড়াই কাজ করে, কারণ দুটিই একই contract ইমপ্লিমেন্ট করে - login,
+  pagination সহ শিক্ষার্থী search, সার্ভারের validation error সহ create/edit/delete, কোর্স ও enrolment, আর role
+  অনুযায়ী UI।
+scenario: |
+  একটি মাধ্যমিক বিদ্যালয়ের অফিস কর্মীরা শিক্ষার্থী রেকর্ড ও কোর্স enrolment পরিচালনা করেন। IT টিম `starter-projects/API_CONTRACT.md`
+  অনুসরণ করে backend আগেই বানিয়ে ফেলেছে (দুবার - একটি Spring Boot-এ, একটি Django-তে)। আপনার কাজ front end: অফিস admin-দের
+  login করতে, শিক্ষার্থী search ও page করে দেখতে, পরিষ্কার validation message সহ রেকর্ড যোগ ও সংশোধন করতে, শিক্ষার্থীদের
+  কোর্সে enrol করতে পারতে হবে, আর সাধারণ কর্মীরা দেখতে পারবেন কিন্তু কিছু বদলাতে পারবেন না।
+functional:
+  - "POST /api/auth/login কল করা login form; access token রেখে Bearer header হিসেবে পাঠানো"
+  - "server-side paging, last name দিয়ে sorting ও debounced search সহ শিক্ষার্থী তালিকা"
+  - "enrolment সহ শিক্ষার্থীর বিস্তারিত পেজ"
+  - "client-side check ও API-র fieldErrors থেকে mapping করা field error সহ create ও edit form"
+  - "confirmation dialog সহ মোছা"
+  - "কোর্স তালিকা, কোর্স তৈরি (ADMIN) এবং শিক্ষার্থীকে কোর্সে enrol করা (409 বন্ধুসুলভ message হিসেবে দেখানো)"
+  - "role অনুযায়ী UI - admin নন এমনদের জন্য write বাটন লুকানো, আর 403 রেসপন্স সুন্দরভাবে সামলানো"
+  - "401 পেলে স্বয়ংক্রিয় logout ও login-এ redirect"
+nonFunctional:
+  - "শুধু VITE_API_URL বদলেই দুই backend-এর সাথে কাজ করে"
+  - "TypeScript strict; API type একবারই ঘোষিত এবং রেসপন্স runtime-এ validate করা"
+  - "প্রতিটি পেজে loading, empty ও error state আছে"
+  - "Accessible form (label, aria-describedby দিয়ে যুক্ত error text) ও keyboard দিয়ে ব্যবহারযোগ্য dialog"
+  - "Vitest + Testing Library দিয়ে unit ও component টেস্ট; Playwright দিয়ে অন্তত একটি end-to-end টেস্ট"
+architecture: |
+  ```text
+   src/
+   ├── api/
+   │   ├── client.ts        fetch wrapper: base URL from VITE_API_URL, Bearer token, JSON, error -> ApiError
+   │   ├── types.ts         Student, Course, Enrollment, Page<T>, ApiErrorBody
+   │   └── students.ts      listStudents, getStudent, createStudent, updateStudent, deleteStudent, enroll...
+   ├── auth/AuthContext.tsx token + role, login/logout, 401 handling
+   ├── pages/               LoginPage, StudentsPage, StudentDetailPage, StudentFormPage, CoursesPage
+   ├── components/          Pagination, SearchBox, ConfirmDialog, FieldError, RequireRole
+   └── main.tsx             router (react-router), providers
+
+   Browser (React SPA :5173)  --HTTP JSON + Bearer-->  Spring Boot OR Django (:8000)  --> database
+  ```
+
+  দুটি backend-কেই CORS-এর মাধ্যমে dev origin http://localhost:5173 অনুমোদন করতে হবে।
+api:
+  - description: "Body {username, password}; {accessToken, tokenType, expiresIn} ফেরত দেয়"
+  - description: "Body {username, password}; সফল হলে 201 {id, username}"
+  - description: pagination ও search করা যায় এমন শিক্ষার্থী তালিকা
+  - description: একজন শিক্ষার্থী; না থাকলে 404
+  - description: "তৈরি (ADMIN); 201, fieldErrors সহ 400, ডুপ্লিকেট ইমেইলে 409"
+  - description: পূর্ণ update (ADMIN)
+  - description: মোছা (ADMIN); 204
+  - description: সব কোর্স
+  - description: কোর্স তৈরি (ADMIN)
+  - description: "Body {courseId} (ADMIN); 201, আগেই enrol থাকলে 409"
+  - description: একজন শিক্ষার্থীর enrolment-গুলো
+tasks:
+  - "API_CONTRACT.md পড়ুন এবং প্রতিটি resource ও error body-র TypeScript type লিখুন"
+  - "একটি backend (Spring Boot বা Django starter) চালু করে curl দিয়ে admin / admin12345 দিয়ে login করুন"
+  - "Vite (react-ts) দিয়ে অ্যাপের কাঠামো বানান এবং react-router যোগ করুন"
+  - "token handling ও একটি ApiError class সহ API client বানান"
+  - "login ও auth context বানান; 401 পেলে login-এ redirect করুন"
+  - "paging, sorting ও debounced search সহ শিক্ষার্থী তালিকা বানান (search term URL-এ)"
+  - "সঠিক input-এর পাশে সার্ভারের fieldErrors দেখায় এমন create/edit form বানান"
+  - "409 সুন্দরভাবে সামলে কোর্স ও enrolment বানান"
+  - "token-এর role বা একটি /me কল ব্যবহার করে role অনুযায়ী UI যোগ করুন"
+  - "component টেস্ট ও একটি Playwright টেস্ট লিখুন; portability প্রমাণ করতে backend বদলে দেখুন"
+milestones:
+  - id: m1
+    title: Authentication সহ কাঠামো
+    description: Login, token রাখা, logout, protected route।
+    acceptance:
+      - "admin ও student দুভাবেই login কাজ করে; ভুল password-এ পরিষ্কার message দেখায়"
+      - "মেয়াদোত্তীর্ণ বা অবৈধ token ব্যবহারকারীকে login-এ ফেরত পাঠায়"
+  - id: m2
+    title: শিক্ষার্থী ব্রাউজ করা
+    description: paging, sorting ও search সহ তালিকা এবং বিস্তারিত পেজ।
+    acceptance:
+      - "pagination control API-র totalPages প্রতিফলিত করে"
+      - "search debounced (প্রতি keystroke-এ রিকোয়েস্ট নয়) এবং URL-এ রাখা হয়"
+      - "backend ধীর করলে বা বন্ধ করলে loading, empty ও error state দেখা যায়"
+  - id: m3
+    title: Validation সহ editing
+    description: admin হিসেবে শিক্ষার্থী তৈরি, এডিট ও মোছা।
+    acceptance:
+      - "অবৈধ ইমেইল submit করলে ইমেইল field-এর নিচে API-র message দেখায়"
+      - "ডুপ্লিকেট ইমেইলে বন্ধুসুলভ 409 message দেখায়"
+      - "admin নন এমন কেউ write বাটন দেখেন না, আর জোর করে পাঠানো রিকোয়েস্টে 403 message দেখায়"
+  - id: m4
+    title: কোর্স ও enrolment
+    description: কোর্স তালিকা ও enrolment flow।
+    acceptance:
+      - "একই কোর্সে দুবার enrol করলে error dump-এর বদলে \"already enrolled\" দেখায়"
+  - id: m5
+    title: Portable ও টেস্ট করা
+    description: টেস্ট সহ দুই backend-এই কাজ করে।
+    acceptance:
+      - "Spring Boot ও Django backend-এর মধ্যে VITE_API_URL বদলাতে কোনো কোড পরিবর্তন লাগে না"
+      - "npm test পাস করে এবং Playwright-এর login-ও-search টেস্ট পাস করে"
+reviewChecklist:
+  - "সব API কল একটি client-এর মধ্য দিয়ে যায়, সামঞ্জস্যপূর্ণ error handling সহ"
+  - "type-গুলো API_CONTRACT.md-র সাথে মেলে এবং রেসপন্স validate করা হয়"
+  - "401 ও 403 আলাদাভাবে ও সঠিকভাবে সামলানো হয়"
+  - "সার্ভারের fieldErrors সঠিক field-এর পাশে দেখায়"
+  - "search ও page number URL-এ থাকে"
+  - "কোড না বদলেই অ্যাপ দুই backend-এই চলে"
+  - "form ও dialog keyboard দিয়ে ব্যবহারযোগ্য"

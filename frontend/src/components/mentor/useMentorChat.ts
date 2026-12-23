@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage, http } from "@/lib/api";
+import { tr } from "@/lib/i18n";
 import type { ChatMessage, ChatResponse, Conversation, MentorContext, MentorMode, MentorStatus } from "@/lib/types";
 
 export interface ThreadMessage {
@@ -68,7 +69,7 @@ export function useMentorChat() {
               {
                 key: nextKey(),
                 role: "assistant",
-                content: `**The mentor could not answer.** ${errorMessage(err)}`,
+                content: tr("grow.chat.couldNotAnswer", { error: errorMessage(err) }),
                 failed: true,
               },
             ]);

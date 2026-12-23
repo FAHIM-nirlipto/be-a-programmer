@@ -1,3 +1,4 @@
+import { tr } from "@/lib/i18n";
 import type { ScheduledItem } from "@/lib/types";
 
 /** Where a scheduled item leads. */
@@ -31,7 +32,7 @@ export function formatDay(day: string): string {
   const date = new Date(y!, (m ?? 1) - 1, d ?? 1);
   const today = isoDay(new Date());
   const tomorrow = isoDay(addDays(new Date(), 1));
-  if (day === today) return "Today";
-  if (day === tomorrow) return "Tomorrow";
+  if (day === today) return tr("grow.planner.today");
+  if (day === tomorrow) return tr("grow.planner.tomorrow");
   return date.toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" });
 }

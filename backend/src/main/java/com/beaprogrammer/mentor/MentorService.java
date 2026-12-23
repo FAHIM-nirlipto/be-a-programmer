@@ -4,6 +4,7 @@ import com.beaprogrammer.common.error.ApiException;
 import com.beaprogrammer.config.AppProperties;
 import com.beaprogrammer.curriculum.CurriculumService;
 import com.beaprogrammer.curriculum.CurriculumSnapshot;
+import com.beaprogrammer.curriculum.Lang;
 import com.beaprogrammer.curriculum.model.Curriculum.Challenge;
 import com.beaprogrammer.curriculum.model.Curriculum.Lesson;
 import com.beaprogrammer.mentor.AiProvider.ChatMessage;
@@ -93,14 +94,19 @@ public class MentorService {
 
     public Status status() {
         Optional<AiProvider> llm = activeModel();
+        String offline = Lang.pick("Offline mentor (rule-based)", "অফলাইন মেন্টর (নিয়মভিত্তিক)");
         List<ProviderStatus> ps = List.of(
-                new ProviderStatus("ollama", ollama.configured() ? ollama.label() : "Ollama (local)", ollama.configured(),
-                        ollama.configured() && ollamaReachable(), "Install Ollama, run `ollama pull llama3.2`, then set OLLAMA_MODEL=llama3.2"),
-                new ProviderStatus("openai", openai.configured() ? openai.label() : "OpenAI-compatible API", openai.configured(),
-                        openai.configured(), "Set OPENAI_API_KEY (and OPENAI_BASE_URL / OPENAI_MODEL for other providers) on the server"),
-                new ProviderStatus("rule-based", "Offline mentor (rule-based)", true, true, "Always available"));
+                new ProviderStatus("ollama", ollama.configured() ? ollama.label() : Lang.pick("Ollama (local)", "Ollama (লোকাল)"), ollama.configured(),
+                        ollama.configured() && ollamaReachable(),
+                        Lang.pick("Install Ollama, run `ollama pull llama3.2`, then set OLLAMA_MODEL=llama3.2",
+                                "Ollama ইনস্টল করুন, `ollama pull llama3.2` রান করুন, তারপর OLLAMA_MODEL=llama3.2 সেট করুন")),
+                new ProviderStatus("openai", openai.configured() ? openai.label() : Lang.pick("OpenAI-compatible API", "OpenAI-সামঞ্জস্যপূর্ণ API"), openai.configured(),
+                        openai.configured(),
+                        Lang.pick("Set OPENAI_API_KEY (and OPENAI_BASE_URL / OPENAI_MODEL for other providers) on the server",
+                                "সার্ভারে OPENAI_API_KEY সেট করুন (অন্য প্রোভাইডারের জন্য OPENAI_BASE_URL / OPENAI_MODEL-ও)")),
+                new ProviderStatus("rule-based", offline, true, true, Lang.pick("Always available", "সব সময় পাওয়া যায়")));
         return new Status(llm.map(p -> p == ollama ? "ollama" : "openai").orElse("rule-based"),
-                llm.map(AiProvider::label).orElse("Offline mentor (rule-based)"), llm.isPresent(), ps,
+                llm.map(AiProvider::label).orElse(offline), llm.isPresent(), ps,
                 ProfileController.MENTOR_MODES);
     }
 
@@ -136,7 +142,8 @@ public class MentorService {
     @Transactional
     public ChatResponse chat(Long userId, ChatRequest req) {
         if (req.message() == null || req.message().isBlank() || req.message().length() > 8000) {
-            throw ApiException.badRequest("Write a message (up to 8000 characters).");
+            throw ApiException.badRequest(Lang.pick("Write a message (up to 8000 characters).",
+                    "একটি মেসেজ লিখুন (সর্বোচ্চ ৮০০০ অক্ষর)।"));
         }
         UserProfile profile = profiles.findById(userId).orElse(null);
         String mode = req.mode() != null && MODES.containsKey(req.mode()) ? req.mode()
@@ -173,7 +180,8 @@ public class MentorService {
                 provider = llm.get().label();
             } catch (AiProvider.AiUnavailableException e) {
                 log.info("AI provider {} unavailable, using the offline mentor: {}", llm.get().label(), e.getMessage());
-                notice = "The AI model is not reachable right now (" + e.getMessage() + "), so the offline mentor answered.";
+                notice = Lang.pick("The AI model is not reachable right now (" + e.getMessage() + "), so the offline mentor answered.",
+                        "AI মডেলের সঙ্গে এই মুহূর্তে যোগাযোগ করা যাচ্ছে না (" + e.getMessage() + "), তাই অফলাইন মেন্টর উত্তর দিয়েছে।");
                 reachabilityCheckedAt = Instant.EPOCH;
             }
         }

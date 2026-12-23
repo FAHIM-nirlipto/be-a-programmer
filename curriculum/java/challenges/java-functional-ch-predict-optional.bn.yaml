@@ -1,0 +1,14 @@
+title: "আউটপুট অনুমান করুন: Optional ও জোড়া লাগানো ফাংশন"
+objective: কোড রান না করে Optional.map/filter/orElse আর Function.andThen/compose ধাপে ধাপে অনুসরণ করা।
+instructions: |
+  প্রোগ্রামটি **রান না করে** মনোযোগ দিয়ে পড়ুন এবং এটি যা প্রিন্ট করে ঠিক তা-ই লিখুন - প্রতি লাইনে একটি মান।
+hints:
+  - ফাঁকা Optional-এর উপর map করলে ফাঁকাই থাকে; predicate false হলে filter উপস্থিত মানকে ফাঁকা বানিয়ে দেয়।
+  - "f.andThen(g) আগে f চালায়, তারপর g। f.compose(g) আগে g চালায়, তারপর f।"
+  - |-
+    "Khulna" 4 অক্ষরের চেয়ে লম্বা, কিন্তু এটি K দিয়েই শুরু - আর দ্বিতীয় predicate-টি negate করা।
+explanation: |
+  `cities.get("rina")` হলো `"Dhaka"`, দৈর্ঘ্য `5`। `"zara"` নেই, তাই `ofNullable` ফাঁকা Optional দেয় এবং `orElse(-1)`
+  জেতে। ওমরের শহর ফাঁকা স্ট্রিং - উপস্থিত, কিন্তু `filter` সেটি বাতিল করে, তাই `unknown` প্রিন্ট হয়।
+  `plus1.andThen(square)` হিসাব করে (3 + 1)^2 = `16`; `plus1.compose(square)` হিসাব করে 3^2 + 1 = `10`। শেষে "Khulna"
+  লম্বা (true), কিন্তু K দিয়ে শুরু, তাই `startsWithK.negate()` false আর `and` দেয় `false`।

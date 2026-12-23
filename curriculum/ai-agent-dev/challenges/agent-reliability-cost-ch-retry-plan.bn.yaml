@@ -1,0 +1,40 @@
+title: retry-র পরিকল্পনা করুন
+objective: প্রতিটি ব্যর্থতার পর ঠিক করা - retry করবেন কিনা, কতক্ষণ অপেক্ষা করবেন, এবং কখন হাল ছেড়ে দেবেন।
+instructions: |
+  একটি মডেল API ডাকা client-কে simulate করুন। সব সময় পূর্ণসংখ্যার millisecond-এ। কোনো jitter ব্যবহার করা হয় না, তাই
+  ফলাফল deterministic।
+
+  stdin-এর লাইন 1: `<max attempts> <base wait> <cap> <deadline>`। বাকি প্রতিটি লাইন হলো attempt 1, 2, 3 ইত্যাদিতে server-এর
+  উত্তর:
+
+  * `200`: সফল
+  * `<status>`: একটি error
+  * `<status> <retry-after>`: server থেকে পাওয়া অপেক্ষার সময় সহ একটি error
+  * `timeout`: কোনো উত্তর নেই
+
+  এই simulation-এ প্রতিটি attempt নিতে 0 ms লাগে; কেবল অপেক্ষাতেই সময় যায়। সাময়িক error হলো `timeout`, `408`, `429` এবং
+  500 থেকে 599 পর্যন্ত প্রতিটি status। বাকি সব error স্থায়ী।
+
+  `n` নম্বর attempt-এর পরে:
+
+  1. সফল: প্রিন্ট করুন `attempt <n>: ok`, তারপর `done after <time> ms`, এবং থামুন।
+  2. স্থায়ী error: প্রিন্ট করুন `attempt <n>: <answer> permanent`, তারপর `failed: permanent error`, এবং থামুন।
+  3. সাময়িক error, কিন্তু `n` সর্বোচ্চ সংখ্যা: প্রিন্ট করুন `attempt <n>: <answer> no attempts left`, তারপর
+     `failed: attempts`, এবং থামুন।
+  4. অন্যথায় অপেক্ষার সময় হলো `retry-after` মানটি, যদি থাকে (cap এটিকে বদলায় না), নাহলে
+     `min(cap, base * 2^(n-1))`। ইতিমধ্যে খরচ হওয়া সময় যোগ এই অপেক্ষা যদি deadline-এর **চেয়ে বেশি** হয়, তাহলে প্রিন্ট
+     করুন `attempt <n>: <answer> no time left`, তারপর `failed: deadline`, এবং থামুন।
+  5. অন্যথায় প্রিন্ট করুন `attempt <n>: <answer> wait <wait>` এবং চালিয়ে যান।
+
+  `<answer>` হলো status অথবা `timeout`, retry-after মানটি ছাড়া। উত্তর ফুরিয়ে গেলে পরের প্রতিটি উত্তরকে `timeout` ধরুন।
+hints:
+  - is_temporary(name) নামে একটি helper লিখুন। "timeout" কোনো সংখ্যা নয়, তাই int() ডাকার আগে সেটি যাচাই করুন।
+  - পাঁচটি নিয়মের ক্রম হুবহু মেনে চলুন। attempt-এর সীমা deadline-এর আগে যাচাই হয়।
+  - "উত্তরটি নিরাপদে নিন: `answer = answers[n - 1] if n <= len(answers) else [\"timeout\"]`।"
+explanation: |
+  retry policy হলো ছোট একটি state machine, আর তার প্রশ্নগুলোর ক্রম গুরুত্বপূর্ণ। প্রথমত: আবার চেষ্টা করা কি সার্থক? তারপর:
+  আমি কি আবার চেষ্টা করতে পারি? তারপর: আমার হাতে কি সময় আছে? deadline ব্যবহারকারীকে সুরক্ষা দেয়। যিনি উত্তরের জন্য
+  অপেক্ষা করছেন, সপ্তম attempt দুই মিনিট পরে সফল হতে পারে কিনা তাতে তাঁর কিছু যায় আসে না।
+
+  `retry-after` 0 হতে পারে, তাই মানটি truthy কিনা নয়, `len(answer) > 1` যাচাই করুন। production-এ হিসাব করা অপেক্ষার সাথে
+  jitter যোগ করুন।
