@@ -83,6 +83,12 @@ app:
     java-home: ${RUNNER_JAVA_HOME:}          # empty = the JDK running this backend
     python-command: ${RUNNER_PYTHON:}        # empty = auto-detect python3 / python
     node-command: ${RUNNER_NODE:node}
+    gcc-command: ${RUNNER_GCC:gcc}
+    gpp-command: ${RUNNER_GPP:g++}
+    go-command: ${RUNNER_GO:go}
+    php-command: ${RUNNER_PHP:php}
+    # C/C++/Go run as unguarded native code in local mode; enable only on your own single-user PC (prefer docker)
+    allow-native-local: ${RUNNER_ALLOW_NATIVE:false}
     run-timeout: ${RUN_TIMEOUT:PT10S}
     compile-timeout: ${COMPILE_TIMEOUT:PT25S}
     max-output-bytes: 65536
@@ -96,6 +102,11 @@ app:
       java-image: ${DOCKER_JAVA_IMAGE:eclipse-temurin:21-jdk}
       python-image: ${DOCKER_PYTHON_IMAGE:python:3.12-slim}
       node-image: ${DOCKER_NODE_IMAGE:node:22-slim}
+      c-image: ${DOCKER_C_IMAGE:gcc:14}
+      go-image: ${DOCKER_GO_IMAGE:golang:1.23}
+      php-image: ${DOCKER_PHP_IMAGE:php:8.3-cli}
+      compile-memory-mb: ${DOCKER_COMPILE_MEMORY_MB:768}
+      compile-pids-limit: ${DOCKER_COMPILE_PIDS:256}
       memory-mb: 256
       cpus: 1.0
       pids-limit: 64

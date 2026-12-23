@@ -44,7 +44,7 @@ public class DockerRunner implements CodeRunner {
 
     @Override
     public boolean supports(String language) {
-        return List.of("java", "python", "javascript", "sql").contains(language);
+        return ExecutionService.LANGUAGES.contains(language);
     }
 
     @Override
@@ -83,15 +83,43 @@ public class DockerRunner implements CodeRunner {
                             + (job.sqlJson() ? " --json" : "");
                     yield new BatchResult(null, runAll(docker.getPythonImage(), ws, cmd, job), name());
                 }
-                default -> new BatchResult(null, List.of(RunResult.of(Status.UNAVAILABLE, "Unsupported language")), name());
-            };
+                case "c", "cpp" -> {
+                    boolean cpp = "cpp".equals(job.language());
+                    String sources = String.join(" ", job.files().stream().map(SourceFile::name)
+                            .filter(n -> n.endsWith(cpp ? ".cpp" : ".c")).toList());
+                    yield compileThenRun(docker.getCImage(), ws, (cpp ? "g++ -std=c++20" : "gcc -std=c17") + " -O1 -o main "
+                            + sources + " -lm", "./main", job, List.of());
+                }
+                case "go" -> {
+                    String sources = String.join(" ", job.files().stream().map(SourceFile::name)
+                            .filter(n -> n.endsWith(".go")).toList());
+                    // build cache inside the workspace: the 32 MB /tmp is too small for the standard library
+                    yield compileThenRun(docker.getGoImage(), ws, "go build -o main " + sources, "./main", job,
+                            List.of("GOCACHE=/workspace/.gocache", "GOPATH=/workspace/.gopath", "GOTOOLCHAIN=local",
+                                    "GOPROXY=off", "CGO_ENABLED=0"));
+                }
+                case "php" -> new BatchResult(null, runAll(docker.getPhpImage(), ws, "php -d display_errors=stderr main.php", job), name());
+                default -> new BatchResult(null, List.of(RunResult.of(Status.UNAVAILABLE, "Unsupported language")), name());            };
         } catch (IOException e) {
             return new BatchResult(null, List.of(RunResult.of(Status.UNAVAILABLE, "Could not prepare the workspace")), name());
         }
     }
 
-    private List<RunResult> runAll(String image, Path ws, String cmd, Job job) {
-        List<RunResult> out = new ArrayList<>();
+    private BatchResult compileThenRun(String image, Path ws, String compileCmd, String runCmd, Job job, List<String> env) {
+        RunResult compiled = container(image, ws, compileCmd, "", cfg.getCompileTimeout(),
+                Math.max(docker.getMemoryMb(), docker.getCompileMemoryMb()), Math.max(docker.getPidsLimit(), docker.getCompilePidsLimit()), env);
+        if (!compiled.ok()) {
+            return new BatchResult(new RunResult(compiled.status() == Status.RUNTIME_ERROR ? Status.COMPILE_ERROR : compiled.status(),
+                    compiled.stdout(), compiled.stderr(), compiled.exitCode(), compiled.durationMs(), compiled.truncated()), List.of(), name());
+        }
+        List<RunResult> runs = new ArrayList<>();
+        for (String stdin : job.stdins()) {
+            runs.add(container(image, ws, runCmd, stdin, cfg.getRunTimeout(), docker.getMemoryMb(), docker.getPidsLimit(), env));
+        }
+        return new BatchResult(compiled, runs, name());
+    }
+
+    private List<RunResult> runAll(String image, Path ws, String cmd, Job job) {        List<RunResult> out = new ArrayList<>();
         for (String stdin : job.stdins()) {
             out.add(container(image, ws, cmd, stdin, cfg.getRunTimeout()));
         }
@@ -99,18 +127,26 @@ public class DockerRunner implements CodeRunner {
     }
 
     private RunResult container(String image, Path ws, String shellCommand, String stdin, Duration timeout) {
+        return container(image, ws, shellCommand, stdin, timeout, docker.getMemoryMb(), docker.getPidsLimit(), List.of());
+    }
+
+    private RunResult container(String image, Path ws, String shellCommand, String stdin, Duration timeout,
+                                int memoryMb, int pidsLimit, List<String> env) {
         String containerName = "bap-run-" + java.util.UUID.randomUUID();
-        List<String> cmd = List.of(docker.getCommand(), "run", "--rm", "-i", "--name", containerName,
+        List<String> cmd = new ArrayList<>(List.of(docker.getCommand(), "run", "--rm", "-i", "--name", containerName,
                 "--network", "none",
-                "--memory", docker.getMemoryMb() + "m", "--memory-swap", docker.getMemoryMb() + "m",
+                "--memory", memoryMb + "m", "--memory-swap", memoryMb + "m",
                 "--cpus", String.valueOf(docker.getCpus()),
-                "--pids-limit", String.valueOf(docker.getPidsLimit()),
+                "--pids-limit", String.valueOf(pidsLimit),
                 "--read-only", "--tmpfs", "/tmp:rw,size=32m",
                 "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
                 "--user", "65534:65534",
-                "-e", "HOME=/tmp", "-e", "JAVA_TOOL_OPTIONS=-Xshare:off",
-                "-v", ws.toAbsolutePath() + ":/workspace", "-w", "/workspace",
-                image, "sh", "-c", shellCommand);
+                "-e", "HOME=/tmp", "-e", "JAVA_TOOL_OPTIONS=-Xshare:off"));
+        for (String e : env) {
+            cmd.add("-e");
+            cmd.add(e);
+        }
+        cmd.addAll(List.of("-v", ws.toAbsolutePath() + ":/workspace", "-w", "/workspace", image, "sh", "-c", shellCommand));
         // Container start-up costs time; allow a few extra seconds on top of the program's own limit.
         RunResult r = ProcessExecutor.run(cmd, ws, Map.of("PATH", System.getenv().getOrDefault("PATH", "")), stdin,
                 timeout.plusSeconds(5), cfg.getMaxOutputBytes());

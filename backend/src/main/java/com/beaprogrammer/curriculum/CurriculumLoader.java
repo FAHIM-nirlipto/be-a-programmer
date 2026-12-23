@@ -336,6 +336,10 @@ public class CurriculumLoader {
             case "python" -> "main.py";
             case "javascript" -> "main.js";
             case "sql" -> "query.sql";
+            case "c" -> "main.c";
+            case "cpp" -> "main.cpp";
+            case "go" -> "main.go";
+            case "php" -> "main.php";
             default -> "main.txt";
         };
     }

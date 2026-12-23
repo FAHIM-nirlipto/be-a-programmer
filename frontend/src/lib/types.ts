@@ -233,7 +233,7 @@ export interface QuizResult {
 
 // ------------------------------------------------------------------ execution / grading
 
-export type Language = "java" | "python" | "javascript" | "sql";
+export type Language = "java" | "python" | "javascript" | "sql" | "c" | "cpp" | "go" | "php";
 export type RunStatus = "OK" | "COMPILE_ERROR" | "RUNTIME_ERROR" | "TIMEOUT" | "OUTPUT_LIMIT" | "REJECTED" | "UNAVAILABLE";
 
 export interface SourceFile {

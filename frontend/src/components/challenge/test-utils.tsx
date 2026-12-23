@@ -48,5 +48,9 @@ export const RUNTIMES_OK = {
     python: { language: "python", available: true, version: "3.12", detail: "command: python" },
     javascript: { language: "javascript", available: true, version: "Node 20", detail: "command: node" },
     sql: { language: "sql", available: true, version: "SQLite", detail: "in-memory" },
+    c: { language: "c", available: false, version: null, detail: "GCC not found" },
+    cpp: { language: "cpp", available: false, version: null, detail: "G++ not found" },
+    go: { language: "go", available: false, version: null, detail: "Go not found" },
+    php: { language: "php", available: true, version: "PHP 8.3", detail: "command: php" },
   },
 };

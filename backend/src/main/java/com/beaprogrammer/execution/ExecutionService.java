@@ -36,8 +36,10 @@ import java.util.regex.Pattern;
 @Service
 public class ExecutionService {
 
-    public static final Set<String> LANGUAGES = Set.of("java", "python", "javascript", "sql");
-    private static final Pattern FILE_NAME = Pattern.compile("^[A-Za-z_][A-Za-z0-9_\\-]{0,60}\\.(java|py|js|sql|txt|csv|json)$");
+    /** Display order for the UI. */
+    public static final List<String> LANGUAGE_ORDER = List.of("java", "python", "javascript", "sql", "c", "cpp", "go", "php");
+    public static final Set<String> LANGUAGES = Set.copyOf(LANGUAGE_ORDER);
+    private static final Pattern FILE_NAME = Pattern.compile("^[A-Za-z_][A-Za-z0-9_\\-]{0,60}\\.(java|py|js|sql|c|h|cpp|hpp|go|php|txt|csv|json)$");
     private static final int MAX_FILES = 20;
     private static final int MAX_STDIN = 100_000;
 
@@ -70,7 +72,7 @@ public class ExecutionService {
     /** What can run right now, for the UI. */
     public Map<String, RuntimeInfo> runtimes() {
         Map<String, RuntimeInfo> out = new LinkedHashMap<>();
-        for (String lang : List.of("java", "python", "javascript", "sql")) {
+        for (String lang : LANGUAGE_ORDER) {
             out.put(lang, switch (cfg.getMode()) {
                 case "disabled" -> new RuntimeInfo(lang, false, null, "Code execution is disabled (EXECUTION_MODE=disabled).");
                 case "docker" -> new RuntimeInfo(lang, true, "docker", "Runs in an isolated container");
@@ -126,7 +128,7 @@ public class ExecutionService {
 
     private void validate(Job job) {
         if (job.language() == null || !LANGUAGES.contains(job.language())) {
-            throw ApiException.badRequest("Unsupported language. Use java, python, javascript or sql.");
+            throw ApiException.badRequest("Unsupported language. Use " + String.join(", ", LANGUAGE_ORDER) + ".");
         }
         if (job.files() == null || job.files().isEmpty() || job.files().size() > MAX_FILES) {
             throw ApiException.badRequest("Send between 1 and " + MAX_FILES + " source files.");

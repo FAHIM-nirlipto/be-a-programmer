@@ -58,6 +58,12 @@ public class AppProperties {
         private String javaHome = "";
         private String pythonCommand = "";
         private String nodeCommand = "node";
+        private String gccCommand = "gcc";
+        private String gppCommand = "g++";
+        private String goCommand = "go";
+        private String phpCommand = "php";
+        /** C, C++ and Go programs are native code with no in-process guard; local mode runs them only when allowed. */
+        private boolean allowNativeLocal = false;
         private Duration runTimeout = Duration.ofSeconds(10);
         private Duration compileTimeout = Duration.ofSeconds(25);
         private int maxOutputBytes = 65536;
@@ -76,6 +82,12 @@ public class AppProperties {
         private String javaImage = "eclipse-temurin:21-jdk";
         private String pythonImage = "python:3.12-slim";
         private String nodeImage = "node:22-slim";
+        private String cImage = "gcc:14";
+        private String goImage = "golang:1.23";
+        private String phpImage = "php:8.3-cli";
+        /** Compilers (gcc, go build) need more memory and threads than the program itself. */
+        private int compileMemoryMb = 768;
+        private int compilePidsLimit = 256;
         private int memoryMb = 256;
         private double cpus = 1.0;
         private int pidsLimit = 64;

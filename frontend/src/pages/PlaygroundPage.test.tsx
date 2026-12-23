@@ -48,6 +48,6 @@ describe("PlaygroundPage", () => {
     expect(alert).toHaveTextContent("No JDK found (javac missing)");
     expect(alert).toHaveTextContent(/Install a JDK/);
     expect(screen.getByRole("button", { name: /^Run$/ })).toBeDisabled();
-    expect(screen.getByText(/coming soon - runner adapters planned/)).toBeInTheDocument();
+    for (const label of ["C", "C++", "Go", "PHP"]) expect(screen.getByRole("radio", { name: new RegExp(`^${label.replace(/\+/g, "\\+")}(\\s|$)`) })).toBeInTheDocument();
   });
 });

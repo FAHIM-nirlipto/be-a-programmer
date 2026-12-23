@@ -52,6 +52,10 @@ export const LANGUAGE_LABEL: Record<string, string> = {
   python: "Python",
   javascript: "JavaScript",
   sql: "SQL",
+  c: "C",
+  cpp: "C++",
+  go: "Go",
+  php: "PHP",
 };
 
 /** "fund-loops" → "Fund loops" - used when only an id is known (related lessons). */

@@ -32,6 +32,7 @@ public class Toolchain {
     private volatile int javaMajor;
     private volatile String python;
     private volatile String node;
+    private volatile Map<String, String> natives = Map.of();
     private volatile Map<String, RuntimeInfo> infos = Map.of();
 
     public Toolchain(AppProperties props) {
@@ -87,6 +88,12 @@ public class Toolchain {
         out.put("sql", python != null
                 ? new RuntimeInfo("sql", true, "SQLite (via " + out.get("python").version() + ")", "in-memory SQLite per run")
                 : new RuntimeInfo("sql", false, null, "SQL exercises use Python's built-in SQLite. Install Python 3."));
+        Map<String, String> found = new LinkedHashMap<>();
+        detectExtra(out, found, "c", cfg.getGccCommand(), List.of(cfg.getGccCommand(), "--version"), "GCC", true);
+        detectExtra(out, found, "cpp", cfg.getGppCommand(), List.of(cfg.getGppCommand(), "--version"), "G++", true);
+        detectExtra(out, found, "go", cfg.getGoCommand(), List.of(cfg.getGoCommand(), "version"), "Go", true);
+        detectExtra(out, found, "php", cfg.getPhpCommand(), List.of(cfg.getPhpCommand(), "-n", "--version"), "PHP", false);
+        natives = Map.copyOf(found);
         infos = Map.copyOf(out);
         out.values().forEach(i -> log.info("Runtime {}: {} {}", i.language(), i.available() ? "available" : "UNAVAILABLE",
                 i.available() ? i.version() : i.detail()));
@@ -119,6 +126,33 @@ public class Toolchain {
 
     public String node() {
         return node;
+    }
+
+    /**
+     * C, C++ and Go compile to native code that no in-process guard can contain, so local mode offers them only with
+     * {@code allow-native-local}. PHP runs with open_basedir and the process functions disabled (defence in depth).
+     */
+    private void detectExtra(Map<String, RuntimeInfo> out, Map<String, String> found, String language, String command,
+                             List<String> versionCmd, String label, boolean nativeCode) {
+        String v = command == null || command.isBlank() ? null : version(versionCmd);
+        if (v == null) {
+            out.put(language, new RuntimeInfo(language, false, null, label + " not found (command: " + command
+                    + "). Install it, or use EXECUTION_MODE=docker."));
+            return;
+        }
+        found.put(language, command);
+        if (nativeCode && !cfg.isAllowNativeLocal()) {
+            out.put(language, new RuntimeInfo(language, false, firstLine(v), label + " is installed, but local " + label
+                    + " programs run without a sandbox. Use EXECUTION_MODE=docker, or set RUNNER_ALLOW_NATIVE=true on your own single-user PC."));
+            return;
+        }
+        out.put(language, new RuntimeInfo(language, true, firstLine(v), "command: " + command
+                + (nativeCode ? " (native code, no sandbox)" : "")));
+    }
+
+    /** Command for c, cpp, go or php, or null when it was not found. */
+    public String command(String language) {
+        return natives.get(language);
     }
 
     static int parseJavaMajor(String versionOutput) {

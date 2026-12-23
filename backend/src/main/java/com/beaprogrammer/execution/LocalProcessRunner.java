@@ -32,6 +32,8 @@ import java.util.stream.Collectors;
  *   <li>JavaScript: Node's permission model ({@code --permission}) limits file reads/writes to the workspace and
  *       forbids child processes and workers.</li>
  *   <li>SQL: in-memory SQLite with ATTACH disabled.</li>
+ *   <li>PHP: no php.ini, open_basedir = workspace, process/socket functions disabled.</li>
+ *   <li>C, C++, Go: native binaries with timeout/output limits only - offered locally just with allow-native-local.</li>
  * </ul>
  * This is appropriate for one learner on their own computer. For shared hosting use {@link DockerRunner}.
  */
@@ -73,6 +75,9 @@ public class LocalProcessRunner implements CodeRunner {
                 case "python" -> python(job, ws);
                 case "javascript" -> javascript(job, ws);
                 case "sql" -> sql(job, ws);
+                case "c", "cpp" -> cFamily(job, ws);
+                case "go" -> go(job, ws);
+                case "php" -> php(job, ws);
                 default -> new BatchResult(null, List.of(RunResult.of(Status.UNAVAILABLE, "Unsupported language")), name());
             };
         } catch (IOException e) {
@@ -158,6 +163,57 @@ public class LocalProcessRunner implements CodeRunner {
         return new BatchResult(null, runs, name());
     }
 
+    /** C / C++: compile every source file into one binary, then run it per test input. Native code: no guard. */
+    private BatchResult cFamily(Job job, Path ws) {
+        boolean cpp = "cpp".equals(job.language());
+        String ext = cpp ? ".cpp" : ".c";
+        List<String> compile = new ArrayList<>(List.of(tools.command(job.language()), cpp ? "-std=c++20" : "-std=c17", "-O1",
+                "-o", binaryName()));
+        compile.addAll(job.files().stream().map(SourceFile::name).filter(n -> n.endsWith(ext)).toList());
+        compile.add("-lm");
+        return compileThenRun(job, ws, compile, List.of(ws.resolve(binaryName()).toAbsolutePath().toString()));
+    }
+
+    private BatchResult go(Job job, Path ws) {
+        List<String> compile = new ArrayList<>(List.of(tools.command("go"), "build", "-o", binaryName()));
+        compile.addAll(job.files().stream().map(SourceFile::name).filter(n -> n.endsWith(".go")).toList());
+        return compileThenRun(job, ws, compile, List.of(ws.resolve(binaryName()).toAbsolutePath().toString()));
+    }
+
+    private BatchResult php(Job job, Path ws) {
+        String main = job.files().stream().map(SourceFile::name).filter("main.php"::equals).findFirst()
+                .orElse(job.files().getFirst().name());
+        List<String> cmd = List.of(tools.command("php"), "-n", "-d", "open_basedir=" + ws.toAbsolutePath(),
+                "-d", "disable_functions=" + PHP_DISABLED, "-d", "allow_url_fopen=0", "-d", "allow_url_include=0",
+                "-d", "memory_limit=128M", "-d", "display_errors=stderr", main);
+        List<RunResult> runs = new ArrayList<>();
+        for (String stdin : job.stdins()) {
+            runs.add(ProcessExecutor.run(cmd, ws, env(ws), stdin, cfg.getRunTimeout(), cfg.getMaxOutputBytes()));
+        }
+        return new BatchResult(null, runs, name());
+    }
+
+    static final String PHP_DISABLED = "exec,shell_exec,system,passthru,proc_open,popen,pcntl_exec,pcntl_fork,dl,putenv,mail,"
+            + "fsockopen,pfsockopen,stream_socket_client,stream_socket_server,socket_create,curl_exec,curl_multi_exec";
+
+    private BatchResult compileThenRun(Job job, Path ws, List<String> compile, List<String> run) {
+        RunResult compiled = ProcessExecutor.run(compile, ws, env(ws), "", cfg.getCompileTimeout(), cfg.getMaxOutputBytes());
+        if (!compiled.ok()) {
+            Status s = compiled.status() == Status.RUNTIME_ERROR ? Status.COMPILE_ERROR : compiled.status();
+            return new BatchResult(new RunResult(s, compiled.stdout(), compiled.stderr(), compiled.exitCode(),
+                    compiled.durationMs(), compiled.truncated()), List.of(), name());
+        }
+        List<RunResult> runs = new ArrayList<>();
+        for (String stdin : job.stdins()) {
+            runs.add(ProcessExecutor.run(run, ws, env(ws), stdin, cfg.getRunTimeout(), cfg.getMaxOutputBytes()));
+        }
+        return new BatchResult(compiled, runs, name());
+    }
+
+    private static String binaryName() {
+        return Toolchain.WINDOWS ? "main.exe" : "main";
+    }
+
     static String mainClass(List<SourceFile> files) {
         for (SourceFile f : files) {
             if (f.name().endsWith(".java") && MAIN.matcher(f.content()).find()) {
@@ -188,6 +244,12 @@ public class LocalProcessRunner implements CodeRunner {
         env.put("PYTHONDONTWRITEBYTECODE", "1");
         env.put("LANG", "C.UTF-8");
         env.put("NODE_OPTIONS", "");
+        // Go: caches inside the workspace, never download modules or toolchains
+        env.put("GOCACHE", ws.resolve(".gocache").toAbsolutePath().toString());
+        env.put("GOPATH", ws.resolve(".gopath").toAbsolutePath().toString());
+        env.put("GOTOOLCHAIN", "local");
+        env.put("GOPROXY", "off");
+        env.put("CGO_ENABLED", "0");
         return env;
     }
 

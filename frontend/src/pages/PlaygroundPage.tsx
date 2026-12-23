@@ -16,7 +16,7 @@ import { RunOutput } from "@/components/code/RunOutput";
 import { useRunCode, useRuntimes } from "@/components/code/useRun";
 import { SqlSchema } from "@/components/challenge/SqlParts";
 import { SnippetList } from "@/components/playground/Snippets";
-import { COMING_SOON, DATASETS, FORMATTABLE, INSTALL_HINT, PLAY_LANGUAGES, TEMPLATES } from "@/components/playground/templates";
+import { DATASETS, FORMATTABLE, INSTALL_HINT, PLAY_LANGUAGES, TEMPLATES } from "@/components/playground/templates";
 import { useMentor } from "@/stores/mentor";
 import { usePrefs } from "@/stores/prefs";
 import { cn } from "@/lib/utils";
@@ -150,18 +150,6 @@ export default function PlaygroundPage() {
             ),
           }))}
         />
-        <div className="flex flex-wrap items-center gap-1.5" aria-label="Coming soon">
-          {COMING_SOON.map((l) => (
-            <span
-              key={l}
-              title="Coming soon - runner adapters planned"
-              className="cursor-not-allowed rounded-xl border border-dashed border-border px-2.5 py-1 text-xs text-muted"
-            >
-              {l}
-            </span>
-          ))}
-          <span className="text-xs text-muted">coming soon - runner adapters planned</span>
-        </div>
       </div>
 
       {unavailable && runtime && (

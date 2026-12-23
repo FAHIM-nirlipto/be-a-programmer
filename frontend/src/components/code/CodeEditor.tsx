@@ -18,6 +18,10 @@ const MONACO_LANG: Record<string, string> = {
   python: "python",
   javascript: "javascript",
   sql: "sql",
+  c: "c",
+  cpp: "cpp",
+  go: "go",
+  php: "php",
   text: "plaintext",
 };
 

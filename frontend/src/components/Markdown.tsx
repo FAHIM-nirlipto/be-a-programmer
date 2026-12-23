@@ -10,7 +10,7 @@ import type { Language } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { useMentor } from "@/stores/mentor";
 
-const RUNNABLE = new Set(["java", "python", "javascript", "sql"]);
+const RUNNABLE = new Set(["java", "python", "javascript", "sql", "c", "cpp", "go", "php"]);
 
 interface HastNode {
   type: string;

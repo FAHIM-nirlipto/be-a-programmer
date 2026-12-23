@@ -5,10 +5,11 @@ export const PLAY_LANGUAGES: { id: Language; label: string }[] = [
   { id: "java", label: "Java" },
   { id: "javascript", label: "JavaScript" },
   { id: "sql", label: "SQL" },
+  { id: "c", label: "C" },
+  { id: "cpp", label: "C++" },
+  { id: "go", label: "Go" },
+  { id: "php", label: "PHP" },
 ];
-
-/** Shown honestly as not runnable yet. */
-export const COMING_SOON = ["C", "C++", "Go", "PHP"];
 
 export const DATASETS = [
   { id: "school", label: "School", description: "departments, teachers, students, courses, enrollments" },
@@ -56,13 +57,86 @@ FROM sqlite_master
 WHERE type = 'table'
 ORDER BY name;
 `,
-};
+  c: `// C playground (C17)
+#include <stdio.h>
+
+int main(void) {
+    char name[64] = "world";
+    if (scanf("%63s", name) != 1) { /* keep "world" */ }
+    printf("Hello, %s!\\n", name);
+
+    int numbers[] = {3, 1, 4, 1, 5, 9};
+    int total = 0;
+    for (int i = 0; i < 6; i++) total += numbers[i];
+    printf("Total: %d\\n", total);
+    return 0;
+}
+`,
+  cpp: `// C++ playground (C++20)
+#include <algorithm>
+#include <iostream>
+#include <numeric>
+#include <string>
+#include <vector>
+
+int main() {
+    std::string name;
+    if (!std::getline(std::cin, name) || name.empty()) name = "world";
+    std::cout << "Hello, " << name << "!\\n";
+
+    std::vector<int> numbers{3, 1, 4, 1, 5, 9};
+    std::sort(numbers.begin(), numbers.end());
+    std::cout << "Total: " << std::accumulate(numbers.begin(), numbers.end(), 0) << "\\n";
+}
+`,
+  go: `// Go playground - package main with func main
+package main
+
+import (
+	"bufio"
+	"fmt"
+	"os"
+	"sort"
+)
+
+func main() {
+	name := "world"
+	in := bufio.NewScanner(os.Stdin)
+	if in.Scan() && in.Text() != "" {
+		name = in.Text()
+	}
+	fmt.Printf("Hello, %s!\\n", name)
+
+	numbers := []int{3, 1, 4, 1, 5, 9}
+	sort.Ints(numbers)
+	total := 0
+	for _, n := range numbers {
+		total += n
+	}
+	fmt.Println("Sorted:", numbers, "Total:", total)
+}
+`,
+  php: `<?php
+// PHP playground
+$name = trim((string) fgets(STDIN));
+if ($name === '') $name = 'world';
+echo "Hello, $name!\n";
+
+$numbers = [3, 1, 4, 1, 5, 9];
+sort($numbers);
+echo 'Sorted: ' . implode(', ', $numbers) . "\n";
+echo 'Total: ' . array_sum($numbers) . "\n";
+`,};
 
 export const INSTALL_HINT: Record<Language, string> = {
   python: "Install Python 3.10+ and make sure the `python` command works in a terminal, then ask an admin to re-detect runtimes.",
   java: "Install a JDK 17+ (java and javac on PATH, or configure the JDK path for the backend), then re-detect runtimes.",
   javascript: "Install Node.js 18+ so the `node` command works, then re-detect runtimes.",
   sql: "SQL runs on SQLite through Python - install Python 3.10+ and re-detect runtimes.",
+  c: "C runs in Docker mode (EXECUTION_MODE=docker). Locally it needs gcc and RUNNER_ALLOW_NATIVE=true, because native programs are not sandboxed.",
+  cpp: "C++ runs in Docker mode (EXECUTION_MODE=docker). Locally it needs g++ and RUNNER_ALLOW_NATIVE=true, because native programs are not sandboxed.",
+  go: "Go runs in Docker mode (EXECUTION_MODE=docker). Locally it needs Go 1.21+ and RUNNER_ALLOW_NATIVE=true, because native programs are not sandboxed.",
+  php: "Install PHP 8+ so the `php` command works (or use Docker mode), then re-detect runtimes.",
 };
 
 /** Monaco ships a document formatter only for some languages. */
