@@ -81,6 +81,16 @@ achievements:
     description: Completed a lesson on deploying software.
     icon: rocket
     rule: { lessonsCompleted: 1, modules: [spring-deployment, dj-deployment, fs-deployment, ml-deployment, ai-deployment] }
+  - id: first-agent
+    title: Agent Builder
+    description: Completed the lesson on building an agent loop.
+    icon: bot
+    rule: { lessonsCompleted: 1, modules: [agent-loop] }
+  - id: first-smart-contract
+    title: First Smart Contract
+    description: Completed the lesson on Solidity basics.
+    icon: blocks
+    rule: { lessonsCompleted: 1, modules: [chain-solidity-basics] }
   - id: first-milestone
     title: Milestone Reached
     description: Completed your first project milestone.

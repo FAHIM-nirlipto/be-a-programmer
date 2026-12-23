@@ -1,0 +1,101 @@
+id: blockchain
+title: Blockchain Developer
+tagline: Understand the chain from the hash up, then write smart contracts that survive attackers.
+icon: blocks
+color: "#f59e0b"
+order: 12
+description: >
+  Blockchain developers write programs that hold value and cannot easily be changed after release, so understanding
+  and testing matter more here than almost anywhere else. You will build a small chain yourself in Python - hashes,
+  signatures, Merkle trees, consensus - then move to Ethereum, Solidity, token standards, testing tools and dApp
+  frontends, and finish with security, DeFi mechanics, layer 2 and professional practice. Labs run offline and use
+  no real money; when you deploy, you deploy to a local chain or a public testnet. This track teaches engineering.
+  It is not investment advice, and it asks you to check the law where you live.
+prerequisites: [fundamentals, python]
+languages: [python, javascript, solidity]
+estimatedHours: 280
+outcomes:
+  - Explain hashes, signatures, blocks, consensus and finality by building small working models of each.
+  - Write, test and review Solidity contracts, including ERC-20 and ERC-721 tokens.
+  - Connect a web frontend to a contract and handle every state a transaction can be in.
+  - Recognise and fix reentrancy, access-control, oracle and arithmetic bugs.
+  - Say honestly when a blockchain is the wrong tool and a normal database is the right one.
+readiness:
+  - You can trace a transaction from wallet to finality and name what can go wrong at each step.
+  - You can review an unfamiliar contract and write findings with severity, impact and a fix.
+  - You never put real funds behind code that has not been tested and independently reviewed.
+portfolio:
+  - A tested Solidity project deployed to a public testnet with a README, threat notes and a gas report.
+  - A small dApp frontend for it that handles rejected, pending, failed and confirmed transactions.
+interview: blockchain
+stages:
+  - id: chain-foundations
+    title: How a Blockchain Works
+    summary: Build the pieces yourself - hashes, signatures, blocks and agreement between strangers.
+    modules:
+      - id: chain-intro
+        title: What Is a Blockchain?
+        summary: Shared ledgers, trust, and the honest test for whether you need one.
+      - id: chain-hashing
+        title: Hashing and Tamper Evidence
+        summary: Hash functions, linked blocks and why changing history is visible.
+      - id: chain-keys-wallets
+        title: Keys, Signatures and Wallets
+        summary: Private keys, addresses, seed phrases and what signing really proves.
+      - id: chain-blocks-merkle
+        title: Blocks and Merkle Trees
+        summary: Packing transactions into blocks and proving membership with a few hashes.
+      - id: chain-consensus
+        title: Consensus and Finality
+        summary: Proof of work, proof of stake, forks and when a transaction is really settled.
+  - id: chain-ethereum
+    title: Ethereum and Solidity
+    summary: The programmable chain - accounts, gas, the EVM and your first contracts.
+    modules:
+      - id: chain-transactions-gas
+        title: Accounts, Transactions and Gas
+        summary: Nonces, fees, wei and the life of a transaction.
+      - id: chain-evm
+        title: The Ethereum Virtual Machine
+        summary: Stack, memory, storage, calldata and why storage is expensive.
+      - id: chain-solidity-basics
+        title: Solidity Basics
+        summary: Contracts, types, functions, visibility and msg.sender.
+      - id: chain-solidity-state
+        title: Mappings, Events and Errors
+        summary: Contract state, modifiers, custom errors, events and checks-effects-interactions.
+      - id: chain-tokens
+        title: Token Standards
+        summary: ERC-20, ERC-721 and ERC-1155, allowances, and using audited libraries.
+  - id: chain-dapps
+    title: Testing and dApps
+    summary: Professional tooling, and connecting contracts to people and data.
+    modules:
+      - id: chain-testing
+        title: Testing Smart Contracts
+        summary: Unit, fuzz, invariant and fork tests with Foundry and Hardhat.
+      - id: chain-dapp-frontend
+        title: dApp Frontends
+        summary: Wallet connection, reads, writes, ABI encoding and honest transaction states.
+      - id: chain-indexing-oracles
+        title: Events, Indexing and Oracles
+        summary: Reading history quickly, surviving reorgs and bringing outside data on-chain.
+  - id: chain-professional
+    title: Security and Professional Practice
+    summary: The bugs that lose money, the systems built on contracts, and doing this work responsibly.
+    modules:
+      - id: chain-security
+        title: Smart Contract Security
+        summary: Reentrancy, access control, price manipulation and how to review a contract.
+      - id: chain-upgrades
+        title: Deployment and Upgrades
+        summary: Constructors, proxies, storage layout, multisigs and timelocks.
+      - id: chain-defi
+        title: DeFi Mechanics
+        summary: Constant-product pools, slippage, lending health factors and liquidation.
+      - id: chain-layer2
+        title: Layer 2 and Scaling
+        summary: Rollups, data availability, bridges and the trust each one asks for.
+      - id: chain-careers-law
+        title: Careers, Law and Ethics
+        summary: Roles, portfolio, scams to recognise, and checking the rules where you live.

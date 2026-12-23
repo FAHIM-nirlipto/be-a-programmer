@@ -1,0 +1,149 @@
+id: agent-llm-api-ch-forgetful-bot
+title: "Debugging mission: the bot that forgets its own words"
+module: agent-llm-api
+type: debugging-mission
+difficulty: easy
+minutes: 20
+objective: Find out which part of a conversation is missing from a stateless model request.
+lessons: [agent-llm-api]
+language: python
+scenario: |
+  A shop's help bot went live yesterday. It remembers what customers tell it, for example their name. But customers
+  write "please repeat that" quite often, and then the bot behaves as if it had never said anything. The team has already
+  tried a larger model, and nothing changed.
+instructions: |
+  Each line of stdin is one user message. The program prints the bot's answer to each message.
+
+  1. Pick the most likely root cause from the hypotheses.
+  2. Fix the class `Chat`. **Do not change `fake_model`**: like a real API, it sees only the messages in the request.
+errorOutput: |
+  $ printf 'I am Rina\nrepeat\nwho am I\n' | python bot.py
+  Hello Rina!
+  I have not said anything yet.
+  You are Rina.
+  # expected on the second line: Hello Rina!
+hypotheses:
+  - text: The model's memory is too small, so older messages fall out of it.
+    correct: false
+    why: "The model has no memory between calls. And the oldest fact, the name, is the one that still works."
+  - text: The user messages are saved, but the assistant's replies are never added to the message list.
+    correct: true
+  - text: The bot starts with a new, empty message list for every message.
+    correct: false
+    why: "Then the third answer would not know the name either."
+  - text: The word repeat is not understood by the model.
+    correct: false
+    why: "The model did understand it. It answered that it had not said anything, which is a correct answer for the messages it received."
+starter: |
+  import sys
+
+
+  def fake_model(messages):
+      """Stateless: everything it knows comes from messages."""
+      last = messages[-1]["content"]
+      names = [m["content"][5:] for m in messages if m["role"] == "user" and m["content"].startswith("I am ")]
+      said = [m["content"] for m in messages if m["role"] == "assistant"]
+      if last.startswith("I am "):
+          return f"Hello {names[-1]}!"
+      if last == "who am I":
+          return f"You are {names[-1]}." if names else "I do not know."
+      if last == "repeat":
+          return said[-1] if said else "I have not said anything yet."
+      return f"You asked {len(messages) - len(said)} time(s)."
+
+
+  class Chat:
+      def __init__(self):
+          self.messages = []
+
+      def send(self, text):
+          self.messages.append({"role": "user", "content": text})
+          answer = fake_model(self.messages)
+          return answer
+
+
+  chat = Chat()
+  for line in sys.stdin:
+      if line.strip():
+          print(chat.send(line.strip()))
+hints:
+  - Print self.messages before each call to fake_model. Which roles do you see?
+  - The model can repeat only what is in the request. Who is responsible for putting its earlier answer there?
+  - "send appends one dictionary before the call. It needs a second one after the call, with the role assistant."
+tests:
+  - name: repeat works
+    input: "I am Rina\nrepeat\nwho am I\n"
+    expected: |
+      Hello Rina!
+      Hello Rina!
+      You are Rina.
+  - name: nothing to repeat yet
+    input: "repeat\nwho am I\n"
+    expected: |
+      I have not said anything yet.
+      I do not know.
+  - name: repeat after repeat
+    input: "I am Karim\nwho am I\nrepeat\nrepeat\n"
+    expected: |
+      Hello Karim!
+      You are Karim.
+      You are Karim.
+      You are Karim.
+    hidden: true
+  - name: replies are not counted as questions
+    input: "hello\nhow are you\nrepeat\nanother\n"
+    expected: |
+      You asked 1 time(s).
+      You asked 2 time(s).
+      You asked 2 time(s).
+      You asked 4 time(s).
+    hidden: true
+rootCause: |
+  `send` stored the user's message and returned the answer to the screen, but it never stored the answer. The customer
+  saw a complete conversation. The model saw only one half of it.
+
+  ```python
+  answer = fake_model(self.messages)
+  self.messages.append({"role": "assistant", "content": answer})
+  return answer
+  ```
+
+  A larger model could not help, because the information was missing from the request. When a bot "forgets", print the
+  exact request before you change the model or the prompt.
+explanation: |
+  The conversation belongs to your program. Both sides of it must be in the message list, with the correct role, or the
+  model works with a one-sided story. Storing the answer with the role `user` would also be wrong: the model would
+  think that the customer had said it.
+solution: |
+  import sys
+
+
+  def fake_model(messages):
+      """Stateless: everything it knows comes from messages."""
+      last = messages[-1]["content"]
+      names = [m["content"][5:] for m in messages if m["role"] == "user" and m["content"].startswith("I am ")]
+      said = [m["content"] for m in messages if m["role"] == "assistant"]
+      if last.startswith("I am "):
+          return f"Hello {names[-1]}!"
+      if last == "who am I":
+          return f"You are {names[-1]}." if names else "I do not know."
+      if last == "repeat":
+          return said[-1] if said else "I have not said anything yet."
+      return f"You asked {len(messages) - len(said)} time(s)."
+
+
+  class Chat:
+      def __init__(self):
+          self.messages = []
+
+      def send(self, text):
+          self.messages.append({"role": "user", "content": text})
+          answer = fake_model(self.messages)
+          self.messages.append({"role": "assistant", "content": answer})
+          return answer
+
+
+  chat = Chat()
+  for line in sys.stdin:
+      if line.strip():
+          print(chat.send(line.strip()))

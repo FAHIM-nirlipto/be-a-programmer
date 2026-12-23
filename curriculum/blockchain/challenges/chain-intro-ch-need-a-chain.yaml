@@ -1,0 +1,29 @@
+id: chain-intro-ch-need-a-chain
+title: Four clients, one real case
+module: chain-intro
+type: multiple-choice
+difficulty: easy
+minutes: 10
+objective: Choose the project where a shared ledger without an owner solves a real problem.
+lessons: [chain-intro]
+instructions: |
+  Four clients ask your team for "a blockchain". Use the five questions from the lesson: several writers, no accepted
+  owner, public or shared data is acceptable, rules can be checked from on-chain data, and the extra cost is worth it.
+  Choose the one client for whom a blockchain is a reasonable option to study further.
+question: Which client has the strongest reason to consider a blockchain?
+options:
+  - "A supermarket wants a faster loyalty-points system. It runs all the servers, sets all the rules and may cancel points whenever it wants."
+  - "A clinic wants to protect its patients' medical history. The law gives patients the right to have data deleted."
+  - "Competing companies in several countries exchange digital certificates that they issue. None accepts another as the owner of the register, and all of them must be able to check every transfer."
+  - "A farm wants to prove that its fruit is organic. A worker types the result of the inspection into a form, and nobody else checks the fruit."
+answer: 2
+hints:
+  - For each client, ask who could simply run a normal database that everyone accepts.
+  - Two of the clients already have an owner. In another case, the chain cannot check whether the written fact is true.
+explanation: |
+  The certificate case has several writers, no accepted owner, and rules that a computer can check, because the
+  certificates themselves are created on the ledger. It is still only a candidate: a neutral organisation with a
+  signed audit log may be cheaper.
+
+  The supermarket is the owner, so a database is simpler and faster. The clinic needs private data that can be deleted.
+  The farm has a problem of trust in the *inspection*. A chain would keep a false statement just as safely as a true one.

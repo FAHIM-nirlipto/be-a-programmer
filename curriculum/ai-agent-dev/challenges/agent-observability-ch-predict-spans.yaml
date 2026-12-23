@@ -1,0 +1,59 @@
+id: agent-observability-ch-predict-spans
+title: Predict the order of the spans
+module: agent-observability
+type: predict-output
+difficulty: medium
+minutes: 12
+objective: Predict when spans open and close, including after an exception.
+lessons: [agent-observability]
+language: python
+instructions: |
+  Read the program and write exactly what it prints, line by line. Pay attention to the order in which the spans end,
+  and to what happens after the tool raises an error.
+code: |
+  from contextlib import contextmanager
+
+  depth = 0
+
+  @contextmanager
+  def span(name):
+      global depth
+      print("." * depth + "start " + name)
+      depth += 1
+      status = "ok"
+      try:
+          yield
+      except ValueError:
+          status = "error"
+          raise
+      finally:
+          depth -= 1
+          print("." * depth + "end " + name + " " + status)
+
+  with span("run"):
+      with span("model"):
+          pass
+      try:
+          with span("tool"):
+              raise ValueError("no such order")
+              print("tool finished")
+      except ValueError:
+          print("." * depth + "observation: no such order")
+answer: |
+  start run
+  .start model
+  .end model ok
+  .start tool
+  .end tool error
+  .observation: no such order
+  end run ok
+hints:
+  - The code in finally runs before the exception reaches the except block outside the with statement.
+  - The outer try block catches the error, so the run span never sees an exception. What status does it keep?
+explanation: |
+  `finally` closes the tool span while the exception travels upwards, so `end tool error` is printed before the
+  observation. The line after `raise` never runs. The outer `except` handles the error inside the `run` span, so `run` ends
+  with `ok`.
+
+  This is how real traces look: a failed tool inside a successful run. If your dashboard counts only failed runs, it hides
+  these errors. Count tool errors as well.

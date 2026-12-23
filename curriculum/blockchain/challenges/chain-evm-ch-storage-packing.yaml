@@ -1,0 +1,43 @@
+id: chain-evm-ch-storage-packing
+title: Count the storage slots
+module: chain-evm
+type: predict-output
+difficulty: medium
+minutes: 12
+objective: Predict how the order of variables changes the number of storage slots.
+lessons: [chain-evm]
+language: python
+instructions: |
+  The function places value types in 32-byte slots, in the order in which they are declared, like Solidity does for simple
+  value types. An `address` has 20 bytes, a `bool` has 1 byte, and `uint96` has 12 bytes.
+
+  Write exactly what the program prints: four lines.
+code: |
+  SIZE = {"uint256": 32, "uint128": 16, "uint96": 12, "uint64": 8, "address": 20, "bool": 1}
+
+  def layout(types):
+      slot, used, places = 0, 0, []
+      for t in types:
+          if used + SIZE[t] > 32:
+              slot, used = slot + 1, 0
+          places.append(slot)
+          used += SIZE[t]
+      return places
+
+  print(layout(["uint128", "uint256", "uint128"]))
+  print(layout(["uint128", "uint128", "uint256"]))
+  print(layout(["address", "uint96", "bool"]))
+  print(layout(["bool", "uint256", "bool", "address", "uint64"]))
+answer: |
+  [0, 1, 2]
+  [0, 0, 1]
+  [0, 0, 1]
+  [0, 1, 2, 2, 2]
+hints:
+  - Keep two numbers on paper for each step - the current slot and the used bytes in it.
+  - "A variable that fits exactly is allowed: 20 + 12 = 32 is not more than 32."
+explanation: |
+  The first two lists have the same variables, but the second order saves a slot because the two 16-byte values are
+  neighbours. In the third list, the address and the uint96 fill slot 0 completely, so the bool starts slot 1. In the last
+  list, the uint256 needs a full slot, and then 1 + 20 + 8 = 29 bytes share slot 2. Solidity does not reorder your
+  variables; the order in the source code decides. Structs, arrays and mappings follow extra rules.

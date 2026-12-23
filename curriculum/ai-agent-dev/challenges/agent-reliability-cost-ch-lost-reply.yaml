@@ -1,0 +1,32 @@
+id: agent-reliability-cost-ch-lost-reply
+title: The reply was lost
+module: agent-reliability-cost
+type: multiple-choice
+difficulty: medium
+minutes: 8
+objective: Choose a retry design that does not repeat a side effect.
+lessons: [agent-reliability-cost]
+instructions: |
+  An agent calls the tool `create_ticket(title)`. The ticket service creates the ticket, but the connection breaks before
+  the reply arrives. The tool layer sees only a timeout. The service accepts an optional idempotency key, and it returns the
+  original ticket when it sees the same key again.
+
+  Choose the design that creates exactly one ticket, also when the worker process restarts between the two attempts.
+question: Which design is correct?
+options:
+  - "Do not retry. Tell the model that the ticket was not created."
+  - "Before the first attempt, build a key from the run id and the step number, save it with the step, and send the same key on every attempt."
+  - "Create a new random key inside the retry loop, so that each attempt has a unique key."
+  - "Retry without a key, but wait 60 seconds first, so that the service has time to finish."
+answer: 1
+hints:
+  - After a timeout, do you know that the action failed? What are the two possibilities?
+  - The service compares keys. What must be true of the keys of attempt 1 and attempt 2, even after a restart?
+explanation: |
+  A timeout means "unknown", not "failed". The first option gives the model false information, and the model will
+  probably call the tool again. A new key for every attempt tells the service that these are different tickets, so it
+  creates two. Waiting changes nothing, because the first request has already succeeded.
+
+  A key that is saved **before** the first attempt survives a crash. After the restart, the worker reads the step, finds the
+  same key and receives the original ticket. If a service has no key support, search for the result first (for example, a
+  ticket with this run id in its text) before you create a new one.

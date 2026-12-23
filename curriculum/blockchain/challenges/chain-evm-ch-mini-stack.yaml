@@ -1,0 +1,137 @@
+id: chain-evm-ch-mini-stack
+title: Build a small stack machine
+module: chain-evm
+type: write-code
+difficulty: hard
+minutes: 45
+objective: Execute stack operations with 256-bit words, a gas limit and all-or-nothing state changes.
+lessons: [chain-evm]
+language: python
+instructions: |
+  The first line of stdin is the gas limit. Every other line is one operation. Storage starts empty (every slot is 0).
+
+  | operation | effect | gas |
+  |---|---|---|
+  | `PUSH n` | push the number n | 3 |
+  | `POP` | remove the top item | 2 |
+  | `DUP` | push a copy of the top item | 3 |
+  | `ADD` | take a, then b; push a + b | 3 |
+  | `SUB` | take a (the top), then b; push a - b | 3 |
+  | `MUL` | take a, then b; push a * b | 5 |
+  | `SLOAD` | take slot; push its value | 2100 the first time the slot is used, then 100 |
+  | `SSTORE` | take slot (the top), then value; write it | 20000 |
+  | `STOP` | finish successfully | 0 |
+
+  `SSTORE` also counts as "using" the slot for later reads. These prices are simplified: real `SSTORE` has several
+  cases. All results stay in 256 bits, so they wrap around modulo 2**256, also for `SUB` below zero.
+
+  The program also finishes successfully after the last line. Pay for the gas **before** the operation has an effect.
+  For each operation check the gas first, then the stack. There are two failures: `out of gas` (the total would be higher
+  than the limit) and `stack underflow` (too few items).
+
+  Print three lines:
+
+      status: ok            (or: out of gas / stack underflow)
+      gas: <used>           (after any failure: the full gas limit)
+      storage: 0=5 7=12     (non-zero slots, sorted by number; `empty` if there are none, or after a failure)
+starter: |
+  import sys
+
+  WORD = 2**256
+  lines = [line.split() for line in sys.stdin.read().splitlines() if line.strip()]
+  limit = int(lines[0][0])
+  stack, storage, gas = [], {}, 0
+
+  for op, *arg in lines[1:]:
+      if op == "PUSH":
+          gas += 3
+          stack.append(int(arg[0]))
+      # TODO: the other operations, wrap-around, gas limit and failures
+
+  print("status: ok")
+  print("gas:", gas)
+  print("storage: empty")
+hints:
+  - Put the price and the number of needed stack items of each operation into one table. Then the two checks are written only once.
+  - "SLOAD needs the slot number to know its price, but the gas check comes first. If the stack is empty, charge the first-time price and let the stack check fail afterwards."
+  - "On a failure, forget all storage changes and report the limit as the used gas. In Python, a negative number % WORD already gives the wrapped value."
+tests:
+  - name: arithmetic and one write
+    input: "30000\nPUSH 2\nPUSH 3\nADD\nPUSH 0\nSSTORE\n"
+    expected: "status: ok\ngas: 20012\nstorage: 0=5"
+  - name: order of SUB
+    input: "50000\nPUSH 3\nPUSH 10\nSUB\nPUSH 7\nSSTORE\nPUSH 7\nSLOAD\nDUP\nMUL\nPUSH 1\nSSTORE\n"
+    expected: "status: ok\ngas: 40126\nstorage: 1=49 7=7"
+  - name: out of gas undoes everything
+    input: "25000\nPUSH 1\nPUSH 0\nSSTORE\nPUSH 1\nPUSH 1\nSSTORE\n"
+    expected: "status: out of gas\ngas: 25000\nstorage: empty"
+  - name: cold and warm reads, exact limit
+    input: "2209\nPUSH 4\nSLOAD\nPUSH 4\nSLOAD\nADD\n"
+    expected: "status: ok\ngas: 2209\nstorage: empty"
+    hidden: true
+  - name: wrap-around below zero and above the maximum
+    input: "90000\nPUSH 1\nPUSH 0\nSUB\nPUSH 0\nSSTORE\nPUSH 0\nSLOAD\nPUSH 2\nADD\nPUSH 1\nSSTORE\n"
+    expected: "status: ok\ngas: 40124\nstorage: 0=115792089237316195423570985008687907853269984665640564039457584007913129639935 1=1"
+    hidden: true
+  - name: stack underflow after a write
+    input: "60000\nPUSH 9\nPUSH 2\nSSTORE\nPUSH 1\nADD\n"
+    expected: "status: stack underflow\ngas: 60000\nstorage: empty"
+    hidden: true
+  - name: gas is checked before the stack
+    input: "2\nADD\n"
+    expected: "status: out of gas\ngas: 2\nstorage: empty"
+    hidden: true
+  - name: STOP ends the program and zero is not shown
+    input: "50000\nPUSH 5\nPUSH 3\nSSTORE\nPUSH 0\nPUSH 3\nSSTORE\nSTOP\nPOP\nPOP\n"
+    expected: "status: ok\ngas: 40012\nstorage: empty"
+    hidden: true
+explanation: |
+  Three ideas of the real EVM are here. Execution is all or nothing: on a failure no write survives, but the gas is gone.
+  Words have a fixed size, so the raw machine wraps around; Solidity adds overflow checks on top. And state access
+  costs far more than arithmetic: in the first test the write costs 20,000 and everything else together 12.
+solution: |
+  import sys
+
+  WORD = 2**256
+  COST = {"PUSH": 3, "POP": 2, "DUP": 3, "ADD": 3, "SUB": 3, "MUL": 5, "SSTORE": 20000, "STOP": 0}
+  NEEDS = {"POP": 1, "DUP": 1, "ADD": 2, "SUB": 2, "MUL": 2, "SLOAD": 1, "SSTORE": 2}
+
+  def run(program, limit):
+      stack, storage, used, gas = [], {}, set(), 0
+      for op, *arg in program:
+          if op == "SLOAD":
+              gas += 100 if stack and stack[-1] in used else 2100
+          else:
+              gas += COST[op]
+          if gas > limit:
+              return "out of gas", limit, {}
+          if len(stack) < NEEDS.get(op, 0):
+              return "stack underflow", limit, {}
+          if op == "STOP":
+              break
+          if op == "PUSH":
+              stack.append(int(arg[0]) % WORD)
+          elif op == "POP":
+              stack.pop()
+          elif op == "DUP":
+              stack.append(stack[-1])
+          elif op == "SLOAD":
+              slot = stack.pop()
+              used.add(slot)
+              stack.append(storage.get(slot, 0))
+          elif op == "SSTORE":
+              slot, value = stack.pop(), stack.pop()
+              used.add(slot)
+              storage[slot] = value
+          else:
+              a, b = stack.pop(), stack.pop()
+              result = {"ADD": a + b, "SUB": a - b, "MUL": a * b}[op]
+              stack.append(result % WORD)
+      return "ok", gas, storage
+
+  lines = [line.split() for line in sys.stdin.read().splitlines() if line.strip()]
+  status, gas, storage = run(lines[1:], int(lines[0][0]))
+  shown = [f"{slot}={value}" for slot, value in sorted(storage.items()) if value]
+  print("status:", status)
+  print("gas:", gas)
+  print("storage:", " ".join(shown) or "empty")

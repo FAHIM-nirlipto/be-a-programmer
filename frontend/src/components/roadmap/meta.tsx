@@ -1,10 +1,13 @@
 import {
+  Blocks,
+  Bot,
   Brain,
   Code2,
   Coffee,
   Database,
   Globe,
   Layers,
+  Lock,
   Map as MapIcon,
   ShieldCheck,
   Sparkles,
@@ -20,6 +23,8 @@ import { cn } from "@/lib/utils";
 
 const ICONS: Record<string, LucideIcon> = {
   coffee: Coffee,
+  bot: Bot,
+  blocks: Blocks,
   code: Code2,
   globe: Globe,
   brain: Brain,
@@ -27,6 +32,7 @@ const ICONS: Record<string, LucideIcon> = {
   layers: Layers,
   database: Database,
   "shield-check": ShieldCheck,
+  lock: Lock,
   sprout: Sprout,
   server: Server,
   smartphone: Smartphone,
@@ -37,6 +43,40 @@ const ICONS: Record<string, LucideIcon> = {
 export function trackIcon(name?: string | null): LucideIcon {
   return (name && ICONS[name]) || MapIcon;
 }
+
+export type PathGroup = "all" | "build" | "ai" | "trust";
+
+export const PATH_GROUPS: { value: PathGroup; label: string }[] = [
+  { value: "all", label: "All paths" },
+  { value: "build", label: "Web and backend" },
+  { value: "ai", label: "AI and data" },
+  { value: "trust", label: "Security, quality and blockchain" },
+];
+
+const GROUP_OF: Record<string, PathGroup> = {
+  java: "build",
+  python: "build",
+  django: "build",
+  "full-stack": "build",
+  database: "build",
+  "machine-learning": "ai",
+  "ai-engineering": "ai",
+  "ai-agent-dev": "ai",
+  "qa-automation": "trust",
+  cybersecurity: "trust",
+  blockchain: "trust",
+};
+
+/** Paths without a group (the foundations, or a track added later) stay visible under "All paths". */
+export function inGroup(trackId: string, group: PathGroup) {
+  return group === "all" || GROUP_OF[trackId] === group;
+}
+
+/** Tracks that have a hands-on simulator on the Live Labs page. */
+export const TRACK_LAB: Record<string, { lab: "agent" | "chain"; label: string }> = {
+  "ai-agent-dev": { lab: "agent", label: "Step through an agent run" },
+  blockchain: { lab: "chain", label: "Break and repair a blockchain" },
+};
 
 /** Rounded tile with the track's own colour and icon. */
 export function TrackIcon({ track, className, size = "md" }: { track: Pick<TrackSummary, "icon" | "color">; className?: string; size?: "sm" | "md" | "lg" }) {

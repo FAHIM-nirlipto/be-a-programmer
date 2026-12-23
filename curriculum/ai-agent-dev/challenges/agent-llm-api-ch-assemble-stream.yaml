@@ -1,0 +1,165 @@
+id: agent-llm-api-ch-assemble-stream
+title: Put a streamed reply back together
+module: agent-llm-api
+type: write-code
+difficulty: medium
+minutes: 35
+objective: Assemble text and tool calls from streaming events, and notice when a stream was cut off.
+lessons: [agent-llm-api]
+language: python
+instructions: |
+  Each line of stdin is one event of a streamed reply, as JSON. The events are a shortened form of the Anthropic
+  streaming format:
+
+  | event | important fields |
+  |---|---|
+  | `message_start` | none |
+  | `content_block_start` | `index`, `block`: `{"type": "text"}` or `{"type": "tool_use", "name": ...}` |
+  | `content_block_delta` | `index`, and `text` or `partial_json` |
+  | `content_block_stop` | `index` |
+  | `message_delta` | `stop_reason`, `output_tokens` (a running total, not an increase) |
+  | `message_stop` | none |
+  | `error` | `message` |
+
+  Ignore events of any other type (for example `ping`) and blank lines. Print the finished reply:
+
+  * for each block, ordered by `index`: `text: <joined text>`, or `tool: <name> <arguments>` with the arguments printed
+    by `json.dumps(args, sort_keys=True)`. If no JSON pieces arrived for a tool, its arguments are `{}`.
+  * then `stop: <stop_reason>` and `output tokens: <last total>`
+
+  Two special cases replace the **whole** output with one line:
+
+  * an `error` event arrives: `failed: <message>`
+  * the input ends without `message_stop`: `incomplete stream`
+starter: |
+  import json
+  import sys
+
+  blocks = {}
+  stop_reason, tokens = None, 0
+
+  for line in sys.stdin:
+      event = json.loads(line)
+      kind = event["type"]
+      if kind == "content_block_start":
+          blocks[event["index"]] = {"type": event["block"]["type"], "name": event["block"].get("name"), "parts": []}
+      # TODO: collect the deltas, the stop reason, the end of the message and errors
+
+  # TODO: print the reply, or one of the two special lines
+hints:
+  - Collect first and print at the end. You do not know whether the stream is complete until the input is finished.
+  - "Store the pieces of each block in its own list, chosen by index. Events of two blocks can be mixed."
+  - "Join the partial_json pieces and call json.loads once on the result: json.loads(''.join(parts) or '{}')."
+tests:
+  - name: text only
+    input: |
+      {"type": "message_start"}
+      {"type": "content_block_start", "index": 0, "block": {"type": "text"}}
+      {"type": "content_block_delta", "index": 0, "text": "Hel"}
+      {"type": "ping"}
+      {"type": "content_block_delta", "index": 0, "text": "lo!"}
+      {"type": "content_block_stop", "index": 0}
+      {"type": "message_delta", "stop_reason": "end_turn", "output_tokens": 4}
+      {"type": "message_stop"}
+    expected: |
+      text: Hello!
+      stop: end_turn
+      output tokens: 4
+  - name: text and a tool call
+    input: |
+      {"type": "message_start"}
+      {"type": "content_block_start", "index": 0, "block": {"type": "text"}}
+      {"type": "content_block_delta", "index": 0, "text": "Let me check."}
+      {"type": "content_block_stop", "index": 0}
+      {"type": "content_block_start", "index": 1, "block": {"type": "tool_use", "name": "get_weather"}}
+      {"type": "content_block_delta", "index": 1, "partial_json": "{\"unit\": \"celsius\", \"ci"}
+      {"type": "content_block_delta", "index": 1, "partial_json": "ty\": \"Dhaka\"}"}
+      {"type": "content_block_stop", "index": 1}
+      {"type": "message_delta", "stop_reason": "tool_use", "output_tokens": 31}
+      {"type": "message_stop"}
+    expected: |
+      text: Let me check.
+      tool: get_weather {"city": "Dhaka", "unit": "celsius"}
+      stop: tool_use
+      output tokens: 31
+  - name: connection lost in the middle
+    input: |
+      {"type": "message_start"}
+      {"type": "content_block_start", "index": 0, "block": {"type": "tool_use", "name": "delete_file"}}
+      {"type": "content_block_delta", "index": 0, "partial_json": "{\"path\": \"/tmp/a"}
+    expected: |
+      incomplete stream
+  - name: error event after some text
+    input: |
+      {"type": "message_start"}
+      {"type": "content_block_start", "index": 0, "block": {"type": "text"}}
+      {"type": "content_block_delta", "index": 0, "text": "Once upon"}
+      {"type": "error", "message": "Overloaded"}
+    expected: |
+      failed: Overloaded
+    hidden: true
+  - name: two tools with mixed events, one without arguments, two totals
+    input: |
+      {"type": "message_start"}
+      {"type": "content_block_start", "index": 1, "block": {"type": "tool_use", "name": "get_time"}}
+      {"type": "content_block_start", "index": 0, "block": {"type": "tool_use", "name": "add"}}
+      {"type": "content_block_delta", "index": 0, "partial_json": "{\"b\": 2, "}
+
+      {"type": "new_event_from_the_future", "index": 0}
+      {"type": "content_block_stop", "index": 1}
+      {"type": "content_block_delta", "index": 0, "partial_json": "\"a\": 1}"}
+      {"type": "content_block_stop", "index": 0}
+      {"type": "message_delta", "stop_reason": null, "output_tokens": 12}
+      {"type": "message_delta", "stop_reason": "tool_use", "output_tokens": 20}
+      {"type": "message_stop"}
+    expected: |
+      tool: add {"a": 1, "b": 2}
+      tool: get_time {}
+      stop: tool_use
+      output tokens: 20
+    hidden: true
+explanation: |
+  The program separates collecting from using. This matters most for tool calls: half of a `delete_file` call must
+  never run, so nothing is parsed or printed until `message_stop` has arrived. The arguments travel as pieces of text
+  that are cut at any position, even inside a key, and only the joined text is JSON. Unknown events are skipped because
+  a provider may add new types without breaking old clients. The token number is a running total, so the last value is
+  correct and a sum would be wrong.
+solution: |
+  import json
+  import sys
+
+  blocks = {}
+  stop_reason, tokens = None, 0
+  finished, error = False, None
+
+  for line in sys.stdin:
+      if not line.strip():
+          continue
+      event = json.loads(line)
+      kind = event["type"]
+      if kind == "content_block_start":
+          blocks[event["index"]] = {"type": event["block"]["type"], "name": event["block"].get("name"), "parts": []}
+      elif kind == "content_block_delta":
+          blocks[event["index"]]["parts"].append(event.get("text") or event.get("partial_json") or "")
+      elif kind == "message_delta":
+          stop_reason = event["stop_reason"]
+          tokens = event["output_tokens"]
+      elif kind == "message_stop":
+          finished = True
+      elif kind == "error":
+          error = event["message"]
+
+  if error is not None:
+      print(f"failed: {error}")
+  elif not finished:
+      print("incomplete stream")
+  else:
+      for index in sorted(blocks):
+          block = blocks[index]
+          joined = "".join(block["parts"])
+          if block["type"] == "text":
+              print(f"text: {joined}")
+          else:
+              print(f"tool: {block['name']} {json.dumps(json.loads(joined or '{}'), sort_keys=True)}")
+      print(f"stop: {stop_reason}")
+      print(f"output tokens: {tokens}")

@@ -1,0 +1,34 @@
+id: chain-layer2-ch-bridge-trust
+title: What does the fast bridge ask you to trust?
+module: chain-layer2
+type: multiple-choice
+difficulty: medium
+minutes: 10
+objective: Compare the trust behind an official rollup bridge and a multisig bridge.
+lessons: [chain-layer2]
+instructions: |
+  Your team runs a dApp on an optimistic rollup. Users complain about the seven-day withdrawal. A teammate suggests a
+  third-party bridge that takes ten minutes:
+
+  * Users lock token T in a contract on the rollup.
+  * Five company servers watch that contract. When three of the five sign a message, a contract on Ethereum releases T
+    from a shared pool.
+  * The signing keys belong to one company. The contracts can be upgraded by that company at once.
+question: Which statement should go into your decision document?
+options:
+  - "The bridge is as safe as the rollup, because it uses contracts on both sides"
+  - "The bridge is safer, because ten minutes gives attackers less time than seven days"
+  - "The risk is only that three servers might be offline and make withdrawals slow"
+  - "Whoever controls three keys, or the upgrade right, can take the whole pool; no challenge period or proof protects users here"
+answer: 3
+hints:
+  - "What exactly does the Ethereum contract check before it releases tokens: the rollup's state, or some signatures?"
+  - "The five keys belong to one company. How many independent parties is that?"
+explanation: |
+  The Ethereum contract does not check what happened on the rollup. It checks three signatures. So users no longer rely
+  on the rollup's proof system but on one company's key management. The upgrade right is a second way in, even if the
+  keys are safe. Being offline is a real risk too, but it is the smaller one: a delay is not a loss.
+
+  Speed does not have to work this way. In another common design a liquidity provider pays the user early from its own
+  money and later collects the official withdrawal, so the provider carries most of the waiting risk, for a fee. Offer
+  both options honestly: the slow official route and the fast one, with a plain sentence about what each one trusts.

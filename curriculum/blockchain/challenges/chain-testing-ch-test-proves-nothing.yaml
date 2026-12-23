@@ -1,0 +1,47 @@
+id: chain-testing-ch-test-proves-nothing
+title: The green test that proves nothing
+module: chain-testing
+type: code-reading
+difficulty: medium
+minutes: 10
+objective: Notice when a test cannot fail, even though the contract is wrong.
+lessons: [chain-testing]
+language: solidity
+instructions: |
+  A teammate wants to show that only the owner can pause the contract. The Foundry test below passes. Later a reviewer
+  finds that `pause()` has **no access control at all**.
+code: |
+  function test_StrangerCannotPause() public {
+      address stranger = makeAddr("stranger");
+
+      vm.prank(stranger);
+      (bool ok, ) = address(game).call(
+          abi.encodeWithSignature("pause()")
+      );
+
+      emit log_named_string("result", ok ? "paused" : "refused");
+  }
+question: Why did the test pass?
+options:
+  - "vm.prank does not work with low-level calls, so the owner made the call"
+  - "Foundry skips a test when a contract has no access control"
+  - "The test never asserts anything: a low-level call reports its result in ok, and the test only logs it"
+  - "abi.encodeWithSignature builds the wrong selector when a function has no parameters"
+answer: 2
+hints:
+  - "Imagine that the call succeeds. Which line would make the test fail?"
+  - "A normal call such as game.pause() reverts the test when it fails. What does address.call do instead?"
+explanation: |
+  `address.call` does not revert the caller. It returns `false` when the inner call fails and `true` when it succeeds.
+  The test writes that value to a log and finishes, so it is green in both cases.
+
+  A better test states the expected failure, including which error it expects:
+
+  ```solidity
+  vm.prank(stranger);
+  vm.expectRevert(abi.encodeWithSelector(Game.NotOwner.selector, stranger));
+  game.pause();
+  ```
+
+  It is also good to check the state afterwards with `assertFalse(game.paused())`. A quick way to find empty tests is
+  to break the contract on purpose - remove one check - and confirm that at least one test turns red.

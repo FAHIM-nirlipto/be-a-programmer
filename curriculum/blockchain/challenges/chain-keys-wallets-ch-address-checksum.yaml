@@ -1,0 +1,96 @@
+id: chain-keys-wallets-ch-address-checksum
+title: Catch the typing mistake
+module: chain-keys-wallets
+type: complete-code
+difficulty: medium
+minutes: 30
+objective: Implement a mixed-case address checksum in the style of EIP-55.
+lessons: [chain-keys-wallets, chain-hashing]
+language: python
+instructions: |
+  An Ethereum address is 40 hex characters. EIP-55 hides a checksum in the capital letters, so wallets can notice a
+  typing mistake. We build the same rule with **SHA-256** instead of Keccak-256, because the standard library has no
+  Keccak-256. So the results here are *not* real EIP-55 addresses.
+
+  The rule: take the 40 characters in lower case (without `0x`) and hash that **text**. For each position `i`: a digit
+  stays the same; a letter becomes upper case when hex digit `i` of the hash is 8 or more, otherwise lower case.
+
+  Fill the two gaps. Each line of stdin is one address. Print:
+
+  * `invalid` - it is not `0x` followed by exactly 40 hex characters
+  * `unchecked <address with checksum>` - all its letters have the same case, so it carries no checksum
+  * `ok` - mixed case, and the checksum is right
+  * `typo?` - mixed case, and the checksum is wrong
+
+  An address without any letters counts as `unchecked`.
+starter: |
+  import hashlib
+  import re
+  import sys
+
+  def with_checksum(address):
+      body = address[2:].lower()
+      digest = hashlib.sha256(body.encode()).hexdigest()
+      # TODO 1: make letters upper case where the hash digit is 8 or more
+      return "0x" + body
+
+  def check(address):
+      if not re.fullmatch(r"0x[0-9a-fA-F]{40}", address):
+          return "invalid"
+      body = address[2:]
+      # TODO 2: decide between unchecked, ok and typo?
+      return "ok"
+
+  for line in sys.stdin.read().splitlines():
+      print(check(line.strip()))
+hints:
+  - "int(digest[i], 16) turns one hex character into a number from 0 to 15."
+  - "enumerate(body) gives you the position and the character. Digits do not change with upper(), so you do not need a special case for them."
+  - "body == body.lower() or body == body.upper() means that there is no mixed case."
+tests:
+  - name: lower case gets a checksum
+    input: "0x75cbf9898383233923fd97676da89d1112af409e\n"
+    expected: "unchecked 0x75CbF9898383233923Fd97676DA89d1112AF409e"
+  - name: correct and one changed letter
+    input: "0x75CbF9898383233923Fd97676DA89d1112AF409e\n0x75cbF9898383233923Fd97676DA89d1112AF409e\n"
+    expected: "ok\ntypo?"
+  - name: wrong length or prefix
+    input: "0x278e974e6d35c4bc9fc3250636Fff9f2327E048\n278e974e6d35c4bc9fc3250636Fff9f2327E0488\n0xgggggggggggggggggggggggggggggggggggggggg\n"
+    expected: "invalid\ninvalid\ninvalid"
+  - name: upper case letters
+    input: "0x278E974E6D35C4BC9FC3250636FFF9F2327E0488\n"
+    expected: "unchecked 0x278e974e6d35c4bc9fc3250636Fff9f2327E0488"
+    hidden: true
+  - name: one digit changed
+    input: "0x289D197BEEf7584a0F86e9999e0b28f1ea5692F6\n0x189D197BEEf7584a0F86e9999e0b28f1ea5692F6\n"
+    expected: "typo?\nok"
+    hidden: true
+  - name: no letters at all
+    input: "0x1234567890123456789012345678901234567890\n"
+    expected: "unchecked 0x1234567890123456789012345678901234567890"
+    hidden: true
+explanation: |
+  Each letter carries about one bit of checksum, and an average address has 15 letters, so most typing mistakes are
+  noticed. Old software that knows nothing about the checksum still accepts the address, because upper and lower case
+  mean the same hex value. The checksum protects against accidents. It does not protect against an attacker who gives
+  you *his own* correct address, so people must still compare the address with a trusted source.
+solution: |
+  import hashlib
+  import re
+  import sys
+
+  def with_checksum(address):
+      body = address[2:].lower()
+      digest = hashlib.sha256(body.encode()).hexdigest()
+      return "0x" + "".join(c.upper() if int(digest[i], 16) >= 8 else c for i, c in enumerate(body))
+
+  def check(address):
+      if not re.fullmatch(r"0x[0-9a-fA-F]{40}", address):
+          return "invalid"
+      body = address[2:]
+      if body == body.lower() or body == body.upper():
+          return "unchecked " + with_checksum(address)
+      return "ok" if address == with_checksum(address) else "typo?"
+
+  for line in sys.stdin.read().splitlines():
+      print(check(line.strip()))

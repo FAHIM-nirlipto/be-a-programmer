@@ -1,0 +1,160 @@
+id: agent-mcp-ch-silent-client
+title: "Debugging mission: the server works, but no host can use it"
+module: agent-mcp
+type: debugging-mission
+difficulty: medium
+minutes: 25
+objective: Find faults in a stdio MCP server that are visible only from the side of the client.
+lessons: [agent-mcp]
+language: python
+scenario: |
+  You wrote your first MCP server for the stock of a small shop. In the terminal it looks perfect: you type a message, and you see the answer.
+  In the chat application the server is shown as "disconnected". After you removed one line for a test, it connected, but the first request
+  never got an answer, and when a product was unknown, the agent stopped and did not try again.
+instructions: |
+  Each line of stdin is a JSON-RPC message. (The required `_meta` field is left out here to keep the messages short.) On standard output the
+  server may print **only** the replies, one JSON object per line.
+
+  1. Pick the most likely reason for the "disconnected" state.
+  2. Fix all faults:
+     * nothing except protocol messages may be written to standard output
+     * every message **with** an `id` gets exactly one reply with the same id, and a message **without** an `id` gets none
+     * if a tool fails, the reply is a normal result: `isError` is true, and the text is the message of the exception
+
+  Keep the format of the good replies and of the "Method not found" error as they are.
+errorOutput: |
+  host log:
+    line 1 from server is not valid JSON: 'calling stock'
+    closing connection
+hypotheses:
+  - text: The server is too slow, so the host closes the connection after a timeout.
+    correct: false
+    why: "The log mentions no timeout. The host received something at once and could not read it."
+  - text: The JSON of the replies has a wrong protocol version.
+    correct: false
+    why: "The line that the host complains about is not JSON at all."
+  - text: The server writes a log text to standard output, which is the channel for protocol messages.
+    correct: true
+  - text: The tool stock raises an exception and stops the process.
+    correct: false
+    why: "Exceptions are caught in the code. They cause a different fault, the one with the unknown product."
+starter: |
+  import json
+  import sys
+
+  STOCK = {"pen": 12, "book": 3}
+
+
+  def stock(product):
+      if product not in STOCK:
+          raise ValueError(f"unknown product {product}, known: {', '.join(STOCK)}")
+      return f"{STOCK[product]} left"
+
+
+  def handle(message):
+      if not message.get("id"):
+          return None
+      reply = {"jsonrpc": "2.0", "id": message["id"]}
+      if message["method"] != "tools/call":
+          reply["error"] = {"code": -32601, "message": f"Method not found: {message['method']}"}
+          return reply
+      print("calling", message["params"]["name"])
+      try:
+          text = stock(**message["params"]["arguments"])
+          reply["result"] = {"resultType": "complete", "content": [{"type": "text", "text": text}], "isError": False}
+      except Exception as e:
+          reply["error"] = {"code": -32603, "message": str(e)}
+      return reply
+
+
+  for line in sys.stdin:
+      if line.strip():
+          answer = handle(json.loads(line))
+          if answer:
+              print(json.dumps(answer))
+hints:
+  - "In the terminal you see standard output and standard error mixed together. A host reads only one of them as the protocol. Which one does print use?"
+  - "Many clients start counting at 0. What is the value of not 0 in Python?"
+  - "An unknown product is something the model can correct. Build the same kind of result as in the good case, but with isError set to true."
+tests:
+  - name: good call
+    input: |
+      {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "stock", "arguments": {"product": "pen"}}}
+    expected: |
+      {"jsonrpc": "2.0", "id": 1, "result": {"resultType": "complete", "content": [{"type": "text", "text": "12 left"}], "isError": false}}
+  - name: first request has id 0
+    input: |
+      {"jsonrpc": "2.0", "id": 0, "method": "tools/call", "params": {"name": "stock", "arguments": {"product": "book"}}}
+      {"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": 0}}
+      {"jsonrpc": "2.0", "id": 1, "method": "stock/list"}
+    expected: |
+      {"jsonrpc": "2.0", "id": 0, "result": {"resultType": "complete", "content": [{"type": "text", "text": "3 left"}], "isError": false}}
+      {"jsonrpc": "2.0", "id": 1, "error": {"code": -32601, "message": "Method not found: stock/list"}}
+  - name: unknown product
+    input: |
+      {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "stock", "arguments": {"product": "pencil"}}}
+      {"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "stock", "arguments": {"product": "pen"}}}
+    expected: |
+      {"jsonrpc": "2.0", "id": 4, "result": {"resultType": "complete", "content": [{"type": "text", "text": "unknown product pencil, known: pen, book"}], "isError": true}}
+      {"jsonrpc": "2.0", "id": 5, "result": {"resultType": "complete", "content": [{"type": "text", "text": "12 left"}], "isError": false}}
+  - name: string ids and an empty string as id
+    input: |
+      {"jsonrpc": "2.0", "id": "", "method": "ping-me"}
+      {"jsonrpc": "2.0", "id": "x-1", "method": "tools/call", "params": {"name": "stock", "arguments": {"product": ""}}}
+    expected: |
+      {"jsonrpc": "2.0", "id": "", "error": {"code": -32601, "message": "Method not found: ping-me"}}
+      {"jsonrpc": "2.0", "id": "x-1", "result": {"resultType": "complete", "content": [{"type": "text", "text": "unknown product , known: pen, book"}], "isError": true}}
+    hidden: true
+  - name: only notifications
+    input: |
+      {"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": 7}}
+      {"jsonrpc": "2.0", "method": "tools/call", "params": {"name": "stock", "arguments": {"product": "pen"}}}
+    expected: |
+
+    hidden: true
+rootCause: |
+  Three separate faults:
+
+  1. `print("calling", ...)` wrote a log line to **standard output**. In the stdio transport this channel belongs to the protocol, and the host
+     could not parse the line. Logs go to standard error: `print(..., file=sys.stderr)` or the `logging` module.
+  2. `if not message.get("id")` treats the id `0` like a missing id, because `0` is false in Python. The host waited for a reply that never
+     came. The correct question is `if "id" not in message`.
+  3. A tool failure was sent as a JSON-RPC `error`. Many hosts do not show those to the model. As a result with `isError: true`, the text
+     "unknown product pencil, known: pen, book" reaches the model, and it can repair its call.
+explanation: |
+  The terminal hid the first fault, because it shows both output channels together. When you test a stdio server, look at it the way a host does:
+  parse every line of standard output as JSON. The MCP Inspector (`npx @modelcontextprotocol/inspector`) does this for you.
+solution: |
+  import json
+  import sys
+
+  STOCK = {"pen": 12, "book": 3}
+
+
+  def stock(product):
+      if product not in STOCK:
+          raise ValueError(f"unknown product {product}, known: {', '.join(STOCK)}")
+      return f"{STOCK[product]} left"
+
+
+  def handle(message):
+      if "id" not in message:
+          return None
+      reply = {"jsonrpc": "2.0", "id": message["id"]}
+      if message["method"] != "tools/call":
+          reply["error"] = {"code": -32601, "message": f"Method not found: {message['method']}"}
+          return reply
+      print("calling", message["params"]["name"], file=sys.stderr)
+      try:
+          text, failed = stock(**message["params"]["arguments"]), False
+      except Exception as e:
+          text, failed = str(e), True
+      reply["result"] = {"resultType": "complete", "content": [{"type": "text", "text": text}], "isError": failed}
+      return reply
+
+
+  for line in sys.stdin:
+      if line.strip():
+          answer = handle(json.loads(line))
+          if answer:
+              print(json.dumps(answer))

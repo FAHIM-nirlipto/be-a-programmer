@@ -1,0 +1,104 @@
+id: chain-upgrades-ch-storage-layout
+title: Storage layout checker
+module: chain-upgrades
+type: write-code
+difficulty: hard
+minutes: 40
+objective: Compare two storage layouts and stop upgrades that would corrupt data.
+lessons: [chain-upgrades]
+language: python
+instructions: |
+  Write a small version of the check that upgrade tools do. To keep it simple, every variable uses exactly one slot.
+
+  **Input:** the old layout, one `<type> <name>` per line, then a line with `---`, then the new layout in the same
+  format. Slots are numbered from 0. Names are unique inside one layout.
+
+  For each slot of the **old** layout, in order:
+
+  | Situation | Print |
+  |---|---|
+  | same type and name | nothing |
+  | the new layout has no such slot | `slot <n>: ERROR removed <old name>` |
+  | the type is different | `slot <n>: ERROR <old type> <old name> became <new type> <new name>` |
+  | same type, other name, and the new name exists anywhere in the old layout | `slot <n>: ERROR <old name> now reads as <new name>` |
+  | same type, other name, and the new name is not in the old layout | `slot <n>: warning renamed <old name> to <new name>` |
+
+  At the end print `UNSAFE` if there was at least one ERROR. Otherwise print `SAFE, <k> added`, where `<k>` is the
+  number of slots after the end of the old layout.
+starter: |
+  import sys
+
+  text = sys.stdin.read()
+  old_text, new_text = text.split("---")
+  old = [line.split() for line in old_text.splitlines() if line.strip()]
+  new = [line.split() for line in new_text.splitlines() if line.strip()]
+
+  # TODO: compare slot by slot, not only the number of variables
+  if len(new) < len(old):
+      print("UNSAFE")
+  else:
+      print(f"SAFE, {len(new) - len(old)} added")
+hints:
+  - "Loop with enumerate over the old layout and look at the same index in the new one. First check that the index exists."
+  - "Two variables of the same type that changed places keep valid types, so a type check alone will miss them. Make a set of all the old names."
+  - "Test the situations in the order of the table, and remember in a flag that you printed an ERROR."
+tests:
+  - name: append is safe
+    input: "address owner\nuint256 fee\n---\naddress owner\nuint256 fee\nbool paused\n"
+    expected: "SAFE, 1 added"
+  - name: insert at the front
+    input: "address owner\nuint256 fee\n---\nbool paused\naddress owner\nuint256 fee\n"
+    expected: "slot 0: ERROR address owner became bool paused\nslot 1: ERROR uint256 fee became address owner\nUNSAFE"
+  - name: swap of two variables with the same type
+    input: "uint256 fee\nuint256 cap\n---\nuint256 cap\nuint256 fee\n"
+    expected: "slot 0: ERROR fee now reads as cap\nslot 1: ERROR cap now reads as fee\nUNSAFE"
+    hidden: true
+  - name: rename and add
+    input: "uint256 fee\naddress owner\n---\nuint256 feeBps\naddress owner\nuint256 a\nuint256 b\n"
+    expected: "slot 0: warning renamed fee to feeBps\nSAFE, 2 added"
+    hidden: true
+  - name: removed from the middle
+    input: "address owner\nuint256 fee\nuint256 cap\n---\naddress owner\nuint256 cap\n"
+    expected: "slot 1: ERROR fee now reads as cap\nslot 2: ERROR removed cap\nUNSAFE"
+    hidden: true
+  - name: changed type with the same name
+    input: "uint256 fee\n---\nuint128 fee\n"
+    expected: "slot 0: ERROR uint256 fee became uint128 fee\nUNSAFE"
+    hidden: true
+  - name: empty old layout
+    input: "---\nuint256 fee\n"
+    expected: "SAFE, 1 added"
+    hidden: true
+explanation: |
+  The most dangerous case is the quiet one: two `uint256` variables that change places. Every type still matches and no
+  call fails, but the fee is now the cap. A rename at the same position is technically safe, because the chain does not
+  store names, but a person should confirm that the meaning did not change too. Real tools also handle packed slots,
+  structs, inheritance and storage gaps, so use OpenZeppelin's Upgrades plugins for real work.
+solution: |
+  import sys
+
+  text = sys.stdin.read()
+  old_text, new_text = text.split("---")
+  old = [line.split() for line in old_text.splitlines() if line.strip()]
+  new = [line.split() for line in new_text.splitlines() if line.strip()]
+
+  old_names = {name for _, name in old}
+  unsafe = False
+
+  for slot, (old_type, old_name) in enumerate(old):
+      if slot >= len(new):
+          print(f"slot {slot}: ERROR removed {old_name}")
+          unsafe = True
+          continue
+      new_type, new_name = new[slot]
+      if new_type != old_type:
+          print(f"slot {slot}: ERROR {old_type} {old_name} became {new_type} {new_name}")
+          unsafe = True
+      elif new_name != old_name:
+          if new_name in old_names:
+              print(f"slot {slot}: ERROR {old_name} now reads as {new_name}")
+              unsafe = True
+          else:
+              print(f"slot {slot}: warning renamed {old_name} to {new_name}")
+
+  print("UNSAFE" if unsafe else f"SAFE, {len(new) - len(old)} added")

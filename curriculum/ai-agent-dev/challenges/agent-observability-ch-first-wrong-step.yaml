@@ -1,0 +1,142 @@
+id: agent-observability-ch-first-wrong-step
+title: Find the first wrong step
+module: agent-observability
+type: write-code
+difficulty: medium
+minutes: 30
+objective: Read a structured trace and report the earliest suspicious step together with the cost of the run.
+lessons: [agent-observability]
+language: python
+instructions: |
+  Stdin holds one trace as JSON Lines, one event per line. Events may arrive in the wrong order. Sort them by `step`;
+  every step number is unique.
+
+  * Model event: `{"step": 1, "type": "model", "tokens": 120}`
+  * Tool event: `{"step": 2, "type": "tool", "name": "get_order", "args": {...}, "status": "ok", "result": ...}`
+
+  A tool event is **suspicious** for the first of these reasons that is true:
+
+  1. `null argument <key>`: an argument has the value `null` (use the first such key in the JSON order);
+  2. `tool error`: the status is not `ok`;
+  3. `empty result`: the result is missing, `null`, `""`, `[]` or `{}`. The values `0` and `false` are **not** empty;
+  4. `repeated call`: an earlier tool event has the same name and the same arguments (key order does not matter).
+
+  Print:
+
+  ```text
+  steps: <number of events>, tokens: <sum of tokens of model events>
+  first suspicious: step <step> <tool name>: <reason>
+  suspicious steps: <all suspicious step numbers, separated by spaces>
+  ```
+
+  If nothing is suspicious, print the first line and then `no suspicious step`. A line that is not valid JSON is counted
+  and otherwise ignored: print `unreadable lines: <n>` at the end when `<n>` is more than 0. Skip blank lines.
+starter: |
+  import json
+  import sys
+
+  events = [json.loads(line) for line in sys.stdin if line.strip()]
+  tokens = sum(e.get("tokens", 0) for e in events)
+  print(f"steps: {len(events)}, tokens: {tokens}")
+  # TODO: sort the events, check every tool event, and print the report
+hints:
+  - Write a function reason(event, seen) that returns a text or None, and test the four rules in order.
+  - "Test emptiness with an explicit rule such as `result is None or result in (\"\", [], {})`. `not result` would also match 0 and false."
+  - "json.dumps(args, sort_keys=True) gives a stable key for the repeated-call check. Remember to add every tool call to seen, also a suspicious one."
+tests:
+  - name: healthy run
+    input: |
+      {"step": 1, "type": "model", "tokens": 100}
+      {"step": 2, "type": "tool", "name": "get_order", "args": {"id": 17}, "status": "ok", "result": {"total": 50}}
+      {"step": 3, "type": "model", "tokens": 150}
+    expected: "steps: 3, tokens: 250\nno suspicious step"
+  - name: the crash is not the first problem
+    input: |
+      {"step": 2, "type": "tool", "name": "find_user", "args": {"mail": "a"}, "status": "ok", "result": []}
+      {"step": 4, "type": "tool", "name": "refund", "args": {"user": 0}, "status": "error", "result": null}
+      {"step": 1, "type": "model", "tokens": 80}
+      {"step": 3, "type": "model", "tokens": 90}
+    expected: "steps: 4, tokens: 170\nfirst suspicious: step 2 find_user: empty result\nsuspicious steps: 2 4"
+  - name: null argument wins over other reasons
+    input: |
+      {"step": 1, "type": "tool", "name": "track", "args": {"lang": "en", "code": null}, "status": "error"}
+    expected: "steps: 1, tokens: 0\nfirst suspicious: step 1 track: null argument code\nsuspicious steps: 1"
+  - name: repeated call and different key order
+    input: |
+      {"step": 3, "type": "tool", "name": "search", "args": {"page": 1, "q": "x"}, "status": "ok", "result": ["a"]}
+      {"step": 1, "type": "tool", "name": "search", "args": {"q": "x", "page": 1}, "status": "ok", "result": ["a"]}
+      {"step": 2, "type": "tool", "name": "search", "args": {"q": "x", "page": 2}, "status": "ok", "result": ["b"]}
+    expected: "steps: 3, tokens: 0\nfirst suspicious: step 3 search: repeated call\nsuspicious steps: 3"
+    hidden: true
+  - name: zero and false are real results
+    input: |
+      {"step": 1, "type": "tool", "name": "count", "args": {}, "status": "ok", "result": 0}
+      {"step": 2, "type": "tool", "name": "is_open", "args": {}, "status": "ok", "result": false}
+      not json at all
+      {"step": 3, "type": "model", "tokens": 5}
+    expected: "steps: 3, tokens: 5\nno suspicious step\nunreadable lines: 1"
+    hidden: true
+  - name: empty trace
+    input: "\n"
+    expected: "steps: 0, tokens: 0\nno suspicious step"
+    hidden: true
+explanation: |
+  The rules look for early signs, not only for errors. In the second test the refund fails in step 4, but the story starts
+  in step 2, where the user search returned nothing. Sorting is needed because events from parallel work often arrive late.
+  The explicit emptiness rule is important: `0` items in stock is a real answer, while `[]` from a user search usually
+  means that the next step has nothing to work with.
+solution: |
+  import json
+  import sys
+
+  def is_empty(result):
+      if result is None:
+          return True
+      return isinstance(result, (str, list, dict)) and len(result) == 0
+
+  def reason(event, seen):
+      args = event.get("args", {})
+      for key, value in args.items():
+          if value is None:
+              return f"null argument {key}"
+      if event.get("status") != "ok":
+          return "tool error"
+      if is_empty(event.get("result")):
+          return "empty result"
+      if call_key(event) in seen:
+          return "repeated call"
+      return None
+
+  def call_key(event):
+      return event["name"], json.dumps(event.get("args", {}), sort_keys=True)
+
+  events, unreadable = [], 0
+  for line in sys.stdin:
+      if not line.strip():
+          continue
+      try:
+          events.append(json.loads(line))
+      except json.JSONDecodeError:
+          unreadable += 1
+  events.sort(key=lambda e: e["step"])
+
+  tokens = sum(e.get("tokens", 0) for e in events if e["type"] == "model")
+  print(f"steps: {len(events)}, tokens: {tokens}")
+
+  seen, found = set(), []
+  for event in events:
+      if event["type"] != "tool":
+          continue
+      why = reason(event, seen)
+      seen.add(call_key(event))
+      if why:
+          found.append((event["step"], event["name"], why))
+
+  if found:
+      step, name, why = found[0]
+      print(f"first suspicious: step {step} {name}: {why}")
+      print("suspicious steps: " + " ".join(str(f[0]) for f in found))
+  else:
+      print("no suspicious step")
+  if unreadable:
+      print(f"unreadable lines: {unreadable}")

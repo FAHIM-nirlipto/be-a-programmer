@@ -4,8 +4,8 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
- * Be A Programmer palette - "late-night terminal meets arcade":
- * ink backgrounds, an electric violet → cyan signature gradient, lime for success/XP.
+ * Be A Programmer palette - flat ink, one electric violet, one spark of lime.
+ * Violet marks what you can act on; lime ("spark") is kept for the single most important action and for XP.
  * Token NAMES are shared with the UI components; only values define the brand.
  */
 :root {
@@ -32,6 +32,8 @@
   --info: #2563eb;
   --info-soft: #dbeafe;
   --ring: #6d4aff;
+  --brand: #4a2bd9;
+  --spark: #c8f250;
   --code-bg: #0d1022;
   color-scheme: light;
 }
@@ -60,6 +62,8 @@
   --info: #60a5fa;
   --info-soft: #102145;
   --ring: #8b6cff;
+  --brand: #3f25b8;
+  --spark: #c8f250;
   --code-bg: #0b0d1d;
   color-scheme: dark;
 }
@@ -88,9 +92,11 @@
   --color-info: var(--info);
   --color-info-soft: var(--info-soft);
   --color-ring: var(--ring);
+  --color-brand: var(--brand);
+  --color-spark: var(--spark);
   --color-code-bg: var(--code-bg);
   --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-display: "Space Grotesk Variable", "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Bricolage Grotesque Variable", "Inter Variable", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono Variable", ui-monospace, "Cascadia Mono", Consolas, monospace;
 }
 
@@ -111,7 +117,12 @@
   }
   h1, h2, h3, .font-display {
     font-family: var(--font-display);
+    text-wrap: balance;
     letter-spacing: -0.02em;
+  }
+  /* Browsers give fieldset min-width: min-content, so one long code line would widen the whole page. */
+  fieldset {
+    min-width: 0;
   }
   :focus-visible {
     outline: 2px solid var(--ring);
@@ -124,13 +135,10 @@
 
 @layer utilities {
   .text-gradient {
-    background: linear-gradient(100deg, #8b6cff 0%, #22d3ee 55%, #a3e635 100%);
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
+    color: var(--accent-strong);
   }
   .bg-gradient-brand {
-    background-image: linear-gradient(120deg, #6d4aff 0%, #3b82f6 50%, #06b6d4 100%);
+    background-color: var(--brand);
   }
   .bg-grid {
     background-image:
@@ -142,8 +150,7 @@
     @apply rounded-2xl border border-border bg-surface;
   }
   .glow {
-    box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent),
-      0 10px 40px -12px color-mix(in srgb, var(--accent) 55%, transparent);
+    box-shadow: 0 8px 24px -10px rgb(10 8 40 / 0.45);
   }
 }
 
@@ -201,4 +208,16 @@
 }
 .hljs {
   background: transparent !important;
+}
+
+/* Respect the system setting everywhere, including Tailwind transitions and pulses. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

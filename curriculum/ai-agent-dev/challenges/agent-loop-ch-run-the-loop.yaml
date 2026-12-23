@@ -1,0 +1,169 @@
+id: agent-loop-ch-run-the-loop
+title: Drive a scripted agent to an honest end
+module: agent-loop
+type: write-code
+difficulty: hard
+minutes: 45
+objective: Implement a complete agent loop with several tool calls per turn, error results, two limits and named outcomes.
+lessons: [agent-loop]
+language: python
+instructions: |
+  Stdin is one JSON object:
+
+  * `max_turns` - how many model replies may be used
+  * `max_calls` - how many tool calls may run in the whole run
+  * `tools` - maps a tool name to its fixed answer: `{"ok": "text"}` or `{"fail": "text"}`
+  * `replies` - the scripted model. Each item has `stop` (the stop reason), and perhaps `text` and `calls` (a list of
+    `{"id": ..., "tool": ...}`)
+
+  For each turn take the next reply:
+
+  1. If `stop` is `tool_use`:
+     * If the calls run so far plus **all** calls of this reply are more than `max_calls`, run none of them and end with the
+       outcome `call limit`.
+     * Otherwise print one line for each call, in order: `<turn>.<id> <tool>: <answer>`. For a failing tool the answer is
+       `ERROR <text>`, and for a tool that is not in `tools` it is `ERROR unknown tool`.
+  2. If `stop` is `end_turn`, end with the outcome `finished`.
+  3. If `stop` is `max_tokens`, end with `cut off`. Do **not** run any calls in this reply.
+  4. Any other stop reason ends the run with `stopped by <reason>`.
+
+  When `max_turns` replies have been used without an end, the outcome is `turn limit`. There are always enough replies.
+
+  Print at the end:
+
+  * `outcome: <outcome>`
+  * `answer: <text>` - only for `finished`
+  * `turns: <replies used>, calls: <calls run>, errors: <calls with an ERROR answer>`
+starter: |
+  import json
+  import sys
+
+  run = json.load(sys.stdin)
+  calls = errors = 0
+  outcome, answer = "turn limit", None
+
+  for turn in range(1, run["max_turns"] + 1):
+      reply = run["replies"][turn - 1]
+      # TODO: handle the stop reasons and run the calls
+      break
+
+  print(f"outcome: {outcome}")
+hints:
+  - "Set outcome to turn limit before the loop. Every other end changes outcome and leaves the loop with break."
+  - "Check the call limit once for each reply, before the inner loop: if calls + len(reply['calls']) > run['max_calls']."
+  - "The number of turns is the value of turn when the loop ends, because the last reply was used in every case."
+tests:
+  - name: two calls, then an answer
+    input: |
+      {"max_turns": 5, "max_calls": 5,
+       "tools": {"search": {"ok": "3 results"}, "read": {"fail": "page not found"}},
+       "replies": [
+         {"stop": "tool_use", "calls": [{"id": "a", "tool": "search"}, {"id": "b", "tool": "read"}]},
+         {"stop": "end_turn", "text": "I found three results."}]}
+    expected: |
+      1.a search: 3 results
+      1.b read: ERROR page not found
+      outcome: finished
+      answer: I found three results.
+      turns: 2, calls: 2, errors: 1
+  - name: turn limit
+    input: |
+      {"max_turns": 2, "max_calls": 9,
+       "tools": {"search": {"ok": "nothing"}},
+       "replies": [
+         {"stop": "tool_use", "calls": [{"id": "a", "tool": "search"}]},
+         {"stop": "tool_use", "calls": [{"id": "b", "tool": "search"}]},
+         {"stop": "end_turn", "text": "too late"}]}
+    expected: |
+      1.a search: nothing
+      2.b search: nothing
+      outcome: turn limit
+      turns: 2, calls: 2, errors: 0
+  - name: call limit stops the whole reply
+    input: |
+      {"max_turns": 5, "max_calls": 2,
+       "tools": {"mail": {"ok": "sent"}},
+       "replies": [
+         {"stop": "tool_use", "calls": [{"id": "a", "tool": "mail"}]},
+         {"stop": "tool_use", "calls": [{"id": "b", "tool": "mail"}, {"id": "c", "tool": "mail"}]},
+         {"stop": "end_turn", "text": "done"}]}
+    expected: |
+      1.a mail: sent
+      outcome: call limit
+      turns: 2, calls: 1, errors: 0
+  - name: a cut-off reply must not run its call
+    input: |
+      {"max_turns": 3, "max_calls": 5,
+       "tools": {"delete": {"ok": "deleted"}},
+       "replies": [{"stop": "max_tokens", "text": "I will now", "calls": [{"id": "a", "tool": "delete"}]}]}
+    expected: |
+      outcome: cut off
+      turns: 1, calls: 0, errors: 0
+    hidden: true
+  - name: refusal after an unknown tool
+    input: |
+      {"max_turns": 4, "max_calls": 5, "tools": {},
+       "replies": [
+         {"stop": "tool_use", "calls": [{"id": "x1", "tool": "sudo"}]},
+         {"stop": "refusal"}]}
+    expected: |
+      1.x1 sudo: ERROR unknown tool
+      outcome: stopped by refusal
+      turns: 2, calls: 1, errors: 1
+    hidden: true
+  - name: exactly at both limits
+    input: |
+      {"max_turns": 2, "max_calls": 2, "tools": {"t": {"ok": "yes"}},
+       "replies": [
+         {"stop": "tool_use", "calls": [{"id": "a", "tool": "t"}, {"id": "b", "tool": "t"}]},
+         {"stop": "end_turn", "text": ""}]}
+    expected: |
+      1.a t: yes
+      1.b t: yes
+      outcome: finished
+      answer: 
+      turns: 2, calls: 2, errors: 0
+    hidden: true
+explanation: |
+  Most of the work in an agent loop is ending it correctly. The outcome starts as `turn limit`, and every other end has to
+  set its own name, so no path can forget it. The call limit is tested for the whole reply before anything runs. If you
+  tested it inside the inner loop, half of the calls would run, and the model would get an incomplete set of results. A
+  reply that was cut off may contain a damaged call, so its calls are ignored. Only `finished` prints an answer, because
+  every other text could be unfinished.
+solution: |
+  import json
+  import sys
+
+  run = json.load(sys.stdin)
+  calls = errors = 0
+  outcome, answer = "turn limit", None
+
+  for turn in range(1, run["max_turns"] + 1):
+      reply = run["replies"][turn - 1]
+      if reply["stop"] == "end_turn":
+          outcome, answer = "finished", reply.get("text", "")
+          break
+      if reply["stop"] == "max_tokens":
+          outcome = "cut off"
+          break
+      if reply["stop"] != "tool_use":
+          outcome = f"stopped by {reply['stop']}"
+          break
+      wanted = reply.get("calls", [])
+      if calls + len(wanted) > run["max_calls"]:
+          outcome = "call limit"
+          break
+      for call in wanted:
+          calls += 1
+          tool = run["tools"].get(call["tool"], {"fail": "unknown tool"})
+          if "fail" in tool:
+              errors += 1
+              result = f"ERROR {tool['fail']}"
+          else:
+              result = tool["ok"]
+          print(f"{turn}.{call['id']} {call['tool']}: {result}")
+
+  print(f"outcome: {outcome}")
+  if answer is not None:
+      print(f"answer: {answer}")
+  print(f"turns: {turn}, calls: {calls}, errors: {errors}")

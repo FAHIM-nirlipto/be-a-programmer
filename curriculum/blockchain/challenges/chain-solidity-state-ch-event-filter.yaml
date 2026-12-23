@@ -1,0 +1,121 @@
+id: chain-solidity-state-ch-event-filter
+title: Search the event logs
+module: chain-solidity-state
+type: complete-code
+difficulty: medium
+minutes: 30
+objective: Implement the topic filter that websites use to find contract events.
+lessons: [chain-solidity-state]
+language: javascript
+instructions: |
+  A node can search logs by address and topics. You will complete the matching rule, a simplified version of the filter
+  in Ethereum's `eth_getLogs` method. Readable names are used instead of hashes.
+
+  The first line of stdin is the filter as JSON: `{"address": "0xA", "topics": [...]}`. `address` may be missing, which
+  means every contract. Every other line is one log: `{"block": 7, "address": "0xA", "topics": ["Deposited", "rina"], "data": 30}`.
+
+  Each position in the filter's `topics` is one of:
+
+  * `null` - any value is fine at this position
+  * a string - the log's topic at this position must be equal
+  * a list of strings - the log's topic must be one of them
+
+  The positions are combined with AND. A filter with **more positions than the log has topics never matches**, even if the
+  extra positions are `null`. A log may have more topics than the filter.
+
+  Complete `matches`. The program prints `block <n>: <topics joined with a space> data=<data>` for each match, and at the end
+  `<count> match(es)`.
+starter: |
+  const lines = require("fs").readFileSync(0, "utf8").split("\n").filter(l => l.trim());
+  const filter = JSON.parse(lines[0]);
+
+  function matches(filter, log) {
+    // TODO 1: compare the address, if the filter has one
+    // TODO 2: compare the number of topics and then every position
+    return filter.topics.every((wanted, i) => log.topics[i] === wanted);
+  }
+
+  let count = 0;
+  for (const line of lines.slice(1)) {
+    const log = JSON.parse(line);
+    if (!matches(filter, log)) continue;
+    count += 1;
+    console.log(`block ${log.block}: ${log.topics.join(" ")} data=${log.data}`);
+  }
+  console.log(`${count} match(es)`);
+hints:
+  - Handle the simple reasons for "no" first, and return false early.
+  - "Inside every(...) there are three cases for wanted: null, an array, or a string. Array.isArray(wanted) tells you about the second."
+  - "For the length rule, compare filter.topics.length with log.topics.length before you look at the positions."
+tests:
+  - name: by event name and member
+    input: |
+      {"address": "0xA", "topics": ["Deposited", "rina"]}
+      {"block": 1, "address": "0xA", "topics": ["Deposited", "rina"], "data": 30}
+      {"block": 2, "address": "0xA", "topics": ["Deposited", "omar"], "data": 10}
+      {"block": 3, "address": "0xB", "topics": ["Deposited", "rina"], "data": 99}
+      {"block": 4, "address": "0xA", "topics": ["Withdrawn", "rina"], "data": 5}
+    expected: "block 1: Deposited rina data=30\n1 match(es)"
+  - name: any event of one member
+    input: |
+      {"address": "0xA", "topics": [null, "rina"]}
+      {"block": 1, "address": "0xA", "topics": ["Deposited", "rina"], "data": 30}
+      {"block": 2, "address": "0xA", "topics": ["Withdrawn", "rina"], "data": 5}
+      {"block": 3, "address": "0xA", "topics": ["Withdrawn", "omar"], "data": 6}
+    expected: "block 1: Deposited rina data=30\nblock 2: Withdrawn rina data=5\n2 match(es)"
+  - name: one of several names
+    input: |
+      {"topics": [["Deposited", "Withdrawn"]]}
+      {"block": 1, "address": "0xA", "topics": ["Paused"], "data": 1}
+      {"block": 2, "address": "0xB", "topics": ["Withdrawn", "omar"], "data": 6}
+    expected: "block 2: Withdrawn omar data=6\n1 match(es)"
+  - name: empty filter matches everything
+    input: |
+      {"topics": []}
+      {"block": 1, "address": "0xA", "topics": [], "data": 1}
+      {"block": 2, "address": "0xB", "topics": ["Paused"], "data": 0}
+    expected: "block 1:  data=1\nblock 2: Paused data=0\n2 match(es)"
+    hidden: true
+  - name: null needs an existing topic
+    input: |
+      {"topics": ["Moved", null, null]}
+      {"block": 1, "address": "0xA", "topics": ["Moved", "rina"], "data": 1}
+      {"block": 2, "address": "0xA", "topics": ["Moved", "rina", "omar"], "data": 2}
+      {"block": 3, "address": "0xA", "topics": ["Moved", "rina", "omar", "42"], "data": 3}
+    expected: "block 2: Moved rina omar data=2\nblock 3: Moved rina omar 42 data=3\n2 match(es)"
+    hidden: true
+  - name: no match at all
+    input: |
+      {"address": "0xC", "topics": [null, ["rina", "omar"], "7"]}
+      {"block": 1, "address": "0xC", "topics": ["Moved", "sadia", "7"], "data": 1}
+      {"block": 2, "address": "0xC", "topics": ["Moved", "omar", "8"], "data": 2}
+      {"block": 3, "address": "0xA", "topics": ["Moved", "omar", "7"], "data": 3}
+    expected: "0 match(es)"
+    hidden: true
+explanation: |
+  The first topic of a normal event is the hash of its signature, so filtering by event name is just a filter on position 0.
+  The next positions are the indexed parameters, in order. This is why `indexed` matters: a value in the data part cannot be
+  used in the filter, so the website would have to download every log and search by itself. Remember also to filter by
+  contract address. Any contract can emit an event with the same name.
+solution: |
+  const lines = require("fs").readFileSync(0, "utf8").split("\n").filter(l => l.trim());
+  const filter = JSON.parse(lines[0]);
+
+  function matches(filter, log) {
+    if (filter.address !== undefined && filter.address !== log.address) return false;
+    if (filter.topics.length > log.topics.length) return false;
+    return filter.topics.every((wanted, i) => {
+      if (wanted === null) return true;
+      if (Array.isArray(wanted)) return wanted.includes(log.topics[i]);
+      return wanted === log.topics[i];
+    });
+  }
+
+  let count = 0;
+  for (const line of lines.slice(1)) {
+    const log = JSON.parse(line);
+    if (!matches(filter, log)) continue;
+    count += 1;
+    console.log(`block ${log.block}: ${log.topics.join(" ")} data=${log.data}`);
+  }
+  console.log(`${count} match(es)`);

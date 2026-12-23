@@ -1,0 +1,150 @@
+id: chain-indexing-oracles-ch-reorg-ghost
+title: "Debugging mission: the payment that never happened"
+module: chain-indexing-oracles
+type: debugging-mission
+difficulty: hard
+minutes: 40
+objective: Find out why an indexer's balances drift from the chain, and make it undo removed blocks.
+lessons: [chain-indexing-oracles]
+language: python
+scenario: |
+  Nabila runs an indexer for a community points token on a public testnet. Its balances matched the contract for weeks.
+  This morning the page showed Karim with 70 points, while `balanceOf(karim)` on the contract returned 10. Nobody
+  deployed anything. The log shows that the node sent two different blocks with number 2.
+errorOutput: |
+  $ python indexer.py < blocks.txt
+  bank -100
+  karim 70
+  rina 30
+  head 2 0xb2
+
+  contract says: karim 10, rina 90
+hypotheses:
+  - text: The node sent block 2 twice because of a network retry, so the same transfers were counted two times.
+    correct: false
+    why: The two blocks have different hashes and different transfers (60 and 10). A retry would carry the same hash.
+  - text: The balances use integers that overflowed.
+    correct: false
+    why: Python integers do not overflow, and 70 is exactly 60 + 10, which is a clue about what was added.
+  - text: The chain replaced block 2 with another branch. The indexer added the new block but never removed the transfers of the old one.
+    correct: true
+  - text: The contract is wrong, because an index of events is always more accurate than balanceOf.
+    correct: false
+    why: The contract's storage is the source of truth. The index is a copy that can be incomplete or out of date.
+instructions: |
+  Fix the indexer so that its result always describes the current branch.
+
+  **Input:** one block per line: `<number> <hash> <parent hash> [<from>:<to>:<amount> ...]`. A block may have no
+  transfers. The first block's parent is `0x0`.
+
+  **Rules**
+
+  * If a block with this hash is already part of the current branch, it is a repeated delivery: ignore it.
+  * Otherwise remove saved blocks from the end until the last one is the new block's parent, reversing their
+    transfers. Then apply the new block. The parent is always in the current branch, or is `0x0`.
+
+  **Output:** each name with a balance other than 0, in alphabetical order, as `<name> <balance>`. Then
+  `head <number> <hash>`.
+starter: |
+  import sys
+
+  balance = {}
+  head = None
+
+  def apply(transfers):
+      for item in transfers:
+          sender, to, amount = item.split(":")
+          balance[sender] = balance.get(sender, 0) - int(amount)
+          balance[to] = balance.get(to, 0) + int(amount)
+
+  for line in sys.stdin:
+      parts = line.split()
+      if not parts:
+          continue
+      number, block_hash, parent = parts[:3]
+      apply(parts[3:])
+      head = (number, block_hash)
+
+  for name in sorted(balance):
+      if balance[name] != 0:
+          print(name, balance[name])
+  print("head", *head)
+hints:
+  - "Read the parent hash of the second block with number 2. Which saved block does it point to?"
+  - "Keep a list of the applied blocks with their hash and transfers. You need the old transfers to reverse them."
+  - "Give apply a sign parameter (+1 or -1). Before you apply a new block, pop and reverse while the last saved hash is not the new parent. Check for an already saved hash first."
+tests:
+  - name: the case from the report
+    input: |
+      1 0xa1 0x0 bank:rina:100
+      2 0xb1 0xa1 rina:karim:60
+      2 0xb2 0xa1 rina:karim:10
+    expected: "bank -100\nkarim 10\nrina 90\nhead 2 0xb2"
+  - name: no reorg
+    input: |
+      1 0xa1 0x0 bank:rina:100
+      2 0xb1 0xa1 rina:karim:60 karim:mitu:20
+      3 0xc1 0xb1
+    expected: "bank -100\nkarim 40\nmitu 20\nrina 40\nhead 3 0xc1"
+  - name: repeated delivery of an older block
+    input: |
+      1 0xa1 0x0 bank:rina:50
+      2 0xb1 0xa1 rina:karim:5
+      1 0xa1 0x0 bank:rina:50
+      2 0xb1 0xa1 rina:karim:5
+    expected: "bank -50\nkarim 5\nrina 45\nhead 2 0xb1"
+    hidden: true
+  - name: a reorg of three blocks, then back again
+    input: |
+      1 0xa1 0x0 bank:rina:100
+      2 0xb1 0xa1 rina:karim:1
+      3 0xc1 0xb1 rina:karim:2
+      4 0xd1 0xc1 rina:karim:4
+      2 0xb2 0xa1 rina:mitu:8
+      2 0xb1 0xa1 rina:karim:1
+      3 0xc3 0xb1
+    expected: "bank -100\nkarim 1\nrina 99\nhead 3 0xc3"
+    hidden: true
+  - name: even the first block is replaced
+    input: |
+      1 0xa1 0x0 bank:rina:100
+      1 0xz9 0x0 bank:karim:7
+    expected: "bank -7\nkarim 7\nhead 1 0xz9"
+    hidden: true
+explanation: |
+  An index is a copy of one branch of the chain. When the branch changes, the copy must first go back to the last
+  common block. Block numbers are not enough to detect this, because both branches have a block 2. Only the hash and
+  the parent hash show which history a block belongs to.
+rootCause: |
+  The loop treated the stream of blocks as a list that only grows. It applied `0xb2` on top of `0xb1`, although both
+  blocks are children of `0xa1`, so transfers from both branches were added: 60 + 10 = 70. The fix keeps the applied
+  blocks, reverses them until the parent matches, and ignores blocks that are already saved. In production, save the
+  undo and the new block in one database transaction, and alert when a reorg is deeper than you expect.
+solution: |
+  import sys
+
+  balance = {}
+  blocks = []        # (number, hash, transfers), oldest first
+
+  def apply(transfers, sign):
+      for item in transfers:
+          sender, to, amount = item.split(":")
+          balance[sender] = balance.get(sender, 0) - sign * int(amount)
+          balance[to] = balance.get(to, 0) + sign * int(amount)
+
+  for line in sys.stdin:
+      parts = line.split()
+      if not parts:
+          continue
+      number, block_hash, parent = parts[:3]
+      if any(saved[1] == block_hash for saved in blocks):
+          continue
+      while blocks and blocks[-1][1] != parent:
+          apply(blocks.pop()[2], -1)
+      apply(parts[3:], +1)
+      blocks.append((number, block_hash, parts[3:]))
+
+  for name in sorted(balance):
+      if balance[name] != 0:
+          print(name, balance[name])
+  print("head", blocks[-1][0], blocks[-1][1])

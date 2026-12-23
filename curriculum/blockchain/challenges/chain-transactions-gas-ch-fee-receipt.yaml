@@ -1,0 +1,89 @@
+id: chain-transactions-gas-ch-fee-receipt
+title: Explain the fee to the user
+module: chain-transactions-gas
+type: write-code
+difficulty: medium
+minutes: 35
+objective: Calculate EIP-1559 fees exactly with BigInt and show them in ether without rounding.
+lessons: [chain-transactions-gas]
+language: javascript
+instructions: |
+  A wallet must show an exact fee after a transaction. Each line of stdin has six whole numbers:
+
+      <gasLimit> <gasUsed> <baseFee> <maxFee> <maxTip> <value>
+
+  The two gas numbers are in units of gas; all other numbers are in **wei**. For each line print the first that matches:
+
+  1. `invalid: tip above max fee` when `maxTip > maxFee`
+  2. `waiting: max fee below base fee` when `maxFee < baseFee`
+  3. `invalid: gas used above limit` when `gasUsed > gasLimit`
+  4. otherwise `burned=<wei> tip=<wei> spent=<ether>`
+
+  * the tip per gas is the smaller of `maxTip` and `maxFee - baseFee`
+  * `burned` is `gasUsed * baseFee`, `tip` is `gasUsed * tip per gas`
+  * `spent` is burned + tip + value in **ether**, exact, without zeros at the end: `1`, `0.5`, `0.000189`
+
+  Use `BigInt`. `Number` is exact only up to 2^53 - 1.
+starter: |
+  const lines = require("fs").readFileSync(0, "utf8").split("\n").filter(l => l.trim());
+
+  for (const line of lines) {
+    const [gasLimit, gasUsed, baseFee, maxFee, maxTip, value] = line.trim().split(/\s+/).map(Number);
+    // TODO: checks, exact maths with BigInt, exact ether text
+    const burned = gasUsed * baseFee;
+    const tip = gasUsed * maxTip;
+    console.log(`burned=${burned} tip=${tip} spent=${(burned + tip + value) / 1e18}`);
+  }
+hints:
+  - "Change map(Number) to map(BigInt). Then all numbers in the maths must be BigInt, for example 10n ** 18n."
+  - "There is no Math.min for BigInt. Use a comparison: a < b ? a : b."
+  - "For ether, take wei / 10n ** 18n as the whole part and wei % 10n ** 18n as the rest. padStart the rest to 18 digits and remove the zeros at the end."
+tests:
+  - name: simple transfer without value
+    input: "21000 21000 8000000000 20000000000 1000000000 0\n"
+    expected: "burned=168000000000000 tip=21000000000000 spent=0.000189"
+  - name: tip is limited by the max fee
+    input: "50000 40000 10000000000 11000000000 5000000000 1000000000000000000\n"
+    expected: "burned=400000000000000 tip=40000000000000 spent=1.00044"
+  - name: the two early problems
+    input: "21000 21000 8000000000 5000000000 6000000000 0\n21000 21000 8000000000 5000000000 1000000000 0\n"
+    expected: "invalid: tip above max fee\nwaiting: max fee below base fee"
+  - name: whole ether has no decimal point
+    input: "21000 0 7 7 0 2000000000000000000\n21000 21001 7 7 0 0\n"
+    expected: "burned=0 tip=0 spent=2\ninvalid: gas used above limit"
+    hidden: true
+  - name: digits that a float would lose
+    input: "21000 21000 1 1 0 123456789012345678901\n"
+    expected: "burned=21000 tip=0 spent=123.456789012345699901"
+    hidden: true
+  - name: one wei and zero
+    input: "1 1 1 1 1 0\n5 0 1 1 1 0\n"
+    expected: "burned=1 tip=0 spent=0.000000000000000001\nburned=0 tip=0 spent=0"
+    hidden: true
+explanation: |
+  The user never pays `maxFee`; that is only a limit. The base fee part disappears (it is burned) and the tip goes to the
+  validator. When the space between the base fee and the maximum is small, the tip becomes smaller than the user
+  allowed. The text for ether is built from the integer parts, so no digit is lost. Money code that divides by 1e18 with
+  floats looks right in small tests and is wrong for large amounts.
+solution: |
+  const lines = require("fs").readFileSync(0, "utf8").split("\n").filter(l => l.trim());
+  const ETHER = 10n ** 18n;
+
+  function toEther(wei) {
+    const whole = wei / ETHER;
+    const rest = (wei % ETHER).toString().padStart(18, "0").replace(/0+$/, "");
+    return rest ? `${whole}.${rest}` : `${whole}`;
+  }
+
+  function explain([gasLimit, gasUsed, baseFee, maxFee, maxTip, value]) {
+    if (maxTip > maxFee) return "invalid: tip above max fee";
+    if (maxFee < baseFee) return "waiting: max fee below base fee";
+    if (gasUsed > gasLimit) return "invalid: gas used above limit";
+    const room = maxFee - baseFee;
+    const tipPerGas = maxTip < room ? maxTip : room;
+    const burned = gasUsed * baseFee;
+    const tip = gasUsed * tipPerGas;
+    return `burned=${burned} tip=${tip} spent=${toEther(burned + tip + value)}`;
+  }
+
+  for (const line of lines) console.log(explain(line.trim().split(/\s+/).map(BigInt)));

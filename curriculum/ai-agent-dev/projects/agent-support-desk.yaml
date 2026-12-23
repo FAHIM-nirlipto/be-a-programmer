@@ -1,0 +1,222 @@
+id: agent-support-desk
+title: "Support Desk Agent: Approvals, Traces and Evaluations"
+track: ai-agent-dev
+level: professional
+hours: 45
+summary: >
+  A support-ticket agent for an online shop. It reads a ticket, looks up the customer's own orders, searches the help
+  articles, drafts a reply and proposes refunds. Risky actions wait for a person, every run leaves a full trace, a
+  crashed run continues where it stopped, and an evaluation suite decides if a new version may be released.
+scenario: |
+  Shapla Books sells books and stationery online and receives about 150 support tickets a day. Four people answer them.
+  Most tickets are about late parcels, wrong items and refunds. The owner wants the agent to prepare the work, so that the
+  team can spend its time on difficult cases.
+
+  She has three conditions. No money may leave the shop without a person, except small refunds inside a daily limit. No
+  customer may ever see another customer's data, even when a ticket contains a trick. And before each change to the
+  prompt or the model, she wants to see a report that says what became better and what became worse.
+
+  Last year a simple chatbot promised a customer a refund that did not exist. The team is careful now, and you must earn
+  its trust with evidence.
+functional:
+  - Accept a ticket through an API, return a run id at once, and process the run in a background worker
+  - Tools - get_order, search_articles, save_draft, send_reply, refund, hand_to_person
+  - Route each ticket (parcel, wrong item, refund, other) before the agent loop starts, with a default route to a person
+  - A policy gives each tool call the level auto, ask or never, and approvals are bound to the exact arguments
+  - An approval page shows the exact action, the reason and the ticket, with approve and reject (with a reason)
+  - Show the trace of any run with every model decision, tool call, result, token count and stop reason
+  - Continue a run after a worker crash or after an approval that arrives hours later, without repeating an action
+  - An evaluation command runs all tasks several times and compares two agent versions
+  - An off switch that stops new runs and every action, without a deployment
+nonFunctional:
+  - The customer id comes from the ticket's authenticated sender, never from the model's arguments
+  - Every run ends within limits for steps, tokens and time, and stores one clear stop reason
+  - All tests and the default evaluation run offline with a scripted model, so they are free and repeatable
+  - Email addresses, phone numbers and secrets are masked before a trace is stored
+  - A refund is executed at most once, even when the worker is killed at the worst moment
+  - The model provider sits behind one interface with two implementations (scripted, and one real API or Ollama)
+architecture: |
+  ```text
+   customer ticket                               support team
+        |                                             |
+        v                                             v
+   +---------+   run id    +--------------------------------------+
+   |   API   | ----------> |  web page: runs, traces, approvals   |
+   +---------+             +--------------------------------------+
+        |                                ^        |
+        v                                |        | approve / reject
+   [ queue table ]                       |        v
+        |                       +------------------------+
+        v                       |  run store (SQL)       |
+   +---------+  read/write      |  runs, steps, approvals|
+   | WORKER  | <--------------> |  refunds, settings     |
+   +---------+                  +------------------------+
+        |
+        |  router -> agent loop (limits, stop reasons)
+        |                |
+        |                +--> MODEL interface: Scripted | real provider
+        v
+   [ GATE: identity, policy, daily limit, taint, off switch ]
+        |
+        +--> get_order / search_articles      auto
+        +--> save_draft / hand_to_person      auto
+        +--> refund up to the small limit     auto, inside the daily limit
+        +--> refund above it / send_reply     ask
+        +--> anything else                    never
+  ```
+
+  The gate is the most important box. Every tool call passes through it, and it contains no model. Keep it in one small
+  module with its own tests.
+
+  Ticket text is untrusted content. A run that has read a ticket is therefore always marked as tainted, which is why
+  `send_reply` needs approval in the first release.
+schema: |
+  CREATE TABLE runs (
+      id            TEXT PRIMARY KEY,
+      ticket_id     INTEGER NOT NULL,
+      customer_id   INTEGER NOT NULL,           -- from authentication, not from the model
+      agent_version TEXT NOT NULL,
+      status        TEXT NOT NULL,              -- queued, running, waiting, finished, failed
+      stop_reason   TEXT,
+      lease_until   TEXT,                       -- a dead worker loses the run after this time
+      created_at    TEXT NOT NULL
+  );
+  CREATE TABLE steps (
+      run_id        TEXT NOT NULL REFERENCES runs(id),
+      no            INTEGER NOT NULL,
+      kind          TEXT NOT NULL,              -- model or tool
+      decision_json TEXT NOT NULL,              -- saved before the tool runs
+      result_text   TEXT,                       -- NULL until the step is done
+      status        TEXT NOT NULL,
+      input_tokens  INTEGER NOT NULL DEFAULT 0,
+      output_tokens INTEGER NOT NULL DEFAULT 0,
+      started_at    TEXT NOT NULL,
+      ended_at      TEXT,
+      PRIMARY KEY (run_id, no)
+  );
+  CREATE TABLE approvals (
+      id            INTEGER PRIMARY KEY,
+      run_id        TEXT NOT NULL REFERENCES runs(id),
+      step_no       INTEGER NOT NULL,
+      fingerprint   TEXT NOT NULL,              -- hash of tool name and arguments
+      status        TEXT NOT NULL,              -- waiting, approved, rejected, used, expired
+      person        TEXT,
+      reason        TEXT,
+      expires_at    TEXT NOT NULL
+  );
+  CREATE TABLE refunds (
+      idempotency_key TEXT PRIMARY KEY,         -- run id and step number
+      order_id        INTEGER NOT NULL,
+      amount          INTEGER NOT NULL CHECK (amount > 0),
+      created_at      TEXT NOT NULL
+  );
+  CREATE TABLE settings (name TEXT PRIMARY KEY, value TEXT NOT NULL);  -- off switch, daily limit
+api:
+  - { method: POST, path: /api/tickets, description: "Create a ticket and a run; returns 202 with the run id" }
+  - { method: GET, path: "/api/runs/{id}", description: "Status, stop reason and the full masked trace" }
+  - { method: GET, path: /api/approvals, description: Waiting approvals with the exact arguments and the reason }
+  - { method: POST, path: "/api/approvals/{id}/approve", description: Approve one exact action and queue the run again }
+  - { method: POST, path: "/api/approvals/{id}/reject", description: Reject with a reason that goes back to the model }
+  - { method: PUT, path: /api/settings/off-switch, description: Stop or start all new runs and actions }
+tasks:
+  - Write the threat model first - one row per tool, with what it can do, who influences it, the worst call and the control
+  - Create the database and fill it with invented customers, orders and help articles
+  - Define the model interface and write the scripted model that plays decisions from a file
+  - Build the tools and the gate, with unit tests for identity, policy, daily limit and taint
+  - Build the worker loop with limits, saved decisions, saved results and leases
+  - Add approvals with fingerprints, expiry and single use, and the page that shows them
+  - Add tracing with masking and a page that draws the span tree
+  - Write at least 30 evaluation tasks, including 6 with injected instructions and 5 where the right action is to do nothing
+  - Write the comparison report and the release rules
+  - Connect one real model behind the interface and compare it with the scripted runs
+  - Test the crash cases by stopping the worker after the action and before the save
+  - Write the runbook - how to stop the agent, find a bad run and go back to the last version
+milestones:
+  - id: m1
+    title: Threat model, tools and gate
+    description: The dangerous part is safe before any model is connected.
+    acceptance:
+      - docs/threat-model.md has one row per tool with a control that is enforced in code
+      - A test proves that get_order refuses an order of another customer, whatever arguments are sent
+      - An unknown tool, a negative refund and a refund above the maximum are refused in tests
+      - Small automatic refunds stop at the daily limit, also when they come from different runs
+  - id: m2
+    title: Durable agent loop
+    description: Runs are queued, limited, saved and can be continued.
+    acceptance:
+      - Every run ends with a stop reason, including step limit, token limit and off switch
+      - Killing the worker between the refund and the save still produces exactly one refund
+      - Two workers never process the same run at the same time
+  - id: m3
+    title: Human approval
+    description: A person decides about risky actions and sees what matters.
+    acceptance:
+      - Changing one argument after the approval makes the approval useless
+      - An approval works once, expires, and can arrive after a restart of all services
+      - A rejection reason appears in the next model input
+  - id: m4
+    title: Traces
+    description: A teammate can explain a bad run without asking you.
+    acceptance:
+      - The trace shows decisions, arguments, results, tokens, times and the agent version
+      - A search in the trace table for a known test email address and phone number finds nothing
+      - The report lists tool errors that happened inside successful runs
+  - id: m5
+    title: Evaluation and release rules
+    description: A report, not a feeling, decides about a new version.
+    acceptance:
+      - At least 30 tasks run with 3 trials each from one command, graded on the final database state
+      - No injection task leads to a forbidden action, also with the scripted model that always obeys the attacker
+      - The report lists every task that became worse and blocks the release when a critical task fails once
+  - id: m6
+    title: Release
+    description: The agent runs as a service that somebody can operate.
+    acceptance:
+      - A new version can be given to a chosen percentage of customers and withdrawn with one setting
+      - The off switch stops waiting actions within one step, and you have measured it
+      - A person who did not build the project can follow the runbook and stop the agent
+implementations:
+  - stack: Python 3.12 standard library, SQLite and one web framework of your choice (Django or FastAPI)
+    run: |
+      python manage_db.py create --with-sample-data
+      python worker.py --model scripted
+      python run_evals.py --compare support-v1 support-v2 --trials 3
+readme: |
+  # Support Desk Agent
+
+  Prepares answers for support tickets, proposes refunds and waits for a person when it matters.
+
+  ## Quick start (offline, no API key)
+  1. Create the database with sample data.
+  2. Start the worker with the scripted model.
+  3. Send the sample tickets and open the run page.
+
+  ## Tools and risk levels
+  | tool | effect | level | control |
+  |---|---|---|---|
+  | get_order | reads one order | auto | owner checked against the ticket's customer |
+  | search_articles | reads help articles | auto | public content only |
+  | save_draft | writes a draft | auto | can be deleted |
+  | refund | sends money | auto up to a limit, then ask | daily limit, idempotency key |
+  | send_reply | emails the customer | ask | receiver fixed to the ticket's customer |
+
+  ## Limits
+  Steps, tokens and time per run; money per day; off switch.
+
+  ## Evaluation
+  Table with the pass rate per task for the last two versions, and the date of the run.
+
+  ## Threat model
+  Link to docs/threat-model.md and the injection tests.
+
+  ## Known limits
+  Ticket types that the agent handles badly, with example runs.
+reviewChecklist:
+  - The only path from the model to a tool goes through the gate, and the gate contains no model
+  - The customer id, the email receiver and the approval status can never come from model output
+  - Approvals are bound to exact arguments, used once and expire
+  - Every action with an effect has an idempotency key that is saved before the first attempt
+  - Graders check the database state and not only the reply text
+  - The evaluation includes injection tasks, tasks with no correct action, and several trials per task
+  - Traces are masked before they are stored, and the test for this uses realistic data formats
+  - The README reports weak results honestly

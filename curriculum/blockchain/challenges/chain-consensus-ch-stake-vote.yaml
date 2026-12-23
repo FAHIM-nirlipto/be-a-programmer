@@ -1,0 +1,47 @@
+id: chain-consensus-ch-stake-vote
+title: Read the finality check
+module: chain-consensus
+type: code-reading
+difficulty: medium
+minutes: 12
+objective: Reason about a two-thirds stake vote when validators are offline or vote twice.
+lessons: [chain-consensus]
+language: python
+instructions: |
+  Read this simplified finality check. It is a teaching model, not the real Ethereum client code. Then choose the one
+  statement that is true.
+code: |
+  STAKE = {"ada": 40, "ben": 30, "chi": 20, "dev": 10}
+  TOTAL = sum(STAKE.values())
+
+  def tally(votes):
+      """votes is a list of (validator, block)."""
+      first_vote, slashed = {}, set()
+      for validator, block in votes:
+          if validator in first_vote and first_vote[validator] != block:
+              slashed.add(validator)
+          first_vote.setdefault(validator, block)
+      weight = {}
+      for validator, block in first_vote.items():
+          if validator not in slashed:
+              weight[block] = weight.get(block, 0) + STAKE[validator]
+      return [b for b, w in weight.items() if 3 * w >= 2 * TOTAL], sorted(slashed)
+question: Which statement about this code is true?
+options:
+  - "If ada is offline and everybody else votes for block X, then X is accepted because three of four validators agree."
+  - "If ben votes for X two times, ben is slashed."
+  - "If chi votes for X and later for Y, only the vote for Y is counted."
+  - "If ada and ben vote for X, chi votes for X and then for Y, and dev is offline, then X is accepted and chi is slashed."
+  - "Two different blocks can both be accepted by one call of tally if enough validators vote twice."
+answer: 3
+hints:
+  - Weights are stake, not people. Write the stake next to each voter and compare with two thirds of 100.
+  - "The slashing condition needs two votes for *different* blocks. After that, look at which votes are added to weight."
+explanation: |
+  Ada and Ben together have 70 of 100, and 3 x 70 = 210 is at least 200, so X is accepted without Chi. Chi signed two
+  different blocks, so she is slashed and none of her votes count.
+
+  * Without Ada, the others have only 60 of 100. Finality waits: a third of the stake can delay it.
+  * Two equal votes are not contradictory.
+  * After slashing, neither of Chi's votes is counted.
+  * Each validator is counted at most one time, so two blocks cannot both reach two thirds in one call.

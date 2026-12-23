@@ -1,0 +1,44 @@
+id: chain-defi-ch-predict-health-factor
+title: "Predict the output: health factor in basis points"
+module: chain-defi
+type: predict-output
+difficulty: medium
+minutes: 12
+objective: Read integer health-factor code and see how the order of operations changes the result.
+lessons: [chain-defi]
+language: python
+instructions: |
+  A lending model writes the health factor in basis points, so `10000` means 1.0. Read the program **without running
+  it** and type exactly what it prints.
+code: |
+  THRESHOLD = 8000        # 80% in basis points
+
+  def health(collateral, price, debt):
+      if debt == 0:
+          return "no debt"
+      return collateral * price * THRESHOLD // debt
+
+  def health_wrong(collateral, price, debt):
+      return collateral * price // debt * THRESHOLD
+
+  print(health(10, 100, 500))
+  print(health(10, 60, 500))
+  print(health_wrong(10, 60, 500))
+  print(health(10, 60, 480) < 10000)
+  print(health(10, 60, 0))
+answer: |
+  16000
+  9600
+  8000
+  False
+  no debt
+hints:
+  - "The first line is 10 * 100 * 8000 // 500."
+  - "In health_wrong, 600 // 500 is calculated first. What is left of the fraction?"
+  - "Exactly 10000 is not smaller than 10000."
+explanation: |
+  The first position has 1000 * 0.8 / 500 = 1.6. At a price of 60 it falls to 0.96 and can be liquidated. The wrong
+  version divides first: `600 // 500` is 1, so the result is 8000, or 0.8. In fact it can only ever return multiples of
+  8000, so many different positions look the same and some would be liquidated wrongly. With a debt of 480 the result is exactly 10000. The rule is "below
+  1.0", so this position is still safe; a test should cover this limit. The zero-debt case needs its own answer,
+  because a division by zero makes a Solidity call revert.

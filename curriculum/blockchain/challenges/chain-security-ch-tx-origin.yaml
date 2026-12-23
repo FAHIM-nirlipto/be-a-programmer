@@ -1,0 +1,46 @@
+id: chain-security-ch-tx-origin
+title: Who is really calling?
+module: chain-security
+type: code-reading
+difficulty: medium
+minutes: 10
+objective: Tell tx.origin apart from msg.sender in an access check, and choose the right fix.
+lessons: [chain-security]
+language: solidity
+instructions: |
+  You are reviewing a small wallet contract that a classmate wrote for their own testnet project. The wallet has one
+  owner, a normal account controlled by a person.
+code: |
+  contract PocketWallet {
+      address public immutable owner = msg.sender;
+
+      receive() external payable {}
+
+      function send(address payable to, uint256 amount) external {
+          require(tx.origin == owner, "not owner");
+          (bool ok, ) = to.call{value: amount}("");
+          require(ok, "send failed");
+      }
+  }
+question: Which finding is correct?
+options:
+  - "There is no problem: only the owner's key can start a transaction where tx.origin is the owner"
+  - "If the owner calls any malicious contract, that contract can call send, and tx.origin is still the owner. Compare msg.sender with owner instead"
+  - "The bug is the missing reentrancy guard; tx.origin is a safe check as long as the guard is added"
+  - "immutable variables cannot be compared, so the function always reverts and the money is locked"
+answer: 1
+hints:
+  - "Draw the chain of calls: owner, then some contract, then the wallet. Write tx.origin and msg.sender beside the last call."
+  - "The owner does sign the transaction, but for which contract did the owner want to sign it?"
+explanation: |
+  `tx.origin` is the account that started the whole transaction. `msg.sender` is the direct caller of this function.
+  When the owner uses another contract, for example to claim a free test token, that contract can call `send` on the
+  wallet. The direct caller is a stranger, but `tx.origin` still equals `owner`, so the check passes.
+
+  The first option is true as a statement about keys, but it misses the point: the owner signed something else. The fix
+  is `require(msg.sender == owner, "not owner")`, or OpenZeppelin's `Ownable` with `onlyOwner`. The Solidity
+  documentation says never to use `tx.origin` for authorisation.
+
+  Example finding: **High - any contract called by the owner can empty the wallet.** Impact: loss of the full balance.
+  Likelihood: medium, because the owner must be tricked once. Fix: authorise with `msg.sender`, and add a test in which
+  an intermediate contract calls `send` and must be refused.

@@ -1,0 +1,38 @@
+id: chain-careers-law-ch-safe-first-job
+title: Which first job would you accept?
+module: chain-careers-law
+type: multiple-choice
+difficulty: easy
+minutes: 8
+objective: Apply honesty, verification and local law to realistic offers.
+lessons: [chain-careers-law]
+instructions: |
+  Sadia lives in Dhaka and has just finished this track. She receives four offers in one week:
+
+  * **A** - Build a page where people in Bangladesh can exchange taka for stablecoins. Good salary, paid by bank. "The
+    central bank rule is old, ignore it."
+  * **B** - Write tests and documentation for a university's certificate registry on a private chain. Written
+    contract, bank payment, a named supervisor.
+  * **C** - Add a hidden function to a token so that the owner can block sales by other holders. Paid by bank.
+  * **D** - A security job, but she must first pay a "training deposit" of 5,000 taka.
+question: Which plan is the most responsible?
+options:
+  - "Accept B after reading the contract; refuse C and D; refuse A, because the circulars do not permit helping such exchange and the restriction is still in force"
+  - "Accept A, because a bank payment makes the work legal, and refuse the others"
+  - "Accept C, because the owner of a token may add any function, and the code is public anyway"
+  - "Refuse all four, because every use of blockchain technology by a developer is illegal in Bangladesh"
+answer: 0
+hints:
+  - "For each offer ask: who could be harmed, and were they told the truth?"
+  - "Is the 2022 circular really out of date? Look at what the October 2026 circular says about it."
+  - "The circulars describe virtual assets and services for exchanging, transferring or trading them. Which offers include that?"
+explanation: |
+  **A** is help with exchanging virtual assets. FE Circular No. 24 (15 September 2022) does not permit it, and FEPD-2
+  Circular No. 09 (29 October 2026) says that the restriction remains in force. How Sadia is paid does not change what
+  she builds. **C** deceives buyers: a hidden rule that blocks sales is a well-known fraud. **D** asks a worker to pay
+  for a job, which is a common scam.
+
+  **B** is ordinary, honest work with a contract and a named person. It involves no exchange or trading of virtual
+  assets, but Sadia should still read the terms and ask about anything unclear. The last option goes further than the
+  documents do. This is general information and not legal advice, and rules change, so she should read the current text
+  on the Bangladesh Bank website.

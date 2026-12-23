@@ -1,0 +1,103 @@
+id: agent-coding-ch-unique-edit
+title: Complete the edit tool
+module: agent-coding
+type: complete-code
+difficulty: medium
+minutes: 20
+objective: Finish an edit tool that applies a change only when it is safe, and explains every refusal.
+lessons: [agent-coding]
+language: python
+instructions: |
+  The program reads one JSON object from stdin: `{"file": "<text>", "edits": [{"old": "...", "new": "..."}, ...]}`.
+  Reading and printing are already written. Complete `apply_edit(text, old, new)`, which returns the new text and a
+  message.
+
+  Rules, checked in this order (a refused edit returns the text unchanged):
+
+  1. `old` is empty: `ERROR old text is empty`
+  2. `old` equals `new`: `ERROR nothing would change`
+  3. `old` is not in the text: `ERROR not found`
+  4. `old` is found more than once: `ERROR found <n> times, add more context`. Count **overlapping** matches too:
+     `aa` is found 2 times in `aaa`.
+  5. Otherwise replace it and return `OK line <n>`, where `<n>` is the line on which the match starts (the first line
+     is 1).
+
+  Each edit works on the result of the edits before it. The program prints one message per edit, then `---`, then the
+  final text.
+starter: |
+  import json
+  import sys
+
+  def apply_edit(text, old, new):
+      # TODO: check the four problems, then make the edit and report the line number
+      return text.replace(old, new), "OK line 1"
+
+  data = json.load(sys.stdin)
+  text = data["file"]
+  for edit in data["edits"]:
+      text, message = apply_edit(text, edit["old"], edit["new"])
+      print(message)
+  print("---")
+  print(text)
+hints:
+  - "str.count does not count overlapping matches. Check every start position with text.startswith(old, i)."
+  - The line number is 1 plus the number of newline characters before the match.
+  - "Collect positions = [i for i in range(len(text)) if text.startswith(old, i)] and make all decisions from that list."
+tests:
+  - name: one good edit
+    input: |
+      {"file": "a = 1\nb = 2\nprint(a)", "edits": [{"old": "b = 2", "new": "b = 3"}]}
+    expected: "OK line 2\n---\na = 1\nb = 3\nprint(a)"
+  - name: refused edits leave the text alone
+    input: |
+      {"file": "x = 0\ny = 0", "edits": [{"old": "= 0", "new": "= 1"}, {"old": "z", "new": "w"}, {"old": "x", "new": "x"}]}
+    expected: "ERROR found 2 times, add more context\nERROR not found\nERROR nothing would change\n---\nx = 0\ny = 0"
+  - name: later edits see earlier ones
+    input: |
+      {"file": "one", "edits": [{"old": "one", "new": "two\nthree"}, {"old": "three", "new": "four"}]}
+    expected: "OK line 1\nOK line 2\n---\ntwo\nfour"
+  - name: overlapping matches
+    input: |
+      {"file": "aaa", "edits": [{"old": "aa", "new": "b"}]}
+    expected: "ERROR found 2 times, add more context\n---\naaa"
+    hidden: true
+  - name: empty old text
+    input: |
+      {"file": "keep", "edits": [{"old": "", "new": "x"}, {"old": "", "new": ""}]}
+    expected: "ERROR old text is empty\nERROR old text is empty\n---\nkeep"
+    hidden: true
+  - name: match over two lines and a deletion
+    input: |
+      {"file": "a\nb\nc", "edits": [{"old": "b\nc", "new": "d"}, {"old": "a\n", "new": ""}]}
+    expected: "OK line 2\nOK line 1\n---\nd"
+    hidden: true
+explanation: |
+  An edit tool should refuse when it is unsure. Each message says what to do next: "found 2 times, add more context" lets
+  the model repair its call in one step, while a silent wrong replacement may be noticed only days later. An empty `old`
+  needs its own rule, because Python finds an empty string at every position. The line number in the success message helps
+  the model, and also the person who reads the trace.
+solution: |
+  import json
+  import sys
+
+  def apply_edit(text, old, new):
+      if old == "":
+          return text, "ERROR old text is empty"
+      if old == new:
+          return text, "ERROR nothing would change"
+      positions = [i for i in range(len(text)) if text.startswith(old, i)]
+      if not positions:
+          return text, "ERROR not found"
+      if len(positions) > 1:
+          return text, f"ERROR found {len(positions)} times, add more context"
+      start = positions[0]
+      line = text.count("\n", 0, start) + 1
+      return text[:start] + new + text[start + len(old):], f"OK line {line}"
+
+  data = json.load(sys.stdin)
+  text = data["file"]
+  for edit in data["edits"]:
+      text, message = apply_edit(text, edit["old"], edit["new"])
+      print(message)
+  print("---")
+  print(text)

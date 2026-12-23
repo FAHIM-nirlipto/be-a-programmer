@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -10,6 +10,7 @@ import {
   ChevronDown,
   Code2,
   Flame,
+  FlaskConical,
   FolderKanban,
   LayoutDashboard,
   Library,
@@ -26,13 +27,14 @@ import {
   User,
   X,
 } from "lucide-react";
+import { CommandPalette, type PaletteLink } from "@/components/layout/CommandPalette";
 import { Logo } from "@/components/layout/Logo";
 import { MentorDrawer } from "@/components/mentor/MentorDrawer";
 import { useStudyReminder } from "@/components/planner/reminder";
 import { http } from "@/lib/api";
 import { useT, type MessageKey } from "@/lib/i18n";
 import { useMe } from "@/lib/queries";
-import type { Dashboard, SearchHit } from "@/lib/types";
+import type { Dashboard } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/stores/auth";
 import { usePrefs } from "@/stores/prefs";
@@ -61,6 +63,7 @@ const GROUPS: { key: MessageKey; items: NavItem[] }[] = [
     items: [
       { to: "/challenges", key: "nav.challenges", icon: Swords },
       { to: "/playground", key: "nav.playground", icon: Code2 },
+      { to: "/labs", key: "nav.labs", icon: FlaskConical },
       { to: "/debug-lab", key: "nav.debugLab", icon: Bug, advanced: true },
       { to: "/projects", key: "nav.projects", icon: FolderKanban },
     ],
@@ -154,74 +157,6 @@ function SideNav({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
-function GlobalSearch() {
-  const t = useT();
-  const [q, setQ] = useState("");
-  const [open, setOpen] = useState(false);
-  const navigate = useNavigate();
-  const box = useRef<HTMLDivElement>(null);
-  const [debounced, setDebounced] = useState("");
-  useEffect(() => {
-    const id = setTimeout(() => setDebounced(q.trim()), 250);
-    return () => clearTimeout(id);
-  }, [q]);
-  const results = useQuery({
-    queryKey: ["search", debounced],
-    queryFn: () => http.get<SearchHit[]>("/search", { q: debounced }),
-    enabled: debounced.length >= 2,
-  });
-  useEffect(() => {
-    const close = (e: MouseEvent) => {
-      if (box.current && !box.current.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
-  }, []);
-  return (
-    <div ref={box} className="relative w-full max-w-md">
-      <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" aria-hidden />
-      <input
-        type="search"
-        value={q}
-        onChange={(e) => {
-          setQ(e.target.value);
-          setOpen(true);
-        }}
-        onFocus={() => setOpen(true)}
-        placeholder={t("common.search")}
-        aria-label="Search"
-        className="h-10 w-full rounded-xl border border-border bg-surface pl-9 pr-3 text-sm placeholder:text-muted focus-visible:outline-2 focus-visible:outline-ring"
-      />
-      {open && debounced.length >= 2 && (
-        <div className="absolute left-0 right-0 top-12 z-50 max-h-96 overflow-auto rounded-xl border border-border bg-surface p-1 shadow-xl">
-          {results.isLoading && <p className="p-3 text-sm text-muted">Searching...</p>}
-          {results.data?.length === 0 && <p className="p-3 text-sm text-muted">No matches for “{debounced}”.</p>}
-          {results.data?.map((h) => (
-            <button
-              key={h.type + h.id}
-              type="button"
-              onClick={() => {
-                navigate(h.link);
-                setOpen(false);
-                setQ("");
-              }}
-              className="flex w-full cursor-pointer items-start gap-3 rounded-lg px-3 py-2 text-left hover:bg-surface-2"
-            >
-              <span className="mt-0.5 rounded bg-surface-2 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted">
-                {h.type.toLowerCase()}
-              </span>
-              <span className="min-w-0">
-                <span className="block truncate text-sm font-medium">{h.title}</span>
-                <span className="block truncate text-xs text-muted">{h.context}</span>
-              </span>
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
 function StatChips() {
   const token = useAuth((s) => s.token);
   const dash = useQuery({ queryKey: ["dashboard"], queryFn: () => http.get<Dashboard>("/dashboard"), enabled: !!token, staleTime: 30_000 });
@@ -275,6 +210,20 @@ export function AppShell({ children }: { children?: ReactNode }) {
   const setMentorOpen = usePrefs((s) => s.setMentorOpen);
   useEffect(() => setMobileOpen(false), [location.pathname]);
   useStudyReminder(); // daily study reminder fires on any signed-in page while a tab is open
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteOpen((o) => !o);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  const pages: PaletteLink[] = GROUPS.flatMap((g) => g.items)
+    .filter((i) => !i.admin || user?.role === "ADMIN")
+    .map((i) => ({ to: i.to, title: t(i.key), icon: i.icon }));
   const signOut = () => {
     clear();
     navigate("/");
@@ -335,15 +284,23 @@ export function AppShell({ children }: { children?: ReactNode }) {
           <Link to="/dashboard" className="lg:hidden">
             <Logo className="[&>span:last-child]:hidden sm:[&>span:last-child]:inline" />
           </Link>
-          <div className="hidden flex-1 md:block">
-            <GlobalSearch />
-          </div>
-          <div className="ml-auto flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setPaletteOpen(true)}
+            aria-label="Search"
+            aria-keyshortcuts="Control+K Meta+K"
+            className="ml-auto grid size-10 cursor-pointer place-items-center rounded-xl text-muted hover:bg-surface-2 hover:text-fg md:ml-0 md:flex md:w-full md:max-w-md md:justify-start md:gap-2.5 md:border md:border-border md:bg-surface md:px-3"
+          >
+            <Search className="size-4 shrink-0" aria-hidden />
+            <span className="hidden min-w-0 flex-1 truncate text-left text-sm md:block">{t("common.search")}</span>
+            <kbd className="hidden rounded border border-border bg-surface-2 px-1.5 py-0.5 font-mono text-[11px] md:block">Ctrl K</kbd>
+          </button>
+          <div className="flex items-center gap-2 md:ml-auto">
             <StatChips />
             <TopBarControls />
           </div>
         </header>
-        <main id="main" className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:py-8">
+        <main id="main" className="mx-auto w-full max-w-7xl px-4 pb-24 pt-6 sm:px-6 lg:pt-8">
           {children ?? <Outlet />}
         </main>
       </div>
@@ -358,6 +315,7 @@ export function AppShell({ children }: { children?: ReactNode }) {
         <Bot className="size-5" /> <span className="hidden sm:inline">{t("common.askMentor")}</span>
       </button>
       <MentorDrawer />
+      <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} pages={pages} />
     </div>
   );
 }

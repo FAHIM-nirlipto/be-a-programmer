@@ -1,0 +1,176 @@
+id: agent-context-ch-orphan-result
+title: "Debugging mission: it breaks after the tenth step"
+module: agent-context
+type: debugging-mission
+difficulty: medium
+minutes: 25
+objective: Find out why a history that is cut by message count becomes invalid, and cut it at a safe place.
+lessons: [agent-context]
+language: python
+scenario: |
+  A support agent works well in every short test. In production, long conversations fail with an error from the API, and always
+  after several tool calls. A colleague added `messages[-limit:]` last week to save money. She says: "It cannot be my change. The
+  list is only shorter, and shorter lists were always fine."
+instructions: |
+  The first line of stdin is `limit`, the largest number of messages to send. The other lines are the history, one message per line:
+  `user <text>`, `call <id>`, `result <id>` or `answer <text>`.
+
+  `send` checks the request like a server and prints it. **Do not change `send`.**
+
+  1. Pick the most likely root cause from the hypotheses.
+  2. Fix `trim(messages, limit)`: return the newest messages, at most `limit` of them, but the returned list must **start with
+     a `user` message**. If there is no `user` message among the newest `limit` messages, start at the last `user` message of the
+     whole history, even if the list is then longer than `limit`.
+errorOutput: |
+  $ python agent.py < long_conversation.txt
+  400: result c1 has no matching call before it
+hypotheses:
+  - text: The context window of the model is too small for long conversations.
+    correct: false
+    why: "Then a shorter history would help. This error is about the structure of the messages, not about their size."
+  - text: Tool ids are used twice in long conversations.
+    correct: false
+    why: "Look at the history. Each id appears in one call and one result."
+  - text: The tool c1 failed and returned no result.
+    correct: false
+    why: "The result is there. The message complains that the call is missing."
+  - text: The cut falls between a call and its result, so the list starts with a result whose call was removed.
+    correct: true
+starter: |
+  import sys
+
+
+  def send(messages):
+      """Checks the request like the server does."""
+      calls = set()
+      for kind, value in messages:
+          if kind == "call":
+              calls.add(value)
+          if kind == "result" and value not in calls:
+              print(f"400: result {value} has no matching call before it")
+              return
+      if not messages or messages[0][0] != "user":
+          print("400: the first message must come from the user")
+          return
+      print("200:", ", ".join(f"{kind} {value}" for kind, value in messages))
+
+
+  def trim(messages, limit):
+      return messages[-limit:]
+
+
+  lines = sys.stdin.read().splitlines()
+  history = [tuple(line.split(" ", 1)) for line in lines[1:] if line.strip()]
+  send(trim(history, int(lines[0])))
+hints:
+  - Print the first message that trim returns. Which kind is it, and what stood directly before it in the history?
+  - "Collect the positions of all user messages: [i for i, (kind, _) in enumerate(messages) if kind == 'user']."
+  - "The oldest allowed start is len(messages) - limit. Take the first user position that is not smaller. If there is none, take the last user position."
+tests:
+  - name: the cut hits a pair
+    input: |
+      4
+      user where is order 5
+      call c1
+      result c1
+      answer it is on the way
+      user and order 6
+      call c2
+    expected: |
+      200: user and order 6, call c2
+  - name: short history is unchanged
+    input: |
+      10
+      user hello
+      answer hi
+    expected: |
+      200: user hello, answer hi
+  - name: one long turn is kept complete
+    input: |
+      3
+      user hello
+      answer hi
+      user compare four shops
+      call c1
+      result c1
+      call c2
+      result c2
+    expected: |
+      200: user compare four shops, call c1, result c1, call c2, result c2
+  - name: the cut is already good
+    input: |
+      2
+      user a
+      answer b
+      user c
+      answer d
+    expected: |
+      200: user c, answer d
+    hidden: true
+  - name: limit one after a finished answer
+    input: |
+      1
+      user a
+      call c9
+      result c9
+      answer b
+    expected: |
+      200: user a, call c9, result c9, answer b
+    hidden: true
+  - name: several turns fit
+    input: |
+      5
+      user a
+      answer b
+      user c
+      answer d
+      user e
+      answer f
+    expected: |
+      200: user c, answer d, user e, answer f
+    hidden: true
+rootCause: |
+  `messages[-limit:]` counts messages and does not know that some of them belong together. As soon as the history is longer
+  than `limit`, the cut can fall between `call c1` and `result c1`. The server then sees a result without a call and rejects the
+  request. Short tests never reach the limit, so they never see the bug.
+
+  The safe cut is at a `user` message, because a new turn starts there and no pair is open:
+
+  ```python
+  starts = [i for i, (kind, _) in enumerate(messages) if kind == "user"]
+  allowed = [i for i in starts if i >= len(messages) - limit]
+  return messages[allowed[0] if allowed else starts[-1]:]
+  ```
+explanation: |
+  An agent's history has a structure, and trimming must respect it. The fix may return fewer messages than `limit`, or more when
+  the newest turn itself is long. That is the right trade: a request that is a little larger works, and a broken one does not. If
+  a single turn becomes too large, shorten the tool results or compact, but do not cut inside a pair. The lesson for testing:
+  include a conversation that is longer than your limit.
+solution: |
+  import sys
+
+
+  def send(messages):
+      """Checks the request like the server does."""
+      calls = set()
+      for kind, value in messages:
+          if kind == "call":
+              calls.add(value)
+          if kind == "result" and value not in calls:
+              print(f"400: result {value} has no matching call before it")
+              return
+      if not messages or messages[0][0] != "user":
+          print("400: the first message must come from the user")
+          return
+      print("200:", ", ".join(f"{kind} {value}" for kind, value in messages))
+
+
+  def trim(messages, limit):
+      starts = [i for i, (kind, _) in enumerate(messages) if kind == "user"]
+      allowed = [i for i in starts if i >= len(messages) - limit]
+      return messages[allowed[0] if allowed else starts[-1]:]
+
+
+  lines = sys.stdin.read().splitlines()
+  history = [tuple(line.split(" ", 1)) for line in lines[1:] if line.strip()]
+  send(trim(history, int(lines[0])))

@@ -1,0 +1,96 @@
+id: chain-blocks-merkle-ch-verify-proof
+title: Verify a Merkle proof
+module: chain-blocks-merkle
+type: write-code
+difficulty: medium
+minutes: 30
+objective: Check that a transaction is under a trusted root by using only its sibling hashes.
+lessons: [chain-blocks-merkle]
+language: python
+instructions: |
+  You are a light client. You trust the root from a block header, and a server gives you a proof.
+
+  Input:
+
+  * line 1: the trusted root, 64 hex characters
+  * line 2: the transaction text
+  * every other line: one proof step, `L <hash>` or `R <hash>`. The letter tells on which side the **sibling** is
+
+  Hash rules (all with SHA-256, on **bytes**, not on hex text):
+
+  * leaf = `sha256(0x00 + transaction as UTF-8)`
+  * inner node = `sha256(0x01 + left + right)`
+
+  Print `included (<n> steps)` when the calculated root equals the trusted root, otherwise `not included`.
+  If a proof step has another letter than `L` or `R`, or its hash is not exactly 64 hex characters, print
+  `malformed proof`.
+starter: |
+  import hashlib
+  import sys
+
+  lines = sys.stdin.read().splitlines()
+  root, tx, steps = lines[0], lines[1], lines[2:]
+
+  current = hashlib.sha256(b"\x00" + tx.encode()).digest()
+  # TODO: check the format of every step and combine current with the siblings
+  print("included" if current.hex() == root else "not included")
+hints:
+  - Start with the leaf. After each step, current becomes the parent hash.
+  - "If the sibling is on the right, the parent is node(current, sibling). If it is on the left, swap them."
+  - "Use re.fullmatch(r'[LR] [0-9a-f]{64}', step) for the format, and bytes.fromhex(...) to get bytes."
+tests:
+  - name: two transactions
+    input: "3a57f861f4c12b1ef646a9e12eea625275365db93cb23083b4c0563d2a98e281\nrina->omar 30\nR 1a25c4526111960d1981cd37323b5acf7e017d2ee0b36b2d4a0bf3b1738dd1f5\n"
+    expected: "included (1 steps)"
+  - name: five transactions, left and right siblings
+    input: "6040b8a00b5a8eef7e3c424a38ab47523900baec6ec46f5957d602b157a5847c\nsadia->rina 5\nR 5457057fa3e7e290a6d36aa1a58e5583eaacaa448efac66929f1bcca524e1edf\nL 3a57f861f4c12b1ef646a9e12eea625275365db93cb23083b4c0563d2a98e281\nR e578c16e54211742b5f6c58970aa4f218c55c06c7169035648aaa962250067eb\n"
+    expected: "included (3 steps)"
+  - name: changed amount
+    input: "6040b8a00b5a8eef7e3c424a38ab47523900baec6ec46f5957d602b157a5847c\nsadia->rina 500\nR 5457057fa3e7e290a6d36aa1a58e5583eaacaa448efac66929f1bcca524e1edf\nL 3a57f861f4c12b1ef646a9e12eea625275365db93cb23083b4c0563d2a98e281\nR e578c16e54211742b5f6c58970aa4f218c55c06c7169035648aaa962250067eb\n"
+    expected: "not included"
+  - name: right hash on the wrong side
+    input: "6040b8a00b5a8eef7e3c424a38ab47523900baec6ec46f5957d602b157a5847c\nsadia->rina 5\nL 5457057fa3e7e290a6d36aa1a58e5583eaacaa448efac66929f1bcca524e1edf\nL 3a57f861f4c12b1ef646a9e12eea625275365db93cb23083b4c0563d2a98e281\nR e578c16e54211742b5f6c58970aa4f218c55c06c7169035648aaa962250067eb\n"
+    expected: "not included"
+    hidden: true
+  - name: block with one transaction
+    input: "fab21807a50b963112ae856a4a1402747dc32ff18e13c7dea3c996ca6e658076\nrina->omar 30\n"
+    expected: "included (0 steps)"
+    hidden: true
+  - name: a step is missing
+    input: "6040b8a00b5a8eef7e3c424a38ab47523900baec6ec46f5957d602b157a5847c\nsadia->rina 5\nR 5457057fa3e7e290a6d36aa1a58e5583eaacaa448efac66929f1bcca524e1edf\nL 3a57f861f4c12b1ef646a9e12eea625275365db93cb23083b4c0563d2a98e281\n"
+    expected: "not included"
+    hidden: true
+  - name: malformed steps
+    input: "6040b8a00b5a8eef7e3c424a38ab47523900baec6ec46f5957d602b157a5847c\nsadia->rina 5\nR 5457057fa3e7e290a6d36aa1a58e5583eaacaa448efac66929f1bcca524e1edf\nX 3a57f861f4c12b1ef646a9e12eea625275365db93cb23083b4c0563d2a98e281\nR e578c16e54211742b5f6c58970aa4f218c55c06c7169035648aaa962250067eb\n"
+    expected: "malformed proof"
+    hidden: true
+  - name: hash is too short
+    input: "6040b8a00b5a8eef7e3c424a38ab47523900baec6ec46f5957d602b157a5847c\nsadia->rina 5\nR 5457057fa3e7e290a6d36aa1a58e5583eaacaa448efac66929f1bcca524e1e\nL 3a57f861f4c12b1ef646a9e12eea625275365db93cb23083b4c0563d2a98e281\nR e578c16e54211742b5f6c58970aa4f218c55c06c7169035648aaa962250067eb\n"
+    expected: "malformed proof"
+    hidden: true
+  - name: moved-up last transaction
+    input: "6040b8a00b5a8eef7e3c424a38ab47523900baec6ec46f5957d602b157a5847c\nrina->tareq 9\nL ac067a04743169c4b96c38c44da66c01447227ce8d8b298c7d48a0f1c04cf5fd\n"
+    expected: "included (1 steps)"
+    hidden: true
+explanation: |
+  The verifier needs one hash operation per level, never the other transactions. Two details decide whether it is
+  correct: hashing bytes instead of hex text, and using the side of every sibling. The prefixes 0x00 and 0x01 stop
+  an attacker from presenting an inner node as a transaction. A block with one transaction has an empty proof, and its
+  root is simply the leaf hash.
+solution: |
+  import hashlib
+  import re
+  import sys
+
+  def verify(root, tx, steps):
+      current = hashlib.sha256(b"\x00" + tx.encode()).digest()
+      for step in steps:
+          if not re.fullmatch(r"[LR] [0-9a-f]{64}", step):
+              return "malformed proof"
+          sibling = bytes.fromhex(step[2:])
+          pair = current + sibling if step[0] == "R" else sibling + current
+          current = hashlib.sha256(b"\x01" + pair).digest()
+      return f"included ({len(steps)} steps)" if current.hex() == root else "not included"
+
+  lines = sys.stdin.read().splitlines()
+  print(verify(lines[0], lines[1], lines[2:]))

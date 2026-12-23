@@ -1,6 +1,6 @@
 # Project Status - Be A Programmer
 
-_Last updated: 2026-12-03._
+_Last updated: 2026-12-23._
 
 ## Summary
 
@@ -25,11 +25,11 @@ Backend http://localhost:8095 (Swagger `/swagger-ui.html`) · Frontend http://lo
 
 | Area | Evidence |
 |---|---|
-| Curriculum | **298 lessons, 415 challenges, 45 projects, 272 interview questions, 30 resources, 11 Bangla lessons**. `python scripts/validate_curriculum.py --run` → **0 errors, 0 warnings**: every exercise solution, challenge solution (against every test, and every starter fails at least one), predict-output answer and runnable example was executed. |
-| Coverage | Foundations 32/32 modules, Java 60/60, Python 38/38, Django 37/37, Database 20/20, ML 29/29, AI 19/19, Full Stack 16/16, QA 16/16. All 267 modules have lessons; no module is *Planned* any more (the last 26 were written 2026-12-03, see `docs/CURRICULUM_COVERAGE.md`). ML/AI library code (scikit-learn, PyTorch, TensorFlow, Hugging Face, MLflow) is `norun` because the sandbox runs stdlib Python only; their exercises and challenges model the ideas in plain Python. |
+| Curriculum | **12 tracks, 356 lessons, 588 challenges, 54 projects, 333 interview questions, 11 Bangla lessons**. `python scripts/validate_curriculum.py --run` → **0 errors, 0 warnings**: every exercise solution, challenge solution (against every test, and every starter fails at least one), predict-output answer and runnable example was executed. |
+| Coverage | Foundations 32/32 modules, Java 60/60, Python 38/38, Django 37/37, Database 20/20, ML 29/29, AI 19/19, Full Stack 16/16, QA 16/16, Cyber Security 22/22, AI Agent Developer 18/18, Blockchain Developer 18/18. All 325 modules have lessons; no module is *Planned* any more (the last 26 were written 2026-12-03, see `docs/CURRICULUM_COVERAGE.md`). ML/AI library code (scikit-learn, PyTorch, TensorFlow, Hugging Face, MLflow) is `norun` because the sandbox runs stdlib Python only; their exercises and challenges model the ideas in plain Python. |
 | Backend tests | `mvn test`: **37/37 pass**. Covers the curriculum loader on the real content (0 issues), auth, the full learner journey, sandbox security per language, competency rules, achievement rules, the mentor including an Ollama adapter against a fake server. |
-| Frontend tests | `npm test`: **31/31 pass**. `npx tsc -b` is clean and `vite build` succeeds. |
-| Browser E2E | Playwright `e2e/journey.spec.ts`: register → onboard as Java developer → real Java run → 100% quiz → exercise → achievement → hidden-test challenge → portfolio (**passes**). `e2e/smoke.spec.ts`: 14 pages, no errors, no horizontal scroll on desktop **and** mobile (**passes**). |
+| Frontend tests | `npm test`: **40/40 pass**. `npx tsc -b` is clean and `vite build` succeeds. |
+| Browser E2E | Playwright `e2e/journey.spec.ts`: register → onboard as Java developer → real Java run → 100% quiz → exercise → achievement → hidden-test challenge → portfolio (**passes**). `e2e/smoke.spec.ts`: 18 pages, no errors, no horizontal scroll on desktop **and** mobile (**passes**). |
 | Starter projects | Spring Boot API 36 tests, Django API 42, Java console 26, ML 20, React portal 35, local RAG 19, coding examples. All pass. Both backends follow `starter-projects/API_CONTRACT.md` (incl. the JWT `roles` claim). |
 | Launchers | `BeAProgrammer-Off.cmd` frees 8095/5178. `BeAProgrammer-On.cmd` starts both, checks health and opens the browser. |
 
@@ -42,6 +42,13 @@ Backend http://localhost:8095 (Swagger `/swagger-ui.html`) · Frontend http://lo
   - Java's file/network policy needs a JDK 21-23 runner (it was removed in JDK 24).
   - Python audit hooks and Node's permission model are defence in depth, not a boundary.
   - Use Docker mode for shared hosting (`docs/CODE_EXECUTION_SECURITY.md`).
+- **AI Agent and Blockchain tracks (2026-12-23):** agents are taught with scripted models and contracts with Python
+  models, because the sandbox has no network and no Solidity compiler. Complete Solidity contracts in the lessons were
+  compiled once with solc 0.8.39; TSX and Anthropic SDK snippets were checked against docs but not run. The three
+  projects per track are briefs without starter code.
+- **Facts to re-check:** Ethereum gas numbers after the Glamsterdam upgrade (listed as tentatively January 2027), the MCP
+  revision (lesson describes 2026-07-28), and the Bangladesh Bank circular in `chain-careers-law` (valid one year from
+  2026-10-29).
 - **Bangla:** UI navigation and 11 lessons are translated. New page texts are English-only. Bangla lessons use
   translated section headings.
 - **Reminders:** only fire while a browser tab is open (there is no push server, by design).

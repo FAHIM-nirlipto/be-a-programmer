@@ -1,0 +1,133 @@
+id: agent-tools-ch-helpful-errors
+title: Errors a model can learn from
+module: agent-tools
+type: complete-code
+difficulty: medium
+minutes: 30
+objective: Check tool arguments against a schema and explain every problem so that the next call can be right.
+lessons: [agent-tools]
+language: python
+instructions: |
+  The tool `create_task` has the schema in the starter. Each line of stdin is the JSON object of arguments that a model sent.
+  Complete `problems(args)` so that it returns a list of messages, in this order:
+
+  1. For each unknown argument, in the order of the JSON object:
+     `unknown argument '<name>'`, followed by `, did you mean '<close>'?` if `difflib.get_close_matches(name, list(SCHEMA), n=1)`
+     finds a name.
+  2. Then for each parameter of the schema, in the order of the schema:
+     * required but missing: `missing '<name>' (<example>)`
+     * given with the wrong Python type: `'<name>' must be <kind>, got <JSON value>`. Print the value with `json.dumps`.
+       `true` and `false` are not integers.
+     * type is right, but the value is not in `enum`: `'<name>' must be one of <a>, <b>, <c>, got <JSON value>`
+     * type is right, but the value is outside `min` and `max`: `'<name>' must be from <min> to <max>, got <value>`
+
+  The main program is finished. It prints `ok`, or `error: ` and the messages joined with `; `.
+starter: |
+  import difflib
+  import json
+  import sys
+
+  SCHEMA = {
+      "title": {"kind": "a string", "type": str, "required": True, "example": 'for example "Call the bank"'},
+      "priority": {"kind": "a string", "type": str, "required": True, "example": "low, normal or high",
+                   "enum": ["low", "normal", "high"]},
+      "days": {"kind": "an integer", "type": int, "min": 1, "max": 30},
+  }
+
+  def problems(args):
+      found = []
+      for name in args:
+          if name not in SCHEMA:
+              found.append(f"unknown argument '{name}'")   # TODO: add the suggestion
+      for name, rule in SCHEMA.items():
+          pass   # TODO: missing, type, enum, range
+      return found
+
+  for line in sys.stdin:
+      if line.strip():
+          found = problems(json.loads(line))
+          print("error: " + "; ".join(found) if found else "ok")
+hints:
+  - "get_close_matches returns a list, which may be empty. Add the suggestion only when the list has an item."
+  - "Use continue after a missing or badly typed argument. Then the enum and range checks only see values of the right type."
+  - "The type test is: isinstance(value, rule['type']) and not isinstance(value, bool)."
+tests:
+  - name: good calls
+    input: |
+      {"title": "Call the bank", "priority": "high"}
+      {"title": "Buy tea", "priority": "low", "days": 30}
+    expected: |
+      ok
+      ok
+  - name: wrong names
+    input: |
+      {"titel": "Call the bank", "priority": "high"}
+      {"title": "Buy tea", "priority": "low", "colour": "red"}
+    expected: |
+      error: unknown argument 'titel', did you mean 'title'?; missing 'title' (for example "Call the bank")
+      error: unknown argument 'colour'
+  - name: wrong values
+    input: |
+      {"title": "Buy tea", "priority": "urgent", "days": 0}
+      {"title": 5, "priority": "low", "days": "3"}
+    expected: |
+      error: 'priority' must be one of low, normal, high, got "urgent"; 'days' must be from 1 to 30, got 0
+      error: 'title' must be a string, got 5; 'days' must be an integer, got "3"
+  - name: booleans, null and numbers with a fraction
+    input: |
+      {"title": "x", "priority": "low", "days": true}
+      {"title": null, "priority": "low", "days": 2.5}
+    expected: |
+      error: 'days' must be an integer, got true
+      error: 'title' must be a string, got null; 'days' must be an integer, got 2.5
+    hidden: true
+  - name: nothing given, and everything wrong
+    input: |
+      {}
+      {"day": 3, "prioritys": "low", "days": 31}
+    expected: |
+      error: missing 'title' (for example "Call the bank"); missing 'priority' (low, normal or high)
+      error: unknown argument 'day', did you mean 'days'?; unknown argument 'prioritys', did you mean 'priority'?; missing 'title' (for example "Call the bank"); missing 'priority' (low, normal or high); 'days' must be from 1 to 30, got 31
+    hidden: true
+explanation: |
+  Every message contains what the model needs for the next attempt: the argument, the allowed values and the value it
+  sent. The suggestion for `titel` turns an unknown name into a one-step repair. All problems are reported at once,
+  since each extra round is another model call. The `bool` test is needed because `True` is an `int` in Python. The
+  number `2.5` fails without special code, because it is a `float`.
+solution: |
+  import difflib
+  import json
+  import sys
+
+  SCHEMA = {
+      "title": {"kind": "a string", "type": str, "required": True, "example": 'for example "Call the bank"'},
+      "priority": {"kind": "a string", "type": str, "required": True, "example": "low, normal or high",
+                   "enum": ["low", "normal", "high"]},
+      "days": {"kind": "an integer", "type": int, "min": 1, "max": 30},
+  }
+
+  def problems(args):
+      found = []
+      for name in args:
+          if name not in SCHEMA:
+              close = difflib.get_close_matches(name, list(SCHEMA), n=1)
+              found.append(f"unknown argument '{name}'" + (f", did you mean '{close[0]}'?" if close else ""))
+      for name, rule in SCHEMA.items():
+          if name not in args:
+              if rule.get("required"):
+                  found.append(f"missing '{name}' ({rule['example']})")
+              continue
+          value = args[name]
+          if not isinstance(value, rule["type"]) or isinstance(value, bool):
+              found.append(f"'{name}' must be {rule['kind']}, got {json.dumps(value)}")
+              continue
+          if "enum" in rule and value not in rule["enum"]:
+              found.append(f"'{name}' must be one of {', '.join(rule['enum'])}, got {json.dumps(value)}")
+          if "min" in rule and not rule["min"] <= value <= rule["max"]:
+              found.append(f"'{name}' must be from {rule['min']} to {rule['max']}, got {value}")
+      return found
+
+  for line in sys.stdin:
+      if line.strip():
+          found = problems(json.loads(line))
+          print("error: " + "; ".join(found) if found else "ok")

@@ -1,11 +1,12 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ArrowRight, Clock, Minus, Plus, Star } from "lucide-react";
-import { TrackIcon, coverageText } from "@/components/roadmap/meta";
+import { ArrowRight, Clock, FlaskConical, Minus, Plus, Star } from "lucide-react";
+import { PATH_GROUPS, TRACK_LAB, TrackIcon, coverageText, inGroup, type PathGroup } from "@/components/roadmap/meta";
 import { Badge, PageHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { EmptyState, ErrorState, ProgressBar, Skeleton } from "@/components/ui/misc";
+import { EmptyState, ErrorState, ProgressBar, Segmented, Skeleton } from "@/components/ui/misc";
 import { errorMessage, http } from "@/lib/api";
 import { useMe, useTracks } from "@/lib/queries";
 import type { Profile, TrackSummary } from "@/lib/types";
@@ -22,9 +23,9 @@ function useProfileUpdate() {
 
 function TrackCard({ t, career, extra, onCareer, onToggleExtra, busy }: { t: TrackSummary; career: boolean; extra: boolean; onCareer: () => void; onToggleExtra: () => void; busy: boolean }) {
   const progress = t.progressPercent ?? 0;
+  const lab = TRACK_LAB[t.id];
   return (
-    <article className={`card relative flex min-w-0 flex-col overflow-hidden p-5 ${career ? "ring-2 ring-accent/50" : ""}`}>
-      <span className="absolute inset-x-0 top-0 h-1" style={{ backgroundColor: t.color }} aria-hidden />
+    <article className={`card flex min-w-0 flex-col p-5 ${career ? "ring-2 ring-accent" : ""}`}>
       <div className="flex items-start gap-3">
         <TrackIcon track={t} />
         <div className="min-w-0 flex-1">
@@ -96,6 +97,13 @@ function TrackCard({ t, career, extra, onCareer, onToggleExtra, busy }: { t: Tra
             Open roadmap <ArrowRight />
           </Link>
         </Button>
+        {lab && (
+          <Button asChild variant="outline" size="sm">
+            <Link to={`/labs?lab=${lab.lab}`}>
+              <FlaskConical /> Try the lab
+            </Link>
+          </Button>
+        )}
         {!career && (
           <>
             <Button variant="outline" size="sm" onClick={onCareer} disabled={busy}>
@@ -116,6 +124,7 @@ export default function RoadmapsPage() {
   const me = useMe();
   const update = useProfileUpdate();
   const profile = me.data?.profile;
+  const [group, setGroup] = useState<PathGroup>("all");
 
   const setCareer = (t: TrackSummary) =>
     update.mutate(
@@ -131,7 +140,9 @@ export default function RoadmapsPage() {
     );
   };
 
-  const sorted = [...(tracks.data ?? [])].sort((a, b) => Number(b.id === profile?.careerTrack) - Number(a.id === profile?.careerTrack));
+  const sorted = (tracks.data ?? [])
+    .filter((t) => inGroup(t.id, group))
+    .sort((a, b) => Number(b.id === profile?.careerTrack) - Number(a.id === profile?.careerTrack));
 
   return (
     <div>
@@ -154,6 +165,7 @@ export default function RoadmapsPage() {
       )}
       {tracks.isError && <ErrorState message={errorMessage(tracks.error)} onRetry={() => tracks.refetch()} />}
       {tracks.data && tracks.data.length === 0 && <EmptyState title="No roadmaps loaded" description="Ask an admin to reload the curriculum." />}
+      <Segmented label="Filter career paths" value={group} onChange={setGroup} options={PATH_GROUPS} className="mb-5" />
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {sorted.map((t) => (
           <TrackCard

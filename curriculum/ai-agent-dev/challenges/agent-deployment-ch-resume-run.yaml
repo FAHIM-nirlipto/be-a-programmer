@@ -1,0 +1,179 @@
+id: agent-deployment-ch-resume-run
+title: Continue after the crash
+module: agent-deployment
+type: write-code
+difficulty: hard
+minutes: 35
+objective: Rebuild the state of a run from its event log and choose the one safe next action.
+lessons: [agent-deployment]
+language: python
+instructions: |
+  A worker crashed. Another worker reads the event log of the run and must decide what to do next. Each line of stdin is one
+  event, in the correct order:
+
+  | event | meaning |
+  |---|---|
+  | `started <max steps>` | always the first event |
+  | `decided <step> <tool>` | the model chose this tool, and the decision was saved |
+  | `done <step>` | the tool finished and its result was saved |
+  | `ask <step>` | this decided step waits for a person |
+  | `approved <step>` / `rejected <step>` | the person's answer |
+  | `finished` or `cancelled` | the run ended |
+
+  Print two lines. The first is `completed: <tools of the done steps, separated by spaces>`, or `completed: none`.
+  The second is the next action, using the first rule that matches:
+
+  1. The run ended: `nothing to do: <finished|cancelled>`.
+  2. The last decided step has no `done` event:
+     * it is waiting for a person without an answer: `wait for approval of step <n>`;
+     * it was rejected: `tell the model that step <n> was rejected`;
+     * otherwise: `execute step <n> <tool> with key <n>:<tool>`.
+  3. The number of decided steps has reached the maximum: `stop: step limit`.
+  4. Otherwise: `ask the model for step <n>`.
+
+  If the log is empty, print only `no such run`. The crash may have cut the last line in half. If the **last** line is not a
+  complete event from the table, ignore it. All other lines are correct. Skip blank lines.
+starter: |
+  import sys
+
+  lines = [l.split() for l in sys.stdin.read().splitlines() if l.strip()]
+  tools = {}
+  done = []
+  for event in lines:
+      if event[0] == "decided":
+          tools[int(event[1])] = event[2]
+      elif event[0] == "done":
+          done.append(int(event[1]))
+
+  print("completed: " + " ".join(tools[n] for n in done))
+  # TODO: the broken last line, approvals, and the next action
+  print(f"ask the model for step {len(done) + 1}")
+hints:
+  - First write is_complete(event), which knows how many words each event needs and which of them are numbers. Use it only for the last line.
+  - Keep one status per step - decided, waiting, approved, rejected or done - and let each event change it.
+  - "After the loop, last = max(tools) if tools else 0. If the status of last is not done, rule 2 decides. Otherwise compare last with the maximum."
+tests:
+  - name: continue with the next step
+    input: |
+      started 5
+      decided 1 get_order
+      done 1
+    expected: "completed: get_order\nask the model for step 2"
+  - name: decision saved, result not saved
+    input: |
+      started 5
+      decided 1 get_order
+      done 1
+      decided 2 refund
+    expected: "completed: get_order\nexecute step 2 refund with key 2:refund"
+  - name: waiting for a person
+    input: |
+      started 5
+      decided 1 refund
+      ask 1
+    expected: "completed: none\nwait for approval of step 1"
+  - name: approved, then rejected
+    input: |
+      started 4
+      decided 1 refund
+      ask 1
+      approved 1
+      done 1
+      decided 2 send_email
+      ask 2
+      rejected 2
+    expected: "completed: refund\ntell the model that step 2 was rejected"
+  - name: approved but not executed
+    input: |
+      started 1
+      decided 1 refund
+      ask 1
+      approved 1
+    expected: "completed: none\nexecute step 1 refund with key 1:refund"
+    hidden: true
+  - name: step limit
+    input: |
+      started 2
+      decided 1 a
+      done 1
+      decided 2 b
+      done 2
+    expected: "completed: a b\nstop: step limit"
+    hidden: true
+  - name: last line cut in half
+    input: "started 3\ndecided 1 search\ndone 1\ndecided 2"
+    expected: "completed: search\nask the model for step 2"
+    hidden: true
+  - name: cut word at the end
+    input: "started 3\ndecided 1 search\ndon"
+    expected: "completed: none\nexecute step 1 search with key 1:search"
+    hidden: true
+  - name: finished run
+    input: |
+      started 3
+      decided 1 search
+      done 1
+      finished
+    expected: "completed: search\nnothing to do: finished"
+    hidden: true
+  - name: only a broken first line
+    input: "start"
+    expected: "no such run"
+    hidden: true
+explanation: |
+  The log is the truth, and the state is only a summary of it. The interesting case is a decision without a result. The
+  worker cannot know if the action happened, so it executes the **saved** decision again with the same key, and the service
+  behind the tool must recognise the key. Asking the model again could produce a different action and leave the first one
+  half done.
+
+  Ignoring an incomplete last line is a normal technique for append-only logs: the write that was interrupted was never
+  confirmed. Real databases do this for you, which is a good reason to use one.
+solution: |
+  import sys
+
+  SHAPES = {"started": "n", "decided": "nt", "done": "n", "ask": "n", "approved": "n", "rejected": "n",
+            "finished": "", "cancelled": ""}
+
+  def is_complete(event):
+      shape = SHAPES.get(event[0])
+      if shape is None or len(event) != len(shape) + 1:
+          return False
+      return all(word.isdigit() for word, kind in zip(event[1:], shape) if kind == "n")
+
+  def main():
+      events = [l.split() for l in sys.stdin.read().splitlines() if l.strip()]
+      if events and not is_complete(events[-1]):
+          events.pop()
+      if not events:
+          print("no such run")
+          return
+      limit, ended, tools, status = 0, None, {}, {}
+      for event in events:
+          kind = event[0]
+          if kind == "started":
+              limit = int(event[1])
+          elif kind in ("finished", "cancelled"):
+              ended = kind
+          else:
+              step = int(event[1])
+              status[step] = kind
+              if kind == "decided":
+                  tools[step] = event[2]
+
+      completed = [tools[n] for n in tools if status[n] == "done"]
+      print("completed: " + (" ".join(completed) or "none"))
+      last = max(tools) if tools else 0
+      if ended:
+          print(f"nothing to do: {ended}")
+      elif last and status[last] == "ask":
+          print(f"wait for approval of step {last}")
+      elif last and status[last] == "rejected":
+          print(f"tell the model that step {last} was rejected")
+      elif last and status[last] != "done":
+          print(f"execute step {last} {tools[last]} with key {last}:{tools[last]}")
+      elif last >= limit:
+          print("stop: step limit")
+      else:
+          print(f"ask the model for step {last + 1}")
+
+  main()

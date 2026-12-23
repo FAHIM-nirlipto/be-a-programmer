@@ -1,0 +1,176 @@
+id: chain-security-ch-reentrant-vault
+title: "Find the bug: the vault that pays before it writes"
+module: chain-security
+type: find-bug
+difficulty: medium
+minutes: 35
+objective: Fix a reentrancy bug in a model vault without breaking the case where a payment fails.
+lessons: [chain-security]
+language: python
+instructions: |
+  This is a model of your own vault. `Vault.withdraw` calls the receiver's code, as the EVM does when it sends ETH.
+  Fix **only** `Vault.withdraw`.
+
+  **Input**, one command per line:
+
+  * `deposit <who> <amount>` adds credit.
+  * `withdraw <who>` is a normal withdrawal.
+  * `reenter <who> <times>` is a withdrawal by a receiver that tries to withdraw again up to `<times>` times.
+  * `refuse <who>` is a withdrawal by a receiver that rejects the money.
+
+  **Output:** `deposit` prints nothing. The other commands print `<who> received <total>` or `revert: <reason>`. At the
+  end, the program prints `cash <vault cash>` and `owed <sum of credits>`.
+
+  A correct vault never pays anyone more than their credit. When a receiver refuses the money, the command prints
+  `revert: transfer failed`, and that person's credit must be the same as before.
+starter: |
+  import sys
+
+  class Revert(Exception):
+      pass
+
+  class Vault:
+      def __init__(self):
+          self.credit, self.cash = {}, 0
+
+      def deposit(self, who, amount):
+          self.credit[who] = self.credit.get(who, 0) + amount
+          self.cash += amount
+
+      def withdraw(self, who, receive):
+          amount = self.credit.get(who, 0)
+          if amount == 0:
+              raise Revert("nothing to withdraw")
+          if self.cash < amount:
+              raise Revert("vault is short of cash")
+          self.cash -= amount
+          if not receive(amount):
+              self.cash += amount
+              raise Revert("transfer failed")
+          self.credit[who] = 0
+
+  def run(vault, who, times, accepts):
+      got = []
+
+      def receive(amount):
+          if not accepts:
+              return False
+          got.append(amount)
+          if len(got) <= times:
+              try:
+                  vault.withdraw(who, receive)
+              except Revert:
+                  pass
+          return True
+
+      try:
+          vault.withdraw(who, receive)
+          print(f"{who} received {sum(got)}")
+      except Revert as error:
+          print("revert:", error)
+
+  vault = Vault()
+  for line in sys.stdin:
+      parts = line.split()
+      if not parts:
+          continue
+      if parts[0] == "deposit":
+          vault.deposit(parts[1], int(parts[2]))
+      elif parts[0] == "withdraw":
+          run(vault, parts[1], 0, True)
+      elif parts[0] == "reenter":
+          run(vault, parts[1], int(parts[2]), True)
+      elif parts[0] == "refuse":
+          run(vault, parts[1], 0, False)
+  print("cash", vault.cash)
+  print("owed", sum(vault.credit.values()))
+hints:
+  - "While receive() is running, what does self.credit[who] say? Compare it with self.cash."
+  - "Move the effect before the interaction."
+  - "In the EVM a revert undoes everything. In this model you must do it yourself: if receive returns False, put back both the cash and the credit."
+tests:
+  - name: honest use
+    input: "deposit rina 50\ndeposit karim 20\nwithdraw rina\nwithdraw rina\n"
+    expected: "rina received 50\nrevert: nothing to withdraw\ncash 20\nowed 20"
+  - name: a receiver that calls back
+    input: "deposit rina 90\ndeposit mallory 10\nreenter mallory 5\n"
+    expected: "mallory received 10\ncash 90\nowed 90"
+  - name: refused payment keeps the credit
+    input: "deposit rina 30\nrefuse rina\nwithdraw rina\n"
+    expected: "revert: transfer failed\nrina received 30\ncash 0\nowed 0"
+    hidden: true
+  - name: attack after a refused payment
+    input: "deposit rina 40\ndeposit mallory 10\nrefuse mallory\nreenter mallory 9\ndeposit mallory 5\nreenter mallory 9\nwithdraw rina\n"
+    expected: "revert: transfer failed\nmallory received 10\nmallory received 5\nrina received 40\ncash 0\nowed 0"
+    hidden: true
+  - name: unknown user
+    input: "reenter ghost 3\n"
+    expected: "revert: nothing to withdraw\ncash 0\nowed 0"
+    hidden: true
+explanation: |
+  With the credit set to 0 before the call, a nested `withdraw` finds nothing to pay. The two final numbers are a
+  useful invariant: `cash` must never be smaller than `owed`. The refuse case shows why the undo matters. A version
+  that clears the credit and forgets to restore it is safe against theft but destroys the user's money. In Solidity,
+  `revert SendFailed()` restores all of the state for you, but only if you check the result of the call.
+solution: |
+  import sys
+
+  class Revert(Exception):
+      pass
+
+  class Vault:
+      def __init__(self):
+          self.credit, self.cash = {}, 0
+
+      def deposit(self, who, amount):
+          self.credit[who] = self.credit.get(who, 0) + amount
+          self.cash += amount
+
+      def withdraw(self, who, receive):
+          amount = self.credit.get(who, 0)
+          if amount == 0:
+              raise Revert("nothing to withdraw")
+          if self.cash < amount:
+              raise Revert("vault is short of cash")
+          self.credit[who] = 0
+          self.cash -= amount
+          if not receive(amount):
+              self.cash += amount
+              self.credit[who] = amount
+              raise Revert("transfer failed")
+
+  def run(vault, who, times, accepts):
+      got = []
+
+      def receive(amount):
+          if not accepts:
+              return False
+          got.append(amount)
+          if len(got) <= times:
+              try:
+                  vault.withdraw(who, receive)
+              except Revert:
+                  pass
+          return True
+
+      try:
+          vault.withdraw(who, receive)
+          print(f"{who} received {sum(got)}")
+      except Revert as error:
+          print("revert:", error)
+
+  vault = Vault()
+  for line in sys.stdin:
+      parts = line.split()
+      if not parts:
+          continue
+      if parts[0] == "deposit":
+          vault.deposit(parts[1], int(parts[2]))
+      elif parts[0] == "withdraw":
+          run(vault, parts[1], 0, True)
+      elif parts[0] == "reenter":
+          run(vault, parts[1], int(parts[2]), True)
+      elif parts[0] == "refuse":
+          run(vault, parts[1], 0, False)
+  print("cash", vault.cash)
+  print("owed", sum(vault.credit.values()))

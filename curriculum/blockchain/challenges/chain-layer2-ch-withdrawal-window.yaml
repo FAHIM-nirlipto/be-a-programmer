@@ -1,0 +1,113 @@
+id: chain-layer2-ch-withdrawal-window
+title: Complete the withdrawal window
+module: chain-layer2
+type: complete-code
+difficulty: medium
+minutes: 30
+objective: Implement the rules that decide when a withdrawal from an optimistic rollup can be paid.
+lessons: [chain-layer2]
+language: python
+instructions: |
+  Complete the bridge contract of a model optimistic rollup.
+
+  **Input:** line 1 is the challenge period in seconds. The other lines are commands, with times that never go down:
+
+  * `post <batch> <time> <withdrawal id> ...` publishes a batch with zero or more withdrawals. Print `posted`.
+  * `dispute <batch> <time>` is a **correct** proof that the batch is false. If the time is **before** the end of the
+    period (`posted time + period`), the batch is removed: print `removed`. If the period has ended, print `too late`.
+    If the batch does not exist or was already removed, print `unknown batch`.
+  * `claim <withdrawal id> <time>` asks for payment. Print the first rule that applies:
+    1. already paid: `already paid`
+    2. not in any current batch: `not posted`
+    3. the period has not ended: `wait <seconds left>`
+    4. otherwise: `paid`
+
+  A withdrawal whose batch was removed can be posted again in a new batch, with a new period.
+starter: |
+  import sys
+
+  lines = [l.split() for l in sys.stdin if l.strip()]
+  PERIOD = int(lines[0][0])
+  batches = {}       # name -> (posted time, set of withdrawal ids)
+  paid = set()
+
+  def dispute(name, now):
+      # TODO: unknown batch / too late / removed
+      return "removed"
+
+  def claim(wid, now):
+      # TODO: already paid / not posted / wait / paid
+      return "paid"
+
+  for cmd, *args in lines[1:]:
+      if cmd == "post":
+          batches[args[0]] = (int(args[1]), set(args[2:]))
+          print("posted")
+      elif cmd == "dispute":
+          print(dispute(args[0], int(args[1])))
+      elif cmd == "claim":
+          print(claim(args[0], int(args[1])))
+hints:
+  - "The end of the window is posted + PERIOD. A dispute needs now < end, and a claim needs now >= end."
+  - "To remove a batch, delete it from the dictionary. Its withdrawals are then not found by claim."
+  - "In claim, check the paid set first. Then loop over batches.values() and look for the id."
+tests:
+  - name: honest batch
+    input: "100\npost b1 0 w1 w2\nclaim w1 40\nclaim w1 100\nclaim w1 101\nclaim w9 101\n"
+    expected: "posted\nwait 60\npaid\nalready paid\nnot posted"
+  - name: false batch is removed
+    input: "100\npost b1 0 w1\ndispute b1 99\nclaim w1 500\ndispute b1 500\n"
+    expected: "posted\nremoved\nnot posted\nunknown batch"
+  - name: the exact end of the period
+    input: "604800\npost b1 1000 w1\nclaim w1 605799\ndispute b1 605800\nclaim w1 605800\n"
+    expected: "posted\nwait 1\ntoo late\npaid"
+    hidden: true
+  - name: posted again after a removal
+    input: "10\npost b1 0 w1 w2\ndispute b1 5\npost b2 6 w1\nclaim w1 12\nclaim w2 16\nclaim w1 16\n"
+    expected: "posted\nremoved\nposted\nwait 4\nnot posted\npaid"
+    hidden: true
+  - name: empty batch and unknown batch
+    input: "10\npost b1 0\ndispute zz 1\nclaim w1 50\n"
+    expected: "posted\nunknown batch\nnot posted"
+    hidden: true
+explanation: |
+  The two time checks must be exact opposites. If a dispute were allowed at the same second in which a claim is paid,
+  a batch could be removed after its money had left. Making one rule `now < end` and the other `now >= end` leaves no
+  overlap and no gap. Checking `paid` first makes sure that a withdrawal cannot be paid twice, even if it appears in a
+  second batch. That record of finished messages is one of the most important parts of a real bridge.
+solution: |
+  import sys
+
+  lines = [l.split() for l in sys.stdin if l.strip()]
+  PERIOD = int(lines[0][0])
+  batches = {}       # name -> (posted time, set of withdrawal ids)
+  paid = set()
+
+  def dispute(name, now):
+      if name not in batches:
+          return "unknown batch"
+      if now >= batches[name][0] + PERIOD:
+          return "too late"
+      del batches[name]
+      return "removed"
+
+  def claim(wid, now):
+      if wid in paid:
+          return "already paid"
+      for posted, ids in batches.values():
+          if wid in ids:
+              end = posted + PERIOD
+              if now < end:
+                  return f"wait {end - now}"
+              paid.add(wid)
+              return "paid"
+      return "not posted"
+
+  for cmd, *args in lines[1:]:
+      if cmd == "post":
+          batches[args[0]] = (int(args[1]), set(args[2:]))
+          print("posted")
+      elif cmd == "dispute":
+          print(dispute(args[0], int(args[1])))
+      elif cmd == "claim":
+          print(claim(args[0], int(args[1])))

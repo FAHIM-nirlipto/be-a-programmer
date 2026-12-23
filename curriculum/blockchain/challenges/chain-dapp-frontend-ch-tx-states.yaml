@@ -1,0 +1,120 @@
+id: chain-dapp-frontend-ch-tx-states
+title: A transaction state machine
+module: chain-dapp-frontend
+type: write-code
+difficulty: medium
+minutes: 35
+objective: Turn wallet and network events into one honest status, and ignore events that do not belong.
+lessons: [chain-dapp-frontend]
+language: javascript
+instructions: |
+  Read events from stdin, one per line, and print the state after **each** event. The first state is `idle`.
+
+  | Event | Allowed when the state is | New state |
+  |---|---|---|
+  | `click` | idle, rejected, failed, cancelled, confirmed | `signing` |
+  | `reject` | signing | `rejected` |
+  | `hash <h>` | signing | `pending <h>` |
+  | `speedup <old> <new>` | pending with hash `<old>` | `pending <new>` |
+  | `cancel <old>` | pending with hash `<old>` | `cancelled` |
+  | `receipt <h> success` | pending with hash `<h>` | `included 1/3` |
+  | `receipt <h> reverted` | pending with hash `<h>` | `failed` |
+  | `block` | included | one more confirmation; at 3 the state is `confirmed` |
+  | `reorg` | included | back to `pending <h>` with the same hash |
+
+  Every other combination is ignored: print the unchanged state. For example, a receipt for an old hash must not
+  change anything. Skip blank lines.
+starter: |
+  const lines = require("fs").readFileSync(0, "utf8").split("\n").map(l => l.trim()).filter(Boolean);
+
+  let state = "idle";
+  let hash = null;
+  let confirmations = 0;
+
+  function show() {
+    return state;   // TODO: add the hash or the confirmation count where needed
+  }
+
+  for (const line of lines) {
+    const [event, a, b] = line.split(/\s+/);
+    if (event === "click") state = "signing";
+    if (event === "hash") { state = "pending"; hash = a; }
+    if (event === "receipt") state = "confirmed";   // TODO: this is the lie from the lesson
+    console.log(show());
+  }
+hints:
+  - "Keep the state name, the hash and the confirmation count in separate variables, and build the text in show()."
+  - "Write each rule as one if statement that checks BOTH the event and the current state. If no rule matches, nothing changes."
+  - "For receipt, speedup and cancel, also compare the hash in the event with the current hash."
+tests:
+  - name: happy path
+    input: "click\nhash 0xa\nreceipt 0xa success\nblock\nblock\n"
+    expected: "signing\npending 0xa\nincluded 1/3\nincluded 2/3\nconfirmed"
+  - name: rejected then tried again and reverted
+    input: "click\nreject\nclick\nhash 0xb\nreceipt 0xb reverted\n"
+    expected: "signing\nrejected\nsigning\npending 0xb\nfailed"
+  - name: speed up makes the old receipt meaningless
+    input: "click\nhash 0xa\nspeedup 0xa 0xc\nreceipt 0xa success\nreceipt 0xc success\n"
+    expected: "signing\npending 0xa\npending 0xc\npending 0xc\nincluded 1/3"
+    hidden: true
+  - name: double click and early events are ignored
+    input: "block\nreceipt 0xa success\nclick\nclick\nhash 0xa\nclick\nreject\n"
+    expected: "idle\nidle\nsigning\nsigning\npending 0xa\npending 0xa\npending 0xa"
+    hidden: true
+  - name: reorg resets confirmations
+    input: "click\nhash 0xa\nreceipt 0xa success\nblock\nreorg\nreceipt 0xa success\nblock\nblock\nreorg\n"
+    expected: "signing\npending 0xa\nincluded 1/3\nincluded 2/3\npending 0xa\nincluded 1/3\nincluded 2/3\nconfirmed\nconfirmed"
+    hidden: true
+  - name: cancel needs the right hash
+    input: "click\nhash 0xa\n\ncancel 0xz\ncancel 0xa\nreceipt 0xa success\n"
+    expected: "signing\npending 0xa\npending 0xa\ncancelled\ncancelled"
+    hidden: true
+explanation: |
+  Checking the event together with the current state removes a whole group of bugs. A second click while the wallet is
+  open cannot start a second payment, and a late receipt for a replaced transaction cannot show a false success. The
+  three confirmations here are only an example. A real app chooses the number by asking how much a wrong answer would
+  cost, or waits until the network reports the block as finalised.
+solution: |
+  const lines = require("fs").readFileSync(0, "utf8").split("\n").map(l => l.trim()).filter(Boolean);
+
+  const NEEDED = 3;
+  let state = "idle";
+  let hash = null;
+  let confirmations = 0;
+
+  function show() {
+    if (state === "pending") return `pending ${hash}`;
+    if (state === "included") return `included ${confirmations}/${NEEDED}`;
+    return state;
+  }
+
+  function apply(event, a, b) {
+    if (event === "click" && ["idle", "rejected", "failed", "cancelled", "confirmed"].includes(state)) {
+      state = "signing";
+      hash = null;
+    } else if (event === "reject" && state === "signing") {
+      state = "rejected";
+    } else if (event === "hash" && state === "signing") {
+      state = "pending";
+      hash = a;
+    } else if (event === "speedup" && state === "pending" && a === hash) {
+      hash = b;
+    } else if (event === "cancel" && state === "pending" && a === hash) {
+      state = "cancelled";
+    } else if (event === "receipt" && state === "pending" && a === hash) {
+      state = b === "success" ? "included" : "failed";
+      confirmations = 1;
+    } else if (event === "block" && state === "included") {
+      confirmations += 1;
+      if (confirmations === NEEDED) state = "confirmed";
+    } else if (event === "reorg" && state === "included") {
+      state = "pending";
+      confirmations = 0;
+    }
+  }
+
+  for (const line of lines) {
+    const [event, a, b] = line.split(/\s+/);
+    apply(event, a, b);
+    console.log(show());
+  }

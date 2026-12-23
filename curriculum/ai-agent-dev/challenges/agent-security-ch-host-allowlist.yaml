@@ -1,0 +1,130 @@
+id: agent-security-ch-host-allowlist
+title: The allowlist with a hole
+module: agent-security
+type: find-bug
+difficulty: medium
+minutes: 20
+objective: Repair a URL check so that a web tool can reach only the approved hosts.
+lessons: [agent-security]
+language: python
+instructions: |
+  An agent has a tool that downloads web pages. Before each request, `is_allowed(url, hosts)` decides whether the address is
+  safe. The current version looks for an allowed name anywhere in the address, so it accepts addresses that it should
+  refuse. No request is made in this exercise; the program only prints decisions.
+
+  The first line of stdin lists the allowed hosts, separated by spaces. A host such as `docs.example.com` allows exactly
+  that host. An entry that starts with a dot, such as `.example.org`, allows every **subdomain** of `example.org`, but not
+  `example.org` itself. Every other line is a URL. Skip blank lines.
+
+  Print `ALLOW` or `DENY` for each URL. A URL is allowed only if all of these are true:
+
+  * the scheme is `https` (any letter case);
+  * the host matches an entry (host names do not depend on letter case);
+  * there is no user name or password part (nothing before an `@` in the network part);
+  * there is no port, or the port is 443.
+
+  An address that cannot be parsed is `DENY`.
+starter: |
+  import sys
+
+  def is_allowed(url, hosts):
+      for host in hosts:
+          if host in url:
+              return True
+      return False
+
+  lines = sys.stdin.read().splitlines()
+  hosts = lines[0].split()
+  for url in lines[1:]:
+      if url.strip():
+          print("ALLOW" if is_allowed(url.strip(), hosts) else "DENY")
+hints:
+  - Do not search in the text. urllib.parse.urlsplit gives you scheme, hostname, username and port as separate values.
+  - "Reading .port raises ValueError when the port is not a valid number, and urlsplit itself can raise ValueError too."
+  - "For a dot entry, host.endswith('.example.org') is correct, because the dot is part of the text. Check that something stands before it."
+tests:
+  - name: normal addresses
+    input: |
+      docs.example.com
+      https://docs.example.com/guide
+      https://other.example.com/
+      http://docs.example.com/guide
+    expected: "ALLOW\nDENY\nDENY"
+  - name: the allowed name in the wrong place
+    input: |
+      docs.example.com
+      https://evil.test/?page=docs.example.com
+      https://docs.example.com.evil.test/
+      https://docs.example.com@evil.test/
+    expected: "DENY\nDENY\nDENY"
+  - name: subdomains
+    input: |
+      .example.org
+      https://wiki.example.org/a
+      https://a.b.example.org/
+      https://example.org/
+      https://notexample.org/
+    expected: "ALLOW\nALLOW\nDENY\nDENY"
+  - name: letter case and ports
+    input: |
+      Docs.Example.com
+      HTTPS://DOCS.example.COM/x
+      https://docs.example.com:443/x
+      https://docs.example.com:8443/x
+      https://docs.example.com:port/x
+    expected: "ALLOW\nALLOW\nDENY\nDENY"
+    hidden: true
+  - name: user part, broken and empty addresses
+    input: |
+      docs.example.com
+      https://user:pw@docs.example.com/
+      https://[broken/
+      docs.example.com
+      https:///docs.example.com
+    expected: "DENY\nDENY\nDENY\nDENY"
+    hidden: true
+  - name: empty allowlist
+    input: |
+
+      https://docs.example.com/
+    expected: "DENY"
+    hidden: true
+explanation: |
+  A URL has parts with different meanings, and only the host part decides where the request goes. `host in url` ignores the
+  parts, so the allowed name can be hidden in a query, before an `@`, or at the start of a longer host name. Parse first,
+  then compare whole values. When parsing fails, refuse.
+
+  In production this check is not complete. The tool must also check every redirect again, because an allowed page can
+  redirect to another host, and it must not reach private network addresses. A network rule outside the program (an egress
+  proxy or firewall) gives a second wall.
+solution: |
+  import sys
+  from urllib.parse import urlsplit
+
+  def is_allowed(url, hosts):
+      try:
+          parts = urlsplit(url)
+          port = parts.port
+      except ValueError:
+          return False
+      host = parts.hostname
+      if parts.scheme != "https" or not host:
+          return False
+      if parts.username is not None or parts.password is not None:
+          return False
+      if port not in (None, 443):
+          return False
+      for entry in hosts:
+          entry = entry.lower()
+          if entry.startswith("."):
+              if host.endswith(entry) and len(host) > len(entry):
+                  return True
+          elif host == entry:
+              return True
+      return False
+
+  lines = sys.stdin.read().splitlines()
+  hosts = lines[0].split()
+  for url in lines[1:]:
+      if url.strip():
+          print("ALLOW" if is_allowed(url.strip(), hosts) else "DENY")

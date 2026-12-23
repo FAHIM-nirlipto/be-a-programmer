@@ -1,0 +1,101 @@
+id: chain-hashing-ch-verify-chain
+title: Find the first broken block
+module: chain-hashing
+type: write-code
+difficulty: medium
+minutes: 30
+objective: Verify links and hashes of a chain and report the first problem precisely.
+lessons: [chain-hashing]
+language: python
+instructions: |
+  Each line of stdin is one block with three fields separated by `;`:
+
+      <prev>;<hash>;<data>
+
+  `prev` and `hash` are the first **16** hex characters of a SHA-256 hash (shortened to keep the lab readable; real
+  chains keep the full 32 bytes). A block's hash is calculated from its position (starting at 0), its `prev` and its
+  data, joined with `|`:
+
+      sha256("<position>|<prev>|<data>")  ->  first 16 hex characters
+
+  The first block must have sixteen zeros as `prev`. The data itself may contain `;` characters.
+
+  Check the blocks in order. For each block check the link first and then the hash. Print the first problem:
+
+  * `block <n>: broken link`
+  * `block <n>: bad hash`
+
+  If everything is correct print `valid <number of blocks> <hash of the last block>`. For empty input print `empty`.
+starter: |
+  import hashlib
+  import sys
+
+  ZERO = "0" * 16
+
+  def block_hash(position, prev, data):
+      return hashlib.sha256(f"{position}|{prev}|{data}".encode()).hexdigest()[:16]
+
+  blocks = [line.split(";") for line in sys.stdin.read().splitlines() if line]
+  # TODO: check every block
+  print("valid", len(blocks), blocks[-1][1])
+hints:
+  - Keep a variable with the hash that the next block must point to. What is its value before the first block?
+  - "Split only at the first two separators: line.split(';', 2)."
+  - For each block compare prev with the expected value, then compare the recalculated hash, then update the expected value.
+tests:
+  - name: three good blocks
+    input: "0000000000000000;0355f9b72540e86e;open shop\n0355f9b72540e86e;b4803d702b87ac63;rina pays omar 20\nb4803d702b87ac63;b7ced2043a5d7f11;close shop\n"
+    expected: "valid 3 b7ced2043a5d7f11"
+  - name: text was edited
+    input: "0000000000000000;0355f9b72540e86e;open shop\n0355f9b72540e86e;b4803d702b87ac63;rina pays omar 2\nb4803d702b87ac63;b7ced2043a5d7f11;close shop\n"
+    expected: "block 1: bad hash"
+  - name: a block was removed
+    input: "0000000000000000;0355f9b72540e86e;open shop\nb4803d702b87ac63;b7ced2043a5d7f11;close shop\n"
+    expected: "block 1: broken link"
+  - name: edited and rehashed
+    input: "0000000000000000;0355f9b72540e86e;open shop\n0355f9b72540e86e;74381d00add4c968;rina pays omar 2\nb4803d702b87ac63;b7ced2043a5d7f11;close shop\n"
+    expected: "block 2: broken link"
+    hidden: true
+  - name: separators inside the data
+    input: "0000000000000000;bdfadf82fedfcd75;note; with; separators\nbdfadf82fedfcd75;541c7e66f254e7e5;a|b\n541c7e66f254e7e5;391c508f61a567e1;\n"
+    expected: "valid 3 391c508f61a567e1"
+    hidden: true
+  - name: wrong first link
+    input: "1111111111111111;a88dc00f77571807;x\n"
+    expected: "block 0: broken link"
+    hidden: true
+  - name: problem in the last block
+    input: "0000000000000000;0355f9b72540e86e;open shop\n0355f9b72540e86e;b4803d702b87ac63;rina pays omar 20\nb4803d702b87ac63;ffffffffffffffff;close shop\n"
+    expected: "block 2: bad hash"
+    hidden: true
+  - name: no blocks
+    input: ""
+    expected: "empty"
+    hidden: true
+explanation: |
+  Checking only the links would miss a changed text, and checking only the hashes would miss a removed or swapped
+  block. You need both. The position is part of the hash, so a valid block cannot be moved to another place either.
+  Remember the limit of this check: it cannot notice a chain that was completely recalculated. For that you compare the
+  last hash with a value from an independent source.
+solution: |
+  import hashlib
+  import sys
+
+  ZERO = "0" * 16
+
+  def block_hash(position, prev, data):
+      return hashlib.sha256(f"{position}|{prev}|{data}".encode()).hexdigest()[:16]
+
+  def check(blocks):
+      if not blocks:
+          return "empty"
+      expected = ZERO
+      for position, (prev, digest, data) in enumerate(blocks):
+          if prev != expected:
+              return f"block {position}: broken link"
+          if block_hash(position, prev, data) != digest:
+              return f"block {position}: bad hash"
+          expected = digest
+      return f"valid {len(blocks)} {expected}"
+
+  print(check([line.split(";", 2) for line in sys.stdin.read().splitlines() if line]))

@@ -1,0 +1,50 @@
+id: agent-multi-agent-ch-read-handoff
+title: Read the hand-off
+module: agent-multi-agent
+type: code-reading
+difficulty: medium
+minutes: 12
+objective: Find what is lost when one agent passes work to another.
+lessons: [agent-multi-agent]
+language: python
+instructions: |
+  An orchestrator uses this code to hand work to a worker. The user wrote: "Compare flights from Dhaka to Bangkok on
+  12 March. I use a wheelchair, so no flight with a change of plane." The scripted model filled in the plan. The worker
+  returns a cheap flight with a change of plane. Read the code and find the cause.
+code: |
+  plan = {
+      "task": "Find the cheapest flight from Dhaka to Bangkok on 12 March",
+      "constraints": ["no change of plane"],
+      "notes": "user needs wheelchair support",
+  }
+
+  def make_brief(plan, max_chars=80):
+      brief = "Task: " + plan["task"]
+      for name in ("constraints", "notes"):
+          extra = f" | {name}: {plan[name]}"
+          if len(brief) + len(extra) <= max_chars:
+              brief += extra
+      return brief
+
+  def run_worker(brief):
+      return call_model(system="You find flights. Return one flight.", user=brief)
+
+  result = run_worker(make_brief(plan))
+  print(result)
+question: Why does the worker ignore the rule about changing planes?
+options:
+  - "The worker model is too small to understand the word 'constraints'."
+  - "The plan stores the constraints as a list, and a list cannot be placed in an f-string."
+  - "The brief has a length limit, so the constraints are dropped without any error, and the worker never sees them."
+  - "The worker can read the plan variable, but it decides that price is more important."
+answer: 2
+hints:
+  - Count roughly how long the first part of the brief is, and compare it with max_chars.
+  - What does make_brief do when the extra text does not fit? Does anyone find out?
+explanation: |
+  The task text alone is more than 60 characters, so adding the constraints passes the limit of 80. The `if` skips them
+  silently. The worker has its own context and knows only the brief, so for the worker the rule does not exist.
+
+  A list in an f-string is fine, and the worker cannot read the orchestrator's variables. Fixes: treat constraints as
+  required and raise an error if they do not fit, shorten the optional notes instead, and check the result in code (the
+  number of stops must be 0) before accepting it.

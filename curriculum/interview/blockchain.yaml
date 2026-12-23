@@ -1,0 +1,252 @@
+id: blockchain
+title: Blockchain Developer Interview
+track: blockchain
+questions:
+  - id: chain-iq-1
+    type: concept
+    difficulty: easy
+    question: A client wants to put their stock records on a blockchain. How do you decide if that is a good idea?
+    keyPoints: ["several parties write and do not trust one operator", "a normal database is the default", "public data and no deletion", "outside data still needs trust"]
+    answer: |
+      I start with a normal database, because it is cheaper, faster and easier to correct. A blockchain becomes
+      interesting only when **several independent parties** must write to shared records, **no single party** is
+      accepted as the operator, and the rules can be checked by code.
+
+      For one company's stock, none of that is true. I would also mention that data on a public chain cannot be deleted,
+      and that the chain cannot check whether a box is really on the shelf. If the client wants evidence that records
+      were not changed, signed logs or publishing a regular hash may be enough.
+  - id: chain-iq-2
+    type: concept
+    difficulty: easy
+    question: What is the difference between a transaction that was submitted, included and finalised?
+    keyPoints: ["hash means submitted", "receipt with status means included", "included can be reorganised or have reverted", "finalised is very hard to reverse"]
+    answer: |
+      **Submitted** means that a node accepted the transaction and we have a hash. It may still be replaced or never
+      included. **Included** means that it is in a block and has a receipt. The receipt's status can be success or
+      reverted, so inclusion alone is not success. The newest blocks can also be replaced in a reorg. **Finalised** means
+      that the network's consensus treats the block as settled, and reversing it would be extremely costly.
+
+      A frontend can show "included" quickly, but an action that cannot be undone, such as sending goods, should wait for
+      finality.
+  - id: chain-iq-3
+    type: concept
+    difficulty: easy
+    question: When would you choose ERC-20, ERC-721 or ERC-1155?
+    keyPoints: ["ERC-20 identical units", "ERC-721 unique ids with one owner", "ERC-1155 many ids with balances and batch transfers"]
+    answer: |
+      **ERC-20** fits identical units, such as points or votes. **ERC-721** fits items that are each unique and have
+      exactly one owner, such as numbered seats. **ERC-1155** holds many token types in one contract, with a balance per
+      id and batch transfers, so it fits games or ticket types.
+
+      In every case I would use a pinned release of an audited library and add only our own rules.
+  - id: chain-iq-4
+    type: technical
+    difficulty: medium
+    question: Explain how approve and transferFrom work, and the risk of an unlimited approval.
+    keyPoints: ["owner sets allowance for a spender", "spender pulls up to that amount", "unlimited approval exposes all present and future tokens", "exact amounts, revoke, permit"]
+    answer: |
+      The owner calls `approve(spender, amount)`, which records an allowance in the token contract. Later the spender
+      calls `transferFrom(owner, to, amount)`. The token checks the allowance and the balance, moves the tokens and
+      reduces the allowance.
+
+      With an unlimited approval, a bug or a stolen admin key in the spender puts the owner's whole balance at risk,
+      including tokens that arrive later. I ask for the exact amount, let users revoke, and handle tokens that need the
+      allowance to be zero before a change, for example with `SafeERC20.forceApprove`.
+    challenge: chain-tokens-ch-allowance-ledger
+  - id: chain-iq-5
+    type: technical
+    difficulty: medium
+    question: What is reentrancy, and how do you prevent it?
+    keyPoints: ["external call gives control to other code", "state not updated yet", "checks-effects-interactions", "guard as second layer", "cross-function and read-only variants"]
+    answer: |
+      When my contract calls another address, that code runs before my function continues. If my state is not updated yet,
+      it can call back and use the old state, for example to withdraw the same credit several times.
+
+      The main defence is **checks, effects, interactions**: check, update the state, then call out. I add a reentrancy
+      guard as a second layer. I also look at **other** functions that use the same state, and at other contracts that
+      read my values during the call, because a guard on one function does not protect those.
+    challenge: chain-security-ch-reentrant-vault
+  - id: chain-iq-6
+    type: technical
+    difficulty: medium
+    question: How do unit, fuzz, invariant and fork tests differ? Give an example of each for a vault.
+    keyPoints: ["unit = one example", "fuzz = property over inputs", "invariant = property over call sequences", "fork = real contracts at a pinned block"]
+    answer: |
+      * **Unit**: depositing 3 gives a balance of 3, and withdrawing 4 reverts with the expected error.
+      * **Fuzz**: for any amount in a sensible range, deposit followed by withdraw returns the same amount.
+      * **Invariant**: after any sequence of calls, the vault holds at least what it owes.
+      * **Fork**: the vault works with the real token contract, on a copy of the chain at a pinned block.
+
+      Invariant tests need a handler with bounded inputs. I check how many calls revert, because a campaign in which
+      almost everything reverts proves little.
+    challenge: chain-testing-ch-invariant-handler
+  - id: chain-iq-7
+    type: technical
+    difficulty: hard
+    question: How does an upgradeable proxy work, and what can go wrong?
+    keyPoints: ["delegatecall uses the proxy's storage", "layout must stay compatible", "initializer instead of constructor", "protect _authorizeUpgrade", "governance risk"]
+    answer: |
+      The proxy keeps the address and the storage. It uses `delegatecall` to run the implementation's code on its own
+      storage. An upgrade changes the implementation address.
+
+      Typical problems are a **changed storage layout**, which makes variables read each other's values; **constructor
+      values** that never reach the proxy; an **open initializer** that a stranger calls first; and a **missing check** on
+      the upgrade function. With UUPS, a new version that lacks upgrade code can also end upgrades forever.
+
+      Then there is the human risk: whoever can upgrade controls everything. I would use a multisig and a timelock, and
+      tell the users.
+    challenge: chain-upgrades-ch-storage-layout
+  - id: chain-iq-8
+    type: technical
+    difficulty: medium
+    question: How do you consume a price feed safely?
+    keyPoints: ["answer must be positive", "check updatedAt against a maximum age", "read decimals", "plan for failure", "never a spot pool price"]
+    answer: |
+      I check that the answer is greater than zero, that `updatedAt` is recent enough for this feed's documented update
+      rule, and I scale by the feed's own `decimals()`. For large values I compare with a second source or limit the
+      change.
+
+      I also decide what happens when the price is refused. New borrowing should stop, but users should still be able to
+      repay. I never use the current price of a single pool, because it can be moved inside one transaction.
+    challenge: chain-indexing-oracles-ch-safe-price
+  - id: chain-iq-9
+    type: coding
+    difficulty: medium
+    question: Implement a constant-product swap with a 0.3% fee and slippage protection, using integers only.
+    keyPoints: ["fee on the input", "multiply before dividing", "round down in favour of the pool", "minimum output from the user", "no state change on failure"]
+    answer: |
+      With `paid = amountIn * 997`, the output is `paid * reserveOut // (reserveIn * 1000 + paid)`. Integer division
+      rounds down, so the pool never loses by rounding. I check for a zero amount, a zero output and an output below the
+      user's minimum **before** changing the reserves.
+
+      As a test I would use the invariant that `x * y` never falls, and run it with very small and very large amounts.
+    challenge: chain-defi-ch-constant-product-swap
+  - id: chain-iq-10
+    type: coding
+    difficulty: medium
+    question: Write the state logic for a transaction button in a dApp. Which states do you need?
+    keyPoints: ["idle, signing, rejected, pending, included, confirmed, failed, cancelled", "check event together with state", "match the hash", "receipt status"]
+    answer: |
+      I model it as a state machine: idle, waiting for the wallet, rejected, pending with a hash, replaced or cancelled,
+      included with a confirmation count, confirmed, and failed. Each event is accepted only in the states where it
+      makes sense, so a double click cannot start a second payment.
+
+      A receipt must match the current hash, because the user may have sped up the transaction. A receipt whose status is
+      reverted is a failure, even though the transaction is in a block.
+    challenge: chain-dapp-frontend-ch-tx-states
+  - id: chain-iq-11
+    type: debugging
+    difficulty: hard
+    question: Your indexer shows a higher balance than the contract's balanceOf. How do you investigate?
+    keyPoints: ["contract state is the source of truth", "find the first block that differs", "reorg without rollback", "duplicate processing after restart", "missed event types"]
+    answer: |
+      The contract is the source of truth, so I look for the first block where the two differ, by comparing at older
+      block numbers (this needs an archive node for old state). Then I compare the saved block hash with the chain's hash
+      for that number. If they differ, a **reorg** was not undone.
+
+      If the hashes match, I look for events counted twice after a restart, and for changes I do not index, such as burns.
+      The fix is to save parent hashes, undo blocks until the parent matches, use block hash plus log index as the unique
+      key, and save data and position in one database transaction. Finally I add a regular check against `balanceOf`.
+    challenge: chain-indexing-oracles-ch-reorg-ghost
+  - id: chain-iq-12
+    type: debugging
+    difficulty: medium
+    question: After moving a contract behind a proxy, the owner is the zero address and every admin call reverts. What happened?
+    keyPoints: ["constructor wrote to the implementation's storage", "proxy storage is empty", "use a one-time initializer", "initialise in the deployment transaction", "lock the implementation"]
+    answer: |
+      The constructor ran in the implementation's context, so the owner was saved in the implementation's storage. The
+      proxy runs the code on its own storage, which is empty.
+
+      I would move the setup to an `initialize` function with the `initializer` modifier, call it in the proxy's
+      constructor data so that nobody can get there first, and call `_disableInitializers()` in the implementation's
+      constructor. Values in field declarations have the same problem and must move too. A test should deploy through the
+      proxy, because a test of the bare contract would still pass.
+    challenge: chain-upgrades-ch-missing-owner
+  - id: chain-iq-13
+    type: debugging
+    difficulty: medium
+    question: Users say the amount they receive is slightly different from what they typed. The app uses parseFloat. Explain the bug and the fix.
+    keyPoints: ["binary floats are not exact", "18 decimals exceed the safe integer range", "text and BigInt", "strict validation"]
+    answer: |
+      JavaScript numbers are binary fractions with about 15 to 17 significant decimal digits. A value such as 4.35 is not
+      exact, and most 18-decimal amounts are above the safe integer range, so rounding changes base units. `parseFloat`
+      also accepts text such as `12abc`.
+
+      I would check the text with a strict pattern, refuse too many decimal places, and convert with `parseUnits` to a
+      BigInt. For display I use `formatUnits`. Tests should include 4.35, one base unit and a very large amount.
+    challenge: chain-dapp-frontend-ch-lossy-units
+  - id: chain-iq-14
+    type: system-design
+    difficulty: hard
+    question: Design a ticket system for a university event where tickets are tokens. What goes on-chain and what does not?
+    keyPoints: ["first ask if a chain is needed", "ERC-721 or ERC-1155 for tickets", "no personal data on-chain", "indexer with reorg handling", "check-in that proves key control", "recovery and admin powers"]
+    answer: |
+      First I ask who does not trust whom. If the university runs everything, a normal database is better. Assume that
+      several clubs share the system and want transfers they can all check.
+
+      **On-chain**: a ticket contract (ERC-721 for numbered seats, ERC-1155 for ticket types), the supply limit, transfer
+      rules and check-in status. **Off-chain**: names, email addresses and anything personal, because chain data is public
+      and permanent.
+
+      A backend indexes events, undoes reorgs and serves the website. At the door, the visitor signs a fresh random
+      message to prove control of the address; a screenshot is not enough. I would define lost-key recovery, who can pause
+      or cancel, and what happens when the network is slow at the entrance. Admin rights go to a multisig, and the test
+      plan covers double check-in and a transfer after check-in.
+  - id: chain-iq-15
+    type: system-design
+    difficulty: hard
+    question: Your team must choose between an optimistic rollup, a ZK rollup and a sidechain. What do you compare?
+    keyPoints: ["who proves correctness", "where the data is", "withdrawal time", "upgrade keys and sequencer", "tool and opcode compatibility", "check current status with dates"]
+    answer: |
+      * **Correctness**: an optimistic rollup needs one honest challenger in time, a ZK rollup needs a valid proof, and a
+        sidechain needs its own validators to be honest.
+      * **Data**: can users rebuild the state from L1, or do they depend on a committee?
+      * **Exit**: about seven days on the normal route from an optimistic rollup, after proof acceptance on a ZK rollup,
+        and only by trust in the bridge on a sidechain.
+      * **Control**: who can upgrade, how fast, and can users force a transaction through L1?
+      * **Practice**: EVM compatibility, tools, explorers, fees, and history of downtime.
+
+      I would write the answers down with sources and dates, because these projects change, and choose by the value at
+      risk. A low-value game can accept trust that a savings product cannot.
+    challenge: chain-layer2-ch-withdrawal-window
+  - id: chain-iq-16
+    type: behavioral
+    difficulty: medium
+    question: A manager wants to launch tomorrow, but the invariant test failed once last night. What do you do?
+    keyPoints: ["reproduce with the saved sequence", "treat it as real until explained", "clear risk in business terms", "offer options", "decision in writing"]
+    answer: |
+      I treat the failure as real until I can explain it. I would replay the saved failing sequence, turn it into a unit
+      test, and find out if the contract or the test is wrong.
+
+      I would tell the manager early, in business terms: "there is a sequence of normal calls after which the contract
+      owes more than it holds". Then I offer options, such as a delay, a testnet launch, or a release without the affected
+      function. A contract is hard to change, so a delay is usually cheaper. If somebody still decides to launch, I ask for
+      that decision in writing and I do not call the system tested.
+  - id: chain-iq-17
+    type: behavioral
+    difficulty: medium
+    question: While reading a public contract you notice a bug that could lose users' money. Describe what you do.
+    keyPoints: ["do not exploit, not even to rescue", "look for a security policy or bounty", "private report with proof on a local model", "no public details before a fix", "keep records"]
+    answer: |
+      I do not try it on the live contract, not even to "rescue" funds, because I have no permission. I confirm it on a
+      local copy, and write a short report with impact, conditions and a suggested fix.
+
+      Then I look for the project's security policy or bug bounty and send the report through that private channel. I keep
+      records of dates and messages. If no channel exists, I ask an experienced security organisation or a lawyer how to
+      continue. I would not post details publicly while users are still at risk, and I would not ask for money as a
+      condition for telling them.
+  - id: chain-iq-18
+    type: behavioral
+    difficulty: easy
+    question: A client asks you to build a trading service and says the local rules do not matter. How do you answer?
+    keyPoints: ["find the regulator's current text", "state document and date", "legal advice before work", "ready to refuse", "offer a lawful alternative"]
+    answer: |
+      I say that the rules matter to me, because I may be responsible for what I build. I look up the regulator's current
+      text. In Bangladesh, for example, Bangladesh Bank's FE Circular No. 24 of 15 September 2022 does not permit helping
+      with the exchange, transfer or trading of virtual assets, and its circular of 29 October 2026 says that the
+      restriction remains in force.
+
+      I would not start without written advice from a qualified lawyer, and I would refuse if the advice is negative. I
+      can suggest something else, such as a system without virtual assets, or a training version on a local chain. I also
+      check for newer documents, because the rules can change.
+    challenge: chain-careers-law-ch-offer-screener

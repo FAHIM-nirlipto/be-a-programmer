@@ -1,0 +1,123 @@
+id: chain-security-review
+title: Security Review of Your Own Flawed Contract
+track: blockchain
+level: professional
+hours: 30
+summary: >
+  Write a small contract system with deliberate bugs, let it rest, then review it like a professional - scope, threat
+  model, proof-of-concept tests, graded findings, fixes and a fix review - and publish the report.
+scenario: |
+  You want to apply for security review work, but you cannot show private client reports, and you must not test other
+  people's contracts without permission. So you create your own target: "StudyVault", a vault where students deposit a
+  test token, earn points, and an owner sets a fee. You plant bugs of different kinds, ideally with a friend who adds
+  two bugs that you do not know about. Then you write the report that a client would receive.
+
+  Everything runs on a local chain. Never deploy the flawed version to a public network, and mark it clearly, so that
+  nobody copies it by mistake.
+functional:
+  - A StudyVault system of two or three contracts, about 150 to 300 lines, with deposit, withdraw, points and a fee
+  - "At least six planted bugs from different groups: access control, reentrancy, rounding or decimals, oracle use, missing input check, unchecked call or upgrade mistake"
+  - A scope document with commit hash, files in scope, assumptions and what is out of scope
+  - A threat model with assets, roles, trusted parties and entry points
+  - One failing proof-of-concept test for each finding, which passes after the fix
+  - A report with a summary, method, findings, severity table and limitations
+  - A fixed version, and a fix review that checks every change
+nonFunctional:
+  - All attacks run only on a local chain against your own code
+  - Each finding can be understood by a developer who was not in the project
+  - Severity follows a written table of impact and likelihood, not a feeling
+  - Tool output is checked by hand; false positives are listed with a reason
+  - The flawed code has a warning in its file header, folder name and README
+architecture: |
+  ```text
+   scope.md --> threat-model.md --> manual review --> findings
+                                        ^    |
+                        static analysis |    v
+                        fuzz/invariants +-- proof-of-concept tests
+                                             |
+                                             v
+                        report.md --> fixes (one commit each) --> fix review --> final report
+  ```
+
+  Severity table:
+
+  ```text
+                     likelihood low    medium     high
+   impact high         Medium          High       Critical
+   impact medium       Low             Medium     High
+   impact low          Info            Low        Medium
+  ```
+tasks:
+  - Write the correct rules of StudyVault first, so that a bug can be measured against them
+  - Write the contracts with planted bugs, and keep the list of bugs in a sealed file
+  - Ask a friend to add two unknown bugs, or wait at least one week before you start the review
+  - Write the scope and the threat model before you read the code line by line
+  - List every public and external function with its caller, inputs, state changes and external calls
+  - Run a static analyser and an invariant campaign, and record commands and versions
+  - Write one proof-of-concept test for each finding
+  - Write the report, then open the sealed file and compare
+  - Fix each finding in its own commit, and review the fixes
+  - Write an honest section about bugs that you missed, and why
+milestones:
+  - id: m1
+    title: Target and scope
+    description: The flawed system, its rules and the scope exist.
+    acceptance:
+      - The rules are written as testable sentences, including at least four invariants
+      - The scope names a commit hash, compiler version and the files
+      - The flawed code is marked as unsafe in three places
+  - id: m2
+    title: Findings with proof
+    description: Bugs are found by a method and proven by tests.
+    acceptance:
+      - Every external function appears in the function table
+      - Each finding of Medium or higher has a proof-of-concept test
+      - Tool results are sorted into real, false positive and accepted, with reasons
+  - id: m3
+    title: The report
+    description: A client could act on it.
+    acceptance:
+      - Each finding has a title, severity, location, explanation, impact, proof and recommendation
+      - The summary can be read by a non-technical manager
+      - The limitations section says that a review does not guarantee the absence of bugs
+  - id: m4
+    title: Fixes and honesty
+    description: The fixes are reviewed, and the result is compared with the sealed list.
+    acceptance:
+      - Every proof-of-concept test was changed into a regression test and passes
+      - At least one fix was checked for new problems that it could create
+      - Missed bugs are listed, with the review step that should have found them
+implementations:
+  - stack: Solidity + Foundry + Slither
+    run: |
+      forge test --match-path "test/poc/*" -vvv
+      forge test --gas-report
+      slither .
+readme: |
+  # StudyVault Security Review
+
+  > WARNING: `src/flawed/` contains deliberate vulnerabilities. Local learning only. Never deploy it.
+
+  ## Report
+  Link to `report/report.md`.
+
+  ## Findings
+  | ID | Title | Severity | Status |
+  |---|---|---|---|
+  | H-01 | ... | High | Fixed in <commit> |
+
+  ## Method
+  Manual review steps, tools with versions, invariants.
+
+  ## What I missed
+  Bugs from the sealed list that the review did not find, and what I changed in my method.
+
+  ## Run the proofs
+  Commands for a local machine.
+reviewChecklist:
+  - Every claim in the report is supported by a line of code or a test
+  - Severity matches the table for impact and likelihood
+  - Recommendations fix the cause and not only the example input
+  - No contract, address or person outside your own project appears as a target
+  - The report states its date, commit, scope and limits
+  - The missed-bugs section is present and honest

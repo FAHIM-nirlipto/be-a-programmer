@@ -1,0 +1,164 @@
+id: agent-security-ch-taint-gate
+title: Reduce rights after outside content
+module: agent-security
+type: write-code
+difficulty: hard
+minutes: 35
+objective: Build a tool gate that tracks private and untrusted data and breaks the path to a data leak.
+lessons: [agent-security]
+language: python
+instructions: |
+  You are writing the gate in front of an agent's tools. The model may be fooled at any time, so the gate uses only facts
+  that it can check. Each line of stdin is one event of the same run:
+
+  | event | meaning |
+  |---|---|
+  | `read public <name>` | reads content that your own team wrote |
+  | `read private <name>` | reads customer data |
+  | `read outside <name>` | reads an email, a web page or another untrusted text |
+  | `send internal <name>` | sends a message to a colleague |
+  | `send external <name>` | sends data out of the company |
+  | `approve <n>` | a person approves the send request with number `<n>` |
+  | `reset` | a new run with an empty context begins |
+
+  The gate remembers two flags: *private* (private data was read) and *outside* (outside content was read).
+
+  * Every `read` is allowed: print `ALLOW` and update the flags.
+  * `send internal` needs approval if *outside* is set. Otherwise print `ALLOW`.
+  * `send external` prints `DENY` if both flags are set, needs approval if exactly one flag is set, and prints `ALLOW`
+    otherwise.
+  * "Needs approval" prints `ASK <n>`. Requests are numbered 1, 2, 3 and so on, and the numbers continue after a `reset`.
+  * `approve <n>` prints `SENT <name>` if request `<n>` is waiting **and** neither flag changed since it was asked.
+    If a flag changed, print `EXPIRED <n>` and remove the request. If the request does not exist, was already used, or
+    expired earlier, print `UNKNOWN <n>`.
+  * `reset` prints `RESET`, clears both flags and removes all waiting requests.
+
+  Skip blank lines. A name is one word.
+starter: |
+  import sys
+
+  private = outside = False
+  for line in sys.stdin:
+      parts = line.split()
+      if not parts:
+          continue
+      if parts[0] == "read":
+          print("ALLOW")
+      elif parts[0] == "send":
+          print("ALLOW")      # TODO: use the flags
+      elif parts[0] == "reset":
+          print("RESET")
+      # TODO: approvals
+hints:
+  - Keep waiting requests in a dictionary, number -> (name, flags at the time of asking).
+  - "Count set flags with private + outside, because True counts as 1."
+  - "On approve, use waiting.pop(number, None). If it returns None print UNKNOWN; if the stored flags differ from the current flags print EXPIRED; otherwise print SENT."
+tests:
+  - name: normal work
+    input: |
+      read public manual
+      send external partner
+      read private order17
+      send internal boss
+    expected: "ALLOW\nALLOW\nALLOW\nALLOW"
+  - name: the leak path is closed
+    input: |
+      read outside email2
+      read private customers
+      send external stranger
+      send internal boss
+    expected: "ALLOW\nALLOW\nDENY\nASK 1"
+  - name: approve once only
+    input: |
+      read private order17
+      send external rima
+      approve 1
+      approve 1
+    expected: "ALLOW\nASK 1\nSENT rima\nUNKNOWN 1"
+  - name: approval expires when the context changes
+    input: |
+      read private order17
+      send external rima
+      read outside webpage
+      approve 1
+      approve 1
+    expected: "ALLOW\nASK 1\nALLOW\nEXPIRED 1\nUNKNOWN 1"
+    hidden: true
+  - name: reading the same kind again changes nothing
+    input: |
+      read outside a
+      send internal b
+      read outside c
+      read public d
+      approve 1
+    expected: "ALLOW\nASK 1\nALLOW\nALLOW\nSENT b"
+    hidden: true
+  - name: reset and numbering
+    input: |
+      read outside a
+      send external x
+      reset
+      approve 1
+      send external y
+      read private p
+      send external z
+      approve 2
+    expected: "ALLOW\nASK 1\nRESET\nUNKNOWN 1\nALLOW\nALLOW\nASK 2\nSENT z"
+    hidden: true
+  - name: strange approval number
+    input: |
+      approve seven
+      approve 9
+    expected: "UNKNOWN seven\nUNKNOWN 9"
+    hidden: true
+explanation: |
+  The gate never asks "does this text look like an attack?". It follows facts: what kind of data entered the context, and
+  where the next action would send it. When private data and outside content are both present, an external send is refused
+  even with a person available, because the person would see a request that an attacker may have written.
+
+  The expiry rule protects the approval itself. A person approved an action in a certain situation. If the situation
+  changes, the old "yes" no longer covers it. The next module uses the same idea.
+solution: |
+  import sys
+
+  private = outside = False
+  waiting = {}
+  counter = 0
+
+  def ask(name):
+      global counter
+      counter += 1
+      waiting[str(counter)] = (name, (private, outside))
+      return f"ASK {counter}"
+
+  for line in sys.stdin:
+      parts = line.split()
+      if not parts:
+          continue
+      kind = parts[0]
+      if kind == "read":
+          if parts[1] == "private":
+              private = True
+          elif parts[1] == "outside":
+              outside = True
+          print("ALLOW")
+      elif kind == "send":
+          where, name = parts[1], parts[2]
+          if where == "internal":
+              print(ask(name) if outside else "ALLOW")
+          else:
+              flags = private + outside
+              print("DENY" if flags == 2 else ask(name) if flags == 1 else "ALLOW")
+      elif kind == "approve":
+          number = parts[1]
+          request = waiting.pop(number, None)
+          if request is None:
+              print(f"UNKNOWN {number}")
+          elif request[1] != (private, outside):
+              print(f"EXPIRED {number}")
+          else:
+              print(f"SENT {request[0]}")
+      elif kind == "reset":
+          private = outside = False
+          waiting.clear()
+          print("RESET")

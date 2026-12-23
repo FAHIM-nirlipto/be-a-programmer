@@ -1,0 +1,44 @@
+id: chain-blocks-merkle-ch-odd-leaves
+title: What does the lonely leaf do?
+module: chain-blocks-merkle
+type: predict-output
+difficulty: medium
+minutes: 10
+objective: Trace two ways to handle an odd number of leaves and see their side effect.
+lessons: [chain-blocks-merkle]
+language: javascript
+instructions: |
+  The program builds a toy tree by joining text instead of hashing, so you can follow it by hand. `duplicate = true`
+  joins the last item with itself when a level is odd. `duplicate = false` moves it up unchanged.
+
+  Write exactly what the program prints: four lines.
+code: |
+  function root(items, duplicate) {
+    let level = items;
+    while (level.length > 1) {
+      const next = [];
+      for (let i = 0; i < level.length; i += 2) {
+        if (i + 1 < level.length) next.push(`(${level[i]}${level[i + 1]})`);
+        else next.push(duplicate ? `(${level[i]}${level[i]})` : level[i]);
+      }
+      level = next;
+    }
+    return level[0];
+  }
+
+  console.log(root(["a", "b", "c"], false));
+  console.log(root(["a", "b", "c"], true));
+  console.log(root(["a", "b", "c"], true) === root(["a", "b", "c", "c"], true));
+  console.log(root(["a", "b", "c"], false) === root(["a", "b", "c", "c"], false));
+answer: |
+  ((ab)c)
+  ((ab)(cc))
+  true
+  false
+hints:
+  - Draw the first level for three items. Which item has no neighbour?
+  - For the last two lines, write the complete text of both roots and compare them character by character.
+explanation: |
+  With duplication, `[a, b, c]` and `[a, b, c, c]` build the same tree, so they have the same root. A root should stand
+  for exactly one list. Systems that duplicate, such as Bitcoin, need an extra check for repeated transactions.
+  Moving the lonely item up keeps the two lists different.

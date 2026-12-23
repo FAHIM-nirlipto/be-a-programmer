@@ -1,0 +1,102 @@
+id: chain-intro-ch-ledger-replay
+title: Replay a shared ledger
+module: chain-intro
+type: write-code
+difficulty: easy
+minutes: 25
+objective: Calculate balances from an ordered history and reject invalid transfers, like every node does.
+lessons: [chain-intro]
+language: python
+instructions: |
+  The first line of stdin holds the starting balances, for example `rina=50 omar=20`.
+  Each following line is one transfer: `<sender> <receiver> <amount>`. Amounts are whole numbers. Skip blank lines.
+
+  Process the transfers in order. For each one print the first rule that matches:
+
+  1. `rejected: unknown sender` - the sender has no account yet
+  2. `rejected: bad amount` - the amount is zero or negative
+  3. `rejected: insufficient funds` - the sender has less than the amount
+  4. `ok` - apply the transfer. A receiver that has no account yet gets one
+
+  After all transfers print the balances, one per line, sorted by name: `<name> <balance>`.
+  A person may send to themselves. The total amount of money must never change.
+starter: |
+  import sys
+
+  lines = sys.stdin.read().splitlines()
+  balances = {}
+  for part in lines[0].split():
+      name, value = part.split("=")
+      balances[name] = int(value)
+
+  for line in lines[1:]:
+      if not line.strip():
+          continue
+      sender, receiver, amount = line.split()
+      amount = int(amount)
+      # TODO: apply the four rules in order
+      balances[sender] -= amount
+      balances[receiver] += amount
+      print("ok")
+
+  for name in sorted(balances):
+      print(name, balances[name])
+hints:
+  - Think about what a stranger could write into the history. Which line would create money from nothing?
+  - Check the rules in the given order and use `continue` after a rejection, so that nothing is applied.
+  - "For the receiver, use balances.get(receiver, 0) after you have already reduced the sender's balance. That also makes a transfer to yourself correct."
+tests:
+  - name: two valid transfers
+    input: "rina=50 omar=20\nrina omar 30\nomar rina 5\n"
+    expected: "ok\nok\nomar 45\nrina 25"
+  - name: insufficient funds and a new receiver
+    input: "rina=50 omar=20\nomar rina 21\nrina sadia 50\n"
+    expected: "rejected: insufficient funds\nok\nomar 20\nrina 0\nsadia 50"
+  - name: order matters for a new account
+    input: "rina=10\nsadia rina 1\nrina sadia 4\nsadia rina 1\n"
+    expected: "rejected: unknown sender\nok\nok\nrina 7\nsadia 3"
+  - name: negative and zero amounts
+    input: "rina=10 omar=10\nrina omar -5\nrina omar 0\nrina omar -500\n"
+    expected: "rejected: bad amount\nrejected: bad amount\nrejected: bad amount\nomar 10\nrina 10"
+    hidden: true
+  - name: transfer to yourself does not create money
+    input: "rina=10\nrina rina 10\n\nrina rina 11\n"
+    expected: "ok\nrejected: insufficient funds\nrina 10"
+    hidden: true
+  - name: a rejected transfer does not open an account
+    input: "rina=1\nrina omar 2\nzoe rina -1\n"
+    expected: "rejected: insufficient funds\nrejected: unknown sender\nrina 1"
+    hidden: true
+explanation: |
+  A node never receives "the balance". It starts from agreed values and applies valid changes in order. The negative
+  amount is a classic attack: without the check, "sending" -5 takes 5 from the receiver. Sending to yourself is
+  another trap: code that reads both balances first and writes them later creates money.
+solution: |
+  import sys
+
+  lines = sys.stdin.read().splitlines()
+  balances = {}
+  for part in lines[0].split():
+      name, value = part.split("=")
+      balances[name] = int(value)
+
+  for line in lines[1:]:
+      if not line.strip():
+          continue
+      sender, receiver, amount = line.split()
+      amount = int(amount)
+      if sender not in balances:
+          print("rejected: unknown sender")
+          continue
+      if amount <= 0:
+          print("rejected: bad amount")
+          continue
+      if balances[sender] < amount:
+          print("rejected: insufficient funds")
+          continue
+      balances[sender] -= amount
+      balances[receiver] = balances.get(receiver, 0) + amount
+      print("ok")
+
+  for name in sorted(balances):
+      print(name, balances[name])

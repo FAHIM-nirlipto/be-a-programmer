@@ -1,0 +1,171 @@
+id: agent-mcp-ch-mini-server
+title: A small MCP server
+module: agent-mcp
+type: write-code
+difficulty: hard
+minutes: 45
+objective: Answer JSON-RPC messages in the way the Model Context Protocol requires.
+lessons: [agent-mcp]
+language: python
+instructions: |
+  Write a server for the stdio transport of MCP, revision `2026-07-28` (simplified). Each line of stdin is one message. Print one line per
+  reply with `json.dumps(reply, sort_keys=True)`.
+
+  `P` stands for the prefix `io.modelcontextprotocol/`. Check in this order:
+
+  1. The line is not valid JSON: error `-32700`, message `Parse error`. This reply has **no** `id` key, because the id is unknown.
+  2. The message has no `id` key: it is a notification. Print nothing. (An id of `0` is a normal id.)
+  3. `params._meta` does not contain `P` + `protocolVersion` or `P` + `clientCapabilities` (check in this order): error `-32602`, message
+     `Missing _meta field: <key without the prefix>`
+  4. The version is not `2026-07-28`: error `-32022`, message `Unsupported protocol version`, and
+     `data`: `{"requested": <version>, "supported": ["2026-07-28"]}`
+  5. `tools/list`: result with `resultType` `"complete"`, `tools` (the list `TOOLS`), `ttlMs` `60000` and `cacheScope` `"public"`
+  6. `tools/call`: `params.name` must be `find_book`, else error `-32602`, message `Unknown tool: <name>`. The result has
+     `resultType` `"complete"`, `content` `[{"type": "text", "text": ...}]` and `isError`:
+     * `arguments.title` is missing or not a string: `isError` true, text `title must be a string`
+     * the book is unknown: `isError` true, text `No book called <title>`
+     * otherwise `isError` false, and the shelf as text, for example `shelf 4`
+  7. Any other method: error `-32601`, message `Method not found: <method>`
+
+  Each reply has `"jsonrpc": "2.0"` and, except in rule 1, the `id` of the request, unchanged. Skip blank lines.
+starter: |
+  import json
+  import sys
+
+  VERSION = "2026-07-28"
+  P = "io.modelcontextprotocol/"
+  BOOKS = {"Dune": "shelf 4", "Emma": "shelf 9"}
+  TOOLS = [{"name": "find_book", "description": "Find the shelf of a book by its exact title.",
+            "inputSchema": {"type": "object", "properties": {"title": {"type": "string"}}, "required": ["title"]}}]
+
+
+  def handle(message):
+      """Return a dictionary with either result or error, or None for a notification."""
+      # TODO: rules 2 to 7
+      return {"error": {"code": -32601, "message": f"Method not found: {message['method']}"}}
+
+
+  for line in sys.stdin:
+      if not line.strip():
+          continue
+      message = json.loads(line)   # TODO: rule 1
+      answer = handle(message)
+      if answer is not None:
+          print(json.dumps({"jsonrpc": "2.0", "id": message["id"], **answer}, sort_keys=True))
+hints:
+  - "Write two helpers: error(code, message, **extra) and text(value, is_error). Then each rule is one line."
+  - "Use 'id' not in message for rule 2. With message.get('id') you would lose the id 0."
+  - "params, _meta and arguments may be missing. Read them with params = message.get('params') or {} and continue in the same way."
+tests:
+  - name: list and call
+    input: |
+      {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {}}}}
+      {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "find_book", "arguments": {"title": "Dune"}, "_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {}}}}
+    expected: |
+      {"id": 1, "jsonrpc": "2.0", "result": {"cacheScope": "public", "resultType": "complete", "tools": [{"description": "Find the shelf of a book by its exact title.", "inputSchema": {"properties": {"title": {"type": "string"}}, "required": ["title"], "type": "object"}, "name": "find_book"}], "ttlMs": 60000}}
+      {"id": 2, "jsonrpc": "2.0", "result": {"content": [{"text": "shelf 4", "type": "text"}], "isError": false, "resultType": "complete"}}
+  - name: tool errors and protocol errors
+    input: |
+      {"jsonrpc": "2.0", "id": "a", "method": "tools/call", "params": {"name": "find_book", "arguments": {"title": "Dun"}, "_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {}}}}
+      {"jsonrpc": "2.0", "id": "b", "method": "tools/call", "params": {"name": "burn_book", "arguments": {}, "_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {}}}}
+      {"jsonrpc": "2.0", "id": "c", "method": "books/list", "params": {"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {}}}}
+    expected: |
+      {"id": "a", "jsonrpc": "2.0", "result": {"content": [{"text": "No book called Dun", "type": "text"}], "isError": true, "resultType": "complete"}}
+      {"error": {"code": -32602, "message": "Unknown tool: burn_book"}, "id": "b", "jsonrpc": "2.0"}
+      {"error": {"code": -32601, "message": "Method not found: books/list"}, "id": "c", "jsonrpc": "2.0"}
+  - name: versions and missing fields
+    input: |
+      {"jsonrpc": "2.0", "id": 5, "method": "tools/list", "params": {"_meta": {"io.modelcontextprotocol/protocolVersion": "2025-11-25", "io.modelcontextprotocol/clientCapabilities": {}}}}
+      {"jsonrpc": "2.0", "id": 6, "method": "tools/list", "params": {"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28"}}}
+      {"jsonrpc": "2.0", "id": 7, "method": "tools/list"}
+    expected: |
+      {"error": {"code": -32022, "data": {"requested": "2025-11-25", "supported": ["2026-07-28"]}, "message": "Unsupported protocol version"}, "id": 5, "jsonrpc": "2.0"}
+      {"error": {"code": -32602, "message": "Missing _meta field: clientCapabilities"}, "id": 6, "jsonrpc": "2.0"}
+      {"error": {"code": -32602, "message": "Missing _meta field: protocolVersion"}, "id": 7, "jsonrpc": "2.0"}
+  - name: notifications, id zero and broken JSON
+    input: |
+      {"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": 3}}
+      {"jsonrpc": "2.0", "id": 0, "method": "tools/call", "params": {"name": "find_book", "arguments": {"title": "Emma"}, "_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {}}}}
+
+      {"jsonrpc": "2.0", "id": 9, "method":
+    expected: |
+      {"id": 0, "jsonrpc": "2.0", "result": {"content": [{"text": "shelf 9", "type": "text"}], "isError": false, "resultType": "complete"}}
+      {"error": {"code": -32700, "message": "Parse error"}, "jsonrpc": "2.0"}
+    hidden: true
+  - name: bad arguments
+    input: |
+      {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "find_book", "arguments": {"title": 5}, "_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {}}}}
+      {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "find_book", "_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {}}}}
+    expected: |
+      {"id": 1, "jsonrpc": "2.0", "result": {"content": [{"text": "title must be a string", "type": "text"}], "isError": true, "resultType": "complete"}}
+      {"id": 2, "jsonrpc": "2.0", "result": {"content": [{"text": "title must be a string", "type": "text"}], "isError": true, "resultType": "complete"}}
+    hidden: true
+  - name: an old client starts with initialize
+    input: |
+      {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-11-25", "capabilities": {}}}
+    expected: |
+      {"error": {"code": -32602, "message": "Missing _meta field: protocolVersion"}, "id": 1, "jsonrpc": "2.0"}
+    hidden: true
+explanation: |
+  Most of the server is about answering failures in the right place. An unknown method or tool is a mistake in the request, so it is a
+  JSON-RPC `error`. A missing book or a wrong argument is something the model can correct, so it is a normal `result` with `isError: true`.
+  Notifications get no reply at all, and a reply to a broken line cannot carry an id.
+
+  This is a simplified model for learning. A complete server must also implement `server/discover`, and it should identify itself in the
+  `_meta` of its results. For real work, use an official SDK.
+solution: |
+  import json
+  import sys
+
+  VERSION = "2026-07-28"
+  P = "io.modelcontextprotocol/"
+  BOOKS = {"Dune": "shelf 4", "Emma": "shelf 9"}
+  TOOLS = [{"name": "find_book", "description": "Find the shelf of a book by its exact title.",
+            "inputSchema": {"type": "object", "properties": {"title": {"type": "string"}}, "required": ["title"]}}]
+
+
+  def error(code, message, **extra):
+      return {"error": {"code": code, "message": message, **extra}}
+
+
+  def text(value, is_error=False):
+      return {"result": {"resultType": "complete", "content": [{"type": "text", "text": value}], "isError": is_error}}
+
+
+  def handle(message):
+      """Return a dictionary with either result or error, or None for a notification."""
+      if "id" not in message:
+          return None
+      params = message.get("params") or {}
+      meta = params.get("_meta") or {}
+      for field in ("protocolVersion", "clientCapabilities"):
+          if P + field not in meta:
+              return error(-32602, f"Missing _meta field: {field}")
+      version = meta[P + "protocolVersion"]
+      if version != VERSION:
+          return error(-32022, "Unsupported protocol version", data={"requested": version, "supported": [VERSION]})
+      if message["method"] == "tools/list":
+          return {"result": {"resultType": "complete", "tools": TOOLS, "ttlMs": 60000, "cacheScope": "public"}}
+      if message["method"] == "tools/call":
+          if params.get("name") != "find_book":
+              return error(-32602, f"Unknown tool: {params.get('name')}")
+          title = (params.get("arguments") or {}).get("title")
+          if not isinstance(title, str):
+              return text("title must be a string", is_error=True)
+          if title not in BOOKS:
+              return text(f"No book called {title}", is_error=True)
+          return text(BOOKS[title])
+      return error(-32601, f"Method not found: {message['method']}")
+
+
+  for line in sys.stdin:
+      if not line.strip():
+          continue
+      try:
+          message = json.loads(line)
+      except json.JSONDecodeError:
+          print(json.dumps({"jsonrpc": "2.0", **error(-32700, "Parse error")}, sort_keys=True))
+          continue
+      answer = handle(message)
+      if answer is not None:
+          print(json.dumps({"jsonrpc": "2.0", "id": message["id"], **answer}, sort_keys=True))

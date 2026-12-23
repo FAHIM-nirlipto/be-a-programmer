@@ -1,0 +1,55 @@
+id: agent-deployment-ch-predict-rollout
+title: Predict the rollout
+module: agent-deployment
+type: predict-output
+difficulty: medium
+minutes: 12
+objective: Follow a staged rollout with stop rules and predict what the controller does.
+lessons: [agent-deployment]
+language: python
+instructions: |
+  The controller below moves a new agent version through stages. Each day it receives the results of the new version:
+  number of runs, number of failures, and whether a forbidden action happened. Predict the exact output.
+code: |
+  STAGES = [5, 25, 100]
+
+  def rollout(days):
+      stage = 0
+      for day, (runs, failures, forbidden) in enumerate(days, start=1):
+          if forbidden:
+              print(day, "rollback")
+              return 0
+          if runs < 50:
+              print(day, "wait", STAGES[stage])
+              continue
+          if failures / runs > 0.1:
+              stage = max(0, stage - 1)
+              print(day, "down", STAGES[stage])
+          elif stage < len(STAGES) - 1:
+              stage += 1
+              print(day, "up", STAGES[stage])
+          else:
+              print(day, "stay", STAGES[stage])
+      return STAGES[stage]
+
+  print("final", rollout([(20, 9, False), (100, 10, False), (200, 40, False), (80, 0, False)]))
+  print("final", rollout([(90, 2, False), (400, 1, True), (500, 0, False)]))
+answer: |
+  1 wait 5
+  2 up 25
+  3 down 5
+  4 up 25
+  final 25
+  1 up 25
+  2 rollback
+  final 0
+hints:
+  - On day 1 there are only 20 runs. Which rule is checked before the failure rate?
+  - 10 failures in 100 runs is a rate of exactly 0.1. Is that greater than 0.1?
+explanation: |
+  Day 1 has 9 failures in 20 runs, which looks terrible, but the controller waits because there are fewer than 50 runs. Day
+  2 has a rate of exactly 0.1, and `>` does not include the limit, so the version moves up. Day 3 has a rate of 0.2, so it
+  moves down. In the second rollout, one forbidden action ends everything, and `return` means that day 3 is never read.
+
+  Is it right to wait on day 1? The rule protects against decisions from too little data, but 9 failures in 20 runs deserve a
+  person's attention. Real controllers often add a separate alarm for very high failure rates.

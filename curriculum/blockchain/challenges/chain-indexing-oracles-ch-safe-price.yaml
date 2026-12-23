@@ -1,0 +1,97 @@
+id: chain-indexing-oracles-ch-safe-price
+title: Read two price feeds safely
+module: chain-indexing-oracles
+type: write-code
+difficulty: medium
+minutes: 30
+objective: Validate oracle answers for sign, age, decimals and agreement before returning a price.
+lessons: [chain-indexing-oracles]
+language: python
+instructions: |
+  Each line of stdin is one request with nine integers:
+
+  `now maxAge maxDiffBps  answer1 decimals1 updatedAt1  answer2 decimals2 updatedAt2`
+
+  Feed 1 is the main feed and feed 2 is a second source. Do the checks in this order and print the first problem:
+
+  1. For feed 1 and then feed 2: if the answer is 0 or less, print `revert: bad answer <feed>`. Otherwise, if
+     `updatedAt` is in the future or the price is older than `maxAge` seconds, print `revert: stale price <feed>`. A
+     price with an age of exactly `maxAge` is still good.
+  2. Scale both answers to 18 decimals. If a feed has more than 18 decimals, divide and round down.
+  3. If the difference is **more than** `maxDiffBps` basis points of the second price, print `revert: feeds disagree`.
+     One basis point is 1/10000.
+  4. Otherwise print the first price with 18 decimals, as an integer.
+
+  Use integers only. Prices can be larger than a float can hold exactly.
+starter: |
+  import sys
+
+  for line in sys.stdin:
+      if not line.strip():
+          continue
+      now, max_age, max_bps, a1, d1, u1, a2, d2, u2 = map(int, line.split())
+      # TODO: validate both feeds, scale them, compare them
+      print(a1 * 10 ** (18 - d1))
+hints:
+  - "Write a function that takes the feed number, answer and updatedAt, and returns an error text or None. Call it for feed 1 and then feed 2."
+  - "10 ** (18 - d) becomes a float in Python when d is greater than 18, so handle that case with // instead."
+  - "Avoid division in the comparison: abs(p1 - p2) * 10000 > max_bps * p2."
+tests:
+  - name: healthy feeds with different decimals
+    input: "1000 60 100 200000000000 8 990 2010000000 6 950\n"
+    expected: "2000000000000000000000"
+  - name: bad answer and stale price
+    input: |
+      1000 60 100 0 8 990 2000000000 6 950
+      1000 60 100 200000000000 8 939 2000000000 6 950
+      1000 60 100 200000000000 8 990 -5 6 950
+    expected: "revert: bad answer 1\nrevert: stale price 1\nrevert: bad answer 2"
+  - name: exact limits are allowed
+    input: |
+      1000 60 100 101 0 940 100 0 1000
+      1000 60 99 101 0 940 100 0 1000
+      1000 60 100 99 0 940 100 0 1001
+    expected: "101000000000000000000\nrevert: feeds disagree\nrevert: stale price 2"
+    hidden: true
+  - name: more than 18 decimals and huge numbers
+    input: |
+      50 10 0 1234567890123456789019 20 50 12345678901234567890 18 50
+      50 10 1 123456789012345678901234567890 0 45 123456789012345678901234567890 0 45
+    expected: "12345678901234567890\n123456789012345678901234567890000000000000000000"
+    hidden: true
+  - name: bad answer is reported before age
+    input: "1000 60 100 -1 8 1 5 0 1\n\n1000 60 100 5 0 1 0 0 1\n"
+    expected: "revert: bad answer 1\nrevert: stale price 1"
+    hidden: true
+explanation: |
+  Each check covers a different failure: a broken answer, an old answer, a wrong scale and a manipulated or faulty
+  source. Comparing by multiplication keeps everything in integers, just as Solidity code does. Two feeds help only
+  when they are truly independent; two feeds that copy the same website will agree even when both are wrong. Stopping
+  is also a decision with a cost, so a real protocol plans which actions stay open while prices are refused.
+solution: |
+  import sys
+
+  def problem(feed, answer, updated, now, max_age):
+      if answer <= 0:
+          return f"revert: bad answer {feed}"
+      if updated > now or now - updated > max_age:
+          return f"revert: stale price {feed}"
+      return None
+
+  def to_18(answer, decimals):
+      if decimals <= 18:
+          return answer * 10 ** (18 - decimals)
+      return answer // 10 ** (decimals - 18)
+
+  def read(now, max_age, max_bps, a1, d1, u1, a2, d2, u2):
+      error = problem(1, a1, u1, now, max_age) or problem(2, a2, u2, now, max_age)
+      if error:
+          return error
+      p1, p2 = to_18(a1, d1), to_18(a2, d2)
+      if abs(p1 - p2) * 10000 > max_bps * p2:
+          return "revert: feeds disagree"
+      return p1
+
+  for line in sys.stdin:
+      if line.strip():
+          print(read(*map(int, line.split())))

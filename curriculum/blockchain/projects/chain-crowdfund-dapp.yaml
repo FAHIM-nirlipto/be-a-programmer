@@ -1,0 +1,163 @@
+id: chain-crowdfund-dapp
+title: Community Crowdfunding dApp
+track: blockchain
+level: advanced
+hours: 40
+summary: >
+  A Solidity crowdfunding contract with a goal, a deadline and refunds, tested with unit, fuzz and invariant tests,
+  deployed to a public testnet, and a small web frontend that shows every transaction state honestly.
+scenario: |
+  A student club wants to show how a fund can work when nobody has to trust the organiser. People pledge test ETH to a
+  campaign. If the goal is reached before the deadline, the organiser can collect the money. If not, every supporter
+  can take back exactly what they pledged. The club will show it at a university event, so the page must be clear for
+  visitors who have never used a wallet.
+
+  This is a learning project. Use a local chain and a public testnet only, with free test tokens. Do not collect real
+  money: public fundraising and virtual assets are regulated, and in Bangladesh the central bank does not permit
+  virtual asset transactions (check the current text).
+functional:
+  - Create a campaign with a title, a goal in wei and a deadline
+  - Pledge to an open campaign, more than once if wanted
+  - Withdraw a pledge, fully or in part, while the campaign is still open
+  - The organiser collects the money once, after the deadline, only if the goal was reached
+  - Each supporter takes a refund once, after the deadline, only if the goal was missed
+  - An event for every state change, with useful indexed fields
+  - "Frontend: list campaigns, show progress and time left, pledge, withdraw, collect and refund"
+  - "Frontend: show wrong network, waiting for wallet, rejected, pending, failed, replaced and confirmed states"
+nonFunctional:
+  - Every external function has tests for success, wrong caller, wrong time and wrong amount
+  - "Invariant: the contract balance is never lower than the money it still owes"
+  - No loops over all supporters; each person withdraws their own money
+  - Checks-effects-interactions everywhere, plus a reentrancy guard on functions that send ETH
+  - No private key or seed phrase in the repository, in the frontend or in shell history
+  - The page works with a keyboard and announces transaction states to screen readers
+architecture: |
+  ```text
+   Browser (React + wagmi + viem)
+     | reads, simulation                | signed writes
+     v                                  v
+   RPC node  <---------------------- Wallet
+     |
+     v
+   Crowdfund.sol  (testnet or local chain)
+     campaigns[id] : organiser, goal, deadline, pledged, collected
+     pledges[id][supporter] : amount
+     |
+     | events: CampaignCreated, Pledged, Unpledged, Collected, Refunded
+     v
+   Frontend history (getLogs) or an optional small reorg-safe indexer
+  ```
+
+  State of a campaign, calculated from the stored values and the block time:
+
+  ```text
+   Open --deadline, goal reached--> Successful --collect--> Collected
+     \--deadline, goal missed-----> Failed      --refund--> (each supporter once)
+  ```
+schema: |
+  -- On-chain storage (Solidity)
+  -- struct Campaign { address organiser; uint64 deadline; bool collected; uint256 goal; uint256 pledged; string title; }
+  -- mapping(uint256 id => Campaign) campaigns;
+  -- mapping(uint256 id => mapping(address supporter => uint256 amount)) pledges;
+
+  -- Optional off-chain index (SQLite)
+  CREATE TABLE blocks (
+      hash TEXT PRIMARY KEY,
+      number INTEGER NOT NULL,
+      parent_hash TEXT NOT NULL
+  );
+  CREATE TABLE pledge_events (
+      block_hash TEXT NOT NULL REFERENCES blocks(hash) ON DELETE CASCADE,
+      log_index INTEGER NOT NULL,
+      campaign_id INTEGER NOT NULL,
+      supporter TEXT NOT NULL,
+      kind TEXT NOT NULL CHECK (kind IN ('PLEDGE', 'UNPLEDGE', 'REFUND')),
+      amount_wei TEXT NOT NULL,
+      PRIMARY KEY (block_hash, log_index)
+  );
+tasks:
+  - Write the rules in plain words, with an answer for each edge case (exactly at the deadline, exactly the goal)
+  - Create the project with Foundry (forge init) or Hardhat 3 (npx hardhat --init) and pin all versions
+  - Write the contract with custom errors and events
+  - Write unit tests for every rule, then fuzz tests for amounts and times
+  - Write a handler and the balance invariant, and plant one bug to prove that the tests find it
+  - Run a static analyser such as Slither, and explain every result that you do not fix
+  - Write a deployment script, simulate it, run it on a local chain and then on Sepolia
+  - Verify the source code on a block explorer
+  - Build the frontend with simulated calls and all transaction states
+  - Write the README with owner powers, risks, gas report and known limitations
+milestones:
+  - id: m1
+    title: Rules and contract
+    description: The rules are written down and the contract follows them.
+    acceptance:
+      - The document says what happens at the exact second of the deadline and with exactly the goal amount
+      - The contract compiles without warnings, or every warning is explained
+      - Each revert uses a custom error with a clear name
+  - id: m2
+    title: Evidence
+    description: Tests show that the rules hold, also for strange input.
+    acceptance:
+      - Collecting twice, refunding twice, and collecting by a stranger are all refused in tests
+      - The invariant test runs with a handler, and most of its calls do not revert
+      - A test contract that calls back during a refund receives no more than its own pledge
+      - A supporter contract that rejects ETH cannot block anybody else
+  - id: m3
+    title: Testnet deployment
+    description: A repeatable deployment with verified source.
+    acceptance:
+      - The script runs on a local chain and on a testnet without changes to the code
+      - Address, network, commit and compiler version are recorded in the README
+      - The signing key is a testnet-only key in an encrypted keystore or a wallet
+  - id: m4
+    title: Honest frontend
+    description: A visitor understands what is happening at every moment.
+    acceptance:
+      - Rejecting in the wallet returns to the form with a calm message and keeps the typed amount
+      - A reverted transaction is never shown as a success
+      - After a page reload, a pending transaction is still followed
+      - Amounts are parsed and shown without floating-point numbers
+implementations:
+  - stack: Solidity + Foundry + React with wagmi and viem
+    run: |
+      forge test
+      forge test --gas-report
+      anvil                                      # in a second terminal
+      forge script script/Deploy.s.sol --rpc-url http://127.0.0.1:8545 --broadcast --account local-dev
+      cd web && npm install && npm run dev
+  - stack: Solidity + Hardhat 3 + React with wagmi and viem
+    run: |
+      npx hardhat test
+      npx hardhat ignition deploy ignition/modules/Crowdfund.ts
+      cd web && npm install && npm run dev
+readme: |
+  # Community Crowdfunding (testnet learning project)
+
+  A campaign with a goal, a deadline and refunds. **Testnet only. Not audited. Do not send real funds.**
+
+  ## Try it
+  Network, contract address, explorer link, and how to get free test ETH.
+
+  ## Rules
+  Who may do what, and when - including the exact deadline and the exact goal.
+
+  ## Tests
+  How to run them, what the invariant says, and which planted bug it found.
+
+  ## Threat notes
+  | Threat | Defence | Test |
+  |---|---|---|
+  | reentrancy on refund | effects first, guard | test_... |
+
+  ## Gas report
+  Output of the gas report with the date and compiler version.
+
+  ## Powers and limitations
+  What the organiser and the deployer can do. What was not tested.
+reviewChecklist:
+  - Money that is owed can always be withdrawn, even if one receiver misbehaves
+  - Every time and amount limit is tested one step below, at, and one step above
+  - No admin can take supporters' money, or the README says clearly who can
+  - The frontend waits for the receipt and checks its status
+  - No secrets in the Git history
+  - The README says testnet only, not audited, and lists known limitations

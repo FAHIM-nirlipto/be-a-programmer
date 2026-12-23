@@ -1,0 +1,128 @@
+id: agent-multi-agent-ch-schedule-waves
+title: Which workers can start now?
+module: agent-multi-agent
+type: write-code
+difficulty: hard
+minutes: 35
+objective: Turn an orchestrator's plan with dependencies into waves of parallel work, and refuse impossible plans.
+lessons: [agent-multi-agent]
+language: python
+instructions: |
+  An orchestrator model has planned some tasks. Some tasks need the result of others. Group them into **waves**: all the
+  tasks in one wave can run in parallel, because everything they need was finished in earlier waves.
+
+  **Input:** line 1 is the maximum number of workers that can run at the same time (1 or more). Every other line is
+  `task` or `task: need1 need2`. A task may be used as a need before the line that defines it. Skip blank lines.
+
+  **Output:**
+
+  * `wave <n>: <tasks>` for each wave. Tasks in a wave are in the order of the input, separated by spaces.
+  * If more tasks are ready than there are workers, take the first ones in input order. The others wait for the next wave,
+    where they compete again with every ready task, always in input order.
+  * If a need is not defined as a task, print only `invalid plan: <task> needs unknown <need>` for the first such problem
+    in input order.
+  * If tasks remain but none can start, print the waves you already have, then `deadlock: <tasks>` with the remaining
+    tasks in input order.
+  * If there are no tasks, print `empty plan`.
+starter: |
+  import sys
+
+  lines = sys.stdin.read().splitlines()
+  workers = int(lines[0])
+  plan = {}
+  for line in lines[1:]:
+      if line.strip():
+          name, _, needs = line.partition(":")
+          plan[name.strip()] = needs.split()
+
+  # TODO: check the plan, then build the waves
+  print("wave 1: " + " ".join(plan))
+hints:
+  - Keep a set called done. A task is ready when all its needs are in done.
+  - Validate unknown needs before you print any wave.
+  - "In each round compute ready = [t for t in plan if t not in done and all(n in done for n in plan[t])], take ready[:workers], print it, and only then add it to done."
+tests:
+  - name: three searches, then one report
+    input: |
+      3
+      search_a
+      search_b
+      search_c
+      report: search_a search_b search_c
+    expected: "wave 1: search_a search_b search_c\nwave 2: report"
+  - name: limited workers
+    input: |
+      2
+      a
+      b
+      c
+      d: a
+    expected: "wave 1: a b\nwave 2: c d"
+  - name: unknown need
+    input: |
+      2
+      draft: outline
+      outline: notes
+    expected: "invalid plan: outline needs unknown notes"
+  - name: cycle after some progress
+    input: |
+      4
+      x
+      y: x z
+      z: y
+    expected: "wave 1: x\ndeadlock: y z"
+    hidden: true
+  - name: definition order does not matter
+    input: |
+      1
+      final: mid
+      mid: first
+      first
+    expected: "wave 1: first\nwave 2: mid\nwave 3: final"
+    hidden: true
+  - name: a task that needs itself
+    input: |
+      2
+      loop: loop
+    expected: "deadlock: loop"
+    hidden: true
+  - name: empty plan
+    input: "3\n\n"
+    expected: "empty plan"
+    hidden: true
+explanation: |
+  A plan written by a model is untrusted input, so validate it before you spend money on workers. The scheduler repeats one
+  question: which tasks have all their needs finished? If tasks remain and the answer is "none", the plan contains a
+  cycle, and waiting longer will not help. Adding a wave to `done` only after the whole wave is chosen matters: otherwise
+  a task could start in the same wave as something it depends on.
+solution: |
+  import sys
+
+  def main():
+      lines = sys.stdin.read().splitlines()
+      workers = int(lines[0])
+      plan = {}
+      for line in lines[1:]:
+          if line.strip():
+              name, _, needs = line.partition(":")
+              plan[name.strip()] = needs.split()
+      if not plan:
+          print("empty plan")
+          return
+      for task, needs in plan.items():
+          for need in needs:
+              if need not in plan:
+                  print(f"invalid plan: {task} needs unknown {need}")
+                  return
+      done, wave = set(), 0
+      while len(done) < len(plan):
+          ready = [t for t in plan if t not in done and all(n in done for n in plan[t])]
+          if not ready:
+              print("deadlock: " + " ".join(t for t in plan if t not in done))
+              return
+          wave += 1
+          batch = ready[:workers]
+          print(f"wave {wave}: " + " ".join(batch))
+          done.update(batch)
+
+  main()

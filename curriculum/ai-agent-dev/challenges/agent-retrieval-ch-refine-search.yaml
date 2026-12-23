@@ -1,0 +1,151 @@
+id: agent-retrieval-ch-refine-search
+title: Search, read, and know when to stop
+module: agent-retrieval
+type: complete-code
+difficulty: medium
+minutes: 30
+objective: Complete a retrieval loop that collects evidence and ends with an honest result.
+lessons: [agent-retrieval]
+language: python
+instructions: |
+  Stdin is one JSON object:
+
+  * `docs` - maps a document id to its text
+  * `need` - words that must all appear in the opened documents before the agent may answer
+  * `queries` - the queries of a scripted model, in order
+  * `max_searches` - the search budget
+
+  All texts, queries and needed words are in lower case. A word counts only as a whole word (split at spaces).
+
+  `best_unread` must return the id of the document that contains the most different words of the query, among the documents that are
+  **not opened yet**. For equal scores the alphabetically first id wins. If no unread document contains any of the words, return `None`.
+
+  The loop takes one query after the other, but never more than `max_searches`:
+
+  * `best_unread` returned an id: open the document and print `<query> -> read <id>`
+  * otherwise print `<query> -> nothing new`
+  * stop searching as soon as every needed word appears in the opened documents
+
+  At the end print `answer from: <ids>`, with the opened ids in the order of opening, joined with `, `. If words are still missing, print
+  `not found: <words>`, with the missing words in the order of `need`, joined with `, `.
+starter: |
+  import json
+  import sys
+
+  task = json.load(sys.stdin)
+  docs = {d: set(text.split()) for d, text in task["docs"].items()}
+  opened = []
+
+
+  def missing():
+      seen = set().union(*(docs[d] for d in opened))
+      return [w for w in task["need"] if w not in seen]
+
+
+  def best_unread(query):
+      # TODO: return the id of the best document that is not opened yet, or None
+      return None
+
+
+  for query in task["queries"]:   # TODO: respect the budget
+      found = best_unread(query)
+      print(f"{query} -> nothing new")
+      # TODO: open the document, stop when nothing is missing
+
+  print("answer from:", ", ".join(opened))   # TODO: or not found
+hints:
+  - "The number of shared words is len(docs[d] & set(query.split()))."
+  - "Go through the ids in sorted order and keep the best score so far. Replace it only when the new score is larger. This solves the rule for equal scores."
+  - "The budget is a slice: task['queries'][:task['max_searches']]. Call missing() after each search and leave the loop when it returns an empty list."
+tests:
+  - name: refined query finds the rest
+    input: |
+      {"docs": {"hr1": "annual leave is 20 days", "hr7": "unused annual leave expires in march", "it4": "holiday support is closed"},
+       "need": ["20", "march"], "queries": ["carry holiday over", "annual leave", "unused leave", "never needed"], "max_searches": 5}
+    expected: |
+      carry holiday over -> read it4
+      annual leave -> read hr1
+      unused leave -> read hr7
+      answer from: it4, hr1, hr7
+  - name: budget used up
+    input: |
+      {"docs": {"a": "red car", "b": "blue car", "c": "green car price 900"},
+       "need": ["price"], "queries": ["car", "car", "car"], "max_searches": 2}
+    expected: |
+      car -> read a
+      car -> read b
+      not found: price
+  - name: nothing matches
+    input: |
+      {"docs": {"a": "tea and milk"}, "need": ["sugar", "salt"], "queries": ["sweet", "spice"], "max_searches": 4}
+    expected: |
+      sweet -> nothing new
+      spice -> nothing new
+      not found: sugar, salt
+  - name: the best score wins over the first id
+    input: |
+      {"docs": {"a": "server log", "b": "server backup error at night", "c": "backup server"},
+       "need": ["night"], "queries": ["server backup night"], "max_searches": 1}
+    expected: |
+      server backup night -> read b
+      answer from: b
+    hidden: true
+  - name: whole words only, repeated query words count once
+    input: |
+      {"docs": {"x": "carpet cleaning", "y": "a car", "z": "big car park"},
+       "need": ["park", "carpet"], "queries": ["car car car", "big big car", "carp", "carpet"], "max_searches": 9}
+    expected: |
+      car car car -> read y
+      big big car -> read z
+      carp -> nothing new
+      carpet -> read x
+      answer from: y, z, x
+    hidden: true
+  - name: no budget at all
+    input: |
+      {"docs": {"x": "one"}, "need": ["one"], "queries": ["one"], "max_searches": 0}
+    expected: |
+      not found: one
+    hidden: true
+explanation: |
+  Leaving out the documents that were already opened makes a repeated query useful: it brings the next best document and not the same
+  one again. The loop has two honest ends. Either all needed words are covered and the sources are listed, or the program names exactly
+  what is missing. A real agent cannot check needed words so simply, but the idea is the same: decide **before** the search what
+  evidence the answer requires, and test for it after each step.
+solution: |
+  import json
+  import sys
+
+  task = json.load(sys.stdin)
+  docs = {d: set(text.split()) for d, text in task["docs"].items()}
+  opened = []
+
+
+  def missing():
+      seen = set().union(*(docs[d] for d in opened))
+      return [w for w in task["need"] if w not in seen]
+
+
+  def best_unread(query):
+      best, best_score = None, 0
+      for d in sorted(docs):
+          score = len(docs[d] & set(query.split()))
+          if d not in opened and score > best_score:
+              best, best_score = d, score
+      return best
+
+
+  for query in task["queries"][:task["max_searches"]]:
+      found = best_unread(query)
+      if found is None:
+          print(f"{query} -> nothing new")
+          continue
+      opened.append(found)
+      print(f"{query} -> read {found}")
+      if not missing():
+          break
+
+  if missing():
+      print("not found:", ", ".join(missing()))
+  else:
+      print("answer from:", ", ".join(opened))

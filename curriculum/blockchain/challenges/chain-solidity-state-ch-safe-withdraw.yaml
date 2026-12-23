@@ -1,0 +1,176 @@
+id: chain-solidity-state-ch-safe-withdraw
+title: Pay once, even when asked again
+module: chain-solidity-state
+type: find-bug
+difficulty: medium
+minutes: 35
+objective: Repair a withdraw function with the checks-effects-interactions order.
+lessons: [chain-solidity-state]
+language: python
+instructions: |
+  This is a model of a savings contract, in your own sandbox. When the contract pays somebody, the receiver's code runs
+  *before* `withdraw` has finished. Some receivers use that moment to call `withdraw` again.
+
+  Commands on stdin:
+
+  * `deposit <name> <amount>`
+  * `withdraw <name> <times>` - withdraw everything; the receiver's code tries to withdraw again `<times>` times
+  * `refuse <name>` - withdraw everything, but the receiver's code refuses the money, so the payment fails
+
+  The program prints one line per withdrawal: `<name> received <amount>`, `<name>: NothingToWithdraw` or
+  `<name>: PaymentFailed`. At the end it prints the cash in the contract and the sum of all balances. The two numbers must
+  always be equal.
+
+  Fix `withdraw`. After the fix, nobody receives more than their balance, and a failed payment changes nothing. Do not
+  change `Receiver` or the command loop: you cannot control the code of other people.
+starter: |
+  import sys
+
+  class Revert(Exception):
+      pass
+
+  class Savings:
+      def __init__(self):
+          self.balances = {}
+          self.cash = 0
+
+      def deposit(self, name, amount):
+          self.balances[name] = self.balances.get(name, 0) + amount
+          self.cash += amount
+
+      def withdraw(self, receiver):
+          amount = self.balances.get(receiver.name, 0)
+          if amount == 0:
+              raise Revert("NothingToWithdraw")
+          if self.cash < amount:
+              raise Revert("PaymentFailed")
+          self.cash -= amount
+          if not receiver.on_payment(self, amount):
+              self.cash += amount
+              raise Revert("PaymentFailed")
+          self.balances[receiver.name] = 0
+
+  class Receiver:
+      """Code that belongs to somebody else. Do not change it."""
+
+      def __init__(self, name, again=0, refuse=False):
+          self.name, self.again, self.refuse, self.received = name, again, refuse, 0
+
+      def on_payment(self, contract, amount):
+          if self.refuse:
+              return False
+          self.received += amount
+          if self.again > 0:
+              self.again -= 1
+              try:
+                  contract.withdraw(self)
+              except Revert:
+                  pass
+          return True
+
+  savings = Savings()
+  for line in sys.stdin.read().splitlines():
+      command, name, *rest = line.split()
+      if command == "deposit":
+          savings.deposit(name, int(rest[0]))
+          continue
+      receiver = Receiver(name, again=int(rest[0]) if rest else 0, refuse=command == "refuse")
+      try:
+          savings.withdraw(receiver)
+          print(f"{name} received {receiver.received}")
+      except Revert as error:
+          print(f"{name}: {error}")
+  print("cash", savings.cash, "owed", sum(savings.balances.values()))
+hints:
+  - Write down the value of the balance at the moment when on_payment is running.
+  - The order should be - checks, then all changes of your own state, then the call to the receiver.
+  - The EVM undoes state changes after a revert. This Python model does not, so put the balance back before you raise PaymentFailed.
+tests:
+  - name: honest savers
+    input: "deposit rina 100\ndeposit omar 40\nwithdraw omar 0\nwithdraw omar 0\n"
+    expected: "omar received 40\nomar: NothingToWithdraw\ncash 100 owed 100"
+  - name: a receiver that asks again
+    input: "deposit rina 100\ndeposit mallory 10\nwithdraw mallory 3\nwithdraw rina 0\n"
+    expected: "mallory received 10\nrina received 100\ncash 0 owed 0"
+  - name: a refused payment changes nothing
+    input: "deposit rina 50\nrefuse rina\nwithdraw rina 0\n"
+    expected: "rina: PaymentFailed\nrina received 50\ncash 0 owed 0"
+  - name: asking again many times
+    input: "deposit rina 1000\ndeposit mallory 1\nwithdraw mallory 500\n"
+    expected: "mallory received 1\ncash 1000 owed 1000"
+    hidden: true
+  - name: unknown name and a new deposit after a withdrawal
+    input: "withdraw zoe 2\ndeposit zoe 5\ndeposit zoe 6\nwithdraw zoe 2\ndeposit zoe 7\nwithdraw zoe 0\n"
+    expected: "zoe: NothingToWithdraw\nzoe received 11\nzoe received 7\ncash 0 owed 0"
+    hidden: true
+  - name: refused twice, others not affected
+    input: "deposit rina 50\ndeposit omar 8\nrefuse rina\nrefuse rina\nwithdraw omar 4\n"
+    expected: "rina: PaymentFailed\nrina: PaymentFailed\nomar received 8\ncash 50 owed 50"
+    hidden: true
+explanation: |
+  In the broken version, the balance was still 10 while the receiver's code was running, so each new call passed the check
+  and took money that belonged to Rina. After the fix, the balance is already 0 at that moment, and the second call stops with
+  `NothingToWithdraw`.
+
+  Nothing about the receiver changed. That is the point: you cannot trust code you do not control, so your own state must
+  be correct **before** you call it. In Solidity the revert restores the balance for you when the payment fails. A reentrancy
+  guard is a good second layer, not a replacement for the right order.
+solution: |
+  import sys
+
+  class Revert(Exception):
+      pass
+
+  class Savings:
+      def __init__(self):
+          self.balances = {}
+          self.cash = 0
+
+      def deposit(self, name, amount):
+          self.balances[name] = self.balances.get(name, 0) + amount
+          self.cash += amount
+
+      def withdraw(self, receiver):
+          amount = self.balances.get(receiver.name, 0)      # checks
+          if amount == 0:
+              raise Revert("NothingToWithdraw")
+          if self.cash < amount:
+              raise Revert("PaymentFailed")
+          self.balances[receiver.name] = 0                  # effects
+          self.cash -= amount
+          if not receiver.on_payment(self, amount):         # interactions
+              self.balances[receiver.name] = amount         # the EVM does this for you on a revert
+              self.cash += amount
+              raise Revert("PaymentFailed")
+
+  class Receiver:
+      """Code that belongs to somebody else. Do not change it."""
+
+      def __init__(self, name, again=0, refuse=False):
+          self.name, self.again, self.refuse, self.received = name, again, refuse, 0
+
+      def on_payment(self, contract, amount):
+          if self.refuse:
+              return False
+          self.received += amount
+          if self.again > 0:
+              self.again -= 1
+              try:
+                  contract.withdraw(self)
+              except Revert:
+                  pass
+          return True
+
+  savings = Savings()
+  for line in sys.stdin.read().splitlines():
+      command, name, *rest = line.split()
+      if command == "deposit":
+          savings.deposit(name, int(rest[0]))
+          continue
+      receiver = Receiver(name, again=int(rest[0]) if rest else 0, refuse=command == "refuse")
+      try:
+          savings.withdraw(receiver)
+          print(f"{name} received {receiver.received}")
+      except Revert as error:
+          print(f"{name}: {error}")
+  print("cash", savings.cash, "owed", sum(savings.balances.values()))

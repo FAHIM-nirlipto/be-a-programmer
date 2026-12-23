@@ -1,0 +1,174 @@
+id: agent-memory-ch-cross-user-leak
+title: Rina sees Karim's notes
+module: agent-memory
+type: find-bug
+difficulty: medium
+minutes: 25
+objective: Find and close the ways in which an agent's memory can leak between users.
+lessons: [agent-memory]
+language: python
+instructions: |
+  An assistant serves many users from one process. A customer reports: "It greeted me with somebody else's address." This is the most
+  serious kind of memory bug.
+
+  Each line of stdin is `<logged-in user> <command> ...`:
+
+  * `<user> remember <text>` stores a note and prints `ok`
+  * `<user> recall <word>` prints the notes of this user that contain the word, joined with `; `, or `nothing found`
+  * `<user> tool <json>` is a recall that the **model** asked for, for example `{"word": "city", "user": "karim"}`. The model may send any
+    arguments, but only the logged-in user's notes may ever be returned.
+
+  Fix the program so that no user can see notes of another user. There is more than one leak. Searches ignore upper and lower case.
+starter: |
+  import json
+  import sys
+
+
+  class Memory:
+      notes = []
+
+      def __init__(self, user):
+          self.user = user
+
+      def remember(self, text):
+          self.notes.append(text)
+
+      def recall(self, word):
+          return [n for n in self.notes if word.lower() in n.lower()]
+
+
+  CACHE = {}
+
+
+  def recall_cached(memory, word):
+      """Searching is slow in production, so repeated searches use a cache."""
+      if word not in CACHE:
+          CACHE[word] = memory.recall(word)
+      return CACHE[word]
+
+
+  users = {}
+  for line in sys.stdin:
+      if not line.strip():
+          continue
+      user, command, rest = line.strip().split(" ", 2)
+      memory = users.setdefault(user, Memory(user))
+      if command == "remember":
+          memory.remember(rest)
+          print("ok")
+          continue
+      if command == "tool":
+          args = json.loads(rest)
+          memory = users.get(args.get("user", user), memory)
+          rest = args["word"]
+      print("; ".join(recall_cached(memory, rest)) or "nothing found")
+hints:
+  - "notes = [] stands in the class body. How many lists exist when there are ten Memory objects?"
+  - "Two users search for the same word. Which key does the cache use? Also ask what happens to a cached result when the user saves a new note."
+  - "The model must not choose whose memory is read. Ignore the user in the tool arguments, use the logged-in user, and make the user part of the cache key. The simplest correct cache is one that remember clears."
+tests:
+  - name: two users
+    input: |
+      karim remember my city is Rajshahi
+      rina remember my city is Sylhet
+      rina recall city
+      karim recall city
+    expected: |
+      ok
+      ok
+      my city is Sylhet
+      my city is Rajshahi
+  - name: the model asks for another user
+    input: |
+      karim remember pin of the garage is on the shelf
+      rina remember likes tea
+      rina tool {"word": "garage", "user": "karim"}
+      rina tool {"word": "TEA"}
+    expected: |
+      ok
+      ok
+      nothing found
+      likes tea
+  - name: a new note is found after an earlier search
+    input: |
+      rina recall tea
+      rina remember likes tea
+      rina recall tea
+    expected: |
+      nothing found
+      ok
+      likes tea
+  - name: new user with a word that others have searched
+    input: |
+      a remember blue car
+      a recall car
+      b recall car
+      b remember red car
+      b recall car
+      a recall car
+    expected: |
+      ok
+      blue car
+      nothing found
+      ok
+      red car
+      blue car
+    hidden: true
+  - name: unknown user in the tool call
+    input: |
+      a remember one two
+      a remember two three
+      a tool {"user": "nobody", "word": "two"}
+      b tool {"user": "a", "word": "two"}
+    expected: |
+      ok
+      ok
+      one two; two three
+      nothing found
+    hidden: true
+explanation: |
+  There were three leaks and one more bug:
+
+  1. `notes = []` in the class body is **one list shared by all objects**. It belongs in `__init__`.
+  2. The cache key was only the word, so the first person who searched decided what everybody saw. The key needs the user.
+  3. The tool took the user from the **model's arguments**. A model can be wrong, or it can be talked into asking for somebody else.
+     Identity must come from the login.
+  4. The cache also kept old results after a new note was saved.
+
+  Put the check of the owner into one place in the code that no path can go around. A sentence in the system prompt such as "never show other users'
+  notes" is not a protection.
+solution: |
+  import json
+  import sys
+
+
+  class Memory:
+      def __init__(self, user):
+          self.user = user
+          self.notes = []
+          self.cache = {}
+
+      def remember(self, text):
+          self.notes.append(text)
+          self.cache.clear()
+
+      def recall(self, word):
+          key = word.lower()
+          if key not in self.cache:
+              self.cache[key] = [n for n in self.notes if key in n.lower()]
+          return self.cache[key]
+
+
+  users = {}
+  for line in sys.stdin:
+      if not line.strip():
+          continue
+      user, command, rest = line.strip().split(" ", 2)
+      memory = users.setdefault(user, Memory(user))
+      if command == "remember":
+          memory.remember(rest)
+          print("ok")
+          continue
+      if command == "tool":
+          rest = json.loads(rest)["word"]
+      print("; ".join(memory.recall(rest)) or "nothing found")

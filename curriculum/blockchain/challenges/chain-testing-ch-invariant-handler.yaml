@@ -1,0 +1,149 @@
+id: chain-testing-ch-invariant-handler
+title: Complete the invariant handler
+module: chain-testing
+type: complete-code
+difficulty: medium
+minutes: 30
+objective: Build the two parts that make invariant tests useful - bounded inputs and ghost totals.
+lessons: [chain-testing]
+language: python
+instructions: |
+  A fuzzer sends raw random calls. Your **handler** turns them into useful calls on a vault and tracks ghost totals.
+  Fill in the three `TODO` parts.
+
+  **Input:** line 1 is `good` or `buggy` (which vault to test). Every other line is `<call> <actor> <raw amount>`,
+  where the call is `deposit` or `withdraw` and the raw amount is an integer of 0 or more.
+
+  **Rules**
+
+  * `bound(x, low, high)` returns `x` if it is already inside the range (both ends included). Otherwise it returns
+    `low + x % (high - low + 1)`. This is a simplified version of Foundry's `bound`.
+  * `deposit`: bound the raw amount to 1..100.
+  * `withdraw`: if the actor's credit is 0, count the call as skipped. Otherwise bound the raw amount to 1..credit.
+  * After every executed call, add the bounded amount to `ghost_in` or `ghost_out`.
+  * The invariant is `vault.cash == ghost_in - ghost_out` **and** `vault.cash >= sum of all credits`.
+
+  **Output:** `BROKEN at call <n>` for the first call after which the invariant is false (counting every input call from
+  1, skipped ones too). If it always holds, print `held: <executed> executed, <skipped> skipped`.
+starter: |
+  import sys
+
+  class Vault:
+      def __init__(self, buggy):
+          self.buggy, self.credit, self.cash = buggy, {}, 0
+
+      def deposit(self, who, amount):
+          self.credit[who] = self.credit.get(who, 0) + amount
+          self.cash += amount
+
+      def withdraw(self, who, amount):
+          # planted bug: a full withdrawal of 50 or more forgets to clear the credit
+          full = amount == self.credit[who]
+          if not (self.buggy and full and amount >= 50):
+              self.credit[who] -= amount
+          self.cash -= amount
+
+  def bound(x, low, high):
+      return x          # TODO 1
+
+  lines = [l.split() for l in sys.stdin if l.strip()]
+  vault = Vault(lines[0][0] == "buggy")
+  ghost_in = ghost_out = executed = skipped = 0
+  result = None
+
+  for n, (call, who, raw) in enumerate(lines[1:], start=1):
+      raw = int(raw)
+      if call == "deposit":
+          amount = bound(raw, 1, 100)
+          vault.deposit(who, amount)
+          executed += 1
+          # TODO 2: ghost total
+      else:
+          amount = bound(raw, 1, vault.credit.get(who, 0))   # TODO 3: skip when there is no credit
+          vault.withdraw(who, amount)
+          executed += 1
+      if vault.cash < sum(vault.credit.values()):   # TODO: the full invariant
+          result = f"BROKEN at call {n}"
+          break
+
+  print(result or f"held: {executed} executed, {skipped} skipped")
+hints:
+  - "Write bound first and try it by hand: bound(250, 1, 100) is 1 + 250 % 100 = 51."
+  - "A withdraw with credit 0 has no valid range, so test for it before you call bound, add 1 to skipped and continue."
+  - "The invariant has two halves joined by `and`. Report BROKEN when either half is false."
+tests:
+  - name: good vault
+    input: "good\ndeposit ana 250\nwithdraw ana 20\nwithdraw bob 5\n"
+    expected: "held: 2 executed, 1 skipped"
+  - name: buggy vault
+    input: "buggy\ndeposit ana 60\nwithdraw bob 1\nwithdraw ana 60\ndeposit bob 3\n"
+    expected: "BROKEN at call 3"
+  - name: buggy vault but the bug is not reached
+    input: "buggy\ndeposit ana 49\nwithdraw ana 49\ndeposit ana 99\nwithdraw ana 98\n"
+    expected: "held: 4 executed, 0 skipped"
+    hidden: true
+  - name: bound wraps to the full balance
+    input: "buggy\ndeposit ana 100\ndeposit bob 0\nwithdraw ana 199\n"
+    expected: "BROKEN at call 3"
+    hidden: true
+  - name: no calls at all
+    input: "good\n"
+    expected: "held: 0 executed, 0 skipped"
+    hidden: true
+  - name: huge raw values
+    input: "good\ndeposit ana 115792089237316195423570985008687907853269984665640564039457584007913129639935\nwithdraw ana 1000\nwithdraw ana 1000\n"
+    expected: "held: 3 executed, 0 skipped"
+    hidden: true
+explanation: |
+  Raw random numbers are almost always useless: a withdraw of a huge number simply fails. Bounding turns nearly every
+  call into a real state change, so the tool spends its time on interesting states. The ghost totals are an independent
+  record. If the vault and the record disagree, one of them is wrong. The skipped counter matters too: a campaign with
+  9,990 skipped calls out of 10,000 has tested very little, even though it is green.
+solution: |
+  import sys
+
+  class Vault:
+      def __init__(self, buggy):
+          self.buggy, self.credit, self.cash = buggy, {}, 0
+
+      def deposit(self, who, amount):
+          self.credit[who] = self.credit.get(who, 0) + amount
+          self.cash += amount
+
+      def withdraw(self, who, amount):
+          full = amount == self.credit[who]
+          if not (self.buggy and full and amount >= 50):
+              self.credit[who] -= amount
+          self.cash -= amount
+
+  def bound(x, low, high):
+      if low <= x <= high:
+          return x
+      return low + x % (high - low + 1)
+
+  lines = [l.split() for l in sys.stdin if l.strip()]
+  vault = Vault(lines[0][0] == "buggy")
+  ghost_in = ghost_out = executed = skipped = 0
+  result = None
+
+  for n, (call, who, raw) in enumerate(lines[1:], start=1):
+      raw = int(raw)
+      if call == "deposit":
+          amount = bound(raw, 1, 100)
+          vault.deposit(who, amount)
+          ghost_in += amount
+      else:
+          credit = vault.credit.get(who, 0)
+          if credit == 0:
+              skipped += 1
+              continue
+          amount = bound(raw, 1, credit)
+          vault.withdraw(who, amount)
+          ghost_out += amount
+      executed += 1
+      ok = vault.cash == ghost_in - ghost_out and vault.cash >= sum(vault.credit.values())
+      if not ok:
+          result = f"BROKEN at call {n}"
+          break
+
+  print(result or f"held: {executed} executed, {skipped} skipped")

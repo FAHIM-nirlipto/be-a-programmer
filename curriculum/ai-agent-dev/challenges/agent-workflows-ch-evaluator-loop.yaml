@@ -1,0 +1,105 @@
+id: agent-workflows-ch-evaluator-loop
+title: The evaluator loop that returns the wrong draft
+module: agent-workflows
+type: find-bug
+difficulty: medium
+minutes: 20
+objective: Fix an evaluator loop so that it keeps the best draft and respects its round limit.
+lessons: [agent-workflows]
+language: python
+instructions: |
+  An evaluator loop writes drafts until one is good enough. The scores come from stdin so that the program is
+  deterministic:
+
+  * line 1: `<target score> <maximum rounds>`
+  * line 2: the score of draft 1, draft 2, draft 3 and so on, separated by spaces
+
+  The loop must:
+
+  * stop as soon as a draft reaches the target (`score >= target`) with the reason `accepted`;
+  * stop after the maximum number of rounds with the reason `round limit`;
+  * stop with the reason `no more drafts` if the scores run out first;
+  * return the **best** draft seen so far. If two drafts have the same score, keep the earlier one.
+
+  Print `draft <number> score <score> after <rounds> rounds: <reason>`. If no draft was produced, print
+  `no draft: <reason>`. If the limit and the end of the scores arrive together, the reason is `round limit`.
+
+  The program has more than one bug. Fix them.
+starter: |
+  import sys
+
+  target, max_rounds = map(int, sys.stdin.readline().split())
+  scores = [int(s) for s in sys.stdin.readline().split()]
+
+  best_no, best_score = 0, 0
+  reason = "no more drafts"
+  rounds = 0
+  for score in scores:
+      if rounds > max_rounds:
+          reason = "round limit"
+          break
+      rounds += 1
+      best_no, best_score = rounds, score
+      if score > target:
+          reason = "accepted"
+          break
+
+  print(f"draft {best_no} score {best_score} after {rounds} rounds: {reason}")
+hints:
+  - Run the first test by hand. How many rounds happen when the limit is 3?
+  - There are four separate problems - the target comparison, the limit check, how the best draft is stored, and the empty case.
+  - Start best_no at None. Use a while loop that checks the limit first, then whether another score exists.
+tests:
+  - name: accepted exactly at the target
+    input: "8 5\n5 8 9\n"
+    expected: "draft 2 score 8 after 2 rounds: accepted"
+  - name: limit reached, best draft is not the last
+    input: "9 3\n6 8 7 9\n"
+    expected: "draft 2 score 8 after 3 rounds: round limit"
+  - name: scores run out
+    input: "10 6\n4 4 3\n"
+    expected: "draft 1 score 4 after 3 rounds: no more drafts"
+  - name: all scores are zero
+    input: "5 2\n0 0\n"
+    expected: "draft 1 score 0 after 2 rounds: round limit"
+    hidden: true
+  - name: no drafts at all
+    input: "5 2\n\n"
+    expected: "no draft: no more drafts"
+    hidden: true
+  - name: zero rounds allowed
+    input: "5 0\n9\n"
+    expected: "no draft: round limit"
+    hidden: true
+explanation: |
+  Four small bugs were hiding together: `>` instead of `>=` for the target, an off-by-one limit, storing the last draft
+  instead of the best, and no answer for "there is no draft". The third is the most common in real evaluator loops,
+  because in a demo the last draft is usually also the best. Starting `best_no` at `None` instead of comparing with 0
+  makes the all-zero case work: the first draft always becomes the best so far.
+solution: |
+  import sys
+
+  target, max_rounds = map(int, sys.stdin.readline().split())
+  scores = [int(s) for s in sys.stdin.readline().split()]
+
+  best_no, best_score = None, None
+  rounds = 0
+  while True:
+      if rounds >= max_rounds:
+          reason = "round limit"
+          break
+      if rounds >= len(scores):
+          reason = "no more drafts"
+          break
+      score = scores[rounds]
+      rounds += 1
+      if best_no is None or score > best_score:
+          best_no, best_score = rounds, score
+      if score >= target:
+          reason = "accepted"
+          break
+
+  if best_no is None:
+      print(f"no draft: {reason}")
+  else:
+      print(f"draft {best_no} score {best_score} after {rounds} rounds: {reason}")

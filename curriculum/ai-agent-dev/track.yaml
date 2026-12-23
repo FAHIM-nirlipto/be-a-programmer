@@ -1,0 +1,101 @@
+id: ai-agent-dev
+title: AI Agent Developer
+tagline: Design, build, test and ship software agents that use tools safely.
+icon: bot
+color: "#14b8a6"
+order: 11
+description: >
+  An AI agent is a program in which a language model chooses the next action, your code carries it out, and the
+  result feeds the next decision. This track teaches the engineering around that loop: calling a model API,
+  designing tools, managing context and memory, retrieval, the Model Context Protocol (MCP), workflow and
+  multi-agent patterns, then the part that separates a demo from a product - evaluation, tracing, security, human
+  approval, cost control and deployment. Every lab runs offline with a scripted model, so you need no API key to
+  learn the ideas; the lessons then show what the same code looks like against a real API.
+prerequisites: [python, ai-engineering]
+languages: [python]
+estimatedHours: 220
+outcomes:
+  - Decide when a problem needs an agent and when a fixed workflow is the better design.
+  - Build an agent loop with typed tools, limits, retries, memory and a full trace - without a framework.
+  - Expose tools through the Model Context Protocol and connect them to an agent.
+  - Write an evaluation suite and use it to prove that a change made the agent better.
+  - Defend an agent against prompt injection and put risky actions behind human approval.
+readiness:
+  - You can draw your agent's loop, name every stop reason and say what each guard protects against.
+  - You can show an evaluation report comparing two versions of an agent on the same tasks.
+  - You can explain what an attacker could do through each tool your agent has, and what stops them.
+portfolio:
+  - A tool-using agent in a public repository with tests, traces, an evaluation set and a written threat model.
+  - An MCP server for a data source you know well, documented so another developer can use it.
+interview: ai-agent-dev
+stages:
+  - id: agent-foundations
+    title: Agent Foundations
+    summary: What an agent is, how to talk to a model from code, and how to give it instructions and tools.
+    modules:
+      - id: agent-intro
+        title: What Is an AI Agent?
+        summary: Chatbots, workflows and agents - and how to choose the simplest design that works.
+      - id: agent-llm-api
+        title: Talking to a Model API
+        summary: Messages, roles, tokens, stop reasons and streaming, and why the model remembers nothing.
+      - id: agent-structured-output
+        title: Instructions and Structured Output
+        summary: System prompts that work and replies your code can parse, validate and retry.
+      - id: agent-tools
+        title: Designing Tools
+        summary: Names, descriptions, JSON Schema, helpful errors and tools a model can use correctly.
+  - id: agent-building
+    title: Building the Agent
+    summary: The loop itself, and everything that decides what the model sees at each step.
+    modules:
+      - id: agent-loop
+        title: The Agent Loop
+        summary: Decide, act, observe - with step limits, parallel tool calls and honest stop reasons.
+      - id: agent-context
+        title: Context Engineering
+        summary: Token budgets, trimming, compaction and keeping the important facts in view.
+      - id: agent-memory
+        title: Agent Memory
+        summary: Short-term state, long-term notes, and what should never be remembered.
+      - id: agent-retrieval
+        title: Agentic Retrieval
+        summary: Letting the agent search, read, refine its query and cite its sources.
+      - id: agent-mcp
+        title: Model Context Protocol
+        summary: Tools, resources and prompts over JSON-RPC, so any agent can use your integration.
+  - id: agent-patterns-stage
+    title: Agent Architectures
+    summary: Proven ways to combine model calls, from simple chains to teams of agents.
+    modules:
+      - id: agent-workflows
+        title: Workflow Patterns
+        summary: Chaining, routing, parallel work and evaluator loops before you reach for autonomy.
+      - id: agent-multi-agent
+        title: Multi-Agent Systems
+        summary: Orchestrators and workers, clear hand-offs, and when one agent is better.
+      - id: agent-coding
+        title: Coding Agents and Sandboxes
+        summary: Agents that read, edit and run code inside a boundary, with tests as feedback.
+  - id: agent-production
+    title: Agents in Production
+    summary: Measuring, watching, securing and shipping an agent people depend on.
+    modules:
+      - id: agent-evals
+        title: Evaluating Agents
+        summary: Task sets, code graders, model graders, repeated trials and regression checks.
+      - id: agent-observability
+        title: Tracing and Debugging
+        summary: Spans, structured logs and finding the step where a run went wrong.
+      - id: agent-security
+        title: Agent Security
+        summary: Prompt injection, least privilege, untrusted content and data leaks.
+      - id: agent-human-approval
+        title: Human Approval and Autonomy
+        summary: Risk levels, approval gates, undo, and earning autonomy step by step.
+      - id: agent-reliability-cost
+        title: Reliability, Cost and Speed
+        summary: Retries with backoff, idempotency, caching, model choice and spending limits.
+      - id: agent-deployment
+        title: Shipping an Agent
+        summary: Durable runs, queues, versioned prompts, rollouts and a launch checklist.

@@ -1,0 +1,150 @@
+id: agent-context-ch-fit-turns
+title: Fit whole turns into a token budget
+module: agent-context
+type: write-code
+difficulty: medium
+minutes: 35
+objective: Trim an agent's history by complete turns, and keep pinned messages and the newest turn.
+lessons: [agent-context]
+language: python
+instructions: |
+  The first line of stdin is the token budget. Every other line is one message: `<kind> <tokens> <name>`, with the kinds
+
+  * `system` - always the first message; never removed
+  * `pin` - a fact that must survive; never removed; it can stand anywhere and belongs to no turn
+  * `user` - starts a new turn
+  * `call`, `result`, `answer` - belong to the turn that is open
+
+  Remove the **oldest whole turns** until the total is not larger than the budget. The newest turn is never removed.
+
+  Print:
+
+  1. if turns were removed: `dropped <n> turn(s), <t> tokens`
+  2. `kept: ` and the names of all remaining messages, separated by spaces, in their original order
+  3. `total: <tokens> of <budget>`
+  4. if the total is still larger than the budget: `over budget`
+
+  The names contain no spaces. Skip blank lines.
+starter: |
+  import sys
+
+  lines = [l.split() for l in sys.stdin.read().splitlines() if l.strip()]
+  budget = int(lines[0][0])
+  messages = [(kind, int(tokens), name) for kind, tokens, name in lines[1:]]
+
+  # TODO: give each message a turn number (system and pin get none), then drop the oldest turns
+
+  total = sum(tokens for _, tokens, _ in messages)
+  print("kept:", " ".join(name for _, _, name in messages))
+  print(f"total: {total} of {budget}")
+hints:
+  - "Go through the messages once with a counter turn = 0. Add 1 at each user message, and store the turn next to the message. Use None for system and pin."
+  - "Now a loop can raise a variable oldest while total > budget and oldest < the number of the last turn."
+  - "A message stays if its turn is None or its turn is larger than the number of dropped turns."
+tests:
+  - name: everything fits
+    input: |
+      100
+      system 20 sys
+      user 5 q1
+      answer 10 a1
+    expected: |
+      kept: sys q1 a1
+      total: 35 of 100
+  - name: calls and results leave together
+    input: |
+      70
+      system 20 sys
+      user 5 q1
+      call 5 c1
+      result 40 r1
+      answer 5 a1
+      user 5 q2
+      call 5 c2
+      result 20 r2
+    expected: |
+      dropped 1 turn(s), 55 tokens
+      kept: sys q2 c2 r2
+      total: 50 of 70
+  - name: a pin inside an old turn survives
+    input: |
+      60
+      system 10 sys
+      user 5 q1
+      pin 8 read-only
+      answer 20 a1
+      user 5 q2
+      answer 20 a2
+      user 5 q3
+      answer 20 a3
+    expected: |
+      dropped 2 turn(s), 50 tokens
+      kept: sys read-only q3 a3
+      total: 43 of 60
+  - name: the newest turn is too large
+    input: |
+      30
+      system 10 sys
+      user 5 q1
+      answer 5 a1
+      user 5 q2
+      result 90 log
+    expected: |
+      dropped 1 turn(s), 10 tokens
+      kept: sys q2 log
+      total: 105 of 30
+      over budget
+    hidden: true
+  - name: exactly the budget
+    input: |
+      40
+
+      system 10 sys
+      user 10 q1
+      answer 10 a1
+      user 10 q2
+    expected: |
+      kept: sys q1 a1 q2
+      total: 40 of 40
+    hidden: true
+  - name: only a system message and a pin
+    input: |
+      5
+      system 10 sys
+      pin 3 goal
+    expected: |
+      kept: sys goal
+      total: 13 of 5
+      over budget
+    hidden: true
+explanation: |
+  A turn is a safe unit: every call in it has its result in it. Giving each message a turn number first separates two
+  questions, "what belongs together?" and "how much must go?". Pins have no turn, so they survive although the messages around
+  them disappear. If the newest turn alone is too large, the program reports it. In a real agent this is the moment to
+  shorten a tool result, since dropping the current question would make the next reply useless.
+solution: |
+  import sys
+
+  lines = [l.split() for l in sys.stdin.read().splitlines() if l.strip()]
+  budget = int(lines[0][0])
+  messages = []
+  turn = 0
+  for kind, tokens, name in lines[1:]:
+      if kind == "user":
+          turn += 1
+      messages.append((None if kind in ("system", "pin") else turn, int(tokens), name))
+
+  total = sum(tokens for _, tokens, _ in messages)
+  dropped = freed = 0
+  while total > budget and dropped < turn - 1:
+      dropped += 1
+      part = sum(tokens for t, tokens, _ in messages if t == dropped)
+      total -= part
+      freed += part
+
+  if dropped:
+      print(f"dropped {dropped} turn(s), {freed} tokens")
+  print("kept:", " ".join(name for t, _, name in messages if t is None or t > dropped))
+  print(f"total: {total} of {budget}")
+  if total > budget:
+      print("over budget")

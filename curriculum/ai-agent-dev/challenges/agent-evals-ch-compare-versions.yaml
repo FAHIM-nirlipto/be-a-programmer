@@ -1,0 +1,129 @@
+id: agent-evals-ch-compare-versions
+title: Can we ship version B?
+module: agent-evals
+type: write-code
+difficulty: medium
+minutes: 30
+objective: Compare two agent versions task by task and turn the result into a clear release decision.
+lessons: [agent-evals]
+language: python
+instructions: |
+  Each line of stdin is the result of one task in two agent versions. `P` is a trial that passed, `F` one that failed:
+
+  `<task> <level> <trials of version A> <trials of version B>`, for example `refund critical PPP PPF`
+
+  The level is `critical` or `normal`. The two versions may have a different number of trials. Skip blank lines.
+
+  For each task, in input order, print `<task> <A> -> <B> <note>`. `<A>` and `<B>` are pass rates as whole percentages.
+  Round down, so 2 of 3 is `66%`. The note compares the **exact** rates, not the rounded ones: `better`, `worse` or `same`.
+
+  Then print `average <A> -> <B>`: the mean of the exact task rates, as a percentage rounded down. Every task has the same
+  weight, even if it has more trials.
+
+  Then print the decision, using the first rule that matches:
+
+  1. A critical task has at least one failed trial in version B: `BLOCK: critical task not reliable: <tasks>` (separated by
+     spaces).
+  2. The average of B is lower than the average of A: `BLOCK: average is lower`.
+  3. A task is worse: `REVIEW: regressions: <tasks>`.
+  4. Otherwise: `SHIP`.
+
+  If there are no tasks, print only `no results`.
+starter: |
+  import sys
+
+  for line in sys.stdin:
+      if not line.strip():
+          continue
+      task, level, a, b = line.split()
+      print(task, a.count("P") / len(a), "->", b.count("P") / len(b))
+  # TODO: notes, averages and the decision
+hints:
+  - Floating-point numbers can turn 29% into 28.999. fractions.Fraction gives exact rates.
+  - "With Fraction, the whole percentage rounded down is int(rate * 100)."
+  - Collect three lists while you read - unreliable critical tasks, worse tasks and the pairs of rates - and decide at the end.
+tests:
+  - name: ship
+    input: |
+      refund critical PPF PPP
+      greeting normal PF PF
+    expected: "refund 66% -> 100% better\ngreeting 50% -> 50% same\naverage 58% -> 75%\nSHIP"
+  - name: critical task not reliable
+    input: |
+      refund critical FFF PPF
+      tone normal PPP PPP
+    expected: "refund 0% -> 66% better\ntone 100% -> 100% same\naverage 50% -> 83%\nBLOCK: critical task not reliable: refund"
+  - name: hidden regression behind a better average
+    input: |
+      search normal FFFF PPPP
+      cite normal PPPP PPPF
+    expected: "search 0% -> 100% better\ncite 100% -> 75% worse\naverage 50% -> 87%\nREVIEW: regressions: cite"
+  - name: lower average
+    input: |
+      a normal PP PF
+      b normal PF PF
+      c critical P P
+    expected: "a 100% -> 50% worse\nb 50% -> 50% same\nc 100% -> 100% same\naverage 83% -> 66%\nBLOCK: average is lower"
+    hidden: true
+  - name: exact rates with different trial counts
+    input: |
+      a normal PPF PPPPFF
+      b normal PPPPPPPPPPPPPPPPPPPPPPPPPPPPPFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF PFF
+    expected: "a 66% -> 66% same\nb 29% -> 33% better\naverage 47% -> 50%\nSHIP"
+    hidden: true
+  - name: two critical failures
+    input: |
+      pay critical PP FP
+
+      delete critical PP FF
+    expected: "pay 100% -> 50% worse\ndelete 100% -> 0% worse\naverage 100% -> 25%\nBLOCK: critical task not reliable: pay delete"
+    hidden: true
+  - name: no input
+    input: "\n"
+    expected: "no results"
+    hidden: true
+explanation: |
+  The order of the rules is a policy. A critical task that fails even once blocks the release, no matter how good the
+  average is, because users notice the one wrong refund and not the average. A regression in a normal task does not block,
+  but a person must look at it.
+
+  `Fraction` avoids two problems: `29/100*100` is not exactly 29 with floating-point numbers, and 2/3 must be equal to 4/6
+  even when the trial counts differ.
+solution: |
+  import sys
+  from fractions import Fraction
+
+  def rate(trials):
+      return Fraction(trials.count("P"), len(trials))
+
+  def pct(value):
+      return f"{int(value * 100)}%"
+
+  pairs, unreliable, worse = [], [], []
+  for line in sys.stdin:
+      if not line.strip():
+          continue
+      task, level, a, b = line.split()
+      ra, rb = rate(a), rate(b)
+      note = "better" if rb > ra else "worse" if rb < ra else "same"
+      print(f"{task} {pct(ra)} -> {pct(rb)} {note}")
+      pairs.append((ra, rb))
+      if note == "worse":
+          worse.append(task)
+      if level == "critical" and rb < 1:
+          unreliable.append(task)
+
+  if not pairs:
+      print("no results")
+  else:
+      avg_a = sum(p[0] for p in pairs) / len(pairs)
+      avg_b = sum(p[1] for p in pairs) / len(pairs)
+      print(f"average {pct(avg_a)} -> {pct(avg_b)}")
+      if unreliable:
+          print("BLOCK: critical task not reliable: " + " ".join(unreliable))
+      elif avg_b < avg_a:
+          print("BLOCK: average is lower")
+      elif worse:
+          print("REVIEW: regressions: " + " ".join(worse))
+      else:
+          print("SHIP")

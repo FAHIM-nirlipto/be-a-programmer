@@ -1,0 +1,225 @@
+id: ai-agent-dev
+title: AI Agent Developer Interview
+track: ai-agent-dev
+questions:
+  - id: agent-iq-1
+    type: concept
+    difficulty: easy
+    question: What is the difference between a workflow and an agent, and which one do you try first?
+    keyPoints: ["who chooses the next step", "workflow = path in code", "agent = path chosen by the model", "start with the simplest design", "decide with measurements"]
+    answer: |
+      In a workflow my code decides the order of the steps, and the model does the language work inside a step. In an agent
+      the model chooses the next action after it sees the last result. I start with the workflow when I can write down the
+      steps, because it is cheaper, easier to test and easier to explain. I choose an agent when the path depends on what is
+      found on the way, for example in debugging or research, and I check with an evaluation set that the freedom pays off.
+  - id: agent-iq-2
+    type: concept
+    difficulty: easy
+    question: Why must every agent run end with a stop reason? Name five of them.
+    keyPoints: ["finished", "step limit", "token, time or money limit", "waiting for approval", "repeated action or unrecoverable error", "makes runs debuggable and countable"]
+    answer: |
+      Without a reason, an unfinished run looks like a finished one, or like silence. Typical reasons are: finished, step
+      limit, budget limit, waiting for approval, stuck (the same call repeated), permanent tool error, and stopped by an
+      operator. I store the reason with the run, show an honest message to the user, and count the reasons on a dashboard. A
+      sudden rise in "step limit" is often the first sign of a broken tool.
+  - id: agent-iq-3
+    type: concept
+    difficulty: medium
+    question: Name four workflow patterns and give an example for each.
+    keyPoints: ["chaining with gates", "routing with a default", "parallelisation", "evaluator loop with a limit"]
+    answer: |
+      Chaining: extract the facts from a document, check them in code, then write a summary. Routing: classify a ticket as
+      billing or technical and use a separate prompt for each. Parallelisation: check a text for tone, facts and length at the
+      same time. Evaluator loop: one call writes a translation, another scores it against clear rules, and the feedback goes
+      into the next attempt. Each has a typical guard: a gate, a default route, a rule for missing results, and a round limit
+      that returns the best attempt.
+  - id: agent-iq-4
+    type: technical
+    difficulty: medium
+    question: When do several agents beat one agent, and what does it cost?
+    keyPoints: ["independent parts", "reading does not fit in one context", "context isolation", "more tokens", "information lost in the brief", "measure both"]
+    answer: |
+      Several agents help when the task has independent parts that each need a lot of reading, such as comparing ten contracts.
+      Each worker has a clean context and returns a short result, and the parts run in parallel. The costs are more tokens,
+      more delay for coordination, and lost information, because a worker knows only its brief. I avoid it when the parts depend
+      on each other or edit the same thing. I compare one agent and several agents on the same tasks before I decide.
+  - id: agent-iq-5
+    type: technical
+    difficulty: medium
+    question: What do you write in the brief for a worker agent, and how do you treat its result?
+    keyPoints: ["goal", "inputs and known facts", "limits and allowed tools", "output format", "what to do on failure", "verify in code", "report gaps"]
+    answer: |
+      The worker cannot see the conversation, so the brief contains the goal, the exact inputs, what is out of scope, the step
+      limit, the output format, and the instruction to say clearly when it cannot finish. I treat the result like any untrusted
+      input: check the format, check that a source is given, and retry once with the reason if a check fails. If a part is
+      still missing, the final answer says so.
+  - id: agent-iq-6
+    type: coding
+    difficulty: hard
+    question: An orchestrator model returns tasks with dependencies. Write a function that groups them into waves that can run in parallel, and detects impossible plans.
+    keyPoints: ["ready = all needs done", "unknown needs", "cycle when nothing is ready", "add to done after the wave is chosen", "worker limit"]
+    answer: |
+      ```python
+      def waves(plan):
+          for task, needs in plan.items():
+              for need in needs:
+                  if need not in plan:
+                      raise ValueError(f"{task} needs unknown {need}")
+          done, result = set(), []
+          while len(done) < len(plan):
+              ready = [t for t in plan if t not in done and all(n in done for n in plan[t])]
+              if not ready:
+                  raise ValueError("cycle: " + ", ".join(t for t in plan if t not in done))
+              result.append(ready)
+              done.update(ready)
+          return result
+      ```
+      The plan comes from a model, so I validate it before I start any worker. If tasks remain and none is ready, there is a
+      cycle. For n tasks this simple version takes at most n rounds; Kahn's algorithm is faster for very large plans.
+    challenge: agent-multi-agent-ch-schedule-waves
+  - id: agent-iq-7
+    type: coding
+    difficulty: medium
+    question: Write the path check for the file tools of a coding agent. Which wrong solutions do you often see?
+    keyPoints: ["resolve first, then check", "compare path parts, not text", "startswith bug", "absolute paths and symbolic links", "sandbox as second layer"]
+    answer: |
+      ```python
+      from pathlib import Path
+
+      def safe_path(root, name):
+          root = Path(root).resolve()
+          full = (root / name).resolve()
+          if not full.is_relative_to(root):
+              raise PermissionError(f"{name} is outside the workspace")
+          return full
+      ```
+      Common mistakes: searching the text for `..`, which misses absolute paths, and `str(full).startswith(str(root))`, which
+      accepts `/work/app-secrets` for the root `/work/app`. `resolve` also follows symbolic links. A link could still change
+      between the check and the use, so I also run the agent in a container that contains only the project.
+    challenge: agent-coding-ch-workspace-path
+  - id: agent-iq-8
+    type: technical
+    difficulty: medium
+    question: How do you evaluate an agent when many different paths can be correct?
+    keyPoints: ["grade the final state", "code graders first", "path rules only where the path matters", "several trials", "fresh state", "compare per task"]
+    answer: |
+      I grade the outcome: is the right record changed, and is nothing else changed? I check the path only for rules such as "no
+      refund before the order was read". Where code can decide, I use code. For open text I use a model grader with a specific
+      rubric, and I compare it with human labels first. Every task runs several times in a fresh copy of the state, because the
+      agent is not deterministic. The report shows each task for the old and the new version, so that an average cannot hide a
+      regression.
+  - id: agent-iq-9
+    type: debugging
+    difficulty: medium
+    question: Your evaluation shows 100%, but customers report wrong answers. How do you investigate?
+    keyPoints: ["suspect the grader", "feed it a known wrong answer", "substring matching", "tasks not like production", "leaked state between trials", "add the real failures"]
+    answer: |
+      I suspect the measurement first. I give the grader an answer that is certainly wrong; if it passes, the grader is broken. A
+      common cause is text search: `"50" in answer` also accepts 1500. Then I check whether trials share state, so that the first
+      trial does the work for the others, and whether the tasks look like real traffic. I add the customers' cases to the set,
+      confirm that they fail, fix the grader or the agent, and give the grader its own tests.
+    challenge: agent-evals-ch-lying-grader
+  - id: agent-iq-10
+    type: debugging
+    difficulty: medium
+    question: An agent sent a wrong answer, but no step failed. How do you use the trace to find the cause?
+    keyPoints: ["start with the exact error in the answer", "walk from the top", "first unreasonable step given what was visible", "empty results and null arguments", "make it an evaluation task"]
+    answer: |
+      I first write down what exactly is wrong in the answer. Then I read the trace from the top and ask for each step: was this
+      reasonable, given what the model could see? The first "no" is the place to fix. Typical signs are an empty search result
+      that nobody noticed, a `null` argument, a repeated call or a result that was cut. Then I decide if the cause is missing
+      context, an unclear tool description or a misleading result, and I turn the run into an evaluation task.
+    challenge: agent-observability-ch-first-wrong-step
+  - id: agent-iq-11
+    type: technical
+    difficulty: hard
+    question: Your agent summarises incoming emails and has access to the customer database. What can go wrong, and what do you change?
+    keyPoints: ["indirect prompt injection", "private data + untrusted content + way out", "break one leg", "checks in the tool layer", "identity from session", "test with an always-fooled model"]
+    answer: |
+      An email can contain instructions, and the model may follow them. If the run can also read private data and send data out,
+      a stranger can steal records. I break the combination: a summary does not need the database, so this run does not get that
+      tool. If it needs customer data, the tool accepts only the customer of the current session. Outgoing messages go only to
+      allowed receivers, and a run that has read outside content needs approval for actions. Marking the text as untrusted helps,
+      but it is not the control. I test with a scripted model that always obeys the attacker, and check the final state.
+    challenge: agent-security-ch-taint-gate
+  - id: agent-iq-12
+    type: technical
+    difficulty: medium
+    question: What makes a human approval step real, and not only a button?
+    keyPoints: ["in the tool layer", "exact arguments", "single use and expiry", "reviewer sees real values and effect", "saved pause", "audit log", "not too many requests"]
+    answer: |
+      The gate sits in code between the model and the tool, so the model cannot go around it. The approval stores a fingerprint of
+      the tool and its exact arguments, works once and expires. The reviewer sees the real values from the call, the reason and
+      the effect. The run is saved while it waits, so it can wait for hours. Every decision is logged with a name. I also keep the
+      number of requests small, because people who approve 300 things a day stop reading.
+    challenge: agent-human-approval-ch-changed-after-yes
+  - id: agent-iq-13
+    type: technical
+    difficulty: medium
+    question: Which model API errors do you retry, and how?
+    keyPoints: ["429, 5xx, timeouts, connection errors", "not 400, 401, 403", "exponential backoff with jitter", "retry-after", "attempt limit and deadline", "do not multiply SDK retries"]
+    answer: |
+      I retry temporary errors: rate limits (429), server errors (5xx), timeouts and broken connections. I do not retry an invalid
+      request or a wrong key, because the result will be the same. The wait follows the server's `retry-after` header if there is
+      one, otherwise exponential backoff with a random part. There is a maximum number of attempts and a deadline for the user.
+      Many SDKs already retry, so I check the default before I add another loop.
+    challenge: agent-reliability-cost-ch-retry-plan
+  - id: agent-iq-14
+    type: technical
+    difficulty: medium
+    question: The cost per run doubled after a small prompt change. What do you check?
+    keyPoints: ["number of steps", "input tokens per step", "cache hit share", "changing text at the start of the prompt", "longer tool results", "failed runs and retries", "cost per successful task"]
+    answer: |
+      I compare traces of both versions. More steps means that the new text changed the behaviour, perhaps with extra checks. The
+      same number of steps with more tokens means longer context or longer tool results. If the tokens are equal but fewer come
+      from the prompt cache, something at the beginning changed, such as a date in the system prompt or a new tool order, because
+      caches match an identical prefix. I also look at retries, and I judge the cost per successful task, not per call.
+  - id: agent-iq-15
+    type: system-design
+    difficulty: hard
+    question: Design a support agent that can refund customers. Focus on what happens when a worker crashes at the worst moment.
+    keyPoints: ["queue and run id", "save decision before action, result after", "idempotency key from run and step", "gate with limits and approval", "lease on runs", "resume with the saved decision"]
+    answer: |
+      The API creates a run and returns its id; a worker takes it from a queue with a lease that expires. For each step the worker
+      saves the model's decision, passes the call through the gate (owner, amount, daily limit, approval), executes it with a key
+      made from the run id and step number, and saves the result.
+
+      The worst moment is after the refund and before the save. When the lease ends, another worker finds a decision without a
+      result. It does not ask the model again; it executes the **saved** decision with the **same** key, and the payment service
+      returns the original receipt. If the payment service has no keys, I write the refund and the key in one database transaction
+      on my side and reconcile with the bank's list. Traces, an off switch and alerts for refund totals complete the design.
+    challenge: agent-deployment-ch-resume-run
+  - id: agent-iq-16
+    type: system-design
+    difficulty: hard
+    question: How do you release a new prompt or a new model version to an agent with 50,000 daily runs?
+    keyPoints: ["one version for prompt, tools, model, limits", "evaluation gate", "small percentage with stable user hash", "metrics and stop rules in advance", "running jobs keep their version", "fast rollback"]
+    answer: |
+      Prompt, tool definitions, model id and limits form one version in the repository, with review. The version must pass the
+      evaluation set: critical tasks in every trial, no forbidden action, and a look at all regressions. Then it goes to 5% of
+      users, chosen by a stable hash, so that nobody switches back and forth. I compare success, hand-over to people, cost and
+      delay with the old version at the same time, using stop rules that were written before the start. Running jobs finish on
+      their old version. Going back is one setting, not a deployment.
+    challenge: agent-deployment-ch-predict-rollout
+  - id: agent-iq-17
+    type: behavioral
+    difficulty: medium
+    question: Tell me about a time when you decided against using an agent, or gave one less autonomy.
+    keyPoints: ["concrete situation", "simple alternative", "risk or data behind the decision", "how you explained it", "result and what you would change"]
+    answer: |
+      A strong answer describes a real decision. For example: the team wanted an agent for invoice processing; I listed the steps
+      and saw that they were always the same, so I built a workflow with two model calls and kept a person for low-confidence
+      cases. I explained it with a small comparison: success rate, cost and time for both designs on 30 invoices. Then say what
+      happened later, and when you would choose differently. Use your own project; an honest small example is better than an
+      invented large one.
+  - id: agent-iq-18
+    type: behavioral
+    difficulty: medium
+    question: A manager wants to remove the approval step because it slows the team down. How do you respond?
+    keyPoints: ["understand the real problem", "data - approval and rejection rates, waiting time", "risk per action", "remove gates where evidence supports it", "agree on rules and a way back"]
+    answer: |
+      I start with the goal: which waiting time hurts, and for which actions? Then I bring numbers for each action type: how many
+      requests, how many were rejected or corrected, how long people waited. Often one harmless action causes most of the requests,
+      and we can make it automatic with a limit and an undo. For actions that are large or cannot be undone, I explain what one
+      mistake would cost and keep the gate, but make it faster with better information and grouping. We write down the rule for the
+      next change, and what would make us add the gate again.

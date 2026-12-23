@@ -2,7 +2,7 @@
 
 | Layer | Command | What it proves |
 |---|---|---|
-| Curriculum | `python scripts/validate_curriculum.py --run` | Every file is valid. Every exercise solution produces its expected output. Every challenge solution passes all its tests and every starter fails at least one. Predict-output answers equal the real output. Runnable examples run. |
+| Curriculum | `python scripts/validate_curriculum.py --run` | Every file is valid. Every exercise solution produces its expected output. Every challenge solution passes all its tests and every starter fails at least one. Predict-output answers equal the real output. Runnable examples run. Use `--only <module-id>` while writing and `--jobs N` to set how many programs run at once (default 4). |
 | Backend | `cd backend; mvn test` | Unit tests plus integration tests against the real curriculum and real runtimes (see below) |
 | Frontend | `cd frontend; npm test` | Component and page tests (Vitest + Testing Library) |
 | Type check | `cd frontend; npx tsc -b` | Strict TypeScript across the app |

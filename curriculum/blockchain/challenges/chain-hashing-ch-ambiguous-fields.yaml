@@ -1,0 +1,92 @@
+id: chain-hashing-ch-ambiguous-fields
+title: Two payments, one fingerprint
+module: chain-hashing
+type: find-bug
+difficulty: medium
+minutes: 25
+objective: Fix a hash that loses the borders between fields.
+lessons: [chain-hashing]
+language: python
+instructions: |
+  A program calculates an id for each payment and refuses payments whose id was already seen. Each line of stdin is a
+  JSON list of strings: `[shop, invoice, amount]`.
+
+  Shops complain that some new, different payments are refused as duplicates. SHA-256 is not broken. Find the bug in
+  `payment_id` and fix it so that:
+
+  * the same three strings always give `duplicate` the second time;
+  * different lists of strings never give the same id, whatever characters they contain;
+  * the output format stays the same: `<line number> new` or `<line number> duplicate`.
+starter: |
+  import hashlib
+  import json
+  import sys
+
+  def payment_id(fields):
+      return hashlib.sha256("".join(fields).encode("utf-8")).hexdigest()
+
+  seen = set()
+  for number, line in enumerate(sys.stdin.read().splitlines(), start=1):
+      pid = payment_id(json.loads(line))
+      print(number, "duplicate" if pid in seen else "new")
+      seen.add(pid)
+hints:
+  - Print the text that is really hashed for the two payments in the second public test.
+  - "Adding a separator such as | helps only until a field contains the same character. Look at the hidden requirement: whatever characters they contain."
+  - Hash an encoding that keeps the structure, for example the JSON text of the whole list, or the length of each field before the field.
+tests:
+  - name: a real duplicate
+    input: |
+      ["shop1", "23", "5"]
+      ["shop2", "23", "5"]
+      ["shop1", "23", "5"]
+    expected: "1 new\n2 new\n3 duplicate"
+  - name: borders moved between fields
+    input: |
+      ["shop1", "23", "5"]
+      ["shop12", "3", "5"]
+    expected: "1 new\n2 new"
+  - name: separators inside fields
+    input: |
+      ["a|b", "c", "1"]
+      ["a", "b|c", "1"]
+      ["a,b", "c", "1"]
+      ["a", "b,c", "1"]
+    expected: "1 new\n2 new\n3 new\n4 new"
+    hidden: true
+  - name: empty fields and quotes
+    input: |
+      ["", "x", "1"]
+      ["x", "", "1"]
+      ["a\", \"b", "c", "1"]
+      ["a", "b\", \"c", "1"]
+      ["", "x", "1"]
+    expected: "1 new\n2 new\n3 new\n4 new\n5 duplicate"
+    hidden: true
+  - name: control characters and other alphabets
+    input: |
+      ["a\u0000", "b", "1"]
+      ["a", "\u0000b", "1"]
+      ["দোকান", "7", "20"]
+      ["দোকান", "7", "20"]
+    expected: "1 new\n2 new\n3 new\n4 duplicate"
+    hidden: true
+explanation: |
+  `"shop1" + "23"` and `"shop12" + "3"` are the same text, so they have the same hash. The hash function did its job; the
+  *encoding* lost information. JSON (or a length before each field) can be read back in only one way, so different
+  lists always give different bytes. In Solidity, `abi.encodePacked` with two or more dynamic values has this problem,
+  and `abi.encode` does not.
+solution: |
+  import hashlib
+  import json
+  import sys
+
+  def payment_id(fields):
+      text = json.dumps(fields, separators=(",", ":"))
+      return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+  seen = set()
+  for number, line in enumerate(sys.stdin.read().splitlines(), start=1):
+      pid = payment_id(json.loads(line))
+      print(number, "duplicate" if pid in seen else "new")
+      seen.add(pid)

@@ -87,14 +87,13 @@ export default function DashboardPage() {
           className="relative min-w-0 overflow-hidden rounded-2xl bg-gradient-brand p-6 text-white lg:col-span-2"
           aria-labelledby="next-step"
         >
-          <div className="bg-grid pointer-events-none absolute inset-0 opacity-15" aria-hidden />
           <div className="relative">
-            <p id="next-step" className="text-xs font-semibold uppercase tracking-[0.16em] text-white/75">
+            <p id="next-step" className="text-sm font-medium text-white/80">
               {d.continueLesson ? t("dashboard.continue") : t("dashboard.recommended")}
             </p>
             {lesson ? (
               <>
-                <h2 className="mt-2 text-2xl font-bold sm:text-3xl">{lesson.title}</h2>
+                <h2 className="mt-2 text-3xl font-bold leading-tight sm:text-4xl">{lesson.title}</h2>
                 <p className="mt-1 text-sm text-white/80">
                   {lesson.moduleTitle} · <Clock className="inline size-3.5" /> {lesson.minutes} {t("common.minutes")}
                 </p>
@@ -104,7 +103,7 @@ export default function DashboardPage() {
               <h2 className="mt-2 text-2xl font-bold">{d.nextAction}</h2>
             )}
             <div className="mt-5 flex flex-wrap items-center gap-3">
-              <Button asChild size="lg" className="bg-white text-[#12142a] hover:bg-white/90">
+              <Button asChild size="lg" className="bg-spark text-[#12142a] hover:bg-spark/90">
                 <Link to={lesson ? `/learn/${lesson.id}` : d.nextActionLink}>
                   {lesson ? (d.continueLesson ? t("common.continue") : t("common.start")) : t("common.next")} <ArrowRight />
                 </Link>

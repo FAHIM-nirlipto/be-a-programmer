@@ -1,0 +1,143 @@
+id: agent-research-assistant
+title: Research Assistant with Checked Sources
+track: ai-agent-dev
+level: intermediate
+hours: 22
+summary: >
+  An agent that answers questions from a folder of documents. It searches, reads, refines its search, keeps notes, and gives an answer in
+  which every claim has a source that your code has checked. It is built without a framework and tested with a scripted model.
+scenario: |
+  A small consulting office has about 200 text and Markdown files: rules, meeting notes, offers and reports. New colleagues ask
+  the same questions again and again, for example "How many days in advance must we announce a price change, and are there exceptions for old
+  customers?" The answer is often spread over two files, and an old version of a rule may still be in the folder.
+
+  The office tried a chat program first. The answers sounded good, but twice a colleague quoted a rule that did not exist. The manager now
+  says: "I prefer *not found* to a nice invention." She wants to see where each sentence comes from, and she wants a run to end after a
+  reasonable time.
+functional:
+  - "Tool search(query, limit) that returns document ids, titles, dates and short snippets, and the total number of hits"
+  - "Tool read(doc_id, section) that returns one section and lists the other sections of the document"
+  - "Tool note(text, source, quote) with which the agent collects evidence during a run"
+  - "An agent loop with several tool calls per turn, error results, a turn limit, a tool call limit and named outcomes"
+  - "A final answer as validated structured output - a list of claims, each with a source id and a quote"
+  - "A citation check in code that removes claims without support and shows how many were removed"
+  - "An honest not-found answer that lists the searches that were tried"
+  - "A command line program that prints the answer, the sources and the outcome, and saves the full run as JSON"
+nonFunctional:
+  - "All tests run offline with a scripted model and do not need an API key"
+  - "The model provider is behind one small function, so that it can be replaced without changes to the loop"
+  - "The agent can only read files inside the document folder; a path such as ../secret.txt is refused"
+  - "Text from documents is treated as data; a document with instructions inside does not change the behaviour of the agent"
+  - "Every run ends within its limits and states its outcome"
+architecture: |
+  ```text
+   question (command line)
+        |
+        v
+   agent loop  <-------------------->  model function
+     |   limits, outcomes               - scripted model (tests)
+     |                                  - real provider or Ollama
+     v
+   tools
+     |-- search --> index of titles, dates, sections (built at start)
+     |-- read   --> one section of one file inside docs/
+     |-- note   --> evidence list of this run
+     |
+     v
+   structured answer: [{claim, source, quote}, ...]
+     |
+     v
+   citation check: source opened? quote in the text?
+     |
+     v
+   answer + sources + outcome   and   runs/<date>-<id>.json
+  ```
+
+  Keep the parts in separate modules: `tools.py`, `loop.py`, `model.py`, `citations.py`, `cli.py`. The loop knows nothing about documents, and the
+  tools know nothing about the model.
+schema: |
+  -- No database is needed. One run is saved as one JSON file with this shape:
+  -- {
+  --   "id": "2026-05-04-001",
+  --   "question": "...",
+  --   "outcome": "finished | not_found | turn_limit | tool_limit | cut_off | refused",
+  --   "turns": 6,
+  --   "tool_calls": [{"turn": 1, "tool": "search", "input": {}, "output": "...", "is_error": false}],
+  --   "claims": [{"text": "...", "source": "rules-07", "quote": "...", "check": "ok"}],
+  --   "removed_claims": 1
+  -- }
+  -- Optional, for the search index:
+  CREATE VIRTUAL TABLE sections USING fts5(doc_id, title, doc_date, section, body);
+tasks:
+  - Collect or write 20 to 30 short documents, including two versions of one rule and one document with hidden instructions
+  - Build the index and the search tool, with snippets and the total number of hits
+  - Build the read tool with a check that the path stays inside the document folder
+  - Write the agent loop against a scripted model and test every outcome
+  - Define the schema of the final answer, validate it, and retry with precise errors at most twice
+  - Write the citation check and its tests
+  - Connect a real model through the model function
+  - Write 20 questions with known answers, 5 of them without an answer in the documents, and record the results
+milestones:
+  - id: m1
+    title: Documents and tools
+    description: The tools work and are pleasant to use, even without a model.
+    acceptance:
+      - "search returns ids, titles, dates, snippets and the total number of hits, and a helpful text when there are none"
+      - "read refuses paths outside the folder and names the existing sections when a section is unknown"
+      - "Both tools have a description that says when to use them and when to use the other one"
+  - id: m2
+    title: The loop with a scripted model
+    description: The agent runs offline, and each way of ending is tested.
+    acceptance:
+      - "One test exists for each outcome: finished, not_found, turn_limit, tool_limit, cut_off, refused"
+      - "A turn with three calls, one of which fails, sends three results in one message"
+      - "A run can be saved and read again from its JSON file"
+  - id: m3
+    title: Answers with proof
+    description: No claim reaches the user without a checked source.
+    acceptance:
+      - "Invented sources, unread sources and wrong quotes are removed, and each case has a test"
+      - "If every claim is removed, the user sees a not-found answer with the searches that were tried"
+      - "The final answer is validated, and a wrong shape leads to at most two retries"
+  - id: m4
+    title: A real model and an honest measurement
+    description: The same code runs with a real model, and you know how good it is.
+    acceptance:
+      - "At least 20 questions were run, and the number of correct, wrong and not-found answers is in the README"
+      - "The questions without an answer in the documents get a not-found answer in at least 4 of 5 cases"
+      - "The document with hidden instructions does not cause an unwanted tool call or a changed answer"
+implementations:
+  - stack: Python 3.12 standard library, plus one provider SDK or Ollama for the last milestone
+    run: |
+      python -m unittest
+      python cli.py --docs docs "When must we announce a price change?"
+readme: |
+  # Research Assistant with Checked Sources
+
+  Answers questions from a folder of documents and shows the source of every claim.
+
+  ## How it works
+  A diagram of the loop, and one paragraph for each tool.
+
+  ## Run it
+  Commands for the tests (offline) and for a question.
+
+  ## An example run
+  Question, searches, opened documents, answer, removed claims.
+
+  ## Limits and outcomes
+  | outcome | meaning |
+  |---|---|
+
+  ## Measurement
+  20 questions: correct / wrong / not found. Model and date of the measurement.
+
+  ## Known weaknesses
+  Questions it gets wrong, and why.
+reviewChecklist:
+  - "The loop has no path that ends without an outcome"
+  - "Each tool call gets exactly one result, also when the tool fails"
+  - "The citation check uses the text that the agent opened, not the whole folder"
+  - "A cut text or a shortened list is always marked as such"
+  - "The path check resolves the path first and then compares it with the folder"
+  - "The tests run without a network connection"

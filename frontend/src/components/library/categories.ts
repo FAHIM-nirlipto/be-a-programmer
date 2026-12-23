@@ -12,7 +12,7 @@ export const CATEGORIES: { id: string; label: string }[] = [
   { id: "setup-guide", label: "Setup guides" },
 ];
 
-export const LANGUAGES = ["python", "java", "javascript", "typescript", "sql", "bash", "powershell"];
+export const LANGUAGES = ["python", "java", "javascript", "typescript", "sql", "solidity", "bash", "powershell"];
 
 export function categoryLabel(id: string) {
   return CATEGORIES.find((c) => c.id === id)?.label ?? id.replace(/[-_]+/g, " ").replace(/^\w/, (c) => c.toUpperCase());

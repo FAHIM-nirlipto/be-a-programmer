@@ -1,0 +1,91 @@
+id: chain-defi-ch-constant-product-swap
+title: A constant-product pool with slippage protection
+module: chain-defi
+type: write-code
+difficulty: medium
+minutes: 35
+objective: Implement integer swap arithmetic in both directions with a fee and a minimum output.
+lessons: [chain-defi]
+language: python
+instructions: |
+  Model a pool of two tokens, X and Y, with a 0.3% fee. The formula for the output, with integer division, is:
+
+  `out = in * 997 * reserveOut // (reserveIn * 1000 + in * 997)`
+
+  **Input:** line 1 is `<reserve X> <reserve Y>`. Each other line is `<token in> <amount in> <minimum out>`, where the
+  token in is `X` or `Y`. The full amount in, including the fee, is added to the pool.
+
+  **For each swap** do these checks in this order:
+
+  1. amount in is 0 or less: `revert: bad amount`
+  2. out is 0: `revert: nothing to receive`
+  3. out is below the minimum: `revert: too much slippage`
+
+  Otherwise update the reserves and print `out <out> pool <reserve X> <reserve Y>`. A reverted swap changes nothing.
+starter: |
+  import sys
+
+  lines = [l.split() for l in sys.stdin if l.strip()]
+  x, y = map(int, lines[0])
+
+  for token, amount, minimum in lines[1:]:
+      amount, minimum = int(amount), int(minimum)
+      # TODO: fee, both directions, checks
+      out = int(amount * (y / x))
+      x += amount
+      y -= out
+      print(f"out {out} pool {x} {y}")
+hints:
+  - "Write a function that takes (amount, reserve_in, reserve_out). For token Y, call it with the reserves in the other order."
+  - "Use // and integers only. A float is not exact for the large reserves in the hidden tests."
+  - "Do all three checks before you change x or y."
+tests:
+  - name: one swap in each direction
+    input: "1000000 1000000\nX 10000 0\nY 10000 0\n"
+    expected: "out 9871 pool 1010000 990129\nout 10068 pool 999932 1000129"
+  - name: slippage check
+    input: "1000000 1000000\nX 50000 0\nX 10000 9871\nX 10000 8900\n"
+    expected: "out 47482 pool 1050000 952518\nrevert: too much slippage\nout 8959 pool 1060000 943559"
+  - name: bad and tiny amounts
+    input: "1000 1000\nX 0 0\nY -5 0\nX 1 0\nX 2 0\nX 2 5\n"
+    expected: "revert: bad amount\nrevert: bad amount\nrevert: nothing to receive\nout 1 pool 1002 999\nrevert: too much slippage"
+    hidden: true
+  - name: exactly the minimum is accepted
+    input: "1000000 1000000\nX 10000 9871\n"
+    expected: "out 9871 pool 1010000 990129"
+    hidden: true
+  - name: very large reserves
+    input: "123456789012345678901234567 987654321098765432109876543\nX 1000000000000000000000000 0\n"
+    expected: "out 7912104291479537330903284 pool 124456789012345678901234567 979742216807285894778973259"
+    hidden: true
+explanation: |
+  The multiplication happens before the division, so only one rounding takes place, and it rounds down in favour of
+  the pool. Because the fee stays inside, the product of the reserves grows slightly with each swap. The minimum comes
+  from the user and is compared with the real result, which is why it still works when other trades run first.
+solution: |
+  import sys
+
+  def quote(amount, reserve_in, reserve_out):
+      paid = amount * 997
+      return paid * reserve_out // (reserve_in * 1000 + paid)
+
+  lines = [l.split() for l in sys.stdin if l.strip()]
+  x, y = map(int, lines[0])
+
+  for token, amount, minimum in lines[1:]:
+      amount, minimum = int(amount), int(minimum)
+      if amount <= 0:
+          print("revert: bad amount")
+          continue
+      out = quote(amount, x, y) if token == "X" else quote(amount, y, x)
+      if out == 0:
+          print("revert: nothing to receive")
+          continue
+      if out < minimum:
+          print("revert: too much slippage")
+          continue
+      if token == "X":
+          x, y = x + amount, y - out
+      else:
+          x, y = x - out, y + amount
+      print(f"out {out} pool {x} {y}")

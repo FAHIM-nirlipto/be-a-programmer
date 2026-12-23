@@ -1,0 +1,159 @@
+id: agent-retrieval-ch-check-citations
+title: Do the citations hold?
+module: agent-retrieval
+type: write-code
+difficulty: medium
+minutes: 30
+objective: Verify the sources and quotes of an agent's answer before a user sees it.
+lessons: [agent-retrieval]
+language: python
+instructions: |
+  Stdin is one JSON object:
+
+  * `library` - maps an id to the text of a document
+  * `opened` - the ids of the documents that the agent really read in this run
+  * `claims` - a list of `{"text": ..., "source": ..., "quote": ...}`. `source` and `quote` can be missing or empty.
+
+  Check each claim and print `<number>. <result>`, numbered from 1. Use the first rule that matches:
+
+  1. `source` is missing or empty: `no source`
+  2. the id is not in `library`: `invented source <id>`
+  3. the id is not in `opened`: `source <id> was never read`
+  4. `quote` is missing or has fewer than 3 words: `quote too short`
+  5. the quote is not in the text of the source: `quote not in <id>`
+  6. otherwise: `ok`
+
+  Compare quote and text without a difference between upper and lower case, and treat every run of spaces and line breaks as one space.
+  A quote must match whole words: `rain today` must not match inside `train today`. Punctuation counts like any other character, so a quote
+  that ends with a word directly before a comma in the text **does** match.
+
+  At the end print `show: <texts>`, the texts of all claims that are ok, joined with a space. If there are none, print
+  `show: I could not confirm an answer.`
+starter: |
+  import json
+  import sys
+
+  data = json.load(sys.stdin)
+
+  def check(claim):
+      source = claim.get("source")
+      if not source:
+          return "no source"
+      # TODO: rules 2 to 6
+      return "ok"
+
+  good = []
+  for number, claim in enumerate(data["claims"], start=1):
+      result = check(claim)
+      print(f"{number}. {result}")
+hints:
+  - "A helper makes both sides comparable: ' '.join(text.lower().split())."
+  - "For whole words, use a regular expression that forbids a word character directly before and after the quote: (?<!\\w) and (?!\\w)."
+  - "The quote can contain characters such as ( or ?, which have a special meaning in regular expressions. Pass it through re.escape first."
+tests:
+  - name: one good claim and three bad ones
+    input: |
+      {"library": {"hr1": "Every employee gets 20 days of annual leave.", "hr7": "Unused annual leave expires on 31 March."},
+       "opened": ["hr1"],
+       "claims": [
+         {"text": "You get 20 days.", "source": "hr1", "quote": "gets 20 days"},
+         {"text": "They end in March.", "source": "hr7", "quote": "expires on 31 March"},
+         {"text": "You can sell them.", "source": "hr9", "quote": "may be sold back"},
+         {"text": "Everybody likes leave."}]}
+    expected: |
+      1. ok
+      2. source hr7 was never read
+      3. invented source hr9
+      4. no source
+      show: You get 20 days.
+  - name: case and spaces do not matter, wrong numbers do
+    input: |
+      {"library": {"a": "The office\n  opens at   9 in the morning."}, "opened": ["a"],
+       "claims": [
+         {"text": "It opens at 9.", "source": "a", "quote": "the OFFICE opens at 9"},
+         {"text": "It opens at 8.", "source": "a", "quote": "office opens at 8"}]}
+    expected: |
+      1. ok
+      2. quote not in a
+      show: It opens at 9.
+  - name: nothing can be shown
+    input: |
+      {"library": {"a": "Tea is hot."}, "opened": [],
+       "claims": [{"text": "Tea is hot.", "source": "a", "quote": "tea is hot"}]}
+    expected: |
+      1. source a was never read
+      show: I could not confirm an answer.
+  - name: whole words and short quotes
+    input: |
+      {"library": {"w": "The train today is late, sorry."}, "opened": ["w"],
+       "claims": [
+         {"text": "It rains.", "source": "w", "quote": "rain today is"},
+         {"text": "Late.", "source": "w", "quote": "is late"},
+         {"text": "The train is late.", "source": "w", "quote": "today is late"},
+         {"text": "Empty.", "source": "w", "quote": ""}]}
+    expected: |
+      1. quote not in w
+      2. quote too short
+      3. ok
+      4. quote too short
+      show: The train is late.
+    hidden: true
+  - name: special characters in the quote
+    input: |
+      {"library": {"m": "Pay 5 USD (or 600 BDT) per month. Is it free? No."}, "opened": ["m"],
+       "claims": [
+         {"text": "The price is 5 USD.", "source": "m", "quote": "5 USD (or 600 BDT) per"},
+         {"text": "It is free.", "source": "m", "quote": "it is free"},
+         {"text": "Not free.", "source": "m", "quote": "is it free? no"},
+         {"text": "No source.", "source": "", "quote": "is it free"}]}
+    expected: |
+      1. ok
+      2. quote not in m
+      3. ok
+      4. no source
+      show: The price is 5 USD. Not free.
+    hidden: true
+  - name: no claims
+    input: |
+      {"library": {}, "opened": [], "claims": []}
+    expected: |
+      show: I could not confirm an answer.
+    hidden: true
+explanation: |
+  Each rule catches a different kind of unreliable answer: no source, an invented source, a real source that the agent never read, and
+  a real source that says something else. The model can produce all four with the same confident tone, so the check has to be code.
+  The rule for short quotes matters because one or two common words appear in almost every document. This check proves that the words
+  are in the source. It does not prove that the claim follows from them, which is a job for a person or a separate evaluation.
+solution: |
+  import json
+  import re
+  import sys
+
+  data = json.load(sys.stdin)
+
+  def clean(text):
+      return " ".join(text.lower().split())
+
+  def check(claim):
+      source = claim.get("source")
+      if not source:
+          return "no source"
+      if source not in data["library"]:
+          return f"invented source {source}"
+      if source not in data["opened"]:
+          return f"source {source} was never read"
+      quote = clean(claim.get("quote") or "")
+      if len(quote.split()) < 3:
+          return "quote too short"
+      pattern = r"(?<!\w)" + re.escape(quote) + r"(?!\w)"
+      if not re.search(pattern, clean(data["library"][source])):
+          return f"quote not in {source}"
+      return "ok"
+
+  good = []
+  for number, claim in enumerate(data["claims"], start=1):
+      result = check(claim)
+      print(f"{number}. {result}")
+      if result == "ok":
+          good.append(claim["text"])
+  print("show:", " ".join(good) or "I could not confirm an answer.")

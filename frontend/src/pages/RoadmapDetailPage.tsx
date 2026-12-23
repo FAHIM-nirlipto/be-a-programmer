@@ -1,9 +1,9 @@
 import { Link, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, ArrowRight, Briefcase, CheckCircle2, Clock, FolderKanban, GraduationCap, ListChecks, Target } from "lucide-react";
+import { ArrowLeft, ArrowRight, Briefcase, CheckCircle2, Clock, FlaskConical, FolderKanban, GraduationCap, ListChecks, Target } from "lucide-react";
 import { Markdown } from "@/components/Markdown";
 import { SkillLegend, SkillTree } from "@/components/roadmap/SkillTree";
-import { TrackIcon, coverageText } from "@/components/roadmap/meta";
+import { TRACK_LAB, TrackIcon, coverageText } from "@/components/roadmap/meta";
 import { Badge, Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState, ProgressBar, Skeleton } from "@/components/ui/misc";
@@ -66,6 +66,7 @@ export default function RoadmapDetailPage() {
   const t = d.summary;
   const sk = d.skills;
   const isCareer = me.data?.profile.careerTrack === t.id;
+  const lab = TRACK_LAB[t.id];
   const titleOf = (id: string) => tracks.data?.find((x) => x.id === id)?.title ?? id;
 
   return (
@@ -75,13 +76,8 @@ export default function RoadmapDetailPage() {
       </Link>
 
       {/* ------------------------------------------------------------ header */}
-      <header className="card relative overflow-hidden p-5 sm:p-7">
-        <div
-          className="pointer-events-none absolute -right-20 -top-24 size-72 rounded-full opacity-25 blur-3xl"
-          style={{ backgroundColor: t.color }}
-          aria-hidden
-        />
-        <div className="relative flex flex-col gap-5 md:flex-row md:items-start">
+      <header className="rounded-2xl p-5 sm:p-7" style={{ backgroundColor: `color-mix(in srgb, ${t.color} 13%, var(--surface))` }}>
+        <div className="flex flex-col gap-5 md:flex-row md:items-start">
           <TrackIcon track={t} size="lg" />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
@@ -115,6 +111,13 @@ export default function RoadmapDetailPage() {
                   </span>
                 ))}
               </p>
+            )}
+            {lab && (
+              <Button asChild variant="outline" className="mt-5">
+                <Link to={`/labs?lab=${lab.lab}`}>
+                  <FlaskConical /> {lab.label}
+                </Link>
+              </Button>
             )}
           </div>
           <div className="w-full shrink-0 rounded-2xl border border-border bg-bg p-4 md:w-60">

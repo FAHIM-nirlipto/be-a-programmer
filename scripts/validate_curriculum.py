@@ -4,6 +4,7 @@
     python scripts/validate_curriculum.py --run           # also execute solutions / examples
     python scripts/validate_curriculum.py --run --only java/   # limit to paths containing "java/"
 
+Programs run in parallel (--jobs, default 4) in separate temporary folders.
 Exit code 1 when an ERROR is found. WARNings do not fail the run.
 Requires PyYAML. --run needs javac/java (JDK 21), node and this Python.
 """
@@ -15,6 +16,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import yaml
@@ -182,11 +184,69 @@ def check_quiz(where, quiz):
             err(w, f"unknown quiz type {t}")
 
 
+def run_lesson(w, ex, body):
+    if ex and ex.get("solution") and ex.get("language"):
+        ok, out, se = run_program(ex["language"], [(default_file(ex["language"]), ex["solution"])],
+                                  ex.get("input", ""))
+        if ok is None:
+            warn(w, f"exercise not run: {se}")
+        elif not ok or normalize(out) != normalize(ex["expectedOutput"]):
+            err(w, f"exercise solution does not produce expectedOutput. got={out[:300]!r} stderr={se[:300]!r}")
+        if ok is not None:
+            ok2, out2, _ = run_program(ex["language"], [(default_file(ex["language"]), ex["starter"])],
+                                       ex.get("input", ""))
+            if ok2 and normalize(out2) == normalize(ex["expectedOutput"]):
+                err(w, "exercise starter already produces the expected output")
+    for info, code in re.findall(r"```([^\n`]*)\n(.*?)```", body, re.S):
+        parts = info.strip().split()
+        if not parts or "norun" in parts:
+            continue
+        lang = parts[0]
+        if lang == "java" and "class Main" not in code:
+            continue
+        if lang not in ("java", "python", "javascript", "sql"):
+            continue
+        ds = next((p.split("=", 1)[1] for p in parts if p.startswith("dataset=")), None)
+        if lang == "sql" and not ds:
+            continue
+        if lang == "python" and re.search(r"^\s*(import|from)\s+(django|numpy|pandas|sklearn|fastapi|torch|requests|pytest|matplotlib|rest_framework)", code, re.M):
+            continue
+        ok, out, se = run_program(lang, [(default_file(lang), code)], "", ds)
+        if ok is False:
+            warn(w, f"```{info.strip()} example fails (mark it 'norun' if intentional): {se.strip()[-240:]!r}")
+
+
+def run_challenge(w, c, lang, starter, solution, tests):
+    passed_all_starter = True
+    for tc in tests:
+        ok, out, se = run_program(lang, solution, str(tc.get("input", "")))
+        if ok is None:
+            warn(w, f"not run: {se}")
+            break
+        if not ok or normalize(out) != normalize(str(tc["expected"])):
+            err(w, f"solution fails test '{tc.get('name')}': got={out[:200]!r} stderr={se[-300:]!r}")
+        ok2, out2, _ = run_program(lang, starter, str(tc.get("input", "")))
+        if not (ok2 and normalize(out2) == normalize(str(tc["expected"]))):
+            passed_all_starter = False
+    if tests and passed_all_starter:
+        err(w, "the starter code already passes every test")
+    checks = c.get("checks") or {}
+    src = "\n".join(content for _, content in solution)
+    for pat in checks.get("mustContain") or []:
+        if not re.search(pat, src):
+            err(w, f"solution violates mustContain {pat}")
+    for pat in checks.get("mustNotContain") or []:
+        if re.search(pat, src):
+            err(w, f"solution violates mustNotContain {pat}")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--run", action="store_true", help="execute solutions, exercises and example code")
     ap.add_argument("--only", default=None, help="only check files whose path contains this text")
+    ap.add_argument("--jobs", type=int, default=4, help="how many programs to execute at the same time")
     args = ap.parse_args()
+    pending = []  # execution checks, run together at the end
 
     def selected(p):
         return args.only is None or args.only.replace("\\", "/") in rel(p)
@@ -259,37 +319,7 @@ def main():
             if track != "fundamentals":
                 err(w, "lesson needs an exercise or at least one challenge")
         if args.run and selected(lf):
-            if ex and ex.get("solution") and ex.get("language"):
-                ok, out, se = run_program(ex["language"], [(default_file(ex["language"]), ex["solution"])],
-                                          ex.get("input", ""))
-                if ok is None:
-                    warn(w, f"exercise not run: {se}")
-                elif not ok or normalize(out) != normalize(ex["expectedOutput"]):
-                    err(w, f"exercise solution does not produce expectedOutput. got={out[:300]!r} stderr={se[:300]!r}")
-                if ok is not None:
-                    ok2, out2, _ = run_program(ex["language"], [(default_file(ex["language"]), ex["starter"])],
-                                               ex.get("input", ""))
-                    if ok2 and normalize(out2) == normalize(ex["expectedOutput"]):
-                        err(w, "exercise starter already produces the expected output")
-            for info, code in re.findall(r"```([^\n`]*)\n(.*?)```", body, re.S):
-                parts = info.strip().split()
-                if not parts or "norun" in parts:
-                    continue
-                lang = parts[0]
-                if lang == "java" and "class Main" not in code:
-                    continue
-                if lang not in ("java", "python", "javascript", "sql"):
-                    continue
-                ds = next((p.split("=", 1)[1] for p in parts if p.startswith("dataset=")), None)
-                if lang == "sql" and not ds:
-                    continue
-                if lang == "python" and re.search(r"^\s*(import|from)\s+(django|numpy|pandas|sklearn|fastapi|torch|requests|pytest|matplotlib|rest_framework)", code, re.M):
-                    continue
-                ok, out, se = run_program(lang, [(default_file(lang), code)], "", ds)
-                if ok is False:
-                    warn(w, f"```{info.strip()} example fails (mark it 'norun' if intentional): {se.strip()[-240:]!r}")
-        for cid in meta.get("challenges") or []:
-            pass  # resolved below
+            pending.append((run_lesson, (w, ex, body)))
 
     # translations
     for bf in CUR.glob("*/lessons/**/*.bn.md"):
@@ -351,27 +381,7 @@ def main():
                 if sum(1 for h in hyps if h.get("correct")) != 1:
                     err(w, "exactly one hypothesis must be correct")
             if args.run and selected(cf):
-                passed_all_starter = True
-                for tc in tests:
-                    ok, out, se = run_program(lang, solution, str(tc.get("input", "")))
-                    if ok is None:
-                        warn(w, f"not run: {se}")
-                        break
-                    if not ok or normalize(out) != normalize(str(tc["expected"])):
-                        err(w, f"solution fails test '{tc.get('name')}': got={out[:200]!r} stderr={se[-300:]!r}")
-                    ok2, out2, _ = run_program(lang, starter, str(tc.get("input", "")))
-                    if not (ok2 and normalize(out2) == normalize(str(tc["expected"]))):
-                        passed_all_starter = False
-                if tests and passed_all_starter:
-                    err(w, "the starter code already passes every test")
-                checks = c.get("checks") or {}
-                src = "\n".join(content for _, content in solution)
-                for pat in checks.get("mustContain") or []:
-                    if not re.search(pat, src):
-                        err(w, f"solution violates mustContain {pat}")
-                for pat in checks.get("mustNotContain") or []:
-                    if re.search(pat, src):
-                        err(w, f"solution violates mustNotContain {pat}")
+                pending.append((run_challenge, (w, c, lang, starter, solution, tests)))
         elif t == "sql":
             if c.get("dataset") not in datasets:
                 err(w, f"unknown dataset {c.get('dataset')} (have {sorted(datasets)})")
@@ -468,12 +478,16 @@ def main():
         if t.get("interview") and not (CUR / "interview" / f"{t['interview']}.yaml").exists():
             warn(f"curriculum/{t['id']}/track.yaml", f"interview bank {t['interview']} does not exist (yet)")
 
+    with ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:
+        for job in [pool.submit(fn, *fn_args) for fn, fn_args in pending]:
+            job.result()
+
     covered = {m for _, (_, meta, _) in lessons.items() for m in [meta.get("module")]}
     print(f"tracks={len(tracks)} modules={len(modules)} modules_with_lessons={len(covered & set(modules))} "
           f"lessons={len(lessons)} challenges={len(challenges)} projects={len(projects)}")
-    for line in warnings:
+    for line in sorted(warnings):
         print(line)
-    for line in errors:
+    for line in sorted(errors):
         print(line)
     print(f"{len(errors)} error(s), {len(warnings)} warning(s)")
     return 1 if errors else 0

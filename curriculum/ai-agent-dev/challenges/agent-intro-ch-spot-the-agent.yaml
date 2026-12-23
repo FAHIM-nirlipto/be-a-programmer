@@ -1,0 +1,36 @@
+id: agent-intro-ch-spot-the-agent
+title: Which of these is an agent?
+module: agent-intro
+type: multiple-choice
+difficulty: easy
+minutes: 5
+objective: Recognise an agent by who controls the next step, not by the marketing name.
+lessons: [agent-intro]
+instructions: |
+  Four products are described below. All of them use a language model, and three of them are sold as "AI agents".
+
+  * **A - MailSort.** For every new email it asks the model for a label. Code then moves the email to the folder with
+    that name.
+  * **B - ReportFlow.** Every Monday it runs five model calls in a fixed order: summarise sales, summarise support,
+    compare, write, translate. If the comparison finds a problem, the code sends the report to a manager.
+  * **C - BuildDoctor.** It gets a failing build. The model asks for a log, reads it, asks for a file or a test run, and
+    continues until it can explain the failure or until 20 steps have been used.
+  * **D - TalkBot.** It has a name, a friendly personality and a long chat history, and it answers questions about
+    opening hours.
+question: Which product is an agent in the meaning used in this track?
+options:
+  - "A - the model's label decides where the email goes, so the model controls the program."
+  - "B - it makes five model calls and can also branch to a manager."
+  - "D - it keeps a conversation going over many turns and remembers it."
+  - "C - what happens next depends on what the model asks for after each result."
+answer: 3
+hints:
+  - Do not count model calls. For each product, ask who picks the next step while it is running.
+  - "Could you draw the complete flowchart of the product before it starts? If you can, it is a workflow."
+explanation: |
+  In **BuildDoctor** the model picks the next tool after each result, and the number of steps is not known in advance.
+  The limit of 20 steps does not change that. It is a guard that every agent needs.
+
+  **MailSort** is a single call whose output feeds one fixed step. **ReportFlow** is a workflow: the order and the branch
+  are written in code. **TalkBot** is a chatbot: the person chooses each next turn. None of these three is worse for
+  being simpler. They are cheaper and easier to test, and they do not need an agent.

@@ -1,0 +1,58 @@
+id: chain-solidity-basics-ch-who-is-sender
+title: Who is calling the vault?
+module: chain-solidity-basics
+type: code-reading
+difficulty: medium
+minutes: 12
+objective: Follow msg.sender and tx.origin through a call from one contract to another.
+lessons: [chain-solidity-basics]
+language: solidity
+instructions: |
+  Read the two contracts. Rina's account deployed `Vault`, so Rina is the owner. Later she calls `play()` on `Game`,
+  a contract written by a stranger. This is a teaching example of a permission bug and its fix.
+code: |
+  // SPDX-License-Identifier: MIT
+  pragma solidity ^0.8.39;
+
+  contract Vault {
+      address public immutable owner = msg.sender;
+      uint256 public limit = 100;
+
+      function setLimitA(uint256 value) external {
+          require(tx.origin == owner, "A: not owner");
+          limit = value;
+      }
+
+      function setLimitB(uint256 value) external {
+          require(msg.sender == owner, "B: not owner");
+          limit = value;
+      }
+  }
+
+  contract Game {
+      Vault private immutable vault;
+
+      constructor(Vault target) {
+          vault = target;
+      }
+
+      function play() external {
+          vault.setLimitA(1_000_000);
+      }
+  }
+question: Rina calls Game.play(). What happens, and what is the right conclusion?
+options:
+  - "The call reverts, because Game is not the owner of the vault. Both functions are safe."
+  - "The limit becomes 1,000,000. In setLimitA, tx.origin is Rina although Game made the call. setLimitB would revert here, so it is the right pattern."
+  - "The limit becomes 1,000,000 and setLimitB would behave in the same way, because msg.sender is always the person who signed the transaction, whatever contracts are in between."
+  - "The call reverts, because a contract cannot call another contract's external function."
+answer: 1
+hints:
+  - Write down both values inside setLimitA - who started the transaction, and who made this direct call?
+  - msg.sender changes with every external call. tx.origin stays the same for the whole transaction.
+explanation: |
+  Rina signed the transaction, so `tx.origin` is Rina in every contract that is reached. `Game` made the direct call, so
+  `msg.sender` inside the vault is the address of `Game`. The check with `tx.origin` passes although Rina never wanted to
+  change the limit. With `msg.sender`, the same trick fails with "B: not owner".
+
+  Use `msg.sender` for permissions. When you review a contract, search for `tx.origin` and ask why it is there.

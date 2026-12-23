@@ -1,0 +1,135 @@
+id: chain-solidity-basics-ch-lost-fee
+title: The fee that was always zero
+module: chain-solidity-basics
+type: debugging-mission
+difficulty: medium
+minutes: 35
+objective: Repair integer maths that divides too early and loses money in a split.
+lessons: [chain-solidity-basics]
+language: python
+scenario: |
+  A marketplace contract takes a fee in basis points (1 basis point = 0.01 %, so 250 = 2.5 %) and splits the rest between
+  a seller and a co-author. On the test network, the accountant found two problems. Small sales pay no fee at all. And
+  after 1,000 sales, a few wei are left in the contract that belong to nobody and that no function can pay out.
+
+  The Python model below copies the Solidity code. `//` behaves like Solidity's `/` for `uint256`.
+errorOutput: |
+  sale of 9999 wei, fee 250 bps
+    expected fee 249, got 0
+  sale of 1000 wei, fee 0 bps, co-author share 3333 bps
+    seller 600 + co-author 300 + fee 0 = 900, but the buyer paid 1000
+hypotheses:
+  - text: The multiplication overflows for small amounts.
+    correct: false
+    why: Small amounts give small products. An overflow in Solidity 0.8 or later would revert instead of giving 0.
+  - text: The code divides before it multiplies, so the remainder is thrown away early.
+    correct: true
+  - text: The fee must be stored as a decimal number such as 0.025.
+    correct: false
+    why: Solidity has no usable decimal type. Basis points are the normal way; the order of the operations is the problem.
+  - text: The buyers send less ether than the price.
+    correct: false
+    why: The second log line shows that the buyer paid 1000 and only the split is wrong.
+instructions: |
+  Each line of stdin is `<price> <fee bps> <co-author bps>`. The fee is taken from the price. The co-author gets their
+  share of what is left after the fee. The seller gets the rest.
+
+  Fix `split` so that:
+
+  * every share is rounded **down**, except the seller's;
+  * multiplication comes before division;
+  * `fee + coauthor + seller` is always exactly the price, so the seller receives the rounding rest;
+  * a rate above 10000 gives `revert: bad rate`;
+  * a multiplication result above `2**256 - 1` gives `revert: panic 0x11`, like checked maths in Solidity.
+
+  Output for each line: `fee=<n> coauthor=<n> seller=<n>` or the revert message.
+starter: |
+  import sys
+
+  MAX = 2**256 - 1
+
+  class Revert(Exception):
+      pass
+
+  def split(price, fee_bps, coauthor_bps):
+      fee = price // 10_000 * fee_bps
+      rest = price - fee
+      coauthor = rest // 100 * (coauthor_bps // 100)
+      seller = rest // 100 * ((10_000 - coauthor_bps) // 100)
+      return fee, coauthor, seller
+
+  for line in sys.stdin.read().splitlines():
+      if not line.strip():
+          continue
+      try:
+          fee, coauthor, seller = split(*map(int, line.split()))
+          print(f"fee={fee} coauthor={coauthor} seller={seller}")
+      except Revert as error:
+          print("revert:", error)
+hints:
+  - Calculate the first failing sale by hand. What is 9999 // 10000?
+  - Do not calculate the seller's share with a percentage. How can you get it from the numbers you already have?
+  - "Write a helper mul(a, b) that raises Revert('panic 0x11') when the product is larger than MAX, and use it for the two multiplications."
+tests:
+  - name: round numbers
+    input: "1000000 250 1000\n"
+    expected: "fee=25000 coauthor=97500 seller=877500"
+  - name: the two reported sales
+    input: "9999 250 0\n1000 0 3333\n"
+    expected: "fee=249 coauthor=0 seller=9750\nfee=0 coauthor=333 seller=667"
+  - name: rate too high
+    input: "1000 10001 0\n1000 0 10001\n1000 10000 10000\n"
+    expected: "revert: bad rate\nrevert: bad rate\nfee=1000 coauthor=0 seller=0"
+  - name: tiny prices
+    input: "0 250 5000\n1 250 5000\n39 250 5000\n40 250 5000\n"
+    expected: "fee=0 coauthor=0 seller=0\nfee=0 coauthor=0 seller=1\nfee=0 coauthor=19 seller=20\nfee=1 coauthor=19 seller=20"
+    hidden: true
+  - name: overflow is a revert, also when the fee is small
+    input: "115792089237316195423570985008687907853269984665640564039457584007913129639935 2 0\n115792089237316195423570985008687907853269984665640564039457584007913129639935 1 1\n"
+    expected: "revert: panic 0x11\nfee=11579208923731619542357098500868790785326998466564056403945758400791312963 coauthor=11578051002839246380402862791018703906248465766717399998305363824951233832 seller=115768931977389624557648225047396020358578409201407282583055332885687387093140"
+    hidden: true
+  - name: an ether-sized price with odd rates
+    input: "1000000000000000001 333 3333\n"
+    expected: "fee=33300000000000000 coauthor=322201110000000000 seller=644498890000000001"
+    hidden: true
+explanation: |
+  Integer division throws the remainder away. If you divide first, the lost part is multiplied too, and for small prices the
+  result is zero. Multiply first and divide once at the end. Then the error is less than one wei per share.
+
+  Rounding cannot disappear, so decide who gets it. Calculating the last share by **subtraction** guarantees that the sum
+  is exact. The price of multiplying first is a larger intermediate value, which can overflow for extreme inputs. Checked
+  arithmetic turns that into a revert, which is much better than a wrong payment.
+rootCause: |
+  Both problems have the same source: `price // 10_000 * fee_bps` and `// 100` divide before the multiplication. The seller's
+  share was also calculated on its own with a second rounding, so the three parts did not add up to the price. The fix
+  multiplies first and gives the seller `price - fee - coauthor`. A property test now checks that the three parts always
+  add up to the price.
+solution: |
+  import sys
+
+  MAX = 2**256 - 1
+
+  class Revert(Exception):
+      pass
+
+  def mul(a, b):
+      if a * b > MAX:
+          raise Revert("panic 0x11")
+      return a * b
+
+  def split(price, fee_bps, coauthor_bps):
+      if fee_bps > 10_000 or coauthor_bps > 10_000:
+          raise Revert("bad rate")
+      fee = mul(price, fee_bps) // 10_000
+      rest = price - fee
+      coauthor = mul(rest, coauthor_bps) // 10_000
+      return fee, coauthor, rest - coauthor
+
+  for line in sys.stdin.read().splitlines():
+      if not line.strip():
+          continue
+      try:
+          fee, coauthor, seller = split(*map(int, line.split()))
+          print(f"fee={fee} coauthor={coauthor} seller={seller}")
+      except Revert as error:
+          print("revert:", error)

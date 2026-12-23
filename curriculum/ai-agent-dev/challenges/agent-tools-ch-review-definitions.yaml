@@ -1,0 +1,52 @@
+id: agent-tools-ch-review-definitions
+title: "Code reading: why does the agent refund the wrong orders?"
+module: agent-tools
+type: code-reading
+difficulty: medium
+minutes: 10
+objective: Find the design fault in a set of tool definitions from the way an agent uses them.
+lessons: [agent-tools]
+language: python
+instructions: |
+  A support agent has the three tools below. In the logs you see this pattern:
+
+  * A customer asks "What would I get back for order 88?"
+  * The agent calls `refund(id=88)`. It then answers "You would get 40 back" - and the money has already been sent.
+
+  In another run the agent called `lookup(id=88)` and received the data of **customer** 88 instead of order 88. Read the
+  definitions and the code.
+code: |
+  TOOLS = [
+      {"name": "lookup", "description": "Looks up a record.",
+       "params": {"id": "integer"}},
+      {"name": "refund", "description": "Refund tool. Returns the refund amount for an order.",
+       "params": {"id": "integer"}},
+      {"name": "send_message", "description": "Send a message to the customer who is logged in.",
+       "params": {"text": "string"}},
+  ]
+
+  def lookup(id):
+      return CUSTOMERS.get(id) or ORDERS.get(id) or "not found"
+
+  def refund(id):
+      amount = ORDERS[id]["paid"]
+      PAYMENTS.send(ORDERS[id]["customer"], amount)
+      return {"amount": amount}
+question: Which change removes the causes of both problems?
+options:
+  - "Add \"IMPORTANT: never refund by mistake\" to the system prompt and keep the tools as they are."
+  - "Split the tools by task: get_customer, get_order, preview_refund (reads only) and send_refund (says that it pays money and needs approval)."
+  - "Use a larger model, because a good model understands from the name that refund sends money."
+  - "Give send_message a customer_id parameter so that the agent can correct its mistakes."
+answer: 1
+hints:
+  - Read only the TOOLS list, not the functions. What would you expect refund to do?
+  - "For lookup, ask what kind of id the parameter wants. Could the model know?"
+explanation: |
+  The model did nothing strange. The description of `refund` says that it **returns the refund amount**, and this is exactly
+  what the customer asked for. The payment is a side effect that appears only in the code, which the model cannot see. `lookup` has
+  the same kind of fault: `id` could belong to a customer or to an order, and the function silently prefers customers.
+
+  Separate tools with clear names (`get_order`, `preview_refund`, `send_refund`) make the correct call the obvious one. The paying tool
+  can then get an approval step. A warning in the system prompt treats the symptom, and a larger model still has to guess. A
+  `customer_id` in `send_message` would make things worse, because the agent could then write to the wrong person.

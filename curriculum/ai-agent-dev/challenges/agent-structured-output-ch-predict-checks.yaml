@@ -1,0 +1,57 @@
+id: agent-structured-output-ch-predict-checks
+title: "Predict the output: values that slip through"
+module: agent-structured-output
+type: predict-output
+difficulty: medium
+minutes: 10
+objective: Find out which wrong model replies pass a check that looks reasonable.
+lessons: [agent-structured-output]
+language: python
+instructions: |
+  The function `accept` is a careless check for `{"priority": <1 to 5>, "urgent": <true or false>}`. Read the program
+  **without running it** and type exactly what it prints.
+code: |
+  import json
+
+  def accept(text):
+      try:
+          data = json.loads(text)
+          if data["priority"] in (1, 2, 3, 4, 5) and data["urgent"]:
+              return "urgent"
+          return "normal"
+      except json.JSONDecodeError:
+          return "not json"
+      except (KeyError, TypeError) as e:
+          return type(e).__name__
+
+  print(accept('{"priority": 3, "urgent": true}'))
+  print(accept('{"priority": 3, "urgent": "false"}'))
+  print(accept('{"priority": true, "urgent": true}'))
+  print(accept('{"priority": "3", "urgent": true}'))
+  print(accept('{"priority": 3}'))
+  print(accept('[3, true]'))
+  print(accept("{'priority': 3, 'urgent': true}"))
+answer: |
+  urgent
+  urgent
+  urgent
+  normal
+  KeyError
+  TypeError
+  not json
+hints:
+  - "A string that is not empty is truthy, whatever the word inside it says."
+  - "In Python True == 1, and the in operator compares with ==. What about '3' and 3?"
+  - "The sixth reply is valid JSON, but it is a list. What happens when you index a list with a string? For the last reply, remember which quotes JSON allows."
+explanation: |
+  1. The good case.
+  2. `"urgent": "false"` is a **string**. It is not empty, so it counts as true and the ticket becomes urgent.
+  3. `True == 1`, so a boolean passes the priority check.
+  4. `"3"` is not equal to any number, so the check fails silently and the ticket becomes `normal`. No error tells you that the
+     reply was wrong.
+  5. `urgent` is missing: `KeyError`.
+  6. A list cannot be indexed with a string: `TypeError`.
+  7. JSON requires double quotes, so this is not JSON.
+
+  Lines 2, 3 and 4 are the dangerous ones, because the program continues with a wrong decision. Check the *type* of
+  each field before you use its value, and treat a wrong type as an error, not as "normal".

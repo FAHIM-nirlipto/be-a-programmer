@@ -1,0 +1,140 @@
+id: agent-intro-ch-choose-design
+title: Choose the simplest design
+module: agent-intro
+type: write-code
+difficulty: easy
+minutes: 20
+objective: Turn the checks for choosing between plain code, a single call, a workflow and an agent into code.
+lessons: [agent-intro]
+language: python
+instructions: |
+  A team describes its planned features, one per line, with five fields separated by `|`:
+
+  `name | language | steps | mistakes | checkable`
+
+  * `language`: `yes` or `no` - does the task need language understanding?
+  * `steps`: `one`, `fixed` or `open`
+  * `mistakes`: `cheap` or `costly`
+  * `checkable`: `yes` or `no` - can a wrong result be noticed?
+
+  Spaces around fields do not count. Skip blank lines. For each feature print `<name>: <design>`, using the first rule
+  that matches:
+
+  1. not exactly five fields, or a value that is not in the lists above: `invalid` (use the first field as the name)
+  2. `language` is `no`: `plain code`
+  3. `steps` is `one`: `single call`
+  4. `steps` is `fixed`: `workflow`
+  5. `steps` is `open`, `mistakes` is `costly` and `checkable` is `no`: `do not automate`
+  6. `steps` is `open` and `mistakes` is `costly`: `agent with approval`
+  7. otherwise: `agent`
+
+  At the end print `agents: <n> of <total>`. Count both agent designs in `n`. Do not count invalid lines in `total`.
+starter: |
+  import sys
+
+  ALLOWED = {
+      "language": {"yes", "no"},
+      "steps": {"one", "fixed", "open"},
+      "mistakes": {"cheap", "costly"},
+      "checkable": {"yes", "no"},
+  }
+
+  def choose(language, steps, mistakes, checkable):
+      # TODO: apply rules 2 to 7 in order
+      return "agent"
+
+  for line in sys.stdin:
+      fields = [f.strip() for f in line.split("|")]
+      # TODO: skip blank lines, find invalid lines, count
+      print(f"{fields[0]}: {choose(*fields[1:])}")
+hints:
+  - Return early. Each rule becomes one if statement, and the order of the statements is the order of the rules.
+  - "Check the values with zip: go through zip(ALLOWED.values(), fields[1:]) and test that each value is in its set."
+  - "Test costly together with not checkable before you test costly alone, or rule 5 can never match."
+tests:
+  - name: one of each simple design
+    input: |
+      VAT total | no | fixed | costly | yes
+      Tag email | yes | one | cheap | yes
+      Invoice import | yes | fixed | costly | yes
+      Find failing test | yes | open | cheap | yes
+    expected: |
+      VAT total: plain code
+      Tag email: single call
+      Invoice import: workflow
+      Find failing test: agent
+      agents: 1 of 4
+  - name: open and costly
+    input: |
+      Refund handling|yes|open|costly|yes
+      Medical advice|yes|open|costly|no
+    expected: |
+      Refund handling: agent with approval
+      Medical advice: do not automate
+      agents: 1 of 2
+  - name: invalid lines are not counted
+    input: |
+      Broken | yes | open
+      Typo | yes | opened | cheap | yes
+
+      Research | yes | open | cheap | no
+    expected: |
+      Broken: invalid
+      Typo: invalid
+      Research: agent
+      agents: 1 of 1
+    hidden: true
+  - name: plain code wins over open steps
+    input: |
+      Route planner | no | open | costly | no
+    expected: |
+      Route planner: plain code
+      agents: 0 of 1
+    hidden: true
+  - name: no input
+    input: ""
+    expected: |
+      agents: 0 of 0
+    hidden: true
+explanation: |
+  The rules go from the simplest design to the most powerful one, and the first match wins. This order is the point of
+  the exercise: an agent is what remains after every simpler design has been ruled out. Costly mistakes do not forbid
+  an agent, but they need a person who approves the action. If nobody can even notice a mistake, approval does not
+  help, because the person has nothing to check against.
+solution: |
+  import sys
+
+  ALLOWED = {
+      "language": {"yes", "no"},
+      "steps": {"one", "fixed", "open"},
+      "mistakes": {"cheap", "costly"},
+      "checkable": {"yes", "no"},
+  }
+
+  def choose(language, steps, mistakes, checkable):
+      if language == "no":
+          return "plain code"
+      if steps == "one":
+          return "single call"
+      if steps == "fixed":
+          return "workflow"
+      if mistakes == "costly" and checkable == "no":
+          return "do not automate"
+      if mistakes == "costly":
+          return "agent with approval"
+      return "agent"
+
+  agents = total = 0
+  for line in sys.stdin:
+      if not line.strip():
+          continue
+      fields = [f.strip() for f in line.split("|")]
+      valid = len(fields) == 5 and all(v in ok for ok, v in zip(ALLOWED.values(), fields[1:]))
+      if not valid:
+          print(f"{fields[0]}: invalid")
+          continue
+      design = choose(*fields[1:])
+      total += 1
+      agents += design.startswith("agent")
+      print(f"{fields[0]}: {design}")
+  print(f"agents: {agents} of {total}")

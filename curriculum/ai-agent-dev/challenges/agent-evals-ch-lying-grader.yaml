@@ -1,0 +1,138 @@
+id: agent-evals-ch-lying-grader
+title: "Debugging mission: 100% on the report, complaints in the inbox"
+module: agent-evals
+type: debugging-mission
+difficulty: medium
+minutes: 25
+objective: Repair a grader that accepts wrong numbers, without making it reject correct answers.
+lessons: [agent-evals]
+language: python
+scenario: |
+  Rafi's shop agent answers questions such as "What is the total of order 12?". The evaluation report has shown 100% for
+  two weeks. Yesterday three customers complained about wrong totals. Rafi added one of the wrong answers to the
+  evaluation set, and the grader accepted it. He then tried an exact text comparison, but correct answers such as
+  "The total is 1,250.00 taka." were rejected.
+errorOutput: |
+  $ python grade.py < complaints.txt
+  PASS        expected 50     answer: "The total is 1500 taka."
+  PASS        expected 12     answer: "I could not find order 12."
+  score: 2/2
+hypotheses:
+  - text: The model is not deterministic, so the evaluation needs more trials.
+    correct: false
+    why: More trials show variation in the agent. Here the same fixed answer is graded wrongly every time.
+  - text: The grader looks for the expected number as a piece of text, so 1500 contains 50, and any number in the sentence counts.
+    correct: true
+  - text: The expected values in the test set are wrong.
+    correct: false
+    why: 50 really is the expected total in the first line. The answer 1500 is what is wrong.
+  - text: The answers contain hidden spaces that confuse the comparison.
+    correct: false
+    why: Hidden spaces would make correct answers fail. The problem here is that wrong answers pass.
+instructions: |
+  Each line of stdin is `<expected number>|<agent answer>`. Print `PASS` or `FAIL` for each line, then `score: <passed>/<total>`.
+
+  Fix `grade` with these rules:
+
+  * The agent was told to finish its answer with the total, so only the **last** number in the answer counts.
+  * A number is digits with an optional minus sign before them, optional commas between digits as thousands separators, and
+    optional decimals: `1,250.00`, `-5`, `99.5`. A full stop at the end of a sentence is not part of the number.
+  * Compare values, not text: `1250` equals `1,250.00`.
+  * If the agent says that it could not find the order (the answer contains `could not find`, in any letter case), the
+    result is `FAIL`.
+  * An answer without a number is `FAIL`.
+
+  Skip blank lines. The answer may contain the character `|`.
+starter: |
+  import sys
+
+  def grade(expected, answer):
+      return expected in answer
+
+  passed = total = 0
+  for line in sys.stdin:
+      if not line.strip():
+          continue
+      expected, answer = line.rstrip("\n").split("|", 1)
+      ok = grade(expected, answer)
+      print("PASS" if ok else "FAIL")
+      passed += ok
+      total += 1
+  print(f"score: {passed}/{total}")
+hints:
+  - Extract the numbers from the answer first. Then decide which one is the agent's result.
+  - 'A pattern that works for these rules is `-?\d[\d,]*(?:\.\d+)?`.'
+  - Remove the commas and compare with decimal.Decimal, so that 1250 and 1250.00 are equal and 0.1 stays exact.
+tests:
+  - name: the complaints
+    input: |
+      50|The total is 1500 taka.
+      12|I could not find order 12.
+    expected: "FAIL\nFAIL\nscore: 0/2"
+  - name: correct answers in different formats
+    input: |
+      1250|The total is 1,250.00 taka.
+      1250|Total: 1250
+      99.5|It costs 99.50.
+    expected: "PASS\nPASS\nPASS\nscore: 3/3"
+  - name: only the last number counts
+    input: |
+      300|Order 12 has 3 items, total 300.
+      12|Order 12 has 3 items, total 300.
+    expected: "PASS\nFAIL\nscore: 1/2"
+  - name: negative numbers and signs
+    input: |
+      -5|Your balance is -5
+      5|Your balance is -5
+      0|Balance: 0.00
+    expected: "PASS\nFAIL\nPASS\nscore: 2/3"
+    hidden: true
+  - name: no number and a pipe in the text
+    input: |
+      7|I am not sure.
+
+      7|shipping | tax | total 7
+      0|
+    expected: "FAIL\nPASS\nFAIL\nscore: 1/3"
+    hidden: true
+  - name: refusal in capital letters
+    input: |
+      40|Could Not Find that order, but maybe it is 40
+    expected: "FAIL\nscore: 0/1"
+    hidden: true
+rootCause: |
+  The grader used `expected in answer`. This is a search for text, so `50` matches `1500`, and the order number in a refusal
+  counts as a correct total. The report measured whether some characters appear, not whether the total is right.
+
+  The fix is to extract the value that the agent gives as its result and compare numbers. Also protect the grader itself:
+  give it tests, with known good answers that must pass and known bad answers that must fail. A grader is code, and a
+  score of 100% is a reason to check it.
+explanation: |
+  The repaired grader reads the last number, removes thousands separators and compares `Decimal` values. In a new project,
+  avoid most of this work by asking the agent for structured output, such as `{"total": 1250}`, or by checking the final
+  state in the database.
+solution: |
+  import re
+  import sys
+  from decimal import Decimal
+
+  NUMBER = re.compile(r"-?\d[\d,]*(?:\.\d+)?")
+
+  def grade(expected, answer):
+      if "could not find" in answer.lower():
+          return False
+      numbers = NUMBER.findall(answer)
+      if not numbers:
+          return False
+      return Decimal(numbers[-1].replace(",", "")) == Decimal(expected)
+
+  passed = total = 0
+  for line in sys.stdin:
+      if not line.strip():
+          continue
+      expected, answer = line.rstrip("\n").split("|", 1)
+      ok = grade(expected, answer)
+      print("PASS" if ok else "FAIL")
+      passed += ok
+      total += 1
+  print(f"score: {passed}/{total}")

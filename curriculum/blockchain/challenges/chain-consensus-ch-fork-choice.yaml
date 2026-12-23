@@ -1,0 +1,86 @@
+id: chain-consensus-ch-fork-choice
+title: The longest chain is not the winner
+module: chain-consensus
+type: find-bug
+difficulty: medium
+minutes: 35
+objective: Fix a fork-choice rule so it follows the valid chain with the most accumulated work.
+lessons: [chain-consensus]
+language: javascript
+instructions: |
+  A toy node receives blocks and must print the tip it follows. Each line of stdin is
+  `<id> <parent> <work> <valid>`, where `<parent>` is another id or `genesis`, `<work>` is a positive whole number and
+  `<valid>` is `yes` or `no`. Every parent appears before its children.
+
+  The rule:
+
+  * the **total work** of a block is its own work plus the work of all its ancestors (genesis has 0);
+  * a block is not acceptable if it, **or any of its ancestors**, is not valid;
+  * follow the acceptable block with the most total work;
+  * with equal work, keep the block that arrived **first**.
+
+  Print `<id> <total work>`, or `genesis 0` if no block is acceptable.
+
+  The program below was tested only with blocks that all have the same work. It has more than one bug.
+starter: |
+  const lines = require("fs").readFileSync(0, "utf8").split("\n").filter(l => l.trim());
+
+  const blocks = new Map([["genesis", { height: 0, work: 0n, ok: true }]]);
+  let best = "genesis";
+
+  for (const line of lines) {
+    const [id, parent, work, valid] = line.trim().split(/\s+/);
+    const p = blocks.get(parent);
+    const block = { height: p.height + 1, work: p.work + BigInt(work), ok: valid === "yes" };
+    blocks.set(id, block);
+    if (block.ok && block.height >= blocks.get(best).height) best = id;
+  }
+
+  console.log(best, blocks.get(best).work.toString());
+hints:
+  - Look at the last condition. Which property does it compare, and which one does the task ask for?
+  - What happens when a valid block is built on top of an invalid one?
+  - "Think about the case of equal work: should the comparison be >= or > ?"
+tests:
+  - name: one simple chain
+    input: "a genesis 5 yes\nb a 5 yes\nc b 5 yes\n"
+    expected: "c 15"
+  - name: a short heavy branch beats a long light one
+    input: "a genesis 10 yes\nb1 a 1 yes\nb2 b1 1 yes\nb3 b2 1 yes\nc1 a 9 yes\n"
+    expected: "c1 19"
+  - name: equal work keeps the first
+    input: "a genesis 4 yes\nb a 4 yes\nc a 4 yes\n"
+    expected: "b 8"
+  - name: a valid child of an invalid block
+    input: "a genesis 3 yes\nx a 100 no\ny x 100 yes\nz y 1 yes\nb a 2 yes\n"
+    expected: "b 5"
+    hidden: true
+  - name: nothing is acceptable
+    input: "x genesis 7 no\ny x 7 yes\n"
+    expected: "genesis 0"
+    hidden: true
+  - name: work larger than a normal JavaScript number
+    input: "a genesis 9007199254740992 yes\nb a 1 yes\nc a 2 yes\nd b 2 yes\n"
+    expected: "d 9007199254740995"
+    hidden: true
+explanation: |
+  Height counts blocks; work measures what it cost to make them. If nodes followed the *longest* chain, an attacker could
+  make many easy blocks cheaply. Validity comes before work: a mountain of work on top of an invalid block is worth
+  nothing. That is why `ok` must be inherited from the parent. On a tie, nodes stay on the block they saw first, so they
+  do not jump between equal branches. The starter already used `BigInt`, which is necessary because real work values are
+  far larger than 2^53.
+solution: |
+  const lines = require("fs").readFileSync(0, "utf8").split("\n").filter(l => l.trim());
+
+  const blocks = new Map([["genesis", { work: 0n, ok: true }]]);
+  let best = "genesis";
+
+  for (const line of lines) {
+    const [id, parent, work, valid] = line.trim().split(/\s+/);
+    const p = blocks.get(parent);
+    const block = { work: p.work + BigInt(work), ok: p.ok && valid === "yes" };
+    blocks.set(id, block);
+    if (block.ok && block.work > blocks.get(best).work) best = id;
+  }
+
+  console.log(best, blocks.get(best).work.toString());

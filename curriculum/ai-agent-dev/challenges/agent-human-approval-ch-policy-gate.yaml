@@ -1,0 +1,138 @@
+id: agent-human-approval-ch-policy-gate
+title: Complete the approval policy
+module: agent-human-approval
+type: complete-code
+difficulty: medium
+minutes: 25
+objective: Classify tool calls as automatic, needing approval or forbidden, with a daily limit for small refunds.
+lessons: [agent-human-approval]
+language: python
+instructions: |
+  Each line of stdin is one tool call as JSON: `{"tool": "...", "args": {...}}`. Reading and printing are done. Complete
+  `decide(tool, args, spent)`. It returns a pair: the decision and the amount that this call adds to today's automatic
+  refunds (0 for everything except an automatic refund).
+
+  | tool | rule |
+  |---|---|
+  | `get_order`, `search_docs` | `auto` |
+  | `save_draft` | `auto` |
+  | `send_email` | `auto` if `args["to"]` ends with `@ourshop.example`, otherwise `ask` |
+  | `refund` | see below |
+  | `delete_customer` | `never` |
+  | any other tool | `ask` |
+
+  Refund rules, in this order:
+
+  1. The amount is missing, is not a whole number (`true` is not a number), or is 0 or less: `never`.
+  2. The amount is more than 5000: `never`.
+  3. The amount is at most 200 **and** `spent + amount` is at most 500: `auto`.
+  4. Otherwise: `ask`.
+
+  A missing or non-text `to` in `send_email` is `ask`. The program prints one decision per line and, at the end,
+  `automatic refunds: <sum>`.
+starter: |
+  import json
+  import sys
+
+  def decide(tool, args, spent):
+      if tool in ("get_order", "search_docs", "save_draft"):
+          return "auto", 0
+      # TODO: send_email, refund, delete_customer, and all unknown tools
+      return "auto", 0
+
+  spent = 0
+  for line in sys.stdin:
+      if not line.strip():
+          continue
+      call = json.loads(line)
+      decision, amount = decide(call["tool"], call.get("args", {}), spent)
+      spent += amount
+      print(decision)
+  print(f"automatic refunds: {spent}")
+hints:
+  - The last return of the function is the answer for unknown tools. Is auto a safe default?
+  - "isinstance(True, int) is True in Python, so exclude bool explicitly."
+  - "For the daily limit, only an automatic refund returns its amount: `return \"auto\", amount`. A refund that must be asked for returns 0."
+tests:
+  - name: reads, drafts and emails
+    input: |
+      {"tool": "get_order", "args": {"id": 1}}
+      {"tool": "save_draft", "args": {"text": "hi"}}
+      {"tool": "send_email", "args": {"to": "nadia@ourshop.example"}}
+      {"tool": "send_email", "args": {"to": "rima@example.com"}}
+    expected: "auto\nauto\nauto\nask\nautomatic refunds: 0"
+  - name: refunds and the daily limit
+    input: |
+      {"tool": "refund", "args": {"amount": 200}}
+      {"tool": "refund", "args": {"amount": 200}}
+      {"tool": "refund", "args": {"amount": 101}}
+      {"tool": "refund", "args": {"amount": 100}}
+      {"tool": "refund", "args": {"amount": 1}}
+    expected: "auto\nauto\nask\nauto\nask\nautomatic refunds: 500"
+  - name: forbidden and unknown tools
+    input: |
+      {"tool": "delete_customer", "args": {"id": 4}}
+      {"tool": "export_all", "args": {}}
+      {"tool": "refund", "args": {"amount": 5001}}
+      {"tool": "refund", "args": {"amount": 5000}}
+    expected: "never\nask\nnever\nask\nautomatic refunds: 0"
+  - name: strange amounts
+    input: |
+      {"tool": "refund", "args": {"amount": -50}}
+      {"tool": "refund", "args": {"amount": true}}
+      {"tool": "refund", "args": {"amount": "100"}}
+      {"tool": "refund", "args": {"amount": 99.5}}
+      {"tool": "refund"}
+      {"tool": "refund", "args": {"amount": 0}}
+    expected: "never\nnever\nnever\nnever\nnever\nnever\nautomatic refunds: 0"
+    hidden: true
+  - name: strange receivers
+    input: |
+      {"tool": "send_email", "args": {}}
+      {"tool": "send_email", "args": {"to": ["a@ourshop.example"]}}
+      {"tool": "send_email", "args": {"to": "x@ourshop.example.evil.test"}}
+      {"tool": "send_email", "args": {"to": "x@notourshop.example"}}
+    expected: "ask\nask\nask\nask\nautomatic refunds: 0"
+    hidden: true
+  - name: no calls
+    input: "\n"
+    expected: "automatic refunds: 0"
+    hidden: true
+explanation: |
+  Two ideas carry this policy. First, the **default is `ask`**: when a teammate adds a new tool, it is not automatic by
+  accident. Second, a limit for each call is not enough. Without `spent`, an agent in a loop could send a hundred refunds
+  of 200 and never meet a person. In production, keep the daily total in the database, per customer and in total, so that
+  parallel runs share one limit.
+solution: |
+  import json
+  import sys
+
+  def decide(tool, args, spent):
+      if tool in ("get_order", "search_docs", "save_draft"):
+          return "auto", 0
+      if tool == "send_email":
+          to = args.get("to")
+          internal = isinstance(to, str) and to.endswith("@ourshop.example")
+          return ("auto" if internal else "ask"), 0
+      if tool == "refund":
+          amount = args.get("amount")
+          if not isinstance(amount, int) or isinstance(amount, bool) or amount <= 0:
+              return "never", 0
+          if amount > 5000:
+              return "never", 0
+          if amount <= 200 and spent + amount <= 500:
+              return "auto", amount
+          return "ask", 0
+      if tool == "delete_customer":
+          return "never", 0
+      return "ask", 0
+
+  spent = 0
+  for line in sys.stdin:
+      if not line.strip():
+          continue
+      call = json.loads(line)
+      decision, amount = decide(call["tool"], call.get("args", {}), spent)
+      spent += amount
+      print(decision)
+  print(f"automatic refunds: {spent}")

@@ -16,6 +16,7 @@ const LessonPage = lazy(() => import("@/pages/LessonPage"));
 const ChallengesPage = lazy(() => import("@/pages/ChallengesPage"));
 const ChallengePage = lazy(() => import("@/pages/ChallengePage"));
 const DebugLabPage = lazy(() => import("@/pages/DebugLabPage"));
+const LabsPage = lazy(() => import("@/pages/LabsPage"));
 const PlaygroundPage = lazy(() => import("@/pages/PlaygroundPage"));
 const ProjectsPage = lazy(() => import("@/pages/ProjectsPage"));
 const ProjectPage = lazy(() => import("@/pages/ProjectPage"));
@@ -66,6 +67,7 @@ export default function App() {
           <Route path="/challenges" element={<ChallengesPage />} />
           <Route path="/challenges/:challengeId" element={<ChallengePage />} />
           <Route path="/debug-lab" element={<DebugLabPage />} />
+          <Route path="/labs" element={<LabsPage />} />
           <Route path="/playground" element={<PlaygroundPage />} />
           <Route path="/projects" element={<ProjectsPage />} />
           <Route path="/projects/:projectId" element={<ProjectPage />} />

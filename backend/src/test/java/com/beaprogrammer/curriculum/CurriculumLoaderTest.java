@@ -20,7 +20,8 @@ class CurriculumLoaderTest {
         String issues = snap.issues().stream().map(i -> i.path() + ": " + i.message()).collect(Collectors.joining("\n"));
         assertThat(snap.issues()).as(issues).isEmpty();
         assertThat(snap.tracks()).containsKeys("fundamentals", "java", "python", "django", "machine-learning",
-                "ai-engineering", "full-stack", "database", "qa-automation");
+                "ai-engineering", "full-stack", "database", "qa-automation", "cybersecurity",
+                "ai-agent-dev", "blockchain");
         assertThat(snap.lessons().size()).isGreaterThan(150);
         assertThat(snap.challenges().size()).isGreaterThan(150);
         assertThat(snap.gamification().levels()).hasSizeGreaterThanOrEqualTo(8);

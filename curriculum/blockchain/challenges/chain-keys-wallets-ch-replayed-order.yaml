@@ -1,0 +1,186 @@
+id: chain-keys-wallets-ch-replayed-order
+title: The order that paid twice
+module: chain-keys-wallets
+type: debugging-mission
+difficulty: hard
+minutes: 40
+objective: Protect signed orders against replay, on the same chain and across chains.
+lessons: [chain-keys-wallets]
+language: python
+scenario: |
+  Your team runs a small payment service on a private test chain. Users sign an order in their wallet, and anyone may
+  bring the signed order to the service. This morning Rina reported that her order "pay omar 30" was executed three
+  times. She signed it one time. The logs show that every signature check returned True. A week earlier, an order that
+  Rina signed for the test chain was also accepted on the main system.
+errorOutput: |
+  09:14:02 order from rina: pay omar 30 (nonce 0, chain 5) signature OK -> paid, rina has 70
+  09:14:07 order from rina: pay omar 30 (nonce 0, chain 5) signature OK -> paid, rina has 40
+  09:14:09 order from rina: pay omar 30 (nonce 0, chain 5) signature OK -> paid, rina has 10
+hypotheses:
+  - text: Omar guessed Rina's private key and signed two more orders.
+    correct: false
+    why: The three orders are identical, including the nonce. A person with the key could sign larger or different orders.
+  - text: The hash function gave the same result for three different orders.
+    correct: false
+    why: The orders are not different. They are copies of one order, so the same hash is expected.
+  - text: The service checks that the signature is correct, but never checks that the order is fresh and made for this chain.
+    correct: true
+  - text: The signature check returns True for every input.
+    correct: false
+    why: The first public test contains an order with a changed amount, and the service refuses it.
+instructions: |
+  Fix `execute`. The toy signature code is correct; **do not change it** (it is a small teaching scheme, not real
+  cryptography).
+
+  The first line of stdin is this service's chain id. Every other line is
+  `<signer> <receiver> <amount> <nonce> <chain> <signed amount>`. The program signs the order with `<signed amount>`,
+  so when it differs from `<amount>` the order was changed after signing.
+
+  Everybody starts with 100 and with expected nonce 0. Check in this order and print the first problem:
+
+  1. `bad signature`
+  2. `wrong chain`
+  3. `bad nonce` - the nonce is not exactly the next expected nonce of the signer
+  4. `insufficient funds` - this order is refused, and it does **not** use the nonce
+  5. otherwise pay and print `paid, <signer> has <balance>`
+starter: |
+  import hashlib
+  import sys
+
+  # --- toy signature scheme for teaching only: do not change, do not use for real data ---
+  P, Q, G = 2**127 - 1, 2**127 - 2, 3
+
+  def h(*parts):
+      return int.from_bytes(hashlib.sha256("|".join(map(str, parts)).encode()).digest(), "big") % Q
+
+  def private_key(name):
+      return h("toy key", name)
+
+  def public_key(name):
+      return pow(G, private_key(name), P)
+
+  def sign(name, message):
+      k = h("k", private_key(name), message)
+      r = pow(G, k, P)
+      return r, (k + h(r, public_key(name), message) * private_key(name)) % Q
+
+  def verify(public, message, signature):
+      r, s = signature
+      return pow(G, s, P) == r * pow(public, h(r, public, message), P) % P
+  # --- end of the toy scheme ---
+
+  def message_of(order):
+      return f"{order['chain']}|{order['nonce']}|{order['to']}|{order['amount']}"
+
+  balances, next_nonce = {}, {}
+
+  def execute(order, signature, my_chain):
+      signer, amount = order["from"], order["amount"]
+      balance = balances.get(signer, 100)
+      if not verify(public_key(signer), message_of(order), signature):
+          return "bad signature"
+      if balance < amount:
+          return "insufficient funds"
+      balances[signer] = balance - amount
+      balances[order["to"]] = balances.get(order["to"], 100) + amount
+      return f"paid, {signer} has {balances[signer]}"
+
+  lines = sys.stdin.read().splitlines()
+  chain = int(lines[0])
+  for line in lines[1:]:
+      signer, receiver, amount, nonce, order_chain, signed_amount = line.split()
+      order = {"from": signer, "to": receiver, "amount": int(amount), "nonce": int(nonce), "chain": int(order_chain)}
+      signature = sign(signer, message_of({**order, "amount": int(signed_amount)}))
+      print(execute(order, signature, chain))
+hints:
+  - A signature stays valid for ever. Which two fields of the order does execute never look at?
+  - next_nonce is already defined but unused. It should remember one number for each signer.
+  - "Compare order['chain'] with my_chain, then order['nonce'] with next_nonce.get(signer, 0). Increase the stored nonce only on the path that pays."
+tests:
+  - name: valid orders and a changed amount
+    input: "5\nrina omar 30 0 5 30\nrina omar 90 1 5 9\nrina omar 20 1 5 20\n"
+    expected: "paid, rina has 70\nbad signature\npaid, rina has 50"
+  - name: the reported replay
+    input: "5\nrina omar 30 0 5 30\nrina omar 30 0 5 30\nrina omar 30 0 5 30\n"
+    expected: "paid, rina has 70\nbad nonce\nbad nonce"
+  - name: an order for another chain
+    input: "1\nrina omar 30 0 5 30\nrina omar 30 0 1 30\n"
+    expected: "wrong chain\npaid, rina has 70"
+  - name: nonce gaps and separate signers
+    input: "5\nrina omar 10 1 5 10\nomar rina 10 0 5 10\nrina omar 10 0 5 10\nrina omar 10 1 5 10\nomar rina 5 0 5 5\n"
+    expected: "bad nonce\npaid, omar has 90\npaid, rina has 100\npaid, rina has 90\nbad nonce"
+    hidden: true
+  - name: a refused order does not use the nonce
+    input: "5\nrina omar 500 0 5 500\nrina omar 100 0 5 100\nrina omar 1 1 5 1\n"
+    expected: "insufficient funds\npaid, rina has 0\ninsufficient funds"
+    hidden: true
+  - name: signature is checked before chain and nonce
+    input: "1\nrina omar 30 7 5 31\nrina omar 30 7 5 30\nrina omar 30 7 1 30\n"
+    expected: "bad signature\nwrong chain\nbad nonce"
+    hidden: true
+explanation: |
+  A signature proves that a key holder approved some bytes. It says nothing about *how many times* or *where*. The nonce
+  makes each order usable one time, and the chain id makes it usable in one place. Both must be part of the signed
+  message (they already were) **and** they must be checked, which was missing.
+
+  In real Ethereum, an included transaction that runs out of gas or reverts does use its nonce. Here a refused order is
+  like a transaction that was never included.
+rootCause: |
+  `execute` treated "the signature is valid" as "the order may be executed". Orders contained a nonce and a chain id,
+  but nobody compared them with the service's own state. Every valid signed order was therefore a ticket without an
+  expiry date. The fix compares the chain id with the service's own id and stores the next expected nonce per signer.
+  A regression test now sends each valid order twice.
+solution: |
+  import hashlib
+  import sys
+
+  # --- toy signature scheme for teaching only: do not change, do not use for real data ---
+  P, Q, G = 2**127 - 1, 2**127 - 2, 3
+
+  def h(*parts):
+      return int.from_bytes(hashlib.sha256("|".join(map(str, parts)).encode()).digest(), "big") % Q
+
+  def private_key(name):
+      return h("toy key", name)
+
+  def public_key(name):
+      return pow(G, private_key(name), P)
+
+  def sign(name, message):
+      k = h("k", private_key(name), message)
+      r = pow(G, k, P)
+      return r, (k + h(r, public_key(name), message) * private_key(name)) % Q
+
+  def verify(public, message, signature):
+      r, s = signature
+      return pow(G, s, P) == r * pow(public, h(r, public, message), P) % P
+  # --- end of the toy scheme ---
+
+  def message_of(order):
+      return f"{order['chain']}|{order['nonce']}|{order['to']}|{order['amount']}"
+
+  balances, next_nonce = {}, {}
+
+  def execute(order, signature, my_chain):
+      signer, amount = order["from"], order["amount"]
+      balance = balances.get(signer, 100)
+      if not verify(public_key(signer), message_of(order), signature):
+          return "bad signature"
+      if order["chain"] != my_chain:
+          return "wrong chain"
+      if order["nonce"] != next_nonce.get(signer, 0):
+          return "bad nonce"
+      if balance < amount:
+          return "insufficient funds"
+      next_nonce[signer] = order["nonce"] + 1
+      balances[signer] = balance - amount
+      balances[order["to"]] = balances.get(order["to"], 100) + amount
+      return f"paid, {signer} has {balances[signer]}"
+
+  lines = sys.stdin.read().splitlines()
+  chain = int(lines[0])
+  for line in lines[1:]:
+      signer, receiver, amount, nonce, order_chain, signed_amount = line.split()
+      order = {"from": signer, "to": receiver, "amount": int(amount), "nonce": int(nonce), "chain": int(order_chain)}
+      signature = sign(signer, message_of({**order, "amount": int(signed_amount)}))
+      print(execute(order, signature, chain))

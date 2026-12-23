@@ -1,0 +1,150 @@
+id: agent-loop-ch-lost-results
+title: The API rejects the second turn
+module: agent-loop
+type: find-bug
+difficulty: medium
+minutes: 25
+objective: Repair the bookkeeping between tool calls and tool results.
+lessons: [agent-loop]
+language: python
+instructions: |
+  An agent works as long as the model asks for one tool that succeeds. In all other cases the next request is rejected, or
+  the model mixes up its results.
+
+  Each line of stdin is one assistant reply: calls separated by spaces, each written as `id:tool:number`. The program runs the
+  tools, builds the result message and gives it to `check_request`, which works like the server. **Do not change
+  `check_request` or the tools.** `check_request` prints the results when the message is valid.
+
+  Fix `build_results`. It has more than one bug. Rules:
+
+  * one result for each call, in the order of the calls, with the id of that call
+  * if a tool raises an exception, the content is `ERROR: <message of the exception>` and the other calls still run
+  * an unknown tool gives `ERROR: unknown tool <name>`
+starter: |
+  import sys
+
+
+  def double(n):
+      return n * 2
+
+
+  def root(n):
+      if n < 0:
+          raise ValueError(f"{n} is negative")
+      return round(n ** 0.5, 2)
+
+
+  TOOLS = {"double": double, "root": root}
+
+
+  def check_request(calls, results):
+      """Behaves like the server: every call needs exactly one result."""
+      missing = [c["id"] for c in calls if c["id"] not in [r["id"] for r in results]]
+      if missing:
+          print(f"400: no result for {', '.join(missing)}")
+      elif len(results) != len(calls):
+          print("400: too many results")
+      else:
+          print(" | ".join(f"{r['id']}={r['content']}" for r in results))
+
+
+  def build_results(calls):
+      results = {}
+      try:
+          for call in calls:
+              results[call["tool"]] = {"id": call["id"], "content": TOOLS[call["tool"]](call["n"])}
+      except Exception as e:
+          print("log:", e)
+      return list(results.values())
+
+
+  for line in sys.stdin:
+      if line.strip():
+          calls = []
+          for part in line.split():
+              id_, tool, n = part.split(":")
+              calls.append({"id": id_, "tool": tool, "n": int(n)})
+          check_request(calls, build_results(calls))
+hints:
+  - "Try the line a:double:1 b:double:2. Which key does the dictionary results use, and what happens to the first result?"
+  - Look at the position of try. After an exception, which calls still get their turn?
+  - "Use a list, and put try inside the for loop. In the except branch, append a result too. Check for an unknown tool before you call it."
+tests:
+  - name: one good call
+    input: "a:double:4\n"
+    expected: |
+      a=8
+  - name: same tool twice
+    input: "a:double:1 b:double:2\nc:root:9 d:double:5 e:root:16\n"
+    expected: |
+      a=2 | b=4
+      c=3.0 | d=10 | e=4.0
+  - name: failure in the middle
+    input: "a:double:1 b:root:-4 c:double:3\n"
+    expected: |
+      a=2 | b=ERROR: -4 is negative | c=6
+  - name: unknown tool first
+    input: "x:cube:3 y:root:2\n"
+    expected: |
+      x=ERROR: unknown tool cube | y=1.41
+    hidden: true
+  - name: everything fails
+    input: "p:root:-1 q:cube:0 r:root:-1\n"
+    expected: |
+      p=ERROR: -1 is negative | q=ERROR: unknown tool cube | r=ERROR: -1 is negative
+    hidden: true
+explanation: |
+  There were three bugs. The dictionary was keyed by the **tool name**, so a second call to the same tool replaced the
+  first result. The `try` stood **around** the loop, so one failure removed all later results. And the failing call itself got
+  no result, only a line in the log that the model never sees.
+
+  A list with one entry for each call, and a `try` around each single tool, repairs all three. The model now reads `ERROR: -4 is
+  negative` and can react.
+solution: |
+  import sys
+
+
+  def double(n):
+      return n * 2
+
+
+  def root(n):
+      if n < 0:
+          raise ValueError(f"{n} is negative")
+      return round(n ** 0.5, 2)
+
+
+  TOOLS = {"double": double, "root": root}
+
+
+  def check_request(calls, results):
+      """Behaves like the server: every call needs exactly one result."""
+      missing = [c["id"] for c in calls if c["id"] not in [r["id"] for r in results]]
+      if missing:
+          print(f"400: no result for {', '.join(missing)}")
+      elif len(results) != len(calls):
+          print("400: too many results")
+      else:
+          print(" | ".join(f"{r['id']}={r['content']}" for r in results))
+
+
+  def build_results(calls):
+      results = []
+      for call in calls:
+          try:
+              if call["tool"] not in TOOLS:
+                  raise LookupError(f"unknown tool {call['tool']}")
+              content = TOOLS[call["tool"]](call["n"])
+          except Exception as e:
+              content = f"ERROR: {e}"
+          results.append({"id": call["id"], "content": content})
+      return results
+
+
+  for line in sys.stdin:
+      if line.strip():
+          calls = []
+          for part in line.split():
+              id_, tool, n = part.split(":")
+              calls.append({"id": id_, "tool": tool, "n": int(n)})
+          check_request(calls, build_results(calls))

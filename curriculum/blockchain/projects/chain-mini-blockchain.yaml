@@ -1,0 +1,174 @@
+id: chain-mini-blockchain
+title: Mini Blockchain in Python
+track: blockchain
+level: intermediate
+hours: 24
+summary: >
+  A small but complete blockchain in standard-library Python - signed transfers with a toy signature scheme, blocks with
+  Merkle roots and light-client proofs, proof of work, full validation, and a fork-choice rule that survives a
+  reorganisation. It runs as a simulation of several nodes in one process and is meant for learning, never for real value.
+scenario: |
+  A computer science teacher wants to show her class what happens inside a blockchain. Existing nodes are too large to
+  read, and slides are too abstract. She asks you for a program that students can run offline, read in one evening and
+  break on purpose: change an old transfer, send the same order twice, create two competing branches. After every
+  experiment, the program must say in one clear line which rule was broken.
+
+  She has one firm condition. The program must say clearly that its cryptography and its coins are toys, so that no
+  student uses it for something real.
+functional:
+  - Create accounts with a toy signature scheme; every screen and file that uses it says "TOY - not secure"
+  - Create, sign and verify transfers that contain chain id, sender, receiver, amount, fee and nonce
+  - Keep a pool of waiting transfers and choose which ones go into the next block (highest fee first, nonce order kept)
+  - Build blocks with a header (height, previous hash, Merkle root, time, difficulty, nonce, miner) and a body
+  - Mine blocks with a small, adjustable proof-of-work difficulty and pay the miner a fixed reward plus the fees
+  - Create a Merkle proof for a transfer and verify it with only the block header
+  - Validate a complete block and report the first broken rule with a name, for example bad-signature or bad-merkle-root
+  - Follow the valid branch with the most accumulated work and handle a reorganisation, including the state and the pool
+  - Offer demo commands for a replay attempt, a changed old block, a fork and a light-client check
+nonFunctional:
+  - Python 3.12 or later, standard library only, no network and no server
+  - Every run is repeatable - time and randomness are passed in, so tests always give the same hashes
+  - Amounts are whole numbers; there is no floating-point maths in the code that handles money or work
+  - A block of 200 transfers is validated in under 2 seconds on a normal laptop
+  - An invalid block or transfer never changes the state of a node, not even partly
+  - The README and the program output state that this is a teaching tool without security or monetary value
+architecture: |
+  Several `Node` objects live in one process. The test or demo decides which node receives which block and when. This
+  makes forks easy to create and always repeatable.
+
+  ```text
+    wallet.py                 pool.py                     miner.py
+    toy keys, sign()  ----->  waiting transfers  ----->   build block, search nonce
+         |                        ^                            |
+         |                        | returned after a reorg     v
+         |                    +---+----------------------------------------+
+         |                    |                node.py                     |
+         +--- verify() -----> |  validate(block) -> state after the block  |
+                              |  blocks by hash, total work by hash        |
+                              |  fork choice: valid + most work + first    |
+                              +---+----------------------------+-----------+
+                                  |                            |
+                             merkle.py                     codec.py
+                             root, proof, verify           one fixed byte form for hashing
+
+    light client:  block headers  +  Merkle proof  ->  "included, with N blocks on top"
+  ```
+
+  **Important decisions**
+
+  * **State per block.** Store the balances and next nonces after each block, by block hash. This uses more memory than
+    undoing blocks, but a reorganisation then means only "choose another tip". Copying the state is fine at this size.
+  * **One codec.** Everything that is hashed or signed goes through one function with fixed field order and clear
+    borders between the fields. Two ways to encode the same data would create two ids for it.
+  * **Domain separation.** Merkle leaves are hashed with a `0x00` prefix, inner nodes with `0x01`. A lonely last node
+    moves up unchanged. SHA-256 is used everywhere; Ethereum itself uses Keccak-256, which is a different function.
+  * **Toy signatures behind an interface.** Only `wallet.py` knows the scheme (for example a small Schnorr scheme as in
+    the lesson about keys). Nobody needs to change another file to replace it with a reviewed library later.
+schema: |
+  -- data shapes (Python dataclasses, no database needed)
+  Transfer    chain_id, sender_public_key, receiver, amount, fee, nonce, signature
+  Header      height, prev_hash, merkle_root, time, difficulty, nonce, miner
+  Block       header, transfers[]
+  State       balances {address: int}, next_nonce {address: int}
+  Node        blocks {hash: Block}, states {hash: State}, work {hash: int}, tip, pool
+api:
+  - { method: CLI, path: "python -m minichain demo transfer", description: "Create two accounts, sign a transfer, mine it and print the balances" }
+  - { method: CLI, path: "python -m minichain demo replay", description: "Send the same signed transfer twice and show the bad-nonce message" }
+  - { method: CLI, path: "python -m minichain demo tamper", description: "Change an old transfer and show the first rule that fails" }
+  - { method: CLI, path: "python -m minichain demo proof", description: "Check a transfer with a header and a Merkle proof only" }
+  - { method: CLI, path: "python -m minichain demo fork", description: "Build two branches and show the reorganisation step by step" }
+tasks:
+  - Write codec.py and tests that show that different data never gives the same bytes
+  - Write the toy signature module with a clear warning at the top of the file
+  - Implement transfers and the state change of one transfer as a function without side effects
+  - Implement Merkle root, proof creation and proof verification for 1 to 33 transfers
+  - Implement headers, proof of work and block building with an injected clock
+  - Implement validate(block) as an ordered list of named rules
+  - Implement total work, fork choice, reorganisation and the return of transfers to the pool
+  - Write the five demos and a README with the limits of the project
+  - Write a short threat note - what this chain does not protect against
+milestones:
+  - id: m1
+    title: Signed transfers and state
+    description: A transfer can be created, signed, checked and applied to a state, without any blocks.
+    acceptance:
+      - A change to any field of a signed transfer makes verification fail (one test per field)
+      - The same transfer applied twice is refused with bad-nonce, and a transfer for another chain id with wrong-chain
+      - Zero or negative amounts, negative fees, and an amount plus fee above the balance are refused
+      - A transfer to yourself does not change the total amount of money
+      - The files with toy cryptography say at the top that they are not secure and not for real use
+  - id: m2
+    title: Blocks and Merkle proofs
+    description: Transfers are packed into blocks, and a light client can check one transfer.
+    acceptance:
+      - A proof for every transfer verifies in blocks with 1, 2, 3, 4, 5, 8 and 33 transfers
+      - A changed transfer, a proof with one wrong side and a proof with a missing step all fail
+      - Two different lists of transfers, including a list with a repeated last item, have different roots
+      - The light-client function receives only a header, a transfer and a proof, never the full block
+  - id: m3
+    title: Mining and validation
+    description: Nodes build blocks with proof of work and accept only blocks that follow every rule.
+    acceptance:
+      - Each validation rule has a name and at least one test with a block that breaks only this rule
+      - The first transfer that breaks a rule makes the whole block invalid, and the node's state is unchanged
+      - A miner who pays himself one unit more than reward plus fees is refused with bad-reward
+      - A block whose hash does not reach the difficulty is refused before its transfers are checked
+      - The sum of all balances always equals the start amount plus the rewards of the followed branch
+  - id: m4
+    title: Forks and reorganisations
+    description: Nodes that see blocks in a different order agree in the end.
+    acceptance:
+      - A shorter branch with more total work wins against a longer branch with less work
+      - With equal work a node stays on the branch that it saw first
+      - After a reorganisation, balances and nonces are exactly those of the new branch
+      - Valid transfers that exist only in the old branch return to the pool; transfers already in the new branch do not
+      - Three nodes that receive the same blocks in different orders finish on the same tip when one branch has the most work
+      - The demo prints how many blocks were removed and added, so that students see why one confirmation can be too few
+implementations:
+  - stack: Python 3.12 or later, standard library, unittest
+    run: |
+      mkdir minichain-project
+      cd minichain-project
+      python -m unittest discover -v
+      python -m minichain demo fork
+readme: |
+  # Mini Blockchain
+
+  > **TOY PROJECT.** The signature scheme is not secure and the coins have no value. Never use this code or its keys for
+  > anything real. It exists to be read, tested and broken in a classroom.
+
+  A small blockchain in standard-library Python: signed transfers, Merkle proofs, proof of work and fork choice.
+
+  ## Run
+      python -m unittest discover -v
+      python -m minichain demo transfer
+      python -m minichain demo fork
+
+  ## How it works
+  A diagram and one paragraph for each file.
+
+  ## Validation rules
+  | order | rule | what it prevents |
+  |---|---|---|
+  | 1 | bad-proof-of-work | blocks that cost nothing |
+  | 2 | bad-merkle-root | a header that does not belong to its body |
+  | ... | ... | ... |
+
+  ## Experiments for students
+  Replay, tampering, a fork, and a light-client check, each with the expected output.
+
+  ## Differences from real networks
+  No peer-to-peer network, no difficulty adjustment, fixed reward, SHA-256 instead of Keccak-256, no smart contracts,
+  toy signatures.
+
+  ## What this does not protect against
+  Your threat note.
+reviewChecklist:
+  - The toy warning is visible in the README, in the signature module and in the output of the program
+  - All hashed and signed data goes through one codec with clear borders between fields
+  - Money and work use whole numbers only
+  - Validation has no side effects; an invalid block leaves the node unchanged
+  - Fork choice compares total work of valid branches, not the number of blocks
+  - Merkle leaves and inner nodes use different prefixes, and odd counts are tested
+  - Tests are repeatable because time and randomness are passed in
+  - The README explains the limits and does not suggest that the coins have value

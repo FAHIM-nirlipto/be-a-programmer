@@ -1,0 +1,176 @@
+id: chain-upgrades-ch-missing-owner
+title: "Debugging mission: the proxy with no owner"
+module: chain-upgrades
+type: debugging-mission
+difficulty: medium
+minutes: 35
+objective: Discover why constructor values are missing behind a proxy, and replace the constructor with a protected initializer.
+lessons: [chain-upgrades]
+language: python
+scenario: |
+  Tanvir's fee contract worked well for a month as a normal contract. He moved the same code behind a proxy on a
+  testnet, so that he could upgrade it later. The deployment succeeded, but now even he cannot change the fee, and the
+  fee shows 0 where it should show 10.
+errorOutput: |
+  $ python feebox.py < session.txt
+  (deploy tanvir)
+  owner none
+  fee 0
+  revert: not owner        <- tanvir called setFee
+hypotheses:
+  - text: Tanvir used the wrong account, so the owner check refused him.
+    correct: false
+    why: The owner is shown as none, so no account at all would pass the check.
+  - text: The constructor stored the owner and the fee in the implementation's own storage, and the proxy's storage stayed empty.
+    correct: true
+  - text: The proxy forwards calls to an old version of the code.
+    correct: false
+    why: There is only one version, and the "not owner" message comes from exactly this code.
+  - text: The fee was reset by another user before Tanvir looked.
+    correct: false
+    why: setFee refuses everyone while there is no owner, so nobody could have changed it.
+instructions: |
+  Repair the model so that the contract works behind the proxy.
+
+  **Input:** the first line is `deploy <owner>`. The other commands are:
+
+  * `owner` and `fee` print `owner <name>` and `fee <n>`.
+  * `setFee <caller> <n>` prints `ok` or `revert: not owner`.
+  * `initialize <caller> <new owner>` calls the function through the proxy.
+  * `direct <caller> <new owner>` calls `initialize` directly on the implementation, without the proxy.
+  * `upgrade` replaces the implementation with a new instance of the same code and prints `ok`. The data must stay.
+
+  After a deployment the owner is the name from the first line and the fee is 10. Every later `initialize` or `direct`
+  call must print `revert: already initialized` and change nothing.
+starter: |
+  import sys
+
+  class Revert(Exception):
+      pass
+
+  class FeeBox:
+      """The implementation. Functions receive the storage they must work on, like delegatecall."""
+
+      def __init__(self, owner):
+          self.own_storage = {"owner": owner, "fee": 10}
+
+      def initialize(self, storage, caller, owner):
+          storage["owner"] = owner          # TODO: may this run twice? what about the fee?
+
+      def set_fee(self, storage, caller, fee):
+          if storage.get("owner") != caller:
+              raise Revert("not owner")
+          storage["fee"] = fee
+
+  class Proxy:
+      def __init__(self, logic):
+          self.storage, self.logic = {}, logic
+
+  def attempt(action):
+      try:
+          action()
+          print("ok")
+      except Revert as error:
+          print("revert:", error)
+
+  proxy = None
+  for line in sys.stdin:
+      cmd, *args = line.split() or [""]
+      if cmd == "deploy":
+          deployer = args[0]
+          proxy = Proxy(FeeBox(deployer))
+      elif cmd == "owner":
+          print("owner", proxy.storage.get("owner", "none"))
+      elif cmd == "fee":
+          print("fee", proxy.storage.get("fee", 0))
+      elif cmd == "setFee":
+          attempt(lambda: proxy.logic.set_fee(proxy.storage, args[0], int(args[1])))
+      elif cmd == "initialize":
+          attempt(lambda: proxy.logic.initialize(proxy.storage, args[0], args[1]))
+      elif cmd == "direct":
+          attempt(lambda: proxy.logic.initialize(proxy.logic.own_storage, args[0], args[1]))
+      elif cmd == "upgrade":
+          proxy.logic = FeeBox(deployer)
+          print("ok")
+hints:
+  - "Print proxy.storage and proxy.logic.own_storage right after the deployment. Which one holds the owner?"
+  - "Move the starting values into initialize, and protect it with a flag that is saved in the storage it receives."
+  - "Call initialize when the proxy is created. In the implementation's constructor, set only the flag in own_storage, as _disableInitializers does."
+tests:
+  - name: deployed state and owner action
+    input: "deploy tanvir\nowner\nfee\nsetFee tanvir 15\nfee\n"
+    expected: "owner tanvir\nfee 10\nok\nfee 15"
+  - name: strangers are refused
+    input: "deploy tanvir\nsetFee mallory 99\ninitialize mallory mallory\nowner\nfee\n"
+    expected: "revert: not owner\nrevert: already initialized\nowner tanvir\nfee 10"
+  - name: the implementation is locked
+    input: "deploy tanvir\ndirect mallory mallory\nupgrade\ndirect mallory mallory\nowner\n"
+    expected: "revert: already initialized\nok\nrevert: already initialized\nowner tanvir"
+    hidden: true
+  - name: an upgrade keeps the data
+    input: "deploy tanvir\nsetFee tanvir 0\nupgrade\nfee\nowner\ninitialize tanvir rina\nsetFee tanvir 3\nfee\n"
+    expected: "ok\nok\nfee 0\nowner tanvir\nrevert: already initialized\nok\nfee 3"
+    hidden: true
+explanation: |
+  The fix has three parts. The starting values move from the constructor to `initialize`. A flag in the **proxy's**
+  storage lets it run only once. The implementation locks its own copy when it is created. In Solidity these are the
+  `initializer` modifier, a call to `initialize` in the proxy's constructor data, and `_disableInitializers()`.
+rootCause: |
+  A constructor runs in the context of the contract that is being created. Tanvir's constructor wrote to the storage of
+  the implementation, but the proxy runs the code on its own storage, which was still empty: no owner and a fee of 0.
+  Calling the unprotected `initialize` by hand would have hidden the symptom and left a worse problem, because any
+  stranger could have called it first and taken ownership.
+solution: |
+  import sys
+
+  class Revert(Exception):
+      pass
+
+  class FeeBox:
+      """The implementation. Functions receive the storage they must work on, like delegatecall."""
+
+      def __init__(self):
+          self.own_storage = {"initialized": True}      # like _disableInitializers()
+
+      def initialize(self, storage, caller, owner):
+          if storage.get("initialized"):
+              raise Revert("already initialized")
+          storage["initialized"] = True
+          storage["owner"] = owner
+          storage["fee"] = 10
+
+      def set_fee(self, storage, caller, fee):
+          if storage.get("owner") != caller:
+              raise Revert("not owner")
+          storage["fee"] = fee
+
+  class Proxy:
+      def __init__(self, logic, caller, owner):
+          self.storage, self.logic = {}, logic
+          self.logic.initialize(self.storage, caller, owner)
+
+  def attempt(action):
+      try:
+          action()
+          print("ok")
+      except Revert as error:
+          print("revert:", error)
+
+  proxy = None
+  for line in sys.stdin:
+      cmd, *args = line.split() or [""]
+      if cmd == "deploy":
+          proxy = Proxy(FeeBox(), args[0], args[0])
+      elif cmd == "owner":
+          print("owner", proxy.storage.get("owner", "none"))
+      elif cmd == "fee":
+          print("fee", proxy.storage.get("fee", 0))
+      elif cmd == "setFee":
+          attempt(lambda: proxy.logic.set_fee(proxy.storage, args[0], int(args[1])))
+      elif cmd == "initialize":
+          attempt(lambda: proxy.logic.initialize(proxy.storage, args[0], args[1]))
+      elif cmd == "direct":
+          attempt(lambda: proxy.logic.initialize(proxy.logic.own_storage, args[0], args[1]))
+      elif cmd == "upgrade":
+          proxy.logic = FeeBox()
+          print("ok")

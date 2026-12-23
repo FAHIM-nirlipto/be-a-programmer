@@ -1,0 +1,153 @@
+id: chain-tokens-ch-allowance-ledger
+title: An ERC-20 ledger that reverts cleanly
+module: chain-tokens
+type: write-code
+difficulty: medium
+minutes: 35
+objective: Model ERC-20 balances and allowances, including the rule that a failed call changes nothing.
+lessons: [chain-tokens]
+language: python
+instructions: |
+  Read one command per line from stdin and print one line for each command. Amounts are whole base units.
+
+  | Command | Success output |
+  |---|---|
+  | `mint <to> <amount>` | `ok` |
+  | `transfer <caller> <to> <amount>` | `ok` |
+  | `approve <caller> <spender> <amount or max>` | `ok` |
+  | `transferFrom <caller> <owner> <to> <amount>` | `ok` |
+  | `balance <who>` | the balance |
+  | `allowance <owner> <spender>` | the allowance, or `max` |
+
+  Rules:
+
+  * `transferFrom` checks the allowance first and then the balance.
+  * Not enough allowance prints `revert: insufficient allowance`. Not enough balance prints
+    `revert: insufficient balance`.
+  * A reverted command changes **nothing**.
+  * `approve` replaces the old allowance. An allowance of `max` is never reduced.
+  * Names that were never seen have balance 0 and allowance 0. Skip blank lines.
+starter: |
+  import sys
+
+  balance = {}
+  allowance = {}
+
+  def move(sender, to, amount):
+      balance[sender] = balance.get(sender, 0) - amount    # TODO: can this go below zero?
+      balance[to] = balance.get(to, 0) + amount
+
+  for line in sys.stdin:
+      parts = line.split()
+      if not parts:
+          continue
+      cmd, args = parts[0], parts[1:]
+      if cmd == "mint":
+          balance[args[0]] = balance.get(args[0], 0) + int(args[1])
+          print("ok")
+      elif cmd == "transfer":
+          move(args[0], args[1], int(args[2]))
+          print("ok")
+      elif cmd == "balance":
+          print(balance.get(args[0], 0))
+      # TODO: approve, transferFrom, allowance and the revert messages
+hints:
+  - "Do all the checks before you change any dictionary. Then a failed command has nothing to undo."
+  - 'Store allowances under the key (owner, spender). Use None or the text "max" for the unlimited case and test for it before you compare numbers.'
+  - "In transferFrom: check the allowance, then the owner's balance, then move the tokens, then reduce the allowance if it is not max."
+tests:
+  - name: basic transfer and approval
+    input: |
+      mint rina 100
+      approve rina shop 40
+      transferFrom shop rina shop 30
+      balance rina
+      balance shop
+      allowance rina shop
+    expected: "ok\nok\nok\n70\n30\n10"
+  - name: reverts
+    input: |
+      mint rina 10
+      transfer rina karim 11
+      transferFrom shop rina shop 1
+      balance rina
+      balance karim
+    expected: "ok\nrevert: insufficient balance\nrevert: insufficient allowance\n10\n0"
+  - name: a failed transferFrom keeps the allowance
+    input: |
+      mint rina 5
+      approve rina shop 50
+      transferFrom shop rina shop 20
+      allowance rina shop
+      balance rina
+    expected: "ok\nok\nrevert: insufficient balance\n50\n5"
+    hidden: true
+  - name: unlimited allowance
+    input: |
+      mint rina 100
+      approve rina shop max
+      transferFrom shop rina karim 60
+      allowance rina shop
+      transferFrom shop rina karim 60
+      approve rina shop 0
+      transferFrom shop rina karim 1
+      balance karim
+    expected: "ok\nok\nok\nmax\nrevert: insufficient balance\nok\nrevert: insufficient allowance\n60"
+    hidden: true
+  - name: self transfer and zero amount
+    input: |
+      mint rina 9
+
+      transfer rina rina 9
+      balance rina
+      transfer nobody rina 0
+      transferFrom shop rina karim 0
+      allowance rina shop
+    expected: "ok\nok\n9\nok\nok\n0"
+    hidden: true
+explanation: |
+  Checking everything before changing anything gives you the same guarantee as an EVM revert: a failed call leaves no
+  trace. In the EVM the undo is automatic, but the habit of putting checks first is still valuable, because later it
+  also protects you from reentrancy. The self-transfer test catches solutions that read both balances into variables
+  and write them back, which creates tokens from nothing.
+solution: |
+  import sys
+
+  balance = {}
+  allowance = {}
+
+  def move(sender, to, amount):
+      if balance.get(sender, 0) < amount:
+          return "revert: insufficient balance"
+      balance[sender] = balance.get(sender, 0) - amount
+      balance[to] = balance.get(to, 0) + amount
+      return "ok"
+
+  def transfer_from(caller, owner, to, amount):
+      allowed = allowance.get((owner, caller), 0)
+      if allowed != "max" and allowed < amount:
+          return "revert: insufficient allowance"
+      result = move(owner, to, amount)
+      if result == "ok" and allowed != "max":
+          allowance[(owner, caller)] = allowed - amount
+      return result
+
+  for line in sys.stdin:
+      parts = line.split()
+      if not parts:
+          continue
+      cmd, args = parts[0], parts[1:]
+      if cmd == "mint":
+          balance[args[0]] = balance.get(args[0], 0) + int(args[1])
+          print("ok")
+      elif cmd == "transfer":
+          print(move(args[0], args[1], int(args[2])))
+      elif cmd == "approve":
+          allowance[(args[0], args[1])] = "max" if args[2] == "max" else int(args[2])
+          print("ok")
+      elif cmd == "transferFrom":
+          print(transfer_from(args[0], args[1], args[2], int(args[3])))
+      elif cmd == "balance":
+          print(balance.get(args[0], 0))
+      elif cmd == "allowance":
+          print(allowance.get((args[0], args[1]), 0))

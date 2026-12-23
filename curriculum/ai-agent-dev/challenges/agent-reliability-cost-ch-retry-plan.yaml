@@ -1,0 +1,151 @@
+id: agent-reliability-cost-ch-retry-plan
+title: Plan the retries
+module: agent-reliability-cost
+type: write-code
+difficulty: medium
+minutes: 30
+objective: Decide after each failure whether to retry, how long to wait, and when to give up.
+lessons: [agent-reliability-cost]
+language: python
+instructions: |
+  Simulate a client that calls a model API. All times are whole milliseconds. No jitter is used, so the result is
+  deterministic.
+
+  Line 1 of stdin: `<max attempts> <base wait> <cap> <deadline>`. Every other line is what the server answers to
+  attempt 1, 2, 3 and so on:
+
+  * `200`: success
+  * `<status>`: an error
+  * `<status> <retry-after>`: an error with a wait time from the server
+  * `timeout`: no answer
+
+  Each attempt takes 0 ms in this simulation; only waiting takes time. Temporary errors are `timeout`, `408`, `429` and
+  every status from 500 to 599. All other errors are permanent.
+
+  After attempt number `n`:
+
+  1. Success: print `attempt <n>: ok`, then `done after <time> ms`, and stop.
+  2. Permanent error: print `attempt <n>: <answer> permanent`, then `failed: permanent error`, and stop.
+  3. Temporary error, but `n` is the maximum: print `attempt <n>: <answer> no attempts left`, then
+     `failed: attempts`, and stop.
+  4. Otherwise the wait is the `retry-after` value if there is one (the cap does not change it), or
+     `min(cap, base * 2^(n-1))`. If the time already used plus this wait is **more than** the deadline, print
+     `attempt <n>: <answer> no time left`, then `failed: deadline`, and stop.
+  5. Otherwise print `attempt <n>: <answer> wait <wait>` and continue.
+
+  `<answer>` is the status or `timeout`, without the retry-after value. If the answers run out, treat every further answer
+  as `timeout`.
+starter: |
+  import sys
+
+  lines = [l for l in sys.stdin.read().splitlines() if l.strip()]
+  max_attempts, base, cap, deadline = map(int, lines[0].split())
+  answers = [l.split() for l in lines[1:]]
+
+  used = 0
+  for n in range(1, max_attempts + 1):
+      answer = answers[n - 1]
+      if answer[0] == "200":
+          print(f"attempt {n}: ok")
+          print(f"done after {used} ms")
+          break
+      # TODO: permanent errors, last attempt, retry-after, backoff and deadline
+      print(f"attempt {n}: {answer[0]} wait {base}")
+      used += base
+hints:
+  - Write a helper is_temporary(name). "timeout" is not a number, so test it before you call int().
+  - Follow the order of the five rules exactly. The attempt limit is checked before the deadline.
+  - "Get the answer safely: `answer = answers[n - 1] if n <= len(answers) else [\"timeout\"]`."
+tests:
+  - name: success after backoff
+    input: |
+      5 500 8000 60000
+      529
+      timeout
+      200
+    expected: "attempt 1: 529 wait 500\nattempt 2: timeout wait 1000\nattempt 3: ok\ndone after 1500 ms"
+  - name: permanent error
+    input: |
+      5 500 8000 60000
+      429 3000
+      400
+    expected: "attempt 1: 429 wait 3000\nattempt 2: 400 permanent\nfailed: permanent error"
+  - name: attempts run out
+    input: |
+      3 100 150 60000
+      500
+      500
+      500
+      200
+    expected: "attempt 1: 500 wait 100\nattempt 2: 500 wait 150\nattempt 3: 500 no attempts left\nfailed: attempts"
+  - name: deadline
+    input: |
+      9 1000 4000 7000
+      503
+      503
+      503
+      503
+    expected: "attempt 1: 503 wait 1000\nattempt 2: 503 wait 2000\nattempt 3: 503 wait 4000\nattempt 4: 503 no time left\nfailed: deadline"
+    hidden: true
+  - name: long retry-after and the cap
+    input: |
+      4 500 1000 5000
+      429 5000
+      429 1
+    expected: "attempt 1: 429 wait 5000\nattempt 2: 429 no time left\nfailed: deadline"
+    hidden: true
+  - name: retry-after zero and answers run out
+    input: |
+      2 500 1000 5000
+      408 0
+    expected: "attempt 1: 408 wait 0\nattempt 2: timeout no attempts left\nfailed: attempts"
+    hidden: true
+  - name: unusual statuses
+    input: |
+      3 10 10 100
+      404 50
+    expected: "attempt 1: 404 permanent\nfailed: permanent error"
+    hidden: true
+explanation: |
+  A retry policy is a small state machine, and the order of its questions matters. First: is it worth trying again? Then:
+  may I try again? Then: do I have time? The deadline protects the user. A person who waits for an answer does not care
+  that attempt seven might succeed in two minutes.
+
+  `retry-after` can be 0, so test `len(answer) > 1` and not the truth of the value. In production, add jitter to the
+  calculated waits.
+solution: |
+  import sys
+
+  def is_temporary(name):
+      if name == "timeout":
+          return True
+      status = int(name)
+      return status in (408, 429) or 500 <= status <= 599
+
+  lines = [l for l in sys.stdin.read().splitlines() if l.strip()]
+  max_attempts, base, cap, deadline = map(int, lines[0].split())
+  answers = [l.split() for l in lines[1:]]
+
+  used = 0
+  for n in range(1, max_attempts + 1):
+      answer = answers[n - 1] if n <= len(answers) else ["timeout"]
+      name = answer[0]
+      if name == "200":
+          print(f"attempt {n}: ok")
+          print(f"done after {used} ms")
+          break
+      if not is_temporary(name):
+          print(f"attempt {n}: {name} permanent")
+          print("failed: permanent error")
+          break
+      if n == max_attempts:
+          print(f"attempt {n}: {name} no attempts left")
+          print("failed: attempts")
+          break
+      wait = int(answer[1]) if len(answer) > 1 else min(cap, base * 2 ** (n - 1))
+      if used + wait > deadline:
+          print(f"attempt {n}: {name} no time left")
+          print("failed: deadline")
+          break
+      print(f"attempt {n}: {name} wait {wait}")
+      used += wait

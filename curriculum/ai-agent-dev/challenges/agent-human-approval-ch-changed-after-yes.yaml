@@ -1,0 +1,154 @@
+id: agent-human-approval-ch-changed-after-yes
+title: "Debugging mission: Nadia approved 300, the shop paid 3000"
+module: agent-human-approval
+type: debugging-mission
+difficulty: medium
+minutes: 25
+objective: Bind an approval to the exact arguments and make it valid for one use only.
+lessons: [agent-human-approval]
+language: python
+scenario: |
+  The support agent of a small shop may send refunds after a person says yes. On Monday Nadia approved a refund of 300 for
+  order 17. The bank statement shows 3000 for order 17. On Tuesday a second customer received the same refund twice.
+  Nadia says that she clicked once each time, and the audit log confirms it.
+errorOutput: |
+  call refund {"order": 17, "amount": 300}    -> WAIT
+  approve refund                              -> OK          (nadia)
+  call refund {"order": 17, "amount": 3000}   -> RUN         expected: WAIT
+  call refund {"order": 17, "amount": 3000}   -> RUN         expected: WAIT
+hypotheses:
+  - text: Nadia read the request too quickly and approved 3000.
+    correct: false
+    why: The first line of the log shows that the request she saw was for 300.
+  - text: The model ignored the approval message in its prompt.
+    correct: false
+    why: The model may change its arguments at any time. The gate must be safe even then, so the prompt is not the cause.
+  - text: The gate stores only the tool name as approved, and never removes it, so every later refund runs.
+    correct: true
+  - text: Two threads called the gate at the same time.
+    correct: false
+    why: A race could explain the double refund, but not the different amount. One wrong key explains both.
+instructions: |
+  Repair the gate. Each line of stdin is a command:
+
+  * `call <tool> <JSON arguments>`: print `RUN` if this exact call has an unused approval (and use it up), otherwise print
+    `WAIT <n>` and remember the call as request `<n>`. Numbers start at 1. If exactly the same call is already waiting,
+    print its existing number.
+  * `approve <n>`: print `OK` if request `<n>` is waiting, otherwise print `NO SUCH REQUEST`.
+
+  Two calls are the same if the tool and the arguments are equal. The order of the keys in the JSON does not matter. An
+  approved request is no longer waiting. After its approval has been used, the same call gets a **new** number.
+
+  Skip blank lines.
+starter: |
+  import json
+  import sys
+
+  approved = set()
+  waiting = {}
+
+  for line in sys.stdin:
+      if not line.strip():
+          continue
+      command, rest = line.strip().split(" ", 1)
+      if command == "call":
+          tool, args = rest.split(" ", 1)
+          if tool in approved:
+              print("RUN")
+          else:
+              number = len(waiting) + 1
+              waiting[number] = tool
+              print(f"WAIT {number}")
+      else:
+          approved.add(waiting[int(rest)])
+          print("OK")
+hints:
+  - What exactly does Nadia approve, and what does the set `approved` remember?
+  - "Build one key from everything that matters: (tool, json.dumps(json.loads(args), sort_keys=True))."
+  - Use a separate counter for the numbers, because len(waiting) gets smaller when you remove requests. Remove the key from approved when the call runs.
+tests:
+  - name: the incident
+    input: |
+      call refund {"order": 17, "amount": 300}
+      approve 1
+      call refund {"order": 17, "amount": 3000}
+      call refund {"order": 17, "amount": 300}
+      call refund {"order": 17, "amount": 300}
+    expected: "WAIT 1\nOK\nWAIT 2\nRUN\nWAIT 3"
+  - name: key order does not matter
+    input: |
+      call refund {"order": 5, "amount": 50}
+      approve 1
+      call refund {"amount": 50, "order": 5}
+    expected: "WAIT 1\nOK\nRUN"
+  - name: the same waiting call keeps its number
+    input: |
+      call email {"to": "a"}
+      call email {"to": "a"}
+      call email {"to": "b"}
+      approve 2
+      call email {"to": "a"}
+      call email {"to": "b"}
+    expected: "WAIT 1\nWAIT 1\nWAIT 2\nOK\nWAIT 1\nRUN"
+  - name: wrong and repeated approvals
+    input: |
+      approve 1
+      call refund {"order": 1}
+      approve 1
+      approve 1
+      call refund {"order": 1}
+      approve 1
+    expected: "NO SUCH REQUEST\nWAIT 1\nOK\nNO SUCH REQUEST\nRUN\nNO SUCH REQUEST"
+    hidden: true
+  - name: same arguments, different tool
+    input: |
+      call draft {"id": 1}
+      approve 1
+
+      call send {"id": 1}
+      call draft {"id": 1}
+    expected: "WAIT 1\nOK\nWAIT 2\nRUN"
+    hidden: true
+rootCause: |
+  The gate remembered `refund`, the name of the tool. Nadia's yes for one refund became a yes for every refund, with every
+  amount, for as long as the program ran. This is one mistake with two symptoms: the approval was too wide (any arguments)
+  and it never ended (no single use).
+
+  The repaired gate uses the tool **and** the arguments as the key, and removes the key when the action runs.
+explanation: |
+  Think of an approval as a ticket for one seat on one train. The key says which seat, and removing it is the inspector
+  who punches the ticket. Sorting the JSON keys gives equal calls the same text. In a real system, store the approval in
+  the database with the person, the time and an expiry, and use it up in the same transaction as the action, so that two
+  parallel calls cannot both use it.
+solution: |
+  import json
+  import sys
+
+  approved = set()
+  waiting = {}          # number -> key
+  counter = 0
+
+  for line in sys.stdin:
+      if not line.strip():
+          continue
+      command, rest = line.strip().split(" ", 1)
+      if command == "call":
+          tool, args = rest.split(" ", 1)
+          key = (tool, json.dumps(json.loads(args), sort_keys=True))
+          if key in approved:
+              approved.remove(key)
+              print("RUN")
+              continue
+          number = next((n for n, k in waiting.items() if k == key), None)
+          if number is None:
+              counter += 1
+              number = counter
+              waiting[number] = key
+          print(f"WAIT {number}")
+      else:
+          key = waiting.pop(int(rest), None)
+          if key is None:
+              print("NO SUCH REQUEST")
+          else:
+              approved.add(key)
+              print("OK")

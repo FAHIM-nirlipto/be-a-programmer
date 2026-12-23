@@ -1,0 +1,122 @@
+id: agent-coding-ch-workspace-path
+title: Keep the agent inside its folder
+module: agent-coding
+type: write-code
+difficulty: medium
+minutes: 25
+objective: Resolve a path requested by a model and decide whether it stays inside the workspace.
+lessons: [agent-coding]
+language: python
+instructions: |
+  A coding agent asks to open files. Decide for each request whether the path stays inside the workspace. This exercise
+  works on **text only** (POSIX paths with `/`), so it does not touch the real disk.
+
+  The first line of stdin is the workspace root, an absolute path such as `/work/app`. Every other line is a requested
+  path. Skip blank lines.
+
+  Rules:
+
+  * A path that starts with `/` is absolute. Any other path is relative to the root.
+  * `.` and empty parts (as in `a//b`) mean "stay here". `..` means "go up one folder". Going up from `/` stays at `/`.
+  * If the final path is the root or something below it, print `OK <final path>`.
+  * Otherwise print `DENY <final path>`.
+  * If the request contains a NUL character written as the two characters `\0`, print `DENY invalid path`.
+
+  A path may leave the root and come back. Only the final path counts.
+starter: |
+  import sys
+
+  lines = sys.stdin.read().splitlines()
+  root = lines[0]
+  for request in lines[1:]:
+      if not request.strip():
+          continue
+      full = root + "/" + request
+      # TODO: resolve the path first, then check it
+      if full.startswith(root):
+          print("OK", full)
+      else:
+          print("DENY", full)
+hints:
+  - "Split the path at every / and process the parts with a list used as a stack."
+  - For an absolute request, start from an empty stack. For a relative one, start from the parts of the root.
+  - "Compare lists, not text: the path is inside when parts[:len(root_parts)] == root_parts."
+tests:
+  - name: simple requests
+    input: |
+      /work/app
+      main.py
+      src/./util.py
+      .
+    expected: "OK /work/app/main.py\nOK /work/app/src/util.py\nOK /work/app"
+  - name: going up and out
+    input: |
+      /work/app
+      ../../etc/passwd
+      src/../main.py
+      /etc/passwd
+    expected: "DENY /etc/passwd\nOK /work/app/main.py\nDENY /etc/passwd"
+  - name: a neighbour with a similar name
+    input: |
+      /work/app
+      ../app-secrets/key.txt
+      /work/app/notes.txt
+    expected: "DENY /work/app-secrets/key.txt\nOK /work/app/notes.txt"
+  - name: above the top and double slashes
+    input: |
+      /work/app/
+      ../../../../../..
+      a//b///c.py
+      ../app/main.py
+    expected: "DENY /\nOK /work/app/a/b/c.py\nOK /work/app/main.py"
+    hidden: true
+  - name: nul characters and an absolute trick
+    input: |
+      /work/app
+      main.py\0.txt
+      /work/app/../other/x
+    expected: "DENY invalid path\nDENY /work/other/x"
+    hidden: true
+  - name: dots that are normal names
+    input: |
+      /w
+      ...
+      ..hidden
+      a/.env
+    expected: "OK /w/...\nOK /w/..hidden\nOK /w/a/.env"
+    hidden: true
+explanation: |
+  The order of work is the whole lesson: **resolve first, check second**. Checking the raw text for `..` is both too weak
+  (absolute paths pass) and too strict (`..hidden` is a normal file name). Comparing lists of folder names avoids the
+  `/work/app-secrets` trap that `startswith` falls into.
+
+  In a real tool, use `Path.resolve()` and `is_relative_to()`, because the real disk also has symbolic links, which text
+  processing cannot see. And add an operating-system sandbox, so that one mistake here is not the only thing between the
+  agent and your files.
+solution: |
+  import sys
+
+  def resolve(start, path):
+      parts = list(start)
+      for part in path.split("/"):
+          if part in ("", "."):
+              continue
+          if part == "..":
+              if parts:
+                  parts.pop()
+          else:
+              parts.append(part)
+      return parts
+
+  lines = sys.stdin.read().splitlines()
+  root = resolve([], lines[0])
+  for request in lines[1:]:
+      if not request.strip():
+          continue
+      if "\\0" in request:
+          print("DENY invalid path")
+          continue
+      start = [] if request.startswith("/") else root
+      full = resolve(start, request)
+      inside = full[:len(root)] == root
+      print("OK" if inside else "DENY", "/" + "/".join(full))

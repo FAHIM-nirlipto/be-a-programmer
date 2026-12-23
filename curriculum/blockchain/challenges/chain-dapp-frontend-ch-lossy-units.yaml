@@ -1,0 +1,90 @@
+id: chain-dapp-frontend-ch-lossy-units
+title: "Find the bug: the amount box loses money"
+module: chain-dapp-frontend
+type: find-bug
+difficulty: easy
+minutes: 25
+objective: Replace floating-point token arithmetic with exact BigInt parsing and formatting.
+lessons: [chain-dapp-frontend, chain-tokens]
+language: javascript
+instructions: |
+  The amount box of a payment page reads what the user typed and converts it to base units. Users report that some
+  payments differ by a few base units, and that strange text is accepted.
+
+  **Input:** each line is `<decimals> <amount text>`.
+
+  **Output:** for each line print `<base units> <amount shown back>`, or `invalid amount`.
+
+  An amount is valid when it has one or more digits, optionally followed by a dot and one or more digits, with no more
+  fraction digits than `decimals`. The amount shown back has no unnecessary zeros at the end of the fraction (`2.50`
+  becomes `2.5`, `3.0` becomes `3`) and no unnecessary zeros at the start (`007` becomes `7`).
+starter: |
+  const lines = require("fs").readFileSync(0, "utf8").split("\n").map(l => l.trim()).filter(Boolean);
+
+  function parseUnits(text, decimals) {
+    const value = parseFloat(text);
+    if (Number.isNaN(value)) return null;
+    return BigInt(Math.floor(value * 10 ** decimals));
+  }
+
+  function formatUnits(units, decimals) {
+    return String(Number(units) / 10 ** decimals);
+  }
+
+  for (const line of lines) {
+    const [decimals, text] = line.split(/\s+/);
+    const units = parseUnits(text, Number(decimals));
+    console.log(units === null ? "invalid amount" : `${units} ${formatUnits(units, Number(decimals))}`);
+  }
+hints:
+  - 'Try 4.35 * 100 in Node. Then ask which steps in the program use a normal number instead of text or BigInt.'
+  - "Check the whole text with a regular expression first. parseFloat accepts 12abc and reads it as 12."
+  - "Parse: join the whole part and the padded fraction, then BigInt(). Format: pad the digits to at least decimals + 1, cut the string, and remove the zeros at the end."
+tests:
+  - name: ordinary amounts
+    input: "6 1.5\n18 2\n"
+    expected: "1500000 1.5\n2000000000000000000 2"
+  - name: amounts that floats get wrong
+    input: "2 4.35\n18 1.1\n"
+    expected: "435 4.35\n1100000000000000000 1.1"
+  - name: bad text
+    input: "6 12abc\n6 1e3\n6 -5\n6 1.\n6 .5\n"
+    expected: "invalid amount\ninvalid amount\ninvalid amount\ninvalid amount\ninvalid amount"
+    hidden: true
+  - name: too many decimals and zero decimals
+    input: "6 0.0000001\n6 0.000001\n0 7\n0 7.0\n"
+    expected: "invalid amount\n1 0.000001\n7 7\ninvalid amount"
+    hidden: true
+  - name: very large amount and extra zeros
+    input: "18 123456789012345.123456789012345678\n6 007.500000\n8 0\n"
+    expected: "123456789012345123456789012345678 123456789012345.123456789012345678\n7500000 7.5\n0 0"
+    hidden: true
+explanation: |
+  JavaScript numbers are binary fractions, so 4.35 is stored as a value slightly below 4.35, and rounding down gives
+  434 instead of 435. With 18 decimals, almost every amount is larger than the exact integer range. Text and BigInt are
+  exact at every size. The strict check also matters: silently cutting off a seventh decimal place would send an amount
+  that the user did not type. In a real app use `parseUnits` and `formatUnits` from viem, and still check the text and
+  show the parsed amount before the user signs.
+solution: |
+  const lines = require("fs").readFileSync(0, "utf8").split("\n").map(l => l.trim()).filter(Boolean);
+
+  function parseUnits(text, decimals) {
+    const match = /^(\d+)(?:\.(\d+))?$/.exec(text);
+    if (!match) return null;
+    const fraction = match[2] || "";
+    if (fraction.length > decimals) return null;
+    return BigInt(match[1] + fraction.padEnd(decimals, "0"));
+  }
+
+  function formatUnits(units, decimals) {
+    const digits = units.toString().padStart(decimals + 1, "0");
+    const cut = digits.length - decimals;
+    const fraction = digits.slice(cut).replace(/0+$/, "");
+    return fraction ? `${digits.slice(0, cut)}.${fraction}` : digits.slice(0, cut);
+  }
+
+  for (const line of lines) {
+    const [decimals, text] = line.split(/\s+/);
+    const units = parseUnits(text, Number(decimals));
+    console.log(units === null ? "invalid amount" : `${units} ${formatUnits(units, Number(decimals))}`);
+  }

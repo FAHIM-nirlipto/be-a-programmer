@@ -1,0 +1,100 @@
+id: chain-careers-law-ch-offer-screener
+title: Screen a job offer
+module: chain-careers-law
+type: write-code
+difficulty: easy
+minutes: 25
+objective: Turn a personal safety checklist into code that treats missing information as a question, not as good news.
+lessons: [chain-careers-law]
+language: python
+instructions: |
+  Each line of stdin is one offer as a JSON object. `title` is always present. All other fields may be missing.
+
+  | Field | Meaning | Problem | Level |
+  |---|---|---|---|
+  | `asksSeedPhrase` | true or false | `seed phrase` when true | STOP |
+  | `upfrontFee` | number | `upfront fee` when more than 0 | STOP |
+  | `guaranteedReturn` | true or false | `guaranteed return` when true | STOP |
+  | `runUnknownCode` | true or false | `unknown code` when true | CHECK |
+  | `payment` | text | `crypto-only pay` when it is `crypto` (any letter case) | CHECK |
+  | `writtenContract` | true or false | `no written contract` when it is not true, **or is missing** | CHECK |
+
+  For each offer print one line:
+
+  * at least one STOP problem: `<title>: STOP (<only the STOP problems>)`
+  * otherwise at least one CHECK problem: `<title>: CHECK (<the CHECK problems>)`
+  * otherwise `<title>: no flag found`
+
+  List the problems in the order of the table, with a comma and a space between them. Skip blank lines.
+starter: |
+  import json
+  import sys
+
+  for line in sys.stdin:
+      if not line.strip():
+          continue
+      offer = json.loads(line)
+      if offer["asksSeedPhrase"]:        # TODO: missing fields, the other rules, the levels
+          print(f"{offer['title']}: STOP (seed phrase)")
+      else:
+          print(f"{offer['title']}: no flag found")
+hints:
+  - "Use offer.get(name) so that a missing field does not crash the program."
+  - "Build two lists, stops and checks. Decide what to print after both are complete."
+  - "`offer.get('writtenContract') is not True` covers both false and missing. Use str(offer.get('payment', '')).lower() for the payment."
+tests:
+  - name: three different offers
+    input: |
+      {"title": "Frontend role", "payment": "bank", "writtenContract": true}
+      {"title": "Airdrop helper", "asksSeedPhrase": true, "upfrontFee": 0}
+      {"title": "Interview task", "runUnknownCode": true, "writtenContract": true}
+    expected: "Frontend role: no flag found\nAirdrop helper: STOP (seed phrase)\nInterview task: CHECK (unknown code)"
+  - name: several problems keep the table order
+    input: |
+      {"guaranteedReturn": true, "upfrontFee": 50, "title": "Bot reseller", "payment": "crypto"}
+      {"title": "Short gig", "payment": "Crypto", "runUnknownCode": true, "writtenContract": false}
+    expected: "Bot reseller: STOP (upfront fee, guaranteed return)\nShort gig: CHECK (unknown code, crypto-only pay, no written contract)"
+  - name: missing contract is a question
+    input: |
+      {"title": "Friend of a friend"}
+    expected: "Friend of a friend: CHECK (no written contract)"
+    hidden: true
+  - name: zero fee and false values are not problems
+    input: |
+      {"title": "Registry project", "asksSeedPhrase": false, "upfrontFee": 0, "guaranteedReturn": false, "runUnknownCode": false, "payment": "bank or crypto", "writtenContract": true}
+
+      {"title": "Small fee", "upfrontFee": 0.5, "writtenContract": true}
+    expected: "Registry project: no flag found\nSmall fee: STOP (upfront fee)"
+    hidden: true
+explanation: |
+  The important decision is how to treat silence. If nobody mentioned a contract, that is a question to ask and not a
+  sign that all is well. STOP problems are shown alone, because one of them is enough and a long list would hide it.
+  The last result says "no flag found" and not "safe": a checklist finds only the problems its author knew about.
+solution: |
+  import json
+  import sys
+
+  def screen(offer):
+      stops, checks = [], []
+      if offer.get("asksSeedPhrase"):
+          stops.append("seed phrase")
+      if (offer.get("upfrontFee") or 0) > 0:
+          stops.append("upfront fee")
+      if offer.get("guaranteedReturn"):
+          stops.append("guaranteed return")
+      if offer.get("runUnknownCode"):
+          checks.append("unknown code")
+      if str(offer.get("payment", "")).lower() == "crypto":
+          checks.append("crypto-only pay")
+      if offer.get("writtenContract") is not True:
+          checks.append("no written contract")
+      if stops:
+          return f"STOP ({', '.join(stops)})"
+      if checks:
+          return f"CHECK ({', '.join(checks)})"
+      return "no flag found"
+
+  for line in sys.stdin:
+      if line.strip():
+          offer = json.loads(line)
+          print(f"{offer['title']}: {screen(offer)}")

@@ -1,0 +1,158 @@
+id: agent-mcp-server
+title: MCP Server for a Data Source You Know
+track: ai-agent-dev
+level: advanced
+hours: 26
+summary: >
+  A well-documented MCP server for a small library, clinic, shop or any other data source you know well. It has a few carefully designed
+  tools, resources and a prompt, narrow access rights, tests, and an approval step for changes. Another developer can connect it in ten minutes.
+scenario: |
+  A town library keeps its catalogue and loans in a SQLite database. The staff already use different AI applications: one person works in a
+  chat program, another in an editor, and a volunteer has written her own agent. All of them ask for "a connection to the library".
+
+  You will write it once, as an MCP server. The librarian has three wishes. The assistant must answer questions such as "Which books of this
+  author are free right now?" It may reserve a book, but only after a person has agreed. And it must never show who borrowed a book, because
+  that is private.
+functional:
+  - "Tool search_books(text, only_available, limit) with short rows and the total number of hits"
+  - "Tool get_book(book_id) with details and availability, without any data about borrowers"
+  - "Tool reserve_book(book_id, card_number, request_id) that is safe to repeat - the same request_id never creates a second reservation"
+  - "Resource library://opening-hours and resource template library://books/{book_id}"
+  - "Prompt reading_list(topic, age) that a user can pick from a menu"
+  - "Tool errors that tell the model what to change, for example the allowed values or a similar title"
+  - "A small client that lists the tools, converts them for a model API and asks a person before reserve_book is called"
+nonFunctional:
+  - "The server uses the official SDK and the specification revision 2026-07-28 or the current one; the README names both versions"
+  - "Reading uses a read-only database connection; only reserve_book has a connection that can write, and it can write to one table"
+  - "Nothing except protocol messages is written to standard output; logs go to standard error and contain no card numbers"
+  - "All input is validated in the server, also when the client has checked it before"
+  - "The tests run in memory, without a subprocess, a port or a model"
+architecture: |
+  ```text
+   host A: chat program      host B: editor      host C: your client
+          |                       |                    |  approval before
+          | stdio                 | stdio              |  reserve_book
+          +-----------+-----------+--------------------+
+                      v
+          server.py    tools, resources, prompt - thin functions
+                      |
+          library.py   rules: limits, private fields, reservations
+                      |
+             +--------+-----------------+
+             v                          v
+      read-only connection       write connection
+      (books, authors)           (reservations only)
+             +--------+-----------------+
+                      v
+                  library.db
+  ```
+
+  `server.py` contains only the MCP layer. All rules live in `library.py`, which you can test without MCP. Each host starts its own copy of
+  the server process, so two copies may write to the database at the same time.
+schema: |
+  CREATE TABLE books (
+      id INTEGER PRIMARY KEY,
+      title TEXT NOT NULL,
+      author TEXT NOT NULL,
+      year INTEGER,
+      copies INTEGER NOT NULL CHECK (copies >= 0)
+  );
+  CREATE TABLE loans (
+      id INTEGER PRIMARY KEY,
+      book_id INTEGER NOT NULL REFERENCES books(id),
+      card_number TEXT NOT NULL,          -- private: must never leave the server
+      returned_at TEXT
+  );
+  CREATE TABLE reservations (
+      id INTEGER PRIMARY KEY,
+      request_id TEXT NOT NULL UNIQUE,    -- makes a repeated call harmless
+      book_id INTEGER NOT NULL REFERENCES books(id),
+      card_number TEXT NOT NULL,
+      created_at TEXT NOT NULL
+  );
+api:
+  - { method: MCP tool, path: search_books, description: "Find books by title or author; read only" }
+  - { method: MCP tool, path: get_book, description: "Details and availability of one book; read only" }
+  - { method: MCP tool, path: reserve_book, description: "Reserve one copy; changes data and needs approval in the host" }
+  - { method: MCP resource, path: "library://opening-hours", description: "Opening hours as plain text" }
+  - { method: MCP resource, path: "library://books/{book_id}", description: "One book as readable text" }
+  - { method: MCP prompt, path: reading_list, description: "Template for a reading list, chosen by the user" }
+tasks:
+  - Read the current specification pages for tools, resources and security, and note the revision you use
+  - Create the database with about 100 invented books and 30 invented loans
+  - Write library.py with its rules and unit tests
+  - Write the tool descriptions first, show them to another person, and improve what was misunderstood
+  - Add the MCP layer with the official SDK
+  - Test the server in memory with the client of the SDK, then by hand with the MCP Inspector
+  - Write the small client with name prefixes and the approval step
+  - Connect the server to one existing host and write the setup guide
+  - Write a short threat model with one row for each tool
+milestones:
+  - id: m1
+    title: Rules without a protocol
+    description: The library logic works and is tested alone.
+    acceptance:
+      - "A test proves that no function returns a card number or a borrower"
+      - "Two calls of reserve_book with the same request_id create one reservation"
+      - "Two different requests at the same time cannot reserve the last copy twice"
+      - "A write through the read-only connection fails"
+  - id: m2
+    title: A server that explains itself
+    description: Tools, resources and the prompt are available through MCP.
+    acceptance:
+      - "In-memory tests cover each tool, resource and prompt, and at least one failure for each tool"
+      - "Problems the model can correct arrive as results with an error mark, not as protocol errors"
+      - "The Inspector lists everything with useful descriptions"
+      - "A test starts the server as a process and checks that every line on standard output is valid JSON"
+  - id: m3
+    title: A careful client
+    description: Your own agent uses the server through MCP.
+    acceptance:
+      - "The tool definitions are read from the server and converted; none of them is written by hand in the client"
+      - "reserve_book runs only after a person has seen the arguments and agreed; a refusal is reported to the model"
+      - "The client still works when a second server with a tool of the same name is connected"
+  - id: m4
+    title: Ready for other people
+    description: Somebody else can install, use and judge the server.
+    acceptance:
+      - "Another person connected the server to a host with only the README, and the problems were fixed"
+      - "The threat model names, for each tool, what an attacker could try and what stops it"
+      - "The README names the SDK version, the specification revision and the tested hosts"
+implementations:
+  - stack: Python 3.12, official MCP Python SDK (package mcp, version 2), SQLite
+    run: |
+      pip install "mcp[cli]" pytest
+      python create_db.py
+      pytest
+      mcp dev server.py
+readme: |
+  # Library MCP Server
+
+  Lets any MCP host search a library catalogue and reserve books.
+
+  ## What it offers
+  | kind | name | changes data? | needs approval? |
+  |---|---|---|---|
+
+  ## Set up in ten minutes
+  Install, create the database, connect a host, first question to try.
+
+  ## Versions
+  MCP specification revision, SDK version, tested hosts.
+
+  ## Privacy and security
+  What the server never returns, which rights it has, the threat model.
+
+  ## Development
+  Run the tests, open the Inspector, add a tool.
+
+  ## Limitations
+  What it cannot do yet.
+reviewChecklist:
+  - "There are few tools, and each one matches a task and not a table"
+  - "Private data is removed in library.py and not by a sentence in a description"
+  - "The database connection for reading is really read-only"
+  - "Nothing is printed to standard output"
+  - "Repeating a reservation call is harmless"
+  - "Error texts help the model and reveal no paths, SQL or card numbers"
+  - "The versions in the README were checked on the official site"

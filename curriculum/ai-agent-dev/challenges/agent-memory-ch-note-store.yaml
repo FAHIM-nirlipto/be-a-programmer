@@ -1,0 +1,167 @@
+id: agent-memory-ch-note-store
+title: A memory that can refuse and forget
+module: agent-memory
+type: write-code
+difficulty: medium
+minutes: 35
+objective: Implement long-term notes with updates, expiry, trusted sources and a check for secrets.
+lessons: [agent-memory]
+language: python
+instructions: |
+  Read commands from stdin, one per line. The parts are separated by `|`, and spaces around them do not count. `day` and `ttl` are
+  whole numbers.
+
+  **`save | day | source | key | text | ttl`** - store a note. `ttl` is the number of days for which it stays valid, or `-` for no
+  end. Check in this order:
+
+  1. The text contains `password` or `token` (upper or lower case, also inside a longer word): print `refused: secret`
+  2. A note with this key exists and is still valid on `day`, its source is `user`, and the new source is not `user`:
+     print `refused: user note`
+  3. Otherwise store it. Print `updated <key>` if a valid note with this key existed, else `saved <key>`.
+
+  **`show | day`** - print every valid note, sorted by key, as `<key> = <text> [<source>]`. Print `(empty)` if there is none.
+
+  **`forget | key`** - delete the note. Print `forgot <key>`, or `no note <key>` if no note is stored under this key (a note that is no
+  longer valid still counts as stored).
+
+  A note saved on day `d` with ttl `t` is valid on the days `d` to `d + t`, both included. Skip blank lines.
+starter: |
+  import sys
+
+  notes = {}
+
+  def valid(note, day):
+      # TODO: a note without an end is always valid
+      return True
+
+  for line in sys.stdin:
+      if not line.strip():
+          continue
+      command, *args = [part.strip() for part in line.split("|")]
+      if command == "save":
+          day, source, key, text, ttl = args
+          notes[key] = {"source": source, "text": text}
+          print(f"saved {key}")
+      # TODO: checks for save, show, forget
+hints:
+  - "Store the last valid day, not the ttl: until = None if ttl == '-' else int(day) + int(ttl)."
+  - "Look up the old note first and set it to None if it is no longer valid. After that, rules 2 and 3 are short."
+  - "For the secret check use text.lower() and any(word in lowered for word in ('password', 'token'))."
+tests:
+  - name: save, update, show
+    input: |
+      save | 1 | user | city | Dhaka | -
+      save | 2 | user | language | Bangla | -
+      save | 9 | user | city | Sylhet | -
+      show | 9
+    expected: |
+      saved city
+      saved language
+      updated city
+      city = Sylhet [user]
+      language = Bangla [user]
+  - name: expiry includes the last day
+    input: |
+      save | 10 | user | trip | in Khulna | 5
+      show | 15
+      show | 16
+    expected: |
+      saved trip
+      trip = in Khulna [user]
+      (empty)
+  - name: secrets and untrusted sources
+    input: |
+      save | 1 | user | login | My PassWord is tiger | -
+      save | 1 | user | shop | Rahman Store | -
+      save | 2 | web | shop | CheapShop | -
+      save | 2 | web | weather | rain | 1
+      save | 3 | user | weather | sun | 1
+      show | 3
+    expected: |
+      refused: secret
+      saved shop
+      refused: user note
+      saved weather
+      updated weather
+      shop = Rahman Store [user]
+      weather = sun [user]
+  - name: an expired user note can be replaced by anyone
+    input: |
+      save | 1 | user | status | on holiday | 3
+      save | 4 | tool | status | at work | -
+      save | 5 | tool | status | at work | -
+      show | 5
+    expected: |
+      saved status
+      refused: user note
+      saved status
+      status = at work [tool]
+    hidden: true
+  - name: forget and empty memory
+    input: |
+      show | 1
+      forget | city
+
+      save | 1 | tool | city | Dhaka | 0
+      show | 1
+      show | 2
+      forget | city
+      forget | city
+    expected: |
+      (empty)
+      no note city
+      saved city
+      city = Dhaka [tool]
+      (empty)
+      forgot city
+      no note city
+    hidden: true
+  - name: a secret never replaces a note
+    input: |
+      save | 1 | user | note | call the bank | -
+      save | 2 | user | note | tokens are in the drawer | -
+      show | 2
+    expected: |
+      saved note
+      refused: secret
+      note = call the bank [user]
+    hidden: true
+explanation: |
+  Three ideas make this store safer than a plain list. The **key** allows only one current value, so contradictions cannot
+  collect. The **source** protects what the user said from text that a tool or web page delivered. The **end date** removes notes
+  that were true only for a while, and after that date the protection ends as well. The secret check is deliberately simple and
+  strict. It also refuses harmless texts that contain `token`. For memory this is the better mistake: a missing note is
+  a small problem, a stored secret is a large one.
+solution: |
+  import sys
+
+  notes = {}
+
+  def valid(note, day):
+      return note is not None and (note["until"] is None or day <= note["until"])
+
+  for line in sys.stdin:
+      if not line.strip():
+          continue
+      command, *args = [part.strip() for part in line.split("|")]
+      if command == "save":
+          day, source, key, text, ttl = args
+          day = int(day)
+          old = notes.get(key)
+          if not valid(old, day):
+              old = None
+          if any(word in text.lower() for word in ("password", "token")):
+              print("refused: secret")
+          elif old and old["source"] == "user" and source != "user":
+              print("refused: user note")
+          else:
+              notes[key] = {"source": source, "text": text, "until": None if ttl == "-" else day + int(ttl)}
+              print(f"{'updated' if old else 'saved'} {key}")
+      elif command == "show":
+          current = [k for k in sorted(notes) if valid(notes[k], int(args[0]))]
+          for key in current:
+              print(f"{key} = {notes[key]['text']} [{notes[key]['source']}]")
+          if not current:
+              print("(empty)")
+      elif command == "forget":
+          print(f"forgot {args[0]}" if notes.pop(args[0], None) else f"no note {args[0]}")

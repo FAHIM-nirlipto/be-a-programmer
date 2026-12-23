@@ -1,0 +1,148 @@
+id: agent-structured-output-ch-retry-loop
+title: Validate, explain, retry, give up
+module: agent-structured-output
+type: write-code
+difficulty: medium
+minutes: 35
+objective: Build the validation gate between a model and the rest of a program, with precise errors and a limit.
+lessons: [agent-structured-output]
+language: python
+instructions: |
+  The first line of stdin is the maximum number of attempts. Every following line that is not blank is one reply of a
+  scripted model. Use one reply for each attempt, in order.
+
+  Take the text from the first `{` to the last `}` of the reply and check it:
+
+  1. no such text, or it is not valid JSON: the only error is `reply is not a JSON object`
+  2. otherwise collect **all** of these errors, in this order:
+     * `category` is not one of `billing`, `bug`, `other`: `bad category`
+     * `priority` is not an `int` from 1 to 5 (`true` is not a number here): `bad priority`
+     * `summary` is not a string, is empty after removing spaces at both ends, or has more than 40 characters (count them before removing spaces): `bad summary`
+     * the object has other keys: `unknown field <name>` for each one, in alphabetical order
+
+  For each attempt print `attempt <n>: ok`, or `attempt <n>: ` followed by the errors joined with `; `.
+
+  After the first valid reply, print `<category> p<priority>: <summary>` (summary without spaces at both ends) and stop. If the
+  attempts or the replies run out first, print `needs a human`.
+starter: |
+  import json
+  import sys
+
+  def errors_in(reply):
+      """Return (data, errors)."""
+      data = json.loads(reply)
+      errors = []
+      # TODO: check all rules
+      return data, errors
+
+  lines = [line for line in sys.stdin.read().splitlines() if line.strip()]
+  max_attempts = int(lines[0])
+  for attempt, reply in enumerate(lines[1:], start=1):
+      # TODO: stop after max_attempts, print errors, print the result
+      data, errors = errors_in(reply)
+      print(f"attempt {attempt}: ok")
+hints:
+  - "Use reply.find('{') and reply.rfind('}'). If find returns -1, there is no object to parse."
+  - "Slicing the list of replies with [:max_attempts] solves both limits at once: the attempts and the replies."
+  - "A for loop can have an else branch. It runs only when the loop was not left with break, which is a good place for needs a human."
+tests:
+  - name: second attempt works
+    input: |
+      3
+      {"category": "payment", "priority": 4, "summary": "Charged twice"}
+      {"category": "billing", "priority": 4, "summary": "Charged twice"}
+      {"category": "other", "priority": 1, "summary": "never used"}
+    expected: |
+      attempt 1: bad category
+      attempt 2: ok
+      billing p4: Charged twice
+  - name: polite text around the JSON
+    input: |
+      2
+      Sure, this is a bug.
+      Here it is: {"category": "bug", "priority": 2, "summary": " Login button is grey "} Anything else?
+    expected: |
+      attempt 1: reply is not a JSON object
+      attempt 2: ok
+      bug p2: Login button is grey
+  - name: all errors are reported together
+    input: |
+      1
+      {"category": null, "priority": true, "summary": "  ", "zeta": 1, "author": "x"}
+    expected: |
+      attempt 1: bad category; bad priority; bad summary; unknown field author; unknown field zeta
+      needs a human
+  - name: limit reached although a good reply would follow
+    input: |
+      2
+      {"category": "bug", "priority": "2", "summary": "x"}
+      {"category": "bug", "priority": 2, "summary": "x"
+      {"category": "bug", "priority": 2, "summary": "x"}
+    expected: |
+      attempt 1: bad priority
+      attempt 2: reply is not a JSON object
+      needs a human
+    hidden: true
+  - name: length limits and missing fields
+    input: |
+      3
+      {"category": "bug", "priority": 0, "summary": "12345678901234567890123456789012345678901"}
+      {}
+      {"category": "other", "priority": 5, "summary": "1234567890123456789012345678901234567890"}
+    expected: |
+      attempt 1: bad priority; bad summary
+      attempt 2: bad category; bad priority; bad summary
+      attempt 3: ok
+      other p5: 1234567890123456789012345678901234567890
+    hidden: true
+  - name: replies run out
+    input: |
+      5
+      } nothing {
+    expected: |
+      attempt 1: reply is not a JSON object
+      needs a human
+    hidden: true
+explanation: |
+  Collecting all errors before answering saves round trips, and in a real agent each round trip is a paid model call.
+  The limit applies to attempts, so a perfect fourth reply is never read when only three are allowed. The final line
+  `needs a human` is a designed result, not a crash: the next step of the program can act on it. Note the two checks
+  for `priority`. `isinstance(True, int)` is true in Python, so `bool` has to be excluded.
+solution: |
+  import json
+  import sys
+
+  FIELDS = {"category", "priority", "summary"}
+
+  def errors_in(reply):
+      """Return (data, errors)."""
+      start, end = reply.find("{"), reply.rfind("}")
+      try:
+          if start == -1 or end < start:
+              raise ValueError
+          data = json.loads(reply[start:end + 1])
+      except ValueError:
+          return None, ["reply is not a JSON object"]
+      errors = []
+      if data.get("category") not in ("billing", "bug", "other"):
+          errors.append("bad category")
+      priority = data.get("priority")
+      if not isinstance(priority, int) or isinstance(priority, bool) or not 1 <= priority <= 5:
+          errors.append("bad priority")
+      summary = data.get("summary")
+      if not isinstance(summary, str) or not summary.strip() or len(summary) > 40:
+          errors.append("bad summary")
+      errors += [f"unknown field {name}" for name in sorted(set(data) - FIELDS)]
+      return data, errors
+
+  lines = [line for line in sys.stdin.read().splitlines() if line.strip()]
+  max_attempts = int(lines[0])
+  for attempt, reply in enumerate(lines[1:][:max_attempts], start=1):
+      data, errors = errors_in(reply)
+      if not errors:
+          print(f"attempt {attempt}: ok")
+          print(f"{data['category']} p{data['priority']}: {data['summary'].strip()}")
+          break
+      print(f"attempt {attempt}: {'; '.join(errors)}")
+  else:
+      print("needs a human")

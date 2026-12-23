@@ -1,0 +1,116 @@
+id: chain-transactions-gas-ch-nonce-queue
+title: Why is my transaction waiting?
+module: chain-transactions-gas
+type: complete-code
+difficulty: medium
+minutes: 30
+objective: Model a mempool for one account with nonce order, gaps and fee replacement.
+lessons: [chain-transactions-gas]
+language: python
+instructions: |
+  Model the waiting transactions of **one** account. The first line of stdin is the next nonce of the account. Every
+  other line is `<id> <nonce> <max fee>` (whole numbers for nonce and fee).
+
+  Complete `add` so that it returns:
+
+  * `nonce too low` - the nonce is smaller than the account's next nonce
+  * `added` - nothing is waiting with this nonce
+  * `replaced <old id>` - the same nonce is waiting, and the new fee is **at least 10 % higher**
+  * `underpriced` - the same nonce is waiting, but the new fee is not high enough
+
+  Then complete `ready`, which returns the ids that can be included now: start at the account's next nonce and stop at the
+  first gap.
+
+  After all lines, the program prints `ready: ...` and `blocked: ...` (ids in nonce order, or `none`). Ten percent is the
+  default rule of the Geth client; other software may use another number. Use whole-number maths for it.
+starter: |
+  import sys
+
+  lines = sys.stdin.read().split("\n")
+  next_nonce = int(lines[0])
+  waiting = {}                      # nonce -> (id, fee)
+
+  def add(tx_id, nonce, fee):
+      # TODO: the four cases
+      waiting[nonce] = (tx_id, fee)
+      return "added"
+
+  def ready():
+      # TODO: walk from next_nonce until there is a gap
+      return [waiting[n][0] for n in sorted(waiting)]
+
+  for line in lines[1:]:
+      if line.strip():
+          tx_id, nonce, fee = line.split()
+          print(f"{tx_id}: {add(tx_id, int(nonce), int(fee))}")
+
+  now = ready()
+  later = [waiting[n][0] for n in sorted(waiting) if waiting[n][0] not in now]
+  print("ready:", " ".join(now) or "none")
+  print("blocked:", " ".join(later) or "none")
+hints:
+  - Start with the case that needs no lookup in waiting. Which one is it?
+  - "At least 10 % higher without decimals: fee * 100 >= old_fee * 110."
+  - "For ready, use a while loop: while nonce in waiting, add the id and increase nonce."
+tests:
+  - name: in order
+    input: "3\na 3 50\nb 4 50\n"
+    expected: "a: added\nb: added\nready: a b\nblocked: none"
+  - name: a gap blocks later transactions
+    input: "0\na 0 50\nb 2 90\nc 3 90\n"
+    expected: "a: added\nb: added\nc: added\nready: a\nblocked: b c"
+  - name: speed up a slow transaction
+    input: "7\na 7 100\nb 7 109\nc 7 110\nd 6 500\n"
+    expected: "a: added\nb: underpriced\nc: replaced a\nd: nonce too low\nready: c\nblocked: none"
+  - name: filling the gap later, in any order
+    input: "0\nc 2 10\nb 1 10\na 0 10\n"
+    expected: "c: added\nb: added\na: added\nready: a b c\nblocked: none"
+    hidden: true
+  - name: ten percent of the current fee, not the first one
+    input: "0\na 0 100\nb 0 110\nc 0 120\nd 0 121\n"
+    expected: "a: added\nb: replaced a\nc: underpriced\nd: replaced b\nready: d\nblocked: none"
+    hidden: true
+  - name: small fees and nothing ready
+    input: "5\na 9 3\nb 9 3\nc 9 4\n"
+    expected: "a: added\nb: underpriced\nc: replaced a\nready: none\nblocked: c"
+    hidden: true
+explanation: |
+  The nonce gives one strict order per account. One slow or missing transaction blocks every later one, even if the
+  later ones pay more. Replacing works because only one transaction can use a nonce. The minimum increase stops people
+  from filling the network with almost free replacements. `fee * 100 >= old * 110` is exact, while `old * 1.1` has a small
+  floating-point error: `100 * 1.1` is `110.00000000000001`, so a correct offer of 110 would be refused.
+solution: |
+  import sys
+
+  lines = sys.stdin.read().split("\n")
+  next_nonce = int(lines[0])
+  waiting = {}                      # nonce -> (id, fee)
+
+  def add(tx_id, nonce, fee):
+      if nonce < next_nonce:
+          return "nonce too low"
+      if nonce not in waiting:
+          waiting[nonce] = (tx_id, fee)
+          return "added"
+      old_id, old_fee = waiting[nonce]
+      if fee * 100 >= old_fee * 110:
+          waiting[nonce] = (tx_id, fee)
+          return f"replaced {old_id}"
+      return "underpriced"
+
+  def ready():
+      result, nonce = [], next_nonce
+      while nonce in waiting:
+          result.append(waiting[nonce][0])
+          nonce += 1
+      return result
+
+  for line in lines[1:]:
+      if line.strip():
+          tx_id, nonce, fee = line.split()
+          print(f"{tx_id}: {add(tx_id, int(nonce), int(fee))}")
+
+  now = ready()
+  later = [waiting[n][0] for n in sorted(waiting) if waiting[n][0] not in now]
+  print("ready:", " ".join(now) or "none")
+  print("blocked:", " ".join(later) or "none")

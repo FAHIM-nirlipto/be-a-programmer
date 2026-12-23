@@ -1,6 +1,8 @@
 import {
   Award,
+  Blocks,
   BookOpen,
+  Bot,
   Bug,
   CheckCircle2,
   Compass,
@@ -24,6 +26,8 @@ import { cn } from "@/lib/utils";
 
 const ICONS: Record<string, LucideIcon> = {
   play: Play,
+  bot: Bot,
+  blocks: Blocks,
   "book-open": BookOpen,
   bug: Bug,
   search: Search,

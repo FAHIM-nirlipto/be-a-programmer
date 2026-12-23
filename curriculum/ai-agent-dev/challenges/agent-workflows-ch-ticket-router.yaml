@@ -1,0 +1,130 @@
+id: agent-workflows-ch-ticket-router
+title: A router that survives strange labels
+module: agent-workflows
+type: write-code
+difficulty: medium
+minutes: 25
+objective: Turn free-text model labels into safe routes, with a default path and a confidence threshold.
+lessons: [agent-workflows]
+language: python
+instructions: |
+  A small model classifies support tickets. Your router decides which path runs. The first line of stdin is the
+  confidence threshold, a number between 0 and 1. Every other line is one model reply:
+
+  `<label>|<confidence>`
+
+  The known routes are `billing`, `technical` and `account`.
+
+  For each reply, print the route:
+
+  1. Clean the label: remove spaces around it, make it lower case, and remove any `.`, `!`, `"` or `'` at its two ends.
+  2. If the line does not have exactly one `|`, or the confidence is not a number from 0 to 1, print
+     `human (unreadable reply)`.
+  3. If the cleaned label is not a known route, print `general (unknown label: <cleaned label>)`.
+  4. If the confidence is **below** the threshold, print `human (low confidence)`.
+  5. Otherwise print the route name.
+
+  Check in this order. Skip blank lines. After all replies, print one line `routed <n> of <total>`, where `<n>` counts
+  only the replies that reached a known route.
+starter: |
+  import sys
+
+  ROUTES = ("billing", "technical", "account")
+
+  lines = sys.stdin.read().splitlines()
+  threshold = float(lines[0])
+  routed = total = 0
+  for line in lines[1:]:
+      if not line.strip():
+          continue
+      total += 1
+      label, confidence = line.split("|")
+      # TODO: clean the label, check it, and choose the route
+      print(label)
+      routed += 1
+  print(f"routed {routed} of {total}")
+hints:
+  - Write one function that takes a line and returns the text to print. Return early for each problem.
+  - 'str.strip can remove a set of characters: `label.strip().lower().strip(".!\"'' ")`.'
+  - 'float("nan") works in Python, so test the range with `if not 0 <= value <= 1` - every comparison with nan is false.'
+tests:
+  - name: clean labels
+    input: |
+      0.6
+      billing|0.95
+      technical|0.80
+      account|0.60
+    expected: "billing\ntechnical\naccount\nrouted 3 of 3"
+  - name: messy and unknown labels
+    input: |
+      0.6
+      Billing.|0.9
+       "Technical!" |0.7
+      sales|0.99
+    expected: "billing\ntechnical\ngeneral (unknown label: sales)\nrouted 2 of 3"
+  - name: low confidence
+    input: |
+      0.75
+      billing|0.74
+      billing|0.75
+    expected: "human (low confidence)\nbilling\nrouted 1 of 2"
+  - name: unreadable replies
+    input: |
+      0.5
+      I think this is billing
+      billing|high
+      billing|0.9|extra
+
+      account|1.7
+      technical|nan
+    expected: "human (unreadable reply)\nhuman (unreadable reply)\nhuman (unreadable reply)\nhuman (unreadable reply)\nhuman (unreadable reply)\nrouted 0 of 5"
+    hidden: true
+  - name: unknown label wins over low confidence
+    input: |
+      0.5
+      refund please|0.1
+      ACCOUNT|0.1
+    expected: "general (unknown label: refund please)\nhuman (low confidence)\nrouted 0 of 2"
+    hidden: true
+  - name: no replies
+    input: "0.5\n"
+    expected: "routed 0 of 0"
+    hidden: true
+explanation: |
+  The model's reply is only a suggestion. The code owns the list of paths, so the worst a strange reply can do is reach
+  the default path or a person. Unreadable replies are kept separate from unknown labels because they have different
+  causes: the first is a format problem in the prompt, the second may be a new kind of ticket that needs its own route.
+  A model's own confidence number is not a true probability, so choose the threshold by measuring it on labelled tickets.
+solution: |
+  import sys
+
+  ROUTES = ("billing", "technical", "account")
+
+  def route(line, threshold):
+      parts = line.split("|")
+      if len(parts) != 2:
+          return "human (unreadable reply)", False
+      try:
+          confidence = float(parts[1])
+      except ValueError:
+          return "human (unreadable reply)", False
+      if not 0 <= confidence <= 1:
+          return "human (unreadable reply)", False
+      label = parts[0].strip().lower().strip(".!\"' ")
+      if label not in ROUTES:
+          return f"general (unknown label: {label})", False
+      if confidence < threshold:
+          return "human (low confidence)", False
+      return label, True
+
+  lines = sys.stdin.read().splitlines()
+  threshold = float(lines[0])
+  routed = total = 0
+  for line in lines[1:]:
+      if not line.strip():
+          continue
+      total += 1
+      text, ok = route(line, threshold)
+      print(text)
+      routed += ok
+  print(f"routed {routed} of {total}")
