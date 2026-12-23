@@ -1,0 +1,37 @@
+id: sec-xss-csrf-ch-cookie-settings
+title: Choose the session cookie and headers for a payments page
+module: sec-xss-csrf
+type: multiple-choice
+difficulty: medium
+minutes: 10
+objective: Combine cookie flags, CSP and CSRF tokens into a sensible browser-security configuration.
+lessons: [sec-xss-csrf]
+instructions: |
+  You are hardening the login session of your company's own bill-payment web app (served only over HTTPS, at one
+  domain, no other site needs to embed it). The app uses server-side sessions identified by a cookie, and the
+  payment form is a normal POST.
+question: Which configuration is the best choice?
+options:
+  - "Set-Cookie: session=<id>; Path=/ - and store the session id in localStorage as a backup so JavaScript can read it"
+  - "Set-Cookie: session=<id>; HttpOnly; Secure; SameSite=Lax; Path=/ - plus a CSRF token in the payment form and a Content-Security-Policy with script-src 'self' and frame-ancestors 'none'"
+  - "Set-Cookie: session=<id>; SameSite=None - and accept payments via GET /pay?to=...&amount=... so it is easy to link"
+  - "Set-Cookie: session=<id>; Secure - CSRF tokens are unnecessary because the site uses HTTPS"
+answer: 1
+hints:
+  - "Think about three attackers: injected JavaScript, a different website submitting a form, and a network eavesdropper. Which flag stops which?"
+  - "HTTPS protects the connection, but it does nothing against a cross-site form that the victim's browser submits with valid cookies."
+  - "State-changing actions should never be GET requests, and a session id that JavaScript can read is exactly what XSS wants."
+explanation: |
+  Option 2 layers the defences:
+
+  * `HttpOnly` - injected JavaScript cannot read the session cookie.
+  * `Secure` - the cookie is only sent over HTTPS.
+  * `SameSite=Lax` - the browser does not send the cookie on cross-site POST requests, which blocks most CSRF.
+    (`Strict` is even tighter but also drops the cookie when users follow a link from another site.)
+  * A **CSRF token** in the form protects even when SameSite is not enforced (older browsers, same-site
+    subdomains).
+  * **CSP** `script-src 'self'` blocks inline and foreign scripts; `frame-ancestors 'none'` stops clickjacking.
+
+  Option 1 hands the session to any XSS payload. Option 3 explicitly allows cross-site cookies and makes payments
+  triggerable by a simple link or image - a textbook CSRF hole. Option 4 confuses transport security with request
+  authenticity: HTTPS does not tell you *which page* caused the request.

@@ -1,0 +1,47 @@
+id: spring-docker-ch-read-dockerfile
+title: Read a multi-stage Dockerfile
+module: spring-docker
+type: code-reading
+difficulty: medium
+minutes: 10
+objective: Explain what ends up in the final image of a multi-stage build, how layer caching reacts to changes, and what EXPOSE and USER really do.
+lessons: [spring-docker]
+language: dockerfile
+instructions: |
+  This is the Dockerfile of a Spring Boot 3.5 / Java 21 service built with the Maven Wrapper. Read it and pick the
+  statement that is fully correct.
+code: |
+  FROM eclipse-temurin:21-jdk AS build
+  WORKDIR /workspace
+  COPY mvnw pom.xml ./
+  COPY .mvn .mvn
+  RUN ./mvnw -q dependency:go-offline
+  COPY src src
+  RUN ./mvnw -q package -DskipTests
+
+  FROM eclipse-temurin:21-jre
+  WORKDIR /app
+  RUN groupadd --system app && useradd --system --gid app app
+  COPY --from=build /workspace/target/*.jar app.jar
+  USER app
+  EXPOSE 8080
+  ENTRYPOINT ["java", "-jar", "app.jar"]
+question: Which statement is correct?
+options:
+  - "The final image contains the JDK, the Maven cache and the source code, because everything copied in the build stage is kept"
+  - "EXPOSE 8080 publishes the port on the host, so docker run image is enough to open http://localhost:8080"
+  - "The final image holds only the JRE base, the new user and app.jar. Editing a controller re-runs the build stage from COPY src src (dependencies stay cached), and the JVM runs as the non-root user app"
+  - "Changing pom.xml only re-runs the last RUN instruction; the dependency layer is reused"
+answer: 2
+hints:
+  - A multi-stage build starts a fresh image at the second FROM. What is copied into it?
+  - Docker reuses a layer only if that instruction and everything before it are unchanged. Which COPY does a controller change affect?
+  - EXPOSE is documentation; port publishing happens with docker run -p or the ports key in compose.
+explanation: |
+  The second `FROM` starts a clean image from the JRE base. Only what is explicitly copied with `COPY --from=build`
+  - the jar - comes along, so the JDK, `~/.m2` and the sources stay behind in the discarded build stage, and the
+  final image is smaller and has less attack surface. Because `pom.xml` and the wrapper are copied **before**
+  `src`, the expensive `dependency:go-offline` layer is reused as long as the pom is unchanged; a code change
+  invalidates the cache only from `COPY src src` onwards. Changing `pom.xml` invalidates its layer and every layer
+  after it, including the download. `USER app` makes the JVM run without root rights. `EXPOSE` only documents the
+  port: you still need `docker run -p 8080:8080` (or `ports:` in compose) to reach it from the host.

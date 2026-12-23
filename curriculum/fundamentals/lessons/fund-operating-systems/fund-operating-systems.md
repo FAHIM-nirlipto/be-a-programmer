@@ -12,7 +12,7 @@ objectives:
   - Describe processes, users and permissions and why they exist.
   - Name the differences between Windows, Linux and macOS that matter to a developer.
   - Ask your own program which operating system it is running on.
-challenges: [fund-command-line-ch-pipe-reading]
+challenges: [fund-operating-systems-ch-permission-string, fund-operating-systems-ch-works-on-my-machine, fund-command-line-ch-pipe-reading]
 quiz:
   - type: choice
     question: Which of these is the main job of an operating system?

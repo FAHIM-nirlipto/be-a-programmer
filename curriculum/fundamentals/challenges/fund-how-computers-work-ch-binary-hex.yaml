@@ -1,0 +1,108 @@
+id: fund-how-computers-work-ch-binary-hex
+title: Decimal to binary and hex, by hand
+module: fund-how-computers-work
+type: write-code
+difficulty: easy
+minutes: 20
+objective: Convert whole numbers to binary (base 2) and hexadecimal (base 16) with repeated division, the way the computer's number system really works.
+lessons: [fund-how-computers-work]
+language: python
+instructions: |
+  Inside the computer every number is stored as **bits** (0 and 1). Programmers often write those bits in
+  **hexadecimal** (base 16, digits `0-9` and `A-F`) because one hex digit is exactly four bits - colours like
+  `#FF8800` and memory addresses are written this way.
+
+  Each non-empty line of **stdin** contains one whole number `n` (`0 <= n <= 10**18`). For each number print:
+
+  ```text
+  10 -> binary 1010, hex A
+  ```
+
+  * Hex letters are **uppercase** and there is no `0b` / `0x` prefix.
+  * `0` is written as `0` in both systems.
+  * Ignore blank lines.
+
+  Do **not** use `bin()`, `hex()`, `format()` or format specs such as `{n:b}` - build the digits yourself with
+  `%` (remainder) and `//` (whole-number division).
+
+  The starter already divides repeatedly, but its output is wrong. Find out why and finish it.
+starter: |
+  import sys
+
+  DIGITS = "0123456789ABCDEF"
+
+
+  def to_base(n, base):
+      out = ""
+      while n > 0:
+          out = out + DIGITS[n % base]
+          n = n // base
+      return out
+
+
+  for line in sys.stdin:
+      line = line.strip()
+      if not line:
+          continue
+      n = int(line)
+      print(f"{n} -> binary {to_base(n, 2)}, hex {to_base(n, 16)}")
+hints:
+  - Work 6 through the starter on paper - the remainders come out as 0, 1, 1. Which digit of the answer is the first remainder?
+  - The first remainder is the LAST (rightmost) digit. Build the string by putting each new digit in front, or reverse it at the end.
+  - The while loop never runs for 0, so to_base(0, base) returns an empty string - handle n == 0 before the loop.
+tests:
+  - name: two classic numbers
+    input: "10\n255\n"
+    expected: |
+      10 -> binary 1010, hex A
+      255 -> binary 11111111, hex FF
+  - name: small number
+    input: "6\n"
+    expected: "6 -> binary 110, hex 6"
+  - name: zero and blank lines
+    input: "\n0\n\n1\n"
+    expected: |
+      0 -> binary 0, hex 0
+      1 -> binary 1, hex 1
+    hidden: true
+  - name: powers and a million
+    input: "4096\n1000000\n"
+    expected: |
+      4096 -> binary 1000000000000, hex 1000
+      1000000 -> binary 11110100001001000000, hex F4240
+    hidden: true
+  - name: very large value
+    input: "1000000000000000000\n"
+    expected: "1000000000000000000 -> binary 110111100000101101101011001110100111011001000000000000000000, hex DE0B6B3A7640000"
+    hidden: true
+checks:
+  mustNotContain: ["\\bbin\\(", "\\bhex\\(", "\\bformat\\(", ":#?0?\\d*[bxX]\\}"]
+explanation: |
+  Repeated division peels off the digits from the **right**: `n % base` is the last digit and `n // base` removes it.
+  For 6 in base 2 the remainders are 0, 1, 1, so the number is `110` - the remainders read **backwards**. The starter
+  appended each digit on the right and so printed the digits in reverse order, and it returned an empty string for 0
+  because the loop never ran. Putting each new digit in front (`DIGITS[n % base] + out`) fixes the order, and a
+  special case returns `"0"`. Python integers have no fixed size, so even 10**18 (60 bits) works; in Java or C you
+  would need a 64-bit `long`. Notice that one hex digit always covers four bits: `FF` = `1111 1111`.
+solution: |
+  import sys
+
+  DIGITS = "0123456789ABCDEF"
+
+
+  def to_base(n, base):
+      if n == 0:
+          return "0"
+      out = ""
+      while n > 0:
+          out = DIGITS[n % base] + out
+          n = n // base
+      return out
+
+
+  for line in sys.stdin:
+      line = line.strip()
+      if not line:
+          continue
+      n = int(line)
+      print(f"{n} -> binary {to_base(n, 2)}, hex {to_base(n, 16)}")

@@ -1,0 +1,301 @@
+id: cybersecurity
+title: Cyber Security Engineer Interview
+track: cybersecurity
+questions:
+  - id: sec-iq-1
+    type: concept
+    difficulty: easy
+    question: Explain the CIA triad with one example of an attack on each part.
+    keyPoints: ["confidentiality: only authorised people can read", "integrity: data is not changed without authorisation", "availability: the service works when needed", "examples: data leak, tampering, denial of service"]
+    answer: |
+      **Confidentiality** means only authorised people can read the data - a leaked database of customer records
+      breaks it. **Integrity** means data and systems are not changed without authorisation - an attacker altering
+      exam marks or a payment amount breaks it. **Availability** means the system works when people need it - a
+      denial-of-service attack or ransomware that encrypts the servers breaks it. Security controls usually protect
+      one property more than the others (encryption for confidentiality, hashes and signatures for integrity,
+      redundancy and backups for availability), and good designs balance all three.
+  - id: sec-iq-2
+    type: concept
+    difficulty: easy
+    question: What is the difference between a vulnerability, a threat, an exploit and a risk?
+    keyPoints: ["vulnerability = weakness", "threat = someone or something that could use it", "exploit = the method or code that uses it", "risk = likelihood x impact"]
+    answer: |
+      A **vulnerability** is a weakness, such as an unpatched library or a missing authorisation check. A **threat**
+      is a person or event that could take advantage of it - a criminal group, an insider, even a flood. An
+      **exploit** is the concrete technique or code that uses the vulnerability. **Risk** combines them: how likely
+      it is that a threat exploits the vulnerability, multiplied by the impact if it does. Risk is what the business
+      decides about - you can reduce it (fix, mitigate), transfer it (insurance), avoid it or formally accept it.
+  - id: sec-iq-3
+    type: concept
+    difficulty: easy
+    question: Why is it not enough to have permission "from a friend" to test a website, and what does a proper authorisation contain?
+    keyPoints: ["unauthorised access is a crime", "permission must come from the system owner, in writing", "scope, window, techniques, contacts", "third parties such as hosting providers"]
+    answer: |
+      Accessing or testing a system without authorisation is a crime in most countries (for example the US CFAA, the
+      UK Computer Misuse Act and Bangladesh's cyber law in force). The permission must come from someone with the
+      legal right to grant it - the friend may not own the server, and a hosting or cloud provider may have its own
+      rules. A proper authorisation is written and signed, and the rules of engagement state the exact scope and
+      exclusions, the time window, allowed and forbidden techniques, how found data is handled, and who to call in
+      an emergency.
+  - id: sec-iq-4
+    type: concept
+    difficulty: medium
+    question: Encoding, encryption and hashing - what is the difference, and when do you use each?
+    keyPoints: ["encoding: reversible format change, no key, no security", "encryption: reversible with a key, confidentiality", "hashing: one-way fixed-size digest, integrity", "passwords: slow salted hash, never encryption"]
+    answer: |
+      **Encoding** (Base64, URL encoding) changes the format so data can travel safely; anyone can decode it, so it
+      provides no security. **Encryption** (AES-GCM, or public-key schemes) is reversible only with the right key and
+      protects confidentiality. **Hashing** (SHA-256) is a one-way function that produces a fixed-size fingerprint and
+      is used to check integrity. Passwords are a special case: store them with a slow, salted password hash such as
+      Argon2id, scrypt or bcrypt - never encrypted (the key could leak) and never with plain fast hashes like MD5 or
+      SHA-1, which are broken for security use.
+  - id: sec-iq-5
+    type: technical
+    difficulty: medium
+    question: How should a web application store and check passwords?
+    keyPoints: ["Argon2id/scrypt/bcrypt", "unique random salt per user", "tunable work factor", "constant-time comparison", "rate limiting and MFA"]
+    answer: |
+      Hash each password with a slow, memory-hard password hashing function - Argon2id, scrypt or bcrypt - with a
+      unique random salt per user (the libraries generate and store it in the hash string). Tune the work factor so
+      one hash takes tens to hundreds of milliseconds. To check a login, recompute with the stored salt and parameters
+      and compare with a constant-time function such as `hmac.compare_digest`. Add login rate limiting, breached-
+      password checks and MFA, and upgrade old hashes to the current parameters when users log in.
+  - id: sec-iq-6
+    type: technical
+    difficulty: medium
+    question: How do you verify a JWT correctly on the server?
+    keyPoints: ["fixed expected algorithm, reject alg none", "verify the signature with the right key", "check exp, nbf, iss, aud", "do not trust claims before verification", "short lifetime, revocation strategy"]
+    answer: |
+      Decide the algorithm on the server (for example HS256 or RS256) and reject anything else - especially
+      `alg: none` and algorithm confusion. Verify the signature over `base64url(header).base64url(payload)` with the
+      correct key before reading any claim. Then check `exp` (and `nbf`), the issuer `iss` and the audience `aud`.
+      Only after that use the subject and roles - and still re-check authorisation for each resource. Keep access
+      tokens short-lived and have a strategy for revocation (refresh-token rotation or a deny list).
+  - id: sec-iq-7
+    type: technical
+    difficulty: medium
+    question: What is SQL injection and how do you prevent it?
+    keyPoints: ["user input changes the query structure", "parameterised queries / prepared statements", "ORM used correctly", "least-privilege database account", "allow-lists for identifiers"]
+    answer: |
+      SQL injection happens when user input is concatenated into a SQL string, so the input can change the query's
+      structure - for example `' OR '1'='1` turning a login check into "always true". The fix is parameterised queries
+      (prepared statements), where the query text and the values travel separately and the database never treats
+      values as SQL. ORMs do this for you unless you build raw SQL strings. Column or table names cannot be
+      parameters, so validate them against an allow-list. Defence in depth: a database account with only the
+      privileges the app needs, and generic error messages.
+  - id: sec-iq-8
+    type: technical
+    difficulty: medium
+    question: Explain stored XSS and CSRF, and the main defence for each.
+    keyPoints: ["XSS: attacker script runs in victim's browser", "context-aware output encoding, auto-escaping templates, CSP", "CSRF: browser sends victim's cookies on a forged request", "CSRF tokens, SameSite cookies"]
+    answer: |
+      **Stored XSS**: the app saves attacker-controlled text (say a comment containing `<script>`) and later renders it
+      without encoding, so the script runs in other users' browsers with their session. Defence: context-aware output
+      encoding (auto-escaping templates), sanitising rich HTML with a proven library, and a Content Security Policy as
+      a second layer. **CSRF**: a malicious site makes the victim's browser send a state-changing request to your app,
+      and the browser attaches the victim's cookies. Defence: anti-CSRF tokens on state-changing requests, SameSite
+      cookies, and never changing state with GET.
+  - id: sec-iq-9
+    type: technical
+    difficulty: medium
+    question: What is broken access control (for example IDOR) and how do you test for it?
+    keyPoints: ["server must check the user may access THIS object", "changing an id in the URL", "check on every request, deny by default", "tests with two users and two roles"]
+    answer: |
+      Broken access control means the server does not check whether the current user may perform this action on this
+      specific object. An insecure direct object reference (IDOR) is the classic case: `/invoices/1002` shows another
+      customer's invoice because the code only checks "logged in", not "owns invoice 1002". Prevent it with
+      deny-by-default checks on every request, done on the server, ideally in one shared place (a policy layer or
+      query scoped to the owner). Test with two users and different roles: try each other's ids, call admin
+      endpoints as a normal user, and verify 403/404 responses.
+  - id: sec-iq-10
+    type: concept
+    difficulty: medium
+    question: How do CVSS, EPSS and the CISA KEV catalogue differ, and how would you use them together?
+    keyPoints: ["CVSS = technical severity", "EPSS = probability of exploitation in 30 days", "KEV = evidence of real exploitation", "add asset context: exposure, data, controls"]
+    answer: |
+      **CVSS** (v4.0 current, v3.1 still common) scores the technical severity of a vulnerability from 0 to 10. **EPSS**
+      estimates the probability that it will be exploited in the next 30 days. **CISA KEV** lists vulnerabilities with
+      evidence of real-world exploitation. Use them together with your own context: anything in KEV on an
+      internet-facing asset is fixed first, then high-severity or high-EPSS issues, then the rest by SLA. A 9.8 on an
+      isolated test box can safely wait behind a 7.5 that is being exploited on your public login page.
+  - id: sec-iq-11
+    type: coding
+    difficulty: hard
+    question: Implement the CVSS v3.1 base score from a vector string, including Scope Changed.
+    keyPoints: ["parse and validate all eight metrics", "PR weights depend on scope", "different impact formula and 1.08 factor for S:C", "Roundup with integer arithmetic", "verify with known vectors"]
+    answer: |
+      Parse the vector into a dict and reject missing, duplicated or unknown metrics. Compute
+      `ISS = 1 - (1-C)(1-I)(1-A)`. Unchanged scope: `Impact = 6.42 x ISS`; changed:
+      `7.52 x (ISS - 0.029) - 3.25 x (ISS - 0.02)^15`, and PR uses the higher weights (L 0.68, H 0.5).
+      `Exploitability = 8.22 x AV x AC x PR x UI`. If impact <= 0 the score is 0; otherwise
+      `Roundup(min(Impact + Exploitability, 10))`, or with a 1.08 factor for changed scope. Implement Roundup on an
+      integer scaled by 100000 to avoid float noise, and test against known vectors (9.8, 8.8, 7.8, 6.1, 10.0).
+    challenge: sec-vuln-management-ch-cvss-calculator
+  - id: sec-iq-12
+    type: coding
+    difficulty: medium
+    question: Write a function that decides whether a target IP address is within an engagement's scope, with exclusions.
+    keyPoints: ["ipaddress module, not string prefixes", "exclusions checked first", "invalid input denied", "time window", "IPv4 and IPv6"]
+    answer: |
+      Parse the scope and exclusions with `ipaddress.ip_network(..., strict=False)` and the target with
+      `ipaddress.ip_address`, treating a `ValueError` as "not in scope". Check the time window first, then exclusions
+      (an excluded address inside an in-scope range must be denied), then inclusions. String prefix checks are wrong:
+      `"192.168.5"` also matches 192.168.50.x. Unknown always means deny - a scope guard that guesses is worse than
+      none.
+    challenge: sec-pentest-method-ch-scope-checker
+  - id: sec-iq-13
+    type: coding
+    difficulty: hard
+    question: Implement IAM-style policy evaluation with wildcards, where explicit deny wins.
+    keyPoints: ["deny by default", "collect all matching statements first", "any Deny wins regardless of order", "wildcard to anchored regex with escaping", "action case-insensitive, resource case-sensitive"]
+    answer: |
+      For each request, find every statement whose action patterns and resource patterns both match. Convert
+      patterns to anchored regular expressions (`*` -> `.*`, `?` -> `.`, everything else escaped) and use
+      `re.fullmatch`. If any matching statement is a Deny, the answer is deny; otherwise any matching Allow grants;
+      otherwise it is an implicit deny. Stopping at the first matching Allow is the classic bug - a broad Allow would
+      override a protective Deny written below it.
+    challenge: sec-cloud-security-ch-iam-evaluator
+  - id: sec-iq-14
+    type: coding
+    difficulty: medium
+    question: Given a list of vulnerabilities with CVSS, EPSS, KEV status, exposure and discovery date, produce a prioritised fix list with due dates and overdue flags.
+    keyPoints: ["ordered priority rules, first match wins", "date arithmetic with datetime", "sort by priority, due date, id", "overdue only after the due date"]
+    answer: |
+      Encode the policy as an ordered list of rules in a function that returns as soon as one matches (KEV or
+      critical-and-exposed -> P1, high CVSS or EPSS -> P2, and so on). Convert dates with `date.fromisoformat`, add the
+      SLA with `timedelta`, sort `(priority, due, id)` tuples, and compare with today to compute lateness. Convert
+      numbers with `float` before comparing - comparing strings gives wrong answers.
+    challenge: sec-vuln-management-ch-fix-sla
+  - id: sec-iq-15
+    type: debugging
+    difficulty: medium
+    question: A storage audit script reports every bucket as private, yet a file from one bucket was found on a search engine. How do you investigate?
+    keyPoints: ["reproduce with the exported config of the leaked bucket", "compare the code with all ways a bucket becomes public", "ACL AllUsers and AuthenticatedUsers", "bucket policy principal *", "Block Public Access overrides", "add a regression test"]
+    answer: |
+      Start from the known-bad case: export the leaked bucket's settings and run the script on it - it must flag it,
+      and it does not, so the bug is reproducible. List every way a bucket can be public (ACL grants to AllUsers or
+      AuthenticatedUsers, an Allow policy statement for principal `*`, account- or bucket-level Block Public Access
+      being off) and compare with what the code checks. Typically the policy is never read or AuthenticatedUsers is
+      treated as private. Fix it, add the leaked bucket's config as a regression test, then rotate or remove the
+      exposed file and check access logs to see who downloaded it.
+    challenge: sec-cloud-security-ch-public-bucket-audit
+  - id: sec-iq-16
+    type: debugging
+    difficulty: medium
+    question: Your brute-force detection rule never fires, although you can see 50 failed SSH logins from one IP in the auth log. What could be wrong?
+    keyPoints: ["parser regex does not match the real line format", "timestamps or time zones wrong, so the window never fills", "grouping key includes something that changes (port)", "threshold or window misconfigured", "test with the real lines"]
+    answer: |
+      Take a handful of the real failed-login lines and feed them to the parser in a test. Common causes: the regex
+      expects a different message format ("Failed password for invalid user ..." versus "Failed password for ..."),
+      timestamps are parsed in the wrong time zone or without the year so the sliding window never holds enough
+      events, the grouping key accidentally includes the source port (which changes on every attempt), or the
+      threshold and window are configured differently from what you think. Fix the root cause and keep those real
+      lines as a regression test that asserts the rule fires.
+  - id: sec-iq-17
+    type: debugging
+    difficulty: hard
+    question: After a deploy, users report being logged in as someone else on the shop's website. Walk through your investigation.
+    keyPoints: ["treat as a security incident, contain first", "caching of authenticated pages (CDN, reverse proxy)", "shared state in the app: global variables, thread-unsafe session code", "logs and diff of the deploy", "invalidate sessions, notify"]
+    answer: |
+      Treat it as a security incident: data of one user is exposed to another. Contain first - roll back the deploy or
+      disable caching - and invalidate active sessions. Then find the cause: compare the deploy diff and configuration.
+      Usual suspects are a CDN or reverse proxy caching authenticated responses (missing `Cache-Control: private` or a
+      cache key without the session cookie), session data stored in a global or class-level variable shared across
+      requests and threads, or a load-balancer change that mixed up sticky sessions. Confirm with logs, add a test,
+      and follow the incident process, including assessing whether a data-breach notification is required.
+  - id: sec-iq-18
+    type: system-design
+    difficulty: hard
+    question: Design authentication and authorisation for a school management system with students, teachers, admins and a mobile app.
+    keyPoints: ["identity provider or one auth service", "passwords with Argon2id, MFA for staff", "short-lived access tokens, rotating refresh tokens", "RBAC plus object-level checks", "audit logging", "rate limiting, account lockout policy"]
+    answer: |
+      Use a single authentication service (or a standard identity provider with OpenID Connect) so every client logs
+      in the same way. Store passwords with Argon2id, require MFA for teachers and admins, and rate-limit login. Issue
+      short-lived access tokens and rotating refresh tokens to the mobile app; use secure, HttpOnly, SameSite cookies
+      for the web. Authorisation combines roles (student, teacher, admin) with object-level rules - a teacher may edit
+      marks only for their own classes, a student sees only their own records - enforced on the server in one policy
+      layer, deny by default. Log logins, role changes and access to sensitive records to a protected audit log.
+  - id: sec-iq-19
+    type: system-design
+    difficulty: hard
+    question: Design a logging and detection setup for a small company with ten servers and a web application, on a tight budget.
+    keyPoints: ["decide what to log: auth, admin actions, app security events", "central collection off the servers", "UTC timestamps, retention", "a few high-value detection rules", "alert routing and runbooks", "protect logs from tampering"]
+    answer: |
+      Start with what matters: authentication events, privilege changes, admin actions, application security events
+      (failed authorisation, validation errors) and web access logs - without passwords or tokens. Ship them off the
+      servers to one central store (an open-source stack or a small managed service) so an attacker cannot erase
+      them, with UTC timestamps and a retention period that fits your legal needs. Write a few high-value rules first
+      (brute force, success after failures, new admin user, logins from new countries), each with an owner and a short
+      runbook, and route alerts to a channel someone actually watches. Review false positives monthly and tune.
+  - id: sec-iq-20
+    type: system-design
+    difficulty: medium
+    question: How would you keep secrets (database passwords, API keys) safe in a cloud deployment with CI/CD?
+    keyPoints: ["secrets manager, not code or images", "workload identity / roles instead of static keys", "least privilege per service", "rotation", "secret scanning in CI and pre-commit", "audit access"]
+    answer: |
+      Keep secrets in a managed secrets store (AWS Secrets Manager, Azure Key Vault, Google Secret Manager or Vault),
+      never in source code, container images or committed `.env` files. Give each service a role or workload identity
+      that can read only its own secrets, and let CI authenticate to the cloud with short-lived federated credentials
+      instead of stored keys. Rotate secrets automatically where possible. Run secret scanning in pre-commit hooks and
+      CI, and audit who reads each secret. If a secret leaks, revoke and rotate it immediately and check the logs.
+  - id: sec-iq-21
+    type: concept
+    difficulty: medium
+    question: Explain the shared-responsibility model in the cloud.
+    keyPoints: ["provider: security of the cloud", "customer: security in the cloud", "depends on IaaS/PaaS/SaaS", "data and access always the customer's"]
+    answer: |
+      The provider secures the cloud itself - data centres, hardware, network and the virtualisation layer. The
+      customer secures what they put in the cloud. With IaaS that includes the guest operating system, patches,
+      applications, network rules, identities and data; with PaaS the provider also handles the OS and runtime; with
+      SaaS the provider runs the whole application. In every model the customer remains responsible for their data,
+      for who has access and for how the service is configured - which is why most cloud breaches are customer
+      misconfigurations.
+  - id: sec-iq-22
+    type: technical
+    difficulty: medium
+    question: Walk through the incident response lifecycle for a suspected compromised server.
+    keyPoints: ["NIST SP 800-61 Rev. 3 aligned with CSF 2.0", "preparation, detection and analysis, containment, eradication, recovery, lessons learned", "preserve evidence before wiping", "timeline", "communication"]
+    answer: |
+      Following NIST SP 800-61 (Rev. 3, aligned with CSF 2.0), the classic phases are preparation, detection and
+      analysis, containment, eradication and recovery, and post-incident lessons learned. For a suspected compromised
+      server: confirm the alert and scope it; contain (isolate the network, disable compromised accounts) while
+      preserving evidence - memory and disk images, logs with hashes for integrity; build a timeline; remove the
+      attacker's access and fix the root cause; restore from known-good builds and monitor closely; then hold a
+      blameless review and turn the findings into concrete improvements.
+  - id: sec-iq-23
+    type: technical
+    difficulty: medium
+    question: What should a good penetration test finding contain?
+    keyPoints: ["clear title naming weakness, location and effect", "severity with CVSS vector", "affected asset", "reproducible, redacted evidence", "business impact", "concrete, testable fix and references"]
+    answer: |
+      A title that names the weakness, where it is and what it allows ("SQL injection in login form allows
+      authentication bypass"); a severity with the CVSS vector so it can be checked; the affected asset (host, URL,
+      parameter); evidence that lets the developer reproduce it - timestamps, requests, screenshots - with secrets and
+      personal data redacted; the impact in business terms; and a concrete fix the developer can implement and test,
+      plus references such as the CWE id. Findings are ordered by risk and summarised for managers in an executive
+      summary.
+    challenge: sec-pentest-method-ch-finding-report
+  - id: sec-iq-24
+    type: behavioral
+    difficulty: medium
+    question: Tell me about a time you found a security problem in someone else's work. How did you raise it?
+    keyPoints: ["STAR structure", "private and respectful, focus on the issue not the person", "evidence and a concrete fix", "follow-up and prevention", "responsible disclosure if external"]
+    answer: |
+      Use the STAR structure. A strong answer: during a code review (Situation) you noticed an endpoint that returned
+      any user's data by id (Task: get it fixed before release). You reproduced it on your local environment, wrote a
+      short private note with the steps, the impact and a suggested fix, and offered to pair on it - focusing on the
+      code, not the person (Action). It was fixed before the release, and you added a shared authorisation helper and
+      a test so the pattern could not return (Result). If the system belonged to another organisation, mention
+      responsible disclosure through their official channel instead of public posting.
+  - id: sec-iq-25
+    type: behavioral
+    difficulty: medium
+    question: A product manager wants to ship tomorrow, but you have found a high-severity vulnerability. What do you do?
+    keyPoints: ["explain risk in business terms", "options: fix, mitigate, delay, accept", "decision by the risk owner, documented", "offer the smallest safe fix", "follow-up date"]
+    answer: |
+      Explain the issue in business terms - who could exploit it, how easily, and what it would cost (data, money,
+      reputation, legal duties) - without exaggerating. Bring options rather than a veto: a quick targeted fix, a
+      mitigation (feature flag, WAF rule, disabling the vulnerable path), a short delay, or formal risk acceptance.
+      The decision belongs to the business risk owner, but it must be documented with a name, a reason and an expiry
+      date, and a fix scheduled. Offer to help with the smallest safe change so security is seen as enabling the
+      release, not blocking it.

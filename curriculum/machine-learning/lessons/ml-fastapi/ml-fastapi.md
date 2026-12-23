@@ -12,7 +12,7 @@ objectives:
   - Validate request bodies and return clear 4xx errors instead of crashing.
   - Build a FastAPI app with Pydantic models, a /health endpoint and a /predict endpoint.
   - Load the model once at start-up and version the API and the model.
-challenges: []
+challenges: [ml-fastapi-ch-read-endpoint, ml-fastapi-ch-model-upgrade]
 projects: [ml-prediction-api]
 quiz:
   - type: choice

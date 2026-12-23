@@ -1,0 +1,61 @@
+id: java-maven-ch-scope-errors
+title: Read the pom.xml - why does main code not compile?
+module: java-maven
+type: code-reading
+difficulty: medium
+minutes: 10
+objective: Read dependency scopes in a pom.xml and predict which classpath each dependency is on.
+lessons: [java-maven]
+language: xml
+instructions: |
+  A small service has this `pom.xml` (only the relevant part is shown). A developer added two classes to
+  `src/main/java`: `DbCheck.java`, which does `import org.postgresql.PGProperty;`, and `QuickTest.java`, which does
+  `import org.junit.jupiter.api.Test;`. Now `mvn compile` fails with:
+
+  ```text
+  [ERROR] /src/main/java/com/example/DbCheck.java:[3,22] package org.postgresql does not exist
+  [ERROR] /src/main/java/com/example/QuickTest.java:[3,29] package org.junit.jupiter.api does not exist
+  ```
+code: |
+  <properties>
+      <maven.compiler.release>21</maven.compiler.release>
+  </properties>
+
+  <dependencies>
+      <dependency>
+          <groupId>com.fasterxml.jackson.core</groupId>
+          <artifactId>jackson-databind</artifactId>
+          <version>2.19.0</version>
+      </dependency>
+      <dependency>
+          <groupId>org.postgresql</groupId>
+          <artifactId>postgresql</artifactId>
+          <version>42.7.5</version>
+          <scope>runtime</scope>
+      </dependency>
+      <dependency>
+          <groupId>org.junit.jupiter</groupId>
+          <artifactId>junit-jupiter</artifactId>
+          <version>5.12.2</version>
+          <scope>test</scope>
+      </dependency>
+  </dependencies>
+question: Which explanation is correct?
+options:
+  - "The versions are wrong; Maven only downloads dependencies whose version matches maven.compiler.release"
+  - "runtime-scoped postgresql is on the runtime and test classpaths but NOT on the compile classpath of src/main/java, and test-scoped JUnit is only visible to src/test/java. Move QuickTest to src/test/java, and either keep DbCheck free of driver classes (use JDBC interfaces) or change postgresql to the default compile scope"
+  - "Both dependencies are missing from the local repository; running mvn install will fix the errors"
+  - "Jackson has no scope, so it is also invisible to main code; every dependency needs an explicit <scope>compile</scope>"
+answer: 1
+hints:
+  - Jackson has no <scope>. What is the default scope, and which code can see it?
+  - Scopes answer the question "on which classpath is this jar?" - compile, runtime or test.
+  - A JDBC driver is usually only needed while the program runs; the code talks to java.sql interfaces.
+explanation: |
+  Every scope puts a dependency on a different set of classpaths. The default **compile** scope (Jackson) is
+  visible everywhere. **runtime** (the PostgreSQL driver) is available when the application and its tests run, but
+  not when `src/main/java` is compiled - on purpose, because good code uses the `java.sql` interfaces and the driver
+  is loaded at run time. **test** (JUnit) exists only for `src/test/java` and never ships with the application, so a
+  test class in the main source folder cannot compile. The fix is to put tests where tests belong and to keep the
+  driver's own classes out of main code (or, if you really need `PGProperty`, use compile scope). Running `mvn
+  dependency:tree` shows each dependency with its scope.

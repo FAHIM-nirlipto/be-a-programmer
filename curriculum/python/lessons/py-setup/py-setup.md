@@ -12,6 +12,7 @@ objectives:
   - Explain what PATH is and fix the "python is not recognized" error.
   - Use the interactive REPL for quick experiments and run a .py script from a terminal.
   - Set up VS Code with the Python extension and select the right interpreter.
+challenges: [py-setup-ch-predict-version-check, py-setup-ch-python-not-found]
 quiz:
   - type: choice
     question: You typed `python --version` in a new Windows terminal and got "'python' is not recognized as an internal or external command". What is the most likely cause?

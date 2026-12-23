@@ -1,0 +1,37 @@
+id: sec-careers-ch-match-the-role
+title: Match the job advert to the role
+module: sec-careers
+type: multiple-choice
+difficulty: easy
+minutes: 8
+objective: Recognise SOC, AppSec, penetration testing and cloud security roles from their daily tasks.
+lessons: [sec-careers]
+instructions: |
+  Four short job adverts from different companies:
+
+  * **Advert 1** - "Review pull requests for security issues, run code scanners in CI, run threat-modelling sessions
+    for new features, and train developers in secure coding."
+  * **Advert 2** - "Monitor alerts from our SIEM and EDR tools, triage phishing reports from staff, document every
+    case and escalate confirmed incidents. Rotating shifts."
+  * **Advert 3** - "Review IAM roles and storage policies across our accounts, write guardrails as infrastructure
+    as code, and respond to alerts about public buckets and leaked access keys."
+  * **Advert 4** - "Perform authorised, scoped security assessments of client web apps and networks, then write
+    reports with risk ratings and clear remediation steps."
+question: Which mapping is correct?
+options:
+  - "1: penetration tester, 2: cloud security engineer, 3: SOC analyst, 4: AppSec engineer"
+  - "1: AppSec engineer, 2: SOC analyst, 3: cloud security engineer, 4: penetration tester"
+  - "1: SOC analyst, 2: AppSec engineer, 3: penetration tester, 4: cloud security engineer"
+  - "All four are the same job with different titles"
+answer: 1
+hints:
+  - "Which advert is about code and developers? Which one is about alerts and shifts?"
+  - "IAM roles, buckets and access keys are words from one environment in particular."
+  - "\"Authorised, scoped assessments\" plus \"reports with remediation\" describes a consultant who tests and then writes."
+explanation: |
+  Advert 1 sits next to the developers - code review, scanners in the pipeline, threat modelling and training are
+  **application security**. Advert 2 is the defensive front line of a **SOC**: alerts, phishing triage, notes and
+  escalation, usually in shifts. Advert 3 is **cloud security**: identity and access management, storage exposure and
+  guardrails written as code. Advert 4 is **penetration testing**: authorised, scoped testing followed by a report -
+  the report is often the part clients value most. The roles overlap in knowledge, but their daily work is very
+  different, which is why choosing a target role early makes study and job hunting easier.

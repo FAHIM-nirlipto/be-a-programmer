@@ -1,0 +1,150 @@
+id: sec-secure-coding-ch-safe-path-join
+title: A download path that cannot escape its folder
+module: sec-secure-coding
+type: write-code
+difficulty: medium
+minutes: 30
+objective: Prevent path traversal by decoding, normalising and checking that a requested path stays inside a base directory.
+lessons: [sec-secure-coding]
+language: python
+instructions: |
+  Your app's `/download?file=...` endpoint serves files from one folder. Write the function that decides which
+  path may be opened. This is **pure string logic** with `posixpath` - no file is read.
+
+  **Input (stdin):**
+
+  * Line 1: the base directory, an absolute POSIX path (it may end with `/`; normalise it).
+  * Each following line: a requested path exactly as it arrived in the URL, so it may be percent-encoded. Strip
+    surrounding spaces and skip blank lines.
+
+  **Rules, in this order:**
+
+  1. Decode the request once with `urllib.parse.unquote`.
+  2. Reject it if the decoded value contains a NUL character (`\x00`) or a backslash, or starts with `/`.
+  3. Join it to the base and normalise with `posixpath.normpath`.
+  4. Reject it if the result is the base itself, or is not inside the base (compare whole components with
+     `posixpath.commonpath` - a shared text prefix is not enough).
+
+  **Output:** one line per request: `OK <normalised path>` or `REJECTED`.
+starter: |
+  import posixpath
+  import sys
+  from urllib.parse import unquote
+
+  def resolve(base, requested):
+      # TODO: apply the four rules; return the safe path or None
+      return posixpath.join(base, requested)
+
+  def main():
+      lines = sys.stdin.read().splitlines()
+      base = posixpath.normpath(lines[0].strip())
+      for line in lines[1:]:
+          requested = line.strip()
+          if not requested:
+              continue
+          path = resolve(base, requested)
+          print("REJECTED" if path is None else f"OK {path}")
+
+  main()
+hints:
+  - "Decode first, check second. Otherwise `..%2F` sails past every check and turns into `../` later."
+  - "After `posixpath.normpath(posixpath.join(base, decoded))`, all `.` and `..` parts are resolved - now the only question is whether the result is below the base."
+  - "`posixpath.commonpath([base, full]) == base` means full is the base or inside it; reject `full == base` separately, because it is a folder, not a file."
+tests:
+  - name: normal files
+    input: |
+      /srv/app/uploads
+      reports/q1.pdf
+      avatars/nadia.png
+    expected: |
+      OK /srv/app/uploads/reports/q1.pdf
+      OK /srv/app/uploads/avatars/nadia.png
+  - name: harmless dots are resolved
+    input: |
+      /srv/app/uploads/
+      ./reports/../avatars/me.png
+    expected: "OK /srv/app/uploads/avatars/me.png"
+  - name: classic traversal
+    input: |
+      /srv/app/uploads
+      ../../etc/passwd
+    expected: "REJECTED"
+  - name: encoded traversal
+    input: |
+      /srv/app/uploads
+      ..%2F..%2Fetc%2Fpasswd
+      reports%2Fq1.pdf
+    expected: |
+      REJECTED
+      OK /srv/app/uploads/reports/q1.pdf
+    hidden: true
+  - name: absolute path, backslashes and NUL byte
+    input: |
+      /srv/app/uploads
+      /etc/passwd
+      %2Fetc%2Fpasswd
+      ..\..\windows\win.ini
+      photo.png%00.txt
+    expected: |
+      REJECTED
+      REJECTED
+      REJECTED
+      REJECTED
+    hidden: true
+  - name: sibling folder with the same prefix
+    input: |
+      /srv/app/uploads
+      a/../../uploads-old/secret.txt
+    expected: "REJECTED"
+    hidden: true
+  - name: the base itself and a dot-dot that stays inside
+    input: |
+      /srv/app/uploads
+      .
+      reports/..
+      reports/2025/../2026/plan.txt
+    expected: |
+      REJECTED
+      REJECTED
+      OK /srv/app/uploads/reports/2026/plan.txt
+    hidden: true
+explanation: |
+  The order of the steps is the security:
+
+  1. **Decode before validating.** The web layer may hand you `..%2F..%2Fetc%2Fpasswd`; checking the encoded form
+     finds no `../`, and the file API later sees the decoded one.
+  2. **Reject what is never legitimate**: absolute paths (`posixpath.join` would throw the base away entirely),
+     backslashes (a Windows separator, and a classic way around checks that only look for `/`) and NUL bytes
+     (which some lower-level APIs treat as the end of the string).
+  3. **Normalise**, so `.` and `..` are resolved and you compare the real destination.
+  4. **Compare components, not text.** `"/srv/app/uploads-old/secret.txt".startswith("/srv/app/uploads")` is
+     `True`, but `commonpath` correctly says the common parent is `/srv/app`.
+
+  Path traversal (CWE-22) is part of A01:2025 Broken Access Control. On a real server, also resolve symbolic links
+  with `os.path.realpath` before the final check, and prefer storing uploads under random ids so user-chosen names
+  never reach the file system.
+solution: |
+  import posixpath
+  import sys
+  from urllib.parse import unquote
+
+  def resolve(base, requested):
+      decoded = unquote(requested)
+      if "\x00" in decoded or "\\" in decoded or decoded.startswith("/"):
+          return None
+      full = posixpath.normpath(posixpath.join(base, decoded))
+      if full == base or posixpath.commonpath([base, full]) != base:
+          return None
+      return full
+
+  def main():
+      lines = sys.stdin.read().splitlines()
+      base = posixpath.normpath(lines[0].strip())
+      for line in lines[1:]:
+          requested = line.strip()
+          if not requested:
+              continue
+          path = resolve(base, requested)
+          print("REJECTED" if path is None else f"OK {path}")
+
+  main()

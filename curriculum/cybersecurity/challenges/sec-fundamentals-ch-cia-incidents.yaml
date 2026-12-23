@@ -1,0 +1,36 @@
+id: sec-fundamentals-ch-cia-incidents
+title: Which part of the CIA triad was hit?
+module: sec-fundamentals
+type: multiple-choice
+difficulty: easy
+minutes: 8
+objective: Map real incidents to confidentiality, integrity or availability.
+lessons: [sec-fundamentals]
+instructions: |
+  A university IT team writes up four incidents from one bad month:
+
+  * **W** - Ransomware encrypts the file server; nobody can open course material for two days. The attackers say
+    nothing about copying the files, and forensics finds no sign that they did.
+  * **X** - A staff member emails an Excel file with every student's phone number and home address to the wrong
+    mailing list.
+  * **Y** - Someone with a stolen teacher account edits three students' grades in the results system.
+  * **Z** - A misconfigured backup job overwrites last night's good backup with an empty file; nothing is lost yet,
+    but the next restore would fail.
+question: Which mapping is the most accurate?
+options:
+  - "W: confidentiality, X: availability, Y: integrity, Z: confidentiality"
+  - "W: availability, X: confidentiality, Y: integrity, Z: availability (a future-availability weakness)"
+  - "W: integrity, X: integrity, Y: confidentiality, Z: availability"
+  - "All four are confidentiality incidents, because data was involved"
+answer: 1
+hints:
+  - "Ask one question per incident: was the data seen by the wrong people, changed by the wrong people, or made unavailable to the right people?"
+  - "Ransomware that only encrypts files mainly stops people using them. Emailing data to the wrong list exposes it."
+  - "A destroyed backup has not hurt anyone yet - but think about which property it protects when the server dies."
+explanation: |
+  **W** stops legitimate users from reaching their files - an **availability** incident (many ransomware groups also
+  steal data, which would add confidentiality, but the evidence here says they did not). **X** exposes personal data
+  to people who should not see it - **confidentiality**. **Y** changes data without authorisation - **integrity**.
+  **Z** has not caused harm yet, but backups exist to protect **availability**; a broken backup is a vulnerability
+  that turns the next outage into permanent loss. Option 4 is a common trap: almost every incident "involves data",
+  so that label tells the team nothing about what to fix.

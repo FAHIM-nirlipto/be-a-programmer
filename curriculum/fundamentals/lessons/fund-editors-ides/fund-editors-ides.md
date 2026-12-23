@@ -12,6 +12,7 @@ objectives:
   - Choose between VS Code and IntelliJ IDEA for a given language.
   - Use the features that save the most time - completion, navigation, refactoring, the integrated terminal.
   - Set a breakpoint and step through a program with a debugger.
+challenges: [fund-editors-ides-ch-debugger-pause, fund-editors-ides-ch-rename-safely]
 exercise:
   prompt: >
     A colleague says the average of the scores 72, 91 and 58 should be 73.7, but this program prints a bigger

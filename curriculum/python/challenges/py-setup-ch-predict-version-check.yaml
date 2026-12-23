@@ -1,0 +1,39 @@
+id: py-setup-ch-predict-version-check
+title: "Predict the output: is this Python new enough?"
+module: py-setup
+type: predict-output
+difficulty: easy
+minutes: 8
+objective: Compare Python versions correctly with tuples (like sys.version_info) and see why comparing version strings is wrong.
+lessons: [py-setup]
+language: python
+instructions: |
+  An environment-check script compares versions the same way you would compare `sys.version_info` with `(3, 12)`.
+  Read it **without running it** and type exactly what it prints.
+code: |
+  required = (3, 12)
+
+  for version in [(3, 12, 4), (3, 9, 18), (3, 13, 0), (2, 7, 18), (3, 12)]:
+      print(version >= required)
+
+  print("3.9" >= "3.12")
+  print((3, 9) >= (3, 12))
+answer: |
+  True
+  False
+  True
+  False
+  True
+  True
+  False
+hints:
+  - Tuples are compared element by element from the left; the first difference decides.
+  - If one tuple is a prefix of the other, the shorter one is smaller - and equal tuples are >=.
+  - Strings are compared character by character too. Compare the third characters of "3.9" and "3.12".
+explanation: |
+  `(3, 12, 4)` equals `(3, 12)` in its first two elements and is longer, so it is greater: `True`. `(3, 9, 18)`
+  loses at the second element, 9 < 12: `False`. `(3, 13, 0)` wins at 13 > 12, `(2, 7, 18)` loses at 2 < 3, and
+  `(3, 12)` is equal, so `>=` is `True`. The string comparison is the trap: `"3.9"` and `"3.12"` agree on `3.` and
+  then compare the characters `"9"` and `"1"` - `"9"` is larger, so the string test claims 3.9 is newer than 3.12.
+  As tuples, `(3, 9) >= (3, 12)` is correctly `False`. That is why checks use `sys.version_info >= (3, 12)`, never
+  the text of `sys.version`.

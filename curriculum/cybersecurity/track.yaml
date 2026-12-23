@@ -1,0 +1,117 @@
+id: cybersecurity
+title: Cyber Security Engineer
+tagline: Understand how systems are attacked - so you can build and defend them properly.
+icon: lock
+color: "#6366f1"
+order: 10
+description: >
+  Security engineers keep systems, data and people safe. This track starts with the fundamentals (CIA, risk,
+  networking, Linux), moves through cryptography, password storage, authentication and tokens, then the web
+  application risks that break real products (injection, XSS, CSRF, insecure code and dependencies), and ends with
+  defence: logging and detection, network defence, incident response, forensics, threat modelling, vulnerability
+  management, ethical penetration testing and cloud security. Every lab runs on your own machine against your own
+  code. Testing systems you do not own or have written permission for is illegal - this track never asks you to.
+prerequisites: [fundamentals, python]
+languages: [python, sql, bash]
+estimatedHours: 320
+outcomes:
+  - Explain confidentiality, integrity, availability, risk and the common attack types in plain words.
+  - Store passwords safely, verify tokens correctly and implement role-based access control.
+  - Find and fix injection, XSS, CSRF and path-traversal bugs in real code.
+  - Detect suspicious activity in logs and run a structured incident response.
+  - Threat-model a system, score vulnerabilities with CVSS and write a professional security report.
+readiness:
+  - You can review a pull request and point out the security bugs with a concrete fix for each.
+  - You can triage an alert, build a timeline from logs and write a short incident report.
+  - You know the legal limits of security testing and always work inside a written scope.
+portfolio:
+  - A security log analyser (detection rules + report) in a public repository with tests.
+  - A hardened version of a small vulnerable web app with a before/after security review.
+interview: cybersecurity
+stages:
+  - id: sec-foundations
+    title: Security Foundations
+    summary: The vocabulary of security, the law, and the network and operating-system basics every defender needs.
+    modules:
+      - id: sec-fundamentals
+        title: Security Fundamentals
+        summary: CIA triad, threats, vulnerabilities, risk and defence in depth.
+      - id: sec-ethics-law
+        title: Ethics, Law and Responsible Disclosure
+        summary: Authorisation, scope, cyber law and how to report a vulnerability properly.
+      - id: sec-networking
+        title: Networking for Security
+        summary: IP addresses, subnets, ports, TCP/UDP, DNS and HTTP from a defender's point of view.
+      - id: sec-linux
+        title: Linux and Permissions for Security
+        summary: Users, groups, file permissions, processes and where the logs live.
+  - id: sec-crypto-identity
+    title: Cryptography and Identity
+    summary: How data is protected and how systems decide who you are and what you may do.
+    modules:
+      - id: sec-crypto-basics
+        title: Cryptography Basics
+        summary: Encoding vs encryption, symmetric and public-key crypto, and why you never invent your own cipher.
+      - id: sec-hashing-passwords
+        title: Hashing and Password Storage
+        summary: Hash functions, salts, slow password hashes and constant-time comparison.
+      - id: sec-authn-authz
+        title: Authentication and Authorisation
+        summary: Sessions, MFA and one-time codes, roles and permissions, and broken access control.
+      - id: sec-tokens-jwt
+        title: Tokens and JWT Security
+        summary: How signed tokens work, how to verify them and the classic JWT mistakes.
+  - id: sec-appsec
+    title: Web Application Security
+    summary: The bugs that break real web products - and the code that fixes them.
+    modules:
+      - id: sec-owasp-top10
+        title: OWASP Top 10 Overview
+        summary: The most common web application risks and how they map to everyday code.
+      - id: sec-injection
+        title: Injection and SQL Injection
+        summary: Why string-built queries and commands are dangerous and how parameters fix them.
+      - id: sec-xss-csrf
+        title: XSS, CSRF and Browser Security
+        summary: Output encoding, Content Security Policy, SameSite cookies and CSRF tokens.
+      - id: sec-secure-coding
+        title: Secure Coding and Input Validation
+        summary: Allow-lists, path traversal, safe file handling, secrets and error messages.
+      - id: sec-dependencies
+        title: Dependency and Supply-Chain Security
+        summary: CVEs, version ranges, lock files, SBOMs and keeping third-party code safe.
+  - id: sec-defense
+    title: Defence, Detection and Response
+    summary: Seeing attacks in logs, limiting their reach and responding calmly when something happens.
+    modules:
+      - id: sec-logging-monitoring
+        title: Logging, Monitoring and Detection
+        summary: What to log, how to read auth logs and how to write simple detection rules.
+      - id: sec-network-defense
+        title: Firewalls and Network Defence
+        summary: Firewall rules, segmentation, least exposure and intrusion detection.
+      - id: sec-incident-response
+        title: Incident Response
+        summary: The incident lifecycle, triage, containment, timelines and post-incident reviews.
+      - id: sec-forensics
+        title: Digital Forensics Basics
+        summary: Evidence integrity with hashes, chain of custody and building a timeline.
+      - id: sec-threat-modeling
+        title: Threat Modelling
+        summary: Data-flow diagrams, trust boundaries and STRIDE to find design flaws early.
+  - id: sec-professional
+    title: Professional Security Practice
+    summary: How security work is scoped, scored, reported and done in the cloud - and how to build a career in it.
+    modules:
+      - id: sec-vuln-management
+        title: Vulnerability Management and CVSS
+        summary: Finding, scoring, prioritising and tracking vulnerabilities to closure.
+      - id: sec-pentest-method
+        title: Ethical Penetration Testing Methodology
+        summary: Scope, rules of engagement, the phases of a test and writing the report - in your own lab only.
+      - id: sec-cloud-security
+        title: Cloud Security Basics
+        summary: The shared-responsibility model, IAM least privilege, storage exposure and secrets in the cloud.
+      - id: sec-careers
+        title: Security Careers and Learning Path
+        summary: SOC analyst, AppSec, pentester and cloud security roles, labs, certifications and a study plan.

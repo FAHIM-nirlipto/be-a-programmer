@@ -1,0 +1,44 @@
+id: py-setup-ch-python-not-found
+title: "\"Python was not found\" on a fresh Windows laptop"
+module: py-setup
+type: code-reading
+difficulty: easy
+minutes: 8
+objective: Read a Windows terminal session and fix a PATH / Store-alias problem after installing Python.
+lessons: [py-setup]
+language: text
+instructions: |
+  Sumi installed Python 3.12 from python.org on a new Windows 11 laptop, clicking **Install Now** without changing
+  any options. She opened a new PowerShell window and typed the commands below.
+code: |
+  PS C:\Users\sumi\code> python --version
+  Python was not found; run without arguments to install from the Microsoft Store, or disable this
+  shortcut from Settings > Apps > Advanced app settings > App execution aliases.
+
+  PS C:\Users\sumi\code> py --version
+  Python 3.12.8
+
+  PS C:\Users\sumi\code> py -c "import sys; print(sys.executable)"
+  C:\Users\sumi\AppData\Local\Programs\Python\Python312\python.exe
+
+  PS C:\Users\sumi\code> where.exe python
+  C:\Users\sumi\AppData\Local\Microsoft\WindowsApps\python.exe
+question: What is happening, and what is the best fix?
+options:
+  - "Python did not install correctly; uninstall it and install it from the Microsoft Store instead"
+  - "Python is installed (the py launcher finds it), but its folder is not on PATH, so the only python.exe Windows finds is the Store alias in WindowsApps. Re-run the installer, choose Modify, enable 'Add Python to environment variables' (or tick 'Add python.exe to PATH' on a reinstall), optionally turn off the python App execution aliases, then open a new terminal"
+  - "PowerShell cannot run Python; use the old Command Prompt"
+  - "The python command only works inside VS Code"
+answer: 1
+hints:
+  - Which command works, and what does sys.executable tell you about where Python really is?
+  - where.exe lists every python.exe on PATH, in order. Is Python312 in that list?
+  - Terminals read PATH when they start. What must you do after changing it?
+explanation: |
+  The installation is fine: the **py launcher** (installed into a Windows folder that is always on PATH) finds the
+  real interpreter in `...\Programs\Python\Python312`. But the installer's "Add python.exe to PATH" box was not
+  ticked, so the only `python.exe` Windows can find is the **App execution alias** in `WindowsApps`, a stub whose
+  only job is to send you to the Microsoft Store. Adding the Python folder (and its `Scripts` folder, for `pip`) to
+  PATH through the installer's *Modify* option fixes it, and disabling the alias removes the confusing message. Old
+  terminals keep the old PATH, so open a new one and check `python --version` and `where.exe python` again. Until
+  then, `py` works everywhere on Windows.

@@ -12,6 +12,7 @@ objectives:
   - Explain the difference between RAM and storage, and why a program "loads".
   - Describe what the operating system does for every program you run.
   - Understand bits, bytes, kilobytes, megabytes and gigabytes.
+challenges: [fund-how-computers-work-ch-binary-hex, fund-how-computers-work-ch-predict-bits-bytes]
 quiz:
   - type: choice
     question: Which part of the computer actually carries out the instructions of a program?

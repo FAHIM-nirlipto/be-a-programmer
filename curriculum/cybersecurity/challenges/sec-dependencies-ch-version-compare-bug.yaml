@@ -1,0 +1,88 @@
+id: sec-dependencies-ch-version-compare-bug
+title: "Why did the audit say we were safe?"
+module: sec-dependencies
+type: find-bug
+difficulty: easy
+minutes: 15
+objective: Fix a version comparison that uses strings, and make versions of different lengths compare correctly.
+lessons: [sec-dependencies]
+language: python
+instructions: |
+  A small script in your CI pipeline decides whether each dependency is older than the version that fixes a known
+  vulnerability. Last week it reported `webkitlib 1.9.0: ok` even though the fix is in `1.10.0` - so a vulnerable
+  build was shipped.
+
+  * Input: one line per dependency: `<package> <installed-version> <fixed-version>`. Skip blank lines.
+    Versions are dot-separated whole numbers; missing parts count as zero (`2.1` is the same as `2.1.0`).
+  * Output: `<package>: vulnerable` if installed < fixed, otherwise `<package>: ok`.
+
+  Fix `is_vulnerable` without changing the output format.
+starter: |
+  import sys
+
+  def is_vulnerable(installed, fixed):
+      return installed < fixed
+
+  for line in sys.stdin.read().splitlines():
+      parts = line.split()
+      if len(parts) != 3:
+          continue
+      package, installed, fixed = parts
+      print(f"{package}: {'vulnerable' if is_vulnerable(installed, fixed) else 'ok'}")
+hints:
+  - "What type are `installed` and `fixed` inside is_vulnerable? How does Python compare two strings?"
+  - "Convert each version to a tuple of ints. Then test `2.1` against `2.1.0` - are the tuples equal?"
+  - "Pad both tuples with zeros to the same length (for example 4 parts) before comparing: `parts + [0] * (4 - len(parts))`."
+tests:
+  - name: simple patch versions
+    input: "pdfmaker 3.2.1 3.2.2\nimagekit 4.1.5 4.1.5\n"
+    expected: |
+      pdfmaker: vulnerable
+      imagekit: ok
+  - name: the incident from last week
+    input: "webkitlib 1.9.0 1.10.0\n"
+    expected: "webkitlib: vulnerable"
+  - name: a newer two-digit minor is not vulnerable
+    input: "tinyhttp 1.10.2 1.9.0\n"
+    expected: "tinyhttp: ok"
+  - name: different lengths mean the same version
+    input: "colorlog 2.1 2.1.0\nalpha 2.1.0 2.1\nbeta 3 3.0.1\n"
+    expected: |
+      colorlog: ok
+      alpha: ok
+      beta: vulnerable
+    hidden: true
+  - name: big numbers and blank lines
+    input: "\ngamma 10.0.0 9.12.3\n\ndelta 0.99.0 0.100.0\n"
+    expected: |
+      gamma: ok
+      delta: vulnerable
+    hidden: true
+explanation: |
+  The starter compared the versions as **strings**. Python compares strings character by character, so
+  `"1.9.0" < "1.10.0"` checks `"9" < "1"` at the third character and returns False - the script declared a
+  vulnerable version safe. The same bug made `10.0.0` look older than `9.12.3`.
+
+  Converting to tuples of ints fixes the ordering, but `(2, 1)` and `(2, 1, 0)` are still different tuples
+  (`(2, 1) < (2, 1, 0)` is True), so `2.1` would wrongly be called vulnerable against a fix in `2.1.0`. Padding both
+  sides to the same length makes equal versions equal.
+
+  A security check that fails "open" like this is worse than no check at all, because people trust it. Test such
+  scripts with boundary cases (equal versions, two-digit parts, different lengths), and in real pipelines use the
+  ecosystem's own version library, such as Python's `packaging.version`.
+solution: |
+  import sys
+
+  def parse(version, width=4):
+      parts = [int(p) for p in version.split(".")]
+      return tuple(parts + [0] * (width - len(parts)))
+
+  def is_vulnerable(installed, fixed):
+      return parse(installed) < parse(fixed)
+
+  for line in sys.stdin.read().splitlines():
+      parts = line.split()
+      if len(parts) != 3:
+          continue
+      package, installed, fixed = parts
+      print(f"{package}: {'vulnerable' if is_vulnerable(installed, fixed) else 'ok'}")

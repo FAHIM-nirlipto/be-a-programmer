@@ -245,6 +245,37 @@ DJANGO_SETTINGS_MODULE=config.settings.prod python manage.py check --deploy
 * Logging to stdout, error tracking (e.g. Sentry), `ADMINS` for error e-mails, a health-check endpoint.
 * Custom 404/500 templates; `python manage.py check --deploy` clean; the test suite green.
 
+## Going further
+
+**Rotating the secret key without logging everyone out.** `SECRET_KEY` signs sessions, password-reset links and
+messages. If it leaks you must change it - but changing it invalidates every signature at once. Since Django 4.1 you
+can list old keys in `SECRET_KEY_FALLBACKS`: new signatures use the new key, old ones are still accepted until you
+remove the fallback a few days later.
+
+```python norun
+SECRET_KEY = os.environ["DJANGO_SECRET_KEY"]
+SECRET_KEY_FALLBACKS = env_list("DJANGO_SECRET_KEY_FALLBACKS")   # old keys, comma-separated, removed later
+```
+
+**Secrets as files.** Docker Swarm and Kubernetes can mount secrets as files (`/run/secrets/db_password`) rather
+than environment variables, which keeps them out of `docker inspect` output and crash dumps. A small helper that
+reads `DJANGO_SECRET_KEY_FILE` when it exists and falls back to `DJANGO_SECRET_KEY` supports both styles without
+changing the rest of your settings.
+
+**Static files with the `STORAGES` setting.** Since Django 4.2 storage backends are configured in one dictionary.
+In `prod.py` point the `"staticfiles"` entry at WhiteNoise's compressed manifest storage
+(`whitenoise.storage.CompressedManifestStaticFilesStorage`) so file names contain a content hash and browsers can
+cache them for a year. The manifest also makes a missing file fail loudly during `collectstatic` instead of
+producing a broken page in production.
+
+**Libraries.** `django-environ` and `environs` wrap the `env_bool`/`env_list` helpers you wrote by hand and add
+parsing for URLs, JSON and durations. They are good choices for larger projects; writing the helpers yourself once
+is still the best way to understand that every environment variable starts life as a plain string.
+
+**Staging is production with smaller numbers.** A staging environment should use `config.settings.prod` with its
+own environment values - not a third settings module full of special cases - otherwise it cannot catch the
+configuration bugs it exists to catch.
+
 ## Common mistakes
 
 * **`bool(os.environ.get("DEBUG"))`** - every non-empty string is `True`.
@@ -254,6 +285,14 @@ DJANGO_SETTINGS_MODULE=config.settings.prod python manage.py check --deploy
 * **Different code paths per environment** (`if ENV == "prod": ...` scattered in views) instead of different
   configuration values.
 * **Never running `check --deploy`** until after the incident.
+* **`ALLOWED_HOSTS = ["*"]`** "to make the error go away" - it disables Host-header validation, which protects
+  password-reset links and cache keys from forged hosts.
+* **`CSRF_TRUSTED_ORIGINS` without the scheme** (`campus-events.example.org` instead of
+  `https://campus-events.example.org`). Since Django 4.0 the scheme is required and a system-check error (`4_0.E001`) stops the server from starting.
+* **`SECURE_SSL_REDIRECT = True` behind a proxy without `SECURE_PROXY_SSL_HEADER`** - Django sees plain HTTP from
+  nginx on every request and redirects forever. Only set the header when the proxy really overwrites it.
+* **Turning on a year of HSTS on day one.** Start with a small `SECURE_HSTS_SECONDS` (for example 3600), confirm
+  HTTPS works everywhere, then raise it; browsers remember the policy and cannot be told to forget it quickly.
 
 ## Mini assignment
 

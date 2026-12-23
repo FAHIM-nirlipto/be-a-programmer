@@ -1,0 +1,32 @@
+id: sec-ethics-law-ch-found-a-bug
+title: You found a bug you were not looking for
+module: sec-ethics-law
+type: multiple-choice
+difficulty: easy
+minutes: 8
+objective: Choose the legal, ethical response when you stumble on a vulnerability in someone else's system.
+lessons: [sec-ethics-law]
+instructions: |
+  You are checking your own exam results on your university's student portal. The address bar shows
+  `.../results?student=2231045`. Out of curiosity you notice the number is your student ID - and you realise that
+  changing it would probably show another student's results. You have **not** changed it. The university has a page
+  that says security issues should be reported to its IT security office, and it does not run a bug bounty.
+question: What is the most responsible next step?
+options:
+  - "Change the number to a few friends' IDs to confirm the bug, then report it with screenshots of their results"
+  - "Write a small script that downloads every result, so the university sees how serious it is"
+  - "Do not test further. Privately report to the IT security office what you saw on your own page, why you think other records may be exposed, and offer to answer questions; keep the details confidential until they confirm a fix"
+  - "Post the trick in the class group so everyone can check whether the university is secure"
+answer: 2
+hints:
+  - "Ask: which options involve looking at data that is not yours? Each of those is access you were never authorised to have."
+  - "You do not need to prove the bug to report it. Describing what you observed on your own page is enough for the owner to check."
+  - "Think about who could be harmed if the details spread before the fix - and who has the authority to test the system."
+explanation: |
+  Changing the ID even once means viewing another person's personal data without permission - that is unauthorised
+  access, however good the intention, and it may break the cyber law in force (in Bangladesh, the Cyber Security
+  Ordinance 2025; check the current text). Option 2 is mass data access and could be treated as a serious offence.
+  Option 4 is public disclosure before a fix, which invites others to abuse the bug and harms every student.
+  The correct path is coordinated disclosure: stop, report privately to the owner's official contact with what you
+  actually observed, and let the people authorised to test the system confirm and fix it. Describing a suspected
+  insecure direct object reference from your own record is a perfectly good report.

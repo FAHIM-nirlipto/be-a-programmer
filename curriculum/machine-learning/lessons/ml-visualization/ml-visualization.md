@@ -12,7 +12,7 @@ objectives:
   - Explain why summary numbers alone can hide important patterns.
   - Bin numeric data into a histogram by hand.
   - Apply basic rules for honest, readable charts.
-challenges: []
+challenges: [ml-visualization-ch-category-bars, ml-visualization-ch-chart-choice]
 quiz:
   - type: choice
     question: You want to see how house prices are distributed (skewed? two peaks?). Which chart fits best?

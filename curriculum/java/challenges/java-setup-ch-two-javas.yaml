@@ -1,0 +1,53 @@
+id: java-setup-ch-two-javas
+title: "javac says 21, java says 17"
+module: java-setup
+type: code-reading
+difficulty: medium
+minutes: 10
+objective: Diagnose a PATH that finds an older Java first, using version output and the UnsupportedClassVersionError message.
+lessons: [java-setup]
+language: text
+instructions: |
+  Karim installed JDK 21 on a Windows laptop that once had Java 17 for a game launcher. He set `JAVA_HOME` and
+  added `%JAVA_HOME%\bin` to the **end** of his user `PATH`. Then he opened a new PowerShell window and typed the
+  commands below.
+code: |
+  PS C:\code> javac -version
+  javac 21.0.5
+
+  PS C:\code> java -version
+  java version "17.0.12" 2024-07-16 LTS
+  Java(TM) SE Runtime Environment (build 17.0.12+8-LTS-286)
+
+  PS C:\code> echo $env:JAVA_HOME
+  C:\Program Files\Eclipse Adoptium\jdk-21.0.5.11-hotspot
+
+  PS C:\code> where.exe java
+  C:\Program Files\Common Files\Oracle\Java\javapath\java.exe
+  C:\Program Files\Eclipse Adoptium\jdk-21.0.5.11-hotspot\bin\java.exe
+
+  PS C:\code> javac Main.java
+  PS C:\code> java Main
+  Error: LinkageError occurred while loading main class Main
+          java.lang.UnsupportedClassVersionError: Main has been compiled by a more recent version of the
+          Java Runtime (class file version 65.0), this version of the Java Runtime only recognizes class
+          file versions up to 61.0
+question: What is going on, and what is the right fix?
+options:
+  - "JAVA_HOME is wrong; it must point to ...\\jdk-21...\\bin instead of the JDK folder"
+  - "Main.java contains Java 21 syntax that the compiler cannot handle; rewrite it for Java 17"
+  - "PATH is searched in order: an old Oracle javapath folder that contains java.exe (but no javac.exe) comes first, so javac is 21 and java is 17. Move %JAVA_HOME%\\bin above it (or remove the old entry), open a new terminal and check java -version again"
+  - "class file version 65 is corrupt; delete Main.class and run javac again"
+answer: 2
+hints:
+  - where.exe lists every java.exe it finds, in the order Windows will try them. Which one wins?
+  - Why can javac still be version 21? Look for a javac.exe in the first folder.
+  - Class file version 65 means Java 21 and 61 means Java 17 - the error confirms an old runtime is running new bytecode.
+explanation: |
+  Windows runs the **first** `java.exe` it finds on `PATH`. The Oracle `javapath` folder, left behind by the old
+  Java 17 installation, contains only launchers such as `java.exe` - no `javac.exe` - so `javac` is found later in
+  the JDK 21 folder while `java` comes from Java 17. The class compiled for Java 21 (class file version **65**) is
+  then rejected by a runtime that only understands up to version **61** (Java 17). The fix is the order of `PATH`:
+  put `%JAVA_HOME%\bin` before the old folder or remove the stale entry, then open a **new** terminal (old ones keep
+  the old `PATH`). `JAVA_HOME` itself is correct - it must point to the JDK root, not to `bin`. `where java` on
+  Windows and `which -a java` on Linux/macOS are the first commands to run whenever two versions disagree.

@@ -1,0 +1,37 @@
+id: sec-crypto-basics-ch-pick-the-tool
+title: "Encode, encrypt or hash? Pick the right tool"
+module: sec-crypto-basics
+type: multiple-choice
+difficulty: easy
+minutes: 5
+objective: Match common engineering tasks to encoding, encryption or hashing.
+lessons: [sec-crypto-basics]
+instructions: |
+  A teammate is designing a small student portal and asks you which cryptographic tool fits each of four jobs:
+
+  1. Storing user passwords so the login page can check them.
+  2. Sending a binary profile picture inside a JSON field.
+  3. Keeping national ID numbers in the database so the office can read them back when needed.
+  4. Letting users check that a downloaded installer was not modified.
+
+  Choose the option that gets **all four** right.
+question: Which mapping is correct?
+options:
+  - "1 encrypt with AES, 2 hash, 3 Base64, 4 encrypt"
+  - "1 slow password hash (scrypt/Argon2id/bcrypt), 2 Base64 encoding, 3 encryption with a managed key (e.g. AES-GCM), 4 publish a SHA-256 hash or a signature"
+  - "1 Base64, 2 encryption, 3 SHA-256, 4 MD5"
+  - "1 SHA-256 once, 2 Base64, 3 Base64, 4 MD5"
+answer: 1
+hints:
+  - "Ask for each job: does anyone ever need to read the original back? If not, it should not be reversible."
+  - "Base64 is only about format. A password never needs to be read back, but an ID number does - by authorised staff only."
+  - "Integrity checks compare fingerprints. MD5 has practical collisions, so it is not acceptable for that."
+explanation: |
+  * **Passwords** are never read back, only compared, so they get a deliberately slow, salted password hash
+    (Argon2id, scrypt or bcrypt; PBKDF2 where required). Plain SHA-256 once is too fast to resist guessing.
+  * **Binary data in JSON** is a format problem, so an encoding like Base64 is exactly right - it is not meant to hide
+    anything.
+  * **National ID numbers** must be readable by the office, so they need reversible protection: encryption with a key
+    kept outside the database.
+  * **Download integrity** is a fingerprint comparison: a published SHA-256 hash, or better, a digital signature so
+    the hash itself cannot be swapped by an attacker. MD5 and SHA-1 are broken for this.

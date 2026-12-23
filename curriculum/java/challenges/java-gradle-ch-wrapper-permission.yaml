@@ -1,0 +1,35 @@
+id: java-gradle-ch-wrapper-permission
+title: "./gradlew: Permission denied on the CI server"
+module: java-gradle
+type: multiple-choice
+difficulty: easy
+minutes: 6
+objective: Understand what the Gradle Wrapper is, what must be committed, and why the script needs the executable bit on Linux.
+lessons: [java-gradle]
+instructions: |
+  Mitu created a Gradle project on Windows and committed `build.gradle.kts`, `settings.gradle.kts`, `src/`,
+  `gradlew`, `gradlew.bat` and the `gradle/wrapper/` folder. Builds work on her laptop with `.\gradlew.bat build`.
+  The Linux CI pipeline fails immediately:
+
+  ```text
+  $ ./gradlew build
+  /bin/sh: 1: ./gradlew: Permission denied
+  Error: Process completed with exit code 126.
+  ```
+question: What is the best fix?
+options:
+  - "Install Gradle globally on the CI machine and run gradle build instead of the wrapper"
+  - "Delete gradlew and gradlew.bat from Git; the wrapper should never be committed"
+  - "The file lost its executable permission because it was committed from Windows. Run git update-index --chmod=+x gradlew (or chmod +x gradlew on Linux/macOS and commit), so every checkout can execute it"
+  - "Run the CI job as root with sudo ./gradlew build"
+answer: 2
+hints:
+  - Exit code 126 means "found the file, but not allowed to execute it".
+  - On Linux, whether a file may be executed is stored in its permission bits - and Git stores that bit too.
+explanation: |
+  Linux only runs a script that has the **executable bit** set. Windows file systems have no such bit, so a
+  `gradlew` added from Windows is often stored in Git as mode `100644` instead of `100755`. `git update-index
+  --chmod=+x gradlew` changes the mode in the repository (verify with `git ls-files -s gradlew`), and after the
+  commit every Linux and macOS checkout can run it. Keeping the wrapper is the point: `gradlew` plus
+  `gradle/wrapper/gradle-wrapper.properties` pins the exact Gradle version, so CI and every developer build the same
+  way without installing Gradle. Running as root would not add the missing bit and is a bad habit anyway.

@@ -12,6 +12,7 @@ objectives:
   - Explain tickets, stand-ups, code review and debugging in plain words.
   - Follow the path of one small task from ticket to finished, reviewed code.
   - Understand why learning and asking good questions are part of the job.
+challenges: [fund-developer-life-ch-late-fee-ticket]
 exercise:
   prompt: >
     Your first ticket! "Delivery fee is charged even when the cart is empty, and big orders (1000 taka or more)

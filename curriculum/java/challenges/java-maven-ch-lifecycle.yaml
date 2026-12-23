@@ -1,0 +1,37 @@
+id: java-maven-ch-lifecycle
+title: What does mvn package really run?
+module: java-maven
+type: multiple-choice
+difficulty: easy
+minutes: 6
+objective: Explain that a Maven lifecycle phase runs every earlier phase, and what skipping tests really skips.
+lessons: [java-maven]
+instructions: |
+  During a code review you read this comment in a team's build instructions:
+
+  ```text
+  # Build the jar quickly:
+  mvn package -DskipTests
+  # Then put it where other projects on this machine can use it:
+  mvn install
+  ```
+
+  A new teammate asks you what each command does.
+question: Which statement is correct?
+options:
+  - "mvn package runs only the package phase; it expects you to have run compile and test yourself"
+  - "mvn package runs validate, compile, test and package in order. -DskipTests still compiles the tests but does not run them, and mvn install runs all of that again plus verify and copies the jar into the local repository (~/.m2/repository)"
+  - "-DskipTests removes the test classes from the jar, and mvn install uploads the jar to Maven Central"
+  - "mvn install only copies the jar from target/ and does not compile anything"
+answer: 1
+hints:
+  - Maven lifecycle phases are ordered. Asking for one phase means asking for every phase before it.
+  - There are two ways to skip tests - one skips running them, -Dmaven.test.skip=true skips compiling them too.
+  - Where does install put the jar - on your machine or on a server?
+explanation: |
+  A phase in the **default lifecycle** implies all phases before it, so `mvn package` validates, compiles the main
+  code, compiles and runs the tests, and then packages the jar. `-DskipTests` keeps test **compilation** but skips
+  running them (`-Dmaven.test.skip=true` skips both). `mvn install` goes further - through `verify` (integration
+  checks) - and copies the artifact into the **local** repository in `~/.m2/repository`, where other projects on the
+  same machine can depend on it. Publishing to a remote repository is the job of `deploy`. Test classes never go into
+  the main jar either way. In CI most teams simply run `mvn -B verify`.

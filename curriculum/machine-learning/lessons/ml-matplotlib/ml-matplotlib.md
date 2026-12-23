@@ -12,7 +12,7 @@ objectives:
   - Draw line, scatter, bar and histogram plots with labels, legends and titles.
   - Compute the bin edges and counts a histogram draws.
   - Save figures to files for reports and READMEs.
-challenges: []
+challenges: [ml-matplotlib-ch-read-subplots, ml-matplotlib-ch-leaking-figures]
 quiz:
   - type: choice
     question: In matplotlib, what is an Axes object?

@@ -12,6 +12,7 @@ objectives:
   - Generate OpenAPI 3 docs and Swagger UI from a Spring Boot app with springdoc-openapi 2.8.
   - Improve the generated docs with @Tag, @Operation, @ApiResponse and @Schema.
   - Document JWT bearer security and decide whether docs are exposed in production.
+challenges: [spring-api-docs-ch-read-annotations, spring-api-docs-ch-swagger-blocked]
 quiz:
   - type: choice
     question: Which dependency adds OpenAPI generation and Swagger UI to a Spring Boot 3 MVC app?

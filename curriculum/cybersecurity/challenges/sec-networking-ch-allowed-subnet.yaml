@@ -1,0 +1,129 @@
+id: sec-networking-ch-allowed-subnet
+title: Allow-list check for an admin endpoint
+module: sec-networking
+type: write-code
+difficulty: medium
+minutes: 25
+objective: Check addresses against a CIDR allow-list with the ipaddress module, failing closed on bad input.
+lessons: [sec-networking]
+language: python
+instructions: |
+  The admin panel of a school's web app should only be reachable from the office networks. Write the check.
+
+  * The **first** stdin line is the allow-list: CIDR networks separated by commas (spaces around them are allowed).
+    A network written with host bits set, like `10.0.0.5/24`, means its network (`10.0.0.0/24`). The line may be empty,
+    which means nothing is allowed.
+  * Every following non-empty line is a client address (IPv4 or IPv6), possibly with spaces around it.
+
+  For each address print:
+
+  * `<ip>: ALLOW via <network>` - using the **first** network in the list that contains it
+  * `<ip>: DENY` - valid address, but in no allowed network
+  * `<text>: INVALID` - not a valid address (print the trimmed text as given)
+
+  Finally print `allowed=<a> denied=<d> invalid=<i>`.
+
+  Example input:
+
+  ```text
+  192.168.10.0/24, 10.8.0.0/16
+  192.168.10.77
+  192.168.11.77
+  ```
+
+  Output:
+
+  ```text
+  192.168.10.77: ALLOW via 192.168.10.0/24
+  192.168.11.77: DENY
+  allowed=1 denied=1 invalid=0
+  ```
+starter: |
+  import sys
+
+  lines = sys.stdin.read().splitlines()
+  allowed = [n.strip() for n in lines[0].split(",")]
+  for line in lines[1:]:
+      ip = line.strip()
+      prefix = ".".join(allowed[0].split(".")[:3])
+      if ip.startswith(prefix):
+          print(f"{ip}: ALLOW via {allowed[0]}")
+      else:
+          print(f"{ip}: DENY")
+hints:
+  - "String prefixes are the bug to avoid: `192.168.1.` is a prefix of `192.168.10.5`. Parse with ipaddress.ip_network(text, strict=False) and ipaddress.ip_address(text)."
+  - "ipaddress raises ValueError for anything malformed - catch it and print INVALID. Skip empty entries when you split the first line."
+  - "`ip in net` is simply False when one is IPv4 and the other IPv6, so mixed lists need no special case. Use next(...) or a loop with break to find the first match."
+tests:
+  - name: example from the instructions
+    input: |
+      192.168.10.0/24, 10.8.0.0/16
+      192.168.10.77
+      192.168.11.77
+    expected: "192.168.10.77: ALLOW via 192.168.10.0/24\n192.168.11.77: DENY\nallowed=1 denied=1 invalid=0"
+  - name: string prefixes are not subnets
+    input: |
+      192.168.1.0/24
+      192.168.1.20
+      192.168.10.20
+      192.168.100.1
+    expected: "192.168.1.20: ALLOW via 192.168.1.0/24\n192.168.10.20: DENY\n192.168.100.1: DENY\nallowed=1 denied=2 invalid=0"
+  - name: invalid addresses fail closed
+    input: |
+      10.8.0.0/16
+      10.8.300.1
+      not-an-ip
+      010.8.0.1
+       10.8.255.255
+    expected: "10.8.300.1: INVALID\nnot-an-ip: INVALID\n010.8.0.1: INVALID\n10.8.255.255: ALLOW via 10.8.0.0/16\nallowed=1 denied=0 invalid=3"
+    hidden: true
+  - name: host bits, overlapping networks, single host and IPv6
+    input: |
+      10.0.0.5/24 ,10.0.0.0/8, 172.16.5.9/32, 2001:db8:10::/48
+      10.0.0.200
+      10.99.1.1
+      172.16.5.9
+      172.16.5.10
+      2001:db8:10::abcd
+      ::1
+    expected: "10.0.0.200: ALLOW via 10.0.0.0/24\n10.99.1.1: ALLOW via 10.0.0.0/8\n172.16.5.9: ALLOW via 172.16.5.9/32\n172.16.5.10: DENY\n2001:db8:10::abcd: ALLOW via 2001:db8:10::/48\n::1: DENY\nallowed=4 denied=2 invalid=0"
+    hidden: true
+  - name: empty allow-list denies everything
+    input: "\n127.0.0.1\n192.168.0.1\n"
+    expected: "127.0.0.1: DENY\n192.168.0.1: DENY\nallowed=0 denied=2 invalid=0"
+    hidden: true
+explanation: |
+  An allow-list must be evaluated on the binary value of the address, not its text. The starter's string-prefix
+  check lets `192.168.10.20` pass a `192.168.1.0/24` rule - a real bug pattern in hand-written firewall and proxy
+  configs. `ipaddress` does the bit-level comparison, normalises networks written with host bits (`strict=False`),
+  and rejects malformed input such as `10.8.300.1` or the ambiguous leading-zero form `010.8.0.1`, which older tools
+  sometimes read as octal. Every error path ends in INVALID, never in ALLOW: a security check must fail closed.
+  An empty allow-list therefore denies everything instead of crashing or allowing everything.
+solution: |
+  import ipaddress
+  import sys
+
+  lines = sys.stdin.read().splitlines()
+  first = lines[0] if lines else ""
+  networks = [ipaddress.ip_network(part.strip(), strict=False) for part in first.split(",") if part.strip()]
+
+  counts = {"allowed": 0, "denied": 0, "invalid": 0}
+  for line in lines[1:]:
+      text = line.strip()
+      if not text:
+          continue
+      try:
+          ip = ipaddress.ip_address(text)
+      except ValueError:
+          print(f"{text}: INVALID")
+          counts["invalid"] += 1
+          continue
+      match = next((net for net in networks if ip in net), None)
+      if match is None:
+          print(f"{ip}: DENY")
+          counts["denied"] += 1
+      else:
+          print(f"{ip}: ALLOW via {match}")
+          counts["allowed"] += 1
+
+  print(f"allowed={counts['allowed']} denied={counts['denied']} invalid={counts['invalid']}")

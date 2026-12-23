@@ -1,0 +1,141 @@
+id: sec-careers-ch-study-plan
+title: Build a week-by-week study plan
+module: sec-careers
+type: write-code
+difficulty: medium
+minutes: 30
+objective: Split study topics across weeks of fixed capacity, letting long topics continue into the next week.
+lessons: [sec-careers]
+language: python
+instructions: |
+  Turn a list of topics into a weekly plan.
+
+  * The first stdin line is your study hours per week. It must be a positive whole number; otherwise print only
+    `invalid hours per week`.
+  * Every other line is `topic|hours`. Trim spaces around both parts. Ignore lines with no `|` and lines whose hours
+    are not a positive whole number.
+
+  Fill the weeks in topic order. Each week holds exactly the weekly hours (the last week may hold less). When a topic
+  does not fit in the hours left this week, put the part that fits in this week and continue it next week.
+
+  Print one line per week, `Week <n>: <topic> <h>h, <topic> <h>h, ...`, then
+  `Total: <hours> h in <weeks> weeks` (write `week` instead of `weeks` when there is exactly one).
+
+  Example input:
+
+  ```text
+  8
+  Linux basics|5
+  Networking|6
+  Python for security|4
+  ```
+
+  Output:
+
+  ```text
+  Week 1: Linux basics 5h, Networking 3h
+  Week 2: Networking 3h, Python for security 4h
+  Total: 15 h in 2 weeks
+  ```
+starter: |
+  import sys
+
+  lines = sys.stdin.read().splitlines()
+  per_week = int(lines[0])
+  week = 1
+  for line in lines[1:]:
+      topic, hours = line.split("|")
+      print(f"Week {week}: {topic} {hours}h")
+      week += 1
+hints:
+  - "Keep three things while you loop: the list of entries for the current week, the hours still free this week, and the list of finished weeks."
+  - "For each topic, loop while it still has hours left: take = min(remaining, free), add f'{topic} {take}h', subtract take from both, and close the week when free reaches 0."
+  - "After the loop, a non-empty current week still has to be added. Parse with int() inside try/except, and use line.rsplit('|', 1) so only the last | separates the hours."
+tests:
+  - name: example from the instructions
+    input: |
+      8
+      Linux basics|5
+      Networking|6
+      Python for security|4
+    expected: "Week 1: Linux basics 5h, Networking 3h\nWeek 2: Networking 3h, Python for security 4h\nTotal: 15 h in 2 weeks"
+  - name: one topic longer than several weeks
+    input: |
+      5
+      Home lab build|12
+    expected: "Week 1: Home lab build 5h\nWeek 2: Home lab build 5h\nWeek 3: Home lab build 2h\nTotal: 12 h in 3 weeks"
+  - name: exact fits and ignored lines
+    input: |
+      4
+      CTF practice | 4
+      Not a topic
+      Zero hours|0
+      Negative|-3
+      Lots|many
+      Report writing|4
+    expected: "Week 1: CTF practice 4h\nWeek 2: Report writing 4h\nTotal: 8 h in 2 weeks"
+    hidden: true
+  - name: invalid weekly hours
+    input: |
+      0
+      Linux basics|5
+    expected: "invalid hours per week"
+    hidden: true
+  - name: a plan that fits in one week
+    input: "10\nThreat modelling|3\nCVSS|2\n"
+    expected: "Week 1: Threat modelling 3h, CVSS 2h\nTotal: 5 h in 1 week"
+    hidden: true
+  - name: nothing to plan
+    input: "6\n"
+    expected: "Total: 0 h in 0 weeks"
+    hidden: true
+explanation: |
+  The planner is a small "bin filling" loop: every week is a bin with a fixed capacity, and topics are poured in
+  order. The key idea is the inner `while` loop - a topic is not one indivisible block, it keeps flowing into new
+  weeks until its hours run out. Closing a week exactly when the free hours reach zero avoids empty weeks, and adding
+  the half-full last week after the loop avoids losing the tail of the plan. Validating the input (a positive weekly
+  budget, positive whole-number topic hours) matters for the same reason it matters in security tools: a plan built on
+  `0` hours per week would loop forever, and a negative topic would silently shorten the plan.
+solution: |
+  import sys
+
+  lines = sys.stdin.read().splitlines()
+  try:
+      per_week = int(lines[0].strip()) if lines else 0
+  except ValueError:
+      per_week = 0
+
+  if per_week <= 0:
+      print("invalid hours per week")
+  else:
+      topics = []
+      for line in lines[1:]:
+          if "|" not in line:
+              continue
+          name, hours_text = line.rsplit("|", 1)
+          try:
+              hours = int(hours_text.strip())
+          except ValueError:
+              continue
+          if hours > 0:
+              topics.append((name.strip(), hours))
+
+      weeks, current, free = [], [], per_week
+      for name, hours in topics:
+          remaining = hours
+          while remaining > 0:
+              take = min(remaining, free)
+              current.append(f"{name} {take}h")
+              remaining -= take
+              free -= take
+              if free == 0:
+                  weeks.append(current)
+                  current, free = [], per_week
+      if current:
+          weeks.append(current)
+
+      for number, entries in enumerate(weeks, start=1):
+          print(f"Week {number}: " + ", ".join(entries))
+      total = sum(hours for _, hours in topics)
+      word = "week" if len(weeks) == 1 else "weeks"
+      print(f"Total: {total} h in {len(weeks)} {word}")

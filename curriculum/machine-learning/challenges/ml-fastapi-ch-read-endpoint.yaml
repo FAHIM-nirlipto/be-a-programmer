@@ -1,0 +1,58 @@
+id: ml-fastapi-ch-read-endpoint
+title: Review a prediction endpoint
+module: ml-fastapi
+type: code-reading
+difficulty: medium
+minutes: 10
+objective: Predict FastAPI's validation behaviour and spot the per-request model loading that makes an ML API slow.
+lessons: [ml-fastapi]
+language: python
+instructions: |
+  You are reviewing this FastAPI service for a house-price model (it needs FastAPI, Pydantic 2 and joblib, so it is
+  shown for reading only). Load tests show every request takes about **1.8 seconds**, although the model itself
+  predicts in 3 ms. A client also asks what happens when they send `{"area_sqft": -50, "city": "Dhaka"}`.
+code: |
+  from typing import Literal
+
+  import joblib
+  import pandas as pd
+  from fastapi import FastAPI
+  from pydantic import BaseModel, Field
+
+  app = FastAPI(title="House price API", version="1.0")
+
+
+  class House(BaseModel):
+      area_sqft: float = Field(gt=0)
+      city: Literal["Dhaka", "Chattogram", "Sylhet"]
+
+
+  @app.get("/health")
+  def health():
+      return {"status": "ok"}
+
+
+  @app.post("/predict")
+  def predict(house: House):
+      model = joblib.load("models/price_pipeline_v1.joblib")
+      frame = pd.DataFrame([house.model_dump()])
+      price = float(model.predict(frame)[0])
+      return {"price_k": round(price, 1), "model_version": "1.0"}
+question: Which statement is correct?
+options:
+  - "The negative area reaches predict() and the model returns a negative price; the slowness comes from pandas"
+  - "FastAPI rejects the negative area with 422 Unprocessable Entity and a detail list naming area_sqft before predict() runs. The 1.8 s is joblib.load reading the pipeline from disk on every request - load it once at start-up (module level or a lifespan handler) and reuse it"
+  - "The request fails with 500 Internal Server Error because Field(gt=0) raises a ValueError inside the endpoint"
+  - "The negative area is answered with 400 Bad Request, and the slowness is caused by the /health endpoint"
+answer: 1
+hints:
+  - When does Pydantic validate the body - before or after your function is called? Which status code does FastAPI use for a body that is valid JSON but invalid data?
+  - The model predicts in 3 ms. Which line in predict() does expensive work that never changes between requests?
+explanation: |
+  FastAPI validates the request body against the `House` model **before** calling `predict`. `Field(gt=0)` fails for
+  -50, so the client receives **422** with a JSON `detail` list that points at `body -> area_sqft` and explains the
+  constraint - your code never sees invalid data. (A body that is not JSON at all also gets 422 from FastAPI by
+  default; the lesson's hand-written handler used 400 for that case.) The slowness is `joblib.load` inside the
+  endpoint: deserialising a pipeline from disk for every request costs far more than the prediction. Loading it
+  once at start-up - at module level or in a `lifespan` function - and keeping it in memory brings latency down to
+  milliseconds and lets `/health` (or a readiness check) report whether the model is loaded.

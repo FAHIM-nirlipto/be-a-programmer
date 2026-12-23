@@ -1,0 +1,99 @@
+id: ml-visualization-ch-category-bars
+title: An honest text bar chart of categories
+module: ml-visualization
+type: write-code
+difficulty: medium
+minutes: 20
+objective: Count categories and draw a sorted, aligned, honestly scaled bar chart in plain text.
+lessons: [ml-visualization]
+language: python
+instructions: |
+  For a categorical column the right first chart is a **bar chart** of counts, sorted so the reader can compare.
+  Draw one in the terminal.
+
+  **Input (stdin):** category labels separated by spaces or newlines (single words, case-sensitive).
+
+  **Output:**
+
+  * If there are no labels, print `no data`.
+  * Otherwise print one line per category, sorted by count (highest first) and, for equal counts, alphabetically:
+
+    ```text
+    Dhaka  | ### 3
+    Sylhet | ## 2
+    Khulna | # 1
+    ```
+
+    Names are left-aligned and padded to the length of the longest name, followed by ` | `, the bar, a space and
+    the count.
+  * Bar length: one `#` per item while the largest count is at most 20. If the largest count is above 20, scale every
+    bar to `int(count * 20 / largest + 0.5)` characters, but never fewer than 1 - every category that exists must
+    stay visible. Bars always start at zero; the count is printed so nobody has to guess.
+
+  The starter prints the categories in the order they first appear, unpadded and unscaled.
+starter: |
+  import sys
+  from collections import Counter
+
+  labels = sys.stdin.read().split()
+  for name, count in Counter(labels).items():
+      print(f"{name} | {'#' * count} {count}")
+hints:
+  - "sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])) sorts by count descending, then by name."
+  - "Compute width = max(len(name) for name in counts) once and use name.ljust(width)."
+  - "Scale only when the largest count is above 20, and wrap the scaled length in max(1, ...). Check for empty input first."
+tests:
+  - name: three cities
+    input: "Dhaka\nSylhet\nDhaka\nKhulna\nDhaka\nSylhet\n"
+    expected: |
+      Dhaka  | ### 3
+      Sylhet | ## 2
+      Khulna | # 1
+  - name: ties are alphabetical
+    input: "b a\n"
+    expected: |
+      a | # 1
+      b | # 1
+  - name: scaling a large count
+    input: "A A A A A A A A A A A A A A A A A A A A A A A A A A A A A A B B B B B B B B B C\n"
+    expected: |
+      A | #################### 30
+      B | ###### 9
+      C | # 1
+    hidden: true
+  - name: tiny category stays visible
+    input: "A A A A A A A A A A A A A A A A A A A A A A A A A A A A A A A A A A A A A A A A A A A A A A A A A A A A A A A A A A A A B\n"
+    expected: |
+      A | #################### 60
+      B | # 1
+    hidden: true
+  - name: empty input
+    input: "\n"
+    expected: "no data"
+    hidden: true
+explanation: |
+  Sorting by count turns a list into a ranking the eye can read at a glance - alphabetical order would force the
+  reader to compare bar ends that are far apart. Padding the names aligns every bar to the same baseline, which is
+  the text version of a bar chart starting at zero: shift the baseline and small differences look huge. Scaling to a
+  fixed width keeps the chart readable for large counts, rounding half up keeps lengths proportional, and the
+  `max(1, ...)` rule guarantees a rare category never disappears. Printing the exact count next to each bar means
+  the chart can be read precisely, not just estimated. In matplotlib the same chart is
+  `ax.barh(names, counts)` with the sorted lists.
+solution: |
+  import sys
+  from collections import Counter
+
+  labels = sys.stdin.read().split()
+  if not labels:
+      print("no data")
+  else:
+      counts = Counter(labels)
+      items = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
+      width = max(len(name) for name in counts)
+      largest = items[0][1]
+      for name, count in items:
+          if largest <= 20:
+              length = count
+          else:
+              length = max(1, int(count * 20 / largest + 0.5))
+          print(f"{name.ljust(width)} | {'#' * length} {count}")

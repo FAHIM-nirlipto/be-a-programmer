@@ -1,0 +1,49 @@
+id: ml-matplotlib-ch-read-subplots
+title: Read a two-panel figure script
+module: ml-matplotlib
+type: code-reading
+difficulty: medium
+minutes: 10
+objective: Predict what the Figure/Axes code draws, which Axes a pyplot call affects, and why savefig must come before show.
+lessons: [ml-matplotlib]
+language: python
+instructions: |
+  A teammate's report script (it needs matplotlib, so it is shown for reading only) is supposed to create
+  `report.png` with two charts side by side. When they run it on their laptop, a window opens; after they close it,
+  `report.png` turns out to be an empty white image. They also say "the title ended up in the wrong place".
+  `hours` and `scores` are lists of 40 numbers.
+code: |
+  import matplotlib.pyplot as plt
+
+  fig, axes = plt.subplots(1, 2, figsize=(10, 4))
+
+  axes[0].hist(scores, bins=8, color="steelblue", edgecolor="white")
+  axes[0].set_title("Score distribution")
+  axes[0].set_xlabel("Score")
+
+  axes[1].scatter(hours, scores, alpha=0.7)
+  axes[1].set_xlabel("Hours studied")
+  axes[1].set_ylabel("Score")
+
+  plt.title("Study report - spring term")
+  fig.tight_layout()
+  plt.show()
+  fig.savefig("report.png", dpi=150)
+question: Which statement is correct?
+options:
+  - "plt.subplots(1, 2) creates two charts stacked vertically, and plt.title puts one title above the whole figure"
+  - "The figure has two Axes side by side. plt.title acts on the current Axes - the last one created, the scatter plot - so it labels the right panel instead of the figure; use fig.suptitle for a figure title. plt.show() may close the figure, so savefig must be called before show (or show removed in a script)"
+  - "The script fails because hist and scatter cannot be on the same figure"
+  - "fig.savefig after plt.show() always works because the figure object is kept until the program ends"
+answer: 1
+hints:
+  - "plt.subplots(nrows, ncols) - which number is the rows?"
+  - "pyplot functions such as plt.title work on the 'current' Axes. Which one is current after the subplots call?"
+  - In a non-interactive run, what happens to open figures when plt.show() returns?
+explanation: |
+  `plt.subplots(1, 2)` returns one `Figure` and an array of two `Axes` in **one row**. Mixing the object-oriented API
+  with a pyplot state call is what put the title in the wrong place: `plt.title` sets the title of the **current
+  Axes**, which is the last one created - `axes[1]`, the scatter plot. A title for the whole figure is
+  `fig.suptitle(...)`. With an interactive backend, `plt.show()` blocks until the window is closed, and closing it
+  destroys the figure's canvas, so a following `savefig` writes an empty image. Save first, then show - and in a
+  batch script on a server you usually do not call `show` at all, but `plt.close(fig)` after saving.

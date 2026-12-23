@@ -12,6 +12,7 @@ objectives:
   - Fix the most common database bottlenecks - N+1 queries, missing indexes, unbounded queries - and size the connection pool.
   - Cache expensive, rarely changing results with @EnableCaching and @Cacheable, including eviction.
   - Explain when Java 21 virtual threads help a Spring Boot application.
+challenges: [spring-performance-ch-predict-query-count, spring-performance-ch-pool-bottleneck]
 quiz:
   - type: choice
     question: Users report a slow book search. What should you do first?

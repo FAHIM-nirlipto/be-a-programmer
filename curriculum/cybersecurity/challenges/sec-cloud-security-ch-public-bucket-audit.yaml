@@ -1,0 +1,176 @@
+id: sec-cloud-security-ch-public-bucket-audit
+title: The bucket audit that said "all private"
+module: sec-cloud-security
+type: find-bug
+difficulty: medium
+minutes: 25
+objective: Detect publicly exposed object storage from ACLs and bucket policies, and respect Block Public Access.
+lessons: [sec-cloud-security]
+language: python
+instructions: |
+  A colleague wrote a script that audits exported storage settings (a JSON file - no cloud access needed). It
+  reported every bucket as fine, yet the school's exam papers turned up on a search engine. Find and fix the bugs.
+
+  **Input (stdin)**: a JSON array of buckets. Each bucket may have:
+
+  * `name` (always present)
+  * `block_public_access` - `true` or `false`; **missing means false** (older buckets)
+  * `acl` - a list of grantee names, e.g. `["owner", "AllUsers"]`
+  * `policy` - a list of statements with `Sid`, `Effect` and `Principal`
+
+  **Rules** - a bucket has public settings when:
+
+  * its ACL grants to `AllUsers` (anyone on the internet) **or** `AuthenticatedUsers` (anyone with any cloud
+    account - effectively public), reported as `acl <grantee>`, in ACL order;
+  * **or** a policy statement with `"Effect": "Allow"` has a principal of everyone: `"*"`, or an object
+    `{"AWS": "*"}`, or `{"AWS": [..., "*", ...]}`, reported as `policy <Sid>` (ACL reasons first). A `Deny` with
+    principal `"*"` restricts access and is **not** public.
+
+  **Output** per bucket, in input order:
+
+  * no public settings -> `PRIVATE <name>`
+  * public settings but `block_public_access` is true -> `BLOCKED <name>: <reasons>` (still worth cleaning up)
+  * otherwise -> `PUBLIC <name>: <reasons>`
+
+  Reasons are joined with `, `. The last line is `<n> of <total> buckets public` (only PUBLIC counts).
+starter: |
+  import json
+  import sys
+
+
+  def public_reasons(bucket):
+      reasons = []
+      for grantee in bucket.get("acl", []):
+          if grantee == "AllUsers":
+              reasons.append(f"acl {grantee}")
+      return reasons
+
+
+  buckets = json.loads(sys.stdin.read())
+  exposed = 0
+  for bucket in buckets:
+      reasons = public_reasons(bucket)
+      if not reasons:
+          print(f"PRIVATE {bucket['name']}")
+      elif bucket.get("block_public_access", False):
+          print(f"BLOCKED {bucket['name']}: {', '.join(reasons)}")
+      else:
+          exposed += 1
+          print(f"PUBLIC {bucket['name']}: {', '.join(reasons)}")
+  print(f"{exposed} of {len(buckets)} buckets public")
+hints:
+  - "Compare the rules in the instructions with public_reasons() line by line. How many ways to become public does the code check, and how many does the task list?"
+  - "AuthenticatedUsers is not 'our staff' - it means any account holder of the cloud provider. And the bucket policy is never read at all."
+  - "Add a helper principal_is_everyone(principal) that returns True for '*', and for a dict whose 'AWS' value is '*' or a list containing '*'. Only count statements whose Effect is 'Allow'."
+tests:
+  - name: open ACL and an open bucket policy
+    input: |
+      [
+        {"name": "school-website-assets", "block_public_access": false, "acl": ["owner", "AllUsers"], "policy": []},
+        {"name": "student-records", "block_public_access": true, "acl": ["owner"], "policy": []},
+        {"name": "exam-papers-2026", "block_public_access": false, "acl": ["owner"],
+         "policy": [{"Sid": "ShareWithEveryone", "Effect": "Allow", "Principal": "*", "Action": "s3:GetObject"}]}
+      ]
+    expected: |
+      PUBLIC school-website-assets: acl AllUsers
+      PRIVATE student-records
+      PUBLIC exam-papers-2026: policy ShareWithEveryone
+      2 of 3 buckets public
+  - name: authenticated users and a blocked bucket
+    input: |
+      [
+        {"name": "payroll-exports", "block_public_access": false, "acl": ["owner", "AuthenticatedUsers"], "policy": []},
+        {"name": "backups", "block_public_access": true, "acl": ["AllUsers"],
+         "policy": [{"Sid": "Old", "Effect": "Allow", "Principal": "*", "Action": "s3:GetObject"}]}
+      ]
+    expected: |
+      PUBLIC payroll-exports: acl AuthenticatedUsers
+      BLOCKED backups: acl AllUsers, policy Old
+      1 of 2 buckets public
+  - name: deny statements, partner accounts, principal lists and missing keys
+    input: |
+      [
+        {"name": "audit-logs", "block_public_access": false, "acl": ["owner"],
+         "policy": [{"Sid": "DenyDeletes", "Effect": "Deny", "Principal": "*", "Action": "s3:DeleteObject"},
+                    {"Sid": "PartnerRead", "Effect": "Allow", "Principal": {"AWS": "arn:aws:iam::111122223333:root"}, "Action": "s3:GetObject"}]},
+        {"name": "media", "block_public_access": false,
+         "policy": [{"Sid": "Cdn", "Effect": "Allow", "Principal": {"AWS": ["arn:aws:iam::111122223333:root", "*"]}, "Action": "s3:GetObject"}]},
+        {"name": "tmp", "acl": ["AllUsers", "AuthenticatedUsers"]}
+      ]
+    expected: |
+      PRIVATE audit-logs
+      PUBLIC media: policy Cdn
+      PUBLIC tmp: acl AllUsers, acl AuthenticatedUsers
+      2 of 3 buckets public
+    hidden: true
+  - name: no buckets exported
+    input: |
+      []
+    expected: |
+      0 of 0 buckets public
+    hidden: true
+  - name: dict principal with a single star string
+    input: |
+      [
+        {"name": "public-datasets", "block_public_access": true,
+         "policy": [{"Sid": "OpenData", "Effect": "Allow", "Principal": {"AWS": "*"}, "Action": "s3:GetObject"}]},
+        {"name": "uploads", "block_public_access": false, "acl": ["owner"],
+         "policy": [{"Sid": "AnyoneCanWrite", "Effect": "Allow", "Principal": {"AWS": "*"}, "Action": "s3:PutObject"}]}
+      ]
+    expected: |
+      BLOCKED public-datasets: policy OpenData
+      PUBLIC uploads: policy AnyoneCanWrite
+      1 of 2 buckets public
+    hidden: true
+explanation: |
+  The original script checked only one of the three ways a bucket becomes public. **AuthenticatedUsers** sounds
+  private, but it means every account holder of the cloud provider - millions of strangers - so it is treated as
+  public. And the **bucket policy** was never read, although an `Allow` for principal `"*"` is the most common way
+  buckets are opened today. Both bugs produce the most dangerous kind of security tool: one that reports
+  "all clear" when it is wrong.
+
+  The fix adds `AuthenticatedUsers` to the set of public grantees and inspects every policy statement, normalising
+  the three shapes a principal can take. Only `Allow` statements open access; a `Deny` for `"*"` is a protective
+  rule. Block Public Access overrides ACLs and policies, so those buckets are reported as BLOCKED - not exposed
+  right now, but one setting away from it, which is why the report still lists them. Real audits use the
+  provider's own analysers (for example IAM Access Analyzer or Security Command Center) for the full rules.
+solution: |
+  import json
+  import sys
+
+  PUBLIC_GRANTEES = {"AllUsers", "AuthenticatedUsers"}
+
+
+  def principal_is_everyone(principal):
+      if principal == "*":
+          return True
+      if isinstance(principal, dict):
+          values = principal.get("AWS", [])
+          values = [values] if isinstance(values, str) else values
+          return "*" in values
+      return False
+
+
+  def public_reasons(bucket):
+      reasons = []
+      for grantee in bucket.get("acl", []):
+          if grantee in PUBLIC_GRANTEES:
+              reasons.append(f"acl {grantee}")
+      for statement in bucket.get("policy", []):
+          if statement.get("Effect") == "Allow" and principal_is_everyone(statement.get("Principal")):
+              reasons.append(f"policy {statement.get('Sid', '?')}")
+      return reasons
+
+
+  buckets = json.loads(sys.stdin.read())
+  exposed = 0
+  for bucket in buckets:
+      reasons = public_reasons(bucket)
+      if not reasons:
+          print(f"PRIVATE {bucket['name']}")
+      elif bucket.get("block_public_access", False):
+          print(f"BLOCKED {bucket['name']}: {', '.join(reasons)}")
+      else:
+          exposed += 1
+          print(f"PUBLIC {bucket['name']}: {', '.join(reasons)}")
+  print(f"{exposed} of {len(buckets)} buckets public")

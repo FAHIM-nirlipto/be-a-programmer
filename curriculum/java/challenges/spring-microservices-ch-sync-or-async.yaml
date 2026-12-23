@@ -1,0 +1,35 @@
+id: spring-microservices-ch-sync-or-async
+title: Call it, or publish an event?
+module: spring-microservices
+type: multiple-choice
+difficulty: medium
+minutes: 8
+objective: Decide between a synchronous REST call and asynchronous messaging from what the caller needs to know right now.
+lessons: [spring-microservices]
+instructions: |
+  The library platform has a **loan service**. When a member borrows a book, two things must happen:
+
+  1. The loan may only be created if the **inventory service** confirms that a copy is available. The member sees
+     "Loan confirmed" or "No copy available" on screen.
+  2. Afterwards the **notification service** sends a confirmation email, the **analytics service** updates its
+     dashboards, and the **loyalty service** adds points. Last month the email provider was down for an hour, and
+     **no loans could be created** during that time because the loan service called all three directly.
+question: Which design fits best?
+options:
+  - "Call all four services synchronously with RestClient, but increase the timeouts to 60 seconds"
+  - "Check inventory with a synchronous RestClient call (with a short timeout and a circuit breaker), and after saving the loan publish a LoanCreated event to Kafka or RabbitMQ that notification, analytics and loyalty consume on their own"
+  - "Publish every step as an event, including the inventory check, and tell the member 'Loan confirmed' immediately"
+  - "Merge all five services into the loan service so nothing can fail"
+answer: 1
+hints:
+  - For which step does the loan service need an answer before it can reply to the member?
+  - Which steps can happen a few seconds later without the member noticing - and should their outages affect borrowing?
+explanation: |
+  Step 1 is a question the loan service needs answered **before** it can reply, so a synchronous call is right -
+  protected by a short timeout and a circuit breaker so a slow inventory service fails fast with a clear message.
+  Step 2 is a set of **reactions** to something that already happened. Publishing one `LoanCreated` event decouples
+  the services: the loan is confirmed even if email is down, the consumers process the event when they recover,
+  and a new consumer can be added without changing the loan service. The price is **eventual consistency** - the
+  loyalty points appear a moment later. Longer timeouts only make outages slower, confirming before checking stock
+  breaks the business rule, and merging everything back is a valid choice for a small team but does not answer
+  this design question.

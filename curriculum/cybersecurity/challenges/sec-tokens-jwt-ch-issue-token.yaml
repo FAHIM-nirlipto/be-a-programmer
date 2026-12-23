@@ -1,0 +1,126 @@
+id: sec-tokens-jwt-ch-issue-token
+title: "Complete the HS256 token issuer"
+module: sec-tokens-jwt
+type: complete-code
+difficulty: medium
+minutes: 25
+objective: Build a JWT byte-for-byte - compact JSON, base64url without padding, and an HMAC-SHA256 signature over the encoded parts.
+lessons: [sec-tokens-jwt]
+language: python
+instructions: |
+  The login endpoint of your practice API must issue short-lived access tokens. Fill in the three `TODO`s so the
+  program prints a correct HS256 JWT.
+
+  **Input** (stdin, five lines): secret, subject (`sub`), role, issued-at time `iat` (Unix seconds) and the
+  lifetime in seconds.
+
+  **Output**: one line, the token `base64url(header).base64url(payload).base64url(signature)` where
+
+  * header is exactly `{"alg":"HS256","typ":"JWT"}`
+  * payload is `{"sub":...,"role":...,"iat":...,"exp":...}` in that key order, with `exp = iat + lifetime`
+  * both are serialised with `json.dumps(obj, separators=(",", ":"))` (no spaces)
+  * base64url means the URL-safe alphabet with the `=` padding removed
+  * the signature is HMAC-SHA256 with the UTF-8 secret over the ASCII text `header_b64 + "." + payload_b64`
+
+  Your output must match byte-for-byte, because any other byte changes the signature.
+starter: |
+  import base64
+  import hashlib
+  import hmac
+  import json
+  import sys
+
+  def b64url(data: bytes) -> str:
+      # TODO 1: URL-safe base64 without '=' padding
+      return base64.b64encode(data).decode()
+
+  def compact(obj) -> bytes:
+      return json.dumps(obj, separators=(",", ":")).encode()
+
+  def issue(secret, sub, role, iat, lifetime):
+      header = {"alg": "HS256", "typ": "JWT"}
+      # TODO 2: build the payload with sub, role, iat and exp (in that order)
+      payload = {"sub": sub}
+      signing_input = f"{b64url(compact(header))}.{b64url(compact(payload))}"
+      # TODO 3: sign signing_input with HMAC-SHA256 and append the base64url signature
+      return signing_input
+
+  secret, sub, role, iat, lifetime = sys.stdin.read().splitlines()[:5]
+  print(issue(secret, sub, role, int(iat), int(lifetime)))
+hints:
+  - "Look at the first character that differs from the expected token. Is it in the header, the payload or the signature?"
+  - "base64.urlsafe_b64encode(data).rstrip(b'=').decode() gives base64url. exp is iat + lifetime, and iat/exp must be integers, not strings."
+  - "signature = hmac.new(secret.encode(), signing_input.encode(), hashlib.sha256).digest(); return f'{signing_input}.{b64url(signature)}'."
+tests:
+  - name: student token valid for 15 minutes
+    input: |
+      classroom-demo-secret
+      rina
+      student
+      1766448000
+      900
+    expected: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJyaW5hIiwicm9sZSI6InN0dWRlbnQiLCJpYXQiOjE3NjY0NDgwMDAsImV4cCI6MTc2NjQ0ODkwMH0.123L4uemsWFOT6WqyOPWgoYvSvQY9HaBQ-iwcPfijVo"
+  - name: teacher token valid for one hour
+    input: |
+      k3y!
+      karim
+      teacher
+      1700000000
+      3600
+    expected: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJrYXJpbSIsInJvbGUiOiJ0ZWFjaGVyIiwiaWF0IjoxNzAwMDAwMDAwLCJleHAiOjE3MDAwMDM2MDB9.nfPnDCR1Z0_ClmvdpCjWnw4a_eFaPEOTTsU7BM3bPDw"
+  - name: tiny values at the epoch
+    input: |
+      x
+      a
+      admin
+      0
+      1
+    expected: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhIiwicm9sZSI6ImFkbWluIiwiaWF0IjowLCJleHAiOjF9.DoCeJGDxubhabbfyRBQoUstoiNfy-aGbkD-Iq0P_0Kw"
+    hidden: true
+  - name: one-day support token
+    input: |
+      another-secret
+      sadia_01
+      support
+      1766448000
+      86400
+    expected: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJzYWRpYV8wMSIsInJvbGUiOiJzdXBwb3J0IiwiaWF0IjoxNzY2NDQ4MDAwLCJleHAiOjE3NjY1MzQ0MDB9.mKovBRnHgmbYJ3kL-oI3fCJpASG-k-TiE2Pg8mcpF4s"
+    hidden: true
+checks:
+  mustContain: ["hmac", "sha256", "urlsafe_b64encode"]
+explanation: |
+  A JWT is just carefully formatted text, so issuing one correctly means getting every byte right:
+
+  * **Compact JSON.** The signature covers the exact bytes. `{"alg": "HS256"}` with spaces is a different string,
+    so it encodes and signs differently. Verifiers never re-serialise the JSON - they check the encoded text exactly
+    as received, which is why the issuer's choice simply has to be consistent.
+  * **base64url without padding** keeps the token safe in URLs and HTTP headers. Standard Base64 would produce `+`,
+    `/` and `=`.
+  * **Numbers stay numbers.** `"iat":"1766448000"` (a string) would break the verifier's `exp` check.
+  * **HMAC over the encoded parts.** The signing input is `header_b64.payload_b64`, not the raw JSON.
+
+  The `exp` claim is what makes the token short-lived - 15 minutes for an access token is a common choice, with a
+  refresh token for getting a new one. In a real service the secret is at least 32 random bytes from a secrets
+  manager, not a word like `x`; the tiny secret here only keeps the test readable.
+solution: |
+  import base64
+  import hashlib
+  import hmac
+  import json
+  import sys
+
+  def b64url(data: bytes) -> str:
+      return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
+
+  def compact(obj) -> bytes:
+      return json.dumps(obj, separators=(",", ":")).encode()
+
+  def issue(secret, sub, role, iat, lifetime):
+      header = {"alg": "HS256", "typ": "JWT"}
+      payload = {"sub": sub, "role": role, "iat": iat, "exp": iat + lifetime}
+      signing_input = f"{b64url(compact(header))}.{b64url(compact(payload))}"
+      signature = hmac.new(secret.encode("utf-8"), signing_input.encode(), hashlib.sha256).digest()
+      return f"{signing_input}.{b64url(signature)}"
+
+  secret, sub, role, iat, lifetime = sys.stdin.read().splitlines()[:5]
+  print(issue(secret, sub, role, int(iat), int(lifetime)))

@@ -12,6 +12,7 @@ objectives:
   - Choose between synchronous REST calls (RestClient) and asynchronous messaging (Kafka, RabbitMQ).
   - Make service calls resilient with timeouts, retries and circuit breakers (Resilience4j).
   - Describe gateways, service discovery, database-per-service, eventual consistency and distributed tracing.
+challenges: [spring-microservices-ch-retry-backoff, spring-microservices-ch-sync-or-async]
 quiz:
   - type: choice
     question: What is usually the best starting point for a new product with a small team?

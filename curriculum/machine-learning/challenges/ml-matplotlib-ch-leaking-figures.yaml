@@ -1,0 +1,39 @@
+id: ml-matplotlib-ch-leaking-figures
+title: Twelve charts, but every line is on every chart
+module: ml-matplotlib
+type: multiple-choice
+difficulty: medium
+minutes: 8
+objective: Prefer one explicit Figure and Axes per chart, and close figures in loops.
+lessons: [ml-matplotlib]
+instructions: |
+  A script saves one monthly sales chart per product (it needs matplotlib, so it is shown for reading only):
+
+  ```python norun
+  import matplotlib.pyplot as plt
+
+  for product, monthly in sales.items():          # 12 products
+      plt.plot(range(1, 13), monthly, label=product)
+      plt.legend()
+      plt.savefig(f"charts/{product}.png")
+  ```
+
+  The first PNG looks right. The second shows two lines, the third shows three, and the last one shows all twelve.
+  After many runs in a notebook, matplotlib also warns: `More than 20 figures have been opened`.
+question: What is the best fix?
+options:
+  - "Call plt.legend() before plt.plot() so each chart gets its own legend"
+  - "Create a new Figure and Axes in every iteration - fig, ax = plt.subplots() - draw with ax.plot, ax.legend and fig.savefig, then plt.close(fig) to free it"
+  - "Save the charts as .svg instead of .png"
+  - "Use plt.show() instead of plt.savefig so that the figure is reset automatically"
+answer: 1
+hints:
+  - "plt.plot draws on the current Axes. Does anything in the loop create a new one?"
+  - The warning says figures are being kept in memory. Which call releases a figure?
+explanation: |
+  The pyplot functions draw on the **current** Figure and Axes, and nothing in the loop ever creates a new one, so
+  every iteration adds another line to the same chart before saving it. Creating `fig, ax = plt.subplots()` inside the
+  loop gives each product its own clean canvas, and using `ax.` and `fig.` methods makes it obvious which chart you
+  are drawing on - the object-oriented style recommended for scripts. `plt.close(fig)` releases the memory; without
+  it, long loops and notebooks pile up open figures (hence the warning about more than 20). The file format and the
+  order of `legend` do not matter, and `plt.show()` is for interactive viewing, not for saving files.

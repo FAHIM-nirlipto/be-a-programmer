@@ -230,6 +230,40 @@ supported there.
 8. Calls: `send_confirmation.delay(42)`, or `send_confirmation.apply_async(args=[42], countdown=60,
    queue="emails")` for options.
 
+## Going further
+
+**Sending only after the data is saved.** A view usually creates a `Registration` and enqueues the e-mail in the
+same request. If the task is sent before the transaction commits, a fast worker can look for a row that does not
+exist yet - or that is later rolled back. Wrap the call in `transaction.on_commit`; Celery 5.4 and later also offer
+a shortcut on tasks created through a Django-configured app:
+
+```python norun
+from django.db import transaction
+
+def register(request, event_id):
+    with transaction.atomic():
+        reg = Registration.objects.create(event_id=event_id, student=request.user)
+        transaction.on_commit(lambda: send_confirmation.delay(reg.id))
+    # Celery 5.4+: send_confirmation.delay_on_commit(reg.id)
+```
+
+**Why idempotency matters so much.** Celery promises *at least once* delivery when you use late acks and retries,
+never *exactly once*. A worker can finish sending an e-mail and crash a millisecond before acknowledging, and the
+message comes back. That is why `send_confirmation` checks `confirmation_sent_at` before doing anything: the second
+run finds the flag and stops. Design every task so that running it twice is harmless.
+
+**Composing work.** Celery's *canvas* lets you build workflows from small tasks: `chain(a.s(1), b.s())` runs `b`
+with the result of `a`, `group(...)` runs tasks in parallel, and `chord(group, callback)` runs a callback when the
+whole group is done. Chords (and waiting on a group's results) need a result backend - one more reason to keep
+workflows small and readable.
+
+**Long tasks and prefetching.** By default each worker process reserves several messages in advance
+(`worker_prefetch_multiplier`, default 4). For a queue of slow PDF exports, set `CELERY_WORKER_PREFETCH_MULTIPLIER = 1`
+together with late acks, so one slow job does not hold other messages hostage while idle workers wait.
+
+**Watching it run.** `celery -A config inspect active` lists running tasks, and **Flower** (`pip install flower`,
+`celery -A config flower`) gives a web dashboard of workers, queues, retries and failures.
+
 ## Common mistakes
 
 * **Passing model instances** to `delay()` - the default JSON serializer refuses them, and pickling would send stale
@@ -240,6 +274,15 @@ supported there.
 * **Storing results nobody reads** - the result backend fills up; set `ignore_result=True` or no backend.
 * **Testing by running a real broker in unit tests** - use `CELERY_TASK_ALWAYS_EAGER = True` in test settings, or
   call the task function directly (`send_confirmation.run(42)` / `send_confirmation(42)`).
+* **Long countdowns on the Redis broker.** Redis redelivers any unacknowledged message after the
+  `visibility_timeout` (one hour by default). A task scheduled with `countdown=86400` sits reserved for a day and can
+  be delivered again and again. Use beat or a database "send at" column for far-future work, or raise
+  `CELERY_BROKER_TRANSPORT_OPTIONS = {"visibility_timeout": ...}` deliberately.
+* **Retrying exceptions that will never succeed.** `autoretry_for=(Exception,)` also retries
+  `Registration.DoesNotExist` and programming errors, burning five attempts on a bug. List only transient errors
+  such as network and SMTP failures.
+* **Relying on time limits on Windows.** Hard and soft limits depend on signals that Windows does not provide, so
+  with `--pool=solo` a stuck task runs forever. Test time-limit behaviour on Linux or in Docker.
 
 ## Mini assignment
 

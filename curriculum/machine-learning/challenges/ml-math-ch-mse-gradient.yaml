@@ -1,0 +1,106 @@
+id: ml-math-ch-mse-gradient
+title: Loss and gradient of a straight-line model
+module: ml-math
+type: find-bug
+difficulty: medium
+minutes: 25
+objective: Turn the sum notation of mean squared error and its partial derivatives into correct Python code.
+lessons: [ml-math]
+language: python
+instructions: |
+  A linear model predicts `y_hat = w * x + b`. Training needs two things for the current `w` and `b`:
+
+  ```text
+  loss    MSE    = (1/n) * sum( (y_hat_i - y_i)^2 )
+  slope   dL/dw  = (2/n) * sum( (y_hat_i - y_i) * x_i )
+          dL/db  = (2/n) * sum( (y_hat_i - y_i) )
+  ```
+
+  The gradient says in which direction the loss grows; gradient descent then steps the opposite way.
+
+  **Input (stdin):** the first two numbers are `w` and `b`, followed by pairs `x y` (at least one pair; numbers are
+  separated by spaces or newlines and may be negative or decimal).
+
+  **Output:** three lines, each value with four decimals:
+
+  ```text
+  mse 4.6667
+  grad_w -9.3333
+  grad_b -4.0000
+  ```
+
+  The starter runs, but its gradients are wrong. Fix it so it matches the formulas exactly. No NumPy - plain
+  Python only.
+starter: |
+  import sys
+
+  data = [float(v) for v in sys.stdin.read().split()]
+  w, b = data[0], data[1]
+  xs, ys = data[2::2], data[3::2]
+  n = len(xs)
+
+  errors = [y - (w * x + b) for x, y in zip(xs, ys)]
+  mse = sum(e * e for e in errors) / n
+  grad_w = sum(errors) / n
+  grad_b = sum(errors) / n
+
+  print(f"mse {mse:.4f}")
+  print(f"grad_w {grad_w:.4f}")
+  print(f"grad_b {grad_b:.4f}")
+hints:
+  - The MSE line is already right because squaring hides the sign. Compare the starter's error with the formula - is it y_hat - y or y - y_hat?
+  - Both gradients are missing the factor 2 that comes from differentiating the square.
+  - Only dL/dw multiplies each error by its own x_i - use zip(errors, xs).
+tests:
+  - name: under-predicting line
+    input: "1 0\n1 2\n2 4\n3 6\n"
+    expected: |
+      mse 4.6667
+      grad_w -9.3333
+      grad_b -4.0000
+  - name: perfect fit
+    input: "2 1\n0 1\n1 3\n2 5\n"
+    expected: |
+      mse 0.0000
+      grad_w 0.0000
+      grad_b 0.0000
+  - name: single point with negative x
+    input: "0.5 -1\n-2 3\n"
+    expected: |
+      mse 25.0000
+      grad_w 20.0000
+      grad_b -10.0000
+    hidden: true
+  - name: decimals on one line
+    input: "0 0 1.5 0.5 2.5 -1.5"
+    expected: |
+      mse 1.2500
+      grad_w 3.0000
+      grad_b 1.0000
+    hidden: true
+explanation: |
+  The derivative of `(y_hat - y)^2` with respect to `y_hat` is `2 * (y_hat - y)`; the chain rule then multiplies by
+  `d y_hat / d w = x` for the weight and by `d y_hat / d b = 1` for the bias. That gives the factor 2, the extra
+  `x_i` in `dL/dw`, and the sign convention `y_hat - y`. With the starter's `y - y_hat` the gradient points the wrong
+  way, so a gradient-descent step `w = w - lr * grad_w` would push the line **away** from the data. In the first test
+  the line predicts too low, so both gradients are negative: decreasing the loss means increasing `w` and `b`.
+  In test 3, `x` is negative, so `dL/dw` is positive even though the prediction is too low - exactly the kind of
+  case where forgetting `x_i` goes unnoticed on simple data.
+solution: |
+  import sys
+
+  data = [float(v) for v in sys.stdin.read().split()]
+  w, b = data[0], data[1]
+  xs, ys = data[2::2], data[3::2]
+  n = len(xs)
+
+  errors = [(w * x + b) - y for x, y in zip(xs, ys)]
+  mse = sum(e * e for e in errors) / n
+  grad_w = 2 / n * sum(e * x for e, x in zip(errors, xs))
+  grad_b = 2 / n * sum(errors)
+
+  print(f"mse {mse:.4f}")
+  print(f"grad_w {grad_w:.4f}")
+  print(f"grad_b {grad_b:.4f}")
+checks:
+  mustNotContain: ["import\\s+numpy", "from\\s+numpy"]

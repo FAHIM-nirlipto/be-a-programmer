@@ -1,0 +1,199 @@
+id: sec-forensics-ch-verify-hashes
+title: Verify an evidence manifest and detect tampering
+module: sec-forensics
+type: write-code
+difficulty: medium
+minutes: 35
+objective: Compare SHA-256 hashes of evidence content with a recorded manifest and report every integrity problem.
+lessons: [sec-forensics]
+language: python
+instructions: |
+  At acquisition, the incident lead recorded a SHA-256 manifest of the evidence collected from **your company's own
+  server**. Now the evidence has been handed to you. Before any analysis, verify it.
+
+  **Input (stdin)** has two sections:
+
+  ```text
+  MANIFEST
+  <sha256-hex>  <file name>
+  ...
+  FILES
+  == <file name>
+  <content line>
+  <content line>
+  == <next file name>
+  ...
+  ```
+
+  * Manifest lines use the `sha256sum` style: hash, whitespace, name. Hex digits may be upper or lower case.
+  * A file's content is every line after its `== <name>` header up to the next header (or the end of the input),
+    **each line followed by `\n`**, encoded as UTF-8. A header followed directly by another header is an empty
+    file. Blank lines inside a file are part of its content. File names contain no spaces.
+
+  **Output:**
+
+  * For each manifest entry, in manifest order: `OK <name>`, `TAMPERED <name>` (hash differs) or
+    `MISSING <name>` (no such file was handed over).
+  * Then, for each file that is not in the manifest, in the order it appears: `UNEXPECTED <name>`.
+  * Finally `verdict: CLEAN` if there were no problems, otherwise `verdict: FAILED issues=<count>`.
+starter: |
+  import sys
+  import hashlib
+
+
+  def main():
+      lines = sys.stdin.read().splitlines()
+      manifest = {}      # name -> expected hash
+      files = {}         # name -> content bytes
+      # TODO: parse the MANIFEST and FILES sections, hash every file with SHA-256,
+      #       print OK / TAMPERED / MISSING / UNEXPECTED and the verdict
+      print("verdict: CLEAN")
+
+
+  main()
+hints:
+  - "Walk the lines once with a `section` variable. In FILES, a line starting with '== ' starts a new file: remember its name and start an empty list of lines."
+  - "Content is ''.join(line + '\\n' for line in lines_of_that_file).encode('utf-8') - an empty list gives b'', whose SHA-256 starts with e3b0c442. Do not strip lines: one blank line or space is a real change."
+  - "Use dicts that keep insertion order. Compare hashlib.sha256(content).hexdigest() with expected.lower(). Count every TAMPERED, MISSING and UNEXPECTED line as an issue."
+tests:
+  - name: everything intact
+    input: |
+      MANIFEST
+      90e3fd3b0359ca4288ac8e9cd26c7c827d0b07e288c49eb382895566271d9202  auth.log
+      71d26125f691d42908aacbcda8cccd0819b756f603687f8a6f0b572def002b7e  notes.txt
+      FILES
+      == auth.log
+      Dec 23 02:14:09 web1 sshd[907]: Accepted password for root from 203.0.113.50 port 50133 ssh2
+      == notes.txt
+      seized laptop HR-07
+      serial 5CG1234XYZ
+    expected: |
+      OK auth.log
+      OK notes.txt
+      verdict: CLEAN
+  - name: edited log, missing report and an extra script
+    input: |
+      MANIFEST
+      90e3fd3b0359ca4288ac8e9cd26c7c827d0b07e288c49eb382895566271d9202  auth.log
+      d748eace742704a6fec7a08dfe9bd0684b92f9941faba5294ba7e93c637c1151  report.txt
+      71d26125f691d42908aacbcda8cccd0819b756f603687f8a6f0b572def002b7e  notes.txt
+      FILES
+      == notes.txt
+      seized laptop HR-07
+      serial 5CG1234XYZ
+      == auth.log
+      Dec 23 02:14:09 web1 sshd[907]: Accepted password for root from 198.51.100.23 port 50133 ssh2
+      == cleanup.sh
+      rm -f /var/log/auth.log.1
+    expected: |
+      TAMPERED auth.log
+      MISSING report.txt
+      OK notes.txt
+      UNEXPECTED cleanup.sh
+      verdict: FAILED issues=3
+  - name: upper-case hash and an empty file
+    input: |
+      MANIFEST
+      E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855  empty.tmp
+      27814B98660E4C173976F8C5298D213959529FEEFFF325B60A5D42B5FAE7F096  access.log
+      FILES
+      == empty.tmp
+      == access.log
+      198.51.100.23 - - [23/Dec/2026:02:20:11 +0000] "GET /admin HTTP/1.1" 403 512
+    expected: |
+      OK empty.tmp
+      OK access.log
+      verdict: CLEAN
+    hidden: true
+  - name: one inserted blank line is tampering
+    input: |
+      MANIFEST
+      e9024f1a07d29d52ad3aa5e1a18e94db1f3a9fd32b89e39d47c472cd99071e13  two.txt
+      FILES
+      == two.txt
+      line one
+
+      line two
+    expected: |
+      TAMPERED two.txt
+      verdict: FAILED issues=1
+    hidden: true
+  - name: a one-character change in the status code
+    input: |
+      MANIFEST
+      27814b98660e4c173976f8c5298d213959529feefff325b60a5d42b5fae7f096  access.log
+      FILES
+      == access.log
+      198.51.100.23 - - [23/Dec/2026:02:20:11 +0000] "GET /admin HTTP/1.1" 200 512
+    expected: |
+      TAMPERED access.log
+      verdict: FAILED issues=1
+    hidden: true
+  - name: nothing handed over at all
+    input: |
+      MANIFEST
+      90e3fd3b0359ca4288ac8e9cd26c7c827d0b07e288c49eb382895566271d9202  auth.log
+      FILES
+    expected: |
+      MISSING auth.log
+      verdict: FAILED issues=1
+    hidden: true
+explanation: |
+  Integrity verification is mechanical on purpose - it must give the same answer whoever runs it:
+
+  1. Rebuild **exactly** the bytes that were hashed. Each content line gets its `\n` back, nothing is stripped, and
+     the text is encoded as UTF-8. An empty file is `b""`, whose well-known SHA-256 begins `e3b0c442`.
+  2. Hash with SHA-256 and compare against the recorded value in a normalised form (`.lower()`), because tools print
+     hex in different cases.
+  3. Report three different problems, because they mean different things: **TAMPERED** (the content changed after
+     acquisition), **MISSING** (part of the evidence was lost), **UNEXPECTED** (something was added - here a script
+     that deletes logs, which deserves attention of its own).
+
+  The hidden tests show why "close enough" is not a thing in forensics: a single inserted blank line, or `403`
+  becoming `200` in a web log (hiding that the attacker was refused), produces a completely different hash. A
+  verdict of FAILED does not mean the analyst did something wrong - it means this copy cannot be trusted and a
+  fresh copy must be made from the preserved original.
+solution: |
+  import sys
+  import hashlib
+
+
+  def main():
+      manifest = {}
+      files = {}
+      section, current = None, None
+      for line in sys.stdin.read().splitlines():
+          if section != "FILES" and line.strip() in ("MANIFEST", "FILES"):
+              section = line.strip()
+              continue
+          if section == "MANIFEST":
+              if line.strip():
+                  digest, name = line.split(None, 1)
+                  manifest[name.strip()] = digest.lower()
+          elif section == "FILES":
+              if line.startswith("== "):
+                  current = line[3:].strip()
+                  files[current] = []
+              elif current is not None:
+                  files[current].append(line)
+
+      issues = 0
+      for name, expected in manifest.items():
+          if name not in files:
+              print(f"MISSING {name}")
+              issues += 1
+              continue
+          content = "".join(l + "\n" for l in files[name]).encode("utf-8")
+          if hashlib.sha256(content).hexdigest() == expected:
+              print(f"OK {name}")
+          else:
+              print(f"TAMPERED {name}")
+              issues += 1
+      for name in files:
+          if name not in manifest:
+              print(f"UNEXPECTED {name}")
+              issues += 1
+      print("verdict: CLEAN" if issues == 0 else f"verdict: FAILED issues={issues}")
+
+
+  main()

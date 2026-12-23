@@ -12,6 +12,7 @@ objectives:
   - Write a .gitignore for Maven/Gradle/IntelliJ projects and keep secrets out of Git.
   - Follow a feature-branch workflow from branch to pull request to merge.
   - Write clear commit messages and resolve a simple merge conflict.
+challenges: [java-git-ch-merge-conflict, java-git-ch-leaked-password]
 quiz:
   - type: choice
     question: Which of these should NOT be committed in a Java project?

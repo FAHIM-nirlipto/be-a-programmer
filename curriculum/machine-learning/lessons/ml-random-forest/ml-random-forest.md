@@ -12,7 +12,7 @@ objectives:
   - Generate bootstrap samples and out-of-bag rows with a seeded random generator.
   - Combine tree predictions with majority vote (classification) or averaging (regression).
   - Tune the key RandomForest hyperparameters and read feature importances carefully.
-challenges: []
+challenges: [ml-random-forest-ch-oob-accuracy, ml-random-forest-ch-overfit-importance]
 projects: [ml-classification-pipeline]
 quiz:
   - type: choice

@@ -1,0 +1,144 @@
+id: sec-log-analyzer
+title: Security Log Analyser with Detection Rules
+track: cybersecurity
+level: intermediate
+hours: 24
+summary: >
+  A command-line tool in Python that parses authentication and web server logs, runs a set of documented detection
+  rules (brute force, password spraying, impossible login times, suspicious web requests, privilege changes) and
+  writes a clear incident-style report. Tested with pytest against sample logs you create yourself.
+scenario: |
+  A small software company runs a handful of Linux servers and a web application. They have no SIEM and nobody
+  reads the logs - last year an attacker guessed a weak SSH password and stayed unnoticed for weeks. The operations
+  lead asks you for a lightweight tool they can run every morning (or from cron) that reads yesterday's logs and
+  answers one question: "is there anything here a human must look at today?" The tool must explain WHY each alert
+  fired, so the on-call engineer can verify it quickly, and it must never crash on a malformed line.
+
+  You build and test everything with sample logs you generate yourself (or from your own lab VMs). Never collect
+  logs from systems you do not own or administer.
+functional:
+  - "Parse at least two log formats: Linux auth log lines (sshd accepted/failed password, sudo) and web access logs in the common/combined format"
+  - "Normalise every line into an event (timestamp, source IP, user, action, outcome, raw line); count and report lines that could not be parsed instead of crashing"
+  - "Rule 1 - brute force: N or more failed logins for one user from one IP within M minutes (thresholds configurable)"
+  - "Rule 2 - password spraying: one IP failing against K or more different users within a window"
+  - "Rule 3 - success after failures: a successful login from an IP that just triggered rule 1 or 2 (higher severity)"
+  - "Rule 4 - suspicious web requests: path traversal (../), SQL keywords in query strings, requests for /.env, /.git/ or admin paths, and bursts of 404s from one IP"
+  - "Rule 5 - privilege events: sudo to root by users not on an allow-list, new user creation"
+  - "Every alert has a rule id, severity, time range, source, affected user(s), a one-line explanation and the matching raw lines as evidence"
+  - "Report output as Markdown and as JSON (for other tools), plus a short summary on stdout"
+  - "Allow-list file for known IPs/users to suppress expected activity, with every suppression counted in the report"
+nonFunctional:
+  - "Python 3.12 standard library only for the core (re, datetime, collections, ipaddress, json, argparse); pytest for tests"
+  - "Streams the log line by line - works on a 500 MB file without loading it into memory"
+  - "Deterministic output: the same input always gives the same report (sorted alerts, fixed time zone handling in UTC)"
+  - "Never prints full passwords or session tokens that sometimes appear in malformed log lines - redact them"
+  - "At least 85% test coverage of parsers and rules; every rule has a test that fires and a test that must NOT fire"
+  - "A README that documents each rule, its thresholds, its known false positives and how to tune it"
+architecture: |
+  The tool is a small pipeline. Each stage is a pure function or class that can be tested on its own.
+
+  ```text
+   log files --> [ readers ] --> [ parsers ] --> Event stream --> [ rule engine ] --> Alerts --> [ reporters ]
+                  file / stdin    auth.py           (dataclass)     rules/*.py                   markdown.py
+                  gzip support    web.py            sorted by time  sliding windows               json_out.py
+                                  unknown lines ->                  allow-list filter             stdout summary
+                                  counted, kept
+  ```
+
+  ```text
+   log_analyzer/
+   ├── cli.py              argparse: --auth FILE --web FILE --config rules.json --out report.md
+   ├── events.py           @dataclass Event(ts, source_ip, user, action, outcome, raw)
+   ├── parsers/auth.py     regex per sshd/sudo message type
+   ├── parsers/web.py      combined log format regex, URL decoding with urllib.parse
+   ├── rules/base.py       Rule interface: feed(event) -> list[Alert]; finish() -> list[Alert]
+   ├── rules/bruteforce.py deque per (ip, user) for the sliding window
+   ├── rules/spraying.py   distinct users per ip within the window
+   ├── rules/web_attacks.py
+   ├── rules/privilege.py
+   ├── report/markdown.py  report/json_out.py
+   └── tests/              sample logs in tests/data/, one test module per rule
+  ```
+schema: |
+  -- Optional: store alerts in SQLite so trends can be compared day by day
+  CREATE TABLE runs (id INTEGER PRIMARY KEY, started_at TEXT NOT NULL, lines_read INTEGER NOT NULL,
+                     lines_unparsed INTEGER NOT NULL);
+  CREATE TABLE alerts (id INTEGER PRIMARY KEY, run_id INTEGER NOT NULL REFERENCES runs(id),
+                       rule_id TEXT NOT NULL, severity TEXT NOT NULL CHECK (severity IN ('low','medium','high','critical')),
+                       first_seen TEXT NOT NULL, last_seen TEXT NOT NULL, source_ip TEXT, users TEXT,
+                       explanation TEXT NOT NULL, evidence TEXT NOT NULL);
+tasks:
+  - Write sample auth and web logs by hand (or export them from your own lab VM) covering normal days and each attack pattern
+  - Define the Event dataclass and write the auth parser with tests for every message type
+  - Write the web log parser, including URL decoding (attackers encode ../ as %2e%2e%2f)
+  - Implement the rule interface and the brute-force rule with a sliding time window
+  - Add spraying, success-after-failures, web and privilege rules, each with a firing and a non-firing test
+  - Add configurable thresholds and the allow-list
+  - Write the Markdown and JSON reporters and the CLI
+  - Measure performance on a large generated file and fix any memory problems
+  - Document every rule, its false positives and tuning advice in the README
+milestones:
+  - id: m1
+    title: Parsing and events
+    description: Both parsers produce a clean, time-sorted event stream.
+    acceptance:
+      - Parsers handle every sample line; unknown lines are counted, never fatal
+      - Unit tests cover each sshd/sudo message type and the combined log format
+      - Timestamps are converted to timezone-aware UTC datetimes
+  - id: m2
+    title: Detection rules
+    description: Five rules with configurable thresholds.
+    acceptance:
+      - Each rule has at least one test where it fires and one where it must not fire
+      - Sliding windows are correct at the boundaries (exactly N events in exactly M minutes)
+      - Success-after-failures is reported with a higher severity than the failures alone
+      - The allow-list suppresses matching alerts and the suppressions are counted
+  - id: m3
+    title: Reports
+    description: Markdown and JSON reports an on-call engineer can act on.
+    acceptance:
+      - Every alert shows rule, severity, time range, source, users, explanation and redacted evidence lines
+      - JSON output validates against the documented structure and is stable between runs
+      - The stdout summary fits on one screen
+  - id: m4
+    title: Quality and documentation
+    description: Production-ready repository.
+    acceptance:
+      - Coverage at least 85%; CI runs the tests on every push
+      - A 500 MB generated log is processed without loading it into memory
+      - The README documents each rule, its thresholds and its known false positives
+readme: |
+  # Security Log Analyser
+
+  A small, dependency-free tool that reads authentication and web server logs and reports activity a human should
+  review: brute force, password spraying, logins after failures, suspicious web requests and privilege changes.
+
+  ## Quick start
+  ```bash
+  python -m log_analyzer --auth samples/auth.log --web samples/access.log --out report.md
+  ```
+
+  ## Detection rules
+  | Rule | Fires when | Default thresholds | Known false positives |
+  |---|---|---|---|
+  | brute-force | ... | 5 failures / 10 min | users who forgot their password |
+
+  ## Configuration and allow-list
+  How to tune thresholds and suppress expected activity.
+
+  ## Report format
+  Example Markdown report and JSON structure.
+
+  ## Testing
+  `python -m pytest --cov=log_analyzer`
+
+  ## Limitations and ethics
+  Only analyse logs from systems you own or administer. This tool supports, but does not replace, a SIEM.
+reviewChecklist:
+  - Parsers never crash on malformed or truncated lines
+  - Every rule has firing and non-firing tests, including window-boundary cases
+  - Alerts explain themselves and include the evidence lines
+  - Secrets in evidence are redacted
+  - Thresholds and the allow-list are configuration, not hard-coded
+  - Output is deterministic and times are in UTC
+  - The README states each rule's false positives honestly

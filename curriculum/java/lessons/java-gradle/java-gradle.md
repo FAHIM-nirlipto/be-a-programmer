@@ -12,6 +12,7 @@ objectives:
   - Use dependency configurations - implementation, api, runtimeOnly, testImplementation.
   - Run common tasks with the Gradle Wrapper - build, test, clean, bootRun.
   - Compare Gradle with Maven and choose sensibly.
+challenges: [java-gradle-ch-api-vs-implementation, java-gradle-ch-wrapper-permission]
 quiz:
   - type: choice
     question: Which configuration is the Gradle equivalent of Maven's test scope?

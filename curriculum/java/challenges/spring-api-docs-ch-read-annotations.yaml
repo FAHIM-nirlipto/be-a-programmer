@@ -1,0 +1,55 @@
+id: spring-api-docs-ch-read-annotations
+title: What will Swagger UI show for this controller?
+module: spring-api-docs
+type: code-reading
+difficulty: medium
+minutes: 10
+objective: Predict how springdoc-openapi turns controller annotations into the OpenAPI document and Swagger UI.
+lessons: [spring-api-docs]
+language: java
+instructions: |
+  A Spring Boot 3.5 application uses `springdoc-openapi-starter-webmvc-ui` 2.8 and registers a security scheme named
+  `bearerAuth` (HTTP, bearer, JWT) in its `OpenAPI` bean. Read this controller (it needs Spring, so it is shown for
+  reading only) and decide what a developer sees at `/swagger-ui.html`.
+code: |
+  @RestController
+  @RequestMapping("/api/books")
+  @Tag(name = "Books", description = "Browse and manage the catalogue")
+  public class BookController {
+
+      @GetMapping("/{id}")
+      @Operation(summary = "Get one book by id")
+      @ApiResponse(responseCode = "200", description = "The book")
+      @ApiResponse(responseCode = "404", description = "No book with this id",
+                   content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+      public BookResponse get(@PathVariable long id) { ... }
+
+      @PostMapping
+      @Operation(summary = "Add a book", security = @SecurityRequirement(name = "bearerAuth"))
+      @ResponseStatus(HttpStatus.CREATED)
+      public BookResponse create(@Valid @RequestBody CreateBookRequest request) { ... }
+
+      @Hidden
+      @PostMapping("/reindex")
+      public void reindex() { ... }
+  }
+question: Which description of the generated documentation is correct?
+options:
+  - "Three operations appear under Books; reindex is shown greyed out; GET has no documented error responses"
+  - "Under the Books tag Swagger UI lists GET /api/books/{id} with 200 and 404 (404 using the ProblemDetail schema) and POST /api/books with a lock icon that uses the bearerAuth scheme and a request body schema built from CreateBookRequest; /api/books/reindex does not appear at all"
+  - "Nothing appears until every method has an @Operation and an @ApiResponse annotation"
+  - "@Hidden also hides the whole controller, so the Books tag is empty"
+answer: 1
+hints:
+  - springdoc documents every handler method it finds, even without annotations. What do the annotations add?
+  - "@Hidden is placed on one method here, not on the class."
+  - "Which operation names a security requirement, and what does Swagger UI draw for that?"
+explanation: |
+  springdoc scans every `@RestController` and generates paths, parameters and schemas from the code itself - the
+  annotations only **improve** the result. `@Tag` groups the operations under "Books", `@Operation` adds the
+  summaries, and the two `@ApiResponse` annotations document both outcomes, with the 404 body described by
+  `ProblemDetail`. `@SecurityRequirement(name = "bearerAuth")` links POST to the scheme from the `OpenAPI` bean, so
+  Swagger UI shows a lock icon and sends the token entered under **Authorize**. The request body schema comes from
+  `CreateBookRequest`, including its Bean Validation constraints. `@Hidden` on one method removes just that
+  operation from the spec - useful for internal endpoints, but it is documentation hygiene, not security: the
+  endpoint still needs proper authorisation.

@@ -1,0 +1,50 @@
+id: java-git-ch-merge-conflict
+title: Read a merge conflict in a Java file
+module: java-git
+type: code-reading
+difficulty: medium
+minutes: 10
+objective: Read conflict markers, tell which side is which, and finish a merge correctly.
+lessons: [java-git]
+language: text
+instructions: |
+  You are on `main`. Your teammate's branch `feature/vat` changed the VAT rate, while a commit on `main` renamed the
+  method. You run `git merge feature/vat` and Git reports:
+
+  ```text
+  Auto-merging src/main/java/com/shop/PriceCalculator.java
+  CONFLICT (content): Merge conflict in src/main/java/com/shop/PriceCalculator.java
+  Automatic merge failed; fix conflicts and then commit the result.
+  ```
+
+  The conflicted part of the file now looks like this:
+code: |
+  public class PriceCalculator {
+  <<<<<<< HEAD
+      public BigDecimal totalWithVat(BigDecimal net) {
+          return net.multiply(new BigDecimal("1.15"));
+      }
+  =======
+      public BigDecimal total(BigDecimal net) {
+          return net.multiply(new BigDecimal("1.10"));
+      }
+  >>>>>>> feature/vat
+  }
+question: "The team agreed: keep the new method name from main and the new 10% VAT rate from the branch. What is correct?"
+options:
+  - "The top part is feature/vat and the bottom part is main; delete the top part and commit"
+  - "The part between <<<<<<< HEAD and ======= is the current branch (main), the part after it is feature/vat. Edit the file to a single method totalWithVat that multiplies by 1.10, delete all three marker lines, compile and run the tests, then git add the file and git commit"
+  - "Run git merge --abort; conflicts cannot be resolved by hand"
+  - "Keep both methods and the markers so that Git can decide at run time"
+answer: 1
+hints:
+  - HEAD always means "where you are now" - which branch did you have checked out when you ran git merge?
+  - A resolution may combine both sides; it does not have to pick one of them.
+  - Git considers the conflict resolved only when you stage the file again.
+explanation: |
+  In a conflict block the section after `<<<<<<< HEAD` is **your current branch** (main, which renamed the method)
+  and the section after `=======` up to `>>>>>>> feature/vat` is the **incoming branch**. Git cannot know that the
+  right answer combines both changes, so you write it yourself: one method named `totalWithVat` using `1.10`. All
+  marker lines must go - left in the file, they are a compile error. Compile and run the tests (a merge can be
+  textually clean but logically wrong), then `git add` the file and `git commit` (or `git merge --continue`) to
+  finish. `git merge --abort` is the emergency exit that restores the state before the merge, not the way to resolve.

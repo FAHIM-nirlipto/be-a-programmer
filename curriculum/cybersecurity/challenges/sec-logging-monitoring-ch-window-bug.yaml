@@ -1,0 +1,158 @@
+id: sec-logging-monitoring-ch-window-bug
+title: "Why does the detector page us about the office printer?"
+module: sec-logging-monitoring
+type: find-bug
+difficulty: medium
+minutes: 20
+objective: Find and fix a detection rule that ignores its time window, uses the wrong comparison and floods alerts.
+lessons: [sec-logging-monitoring]
+language: python
+instructions: |
+  The SOC is unhappy with the brute-force rule on the company VPN gateway (a system the company owns):
+
+  * It pages the on-call analyst every afternoon about `198.51.100.10` - the office NAT address that all staff share.
+    Staff mistype their passwords a few times *per day*, which is normal.
+  * Last week a real burst of five failed logins in 40 seconds produced **no** alert at all.
+  * When it does fire, it fires again for every further failure, so one attack produces dozens of pages.
+
+  The rule is supposed to be: **alert once per IP when it has at least `threshold` failures whose timestamps are at
+  most `window` seconds older than the newest of them.**
+
+  **Input:** line 1 is `<threshold> <window_seconds>`. Each further line is `<unix_seconds> <ip>` for one failed
+  login, in chronological order.
+  **Output:** one line `ALERT <ip> at <unix_seconds>` per alerting IP (in the order the alerts fire), or `no alerts`.
+
+  Fix `detect()` only - the input and output handling are correct.
+starter: |
+  import sys
+  from collections import defaultdict
+
+
+  def detect(events, threshold, window):
+      counts = defaultdict(int)
+      alerts = []
+      for ts, ip in events:
+          counts[ip] += 1
+          if counts[ip] > threshold:
+              alerts.append(f"ALERT {ip} at {ts}")
+      return alerts
+
+
+  def main():
+      lines = [line.split() for line in sys.stdin.read().splitlines() if line.strip()]
+      if not lines:
+          print("no alerts")
+          return
+      threshold, window = int(lines[0][0]), int(lines[0][1])
+      events = [(int(ts), ip) for ts, ip in lines[1:]]
+      alerts = detect(events, threshold, window)
+      print("\n".join(alerts) if alerts else "no alerts")
+
+
+  main()
+hints:
+  - "Read detect() and ask: where is `window` used? Then ask what `> threshold` means when threshold is 5."
+  - "There are three defects: the count never forgets old failures, `>` should be `>=`, and nothing stops a second alert for the same IP."
+  - "Store a deque of timestamps per IP; after appending ts, popleft() while ts - q[0] > window; alert when len(q) >= threshold and ip is not yet in an `alerted` set."
+tests:
+  - name: office NAT with normal typos all day
+    input: |
+      5 300
+      1766480000 198.51.100.10
+      1766482000 198.51.100.10
+      1766484000 198.51.100.10
+      1766486000 198.51.100.10
+      1766488000 198.51.100.10
+      1766490000 198.51.100.10
+      1766492000 198.51.100.10
+    expected: "no alerts"
+  - name: real burst of exactly five
+    input: |
+      5 300
+      1766490000 203.0.113.66
+      1766490010 203.0.113.66
+      1766490020 203.0.113.66
+      1766490030 203.0.113.66
+      1766490040 203.0.113.66
+    expected: "ALERT 203.0.113.66 at 1766490040"
+  - name: one attack produces one alert
+    input: |
+      3 60
+      1766490000 203.0.113.66
+      1766490001 203.0.113.66
+      1766490002 203.0.113.66
+      1766490003 203.0.113.66
+      1766490004 203.0.113.66
+      1766490005 203.0.113.66
+    expected: "ALERT 203.0.113.66 at 1766490002"
+    hidden: true
+  - name: two attackers and one normal user
+    input: |
+      3 60
+      1766490000 203.0.113.5
+      1766490005 198.51.100.10
+      1766490010 203.0.113.5
+      1766490011 203.0.113.8
+      1766490012 203.0.113.8
+      1766490013 203.0.113.8
+      1766490020 203.0.113.5
+    expected: |
+      ALERT 203.0.113.8 at 1766490013
+      ALERT 203.0.113.5 at 1766490020
+    hidden: true
+  - name: failure exactly window seconds later still counts
+    input: |
+      2 60
+      1766490000 203.0.113.5
+      1766490060 203.0.113.5
+    expected: "ALERT 203.0.113.5 at 1766490060"
+    hidden: true
+  - name: header only
+    input: "5 300\n"
+    expected: "no alerts"
+    hidden: true
+explanation: |
+  The original rule was really "count failures forever, and alert on every failure after the fifth". Three defects:
+
+  1. **The window was ignored.** `counts[ip] += 1` never forgets, so a shared NAT address that collects a handful
+     of honest typos per day eventually crosses any threshold - a false positive every single day. That is how alert
+     fatigue starts: analysts learn that this alert is "always the printer" and stop looking at it.
+  2. **Off by one.** `> threshold` needs six failures when the rule says five, so a burst of exactly five - the real
+     attack - was missed (a false negative).
+  3. **No de-duplication.** Every failure after the threshold produced another alert. One incident should page once.
+
+  The fix keeps a `deque` per IP, drops timestamps older than `window` seconds from the left, compares with `>=`,
+  and remembers which IPs already alerted. Always test a rule with both "should fire" and "should not fire" samples,
+  including the exact boundary values.
+solution: |
+  import sys
+  from collections import defaultdict, deque
+
+
+  def detect(events, threshold, window):
+      recent = defaultdict(deque)
+      alerted = set()
+      alerts = []
+      for ts, ip in events:
+          q = recent[ip]
+          q.append(ts)
+          while ts - q[0] > window:
+              q.popleft()
+          if len(q) >= threshold and ip not in alerted:
+              alerted.add(ip)
+              alerts.append(f"ALERT {ip} at {ts}")
+      return alerts
+
+
+  def main():
+      lines = [line.split() for line in sys.stdin.read().splitlines() if line.strip()]
+      if not lines:
+          print("no alerts")
+          return
+      threshold, window = int(lines[0][0]), int(lines[0][1])
+      events = [(int(ts), ip) for ts, ip in lines[1:]]
+      alerts = detect(events, threshold, window)
+      print("\n".join(alerts) if alerts else "no alerts")
+
+
+  main()

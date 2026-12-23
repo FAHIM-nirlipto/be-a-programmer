@@ -1,0 +1,33 @@
+id: fund-sdlc-ch-which-ceremony
+title: Where does this problem belong in Scrum?
+module: fund-sdlc
+type: multiple-choice
+difficulty: easy
+minutes: 6
+objective: Match everyday team problems to the right Scrum event and environment.
+lessons: [fund-sdlc]
+instructions: |
+  A five-person team works in two-week Scrum sprints. Over the last three sprints the same things keep happening:
+
+  1. Pull requests wait two or three days for a review, so tickets pile up in *Code review*.
+  2. A database change that worked on every developer's laptop broke the live site, because nobody tried it on a
+     copy of the real data first.
+
+  The team lead asks you where each problem should be handled.
+question: Which answer is the best fit?
+options:
+  - "1 in the daily stand-up only; 2 should be tested directly in production with a quick rollback"
+  - "1 in the sprint retrospective, where the team agrees on a change to how it works; 2 by running the change in a staging environment that mirrors production before release"
+  - "1 in the sprint review with the customer; 2 by testing it more carefully on the developer's laptop"
+  - "Both belong in backlog refinement, because they are user stories"
+answer: 1
+hints:
+  - One of the problems is about how the team works, not about the product. Which Scrum event exists to improve the process?
+  - Which environment is meant to look like production, with realistic data, but is not used by real customers?
+explanation: |
+  The **retrospective** at the end of each sprint is where the team inspects *how it works* and agrees on concrete
+  improvements - for example "every pull request gets a first review within one working day". The stand-up can
+  raise a blocker, but it is too short to change the process, and the sprint review is about showing the product
+  to stakeholders. Problem 2 is about **environments**: a laptop has tiny, clean test data, while **staging**
+  mirrors production closely enough to catch a slow or broken migration before customers see it. Testing directly
+  in production is exactly what the dev -> test -> staging -> production path is designed to avoid.

@@ -1,0 +1,34 @@
+id: fund-editors-ides-ch-rename-safely
+title: Rename a function used in fourteen files
+module: fund-editors-ides
+type: multiple-choice
+difficulty: easy
+minutes: 6
+objective: Choose the editor feature that changes code safely - symbol-aware refactoring instead of text search and replace.
+lessons: [fund-editors-ides]
+instructions: |
+  Your team decides that the function `total()` in `billing.py` should be called `invoice_total()`. It is called
+  in 14 files. The project also contains:
+
+  * another function called `get_total()` in `reports.py`,
+  * a local variable named `total` inside several unrelated functions,
+  * a log message `"total() called"` in a string.
+
+  You are working in VS Code with the Python extension (or PyCharm / IntelliJ).
+question: What is the safest way to make the change?
+options:
+  - "Use Find and Replace in all files and replace every 'total' with 'invoice_total'"
+  - "Put the cursor on the function name and use Rename Symbol (F2 in VS Code, Shift+F6 in IntelliJ/PyCharm), review the preview, then run the tests"
+  - "Rename it only in billing.py; the interpreter will find the other uses automatically"
+  - "Open each of the 14 files and edit them by hand, without running anything afterwards"
+answer: 1
+hints:
+  - Plain text replacement does not know the difference between a function, a variable and a word inside a string.
+  - The editor's language support knows which names really refer to that one function.
+explanation: |
+  **Rename Symbol** uses the editor's understanding of the code (the language server in VS Code, the index in
+  JetBrains IDEs): it changes the definition and every real call to *that* function, and leaves `get_total()`, the
+  local variables and the text in strings alone. A blind find-and-replace would turn `get_total` into
+  `get_invoice_total` and break unrelated variables. Renaming only the definition leaves 14 broken call sites, and
+  hand edits are slow and easy to get wrong. Even with a refactoring tool, glance at the preview and run the tests -
+  dynamic code such as `getattr(module, "total")` cannot always be found automatically.

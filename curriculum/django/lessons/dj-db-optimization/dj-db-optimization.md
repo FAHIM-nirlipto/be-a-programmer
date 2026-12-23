@@ -270,6 +270,40 @@ class EventListQueryTests(APITestCase):
 7. In development, `django-debug-toolbar` (HTML views) or logging `django.db.backends` at DEBUG level shows every
    query; `connection.queries` holds them when `DEBUG=True`.
 
+## Going further
+
+**Read the SQL Django writes.** `print(queryset.query)` shows the SQL of a queryset (useful, though parameters are
+not quoted exactly as the database sees them), and `queryset.explain()` asks the database for its query plan. On
+PostgreSQL, `explain(analyze=True)` really runs the query and reports timings; look for `Seq Scan` on a large table
+where you expected an `Index Scan`.
+
+**Prefetch with a filter and a name.** When the serializer needs only *some* related rows, give the prefetch its own
+queryset and store it under a new attribute, so nothing collides with the normal `registrations` manager:
+
+```python norun
+from django.db.models import Prefetch
+
+events = Event.objects.prefetch_related(
+    Prefetch(
+        "registrations",
+        queryset=Registration.objects.filter(status="confirmed").select_related("student"),
+        to_attr="confirmed_registrations",          # a plain Python list on each event
+    )
+)
+for event in events:
+    names = [r.student.name for r in event.confirmed_registrations]   # no extra queries
+```
+
+**Fetch less, write less.** For a CSV export of 200,000 rows, `values_list("id", "title")` avoids building model
+objects, and `.iterator(chunk_size=2000)` streams rows instead of holding them all in memory. On the write side,
+`bulk_create()` inserts many rows in one statement, and
+`Event.objects.filter(pk=pk).update(seats_left=F("seats_left") - 1)` changes a counter in the database without a
+read-modify-write race between two requests.
+
+**Caching is the last step, not the first.** A cache in front of a 101-query endpoint hides the problem until the
+cache is cold or the data changes. Fix the queries first; cache afterwards if the numbers still demand it (see the
+Redis module).
+
 ## Common mistakes
 
 * **select_related on a reverse relation** - `select_related("registrations")` raises `FieldError: Invalid field
@@ -281,6 +315,15 @@ class EventListQueryTests(APITestCase):
 * **`len(queryset)` or `queryset.count() > 0`** where `exists()` would do.
 * **Optimising blind.** Measure first (query count and time), fix the biggest offender, measure again.
 * **Indexing every column** - each index slows writes and uses disk. Index what you filter and sort on.
+* **`only()` followed by a serializer that reads a deferred field.** `Event.objects.only("id", "title")` with a
+  serializer that also outputs `starts_at` loads the missing field with one query **per row** - a new N+1 you created
+  while optimising. Keep `only()` in sync with the serializer's fields, or skip it.
+* **Assuming a JOIN for sorting or filtering loads the relation.** `order_by("venue__name")` or
+  `filter(venue__city="Dhaka")` joins the venue table inside the SQL, but it does **not** fill `event.venue`.
+  Reading `event.venue.name` afterwards still costs one query per event; only `select_related("venue")` puts the
+  venue columns into the result.
+* **Fixing the list endpoint and forgetting the detail endpoint.** `retrieve()` uses the same `get_queryset()` in a
+  ViewSet, which helps - but custom `@action` methods that build their own querysets need the same care.
 
 ## Mini assignment
 

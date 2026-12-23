@@ -1,0 +1,111 @@
+id: sec-injection-ch-parameterise-lookup
+title: Fix the student lookup that trusts its input
+module: sec-injection
+type: find-bug
+difficulty: easy
+minutes: 15
+objective: Turn a string-built SQL query into a parameterised one so that quotes and injection payloads are treated as plain data.
+lessons: [sec-injection]
+language: python
+instructions: |
+  The school's internal lookup tool reads student names (one per line on stdin) and prints each student's grade.
+  The support team reports two problems: searching for **O'Neil** crashes the tool, and during an authorised test
+  of **our own** copy, a tester typed a strange name and got the whole class list back.
+
+  Fix the program so every input line is treated as a plain name.
+
+  * Input: one name per line. Skip lines that are empty after stripping spaces.
+  * For each matching student print `<name> -> grade <grade>` (in id order).
+  * If no student matches, print `<input> -> not found`.
+
+  Keep the in-memory data and the output format as they are. Names are matched exactly (case-sensitive).
+starter: |
+  import sqlite3
+  import sys
+
+  db = sqlite3.connect(":memory:")
+  db.execute("CREATE TABLE students (id INTEGER PRIMARY KEY, name TEXT, grade INTEGER)")
+  db.executemany("INSERT INTO students (name, grade) VALUES (?, ?)",
+                 [("Ayesha", 9), ("Rahim", 10), ("O'Neil", 8), ("Tania", 9)])
+
+  def lookup(name):
+      sql = f"SELECT name, grade FROM students WHERE name = '{name}' ORDER BY id"
+      return db.execute(sql).fetchall()
+
+  for line in sys.stdin.read().splitlines():
+      query = line.strip()
+      if not query:
+          continue
+      rows = lookup(query)
+      if not rows:
+          print(f"{query} -> not found")
+      for name, grade in rows:
+          print(f"{name} -> grade {grade}")
+hints:
+  - "Look at how `lookup` builds its SQL. What happens to the query text when the name itself contains a single quote?"
+  - "The inserts at the top already show the safe style. The value should not be inside the SQL string at all."
+  - "Use `\"SELECT name, grade FROM students WHERE name = ? ORDER BY id\"` and pass `(name,)` as the second argument to `db.execute`."
+tests:
+  - name: normal names
+    input: "Ayesha\nTania\n"
+    expected: |
+      Ayesha -> grade 9
+      Tania -> grade 9
+  - name: unknown name
+    input: "Karim\n"
+    expected: "Karim -> not found"
+  - name: a real name with an apostrophe
+    input: "O'Neil\n"
+    expected: "O'Neil -> grade 8"
+  - name: always-true payload returns nothing
+    input: "' OR '1'='1\n"
+    expected: "' OR '1'='1 -> not found"
+    hidden: true
+  - name: union payload cannot add fake rows
+    input: "x' UNION SELECT 'hacked', 99 --\n"
+    expected: "x' UNION SELECT 'hacked', 99 -- -> not found"
+    hidden: true
+  - name: comment payload and blank lines
+    input: "\nRahim' --\n   \nRahim\nayesha\n"
+    expected: |
+      Rahim' -- -> not found
+      Rahim -> grade 10
+      ayesha -> not found
+    hidden: true
+checks:
+  mustContain: ["\\?"]
+  mustNotContain: ["f\"SELECT", "f'SELECT", "\\+\\s*name", "%\\s*name", "\\.format\\("]
+explanation: |
+  The original `lookup` pasted the name into the SQL text, so the input could end the string literal and add its
+  own SQL:
+
+  * `O'Neil` produced `... WHERE name = 'O'Neil' ...` - a syntax error that crashed the tool.
+  * `' OR '1'='1` produced a condition that is always true, returning every student.
+  * `x' UNION SELECT 'hacked', 99 --` appended a second query and commented out the rest, so the tool printed a row
+    that does not exist. On a real database the same trick can read other tables.
+
+  With `db.execute("... WHERE name = ? ORDER BY id", (name,))` the SQL text is fixed and the name is sent separately
+  as a value. Every payload becomes just a strange name that matches nobody, and O'Neil is found correctly. The
+  static checks make sure the fix is a real placeholder, not hand-escaping or another form of string building.
+solution: |
+  import sqlite3
+  import sys
+
+  db = sqlite3.connect(":memory:")
+  db.execute("CREATE TABLE students (id INTEGER PRIMARY KEY, name TEXT, grade INTEGER)")
+  db.executemany("INSERT INTO students (name, grade) VALUES (?, ?)",
+                 [("Ayesha", 9), ("Rahim", 10), ("O'Neil", 8), ("Tania", 9)])
+
+  def lookup(name):
+      sql = "SELECT name, grade FROM students WHERE name = ? ORDER BY id"
+      return db.execute(sql, (name,)).fetchall()
+
+  for line in sys.stdin.read().splitlines():
+      query = line.strip()
+      if not query:
+          continue
+      rows = lookup(query)
+      if not rows:
+          print(f"{query} -> not found")
+      for name, grade in rows:
+          print(f"{name} -> grade {grade}")

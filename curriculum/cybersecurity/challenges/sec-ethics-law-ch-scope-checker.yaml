@@ -1,0 +1,153 @@
+id: sec-ethics-law-ch-scope-checker
+title: Is this target inside the written scope?
+module: sec-ethics-law
+type: write-code
+difficulty: medium
+minutes: 30
+objective: Turn a written scope into a strict, default-deny check that cannot be fooled by look-alike host names.
+lessons: [sec-ethics-law]
+language: python
+instructions: |
+  Before a test tool touches a host, it must check the signed scope. Your program reads the scope and then a list of
+  hosts from stdin:
+
+  ```text
+  IN app.shop.test
+  IN *.lab.test
+  OUT admin.lab.test
+  ---
+  api.lab.test
+  admin.lab.test
+  lab.test
+  ```
+
+  * Lines before `---` are rules. `IN <pattern>` adds to the scope, `OUT <pattern>` excludes.
+  * A pattern is either an exact host name, or `*.<domain>`, which matches any host **ending in `.<domain>`** (one or
+    more extra labels) but **not** `<domain>` itself.
+  * `OUT` rules always win over `IN` rules. A host that matches no `IN` rule is out of scope (default deny).
+  * Lines after `---` are hosts to check (skip empty lines). Normalise every host and every pattern the same way:
+    trim spaces, lower-case, and remove a trailing dot.
+
+  For each host print `<normalised host>: IN SCOPE` or `<normalised host>: OUT OF SCOPE`.
+
+  For the example above the output is:
+
+  ```text
+  api.lab.test: IN SCOPE
+  admin.lab.test: OUT OF SCOPE
+  lab.test: OUT OF SCOPE
+  ```
+
+  All names use the `.test` and `.example` domains, which are reserved for testing and documentation.
+starter: |
+  import sys
+
+  rules, hosts, seen_sep = [], [], False
+  for line in sys.stdin.read().splitlines():
+      if line.strip() == "---":
+          seen_sep = True
+      elif seen_sep:
+          hosts.append(line.strip())
+      elif line.strip():
+          kind, pattern = line.split()
+          rules.append((kind, pattern))
+
+  for host in hosts:
+      ok = False
+      for kind, pattern in rules:
+          if kind == "IN" and host.endswith(pattern.replace("*.", "")):
+              ok = True
+      print(f"{host}: {'IN SCOPE' if ok else 'OUT OF SCOPE'}")
+hints:
+  - "Write one `normalise(name)` function and use it for both patterns and hosts. Then write `matches(host, pattern)`."
+  - "For `*.lab.test`, check `host.endswith('.lab.test')` - with the leading dot. Without it, `evillab.test` would match."
+  - "Compute two booleans per host: matched_in (any IN rule matches) and matched_out (any OUT rule matches). The answer is IN SCOPE only if matched_in and not matched_out."
+tests:
+  - name: example from the instructions
+    input: |
+      IN app.shop.test
+      IN *.lab.test
+      OUT admin.lab.test
+      ---
+      api.lab.test
+      admin.lab.test
+      lab.test
+    expected: "api.lab.test: IN SCOPE\nadmin.lab.test: OUT OF SCOPE\nlab.test: OUT OF SCOPE"
+  - name: exact names and default deny
+    input: |
+      IN app.shop.test
+      IN api.shop.test
+      ---
+      app.shop.test
+      shop.test
+      www.shop.test
+      api.shop.test
+    expected: "app.shop.test: IN SCOPE\nshop.test: OUT OF SCOPE\nwww.shop.test: OUT OF SCOPE\napi.shop.test: IN SCOPE"
+  - name: look-alike names must not match
+    input: |
+      IN *.lab.test
+      ---
+      evillab.test
+      lab.test.attacker.example
+      deep.inside.lab.test
+      lab.test
+    expected: "evillab.test: OUT OF SCOPE\nlab.test.attacker.example: OUT OF SCOPE\ndeep.inside.lab.test: IN SCOPE\nlab.test: OUT OF SCOPE"
+    hidden: true
+  - name: case, trailing dots and spaces are normalised
+    input: |
+      IN  *.Lab.TEST.
+      OUT *.prod.lab.test
+      ---
+        API.lab.test.
+
+      db.PROD.lab.test
+      prod.lab.test
+    expected: "api.lab.test: IN SCOPE\ndb.prod.lab.test: OUT OF SCOPE\nprod.lab.test: IN SCOPE"
+    hidden: true
+  - name: exclusion listed before inclusion still wins
+    input: |
+      OUT pay.shop.test
+      IN *.shop.test
+      ---
+      pay.shop.test
+      cart.shop.test
+    expected: "pay.shop.test: OUT OF SCOPE\ncart.shop.test: IN SCOPE"
+    hidden: true
+explanation: |
+  A scope check must fail closed: anything not explicitly allowed is refused, and an explicit exclusion beats every
+  inclusion regardless of the order of the lines. The subtle part is matching. A naive `endswith("lab.test")` accepts
+  `evillab.test`, a completely different domain that someone else may own - testing it would be unauthorised access.
+  Requiring the leading dot (`.lab.test`) means only real sub-domains match, and `lab.test.attacker.example` fails
+  because it does not end with the scoped domain at all. Normalising case and the trailing dot matters because DNS
+  treats `API.lab.test.` and `api.lab.test` as the same name; if the check and the tool disagree about spelling, the
+  check can be bypassed by accident.
+solution: |
+  import sys
+
+  def normalise(name):
+      name = name.strip().lower()
+      if name.endswith("."):
+          name = name[:-1]
+      return name
+
+  def matches(host, pattern):
+      if pattern.startswith("*."):
+          return host.endswith(pattern[1:])
+      return host == pattern
+
+  rules, hosts, seen_sep = [], [], False
+  for line in sys.stdin.read().splitlines():
+      if line.strip() == "---":
+          seen_sep = True
+      elif seen_sep:
+          if line.strip():
+              hosts.append(normalise(line))
+      elif line.strip():
+          kind, pattern = line.split(maxsplit=1)
+          rules.append((kind.upper(), normalise(pattern)))
+
+  for host in hosts:
+      matched_in = any(kind == "IN" and matches(host, p) for kind, p in rules)
+      matched_out = any(kind == "OUT" and matches(host, p) for kind, p in rules)
+      verdict = "IN SCOPE" if matched_in and not matched_out else "OUT OF SCOPE"
+      print(f"{host}: {verdict}")

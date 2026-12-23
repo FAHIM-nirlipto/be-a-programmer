@@ -1,0 +1,42 @@
+id: sec-injection-ch-escaping-is-not-enough
+title: "The developer escaped the quotes. Is it safe now?"
+module: sec-injection
+type: code-reading
+difficulty: medium
+minutes: 10
+objective: Understand why hand-escaping is not a reliable defence against SQL injection, especially for numeric values.
+lessons: [sec-injection]
+language: python
+instructions: |
+  After a review comment about SQL injection, a developer "fixed" the order lookup in their own shop app like this.
+  `order_id` comes straight from the URL, for example `/orders?id=1041`.
+code: |
+  def find_order(db, customer_id, order_id):
+      safe_id = order_id.replace("'", "''")       # escape single quotes
+      sql = ("SELECT id, total FROM orders WHERE customer_id = " + str(int(customer_id)) +
+             " AND id = " + safe_id)
+      return db.execute(sql).fetchall()
+question: "A user requests /orders?id=1041 OR 1=1. What happens, and what is the right fix?"
+options:
+  - "Nothing bad: all quotes are escaped, so the input cannot change the query"
+  - "The query becomes ... AND id = 1041 OR 1=1, which matches every order of every customer. Fix: use placeholders for both values (and convert id with int())"
+  - "SQLite rejects the query because OR is a reserved word"
+  - "Only the customer's own orders are returned, because customer_id is converted with int()"
+answer: 1
+hints:
+  - "Write out the final SQL string for that input. Does the payload need a quote at all?"
+  - "The id is used without quotes in the SQL, so the input does not have to escape from a string literal."
+  - "AND binds tighter than OR: `customer_id = 5 AND id = 1041 OR 1=1` is `(customer_id = 5 AND id = 1041) OR 1=1`."
+explanation: |
+  Escaping quotes only helps inside a quoted string literal. Here the id sits in the SQL **without** quotes (a
+  numeric context), so the payload `1041 OR 1=1` needs no quote at all. The final statement is
+
+  `SELECT id, total FROM orders WHERE customer_id = 5 AND id = 1041 OR 1=1`
+
+  and because `AND` binds tighter than `OR`, the `1=1` makes the whole condition true for every row - every
+  customer's orders leak, which is both injection (A05) and broken access control (A01) in effect.
+
+  The fix is the one from the lesson: `db.execute("SELECT id, total FROM orders WHERE customer_id = ? AND id = ?",
+  (customer_id, int(order_id)))`. Converting to `int` is good input validation (reject non-numbers early with a
+  400), but the placeholder is what guarantees the values can never become SQL. Hand-written escaping is fragile:
+  it depends on the context, the database dialect and the developer remembering it every time.

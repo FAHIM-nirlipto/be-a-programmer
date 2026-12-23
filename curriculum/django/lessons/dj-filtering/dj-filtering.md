@@ -245,6 +245,43 @@ class EventViewSet(viewsets.ReadOnlyModelViewSet):
 7. Filters only ever **narrow** what `queryset`/`get_queryset()` returns, which is why visibility rules belong
    there.
 
+## Going further
+
+**Several lookups for one field without a class.** `filterset_fields` also accepts a dictionary, which is often
+enough before you need a full `FilterSet`:
+
+```python norun
+filterset_fields = {
+    "capacity": ["gte", "lte"],        # ?capacity__gte=100&capacity__lte=300
+    "category": ["exact", "in"],       # ?category__in=tech,arts
+    "is_free": ["exact"],
+}
+```
+
+The generated parameter names contain the double underscore (`capacity__gte`). That is fine for internal tools, but
+for a public API the friendlier names you choose in a `FilterSet` (`min_capacity`) are easier to document and can be
+kept stable even if you rename the model field later.
+
+**"Any of these" values.** A mobile filter screen often lets the user tick several venues. Combine `BaseInFilter`
+with a typed filter so every comma-separated value is validated:
+
+```python norun
+class NumberInFilter(django_filters.BaseInFilter, django_filters.NumberFilter):
+    pass
+
+
+class EventFilter(django_filters.FilterSet):
+    venues = NumberInFilter(field_name="venue", lookup_expr="in")   # ?venues=2,5
+```
+
+**Filtering versus searching.** django-filter is for *structured* criteria with exact meanings (venue, date range,
+free or paid). DRF's own `SearchFilter` (`search_fields = ["title", "venue__name"]`, `?search=robot`) is for a
+single free-text box. Many endpoints use both: the search box narrows by text and the filter panel narrows by facts.
+
+**Testing filters.** A filter is part of your public contract, so give it tests: create three events, call
+`/api/events/?min_capacity=100` with `APIClient`, and assert on the returned ids - including one test that an
+invalid value returns 400. These tests catch the day someone renames a parameter and silently breaks the app.
+
 ## Common mistakes
 
 * **Writing `"django_filter"`** in `INSTALLED_APPS` - the app is `django_filters`.
@@ -255,6 +292,12 @@ class EventViewSet(viewsets.ReadOnlyModelViewSet):
 * **Filtering on unindexed columns** in large tables. Add `db_index=True` or a `Meta.indexes` entry for fields that
   are filtered on every request (more in Database Optimization).
 * **Forgetting a default ordering**, which makes paginated results unstable (next module).
+* **Setting `filter_backends = [SearchFilter]` on one view** and wondering why `?venue=2` stopped working. A view's
+  `filter_backends` *replaces* the default list; it does not add to it, so list every backend the view needs.
+* **Duplicate rows when filtering across a many-to-many** (for example `?tag=ai` on events with several tags).
+  Pass `distinct=True` to that filter, or call `.distinct()` in the filter method.
+* **Expecting `?is_free=yes` to work.** The DRF flavour of `BooleanFilter` understands `true` and `false`; spellings
+  such as `yes` are treated as "no filter", so the client silently gets every event. Document the accepted values for your frontend team.
 
 ## Mini assignment
 

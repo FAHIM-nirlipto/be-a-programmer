@@ -1,0 +1,213 @@
+id: sec-vuln-management-ch-cvss-calculator
+title: Build a CVSS v3.1 base score calculator
+module: sec-vuln-management
+type: write-code
+difficulty: hard
+minutes: 45
+objective: Implement the official CVSS v3.1 base score equations, including Scope Changed and the Roundup rule, and reject malformed vectors.
+lessons: [sec-vuln-management]
+language: python
+instructions: |
+  Advisories give you a vector string, but your ticketing system needs the number and the severity. Write the
+  calculator yourself so you understand where the number comes from.
+
+  **Input (stdin)**: one CVSS v3.1 vector per line, blank lines ignored. A vector may start with the prefix
+  `CVSS:3.1/`. The eight base metrics may appear in any order, each exactly once:
+
+  ```text
+  CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H
+  AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N
+  ```
+
+  **Output**: one line per vector: the score with one decimal and the severity, e.g. `9.8 CRITICAL`. Print `INVALID`
+  for a vector with a missing, duplicated or unknown metric or an unknown value (any other prefix is also invalid).
+
+  **Weights**
+
+  | Metric | Values |
+  |---|---|
+  | AV | N 0.85, A 0.62, L 0.55, P 0.2 |
+  | AC | L 0.77, H 0.44 |
+  | PR | N 0.85, L 0.62, H 0.27 - but with **S:C**: L 0.68, H 0.5 |
+  | UI | N 0.85, R 0.62 |
+  | C, I, A | H 0.56, L 0.22, N 0 |
+
+  **Equations**
+
+  * `ISS = 1 - (1 - C) x (1 - I) x (1 - A)`
+  * Scope Unchanged: `Impact = 6.42 x ISS`
+  * Scope Changed: `Impact = 7.52 x (ISS - 0.029) - 3.25 x (ISS - 0.02)^15`
+  * `Exploitability = 8.22 x AV x AC x PR x UI`
+  * If `Impact <= 0` the score is `0.0`. Otherwise Unchanged: `Roundup(min(Impact + Exploitability, 10))`;
+    Changed: `Roundup(min(1.08 x (Impact + Exploitability), 10))`.
+  * `Roundup(x)`: let `n = round(x * 100000)`; if `n % 10000 == 0` the result is `n / 100000`, else
+    `(floor(n / 10000) + 1) / 10`.
+
+  **Severity**: 0.0 NONE, 0.1-3.9 LOW, 4.0-6.9 MEDIUM, 7.0-8.9 HIGH, 9.0-10.0 CRITICAL.
+starter: |
+  import sys
+
+  for line in sys.stdin:
+      if not line.strip():
+          continue
+      parts = line.strip().split("/")
+      # TODO: validate the metrics, apply the weights and equations, print "<score> <SEVERITY>" or INVALID
+      print("0.0 NONE")
+hints:
+  - "Split the vector on '/', drop a leading 'CVSS:3.1' part, then split each part on ':' into a dict. A vector is valid only if the dict has exactly the eight keys AV, AC, PR, UI, S, C, I, A with known values and no key appeared twice."
+  - "Keep the weights in nested dicts, e.g. WEIGHTS['AV']['N'] = 0.85. Pick the PR weight AFTER you know the scope: Scope Changed uses L 0.68 and H 0.5."
+  - "Roundup must work on integers to avoid float noise: n = round(x * 100000); return n / 100000 if n % 10000 == 0 else (math.floor(n / 10000) + 1) / 10. Format the result with f'{score:.1f}'."
+tests:
+  - name: the three reference vectors
+    input: |
+      CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H
+      AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H
+      AV:L/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H
+    expected: |
+      9.8 CRITICAL
+      8.8 HIGH
+      7.8 HIGH
+  - name: confidentiality only and high complexity
+    input: |
+      AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N
+      AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N
+      AV:A/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H
+    expected: |
+      7.5 HIGH
+      5.9 MEDIUM
+      6.5 MEDIUM
+  - name: scope changed - reflected XSS and the 10.0 cap
+    input: |
+      AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N
+      CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H
+    expected: |
+      6.1 MEDIUM
+      10.0 CRITICAL
+  - name: scope changed uses the higher PR weights
+    input: |
+      AV:N/AC:L/PR:L/UI:N/S:C/C:H/I:H/A:H
+      AV:L/AC:L/PR:L/UI:N/S:C/C:H/I:H/A:H
+      AV:N/AC:L/PR:L/UI:R/S:C/C:L/I:L/A:N
+      AV:N/AC:L/PR:H/UI:N/S:C/C:L/I:L/A:N
+    expected: |
+      9.9 CRITICAL
+      8.8 HIGH
+      5.4 MEDIUM
+      5.5 MEDIUM
+    hidden: true
+  - name: no impact, physical attack and small scores
+    input: |
+      AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:N
+      AV:P/AC:H/PR:H/UI:R/S:U/C:L/I:N/A:N
+      AV:N/AC:L/PR:N/UI:N/S:C/C:L/I:N/A:N
+    expected: |
+      0.0 NONE
+      1.6 LOW
+      5.8 MEDIUM
+    hidden: true
+  - name: malformed vectors and any metric order
+    input: |
+      AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H
+
+      AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:X
+      AV:N/AV:L/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H
+      CVSS:3.0/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H
+      CVSS:3.1/S:U/AV:N/AC:L/PR:N/UI:N/C:H/I:H/A:H
+      AV:L/AC:L/PR:N/UI:R/S:U/C:H/I:H/A:H
+    expected: |
+      INVALID
+      INVALID
+      INVALID
+      INVALID
+      9.8 CRITICAL
+      7.8 HIGH
+    hidden: true
+explanation: |
+  The solution follows the CVSS v3.1 specification step by step. Parsing builds a dict and rejects anything that is
+  not exactly the eight base metrics with legal values - a scoring tool that silently guesses a missing metric would
+  produce numbers nobody can defend.
+
+  Scope is read first because it changes two things: the PR weights (an attacker who can break out of the
+  vulnerable component gets more from a low-privilege account) and the impact equation, whose second term
+  `3.25 x (ISS - 0.02)^15` only matters when impact is very high. The final 1.08 multiplier and the `min(..., 10)`
+  cap explain why `S:C` with full impact gives exactly 10.0.
+
+  `Roundup` works on an integer scaled by 100000, as the specification's appendix recommends, so a float such as
+  `4.000000000001` is treated as 4.0 instead of jumping to 4.1. Always verify a calculator against known vectors
+  (9.8, 8.8, 7.8, 6.1, 10.0) before you trust it - and remember that CVSS v4.0 uses a different, table-based method.
+solution: |
+  import math
+  import sys
+
+  WEIGHTS = {
+      "AV": {"N": 0.85, "A": 0.62, "L": 0.55, "P": 0.2},
+      "AC": {"L": 0.77, "H": 0.44},
+      "PR": {"N": 0.85, "L": 0.62, "H": 0.27},
+      "UI": {"N": 0.85, "R": 0.62},
+      "S": {"U": None, "C": None},
+      "C": {"H": 0.56, "L": 0.22, "N": 0.0},
+      "I": {"H": 0.56, "L": 0.22, "N": 0.0},
+      "A": {"H": 0.56, "L": 0.22, "N": 0.0},
+  }
+  PR_CHANGED = {"N": 0.85, "L": 0.68, "H": 0.5}
+
+
+  def roundup(value):
+      as_int = round(value * 100000)
+      if as_int % 10000 == 0:
+          return as_int / 100000.0
+      return (math.floor(as_int / 10000) + 1) / 10.0
+
+
+  def parse(vector):
+      parts = vector.strip().split("/")
+      if parts[0] == "CVSS:3.1":
+          parts = parts[1:]
+      metrics = {}
+      for part in parts:
+          name, sep, value = part.partition(":")
+          if not sep or name not in WEIGHTS or name in metrics or value not in WEIGHTS[name]:
+              return None
+          metrics[name] = value
+      if len(metrics) != len(WEIGHTS):
+          return None
+      return metrics
+
+
+  def base_score(m):
+      changed = m["S"] == "C"
+      iss = 1 - (1 - WEIGHTS["C"][m["C"]]) * (1 - WEIGHTS["I"][m["I"]]) * (1 - WEIGHTS["A"][m["A"]])
+      if changed:
+          impact = 7.52 * (iss - 0.029) - 3.25 * (iss - 0.02) ** 15
+      else:
+          impact = 6.42 * iss
+      pr = PR_CHANGED[m["PR"]] if changed else WEIGHTS["PR"][m["PR"]]
+      exploitability = 8.22 * WEIGHTS["AV"][m["AV"]] * WEIGHTS["AC"][m["AC"]] * pr * WEIGHTS["UI"][m["UI"]]
+      if impact <= 0:
+          return 0.0
+      if changed:
+          return roundup(min(1.08 * (impact + exploitability), 10))
+      return roundup(min(impact + exploitability, 10))
+
+
+  def rating(score):
+      if score == 0:
+          return "NONE"
+      if score < 4.0:
+          return "LOW"
+      if score < 7.0:
+          return "MEDIUM"
+      if score < 9.0:
+          return "HIGH"
+      return "CRITICAL"
+
+
+  for line in sys.stdin:
+      if not line.strip():
+          continue
+      metrics = parse(line)
+      if metrics is None:
+          print("INVALID")
+          continue
+      score = base_score(metrics)
+      print(f"{score:.1f} {rating(score)}")

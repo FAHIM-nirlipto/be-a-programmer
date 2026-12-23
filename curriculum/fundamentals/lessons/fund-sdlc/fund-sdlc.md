@@ -12,7 +12,7 @@ objectives:
   - Compare waterfall and agile ways of working.
   - Explain Scrum basics - backlog, sprint, stand-up, review and retrospective.
   - Describe how environments (dev, test, staging, production) and CI/CD move code to users.
-challenges: [fund-debugging-mindset-ch-fix-average]
+challenges: [fund-sdlc-ch-pipeline-gate, fund-sdlc-ch-which-ceremony, fund-debugging-mindset-ch-fix-average]
 quiz:
   - type: choice
     question: In which phase do you find out WHAT the users actually need?

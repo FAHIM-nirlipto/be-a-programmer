@@ -1,0 +1,40 @@
+id: ml-eda-ch-spot-leakage
+title: Which column leaks the answer?
+module: ml-eda
+type: multiple-choice
+difficulty: medium
+minutes: 8
+objective: Use EDA findings to spot target leakage before modelling.
+lessons: [ml-eda]
+instructions: |
+  A telecom company wants to predict, at the **start of each month**, which customers will cancel (churn) during that
+  month. You are doing EDA on a table with one row per customer-month. Your notes so far:
+
+  | column | note from EDA |
+  |---|---|
+  | `customer_id` | unique per customer, no missing values |
+  | `tenure_months` | 0-96, right-skewed, moderate correlation with churn |
+  | `support_calls_last_30d` | 0-14, churners call more |
+  | `cancellation_reason` | 92% missing; filled in for **every** churned customer, empty for all others |
+  | `monthly_fee` | three distinct values (plans), no missing values |
+  | `churned` | target, 8% positive |
+
+  A first model using all columns scores 0.99 ROC-AUC on the test set.
+question: What should you conclude?
+options:
+  - "The model is excellent; 0.99 proves the features are informative"
+  - "cancellation_reason is recorded only when a customer cancels, so it is not known at prediction time and leaks the target. Drop it (its missingness alone reveals churn), and also drop customer_id as an identifier, then re-evaluate"
+  - "Impute the 92% missing values of cancellation_reason with the most frequent value and keep it"
+  - "Drop tenure_months because its distribution is skewed"
+answer: 1
+hints:
+  - For each column, ask - would this value exist at the moment the prediction is made, at the start of the month?
+  - A column whose missing / not-missing pattern matches the target exactly is a warning sign, whatever its values are.
+explanation: |
+  `cancellation_reason` is written **after** the event you want to predict, so it will never be available when the
+  model runs in production. Its missingness pattern matches `churned` perfectly, which is why the score looks too
+  good to be true - the model learned "has a reason -> churned". Imputing it does not help: the imputed constant
+  for non-churners still separates the classes. Dropping it (and the identifier `customer_id`, which carries no
+  general pattern) gives an honest score. A skewed feature such as `tenure_months` is normal and is handled by the
+  model or a transformation, not removed. Writing down "available at prediction time?" for every column is part of
+  a good EDA report.

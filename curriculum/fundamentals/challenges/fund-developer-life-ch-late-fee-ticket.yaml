@@ -1,0 +1,93 @@
+id: fund-developer-life-ch-late-fee-ticket
+title: "Your ticket: the library late fee is wrong"
+module: fund-developer-life
+type: find-bug
+difficulty: easy
+minutes: 15
+objective: Turn a ticket's acceptance criteria into a small, tested fix - the core loop of a developer's day.
+lessons: [fund-developer-life]
+language: python
+instructions: |
+  You pick up this ticket from the team board:
+
+  > **LIB-212 - Late fee is calculated wrongly**
+  > Students complain that they are charged too much. The rules agreed with the library are:
+  >
+  > 1. A book may be kept for **14 days** for free.
+  > 2. From day 15 on, every extra day costs **5 taka**. (Kept 15 days -> 5 taka, 16 days -> 10 taka.)
+  > 3. The fee is **capped at 100 taka**, however late the book is.
+  > 4. Zero or negative day counts come from data-entry mistakes and must cost **0**.
+
+  Each line of **stdin** is a whole number of days a book was kept. For each line print `days -> fee`, for example
+  `15 -> 5`. Fix `late_fee` so it meets every acceptance criterion - read the ticket rule by rule and test the
+  boundary values (14, 15, the cap) just like you would before opening a pull request.
+starter: |
+  import sys
+
+
+  def late_fee(days):
+      if days > 14:
+          return (days - 13) * 5
+      return 0
+
+
+  for line in sys.stdin:
+      line = line.strip()
+      if line:
+          days = int(line)
+          print(f"{days} -> {late_fee(days)}")
+hints:
+  - Check the starter against the example in rule 2. What does it return for 15 days?
+  - The first 14 days are free, so the number of paid days is days - 14, not days - 13. One rule is still missing completely.
+  - Rule 3 is a ceiling - Python's min() returns the smaller of two numbers.
+tests:
+  - name: normal cases
+    input: "10\n15\n20\n"
+    expected: |
+      10 -> 0
+      15 -> 5
+      20 -> 30
+  - name: last free day
+    input: "14\n"
+    expected: "14 -> 0"
+  - name: around the cap
+    input: "34\n35\n40\n"
+    expected: |
+      34 -> 100
+      35 -> 100
+      40 -> 100
+    hidden: true
+  - name: data entry mistakes
+    input: "0\n-3\n"
+    expected: |
+      0 -> 0
+      -3 -> 0
+    hidden: true
+  - name: a book lost for a year
+    input: "365\n16\n"
+    expected: |
+      365 -> 100
+      16 -> 10
+    hidden: true
+explanation: |
+  The starter had two bugs, and both are typical of real tickets. It counted one paid day too many (`days - 13`), an
+  **off-by-one error** that only shows up when you test the exact boundary of 15 days. And it ignored rule 3, so
+  a book kept 40 days cost 135 taka. The fix computes the paid days as `days - 14` and caps the result with
+  `min(..., 100)`. Rule 4 is already handled because every value up to 14 returns 0. Testing 14, 15, 34, 35 and a
+  negative number - the edges of each rule - is exactly the kind of check a reviewer expects to see described in
+  your pull request.
+solution: |
+  import sys
+
+
+  def late_fee(days):
+      if days <= 14:
+          return 0
+      return min((days - 14) * 5, 100)
+
+
+  for line in sys.stdin:
+      line = line.strip()
+      if line:
+          days = int(line)
+          print(f"{days} -> {late_fee(days)}")

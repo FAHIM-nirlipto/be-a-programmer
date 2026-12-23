@@ -12,6 +12,7 @@ objectives:
   - Read and write a pom.xml - coordinates, properties, dependencies and plugins.
   - Run the Maven lifecycle phases - compile, test, package, verify, install.
   - Choose the right dependency scope and inspect the dependency tree.
+challenges: [java-maven-ch-scope-errors, java-maven-ch-lifecycle]
 quiz:
   - type: choice
     question: Which three values form a Maven artifact's coordinates?

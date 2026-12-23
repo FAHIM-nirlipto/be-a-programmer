@@ -1,0 +1,45 @@
+id: fs-responsive-ch-missing-viewport
+title: The media query never fires on phones
+module: fs-responsive
+type: multiple-choice
+difficulty: easy
+minutes: 6
+objective: Diagnose the missing viewport meta tag, the most common reason a responsive layout fails on real phones.
+lessons: [fs-responsive]
+instructions: |
+  A portfolio page uses mobile-first CSS:
+
+  ```css
+  .projects { display: grid; grid-template-columns: 1fr; }
+  @media (min-width: 600px) {
+    .projects { grid-template-columns: repeat(3, 1fr); }
+  }
+  ```
+
+  And its `<head>` contains only:
+
+  ```html
+  <meta charset="utf-8">
+  <title>Rafi - Portfolio</title>
+  <link rel="stylesheet" href="styles.css">
+  ```
+
+  In the desktop browser, dragging the window narrow switches correctly to one column. But on a real 390px-wide
+  phone the page shows **three tiny columns**, and the user has to pinch to zoom.
+question: What is the cause?
+options:
+  - "Media queries do not work on mobile browsers; you need JavaScript to detect phones"
+  - "min-width should be max-width - mobile-first CSS is wrong"
+  - "Without <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"> the phone lays the page out on a virtual viewport of about 980px and shrinks it, so min-width: 600px is true"
+  - "The grid needs flex-wrap: wrap to collapse to one column"
+answer: 2
+hints:
+  - Resizing the desktop window works, so the CSS itself is fine. What is different about how a phone reports its width?
+  - Phones assume pages were built for desktops unless the page says otherwise in the head.
+explanation: |
+  Mobile browsers assume an old desktop page and render it on a **layout viewport of about 980px**, then zoom out to
+  fit the screen. At 980px, `min-width: 600px` matches, so the three-column layout is used and everything looks
+  tiny. The viewport meta tag `width=device-width, initial-scale=1` tells the browser to use the real device width
+  (390 CSS px here), so the media query stays false and the single column appears. The mobile-first CSS was correct;
+  `flex-wrap` is a Flexbox property and does nothing for Grid; and no JavaScript is needed. Device emulation in
+  DevTools (with a phone preset) reproduces the 980px behaviour, so you can catch this before a real phone does.

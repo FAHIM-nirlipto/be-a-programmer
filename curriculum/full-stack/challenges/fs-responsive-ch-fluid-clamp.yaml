@@ -1,0 +1,95 @@
+id: fs-responsive-ch-fluid-clamp
+title: Compute a fluid font size with clamp()
+module: fs-responsive
+type: write-code
+difficulty: medium
+minutes: 20
+objective: Understand how clamp(), rem and vw combine into fluid typography - and why rem respects the user's font settings.
+lessons: [fs-responsive]
+language: javascript
+instructions: |
+  Your heading uses fluid typography:
+
+  ```css
+  h1 { font-size: clamp(1rem, 0.5rem + 2vw, 2rem); }
+  ```
+
+  The browser computes it like this:
+
+  * `1rem` = the **root font size** in px (16 by default, but users can raise it in their browser settings),
+  * `1vw` = 1% of the viewport width, so `2vw` = `0.02 * width`,
+  * the preferred value `0.5rem + 2vw` is used, but never less than the minimum `1rem` and never more than the
+    maximum `2rem`.
+
+  **Input (stdin):** the first line is the root font size in px. Every following non-empty line is a viewport width
+  in px.
+
+  **Output:** for each width print `WIDTHpx -> SIZEpx` with the size rounded to **two decimals**
+  (`size.toFixed(2)`), for example `600px -> 20.00px`.
+
+  The starter computes the preferred value only, and in the wrong unit. Finish it.
+starter: |
+  const lines = require("fs").readFileSync(0, "utf8").split("\n").map(s => s.trim()).filter(Boolean);
+  const root = Number(lines[0]);
+
+  function fluidSize(width) {
+    return 0.5 + 0.02 * width;
+  }
+
+  for (const line of lines.slice(1)) {
+    const width = Number(line);
+    console.log(`${width}px -> ${fluidSize(width).toFixed(2)}px`);
+  }
+hints:
+  - "0.5rem is not 0.5px - multiply every rem value by the root font size first."
+  - "clamp(min, preferred, max) is the same as Math.min(max, Math.max(min, preferred))."
+  - "With a 16px root: min = 16, preferred = 8 + 0.02 * width, max = 32."
+tests:
+  - name: phone to desktop with the default root size
+    input: "16\n320\n600\n1000\n1440\n"
+    expected: |
+      320px -> 16.00px
+      600px -> 20.00px
+      1000px -> 28.00px
+      1440px -> 32.00px
+  - name: user raised the browser font size to 20px
+    input: "20\n375\n1200\n2000\n"
+    expected: |
+      375px -> 20.00px
+      1200px -> 34.00px
+      2000px -> 40.00px
+  - name: exact boundaries
+    input: "16\n400\n1200\n"
+    expected: |
+      400px -> 16.00px
+      1200px -> 32.00px
+    hidden: true
+  - name: odd widths and a tiny screen
+    input: "16\n0\n\n777\n1201\n"
+    expected: |
+      0px -> 16.00px
+      777px -> 23.54px
+      1201px -> 32.00px
+    hidden: true
+explanation: |
+  `clamp()` gives you three numbers in one declaration: a floor, a value that grows with the viewport, and a
+  ceiling - so there is no need for several media queries just to resize text. Because the minimum, the maximum and
+  half of the preferred value are in **rem**, the whole range scales when a user with poor eyesight sets a 20px
+  root size (test 2): the heading becomes 20-40px instead of 16-32px. If you wrote the limits in px, their setting
+  would be ignored, which is an accessibility failure. The `vw` part makes the size grow smoothly between the two
+  limits: with a 16px root it reaches its 32px ceiling at exactly 1200px wide.
+solution: |
+  const lines = require("fs").readFileSync(0, "utf8").split("\n").map(s => s.trim()).filter(Boolean);
+  const root = Number(lines[0]);
+
+  function fluidSize(width) {
+    const min = 1 * root;
+    const preferred = 0.5 * root + 0.02 * width;
+    const max = 2 * root;
+    return Math.min(max, Math.max(min, preferred));
+  }
+
+  for (const line of lines.slice(1)) {
+    const width = Number(line);
+    console.log(`${width}px -> ${fluidSize(width).toFixed(2)}px`);
+  }

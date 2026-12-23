@@ -1,0 +1,138 @@
+id: sec-xss-csrf-ch-csrf-token
+title: Issue and verify CSRF tokens
+module: sec-xss-csrf
+type: write-code
+difficulty: medium
+minutes: 25
+objective: Implement session-bound CSRF tokens with HMAC-SHA256 and verify them in constant time.
+lessons: [sec-xss-csrf]
+language: python
+instructions: |
+  Your web app needs CSRF protection for its POST forms. A token is the **HMAC-SHA256 of the session id**, keyed
+  with a server secret, written as lower-case hex:
+
+  `token = hmac.new(secret.encode(), session_id.encode(), hashlib.sha256).hexdigest()`
+
+  **Input (stdin):**
+
+  * Line 1: the server secret. If it is empty (or there is no input at all), print `ERROR no secret` and stop -
+    the app must refuse to run without one.
+  * Each following line is a command (skip blank lines):
+    * `issue <session_id>` - print the token for that session.
+    * `check <session_id> <token>` - print `ACCEPT` if the token is exactly right for that session, otherwise
+      `REJECT`.
+    * `check <session_id>` with no token - print `REJECT` (a missing token is a forged request).
+    * anything else - print `ERROR bad command`.
+
+  Compare tokens with `hmac.compare_digest`, never with `==`.
+starter: |
+  import hashlib
+  import hmac
+  import sys
+
+  def main():
+      lines = sys.stdin.read().splitlines()
+      # TODO: read the secret, then handle issue / check commands
+
+  main()
+hints:
+  - "Write one helper `make_token(secret, session_id)` that returns the hex HMAC. Both `issue` and `check` use it."
+  - "Split each command with `line.split()`. `issue` needs exactly 2 parts, `check` needs 2 or 3 parts - with 2 parts the token is missing, so REJECT."
+  - "For check: `hmac.compare_digest(make_token(secret, session), submitted)` - both are str, which compare_digest accepts as long as they are ASCII."
+tests:
+  - name: issue then accept the right token
+    input: |
+      dev-secret-only
+      issue sess-1001
+      check sess-1001 0da36f1ed92280097e6593e8cbbe0db4f6c9db7c183f0c0e78f009f01b4a8451
+    expected: |
+      0da36f1ed92280097e6593e8cbbe0db4f6c9db7c183f0c0e78f009f01b4a8451
+      ACCEPT
+  - name: a token from another session is rejected
+    input: |
+      dev-secret-only
+      issue sess-1002
+      check sess-1002 0da36f1ed92280097e6593e8cbbe0db4f6c9db7c183f0c0e78f009f01b4a8451
+    expected: |
+      6b2725877b28330085ecc21bb05a5dec57893dfd85c34dc40a61b61232b24666
+      REJECT
+  - name: missing token and unknown command
+    input: |
+      dev-secret-only
+      check sess-1001
+      delete sess-1001
+    expected: |
+      REJECT
+      ERROR bad command
+  - name: token made with a different secret
+    input: |
+      dev-secret-only
+      check sess-1001 c8952e438141706d2600515468d4d368b893dfbfd0d45c4d1d1bc360c5b4e4a6
+    expected: "REJECT"
+    hidden: true
+  - name: truncated and upper-case tokens are not accepted
+    input: |
+      k3y
+
+      check abc d56864edb74c48afafc698754827330607e756cf7f897996c7383ccc288df5
+      check abc D56864EDB74C48AFAFC698754827330607E756CF7F897996C7383CCC288DF574
+      check abc d56864edb74c48afafc698754827330607e756cf7f897996c7383ccc288df574
+    expected: |
+      REJECT
+      REJECT
+      ACCEPT
+    hidden: true
+  - name: no secret configured
+    input: "\nissue sess-1\n"
+    expected: "ERROR no secret"
+    hidden: true
+  - name: completely empty input
+    input: ""
+    expected: "ERROR no secret"
+    hidden: true
+checks:
+  mustContain: ["compare_digest"]
+explanation: |
+  The token is an HMAC: a keyed hash that only someone who knows the server secret can compute. Binding it to the
+  session id means a token stolen or guessed for one session is useless for another, and a page on another site
+  cannot produce a valid token for the victim's session. The real form includes the token in a hidden field; the
+  server recomputes it and compares.
+
+  Details that matter:
+
+  * **Fail closed.** No secret means no protection, so the program refuses to run; a missing token means REJECT.
+  * **Constant-time comparison.** `hmac.compare_digest` does not stop at the first different character, so response
+    timing does not reveal how much of a forged token was correct.
+  * **Exact match.** Truncated or re-cased tokens are rejected - do not "normalise" security tokens.
+
+  In production you would load the secret from configuration (never commit it), rotate it occasionally, and
+  usually rely on your framework's built-in CSRF middleware together with `SameSite` cookies.
+solution: |
+  import hashlib
+  import hmac
+  import sys
+
+  def make_token(secret, session_id):
+      return hmac.new(secret.encode(), session_id.encode(), hashlib.sha256).hexdigest()
+
+  def main():
+      lines = sys.stdin.read().splitlines()
+      if not lines or not lines[0].strip():
+          print("ERROR no secret")
+          return
+      secret = lines[0].strip()
+      for line in lines[1:]:
+          parts = line.split()
+          if not parts:
+              continue
+          if parts[0] == "issue" and len(parts) == 2:
+              print(make_token(secret, parts[1]))
+          elif parts[0] == "check" and len(parts) == 2:
+              print("REJECT")
+          elif parts[0] == "check" and len(parts) == 3:
+              ok = hmac.compare_digest(make_token(secret, parts[1]), parts[2])
+              print("ACCEPT" if ok else "REJECT")
+          else:
+              print("ERROR bad command")
+
+  main()

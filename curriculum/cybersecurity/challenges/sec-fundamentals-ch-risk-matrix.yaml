@@ -1,0 +1,135 @@
+id: sec-fundamentals-ch-risk-matrix
+title: Score a risk register
+module: sec-fundamentals
+type: write-code
+difficulty: easy
+minutes: 20
+objective: Turn likelihood and impact ratings into risk scores and bands, and reject bad data.
+lessons: [sec-fundamentals]
+language: python
+instructions: |
+  A team keeps its risk register as text. Each non-empty stdin line is `name|likelihood|impact`, where likelihood and
+  impact should be whole numbers from 1 to 5.
+
+  For every line, in input order, print one of:
+
+  * `<name>: <score> <LEVEL>` where `score = likelihood * impact` and LEVEL is
+    `LOW` (1-4), `MEDIUM` (5-9), `HIGH` (10-16) or `CRITICAL` (17-25)
+  * `<name>: INVALID` if the line does not have exactly three `|`-separated fields, or a rating is not a whole
+    number, or a rating is outside 1-5. Use the first field (trimmed) as the name.
+
+  Trim spaces around every field. After all lines, print `highest: <name> (<score>)` for the valid risk with the
+  highest score (the first one wins a tie), or `highest: none` if there were no valid risks.
+
+  Example input:
+
+  ```text
+  Reused admin password|4|5
+  Printer jam|4|1
+  ```
+
+  Output:
+
+  ```text
+  Reused admin password: 20 CRITICAL
+  Printer jam: 4 LOW
+  highest: Reused admin password (20)
+  ```
+starter: |
+  import sys
+
+  for line in sys.stdin:
+      if not line.strip():
+          continue
+      name, likelihood, impact = line.split("|")
+      score = int(likelihood) + int(impact)
+      print(f"{name}: {score}")
+hints:
+  - "Split each line on `|` and check the number of parts before you unpack them. Wrap `int()` in try/except ValueError."
+  - "A score of 17, 18 or 19 cannot happen with 1-5 ratings, so `score >= 17` is a safe test for CRITICAL. Check bands from the top down."
+  - "Keep `best_name` and `best_score` (start with None). Only replace them when a new score is strictly greater - that keeps the first one on a tie."
+tests:
+  - name: example from the instructions
+    input: |
+      Reused admin password|4|5
+      Printer jam|4|1
+    expected: "Reused admin password: 20 CRITICAL\nPrinter jam: 4 LOW\nhighest: Reused admin password (20)"
+  - name: every band and band edges
+    input: |
+      Phishing email|3|3
+      Lost USB stick|2|5
+      Old server|4|4
+      Minor typo|1|4
+      Flood|1|5
+    expected: "Phishing email: 9 MEDIUM\nLost USB stick: 10 HIGH\nOld server: 16 HIGH\nMinor typo: 4 LOW\nFlood: 5 MEDIUM\nhighest: Old server (16)"
+  - name: invalid rows are reported and skipped
+    input: |
+      Weak Wi-Fi password | 3 | 4
+      Bad rating|6|2
+      Missing field|3
+      Not a number|high|5
+      Zero|0|3
+    expected: "Weak Wi-Fi password: 12 HIGH\nBad rating: INVALID\nMissing field: INVALID\nNot a number: INVALID\nZero: INVALID\nhighest: Weak Wi-Fi password (12)"
+    hidden: true
+  - name: tie keeps the first and blank lines are ignored
+    input: |
+      First|5|4
+      Second|4|5
+
+    expected: "First: 20 CRITICAL\nSecond: 20 CRITICAL\nhighest: First (20)"
+    hidden: true
+  - name: no valid risks at all
+    input: |
+      Broken|a|b
+      Too many|1|2|3
+      Decimal|2.5|2
+    expected: "Broken: INVALID\nToo many: INVALID\nDecimal: INVALID\nhighest: none"
+    hidden: true
+explanation: |
+  The register is only useful if every row is scored the same way, so the program validates before it calculates:
+  exactly three fields, whole numbers, and ratings inside the agreed 1-5 scale. A rating of 6 or 0 usually means
+  someone used a different scale - silently accepting it would put that risk in the wrong place on the matrix.
+  The bands are checked from CRITICAL downwards so every score lands in exactly one band, and the "highest" tracker
+  uses a strict `>` so the earliest of two equal risks is reported. Sorting and prioritising by score is exactly what
+  a team does in a risk review: fix the critical rows first, then work down.
+solution: |
+  import sys
+
+  def level(score):
+      if score >= 17:
+          return "CRITICAL"
+      if score >= 10:
+          return "HIGH"
+      if score >= 5:
+          return "MEDIUM"
+      return "LOW"
+
+  def parse(parts):
+      if len(parts) != 3:
+          return None
+      try:
+          likelihood, impact = int(parts[1]), int(parts[2])
+      except ValueError:
+          return None
+      if not (1 <= likelihood <= 5 and 1 <= impact <= 5):
+          return None
+      return likelihood * impact
+
+  best_name, best_score = None, None
+  for line in sys.stdin:
+      if not line.strip():
+          continue
+      parts = [p.strip() for p in line.rstrip("\n").split("|")]
+      name = parts[0]
+      score = parse(parts)
+      if score is None:
+          print(f"{name}: INVALID")
+          continue
+      print(f"{name}: {score} {level(score)}")
+      if best_score is None or score > best_score:
+          best_name, best_score = name, score
+
+  if best_name is None:
+      print("highest: none")
+  else:
+      print(f"highest: {best_name} ({best_score})")

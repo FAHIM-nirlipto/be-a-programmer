@@ -1,0 +1,39 @@
+id: fund-how-computers-work-ch-predict-bits-bytes
+title: "Predict the output: bits, bytes and the missing gigabytes"
+module: fund-how-computers-work
+type: predict-output
+difficulty: easy
+minutes: 8
+objective: Convert between bits and bytes and explain why a 1 TB disk shows about 931 GB.
+lessons: [fund-how-computers-work]
+language: python
+instructions: |
+  Read the program **without running it** and type exactly what it prints - one value per line.
+  Remember: `/` always gives a decimal number in Python, `//` gives a whole number, and `**` means "to the power of".
+code: |
+  speed_mbps = 100          # internet speed in megaBITS per second
+  file_mb = 750             # file size in megaBYTES
+
+  mb_per_second = speed_mbps / 8
+  print(mb_per_second)
+  print(file_mb / mb_per_second)
+
+  print(2 ** 8)             # how many different values fit in one byte?
+
+  disk_bytes = 1_000_000_000_000          # a "1 TB" disk as the shop counts it
+  print(disk_bytes // 1024 ** 3)          # what Windows shows, counting in steps of 1024
+answer: |
+  12.5
+  60.0
+  256
+  931
+hints:
+  - One byte is 8 bits, so megabits per second divided by 8 gives megabytes per second.
+  - 750 divided by 12.5 is a whole number, but `/` still prints it as a decimal.
+  - 1024 ** 3 is a little more than one billion, so a trillion divided by it is a bit less than 1000.
+explanation: |
+  Internet speed is quoted in **bits**, file sizes in **bytes**: 100 / 8 = `12.5` MB per second, so the 750 MB file
+  needs 750 / 12.5 = `60.0` seconds (`/` always returns a float). A byte has 8 bits and each bit has 2 states, so
+  2 ** 8 = `256` different values fit in one byte - that is why a byte can store 0 to 255. Disk makers count
+  1 TB as 10**12 bytes, but Windows divides by 1024 three times (1,073,741,824), so the same disk shows as `931` GB.
+  Nothing is missing - the two sides just use different units.

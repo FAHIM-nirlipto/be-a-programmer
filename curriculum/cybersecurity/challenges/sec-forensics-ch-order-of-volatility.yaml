@@ -1,0 +1,43 @@
+id: sec-forensics-ch-order-of-volatility
+title: "The server is still running - what do you collect first?"
+module: sec-forensics
+type: multiple-choice
+difficulty: easy
+minutes: 10
+objective: Apply the order of volatility and evidence-integrity rules to a live system.
+lessons: [sec-forensics]
+instructions: |
+  At 02:50 UTC the SOC confirms that the company's own web server `web1` is compromised: an unknown process is
+  running and holds an outbound connection to an unfamiliar address. The server is still powered on. You are the
+  responder with written authorisation to collect evidence, and the incident lead has already isolated the server at
+  the network switch (it can no longer reach the internet, but it is running).
+
+  Your possible actions:
+
+  * **A** - Capture the RAM of the server to an external drive and record its SHA-256 hash.
+  * **B** - Record the running processes and open network connections.
+  * **C** - Shut the server down and take a full disk image, then hash it.
+  * **D** - Export the server's logs from the central log platform (a separate, append-only system).
+question: Which plan follows the order of volatility and keeps the evidence trustworthy?
+options:
+  - "C first (a disk image is the most complete evidence), then A, B and D"
+  - "B and A first while the system runs (hash the memory capture), then D, and only then shut down for C, hashing every artefact and logging each step in the custody record"
+  - "D first, because central logs are the most reliable, then reboot the server to stop the malware, then A and B"
+  - "Delete the unknown process to stop the attack, then collect A, B, C and D in any order"
+answer: 1
+hints:
+  - Ask of each artefact "what happens to it if the power goes off?"
+  - Memory, running processes and live connections disappear at shutdown; a disk does not.
+  - The central logs live on another system that the attacker cannot reach, so they can wait a little - but every artefact still needs a hash and a custody entry.
+explanation: |
+  The **order of volatility** says to collect what disappears first, first. Running processes, network
+  connections (B) and RAM (A) exist only while the machine is powered on - malware that lives only in memory, its
+  connections and any decrypted keys are lost the moment you shut down. The "disk image first" plan does exactly
+  that, and the "reboot to stop the malware" plan loses the same evidence. The "delete the process" plan destroys
+  evidence on purpose: killing the process before capturing it removes the very thing you need to analyse, and
+  containment was already done by isolating the server.
+
+  The central logs (D) are far less volatile because they live on a separate, append-only system, so they come
+  after the live state. The disk image (C) is the least volatile and comes last. Throughout, every artefact is
+  hashed with SHA-256 at acquisition and recorded in the chain of custody (who, when in UTC, what, hash), so you can
+  later prove that the copy you analysed is the copy you collected.

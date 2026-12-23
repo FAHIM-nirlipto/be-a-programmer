@@ -1,0 +1,166 @@
+id: sec-incident-response-ch-timeline
+title: Build the incident timeline from mixed log formats
+module: sec-incident-response
+type: write-code
+difficulty: medium
+minutes: 35
+objective: Normalise ISO 8601, syslog and Unix-epoch timestamps to UTC and produce a correctly ordered timeline.
+lessons: [sec-incident-response]
+language: python
+instructions: |
+  During an incident on **your company's own systems** you collected events from five tools. Each tool writes
+  time differently. Merge them into one timeline.
+
+  **Input (stdin):** one event per line: `<timestamp> | <source> | <message>`. Split on the first two `|`
+  characters only - the message itself may contain `|`. Strip spaces around each part. Ignore blank lines.
+
+  The timestamp is one of:
+
+  | Format | Example | Meaning |
+  |---|---|---|
+  | ISO 8601 with offset or `Z` | `2026-12-23T08:41:00+06:00` | convert to UTC |
+  | ISO 8601 without offset | `2026-12-23T10:00:00` | already UTC |
+  | syslog | `Dec 23 02:31:10` | year 2026, UTC |
+  | Unix epoch with `@` | `@1797991500` | seconds since 1970-01-01 UTC |
+
+  **Output:**
+
+  * The parsed events sorted by UTC time, one per line: `YYYY-MM-DD HH:MM:SSZ | <source> | <message>`.
+    Events with the same time keep their input order.
+  * Then every line that could not be parsed (fewer than three parts, or a timestamp in none of the formats), in
+    input order, as `UNPARSED: <original line, stripped>`.
+  * If the input has no non-blank lines at all, print `no events`.
+
+  Example: `@1797991500 | mail | phishing email delivered` becomes
+  `2026-12-23 02:05:00Z | mail | phishing email delivered`.
+starter: |
+  import sys
+
+
+  def main():
+      events = []
+      for raw in sys.stdin.read().splitlines():
+          line = raw.strip()
+          if not line:
+              continue
+          ts, source, message = [part.strip() for part in line.split("|", 2)]
+          events.append((ts, source, message))
+      # TODO: parse every timestamp format to UTC; this string sort is wrong
+      for ts, source, message in sorted(events):
+          print(f"{ts} | {source} | {message}")
+
+
+  main()
+hints:
+  - "Write one function parse_ts(text) that returns an aware UTC datetime or raises ValueError. Try the formats one after another."
+  - "'@' -> datetime.fromtimestamp(int(...), tz=timezone.utc). Otherwise try datetime.fromisoformat(); if it fails, try datetime.strptime('2026 ' + text, '%Y %b %d %H:%M:%S'). A naive result gets .replace(tzinfo=timezone.utc); an aware one gets .astimezone(timezone.utc)."
+  - "Keep (utc_time, index, source, message) tuples - or use sorted(..., key=lambda e: e[0]), which is stable. Collect failures in a separate list and print them after the timeline."
+tests:
+  - name: four tools, three formats
+    input: |
+      2026-12-23T08:41:00+06:00 | EDR | alert on HR-07
+      Dec 23 02:31:10 | proxy | HR-07 downloaded invoice.zip
+      @1797991500 | mail | phishing email delivered
+      2026-12-23T03:10:00Z | SOC | HR-07 isolated
+    expected: |
+      2026-12-23 02:05:00Z | mail | phishing email delivered
+      2026-12-23 02:31:10Z | proxy | HR-07 downloaded invoice.zip
+      2026-12-23 02:41:00Z | EDR | alert on HR-07
+      2026-12-23 03:10:00Z | SOC | HR-07 isolated
+  - name: equal times keep input order
+    input: |
+      2026-12-23T10:00:00 | app | user rina exported report
+      @1798020000 | db | large SELECT on customers
+      2026-12-23T16:00:00+06:00 | vpn | rina connected from a new country
+      Dec 23 09:59:59 | auth | rina login ok
+    expected: |
+      2026-12-23 09:59:59Z | auth | rina login ok
+      2026-12-23 10:00:00Z | app | user rina exported report
+      2026-12-23 10:00:00Z | db | large SELECT on customers
+      2026-12-23 10:00:00Z | vpn | rina connected from a new country
+  - name: unparseable lines are reported, not lost
+    input: |
+      yesterday at noon | helpdesk | user called about pop-ups
+      2026-12-23T01:00:00-05:00 | cloud | new access key created
+      @notanumber | fw | bad
+      just some text without separators
+      Dec 31 23:59:59 | auth | admin login
+    expected: |
+      2026-12-23 06:00:00Z | cloud | new access key created
+      2026-12-31 23:59:59Z | auth | admin login
+      UNPARSED: yesterday at noon | helpdesk | user called about pop-ups
+      UNPARSED: @notanumber | fw | bad
+      UNPARSED: just some text without separators
+    hidden: true
+  - name: offsets that cross midnight, epoch zero and a pipe inside the message
+    input: |
+      Dec 23 19:00:00 | auth | second login
+      2026-12-24T00:30:00+06:00 | auth | first login
+      @0 | ntp | clock reset to epoch | check NTP
+    expected: |
+      1970-01-01 00:00:00Z | ntp | clock reset to epoch | check NTP
+      2026-12-23 18:30:00Z | auth | first login
+      2026-12-23 19:00:00Z | auth | second login
+    hidden: true
+  - name: no input
+    input: "\n\n"
+    expected: "no events"
+    hidden: true
+explanation: |
+  A timeline is only as good as its clock. The solution converts every format to an **aware UTC datetime** before
+  sorting:
+
+  * `@<seconds>` is a Unix epoch, which is UTC by definition: `datetime.fromtimestamp(n, tz=timezone.utc)`.
+  * ISO 8601 strings go through `datetime.fromisoformat()`. With an offset (`+06:00`, `-05:00`, `Z`) the result is
+    aware and `.astimezone(timezone.utc)` converts it; without one we apply the documented assumption (UTC).
+  * Classic syslog has neither year nor zone, so the year and zone must come from what you know about the source -
+    a good reason to configure servers to log ISO 8601 in UTC.
+
+  Sorting the raw strings (the starter) puts `2026-12-23T08:41:00+06:00` after `2026-12-23T03:10:00Z`, although it
+  happened earlier - exactly the cause-and-effect inversion that misleads investigators. Python's `sorted` is
+  stable, so events with the same timestamp stay in the order you collected them. Unparseable lines are listed, not
+  silently dropped: in an investigation, a missing event can be the most important one.
+solution: |
+  import sys
+  from datetime import datetime, timezone
+
+
+  def parse_ts(text):
+      if text.startswith("@"):
+          return datetime.fromtimestamp(int(text[1:]), tz=timezone.utc)
+      try:
+          dt = datetime.fromisoformat(text)
+      except ValueError:
+          dt = datetime.strptime("2026 " + text, "%Y %b %d %H:%M:%S")
+      if dt.tzinfo is None:
+          return dt.replace(tzinfo=timezone.utc)
+      return dt.astimezone(timezone.utc)
+
+
+  def main():
+      events, unparsed, seen = [], [], False
+      for raw in sys.stdin.read().splitlines():
+          line = raw.strip()
+          if not line:
+              continue
+          seen = True
+          parts = [part.strip() for part in line.split("|", 2)]
+          if len(parts) < 3:
+              unparsed.append(line)
+              continue
+          try:
+              when = parse_ts(parts[0])
+          except (ValueError, OverflowError, OSError):
+              unparsed.append(line)
+              continue
+          events.append((when, parts[1], parts[2]))
+      if not seen:
+          print("no events")
+          return
+      for when, source, message in sorted(events, key=lambda e: e[0]):
+          print(f"{when:%Y-%m-%d %H:%M:%S}Z | {source} | {message}")
+      for line in unparsed:
+          print(f"UNPARSED: {line}")
+
+
+  main()

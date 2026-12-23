@@ -1,0 +1,114 @@
+id: sec-crypto-basics-ch-xor-known-plaintext
+title: "Break a home-made XOR cipher with a known plaintext"
+module: sec-crypto-basics
+type: write-code
+difficulty: medium
+minutes: 25
+objective: Recover the key of a repeating-key XOR cipher from a few known plaintext bytes, proving why home-made ciphers fail.
+lessons: [sec-crypto-basics]
+language: python
+instructions: |
+  A small internal tool written by your own team "encrypts" messages with **repeating-key XOR**: byte `i` of the
+  message is XORed with byte `i % len(key)` of a short key. You have been asked to show in the security review
+  why this is not acceptable. Everything here runs on sample data from your own team's tool.
+
+  Because XOR is its own inverse, `ciphertext ^ plaintext == key`. If you know the first few characters of a
+  message (memos start with "Meeting", emails with "From: "...), you can recover the key and read everything.
+
+  **Input** (stdin, three lines):
+
+  1. the ciphertext as hex (upper- or lowercase)
+  2. the key length `k` (a positive integer)
+  3. the known start of the plaintext (ASCII text)
+
+  **Output**:
+
+  * If the known text is shorter than `k` bytes, print exactly `error: need at least <k> known bytes`.
+  * Otherwise print two lines:
+    `key=<key as lowercase hex>` and `plaintext=<the full decrypted message>`.
+
+  Example: ciphertext `1b0e0e1b19117a1b0e7a1e1b0d14`, `k=1`, known `A` prints `key=5a` and
+  `plaintext=ATTACK AT DAWN`.
+starter: |
+  import sys
+
+  lines = sys.stdin.read().splitlines()
+  ciphertext = bytes.fromhex(lines[0].strip())
+  k = int(lines[1])
+  known = lines[2].encode()
+
+  # TODO: recover the k key bytes from the known plaintext
+  # TODO: decrypt the whole ciphertext with the repeating key
+  print("key=")
+  print("plaintext=")
+hints:
+  - "XOR is its own inverse: if c = p ^ k, then c ^ p = k. Which bytes of the ciphertext line up with the known plaintext?"
+  - "Only the first k bytes are needed: key[i] = ciphertext[i] ^ known[i] for i in range(k). Check len(known) < k first."
+  - "Decrypt with bytes(b ^ key[i % k] for i, b in enumerate(ciphertext)), then .decode() and print key.hex()."
+tests:
+  - name: memo encrypted with a 3-byte key
+    input: |
+      26561c1f5a170c131404451c0f130d04133f195a1d0a4a595a0318061f590941100554591f5b1c4b411c1b5c0b1f1d
+      3
+      Meeting
+    expected: |
+      key=6b3379
+      plaintext=Meeting moved to Friday 10am, bring the report.
+  - name: email with a 5-byte key
+    input: |
+      021a0e065b64011546092104110f043703414b32310a0b0e0230524109002703141b4122010f02122c0d054b2e0f
+      5
+      From:
+    expected: |
+      key=4468616b61
+      plaintext=From: it-helpdesk  Subject: backup finished OK
+  - name: single-byte key, uppercase hex
+    input: |
+      1B0E0E1B19117A1B0E7A1E1B0D14
+      1
+      A
+    expected: |
+      key=5a
+      plaintext=ATTACK AT DAWN
+    hidden: true
+  - name: known text longer than the key
+    input: |
+      3a5d151d1a500652470754435343021b17130a1c5355161e1f13010b5361021a1a5e4326015207170140
+      4
+      Invoice 4471
+    expected: |
+      key=73336372
+      plaintext=Invoice 4471 paid in full by Rahim Traders
+    hidden: true
+  - name: not enough known bytes
+    input: |
+      3a5d151d1a500652470754435343021b17130a1c5355161e1f13010b5361021a1a5e4326015207170140
+      4
+      Inv
+    expected: "error: need at least 4 known bytes"
+    hidden: true
+explanation: |
+  The attack needs no cleverness, only the XOR identity `c ^ p = k`. Lining up the known plaintext with the start of
+  the ciphertext gives the first `k` key bytes, and because the key repeats, those `k` bytes decrypt the entire
+  message. Real attackers do not even need a perfect guess: with a short repeating key they can try likely words at
+  every position, or use letter frequencies, until readable text appears.
+
+  This is why you never design your own cipher. Standard ciphers such as AES are built so that knowing plaintext
+  and ciphertext pairs does not reveal the key, and authenticated modes such as AES-GCM also detect tampering. In a
+  real fix, replace the XOR code with a maintained library (for example `cryptography`'s Fernet or AESGCM) and keep
+  the key out of the source code.
+solution: |
+  import sys
+
+  lines = sys.stdin.read().splitlines()
+  ciphertext = bytes.fromhex(lines[0].strip())
+  k = int(lines[1])
+  known = lines[2].encode()
+
+  if len(known) < k:
+      print(f"error: need at least {k} known bytes")
+  else:
+      key = bytes(ciphertext[i] ^ known[i] for i in range(k))
+      plaintext = bytes(b ^ key[i % k] for i, b in enumerate(ciphertext))
+      print(f"key={key.hex()}")
+      print(f"plaintext={plaintext.decode()}")

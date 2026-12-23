@@ -1,0 +1,91 @@
+id: fund-operating-systems-ch-permission-string
+title: Read Linux file permissions
+module: fund-operating-systems
+type: write-code
+difficulty: medium
+minutes: 20
+objective: Decode the rwx permission strings shown by ls -l into the octal numbers used by chmod.
+lessons: [fund-operating-systems]
+language: python
+instructions: |
+  On Linux and macOS, `ls -l` shows permissions as a 10-character string such as `-rwxr-xr--`:
+
+  ```text
+  -  rwx  r-x  r--
+  |   |    |    +-- others (everyone else)
+  |   |    +------- group
+  |   +------------ owner (user)
+  +---------------- type: - = file, d = directory
+  ```
+
+  Inside each block of three, `r` (read) is worth **4**, `w` (write) **2** and `x` (execute) **1**, and `-` is 0.
+  Adding them gives one digit per block, so `rwxr-xr--` is `754` - the number you would pass to `chmod 754`.
+
+  Each non-empty line of **stdin** is a permission string, one space, and a file name (the name may contain
+  spaces). Print `name octal type`, where type is `dir` or `file`:
+
+  ```text
+  run.sh 755 file
+  ```
+starter: |
+  import sys
+
+  VALUES = {"r": 4, "w": 2, "x": 1}
+
+  for line in sys.stdin:
+      line = line.strip()
+      if not line:
+          continue
+      perms, name = line.split()
+      total = sum(VALUES.get(ch, 0) for ch in perms)
+      print(f"{name} {total} file")
+hints:
+  - The starter adds all nine letters into one number. You need three separate sums - one per block of three characters.
+  - The blocks are perms[1:4], perms[4:7] and perms[7:10]; perms[0] tells you file or directory.
+  - "A name like 'shared log.txt' breaks split(). Use line.split(maxsplit=1) or split(' ', 1) so the name stays in one piece."
+tests:
+  - name: typical files
+    input: "-rwxr-xr-x run.sh\n-rw-r--r-- notes.txt\n"
+    expected: |
+      run.sh 755 file
+      notes.txt 644 file
+  - name: private directory
+    input: "drwx------ secrets\n"
+    expected: "secrets 700 dir"
+  - name: no permissions at all
+    input: "---------- locked.txt\n"
+    expected: "locked.txt 000 file"
+    hidden: true
+  - name: name with spaces and open directory
+    input: "-rw-rw-rw- shared log.txt\ndrwxrwxrwx tmp\n\n"
+    expected: |
+      shared log.txt 666 file
+      tmp 777 dir
+    hidden: true
+  - name: write without read
+    input: "--wx-w---x odd.bin\n"
+    expected: "odd.bin 321 file"
+    hidden: true
+explanation: |
+  Permissions are three independent questions - what may the **owner**, the **group** and **everyone else** do? -
+  so the string is split into three blocks after the type character, and each block becomes one digit by adding
+  4, 2 and 1. That is why `chmod 644 notes.txt` means "owner reads and writes, everyone else only reads", and why
+  `777` is a red flag: anyone on the machine may change the file. A web server runs as a low-privilege user so that a
+  bug cannot touch files whose permissions do not allow it - the principle of least privilege from the lesson.
+  Splitting with `maxsplit=1` keeps file names with spaces intact.
+solution: |
+  import sys
+
+  VALUES = {"r": 4, "w": 2, "x": 1}
+
+  for line in sys.stdin:
+      line = line.strip()
+      if not line:
+          continue
+      perms, name = line.split(maxsplit=1)
+      kind = "dir" if perms[0] == "d" else "file"
+      digits = ""
+      for start in (1, 4, 7):
+          block = perms[start:start + 3]
+          digits += str(sum(VALUES.get(ch, 0) for ch in block))
+      print(f"{name} {digits} {kind}")

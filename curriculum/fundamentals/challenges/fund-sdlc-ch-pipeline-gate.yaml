@@ -1,0 +1,104 @@
+id: fund-sdlc-ch-pipeline-gate
+title: A CI/CD pipeline that stops at the first failure
+module: fund-sdlc
+type: find-bug
+difficulty: easy
+minutes: 15
+objective: Model how a CI/CD pipeline moves code through stages and why a failed stage must block every later stage.
+lessons: [fund-sdlc]
+language: python
+instructions: |
+  A CI/CD pipeline runs its stages **in order** - for example build, test, deploy to staging, smoke test, deploy to
+  production. If any stage fails, every later stage must be **skipped** and production must not receive the change.
+
+  Each non-empty line of **stdin** is `stage result`, where result is `pass` or `fail`, in pipeline order. Print one
+  line per stage:
+
+  * `name -> passed` for a passing stage that actually ran,
+  * `name -> FAILED` for the first failing stage,
+  * `name -> skipped` for every stage after a failure (whatever its result says - it never ran).
+
+  Then print `production: deployed` if no stage failed, otherwise
+  `production: not deployed (stopped at NAME)`.
+
+  The starter keeps going after a failure and only looks at the last stage. Fix it.
+starter: |
+  import sys
+
+  stages = [line.split() for line in sys.stdin if line.strip()]
+
+  for name, result in stages:
+      if result == "pass":
+          print(f"{name} -> passed")
+      else:
+          print(f"{name} -> FAILED")
+
+  if stages[-1][1] == "pass":
+      print("production: deployed")
+  else:
+      print("production: not deployed")
+hints:
+  - You need to remember, while looping, whether something has already failed.
+  - Keep a variable such as failed_at = None and set it to the stage name at the first failure.
+  - Inside the loop, check failed_at first - once it is set, every remaining stage is skipped.
+tests:
+  - name: everything green
+    input: "build pass\ntest pass\ndeploy-staging pass\nsmoke pass\ndeploy-production pass\n"
+    expected: |
+      build -> passed
+      test -> passed
+      deploy-staging -> passed
+      smoke -> passed
+      deploy-production -> passed
+      production: deployed
+  - name: tests fail
+    input: "build pass\ntest fail\ndeploy-staging pass\nsmoke pass\ndeploy-production pass\n"
+    expected: |
+      build -> passed
+      test -> FAILED
+      deploy-staging -> skipped
+      smoke -> skipped
+      deploy-production -> skipped
+      production: not deployed (stopped at test)
+  - name: build fails and later results are noise
+    input: "build fail\ntest fail\ndeploy-production pass\n"
+    expected: |
+      build -> FAILED
+      test -> skipped
+      deploy-production -> skipped
+      production: not deployed (stopped at build)
+    hidden: true
+  - name: last stage fails
+    input: "build pass\n\ntest pass\ndeploy-production fail\n"
+    expected: |
+      build -> passed
+      test -> passed
+      deploy-production -> FAILED
+      production: not deployed (stopped at deploy-production)
+    hidden: true
+explanation: |
+  A pipeline is a chain of **quality gates**: code reaches production only after every earlier gate has said yes.
+  The starter printed every stage as if it had run and decided about production from the last line only, so a
+  failed test run could still end in "deployed" - the exact accident CI/CD exists to prevent. Remembering the first
+  failing stage in `failed_at` turns every later stage into `skipped` and makes the final decision depend on the
+  whole run. Real tools such as GitHub Actions or GitLab CI behave the same way by default: a failed job stops the
+  jobs that depend on it.
+solution: |
+  import sys
+
+  stages = [line.split() for line in sys.stdin if line.strip()]
+  failed_at = None
+
+  for name, result in stages:
+      if failed_at is not None:
+          print(f"{name} -> skipped")
+      elif result == "pass":
+          print(f"{name} -> passed")
+      else:
+          print(f"{name} -> FAILED")
+          failed_at = name
+
+  if failed_at is None:
+      print("production: deployed")
+  else:
+      print(f"production: not deployed (stopped at {failed_at})")

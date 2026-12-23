@@ -1,0 +1,124 @@
+id: spring-microservices-ch-retry-backoff
+title: A retry policy with capped exponential backoff
+module: spring-microservices
+type: write-code
+difficulty: medium
+minutes: 25
+objective: Compute the delays of a retry policy - exponential backoff with a cap - and refuse to retry non-idempotent calls.
+lessons: [spring-microservices]
+language: java
+instructions: |
+  When one service calls another over the network, temporary failures happen. A **retry** with **exponential
+  backoff** waits a little, then twice as long, then twice as long again - giving the other service time to recover
+  instead of hammering it. A **cap** stops the waits from growing forever. Resilience4j's `IntervalFunction
+  .ofExponentialBackoff` works on the same idea.
+
+  Only **idempotent** methods may be retried automatically: repeating `GET`, `HEAD`, `PUT` or `DELETE` leaves the
+  server in the same state, but repeating a `POST` (or `PATCH`) might create a second loan or charge a card twice.
+
+  Each non-empty line of **stdin** is `METHOD base max retries` (milliseconds, `retries >= 0`). For each line print:
+
+  * for a non-idempotent method: `POST not retried (not idempotent)` (with the real method name),
+  * otherwise `METHOD delays=[d1, d2, ...] total=Tms`, where the wait before retry *k* (k = 1, 2, ...) is
+    `base * 2^(k-1)`, but never more than `max`.
+
+  ```text
+  GET delays=[100, 200, 400, 800, 1600, 2000] total=5100ms
+  ```
+
+  Use `long` arithmetic - some tests have many retries.
+starter: |
+  import java.util.ArrayList;
+  import java.util.List;
+  import java.util.Scanner;
+
+  public class Main {
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          while (in.hasNext()) {
+              String method = in.next();
+              long base = in.nextLong();
+              long max = in.nextLong();
+              int retries = in.nextInt();
+              List<Long> delays = new ArrayList<>();
+              long total = 0;
+              for (int k = 0; k < retries; k++) {
+                  long d = base * (1 << k);
+                  delays.add(d);
+                  total += d;
+              }
+              System.out.println(method + " delays=" + delays + " total=" + total + "ms");
+          }
+      }
+  }
+hints:
+  - Two rules are missing - the cap and the idempotency check. Start with the check, before computing anything.
+  - Apply the cap to every delay with Math.min(delay, max).
+  - "1 << k is an int and overflows when k reaches 31 (and wraps around at 32). Instead keep a running delay and double it each round, capping it: delay = Math.min(delay * 2, max)."
+tests:
+  - name: classic backoff hits the cap
+    input: "GET 100 2000 6\n"
+    expected: "GET delays=[100, 200, 400, 800, 1600, 2000] total=5100ms"
+  - name: POST is never retried automatically
+    input: "POST 100 2000 3\nDELETE 50 1000 3\n"
+    expected: |
+      POST not retried (not idempotent)
+      DELETE delays=[50, 100, 200] total=350ms
+  - name: zero retries and PATCH
+    input: "PUT 250 1000 0\nPATCH 100 1000 2\n"
+    expected: |
+      PUT delays=[] total=0ms
+      PATCH not retried (not idempotent)
+    hidden: true
+  - name: base larger than the cap
+    input: "HEAD 5000 1000 2\n"
+    expected: "HEAD delays=[1000, 1000] total=2000ms"
+    hidden: true
+  - name: many retries must not overflow
+    input: "DELETE 1000 30000 40\n"
+    expected: "DELETE delays=[1000, 2000, 4000, 8000, 16000, 30000, 30000, 30000, 30000, 30000, 30000, 30000, 30000, 30000, 30000, 30000, 30000, 30000, 30000, 30000, 30000, 30000, 30000, 30000, 30000, 30000, 30000, 30000, 30000, 30000, 30000, 30000, 30000, 30000, 30000, 30000, 30000, 30000, 30000, 30000] total=1081000ms"
+    hidden: true
+explanation: |
+  Backoff doubles the waiting time so that many clients retrying at once spread out instead of overwhelming a
+  service that is already struggling; the cap keeps the worst-case wait predictable. Keeping a running `delay` and
+  capping it after each doubling never overflows, unlike `1 << k`, which wraps around in an `int` and produces
+  negative or tiny delays after 31 rounds. Checking the method first protects data: retrying a `POST` after a
+  timeout may repeat an operation that actually succeeded. In real systems you also add **jitter** (a random part of
+  the delay) and put a **circuit breaker** in front, so that once a dependency is clearly down you stop retrying
+  altogether and answer from a fallback.
+solution: |
+  import java.util.ArrayList;
+  import java.util.List;
+  import java.util.Scanner;
+
+  public class Main {
+      static boolean idempotent(String method) {
+          return switch (method) {
+              case "GET", "HEAD", "PUT", "DELETE" -> true;
+              default -> false;
+          };
+      }
+
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          while (in.hasNext()) {
+              String method = in.next();
+              long base = in.nextLong();
+              long max = in.nextLong();
+              int retries = in.nextInt();
+              if (!idempotent(method)) {
+                  System.out.println(method + " not retried (not idempotent)");
+                  continue;
+              }
+              List<Long> delays = new ArrayList<>();
+              long delay = Math.min(base, max);
+              long total = 0;
+              for (int k = 0; k < retries; k++) {
+                  delays.add(delay);
+                  total += delay;
+                  delay = Math.min(delay * 2, max);
+              }
+              System.out.println(method + " delays=" + delays + " total=" + total + "ms");
+          }
+      }
+  }

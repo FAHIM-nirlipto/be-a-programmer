@@ -1,0 +1,138 @@
+id: sec-harden-web-app
+title: Break-and-Fix - Harden a Small Vulnerable Web App
+track: cybersecurity
+level: advanced
+hours: 30
+summary: >
+  Write a deliberately small web application with realistic security bugs, review it like an application security
+  engineer, fix every issue with tests that prove the fix, and publish a before/after security review. Everything
+  runs on localhost on your own machine.
+scenario: |
+  A student club wants a tiny "notes" web app: members log in, write notes, attach a file and share a note with
+  another member; an admin can list users. A volunteer built the first version in a weekend - it works, but nobody
+  checked its security. You play both roles. First you write that "weekend version" yourself, on purpose, with the
+  kind of mistakes real code has (you choose them from the list below and keep a private answer key). Then you
+  switch hats: review the code, confirm each weakness against your own app on localhost, fix it properly, add
+  regression tests, and write the security review the club would receive.
+
+  The app must listen on 127.0.0.1 only, and it must never be deployed to the internet in its vulnerable form.
+  Use only your own app and data. Testing anyone else's site is illegal without written permission.
+functional:
+  - "Version 1 (vulnerable, tagged v1-vulnerable): login, notes CRUD, file upload/download, share-with-user, admin user list - built with Flask or Django and SQLite"
+  - "Plant at least eight weaknesses from different categories, for example: SQL built with string formatting, stored XSS in note titles, missing CSRF protection on state-changing forms, IDOR (any logged-in user can read any note by id), path traversal in file download, plain or fast-hashed passwords, verbose error pages with stack traces, secrets hard-coded in settings, missing security headers, no login rate limiting"
+  - "A review document listing each finding with title, location (file and line), CWE id, CVSS v3.1 vector and score, evidence from your localhost app, impact and fix"
+  - "Version 2 (hardened, tagged v2-hardened): every finding fixed at the root cause - parameterised queries, output encoding and a Content Security Policy, CSRF tokens and SameSite cookies, object-level authorisation checks, safe path handling, a slow password hash (Argon2id, scrypt or bcrypt), generic error pages, secrets from environment variables, rate limiting"
+  - "A regression test for every finding that fails on v1 and passes on v2"
+  - "An automated check in CI: a dependency audit (pip-audit) and a static analysis tool (for example Bandit or Semgrep) with the results attached to the review"
+nonFunctional:
+  - "The app binds to 127.0.0.1; a README warning says v1 is intentionally vulnerable and must never be deployed"
+  - "Fixes use framework features (ORM, auto-escaping templates, built-in CSRF middleware) instead of hand-made filters wherever possible"
+  - "Payload strings used in tests (such as ' OR '1'='1 or <script>) appear only in the test suite and the review, always next to the fix"
+  - "No real personal data - seed the database with invented users"
+  - "The review is readable by a non-security developer: plain language first, then the technical detail"
+architecture: |
+  ```text
+     browser (localhost) ──HTTP──> [ app ]  127.0.0.1:8000
+                                     │
+           ┌─────────────────────────┼──────────────────────────┐
+           │ auth (login, sessions)  │ notes (CRUD, share)       │ files (upload/download)
+           └────────────┬────────────┴──────────────┬───────────┘
+                        │ data access                │ storage
+                   [ SQLite db ]               [ uploads/ folder ]
+
+   Trust boundaries to review:  browser -> app (all input),  app -> db (queries),
+                                app -> filesystem (paths),    app -> browser (output encoding, headers)
+  ```
+
+  ```text
+   notes-app/
+   ├── app/            routes, templates, models
+   ├── tests/
+   │   ├── test_functional.py
+   │   └── test_security.py     one test per finding: fails on v1, passes on v2
+   ├── docs/
+   │   ├── threat-model.md      data-flow diagram + STRIDE notes
+   │   └── security-review.md   before/after review (the main deliverable)
+   └── .github/workflows/ci.yml tests + pip-audit + static analysis
+  ```
+schema: |
+  CREATE TABLE users (id INTEGER PRIMARY KEY, username TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL,
+                      is_admin INTEGER NOT NULL DEFAULT 0, failed_logins INTEGER NOT NULL DEFAULT 0);
+  CREATE TABLE notes (id INTEGER PRIMARY KEY, owner_id INTEGER NOT NULL REFERENCES users(id),
+                      title TEXT NOT NULL, body TEXT NOT NULL, created_at TEXT NOT NULL);
+  CREATE TABLE shares (note_id INTEGER NOT NULL REFERENCES notes(id), user_id INTEGER NOT NULL REFERENCES users(id),
+                       PRIMARY KEY (note_id, user_id));
+  CREATE TABLE files (id INTEGER PRIMARY KEY, note_id INTEGER NOT NULL REFERENCES notes(id),
+                      stored_name TEXT NOT NULL, original_name TEXT NOT NULL);
+api:
+  - { method: POST, path: /login, description: Log in with username and password }
+  - { method: GET, path: "/notes/{id}", description: View a note (owner or shared users only after the fix) }
+  - { method: POST, path: /notes, description: Create a note (CSRF-protected after the fix) }
+  - { method: POST, path: "/notes/{id}/share", description: Share a note with another user }
+  - { method: GET, path: "/files/{id}", description: Download an attachment (no path traversal after the fix) }
+  - { method: GET, path: /admin/users, description: Admin-only user list }
+tasks:
+  - Write the threat model first - data-flow diagram, trust boundaries, STRIDE notes
+  - Build v1 with the planted weaknesses and keep a private answer key; tag it v1-vulnerable
+  - Review the code as if you had never seen it; confirm each weakness against your own localhost app
+  - Score each finding with a CVSS v3.1 vector and record evidence
+  - Write a failing regression test for each finding
+  - Fix the findings at the root cause and make the tests pass; tag v2-hardened
+  - Add pip-audit and static analysis to CI and triage their results
+  - Write the before/after security review and compare it with your answer key - note anything you missed
+milestones:
+  - id: m1
+    title: Threat model and vulnerable baseline
+    description: The weekend version and its design review.
+    acceptance:
+      - A data-flow diagram with trust boundaries and STRIDE notes is committed
+      - v1 runs on 127.0.0.1 with at least eight planted weaknesses from different categories
+      - The README warns that v1 is intentionally vulnerable
+  - id: m2
+    title: Review and evidence
+    description: Findings documented like a professional review.
+    acceptance:
+      - Each finding has title, location, CWE, CVSS vector and score, evidence, impact and fix
+      - Findings are ordered by risk, with a short executive summary at the top
+  - id: m3
+    title: Fixes with regression tests
+    description: Root-cause fixes proven by tests.
+    acceptance:
+      - Every finding has a test that fails on v1-vulnerable and passes on v2-hardened
+      - Fixes use framework security features rather than ad-hoc blacklists
+      - Passwords use Argon2id, scrypt or bcrypt; secrets come from the environment
+  - id: m4
+    title: Automation and final report
+    description: CI security checks and the before/after review.
+    acceptance:
+      - CI runs tests, pip-audit and a static analyser on every push
+      - The review shows before/after for each finding and lists residual risks honestly
+      - A comparison with the answer key explains any weakness the review missed
+readme: |
+  # Notes App - Break-and-Fix Security Project
+
+  > WARNING: the `v1-vulnerable` tag is intentionally insecure. Run it only on 127.0.0.1 and never deploy it.
+
+  ## What this is
+  A small notes app written with deliberate weaknesses, reviewed and then hardened.
+
+  ## Run locally
+  ```bash
+  python -m venv .venv && . .venv/bin/activate
+  pip install -r requirements.txt
+  python manage.py runserver 127.0.0.1:8000   # or: flask run --host 127.0.0.1
+  ```
+
+  ## Security review
+  See `docs/security-review.md` - findings, CVSS scores, fixes and before/after evidence.
+
+  ## Tests
+  `python -m pytest` - `tests/test_security.py` contains one regression test per finding.
+reviewChecklist:
+  - The vulnerable version is clearly labelled, localhost-only and never deployed
+  - Findings cover different categories and each has CWE, CVSS vector, evidence and fix
+  - Every fix addresses the root cause and has a regression test
+  - No secrets or real personal data in the repository
+  - CI runs dependency and static analysis checks
+  - The review is understandable for a developer who is not a security specialist
+  - Residual risks and missed findings are reported honestly

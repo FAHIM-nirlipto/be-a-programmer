@@ -1,0 +1,33 @@
+id: java-rest-fundamentals-ch-status-codes
+title: Pick the status code for four real requests
+module: java-rest-fundamentals
+type: multiple-choice
+difficulty: medium
+minutes: 8
+objective: Choose HTTP status codes from the meaning of the request and its outcome - 201, 204, 401, 409.
+lessons: [java-rest-fundamentals]
+instructions: |
+  You are designing the responses of a shop API. What should each request return?
+
+  1. `POST /api/orders` with a valid body - the order is stored with id 812.
+  2. `PUT /api/users/7/email` with `{"email": "rina@example.com"}` - but that address already belongs to user 3.
+  3. `DELETE /api/orders/812` - the order existed and was deleted; there is nothing useful to send back.
+  4. `GET /api/orders/812` without any `Authorization` header, on an endpoint that requires login.
+question: Which combination is the best design?
+options:
+  - "1: 200 OK  2: 400 Bad Request  3: 200 OK with an empty body  4: 403 Forbidden"
+  - "1: 201 Created with a Location: /api/orders/812 header  2: 409 Conflict  3: 204 No Content  4: 401 Unauthorized"
+  - "1: 201 Created  2: 500 Internal Server Error  3: 404 Not Found  4: 401 Unauthorized"
+  - "1: 202 Accepted  2: 409 Conflict  3: 205 Reset Content  4: 404 Not Found"
+answer: 1
+hints:
+  - A new resource was created - which 2xx code says exactly that, and how does the client learn the new URL?
+  - In case 2 the request is well-formed; it clashes with the current state of another resource.
+  - 401 means "I do not know who you are"; 403 means "I know who you are, and you may not do this".
+explanation: |
+  Creating a resource answers **201 Created**, ideally with a `Location` header pointing at the new resource, so the
+  client can follow it. The email change is syntactically valid but conflicts with existing data - **409 Conflict**
+  (a 400 would wrongly blame the request format, and a 500 says the server is broken). A successful delete with no
+  body is **204 No Content**. A request with no credentials at all is **401 Unauthorized** - despite the name it means
+  "not authenticated"; **403 Forbidden** is for a logged-in user who lacks permission. `202 Accepted` is for work
+  that will be done later, such as a queued export.

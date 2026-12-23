@@ -1,0 +1,188 @@
+id: sec-network-defense-ch-fail-open-bug
+title: "The simulator said the database was safe"
+module: sec-network-defense
+type: find-bug
+difficulty: medium
+minutes: 25
+objective: Fix a firewall evaluator that fails open, lets the last rule win and cuts the end off port ranges.
+lessons: [sec-network-defense]
+language: python
+instructions: |
+  A teammate wrote a rule simulator for the company's own firewall. Three things went wrong in review:
+
+  * A packet that matched **no** rule was reported as allowed.
+  * With `deny tcp 203.0.113.0/24 any any` above `allow tcp any any 443`, the simulator still said the blocked
+    network could reach port 443 - the rule order seemed to be ignored.
+  * The rule `allow tcp any any 8000-8100` blocked port 8100, although ranges are meant to include both ends.
+
+  The intended semantics: rules are checked top to bottom, the **first** matching rule decides, ranges are
+  **inclusive**, and anything that matches no rule is denied (**default deny**).
+
+  **Input:** a `RULES` section (`<allow|deny> <tcp|udp|any> <src> <dst> <ports>`) followed by a `PACKETS` section
+  (`<proto> <src-ip> <dst-ip> <port>`). Addresses are CIDR or `any`; ports are `any`, `N` or `N-M`.
+  **Output:** per packet `ALLOW rule <n>`, `DENY rule <n>` or `DENY default`.
+
+  Fix the logic; keep the input/output format.
+starter: |
+  import sys
+  import ipaddress
+
+
+  def port_ok(spec, port):
+      if spec == "any":
+          return True
+      if "-" in spec:
+          low, high = map(int, spec.split("-"))
+          return port in range(low, high)
+      return port == int(spec)
+
+
+  def addr_ok(spec, ip):
+      return spec == "any" or ipaddress.ip_address(ip) in ipaddress.ip_network(spec)
+
+
+  def decide(rules, packet):
+      proto, src, dst, port = packet[0], packet[1], packet[2], int(packet[3])
+      verdict = "ALLOW default"
+      for n, (action, r_proto, r_src, r_dst, r_ports) in enumerate(rules, start=1):
+          if (r_proto in ("any", proto) and addr_ok(r_src, src)
+                  and addr_ok(r_dst, dst) and port_ok(r_ports, port)):
+              verdict = f"{action.upper()} rule {n}"
+      return verdict
+
+
+  def main():
+      rules, packets, section = [], [], None
+      for raw in sys.stdin.read().splitlines():
+          line = raw.strip()
+          if not line or line.startswith("#"):
+              continue
+          if line in ("RULES", "PACKETS"):
+              section = line
+              continue
+          (rules if section == "RULES" else packets).append(line.split())
+      for packet in packets:
+          print(decide(rules, packet))
+
+
+  main()
+hints:
+  - "Trace one packet that matches two rules. Which verdict survives the loop - the first or the last?"
+  - "Three defects: the verdict starts as ALLOW, the loop keeps overwriting the verdict instead of stopping, and range(low, high) excludes high."
+  - "Return immediately inside the `if` (first match wins), return \"DENY default\" after the loop, and use low <= port <= high."
+tests:
+  - name: unmatched packet must be denied
+    input: |
+      RULES
+      allow tcp any 10.0.1.10/32 443
+      PACKETS
+      tcp 198.51.100.4 10.0.2.20 5432
+    expected: "DENY default"
+  - name: deny above allow must win
+    input: |
+      RULES
+      deny tcp 203.0.113.0/24 any any
+      allow tcp any any 443
+      PACKETS
+      tcp 203.0.113.77 10.0.1.10 443
+      tcp 198.51.100.4 10.0.1.10 443
+    expected: |
+      DENY rule 1
+      ALLOW rule 2
+  - name: range end is included
+    input: |
+      RULES
+      allow tcp any any 8000-8100
+      PACKETS
+      tcp 10.0.0.5 10.0.1.5 8100
+    expected: "ALLOW rule 1"
+  - name: allow above a later deny-all
+    input: |
+      RULES
+      allow tcp 10.0.1.0/24 10.0.2.20/32 5432
+      deny any any any any
+      PACKETS
+      tcp 10.0.1.9 10.0.2.20 5432
+      tcp 10.0.3.9 10.0.2.20 5432
+    expected: |
+      ALLOW rule 1
+      DENY rule 2
+    hidden: true
+  - name: range start, just outside and a single-port rule
+    input: |
+      RULES
+      allow udp any any 5000-5002
+      allow tcp any any 22
+      PACKETS
+      udp 10.0.0.1 10.0.0.2 5000
+      udp 10.0.0.1 10.0.0.2 5003
+      tcp 10.0.0.1 10.0.0.2 5001
+      tcp 10.0.0.1 10.0.0.2 22
+    expected: |
+      ALLOW rule 1
+      DENY default
+      DENY default
+      ALLOW rule 2
+    hidden: true
+  - name: empty rule set
+    input: |
+      RULES
+      PACKETS
+      udp 10.0.0.1 10.0.0.2 53
+    expected: "DENY default"
+    hidden: true
+explanation: |
+  Three small bugs turned a security tool into a false sense of safety:
+
+  1. **Fail open.** `verdict = "ALLOW default"` means "anything not mentioned is allowed". A firewall must fail
+     closed: when no rule matches, deny.
+  2. **Last match wins.** The loop never stopped, so every later matching rule overwrote the earlier verdict. With a
+     catch-all rule at the bottom, *every* packet got the catch-all's answer - the specific rules above it became
+     decoration. Returning inside the `if` restores first-match semantics.
+  3. **Exclusive range.** `range(8000, 8100)` stops at 8099. Python ranges exclude the end; firewall port ranges
+     include it. Off-by-one errors at boundaries are exactly what the hidden tests probe.
+
+  Simulators and policy checks are only useful if their semantics match the real device, so always test them with
+  packets that sit exactly on rule boundaries and with packets that match several rules.
+solution: |
+  import sys
+  import ipaddress
+
+
+  def port_ok(spec, port):
+      if spec == "any":
+          return True
+      if "-" in spec:
+          low, high = map(int, spec.split("-"))
+          return low <= port <= high
+      return port == int(spec)
+
+
+  def addr_ok(spec, ip):
+      return spec == "any" or ipaddress.ip_address(ip) in ipaddress.ip_network(spec)
+
+
+  def decide(rules, packet):
+      proto, src, dst, port = packet[0], packet[1], packet[2], int(packet[3])
+      for n, (action, r_proto, r_src, r_dst, r_ports) in enumerate(rules, start=1):
+          if (r_proto in ("any", proto) and addr_ok(r_src, src)
+                  and addr_ok(r_dst, dst) and port_ok(r_ports, port)):
+              return f"{action.upper()} rule {n}"
+      return "DENY default"
+
+
+  def main():
+      rules, packets, section = [], [], None
+      for raw in sys.stdin.read().splitlines():
+          line = raw.strip()
+          if not line or line.startswith("#"):
+              continue
+          if line in ("RULES", "PACKETS"):
+              section = line
+              continue
+          (rules if section == "RULES" else packets).append(line.split())
+      for packet in packets:
+          print(decide(rules, packet))
+
+
+  main()

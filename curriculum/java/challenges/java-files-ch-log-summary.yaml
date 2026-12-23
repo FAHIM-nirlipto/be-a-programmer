@@ -1,0 +1,178 @@
+id: java-files-ch-log-summary
+title: Fix the log-file summariser
+module: java-files
+type: find-bug
+difficulty: medium
+minutes: 25
+objective: Process a text file line by line with a BufferedReader in try-with-resources, and survive blank and malformed lines.
+lessons: [java-files]
+language: java
+instructions: |
+  The operations team wants a quick summary of an application log. In production the code reads
+  `Files.newBufferedReader(Path.of("app.log"), StandardCharsets.UTF_8)`; in the sandbox the same lines arrive on
+  **stdin**, wrapped in exactly the same kind of `BufferedReader`.
+
+  A log line looks like this (date, time, level, message - the message may contain spaces):
+
+  ```text
+  2026-03-01 10:15:02 ERROR PaymentService - Card declined for order 881
+  ```
+
+  Rules:
+
+  * Blank lines are ignored silently.
+  * A **valid** line has at least four space-separated parts and its level is `INFO`, `WARN` or `ERROR`.
+  * Every other non-blank line (too short, or an unknown level such as `DEBUG`) counts as **skipped**.
+
+  Print exactly:
+
+  ```text
+  INFO 3
+  WARN 1
+  ERROR 2
+  skipped 1
+  first error: PaymentService - Card declined for order 881
+  ```
+
+  `first error:` shows the complete message of the first ERROR line, or `none` if there is no error.
+  The starter compiles but crashes on blank lines and counts nothing. Fix it.
+starter: |
+  import java.io.BufferedReader;
+  import java.io.IOException;
+  import java.io.InputStreamReader;
+  import java.nio.charset.StandardCharsets;
+
+  public class Main {
+      public static void main(String[] args) throws IOException {
+          int info = 0, warn = 0, error = 0, skipped = 0;
+          String firstError = null;
+          BufferedReader reader = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
+          String line;
+          while ((line = reader.readLine()) != null) {
+              String[] parts = line.split(" ");
+              String level = parts[2];
+              if (level == "INFO") {
+                  info++;
+              } else if (level == "WARN") {
+                  warn++;
+              } else if (level == "ERROR") {
+                  error++;
+                  if (firstError == null) {
+                      firstError = parts[3];
+                  }
+              }
+          }
+          System.out.println("INFO " + info);
+          System.out.println("WARN " + warn);
+          System.out.println("ERROR " + error);
+          System.out.println("skipped " + skipped);
+          System.out.println("first error: " + firstError);
+      }
+  }
+hints:
+  - Every count stays 0 even for perfect lines. How does the starter compare the level with "INFO"? Strings from split() are new objects.
+  - A blank line gives parts.length 1, so parts[2] throws ArrayIndexOutOfBoundsException. Check isBlank() first and parts.length before indexing.
+  - "split(\" \") cuts the message into words; line.trim().split(\"\\\\s+\", 4) keeps everything after the level as the fourth part. Put the reader in try (...) { } so it is always closed."
+tests:
+  - name: normal log
+    input: |
+      2026-03-01 10:15:00 INFO Application started
+      2026-03-01 10:15:01 INFO Listening on port 8080
+
+      2026-03-01 10:15:02 ERROR PaymentService - Card declined for order 881
+      2026-03-01 10:15:03 WARN Slow query took 1200 ms
+      oops
+      2026-03-01 10:15:04 INFO Order 882 created
+      2026-03-01 10:15:05 ERROR Mailer - SMTP timeout
+    expected: |
+      INFO 3
+      WARN 1
+      ERROR 2
+      skipped 1
+      first error: PaymentService - Card declined for order 881
+  - name: no errors at all
+    input: |
+      2026-03-02 08:00:00 INFO Nightly job started
+      2026-03-02 08:30:00 INFO Nightly job finished
+    expected: |
+      INFO 2
+      WARN 0
+      ERROR 0
+      skipped 0
+      first error: none
+  - name: empty file
+    input: ""
+    expected: |
+      INFO 0
+      WARN 0
+      ERROR 0
+      skipped 0
+      first error: none
+    hidden: true
+  - name: unknown levels and truncated lines
+    input: |
+      2026-03-03 09:00:00 DEBUG cache warm
+      2026-03-03 09:00:01 ERROR
+      2026-03-03 09:00:02
+      2026-03-03 09:00:03 WARN Disk 91% full
+      2026-03-03 09:00:04 ERROR Database   connection lost
+    expected: |
+      INFO 0
+      WARN 1
+      ERROR 1
+      skipped 3
+      first error: Database   connection lost
+    hidden: true
+explanation: |
+  Three classic file-processing bugs were hiding in the starter. `level == "INFO"` compares **references**, and the
+  strings produced by `split` are new objects, so nothing was ever counted - compare text with `equals` (or a
+  `switch` on the string). Real files contain blank and truncated lines, so the code must check `isBlank()` and the
+  number of parts **before** indexing, otherwise one bad line kills the whole report. Splitting with a limit of 4
+  keeps the message in one piece, spaces included. Finally, the reader now lives in **try-with-resources**: with a
+  real file, an exception halfway through would otherwise leave the file handle open (and, on Windows, the file
+  locked). Reading line by line keeps memory flat even for a multi-gigabyte log.
+solution: |
+  import java.io.BufferedReader;
+  import java.io.IOException;
+  import java.io.InputStreamReader;
+  import java.nio.charset.StandardCharsets;
+
+  public class Main {
+      public static void main(String[] args) {
+          int info = 0, warn = 0, error = 0, skipped = 0;
+          String firstError = null;
+          try (BufferedReader reader = new BufferedReader(
+                  new InputStreamReader(System.in, StandardCharsets.UTF_8))) {
+              String line;
+              while ((line = reader.readLine()) != null) {
+                  if (line.isBlank()) {
+                      continue;
+                  }
+                  String[] parts = line.trim().split("\\s+", 4);
+                  if (parts.length < 4) {
+                      skipped++;
+                      continue;
+                  }
+                  switch (parts[2]) {
+                      case "INFO" -> info++;
+                      case "WARN" -> warn++;
+                      case "ERROR" -> {
+                          error++;
+                          if (firstError == null) {
+                              firstError = parts[3];
+                          }
+                      }
+                      default -> skipped++;
+                  }
+              }
+          } catch (IOException e) {
+              System.out.println("could not read log: " + e.getMessage());
+              return;
+          }
+          System.out.println("INFO " + info);
+          System.out.println("WARN " + warn);
+          System.out.println("ERROR " + error);
+          System.out.println("skipped " + skipped);
+          System.out.println("first error: " + (firstError == null ? "none" : firstError));
+      }
+  }

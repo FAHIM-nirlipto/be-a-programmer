@@ -1,0 +1,52 @@
+id: fund-operating-systems-ch-works-on-my-machine
+title: It works on Windows, it fails on the Linux server
+module: fund-operating-systems
+type: multiple-choice
+difficulty: medium
+minutes: 8
+objective: Recognise the operating-system differences - case sensitivity and path separators - behind "it works on my machine".
+lessons: [fund-operating-systems]
+instructions: |
+  Nadia wrote a small Python tool on her Windows laptop. Her project folder looks like this:
+
+  ```text
+  pricetool/
+    app.py
+    utils.py
+    data/
+      prices.csv
+  ```
+
+  `app.py` starts with:
+
+  ```python
+  from Utils import load_prices
+
+  prices = load_prices("data\\prices.csv")
+  ```
+
+  On her laptop it runs perfectly. On the company's Ubuntu server, the same code (copied with Git) fails with:
+
+  ```text
+  ModuleNotFoundError: No module named 'Utils'
+  ```
+
+  After a colleague "fixes" the import, it fails again with `FileNotFoundError: [Errno 2] No such file or directory:
+  'data\\prices.csv'`.
+question: What is the best explanation and fix?
+options:
+  - "The server has a different Python version; installing the same version as on Windows fixes both errors"
+  - "Linux file names are case-sensitive and use / between folders: import utils (matching utils.py exactly) and build the path with pathlib.Path(\"data\") / \"prices.csv\""
+  - "The files are missing on the server; Git does not copy .py and .csv files"
+  - "The program needs administrator rights on Linux; running it with sudo fixes both errors"
+answer: 1
+hints:
+  - Compare the spelling of the import with the real file name, letter by letter. Which OS ignores the difference?
+  - On Linux a backslash is not a folder separator - it is just a character in a file name.
+explanation: |
+  Windows treats `Utils` and `utils` as the same name, so the wrong capital letter never caused a problem there.
+  Linux is **case-sensitive**: there is no file called `Utils.py`, so the import fails. The second error has the
+  same root: Windows accepts `\` between folders, but on Linux `data\prices.csv` is one strange file name in the
+  current folder. Matching the exact case and building paths with `pathlib.Path` (or plain `/`, which Windows also
+  accepts) makes the code portable. The Python version and permissions have nothing to do with it, and `sudo` would
+  only hide real permission problems while adding risk.

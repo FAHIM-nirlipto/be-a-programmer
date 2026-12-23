@@ -1,0 +1,41 @@
+id: sec-owasp-top10-ch-supply-chain-incident
+title: Which category - and which fix - for each incident?
+module: sec-owasp-top10
+type: multiple-choice
+difficulty: medium
+minutes: 10
+objective: Tell apart OWASP Top 10:2025 categories that are easy to confuse (A02, A03, A08, A10).
+lessons: [sec-owasp-top10]
+instructions: |
+  Four short incident notes from a post-incident review of a company's own systems:
+
+  * **P** - The CI pipeline runs `pip install reportlib` with no version pin. A new release of the package,
+    published from the maintainer's stolen account, sends environment variables to an unknown server.
+  * **Q** - The desktop app downloads updates over HTTPS and installs them without checking a signature. An
+    attacker who got into the download server replaced the installer.
+  * **R** - When the payment provider's API times out, the checkout code catches the exception and marks the order
+    as paid "so customers are not blocked".
+  * **S** - The production server was deployed with the framework's example admin account still enabled.
+question: Which mapping is correct?
+options:
+  - "P: A08, Q: A03, R: A06, S: A07"
+  - "P: A03, Q: A08, R: A10, S: A02"
+  - "P: A05, Q: A02, R: A09, S: A01"
+  - "P: A03, Q: A03, R: A10, S: A07"
+answer: 1
+hints:
+  - "Ask for each note: is the weak point third-party code, unverified code or data, error handling, or setup?"
+  - "P is about which version of someone else's package you pull in. Q is about installing something without proving it was not changed."
+  - "R happens only when something goes wrong (a timeout) and the code chooses the unsafe outcome. S is a configuration left at its default."
+explanation: |
+  * **P - A03 Software Supply Chain Failures.** Unpinned third-party code from a compromised maintainer. Fix: pin
+    exact versions in a lock file with hashes, review updates, watch advisories, and limit what CI secrets a build
+    step can read.
+  * **Q - A08 Software or Data Integrity Failures.** The update's integrity is never verified. Fix: sign releases
+    and verify the signature before installing. (The line between A03 and A08 is close; A08 focuses on missing
+    integrity checks of code and data you accept.)
+  * **R - A10 Mishandling of Exceptional Conditions.** The code fails open on an error. Fix: fail closed - keep
+    the order pending, retry or ask the customer to try again, and alert.
+  * **S - A02 Security Misconfiguration.** A default account was never removed. Fix: a hardened deployment
+    checklist and automated configuration checks. It is not A07, because the login mechanism itself works; the
+    setup is what is wrong.

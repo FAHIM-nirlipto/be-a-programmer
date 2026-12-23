@@ -1,0 +1,160 @@
+id: sec-vuln-management-ch-fix-sla
+title: Prioritise the fix list and flag overdue SLAs
+module: sec-vuln-management
+type: write-code
+difficulty: medium
+minutes: 30
+objective: Combine CVSS, EPSS, CISA KEV and exposure into a priority, compute remediation due dates and report overdue findings.
+lessons: [sec-vuln-management]
+language: python
+instructions: |
+  Your team's vulnerability policy turns each finding into a priority with a remediation deadline (SLA). Write the
+  report the security lead reads every Monday.
+
+  **Input (stdin)**, blank lines ignored. The first line is `TODAY <yyyy-mm-dd>`. Every other line is one finding:
+
+  ```text
+  <id> <cvss> <epss> <kev> <exposure> <found>
+  VULN-101 9.8 0.92 yes internet 2026-02-10
+  ```
+
+  `cvss` is a number 0.0-10.0, `epss` a probability 0-1, `kev` is `yes` or `no` (listed in CISA KEV),
+  `exposure` is `internet` or `internal`, `found` is the discovery date.
+
+  **Policy** - the first rule that matches wins:
+
+  | Priority | Rule | Fix within |
+  |---|---|---|
+  | P1 | in KEV, **or** CVSS >= 9.0 on an `internet` asset | 7 days |
+  | P2 | CVSS >= 7.0, **or** EPSS >= 0.10 | 30 days |
+  | P3 | CVSS >= 4.0 | 90 days |
+  | P4 | everything else | 180 days |
+
+  `due = found + days`. A finding is overdue when TODAY is **after** the due date (due today is still on track).
+
+  **Output**: one line per finding sorted by priority, then due date, then id (compared as text):
+
+  ```text
+  P1 VULN-101 due 2026-02-17 OVERDUE by 12 days
+  P2 VULN-102 due 2026-03-03 on track
+  ```
+
+  Use `day` instead of `days` when the number is 1. The last line is `OVERDUE <n> of <total>`.
+starter: |
+  import sys
+
+  lines = [ln.split() for ln in sys.stdin.read().splitlines() if ln.strip()]
+  today = lines[0][1]
+  for vuln_id, cvss, epss, kev, exposure, found in lines[1:]:
+      # TODO: priority, due date, sorting, overdue status and the final count
+      print(f"P4 {vuln_id} due {found} on track")
+hints:
+  - "Write a priority(cvss, epss, kev, exposure) function with the four rules in table order and return as soon as one matches. Convert cvss and epss with float() first - comparing strings gives wrong answers."
+  - "Use datetime.date.fromisoformat() for the dates and timedelta(days=...) for the deadline. Collect (priority, due, id) tuples and sort them - tuples sort element by element, and 'P1' < 'P2' as text."
+  - "(today - due).days is the number of days late; only a value > 0 means OVERDUE. Count those while printing, then print the summary line."
+tests:
+  - name: one finding per priority
+    input: |
+      TODAY 2026-03-01
+      VULN-101 9.8 0.92 yes internet 2026-02-10
+      VULN-102 7.5 0.02 no internal 2026-02-01
+      VULN-103 5.3 0.01 no internet 2026-01-15
+      VULN-104 3.1 0.00 no internal 2026-01-20
+    expected: |
+      P1 VULN-101 due 2026-02-17 OVERDUE by 12 days
+      P2 VULN-102 due 2026-03-03 on track
+      P3 VULN-103 due 2026-04-15 on track
+      P4 VULN-104 due 2026-07-19 on track
+      OVERDUE 1 of 4
+  - name: exposure, EPSS and KEV change the priority
+    input: |
+      TODAY 2026-04-10
+      APP-7 9.1 0.03 no internet 2026-04-01
+      APP-8 9.1 0.03 no internal 2026-04-01
+      APP-9 6.5 0.35 no internal 2026-04-01
+      APP-10 4.0 0.01 no internal 2026-04-01
+      APP-11 3.9 0.05 yes internal 2026-04-09
+    expected: |
+      P1 APP-7 due 2026-04-08 OVERDUE by 2 days
+      P1 APP-11 due 2026-04-16 on track
+      P2 APP-8 due 2026-05-01 on track
+      P2 APP-9 due 2026-05-01 on track
+      P3 APP-10 due 2026-06-30 on track
+      OVERDUE 1 of 5
+  - name: leap year, boundaries and one day late
+    input: |
+      TODAY 2028-03-03
+      A 2.0 0.00 yes internal 2028-02-25
+      B 9.0 0.00 no internet 2028-02-24
+      C 6.9 0.0999 no internet 2027-12-01
+    expected: |
+      P1 B due 2028-03-02 OVERDUE by 1 day
+      P1 A due 2028-03-03 on track
+      P3 C due 2028-02-29 OVERDUE by 3 days
+      OVERDUE 2 of 3
+    hidden: true
+  - name: no findings at all
+    input: |
+      TODAY 2026-06-30
+    expected: |
+      OVERDUE 0 of 0
+    hidden: true
+  - name: ties sorted by due date then id, EPSS exactly 0.10
+    input: |
+      TODAY 2026-01-31
+
+      Z-2 7.0 0.01 no internal 2026-01-01
+      Z-1 7.0 0.01 no internal 2026-01-01
+      Z-3 3.0 0.10 no internal 2025-12-31
+    expected: |
+      P2 Z-3 due 2026-01-30 OVERDUE by 1 day
+      P2 Z-1 due 2026-01-31 on track
+      P2 Z-2 due 2026-01-31 on track
+      OVERDUE 1 of 3
+    hidden: true
+explanation: |
+  The policy mirrors how mature teams prioritise: **known exploitation first** (CISA KEV), then critical severity on
+  assets an attacker can reach, then high severity or a high predicted chance of exploitation (EPSS), then the rest.
+  Writing the rules as an ordered list of `if` statements that return immediately makes "first match wins" obvious
+  and easy to audit.
+
+  Dates are real `date` objects, so month lengths and leap years (2028-02-29) are handled for you, and subtracting
+  two dates gives a `timedelta` whose `.days` is the lateness. Sorting `(priority, due, id)` tuples gives the exact
+  order the team needs: the most urgent and the most overdue at the top. A report like this - plus verified closure -
+  is what auditors ask to see when they check whether your SLAs are real.
+solution: |
+  import sys
+  from datetime import date, timedelta
+
+  SLA_DAYS = {"P1": 7, "P2": 30, "P3": 90, "P4": 180}
+
+
+  def priority(cvss, epss, kev, exposure):
+      if kev or (cvss >= 9.0 and exposure == "internet"):
+          return "P1"
+      if cvss >= 7.0 or epss >= 0.1:
+          return "P2"
+      if cvss >= 4.0:
+          return "P3"
+      return "P4"
+
+
+  lines = [ln.split() for ln in sys.stdin.read().splitlines() if ln.strip()]
+  today = date.fromisoformat(lines[0][1])
+  rows = []
+  for vuln_id, cvss, epss, kev, exposure, found in lines[1:]:
+      p = priority(float(cvss), float(epss), kev == "yes", exposure)
+      due = date.fromisoformat(found) + timedelta(days=SLA_DAYS[p])
+      rows.append((p, due, vuln_id))
+
+  rows.sort()
+  overdue = 0
+  for p, due, vuln_id in rows:
+      late = (today - due).days
+      if late > 0:
+          overdue += 1
+          status = f"OVERDUE by {late} day" + ("s" if late != 1 else "")
+      else:
+          status = "on track"
+      print(f"{p} {vuln_id} due {due.isoformat()} {status}")
+  print(f"OVERDUE {overdue} of {len(rows)}")

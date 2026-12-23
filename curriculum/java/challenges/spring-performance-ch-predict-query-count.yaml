@@ -1,0 +1,91 @@
+id: spring-performance-ch-predict-query-count
+title: "Predict the output: counting queries and loop steps"
+module: spring-performance
+type: predict-output
+difficulty: medium
+minutes: 12
+objective: Count database round trips of an N+1 pattern versus a batched query, and the work done by nested versus single loops.
+lessons: [spring-performance]
+language: java
+instructions: |
+  This plain Java program imitates a repository: every call to a `find...` method counts as one SQL query. Read it
+  **without running it** and type exactly what it prints.
+code: |
+  import java.util.ArrayList;
+  import java.util.HashMap;
+  import java.util.HashSet;
+  import java.util.List;
+  import java.util.Map;
+  import java.util.Set;
+
+  public class Main {
+      static int queries = 0;
+
+      static List<Integer> findAllOrderIds(int n) {
+          queries++;
+          List<Integer> ids = new ArrayList<>();
+          for (int i = 1; i <= n; i++) {
+              ids.add(i);
+          }
+          return ids;
+      }
+
+      static String findCustomerName(int orderId) {
+          queries++;
+          return "customer-" + (orderId % 3);
+      }
+
+      static Map<Integer, String> findCustomerNames(List<Integer> orderIds) {
+          queries++;
+          Map<Integer, String> names = new HashMap<>();
+          for (int id : orderIds) {
+              names.put(id, "customer-" + (id % 3));
+          }
+          return names;
+      }
+
+      public static void main(String[] args) {
+          List<Integer> ids = findAllOrderIds(50);
+          for (int id : ids) {
+              findCustomerName(id);
+          }
+          System.out.println("one by one: " + queries);
+
+          queries = 0;
+          Map<Integer, String> names = findCustomerNames(findAllOrderIds(50));
+          System.out.println("batched: " + queries + " " + names.size());
+
+          int pairChecks = 0;
+          for (int i = 0; i < ids.size(); i++) {
+              for (int j = i + 1; j < ids.size(); j++) {
+                  pairChecks++;
+              }
+          }
+          System.out.println("pairs: " + pairChecks);
+
+          Set<Integer> seen = new HashSet<>();
+          int setSteps = 0;
+          for (int id : ids) {
+              setSteps++;
+              seen.add(id);
+          }
+          System.out.println("set: " + setSteps + " " + seen.size());
+      }
+  }
+answer: |
+  one by one: 51
+  batched: 2 50
+  pairs: 1225
+  set: 50 50
+hints:
+  - The first block runs one query for the list plus one query per order. How many orders are there?
+  - In the batched version, count the find... calls, not the loop rounds inside them. The map has one entry per order id.
+  - The inner loop runs 49 times, then 48, then 47 ... down to 0. That sum is n * (n - 1) / 2.
+explanation: |
+  The first block is the **N+1 query problem**: one query to load 50 orders, then one more per order - `51` round
+  trips, and the count grows with every new order. Loading all customers for the list in one query (a `JOIN FETCH`,
+  an `@EntityGraph` or an `IN (...)` batch) needs `2` queries no matter how many orders there are, and the map holds
+  all `50` order ids. The nested loop compares every pair once: 49 + 48 + ... + 0 = 50 * 49 / 2 = `1225` steps -
+  **O(n^2)**, so 10 times more data means about 100 times more work. A `HashSet` does the duplicate tracking in a
+  single pass - `50` steps, **O(n)**. Measuring (SQL logs, Micrometer timers) tells you which of these is your real
+  bottleneck.

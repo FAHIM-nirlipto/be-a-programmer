@@ -1,0 +1,171 @@
+id: sec-threat-modeling-ch-stride-checks
+title: Generate STRIDE-per-element checks from a DFD
+module: sec-threat-modeling
+type: write-code
+difficulty: medium
+minutes: 30
+objective: Apply STRIDE per element to a data-flow diagram described as text and flag boundary-crossing flows.
+lessons: [sec-threat-modeling]
+language: python
+instructions: |
+  Your team keeps its data-flow diagrams as text files in the repository. Write the tool that turns a DFD into the
+  STRIDE checklist for the next threat-modelling meeting.
+
+  **Input (stdin):** one element per line: `<kind> | <name>` or `<kind> | <name> | <flag>`. Strip spaces around
+  each part. Ignore blank lines and lines starting with `#`. `kind` is case-insensitive.
+
+  **STRIDE per element** (always print letters in the order S T R I D E):
+
+  | kind | letters | flag |
+  |---|---|---|
+  | `entity` | S R | - |
+  | `process` | S T R I D E | - |
+  | `store` | T I D | flag `log` adds R (an audit log can itself be denied/erased) -> T R I D |
+  | `flow` | T I D | flag `crosses` means it crosses a trust boundary |
+
+  A flag that does not belong to the kind is ignored.
+
+  **Output**, in input order:
+
+  * `[<kind in lower case>] <name>: <letters separated by spaces>`, and for a boundary-crossing flow append
+    ` (crosses trust boundary)`.
+  * For an unknown kind: `[?] <name>: unknown element type` (contributes no threats).
+  * Finally: `summary: threats=<total letters> boundary_flows=<number of crossing flows>`.
+
+  Example: `flow | Browser -> Exam API | crosses` prints
+  `[flow] Browser -> Exam API: T I D (crosses trust boundary)`.
+starter: |
+  import sys
+
+
+  def main():
+      total = 0
+      for raw in sys.stdin.read().splitlines():
+          line = raw.strip()
+          if not line or line.startswith("#"):
+              continue
+          parts = [p.strip() for p in line.split("|")]
+          kind, name = parts[0].lower(), parts[1]
+          flag = parts[2] if len(parts) > 2 else ""
+          # TODO: choose the letters per kind (and flag), print the line, count threats and boundary flows
+          letters = "STRIDE"
+          total += len(letters)
+          print(f"[{kind}] {name}: {' '.join(letters)}")
+      print(f"summary: threats={total} boundary_flows=0")
+
+
+  main()
+hints:
+  - "A dict such as {'entity': 'SR', 'process': 'STRIDE', 'store': 'TID', 'flow': 'TID'} does most of the work; ' '.join('SR') gives 'S R'."
+  - "For a store with flag 'log', the letters must stay in STRIDE order: 'TRID', not 'TIDR'. Build them by filtering 'STRIDE' with a set of applicable letters."
+  - "Handle unknown kinds before the lookup (use `kind not in APPLIES`). Only count a flow as boundary-crossing when kind == 'flow' and flag == 'crosses'."
+tests:
+  - name: exam system from the lesson
+    input: |
+      entity | Student browser
+      process | Exam API
+      store | Answers DB
+      flow | Student browser -> Exam API | crosses
+      flow | Exam API -> Answers DB
+    expected: |
+      [entity] Student browser: S R
+      [process] Exam API: S T R I D E
+      [store] Answers DB: T I D
+      [flow] Student browser -> Exam API: T I D (crosses trust boundary)
+      [flow] Exam API -> Answers DB: T I D
+      summary: threats=17 boundary_flows=1
+  - name: audit log store and a third party
+    input: |
+      # payments
+      entity | Payment provider
+      process | Checkout service
+      store | Audit log | log
+      flow | Checkout service -> Payment provider | crosses
+      flow | Payment provider -> Checkout service | crosses
+      flow | Checkout service -> Audit log
+    expected: |
+      [entity] Payment provider: S R
+      [process] Checkout service: S T R I D E
+      [store] Audit log: T R I D
+      [flow] Checkout service -> Payment provider: T I D (crosses trust boundary)
+      [flow] Payment provider -> Checkout service: T I D (crosses trust boundary)
+      [flow] Checkout service -> Audit log: T I D
+      summary: threats=21 boundary_flows=2
+  - name: mixed case kinds, misplaced flags and an unknown kind
+    input: |
+      ENTITY | Admin
+      Process | Report job | crosses
+      store | Backup bucket | crosses
+      flow | Admin -> Report job | log
+      queue | Jobs queue
+
+    expected: |
+      [entity] Admin: S R
+      [process] Report job: S T R I D E
+      [store] Backup bucket: T I D
+      [flow] Admin -> Report job: T I D
+      [?] Jobs queue: unknown element type
+      summary: threats=14 boundary_flows=0
+    hidden: true
+  - name: empty diagram
+    input: |
+      # nothing modelled yet
+    expected: "summary: threats=0 boundary_flows=0"
+    hidden: true
+  - name: names with extra spaces and only flows
+    input: |
+      flow   |   Mobile app -> API   |   crosses
+      flow | API -> Cache
+    expected: |
+      [flow] Mobile app -> API: T I D (crosses trust boundary)
+      [flow] API -> Cache: T I D
+      summary: threats=6 boundary_flows=1
+    hidden: true
+explanation: |
+  STRIDE per element is a lookup table plus a few rules, and a tool like this makes sure no element of the diagram
+  is skipped in the meeting:
+
+  * External entities are outside your control, so the relevant questions are whether they can be impersonated (S)
+    and whether they can deny what they did (R).
+  * Processes run your code and can suffer every category.
+  * Data stores and flows carry data: it can be changed (T), leaked (I) or made unavailable (D). A store that *is*
+    an audit log also gets R, because if the log can be erased or forged, actions can be denied.
+  * Flows that cross a trust boundary are counted separately because they are reviewed first - that is where
+    untrusted input enters and where encryption and authentication matter most.
+
+  Building the letters by filtering `"STRIDE"` keeps them in a stable, canonical order. Treating unknown kinds as
+  explicit `[?]` lines instead of crashing or guessing is the same principle as the forensics manifest: never drop
+  data silently.
+solution: |
+  import sys
+
+  APPLIES = {"entity": "SR", "process": "STRIDE", "store": "TID", "flow": "TID"}
+
+
+  def main():
+      total = 0
+      crossing = 0
+      for raw in sys.stdin.read().splitlines():
+          line = raw.strip()
+          if not line or line.startswith("#"):
+              continue
+          parts = [p.strip() for p in line.split("|")]
+          kind, name = parts[0].lower(), parts[1]
+          flag = parts[2].lower() if len(parts) > 2 else ""
+          if kind not in APPLIES:
+              print(f"[?] {name}: unknown element type")
+              continue
+          applicable = set(APPLIES[kind])
+          if kind == "store" and flag == "log":
+              applicable.add("R")
+          letters = [c for c in "STRIDE" if c in applicable]
+          total += len(letters)
+          suffix = ""
+          if kind == "flow" and flag == "crosses":
+              crossing += 1
+              suffix = " (crosses trust boundary)"
+          print(f"[{kind}] {name}: {' '.join(letters)}{suffix}")
+      print(f"summary: threats={total} boundary_flows={crossing}")
+
+
+  main()

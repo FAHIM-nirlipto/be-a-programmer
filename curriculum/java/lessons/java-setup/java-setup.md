@@ -12,7 +12,7 @@ objectives:
   - Set JAVA_HOME and PATH correctly and explain why each one matters.
   - Compile and run a program with javac and java, and with the single-file launcher.
   - Open and run a Java project in IntelliJ IDEA or VS Code.
-challenges: []
+challenges: [java-setup-ch-two-javas, java-setup-ch-run-command]
 quiz:
   - type: choice
     question: You typed `javac -version` and the terminal says "javac is not recognized" (or "command not found"). What is the most likely cause?

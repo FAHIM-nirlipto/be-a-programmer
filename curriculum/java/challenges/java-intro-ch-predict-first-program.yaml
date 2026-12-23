@@ -1,0 +1,37 @@
+id: java-intro-ch-predict-first-program
+title: "Predict the output: print, println and +"
+module: java-intro
+type: predict-output
+difficulty: easy
+minutes: 6
+objective: Read a minimal Java program line by line - print vs println, comments, and what + does with text and numbers.
+lessons: [java-intro]
+language: java
+instructions: |
+  Read this complete Java 21 program **without running it** and type exactly what it prints.
+code: |
+  public class Main {
+      public static void main(String[] args) {
+          System.out.print("Write once, ");
+          System.out.println("run anywhere");
+          // System.out.println("Is this printed?");
+          System.out.println("Java " + 21);
+          System.out.println(10 + 11);
+          System.out.println("10" + 11);
+      }
+  }
+answer: |
+  Write once, run anywhere
+  Java 21
+  21
+  1011
+hints:
+  - print does not move to a new line afterwards; println does.
+  - A line starting with // is a comment - the compiler ignores it completely.
+  - "+ between two numbers adds them; + with a String on one side glues text together."
+explanation: |
+  `print` leaves the cursor on the same line, so the first two statements produce one line. The commented-out line
+  never reaches the bytecode at all - `javac` throws comments away. `"Java " + 21` joins text and a number into
+  `Java 21`. `10 + 11` adds two `int` values and prints `21`, but `"10" + 11` has a `String` on the left, so Java
+  converts 11 to text and concatenates: `1011`. Every Java program you write in this track starts in exactly this
+  kind of `main` method inside `public class Main`.

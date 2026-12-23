@@ -1,0 +1,143 @@
+id: sec-injection-ch-sort-allow-list
+title: A sortable list without SQL injection
+module: sec-injection
+type: write-code
+difficulty: medium
+minutes: 25
+objective: Use an allow-list for SQL identifiers (column names and sort direction), which placeholders cannot bind.
+lessons: [sec-injection]
+language: python
+instructions: |
+  The student list page lets users choose the sort order with a query parameter such as `?sort=grade desc`.
+  Placeholders (`?`) only work for **values**, not for column names or `ASC`/`DESC`, so you must use an
+  **allow-list**.
+
+  **Input (stdin):** one line: `<column> [direction]`.
+
+  * Allowed columns (case-insensitive): `name`, `grade`, `joined`. The table also has a `password_hash` column -
+    it must **never** be sortable.
+  * Direction (case-insensitive): `asc` or `desc`; if missing, use `asc`.
+  * An empty or blank line means the default: `name asc`.
+  * Anything else (unknown column, unknown direction, more than two words) is rejected: print exactly
+    `400 invalid sort` and nothing else.
+
+  **Output:** the students in the requested order, one per line as `name,grade,joined`. When two rows tie, order
+  them by `id` ascending.
+
+  The starter creates the in-memory table for you.
+starter: |
+  import sqlite3
+  import sys
+
+  db = sqlite3.connect(":memory:")
+  db.execute("CREATE TABLE students (id INTEGER PRIMARY KEY, name TEXT, grade INTEGER, "
+             "joined TEXT, password_hash TEXT)")
+  db.executemany("INSERT INTO students (name, grade, joined, password_hash) VALUES (?, ?, ?, ?)", [
+      ("Ayesha", 9, "2024-01-10", "scrypt$c1"),
+      ("Rahim", 10, "2023-06-01", "scrypt$a7"),
+      ("Tania", 9, "2023-11-20", "scrypt$f0"),
+      ("Bijoy", 8, "2024-03-05", "scrypt$b2"),
+  ])
+
+  request = sys.stdin.read().strip()
+  # TODO: validate `request` against an allow-list, then query and print the rows
+hints:
+  - "Split the request into words. Zero words means the default, one word is a column, two words are a column and a direction, more is an error."
+  - "Keep two dictionaries: allowed columns (lower-case input -> SQL column name) and allowed directions (`asc` -> `ASC`, `desc` -> `DESC`). Look up the lower-cased words; a missing key means reject."
+  - "Only after both lookups succeed, build `f\"SELECT name, grade, joined FROM students ORDER BY {column} {direction}, id\"` - the pieces now come from your dictionaries, never from the user."
+tests:
+  - name: grade descending with a tie
+    input: "grade desc\n"
+    expected: |
+      Rahim,10,2023-06-01
+      Ayesha,9,2024-01-10
+      Tania,9,2023-11-20
+      Bijoy,8,2024-03-05
+  - name: column only defaults to ascending
+    input: "name\n"
+    expected: |
+      Ayesha,9,2024-01-10
+      Bijoy,8,2024-03-05
+      Rahim,10,2023-06-01
+      Tania,9,2023-11-20
+  - name: upper-case input
+    input: "JOINED ASC\n"
+    expected: |
+      Rahim,10,2023-06-01
+      Tania,9,2023-11-20
+      Ayesha,9,2024-01-10
+      Bijoy,8,2024-03-05
+  - name: injection attempt in the column
+    input: "grade; DROP TABLE students\n"
+    expected: "400 invalid sort"
+    hidden: true
+  - name: a real column that is not allowed
+    input: "password_hash asc\n"
+    expected: "400 invalid sort"
+    hidden: true
+  - name: subquery instead of a column
+    input: "(SELECT password_hash FROM students LIMIT 1)\n"
+    expected: "400 invalid sort"
+    hidden: true
+  - name: bad direction
+    input: "name sideways\n"
+    expected: "400 invalid sort"
+    hidden: true
+  - name: empty input uses the default
+    input: ""
+    expected: |
+      Ayesha,9,2024-01-10
+      Bijoy,8,2024-03-05
+      Rahim,10,2023-06-01
+      Tania,9,2023-11-20
+    hidden: true
+explanation: |
+  `ORDER BY ?` does not do what people expect: the placeholder becomes a constant value, so every row sorts the
+  same and the order is unchanged. Column names, table names and keywords such as `DESC` are part of the SQL
+  *structure*, so they cannot be parameters. The safe pattern is an **allow-list**: translate user input into one
+  of a few strings that you wrote yourself, and reject everything else.
+
+  Because the final SQL is assembled only from dictionary values, inputs like `grade; DROP TABLE students` or a
+  subquery never reach the database. The allow-list also enforces a business rule that "cleaning" the input could
+  not: `password_hash` is a real column, but sorting by it would leak information about the hashes, so it is simply
+  not offered. Adding `id` as a tie-breaker keeps the output stable, which matters for paging as well as tests.
+solution: |
+  import sqlite3
+  import sys
+
+  db = sqlite3.connect(":memory:")
+  db.execute("CREATE TABLE students (id INTEGER PRIMARY KEY, name TEXT, grade INTEGER, "
+             "joined TEXT, password_hash TEXT)")
+  db.executemany("INSERT INTO students (name, grade, joined, password_hash) VALUES (?, ?, ?, ?)", [
+      ("Ayesha", 9, "2024-01-10", "scrypt$c1"),
+      ("Rahim", 10, "2023-06-01", "scrypt$a7"),
+      ("Tania", 9, "2023-11-20", "scrypt$f0"),
+      ("Bijoy", 8, "2024-03-05", "scrypt$b2"),
+  ])
+
+  COLUMNS = {"name": "name", "grade": "grade", "joined": "joined"}
+  DIRECTIONS = {"asc": "ASC", "desc": "DESC"}
+
+  def parse_sort(request):
+      words = request.split()
+      if not words:
+          words = ["name", "asc"]
+      if len(words) == 1:
+          words.append("asc")
+      if len(words) != 2:
+          return None
+      column = COLUMNS.get(words[0].lower())
+      direction = DIRECTIONS.get(words[1].lower())
+      if column is None or direction is None:
+          return None
+      return column, direction
+
+  request = sys.stdin.read().strip()
+  sort = parse_sort(request)
+  if sort is None:
+      print("400 invalid sort")
+  else:
+      column, direction = sort
+      sql = f"SELECT name, grade, joined FROM students ORDER BY {column} {direction}, id"
+      for name, grade, joined in db.execute(sql):
+          print(f"{name},{grade},{joined}")

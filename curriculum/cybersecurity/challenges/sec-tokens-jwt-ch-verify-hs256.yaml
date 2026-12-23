@@ -1,0 +1,192 @@
+id: sec-tokens-jwt-ch-verify-hs256
+title: "Write a safe HS256 JWT verifier"
+module: sec-tokens-jwt
+type: write-code
+difficulty: hard
+minutes: 40
+objective: Verify a JWT in the correct order - shape, algorithm allow-list, constant-time HMAC signature, then expiry.
+lessons: [sec-tokens-jwt]
+language: python
+instructions: |
+  Your team's practice API receives `Authorization: Bearer <token>` headers. Write the verifier that decides whether
+  to trust a token. All tokens in the tests were created for this exercise with a classroom secret.
+
+  **Input** (stdin, three lines):
+
+  1. the HS256 secret (UTF-8 text)
+  2. the current Unix time in seconds
+  3. the token
+
+  **Output** exactly one line - the **first** rule that fails, checked in this order:
+
+  1. `invalid: malformed` - not exactly three dot-separated parts, or the header or payload is not valid
+     base64url-encoded JSON **object**
+  2. `invalid: alg not allowed` - the header's `alg` is not exactly `HS256` (this includes `none`)
+  3. `invalid: bad signature` - the third part is not base64url(HMAC-SHA256(secret, "header.payload")),
+     where "header.payload" is the first two parts **as they appear in the token**
+  4. `invalid: missing exp` - the payload has no `exp`, or it is not a whole number
+  5. `invalid: expired` - the current time is greater than or equal to `exp`
+  6. otherwise `valid sub=<sub>`
+
+  base64url uses `-` and `_` and has no `=` padding: add `"=" * (-len(s) % 4)` before decoding. Compare signatures
+  with `hmac.compare_digest`.
+starter: |
+  import base64
+  import json
+  import sys
+
+  secret, now, token = sys.stdin.read().splitlines()[:3]
+  now = int(now)
+
+  # TODO: this only DECODES the token - it never checks alg, signature or expiry
+  header_b64, payload_b64, signature_b64 = token.split(".")
+  payload = json.loads(base64.urlsafe_b64decode(payload_b64 + "=" * (-len(payload_b64) % 4)))
+  print(f"valid sub={payload['sub']}")
+hints:
+  - "Write a helper decode_json(part) that adds padding, base64url-decodes, json.loads and checks the result is a dict - and returns None on any exception."
+  - "Check alg before touching the signature. Then expected = hmac.new(secret.encode(), f'{h}.{p}'.encode(), hashlib.sha256).digest() and compare it with the decoded third part."
+  - "Signature decoding can fail too (treat that as a bad signature). For exp use isinstance(exp, int) and not isinstance(exp, bool), then now >= exp means expired."
+tests:
+  - name: valid token
+    input: |
+      classroom-demo-secret
+      1766449000
+      eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJyaW5hIiwicm9sZSI6InN0dWRlbnQiLCJpYXQiOjE3NjY0NDgwMDAsImV4cCI6MTc2NjQ1MTYwMH0._gf300EeE2E0XF_K04iWetLozZ52RMcQfxLZiAEBElU
+    expected: "valid sub=rina"
+  - name: payload changed to admin, old signature kept
+    input: |
+      classroom-demo-secret
+      1766449000
+      eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJyaW5hIiwicm9sZSI6ImFkbWluIiwiaWF0IjoxNzY2NDQ4MDAwLCJleHAiOjE3NjY0NTE2MDB9._gf300EeE2E0XF_K04iWetLozZ52RMcQfxLZiAEBElU
+    expected: "invalid: bad signature"
+  - name: alg none with empty signature
+    input: |
+      classroom-demo-secret
+      1766449000
+      eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJzdWIiOiJyaW5hIiwicm9sZSI6ImFkbWluIiwiaWF0IjoxNzY2NDQ4MDAwLCJleHAiOjE3NjY0NTE2MDB9.
+    expected: "invalid: alg not allowed"
+  - name: expired token
+    input: |
+      classroom-demo-secret
+      1766449000
+      eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJrYXJpbSIsInJvbGUiOiJ0ZWFjaGVyIiwiaWF0IjoxNzY2NDQwMDAwLCJleHAiOjE3NjY0NDM2MDB9.d8dg_0TWmKospJxA3z71mG_0IVr7Zl5zncfYPrwRqsY
+    expected: "invalid: expired"
+  - name: signed with a guessed secret
+    input: |
+      classroom-demo-secret
+      1766449000
+      eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJyaW5hIiwicm9sZSI6ImFkbWluIiwiaWF0IjoxNzY2NDQ4MDAwLCJleHAiOjE3NjY0NTE2MDB9.Ih_c0xHJMbEWeiR5hXFpXRh394aZsTB7v47XnUYtm6Q
+    expected: "invalid: bad signature"
+    hidden: true
+  - name: no exp claim
+    input: |
+      classroom-demo-secret
+      1766449000
+      eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJuYWRpYSIsInJvbGUiOiJzdHVkZW50IiwiaWF0IjoxNzY2NDQ4MDAwfQ.XwcDZmqF-t2XX3YkQdFx1dNeCyUTCSMqgF38zxeXt1g
+    expected: "invalid: missing exp"
+    hidden: true
+  - name: a different algorithm is not allowed
+    input: |
+      classroom-demo-secret
+      1766449000
+      eyJhbGciOiJIUzUxMiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJyaW5hIiwiaWF0IjoxNzY2NDQ4MDAwLCJleHAiOjE3NjY0NTE2MDB9.-MQAtTt8KQzDUv4RgWh20t18UHVbyc1sMjLbFWH4h38
+    expected: "invalid: alg not allowed"
+    hidden: true
+  - name: expiry is exclusive (now == exp)
+    input: |
+      another-secret
+      1766448001
+      eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJzYWRpYSIsImlhdCI6MTc2NjQ0ODAwMCwiZXhwIjoxNzY2NDQ4MDAxfQ.Wx_K5AppRY4g0sXbP5ueksCiuGUGGw-z6xDxmZDmUKA
+    expected: "invalid: expired"
+    hidden: true
+  - name: one second before expiry
+    input: |
+      another-secret
+      1766448000
+      eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJzYWRpYSIsImlhdCI6MTc2NjQ0ODAwMCwiZXhwIjoxNzY2NDQ4MDAxfQ.Wx_K5AppRY4g0sXbP5ueksCiuGUGGw-z6xDxmZDmUKA
+    expected: "valid sub=sadia"
+    hidden: true
+  - name: non-English secret is UTF-8 encoded
+    input: |
+      টেস্ট-key
+      1766448500
+      eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ0YW1pbSIsImlhdCI6MTc2NjQ0ODAwMCwiZXhwIjoxNzY2NDUxNjAwfQ.pKPbnyCogSmJBFA-Gaz-Epff6wnI3aF2EVDNZ7PmG0E
+    expected: "valid sub=tamim"
+    hidden: true
+  - name: only two parts
+    input: |
+      classroom-demo-secret
+      1766449000
+      eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJyaW5hIn0
+    expected: "invalid: malformed"
+    hidden: true
+  - name: payload is not base64url JSON
+    input: |
+      classroom-demo-secret
+      1766449000
+      eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.!!!not-json!!!.abc
+    expected: "invalid: malformed"
+    hidden: true
+explanation: |
+  The order of the checks is the security design:
+
+  1. **Shape and parsing first**, inside `try/except`, so garbage input gives a clean rejection instead of a crash
+     (a crash in an auth filter can become a "fail open" bug or a denial of service).
+  2. **Algorithm allow-list before the signature.** The `alg` header is written by whoever created the token. If the
+     verifier follows it, `alg: none` means "no signature needed" and the attacker writes any payload they want.
+     The server decides: only `HS256` here.
+  3. **Signature with the server's key, compared in constant time.** HMAC binds the exact encoded text of header and
+     payload to the secret; changing one character of the payload - such as `student` to `admin` - changes the HMAC.
+     A token signed with a guessed secret fails the same way.
+  4. **Claims only after the signature is valid.** `exp` must exist and be a number; `now >= exp` means expired
+     (expiry is exclusive). Without this, a token leaked once works forever.
+
+  Notice that the starter "worked" for every normal token - that is why this bug survives in real code: decoding a
+  JWT looks like verifying it until someone sends a forged one. In production use PyJWT with
+  `algorithms=["HS256"]` and `options={"require": ["exp"]}`, and also check `iss` and `aud`.
+solution: |
+  import base64
+  import binascii
+  import hashlib
+  import hmac
+  import json
+  import sys
+
+  def b64url_decode(part):
+      return base64.urlsafe_b64decode(part + "=" * (-len(part) % 4))
+
+  def decode_json(part):
+      try:
+          value = json.loads(b64url_decode(part))
+      except (ValueError, binascii.Error):
+          return None
+      return value if isinstance(value, dict) else None
+
+  def verify(secret, now, token):
+      parts = token.split(".")
+      if len(parts) != 3:
+          return "invalid: malformed"
+      header_b64, payload_b64, signature_b64 = parts
+      header = decode_json(header_b64)
+      payload = decode_json(payload_b64)
+      if header is None or payload is None:
+          return "invalid: malformed"
+      if header.get("alg") != "HS256":
+          return "invalid: alg not allowed"
+      expected = hmac.new(secret.encode("utf-8"), f"{header_b64}.{payload_b64}".encode(), hashlib.sha256).digest()
+      try:
+          signature = b64url_decode(signature_b64)
+      except (ValueError, binascii.Error):
+          return "invalid: bad signature"
+      if not hmac.compare_digest(expected, signature):
+          return "invalid: bad signature"
+      exp = payload.get("exp")
+      if not isinstance(exp, int) or isinstance(exp, bool):
+          return "invalid: missing exp"
+      if now >= exp:
+          return "invalid: expired"
+      return f"valid sub={payload.get('sub')}"
+
+  lines = sys.stdin.read().splitlines()
+  secret, now, token = lines[0], int(lines[1]), lines[2].strip()
+  print(verify(secret, now, token))

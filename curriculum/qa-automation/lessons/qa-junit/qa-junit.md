@@ -159,6 +159,29 @@ sample; each `@Test` is one experiment with a recorded expected result; `@AfterE
 next experiment is not contaminated. A parameterised test is running the same experiment on a rack of labelled samples
 instead of writing a new protocol for each one.
 
+## Visual explanation
+
+By default JUnit 5 creates a **new instance of the test class for every test method** (the "per-method" test
+instance lifecycle). That is why an instance field set in `@BeforeEach` is always fresh, and why `@BeforeAll` must be
+`static` - it runs before any instance exists.
+
+```text
+ mvn test -> Surefire -> JUnit Platform -> Jupiter engine finds AccountTest
+   @BeforeAll  (static, once)          e.g. start an embedded server, load a big fixture file
+   |
+   +-- new AccountTest()  -> @BeforeEach -> @Test withdrawReducesBalance   -> @AfterEach
+   +-- new AccountTest()  -> @BeforeEach -> @Test cannotOverdraw           -> @AfterEach
+   +-- new AccountTest()  -> @BeforeEach -> [1] withdraw 1 leaves 999      -> @AfterEach
+   +-- new AccountTest()  -> @BeforeEach -> [2] withdraw 999 leaves 1      -> @AfterEach
+   |
+   @AfterAll   (static, once)          stop the server, delete temp data
+ report: Tests run: 4, Failures: 0, Errors: 0, Skipped: 0
+```
+
+Notice that every row of a parameterised test is a separate test with its own fresh fixture. A **failure** means an
+assertion did not hold; an **error** means the test threw an unexpected exception - both turn the build red, but they
+point you to different kinds of problem.
+
 ## Code example
 
 A full test class (needs JUnit 5 on the classpath, so `norun`), followed by a runnable plain-Java program that shows
@@ -250,6 +273,28 @@ public class Main {
 6. `check` mimics `assertEquals` with JUnit's "expected X but was Y" message; the final line is the summary a build tool
    prints. Run it and then break `withdraw` (for example `amount >= balance`) to watch a boundary test fail.
 
+## Going further
+
+**Data that does not fit in a CSV line.** `@CsvSource` is ideal for numbers and short strings. When a row needs
+objects (a list of order lines, a date), use `@MethodSource("orders")` pointing at a `static Stream<Arguments>`
+factory method. `@ValueSource(ints = {0, -1, 101})` is the shortest form when every row has a single argument - handy
+for "all of these are invalid" tests. Remember a quirk of `@CsvSource`: an empty unquoted value becomes `null`,
+while `''` (two single quotes) is an empty string.
+
+**Grouping with `@Nested`.** A non-static inner class annotated with `@Nested` gets its own `@BeforeEach`, which
+runs *after* the outer one. That lets you build a story: the outer class creates an account, a nested class
+"when the account is frozen" freezes it, and its tests check that withdrawals are refused. The report shows the
+nesting, so it reads like a specification.
+
+**Skipping on purpose.** `Assumptions.assumeTrue(System.getenv("CI") != null)` aborts a test (reported as
+*skipped*, not failed) when its precondition is not met - useful for tests that need a real browser or database
+available only on the CI agent.
+
+**Unit versus integration.** A unit test exercises one class with no network, disk or database and runs in
+milliseconds. An integration test checks that real pieces work together - your repository against a real
+PostgreSQL in a container, your REST client against a stub server. Both can be written in JUnit 5; tag them
+(`@Tag("integration")`) so the fast unit suite runs on every save and the slower suite runs in the pipeline.
+
 ## Common mistakes
 
 * **Swapping expected and actual** in `assertEquals` - the failure message becomes misleading.
@@ -258,6 +303,12 @@ public class Main {
 * **try/catch instead of assertThrows** - the test silently passes when no exception is thrown.
 * **Comparing doubles exactly** - use `assertEquals(expected, actual, 0.001)` or, for money, integer minor units.
 * **`@Disabled` without a reason or a ticket** - disabled tests are forgotten forever.
+* **Importing JUnit 4's `org.junit.Test`** in a JUnit 5 project. Without the Vintage engine on the classpath the
+  method is simply not discovered - the build is green and the test never ran. Use `org.junit.jupiter.api.Test`.
+* **Naming the class `AccountChecks`** - Maven Surefire only picks up classes matching patterns such as `*Test`,
+  `*Tests`, `Test*` and `*TestCase` by default, so the whole class is silently skipped.
+* **Forgetting that `assertThrows` accepts subclasses** - `assertThrows(RuntimeException.class, ...)` also passes
+  for an `IllegalStateException`. Assert the most specific type, or use `assertThrowsExactly` (JUnit 5.8+).
 
 ## Mini assignment
 

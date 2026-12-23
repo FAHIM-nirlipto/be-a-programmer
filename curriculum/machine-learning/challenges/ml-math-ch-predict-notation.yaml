@@ -1,0 +1,42 @@
+id: ml-math-ch-predict-notation
+title: "Predict the output: sums, subscripts and slopes"
+module: ml-math
+type: predict-output
+difficulty: easy
+minutes: 10
+objective: Read ML notation - sum over i, x subscript i, w dot x and a numerical derivative - as plain Python.
+lessons: [ml-math]
+language: python
+instructions: |
+  Each line of this program is the Python version of a piece of math notation (shown in the comments). Read it
+  **without running it** and type exactly what it prints.
+code: |
+  x = [2, -1, 3]
+  w = [0.5, 4, -1]
+
+  print(sum(x))                                   # sum over i of x_i
+  print(sum(xi * wi for xi, wi in zip(x, w)))     # w . x  (dot product)
+  print(sum(xi ** 2 for xi in x))                 # sum over i of x_i squared
+  print(x[1])                                     # x_2 in a math book
+
+  def f(t):
+      return t ** 2
+
+  h = 0.001
+  print(round((f(3 + h) - f(3 - h)) / (2 * h), 3))   # f'(3), estimated
+answer: |
+  4
+  -6.0
+  14
+  -1
+  6.0
+hints:
+  - "The dot product multiplies matching positions and adds: 2*0.5 + (-1)*4 + 3*(-1). One of the factors is a float."
+  - Math books usually count from 1, Python counts from 0 - so the second element is x[1].
+  - The derivative of t squared is 2t. The centred difference estimates it almost exactly.
+explanation: |
+  `sum(x)` is 2 - 1 + 3 = `4`. The dot product is 1.0 - 4 - 3 = `-6.0`; it is a float because 0.5 is a float, and
+  Python keeps the float type through the sum. The sum of squares is 4 + 1 + 9 = `14` (negative numbers become
+  positive when squared). `x[1]` is `-1`: the subscript 2 of math notation is index 1 in Python, a classic source of
+  off-by-one bugs when translating formulas. The last line estimates the slope of t^2 at t = 3 by looking a tiny
+  step to each side; the exact derivative 2t gives 6, and rounding the estimate prints `6.0`.

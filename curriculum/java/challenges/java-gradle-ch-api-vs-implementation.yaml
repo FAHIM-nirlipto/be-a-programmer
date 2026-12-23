@@ -1,0 +1,57 @@
+id: java-gradle-ch-api-vs-implementation
+title: Read two build files - api or implementation?
+module: java-gradle
+type: code-reading
+difficulty: medium
+minutes: 10
+objective: Explain how implementation hides a dependency from consumers and when a library module needs api.
+lessons: [java-gradle]
+language: kotlin
+instructions: |
+  A multi-project Gradle build has two modules. In `core`, a public method returns a Guava type:
+
+  ```java norun
+  // core/src/main/java/com/example/core/Catalog.java
+  public ImmutableList<String> titles() { ... }
+  ```
+
+  In `app`, a class calls `catalog.titles()` and stores the result in an `ImmutableList<String>` variable. Running
+  `./gradlew :app:compileJava` fails with `package com.google.common.collect does not exist`. Here are both build
+  files (Kotlin DSL):
+code: |
+  // core/build.gradle.kts
+  plugins {
+      java
+  }
+
+  dependencies {
+      implementation("com.google.guava:guava:33.4.8-jre")
+  }
+
+  // app/build.gradle.kts
+  plugins {
+      application
+  }
+
+  dependencies {
+      implementation(project(":core"))
+      testImplementation("org.junit.jupiter:junit-jupiter:5.12.2")
+  }
+question: What is the cause, and what is the cleanest fix?
+options:
+  - "The Guava version is too new for Java 21; downgrade it"
+  - "implementation keeps Guava off the compile classpath of modules that depend on core. Because Guava is part of core's public API, apply the java-library plugin in core and declare it with api(\"com.google.guava:guava:33.4.8-jre\")"
+  - "app must use compileOnly(project(\":core\")) instead of implementation"
+  - "testImplementation in app overrides the dependency; remove the JUnit line"
+answer: 1
+hints:
+  - Gradle distinguishes dependencies a module uses internally from dependencies that appear in its public method signatures.
+  - Which plugin adds the api configuration - java or java-library?
+explanation: |
+  `implementation` means "core uses Guava internally": consumers get Guava at run time, but it is **not** on their
+  compile classpath. That is usually what you want - it speeds up builds and hides details - but here `core`
+  exposes `ImmutableList` in a public method, so `app` cannot compile against it. The `api` configuration (provided
+  by the **java-library** plugin) declares a dependency as part of the module's API and passes it on to consumers'
+  compile classpaths. An alternative is to stop leaking the type - return `List<String>` from `core` - which keeps
+  `implementation` and is often the better design. `compileOnly` would remove `core` from the runtime classpath, and
+  the JUnit line only affects `app`'s tests.

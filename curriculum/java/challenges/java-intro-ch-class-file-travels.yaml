@@ -1,0 +1,29 @@
+id: java-intro-ch-class-file-travels
+title: A .class file travels to another computer
+module: java-intro
+type: multiple-choice
+difficulty: easy
+minutes: 6
+objective: Explain source code, bytecode and the JVM through "write once, run anywhere".
+lessons: [java-intro]
+instructions: |
+  Tania writes `Main.java` on her Windows laptop and runs `javac Main.java`, which creates `Main.class`. She emails
+  **only `Main.class`** (not the `.java` file) to Arif, who uses Ubuntu Linux on a different processor and has a
+  Java 21 runtime installed. Arif runs `java Main` in the folder where he saved the file.
+question: What happens, and why?
+options:
+  - "It fails: a program compiled on Windows only runs on Windows, so Arif must recompile Main.java"
+  - "It runs: Main.class contains bytecode, which is the same on every OS, and Arif's JVM translates it into instructions for his own processor"
+  - "It runs only if Arif first converts Main.class into a .exe file"
+  - "It fails because the JVM can only run .java source files, not .class files"
+answer: 1
+hints:
+  - What does javac produce - instructions for one particular processor, or something more general?
+  - Which program on Arif's computer reads the .class file and talks to his hardware?
+explanation: |
+  `javac` does not produce Windows machine code. It produces **bytecode**, a portable instruction set for the Java
+  Virtual Machine. Every operating system has its own JVM, and that JVM interprets the bytecode and compiles hot
+  parts to native code for the local processor (the JIT compiler). So the same `Main.class` runs on Windows, Linux
+  and macOS - "write once, run anywhere". The only condition is that Arif's runtime is at least as new as the
+  compiler: a class compiled for Java 21 will not run on a Java 17 JVM. A `.exe` is never involved, and `java` runs
+  `.class` files (since Java 11 it can also launch a single `.java` file directly).

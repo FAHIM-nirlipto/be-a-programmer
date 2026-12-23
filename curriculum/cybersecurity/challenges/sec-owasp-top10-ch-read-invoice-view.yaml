@@ -1,0 +1,47 @@
+id: sec-owasp-top10-ch-read-invoice-view
+title: "Code reading: the invoice endpoint that looks safe"
+module: sec-owasp-top10
+type: code-reading
+difficulty: easy
+minutes: 10
+objective: Spot a missing ownership check in code that is otherwise written carefully, and name its category and fix.
+lessons: [sec-owasp-top10]
+language: python
+instructions: |
+  A teammate asks you to review this handler from your shop's billing service before it is merged. The framework
+  has already verified the session, so `current_user` is always a real, logged-in user. Read it and answer.
+code: |
+  def get_invoice(db, current_user, invoice_id):
+      if current_user is None:
+          return 401, {"error": "login required"}
+      if not str(invoice_id).isdigit():
+          return 400, {"error": "invalid id"}
+      row = db.execute(
+          "SELECT id, customer_id, total FROM invoices WHERE id = ?",
+          (int(invoice_id),),
+      ).fetchone()
+      if row is None:
+          return 404, {"error": "not found"}
+      return 200, {"id": row[0], "total": row[2]}
+question: What is the most serious problem, and what is the right fix?
+options:
+  - "A05 Injection - the id is put into SQL; escape the quotes in invoice_id"
+  - "A01 Broken Access Control - any logged-in user can read any invoice by changing the id; add customer_id = current_user.id to the query (or compare it) and return 404 when it does not match"
+  - "A07 Authentication Failures - the handler must ask for the password again"
+  - "A10 Mishandling of Exceptional Conditions - the handler should catch every exception and return 200"
+answer: 1
+hints:
+  - "The query is parameterised and the id is validated - so look for what the code never checks rather than what it does."
+  - "Imagine two customers, Nadia (invoice 10) and Sumon (invoice 11). Nadia requests id 11. Which line stops her?"
+  - "Authentication answers 'who are you'; authorisation answers 'is this yours'. Which one is missing here?"
+explanation: |
+  The code does many things right: it requires login, validates the id and uses a parameterised query, so it is
+  **not** injectable. But it never checks that the invoice belongs to `current_user`. Any customer can walk through
+  ids 1, 2, 3 ... and read everyone's bills - an insecure direct object reference (IDOR), part of
+  **A01:2025 Broken Access Control**.
+
+  The fix is to scope the query to the owner, for example
+  `WHERE id = ? AND customer_id = ?` with `(int(invoice_id), current_user.id)`, and return **404** (not 403) when
+  nothing comes back so the endpoint does not even confirm that the invoice exists. Add a test where user A requests
+  user B's invoice. Re-asking for a password (option 3) does not help - the user is already authenticated - and
+  returning 200 on errors (option 4) would make things worse by failing open.

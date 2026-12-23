@@ -1,0 +1,41 @@
+id: fund-editors-ides-ch-debugger-pause
+title: What does the debugger show at the breakpoint?
+module: fund-editors-ides
+type: code-reading
+difficulty: easy
+minutes: 8
+objective: Predict the Variables panel of a debugger paused at a breakpoint - before the marked line runs.
+lessons: [fund-editors-ides]
+language: python
+instructions: |
+  You open this program in VS Code and set a **breakpoint** on line 5 (`result.append(p - cut)`), then press **F5**
+  to start debugging. The program pauses at the breakpoint. You press **Continue (F5)** once, and it pauses at the
+  same breakpoint again.
+
+  Line numbers are shown in the comments.
+code: |
+  def apply_discount(prices, percent):          # 1
+      result = []                               # 2
+      for p in prices:                          # 3
+          cut = p * percent // 100              # 4
+          result.append(p - cut)                # 5  <- breakpoint
+      return result                             # 6
+                                                # 7
+  print(apply_discount([200, 450, 80], 10))     # 8
+question: At this second pause, what does the Variables panel show for p, cut and result?
+options:
+  - "p = 200, cut = 20, result = []"
+  - "p = 450, cut = 45, result = [180, 405]"
+  - "p = 450, cut = 45, result = [180]"
+  - "p = 450, cut = None, result = [180]"
+answer: 2
+hints:
+  - The first pause happens in the first loop round; Continue runs until the breakpoint is reached the next time.
+  - A debugger stops BEFORE executing the line with the breakpoint. Has 405 been appended yet?
+  - Line 4 has already run in the second round, so cut belongs to the current price.
+explanation: |
+  The first pause is the first round of the loop (`p = 200`, `cut = 20`, `result = []`). **Continue** lets line 5
+  run, appending 180, and the loop starts its second round: `p = 450` and line 4 computes `cut = 45`. Then the
+  debugger stops again - **before** line 5 executes - so `result` is still `[180]`. Remembering that a breakpoint
+  pauses *before* its line is the key to reading the Variables panel correctly; press **Step Over (F10)** and you
+  would see `[180, 405]`.

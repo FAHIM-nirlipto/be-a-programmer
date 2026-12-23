@@ -1,0 +1,30 @@
+id: ml-fastapi-ch-model-upgrade
+title: Ship a new model without breaking clients
+module: ml-fastapi
+type: multiple-choice
+difficulty: medium
+minutes: 8
+objective: Version the API contract and the model separately, so clients and monitoring know what produced each prediction.
+lessons: [ml-fastapi]
+instructions: |
+  Your `/predict` endpoint currently accepts `{"area_sqft": ..., "city": ...}` and returns
+  `{"price_k": ..., "model_version": "1.0"}`. Three mobile apps call it. The data science team has trained model
+  **2.0**, which is more accurate but needs an additional required input, `bedrooms`.
+question: What is the safest way to release it?
+options:
+  - "Replace the model file on the server and make bedrooms required in the existing /predict endpoint; clients will adapt"
+  - "Keep the existing contract serving model 1.x at /v1/predict, add /v2/predict whose request model requires bedrooms and which serves model 2.0, return model_version in every response, and retire v1 after the clients have migrated"
+  - "Accept bedrooms in /predict but silently fill in 0 for old clients, without changing model_version"
+  - "Keep the old model forever because changing the API is too risky"
+answer: 1
+hints:
+  - A new required field changes the request contract. What happens to apps that do not send it yet?
+  - The API version describes the request and response shape; the model version describes what produced the number. Do they have to change together?
+explanation: |
+  Making `bedrooms` required in the existing endpoint would turn every request from the three apps into a 422 the
+  moment you deploy. Publishing a **new API version** (`/v2/predict`) with the new contract lets clients migrate at
+  their own pace, while `/v1/predict` keeps working. Returning `model_version` in every response (and logging it)
+  lets you compare the models, monitor drift and roll back - and you can ship model 1.1 behind v1 without
+  touching the contract at all. Filling in a fake 0 for `bedrooms` feeds the model values it never saw in training
+  and produces silently wrong prices, which is worse than an error. Never changing anything is not an option either:
+  versioning is what makes change safe.

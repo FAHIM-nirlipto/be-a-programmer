@@ -1,0 +1,36 @@
+id: sec-dependencies-ch-caret-range
+title: Ranges, lock files and a surprise release
+module: sec-dependencies
+type: multiple-choice
+difficulty: medium
+minutes: 10
+objective: Reason about version ranges, lock files and how a malicious release reaches a build.
+lessons: [sec-dependencies]
+instructions: |
+  Your team's front-end `package.json` declares `"date-helper": "^2.3.1"`. The project has **no** committed
+  lock file, and CI runs `npm install` on every build.
+
+  On Monday the maintainer's account is compromised and version `2.9.0` - containing code that reads environment
+  variables and sends them away - is published. Version `3.0.0` does not exist.
+question: Which statement is correct?
+options:
+  - "Nothing happens: ^2.3.1 means exactly 2.3.1"
+  - "The next CI build can install 2.9.0, because ^2.3.1 allows any 2.x version >= 2.3.1. A committed lock file would have kept the reviewed version until someone deliberately updated it"
+  - "Only a build that installs 3.0.0 would be affected, because ^ allows major updates"
+  - "The build is safe because HTTPS protects the download from the registry"
+answer: 1
+hints:
+  - "Write the caret range out as two conditions: >= what, and < what?"
+  - "Without a lock file, what decides which version `npm install` picks inside the allowed range?"
+  - "The caret allows minor and patch updates for versions 1.0.0 and above - but never a new major version."
+explanation: |
+  `^2.3.1` means `>=2.3.1, <3.0.0`, so 2.9.0 is inside the range. Without a lock file, `npm install` resolves the
+  newest matching version at build time, and the malicious release flows straight into CI - where secrets are often
+  available as environment variables.
+
+  A committed `package-lock.json` (installed with `npm ci`, which installs exactly the lock file and fails if it
+  does not match `package.json`) would have kept the reviewed version and its integrity hash. The update to 2.9.0
+  would then have to come through a pull request, where a reviewer, an automated scanner or simply a delay of a few
+  days gives the community time to detect and pull the bad release. HTTPS (option 4) only proves you received what
+  the registry served - here the registry faithfully served the attacker's release. Further layers: limit which secrets build steps
+  can read, and generate an SBOM so you can quickly check which products shipped the bad version.

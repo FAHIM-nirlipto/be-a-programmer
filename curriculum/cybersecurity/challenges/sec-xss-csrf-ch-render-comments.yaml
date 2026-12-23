@@ -1,0 +1,127 @@
+id: sec-xss-csrf-ch-render-comments
+title: The comment list that half-escapes
+module: sec-xss-csrf
+type: find-bug
+difficulty: easy
+minutes: 15
+objective: Apply HTML output encoding to every value in every context (text and quoted attributes) to prevent stored XSS.
+lessons: [sec-xss-csrf]
+language: python
+instructions: |
+  Your blog renders its comment list with this small function. A teammate already added `html.escape` for the
+  comment text - but during your own security review you notice that the author name is used in two places and is
+  never encoded, and the text is escaped with `quote=False`.
+
+  Fix the program so it is safe: **encode every user value with `html.escape` using its default settings**
+  (which also encodes quotes).
+
+  * Input: one comment per line as `author|text` (split on the **first** `|`). A line without `|` is a comment by
+    `anonymous` whose text is the whole line. Skip lines that are empty after stripping spaces.
+  * Output: `<ul>`, then one `<li title="AUTHOR"><b>AUTHOR</b>: TEXT</li>` per comment, then `</ul>`.
+
+  Do not change the HTML structure - only how values are inserted.
+starter: |
+  import html
+  import sys
+
+  def render(comments):
+      out = ["<ul>"]
+      for author, text in comments:
+          out.append(f'<li title="{author}"><b>{author}</b>: {html.escape(text, quote=False)}</li>')
+      out.append("</ul>")
+      return "\n".join(out)
+
+  comments = []
+  for line in sys.stdin.read().splitlines():
+      line = line.strip()
+      if not line:
+          continue
+      if "|" in line:
+          author, text = line.split("|", 1)
+      else:
+          author, text = "anonymous", line
+      comments.append((author, text))
+  print(render(comments))
+hints:
+  - "Look at the f-string in `render`: how many user values does it insert, and how many of them pass through `html.escape`?"
+  - "The author appears inside a quoted attribute. Which character lets a value escape from `title=\"...\"`?"
+  - "Escape once, use twice: `safe_author = html.escape(author)` and `safe_text = html.escape(text)` (default quote=True), then put those into the f-string."
+tests:
+  - name: ordinary comments
+    input: "Nadia|Great post!\nSumon|Thanks for sharing\n"
+    expected: |
+      <ul>
+      <li title="Nadia"><b>Nadia</b>: Great post!</li>
+      <li title="Sumon"><b>Sumon</b>: Thanks for sharing</li>
+      </ul>
+  - name: script tag in the author name
+    input: "<script>steal()</script>|hello\n"
+    expected: |
+      <ul>
+      <li title="&lt;script&gt;steal()&lt;/script&gt;"><b>&lt;script&gt;steal()&lt;/script&gt;</b>: hello</li>
+      </ul>
+  - name: anonymous comment with markup in the text
+    input: "I <3 this & that\n"
+    expected: |
+      <ul>
+      <li title="anonymous"><b>anonymous</b>: I &lt;3 this &amp; that</li>
+      </ul>
+  - name: quote breaks out of the title attribute
+    input: "x\" onmouseover=\"steal()|hi\n"
+    expected: |
+      <ul>
+      <li title="x&quot; onmouseover=&quot;steal()"><b>x&quot; onmouseover=&quot;steal()</b>: hi</li>
+      </ul>
+    hidden: true
+  - name: quotes and pipes in the text
+    input: "Rafi|He said \"use | carefully\" and 'quote' it\n"
+    expected: |
+      <ul>
+      <li title="Rafi"><b>Rafi</b>: He said &quot;use | carefully&quot; and &#x27;quote&#x27; it</li>
+      </ul>
+    hidden: true
+  - name: no comments
+    input: "\n   \n"
+    expected: |
+      <ul>
+      </ul>
+    hidden: true
+checks:
+  mustNotContain: ["quote\\s*=\\s*False"]
+explanation: |
+  The starter protected only one of three insertions. The author name went raw into both a quoted attribute and the
+  element body, so a name like `<script>...` (stored once, shown to every visitor) or `x" onmouseover="..."` (which
+  closes the `title` attribute and adds an event handler) became **stored XSS**.
+
+  `html.escape(value)` with the default `quote=True` encodes `&`, `<`, `>`, `"` and `'`, which makes a value safe
+  both as text between tags and inside a *quoted* attribute. Using the same encoding everywhere keeps the code
+  simple and removes the risk of choosing the wrong mode. Note that `&` must be encoded too (`&amp;`), otherwise text
+  like `&lt;` typed by a user would be displayed as `<`.
+
+  HTML escaping is not enough for every context - values inside `<script>`, `style`, event handlers or `href` URLs
+  need other rules (see the lesson's `safe_link`). In real projects, let an auto-escaping template engine do this and
+  avoid marking user content as "safe".
+solution: |
+  import html
+  import sys
+
+  def render(comments):
+      out = ["<ul>"]
+      for author, text in comments:
+          safe_author = html.escape(author)
+          safe_text = html.escape(text)
+          out.append(f'<li title="{safe_author}"><b>{safe_author}</b>: {safe_text}</li>')
+      out.append("</ul>")
+      return "\n".join(out)
+
+  comments = []
+  for line in sys.stdin.read().splitlines():
+      line = line.strip()
+      if not line:
+          continue
+      if "|" in line:
+          author, text = line.split("|", 1)
+      else:
+          author, text = "anonymous", line
+      comments.append((author, text))
+  print(render(comments))

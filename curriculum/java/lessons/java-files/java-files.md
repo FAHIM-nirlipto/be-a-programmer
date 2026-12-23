@@ -12,6 +12,7 @@ objectives:
   - Read and write text files with an explicit charset.
   - Process large files line by line with BufferedReader or Files.lines.
   - Close resources reliably with try-with-resources and handle IOException.
+challenges: [java-files-ch-log-summary, java-files-ch-leaky-reader]
 quiz:
   - type: choice
     question: Which API is the modern, recommended way to work with files in Java?

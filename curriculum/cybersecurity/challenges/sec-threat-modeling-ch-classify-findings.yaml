@@ -1,0 +1,66 @@
+id: sec-threat-modeling-ch-classify-findings
+title: "Code reading: map six review findings to STRIDE"
+module: sec-threat-modeling
+type: code-reading
+difficulty: medium
+minutes: 15
+objective: Recognise each STRIDE category in real-looking code and connect it to the violated security property.
+lessons: [sec-threat-modeling]
+language: python
+instructions: |
+  During a design review of the company's own refund service, a reviewer marked six spots with numbered comments.
+  The code is a simplified Flask-style sketch (it is not meant to run). Decide which STRIDE category each finding
+  belongs to.
+code: |
+  import traceback
+
+  @app.post("/api/refunds")
+  def create_refund(request):
+      user_id = request.headers.get("X-User-Id")        # (1) caller identity comes from a client header
+      try:
+          order = db.get_order(request.json["order_id"])
+      except Exception:
+          return {"error": traceback.format_exc()}, 500  # (2) full traceback returned to the client
+      amount = request.json["amount"]                    # (3) amount taken from the request, never
+                                                         #     compared with order.total on the server
+      payments.refund(order.id, amount)                  # (4) nothing records who issued this refund
+      return {"ok": True}
+
+  @app.post("/api/receipts")
+  def upload_receipt(request):
+      data = request.stream.read()                       # (5) reads the whole body, no size limit
+      storage.save(data)
+      return {"ok": True}
+
+  @app.post("/api/users/<int:uid>/role")
+  def change_role(request, uid):
+      require_login(request)                             # (6) any logged-in user may set any role,
+      db.set_role(uid, request.json["role"])             #     including their own, to "admin"
+      return {"ok": True}
+question: Which mapping is correct?
+options:
+  - "(1) Tampering, (2) Information disclosure, (3) Spoofing, (4) Denial of service, (5) Repudiation, (6) Elevation of privilege"
+  - "(1) Spoofing, (2) Denial of service, (3) Tampering, (4) Repudiation, (5) Information disclosure, (6) Elevation of privilege"
+  - "(1) Spoofing, (2) Information disclosure, (3) Tampering, (4) Repudiation, (5) Denial of service, (6) Elevation of privilege"
+  - "(1) Elevation of privilege, (2) Information disclosure, (3) Tampering, (4) Repudiation, (5) Denial of service, (6) Spoofing"
+answer: 2
+hints:
+  - For each finding, ask which security property is broken - authenticity, integrity, non-repudiation, confidentiality, availability or authorisation.
+  - "(1) lets a caller claim to be anyone: that is about WHO you are. (6) is about WHAT an authenticated user is allowed to do."
+  - A traceback reveals internals (confidentiality); an unlimited upload can exhaust memory or disk (availability).
+explanation: |
+  * **(1) Spoofing** - any client can send `X-User-Id: 1`. Identity must come from a verified session or signed
+    token, never from a value the client chooses (authenticity).
+  * **(2) Information disclosure** - a traceback shows file paths, library versions and sometimes SQL or secrets.
+    Log it on the server with a correlation id and return a generic message (confidentiality).
+  * **(3) Tampering** - the client can change the amount and refund more than was paid. The server must take the
+    amount from its own data or check it against `order.total` (integrity).
+  * **(4) Repudiation** - without an audit entry (who, when, which order, how much), a staff member can deny issuing
+    a fraudulent refund and nobody can prove otherwise (non-repudiation).
+  * **(5) Denial of service** - one huge or endless upload can exhaust memory or disk. Enforce a maximum body size,
+    timeouts and rate limits (availability).
+  * **(6) Elevation of privilege** - authentication is checked but authorisation is not, so a normal user can make
+    themselves admin. Check the caller's role on the server and apply least privilege (authorisation).
+
+  Finding (1) versus (6) is the classic confusion: Spoofing is lying about *who* you are; Elevation of privilege is
+  doing *more* than your real identity allows.

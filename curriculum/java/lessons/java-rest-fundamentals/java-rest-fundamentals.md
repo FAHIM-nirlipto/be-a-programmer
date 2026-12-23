@@ -12,6 +12,7 @@ objectives:
   - Pick the right method and status code for create, read, update and delete operations.
   - Explain safety, idempotency and statelessness.
   - Design clean resource URLs with filtering, pagination and versioning.
+challenges: [java-rest-fundamentals-ch-pagination-links, java-rest-fundamentals-ch-status-codes]
 quiz:
   - type: choice
     question: Which HTTP method and status are the best fit for creating a new student?

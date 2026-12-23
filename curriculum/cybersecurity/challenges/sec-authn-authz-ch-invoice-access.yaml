@@ -1,0 +1,148 @@
+id: sec-authn-authz-ch-invoice-access
+title: "Close the IDOR in the invoice API"
+module: sec-authn-authz
+type: find-bug
+difficulty: medium
+minutes: 25
+objective: Fix an authorisation function that checks roles but not ownership and allows by default.
+lessons: [sec-authn-authz]
+language: python
+instructions: |
+  During a review of your own team's billing service, a tester logged in as customer `rina` and read
+  `karim`'s invoice simply by changing the id in the URL. Fix the `authorize` function.
+
+  Each input line is one request, already authenticated by the server: `<user> <role> <ACTION> <invoice_id>`.
+  Print one HTTP status code per request.
+
+  The access policy (anything not listed is **denied** with `403`):
+
+  | Role | GET | PAY | DELETE |
+  |---|---|---|---|
+  | `admin` | any invoice | any invoice | any invoice |
+  | `support` | any invoice | - | - |
+  | `customer` | own invoices only | own invoices only | - |
+
+  * An invoice id that does not exist returns `404` (checked first).
+  * Unknown roles and unknown actions get `403`. Roles and actions are case-sensitive.
+  * Allowed requests return `200`.
+
+  The invoices and their owners are in the `INVOICES` dict. Keep the input/output format.
+starter: |
+  import sys
+
+  INVOICES = {1041: "rina", 1042: "karim", 1043: "rina", 1044: "nadia"}
+
+  def authorize(user, role, action, invoice_id):
+      if invoice_id not in INVOICES:
+          return 404
+      if role == "admin":
+          return 200
+      if action == "GET":
+          return 200
+      if action == "PAY" and role == "customer":
+          return 200
+      if action == "DELETE" and role != "customer":
+          return 200
+      return 403
+
+  for line in sys.stdin.read().splitlines():
+      if not line.strip():
+          continue
+      user, role, action, invoice_id = line.split()
+      print(authorize(user, role, action, int(invoice_id)))
+hints:
+  - "Trace 'rina customer GET 1042'. Which line returns 200 - and does anything compare INVOICES[1042] with 'rina'?"
+  - "Three holes: GET never checks the role or the owner, PAY never checks the owner, and 'role != customer' lets support (and any invented role) delete."
+  - "Look up owner = INVOICES[invoice_id]. Then: admin -> 200; support and GET -> 200; customer and action in ('GET', 'PAY') and owner == user -> 200; everything else -> 403."
+tests:
+  - name: customer reads own and someone else's invoice
+    input: |
+      rina customer GET 1041
+      rina customer GET 1042
+    expected: |
+      200
+      403
+  - name: paying and deleting
+    input: |
+      karim customer PAY 1042
+      karim customer PAY 1043
+      karim customer DELETE 1042
+      ops admin DELETE 1043
+    expected: |
+      200
+      403
+      403
+      200
+  - name: support is read-only
+    input: |
+      tania support GET 1044
+      tania support DELETE 1044
+      tania support PAY 1041
+    expected: |
+      200
+      403
+      403
+  - name: missing invoice is checked first
+    input: |
+      rina customer GET 9999
+      ops admin DELETE 9999
+    expected: |
+      404
+      404
+    hidden: true
+  - name: unknown roles get nothing
+    input: |
+      rina guest GET 1041
+      mallory superuser DELETE 1042
+      rina Admin GET 1042
+    expected: |
+      403
+      403
+      403
+    hidden: true
+  - name: unknown action is denied even for the owner
+    input: |
+      rina customer REFUND 1041
+      ops admin GET 1044
+    expected: |
+      403
+      200
+    hidden: true
+explanation: |
+  The original function made two classic access-control mistakes.
+
+  **It checked roles but not ownership.** Being a logged-in customer is enough to call `GET /invoices/{id}`, but
+  every request must also ask "is this *your* invoice?". Without that check, ids become a key to everyone's data -
+  an Insecure Direct Object Reference (IDOR). Sequential ids such as 1041, 1042 make it trivial to walk through all
+  records; random ids (UUIDs) make guessing harder but are **not** a replacement for the ownership check.
+
+  **It allowed by default.** `role != "customer"` was meant to mean "staff", but it also matches `guest`,
+  `superuser` and any role added next year, and `action == "GET"` returned 200 for every role. Secure authorisation
+  lists exactly what is allowed and denies everything else, so new roles and actions start with no access.
+
+  In a real service the `user` and `role` must come from the server-side session or a verified token - never from
+  the request body - and you would add tests like these (user A requests user B's object) to the test suite so the
+  bug cannot come back. Some APIs return `404` instead of `403` for other people's objects to avoid confirming that
+  they exist; either is fine as long as the data is not returned.
+solution: |
+  import sys
+
+  INVOICES = {1041: "rina", 1042: "karim", 1043: "rina", 1044: "nadia"}
+
+  def authorize(user, role, action, invoice_id):
+      owner = INVOICES.get(invoice_id)
+      if owner is None:
+          return 404
+      if role == "admin" and action in ("GET", "PAY", "DELETE"):
+          return 200
+      if role == "support" and action == "GET":
+          return 200
+      if role == "customer" and action in ("GET", "PAY") and owner == user:
+          return 200
+      return 403
+
+  for line in sys.stdin.read().splitlines():
+      if not line.strip():
+          continue
+      user, role, action, invoice_id = line.split()
+      print(authorize(user, role, action, int(invoice_id)))

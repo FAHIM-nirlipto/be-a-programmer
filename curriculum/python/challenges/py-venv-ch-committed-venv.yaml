@@ -1,0 +1,40 @@
+id: py-venv-ch-committed-venv
+title: The repository contains a .venv folder
+module: py-venv
+type: multiple-choice
+difficulty: easy
+minutes: 7
+objective: Keep virtual environments out of Git and share dependencies through a requirements file instead.
+lessons: [py-venv]
+instructions: |
+  A teammate created the project on Windows and committed everything, including the virtual environment:
+
+  ```text
+  $ git ls-files | head
+  .venv/Scripts/activate
+  .venv/Scripts/python.exe
+  .venv/Lib/site-packages/requests/__init__.py
+  ...                                   (4,812 files, 61 MB)
+  app.py
+  ```
+
+  On your Mac, `source .venv/bin/activate` fails with `No such file or directory`, and running
+  `.venv/Scripts/python.exe` gives `cannot execute binary file`.
+question: What should the team do?
+options:
+  - "Commit a second venv created on macOS next to the Windows one, so each OS has its own"
+  - "Remove the venv from Git with git rm -r --cached .venv, add .venv/ to .gitignore, commit a requirements.txt (for example from python -m pip freeze), and have everyone create their own venv and run python -m pip install -r requirements.txt"
+  - "Copy the Windows site-packages folder into the macOS system Python"
+  - "Stop using virtual environments and install everything globally on each machine"
+answer: 1
+hints:
+  - A venv contains interpreter files and compiled packages for one operating system, plus absolute paths of the machine that created it.
+  - What small text file describes the environment well enough to rebuild it anywhere?
+explanation: |
+  A virtual environment is a **machine-specific build artifact**: it contains a copy or link of one interpreter
+  (`python.exe` for Windows here), scripts with absolute paths, and compiled packages for one platform. It cannot be
+  moved between operating systems - or even between folders - reliably, and it bloats the repository. What should
+  be shared is the **recipe**: `requirements.txt` (or the dependencies in `pyproject.toml`). `git rm -r --cached
+  .venv` removes the folder from the repository but keeps your local copy, and `.venv/` in `.gitignore` stops it
+  from coming back. Each developer then runs `python -m venv .venv` and `python -m pip install -r
+  requirements.txt`. Installing everything globally brings back the conflicts that venvs exist to prevent.

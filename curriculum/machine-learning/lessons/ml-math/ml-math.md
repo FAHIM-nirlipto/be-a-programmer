@@ -12,7 +12,7 @@ objectives:
   - Explain a derivative as "slope" and estimate it numerically.
   - Describe a loss function and why we want to minimise it.
   - Perform gradient-descent steps by hand in Python.
-challenges: []
+challenges: [ml-math-ch-mse-gradient, ml-math-ch-predict-notation]
 quiz:
   - type: choice
     question: What does the derivative of a function at a point tell you?

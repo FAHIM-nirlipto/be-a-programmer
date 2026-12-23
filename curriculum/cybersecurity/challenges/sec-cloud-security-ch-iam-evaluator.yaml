@@ -1,0 +1,198 @@
+id: sec-cloud-security-ch-iam-evaluator
+title: Evaluate an IAM-style policy - explicit deny wins
+module: sec-cloud-security
+type: write-code
+difficulty: hard
+minutes: 40
+objective: Implement deny-by-default policy evaluation with wildcards, where an explicit Deny overrides every Allow.
+lessons: [sec-cloud-security]
+language: python
+instructions: |
+  Before you attach a policy to a role, you want to know exactly what it allows. Write a small offline policy
+  simulator (a simplified version of what cloud IAM does).
+
+  **Input (stdin)**: one JSON object:
+
+  ```text
+  {
+    "Statement": [
+      {"Sid": "ReadReports", "Effect": "Allow", "Action": ["s3:GetObject"], "Resource": "arn:aws:s3:::reports/*"},
+      {"Sid": "NoSecrets", "Effect": "Deny", "Action": "s3:*", "Resource": "arn:aws:s3:::reports/secret/*"}
+    ],
+    "Requests": [ {"action": "s3:GetObject", "resource": "arn:aws:s3:::reports/2026/term1.pdf"} ]
+  }
+  ```
+
+  `Action` and `Resource` may be a string or a list of strings. A statement **matches** a request when at least one
+  of its actions matches the request action **and** at least one of its resources matches the request resource.
+
+  **Wildcards**: `*` matches any sequence of characters (also empty, also `/` and `:`), `?` matches exactly one
+  character, every other character is literal (including `[`, `]` and `.`). Action names compare
+  **case-insensitively**; resources compare **case-sensitively**.
+
+  **Decision** for each request, in input order:
+
+  1. If any matching statement has `"Effect": "Deny"` -> `DENY (explicit deny: <Sid>)` using the first such statement.
+  2. Otherwise, if any matching statement has `"Effect": "Allow"` -> `ALLOW (<Sid>)` using the first such statement.
+  3. Otherwise -> `DENY (implicit: no matching allow)`.
+
+  **Output**: one line per request: `<action> <resource> -> <decision>`, with action and resource as written.
+starter: |
+  import json
+  import sys
+
+  data = json.loads(sys.stdin.read())
+  for request in data["Requests"]:
+      action, resource = request["action"], request["resource"]
+      decision = "DENY (implicit: no matching allow)"
+      for statement in data["Statement"]:
+          # TODO: real wildcard matching, explicit deny must win over allow
+          if statement["Action"] == action and statement["Effect"] == "Allow":
+              decision = f"ALLOW ({statement['Sid']})"
+      print(f"{action} {resource} -> {decision}")
+hints:
+  - "Write wildcard(pattern, text) by converting the pattern to a regular expression: '*' -> '.*', '?' -> '.', and re.escape() for every other character. Use re.fullmatch so the whole text must match."
+  - "Normalise Action/Resource with a helper: [value] if isinstance(value, str) else list(value). Pass re.IGNORECASE only for actions; add re.DOTALL so '*' really matches any character."
+  - "Collect the matching statements first, then decide: any Deny among them wins (no matter its position), else the first Allow, else implicit deny. Avoid fnmatch here - it treats [ and ] as character classes."
+tests:
+  - name: allow, explicit deny and implicit deny
+    input: |
+      {
+        "Statement": [
+          {"Sid": "ReadReports", "Effect": "Allow", "Action": ["s3:GetObject", "s3:ListBucket"],
+           "Resource": ["arn:aws:s3:::school-reports", "arn:aws:s3:::school-reports/*"]},
+          {"Sid": "NoSecrets", "Effect": "Deny", "Action": "s3:*", "Resource": "arn:aws:s3:::school-reports/secret/*"}
+        ],
+        "Requests": [
+          {"action": "s3:GetObject", "resource": "arn:aws:s3:::school-reports/2026/term1.pdf"},
+          {"action": "s3:GetObject", "resource": "arn:aws:s3:::school-reports/secret/keys.txt"},
+          {"action": "s3:PutObject", "resource": "arn:aws:s3:::school-reports/2026/term1.pdf"},
+          {"action": "s3:ListBucket", "resource": "arn:aws:s3:::school-reports"}
+        ]
+      }
+    expected: |
+      s3:GetObject arn:aws:s3:::school-reports/2026/term1.pdf -> ALLOW (ReadReports)
+      s3:GetObject arn:aws:s3:::school-reports/secret/keys.txt -> DENY (explicit deny: NoSecrets)
+      s3:PutObject arn:aws:s3:::school-reports/2026/term1.pdf -> DENY (implicit: no matching allow)
+      s3:ListBucket arn:aws:s3:::school-reports -> ALLOW (ReadReports)
+  - name: deny listed before an admin allow, case-insensitive actions
+    input: |
+      {
+        "Statement": [
+          {"Sid": "DenyDeletes", "Effect": "Deny", "Action": "s3:Delete*", "Resource": "*"},
+          {"Sid": "Admin", "Effect": "Allow", "Action": "*", "Resource": "*"}
+        ],
+        "Requests": [
+          {"action": "s3:DeleteObject", "resource": "arn:aws:s3:::logs/a.log"},
+          {"action": "S3:deleteobject", "resource": "arn:aws:s3:::logs/a.log"},
+          {"action": "ec2:StartInstances", "resource": "arn:aws:ec2:ap-south-1:111122223333:instance/i-0abc"}
+        ]
+      }
+    expected: |
+      s3:DeleteObject arn:aws:s3:::logs/a.log -> DENY (explicit deny: DenyDeletes)
+      S3:deleteobject arn:aws:s3:::logs/a.log -> DENY (explicit deny: DenyDeletes)
+      ec2:StartInstances arn:aws:ec2:ap-south-1:111122223333:instance/i-0abc -> ALLOW (Admin)
+  - name: question marks, literal brackets and case-sensitive resources
+    input: |
+      {
+        "Statement": [
+          {"Sid": "LogsReader", "Effect": "Allow", "Action": "logs:Get?", "Resource": "arn:aws:logs:*:111122223333:log-group:app-?"},
+          {"Sid": "Exact", "Effect": "Allow", "Action": "s3:GetObject", "Resource": "arn:aws:s3:::data-bucket/Reports[2026].csv"}
+        ],
+        "Requests": [
+          {"action": "logs:GetX", "resource": "arn:aws:logs:ap-south-1:111122223333:log-group:app-1"},
+          {"action": "logs:GetXY", "resource": "arn:aws:logs:ap-south-1:111122223333:log-group:app-1"},
+          {"action": "logs:GetX", "resource": "arn:aws:logs:ap-south-1:111122223333:log-group:app-12"},
+          {"action": "s3:GetObject", "resource": "arn:aws:s3:::data-bucket/Reports[2026].csv"},
+          {"action": "s3:GetObject", "resource": "arn:aws:s3:::data-bucket/reports[2026].csv"},
+          {"action": "s3:GetObject", "resource": "arn:aws:s3:::data-bucket/Reports2.csv"}
+        ]
+      }
+    expected: |
+      logs:GetX arn:aws:logs:ap-south-1:111122223333:log-group:app-1 -> ALLOW (LogsReader)
+      logs:GetXY arn:aws:logs:ap-south-1:111122223333:log-group:app-1 -> DENY (implicit: no matching allow)
+      logs:GetX arn:aws:logs:ap-south-1:111122223333:log-group:app-12 -> DENY (implicit: no matching allow)
+      s3:GetObject arn:aws:s3:::data-bucket/Reports[2026].csv -> ALLOW (Exact)
+      s3:GetObject arn:aws:s3:::data-bucket/reports[2026].csv -> DENY (implicit: no matching allow)
+      s3:GetObject arn:aws:s3:::data-bucket/Reports2.csv -> DENY (implicit: no matching allow)
+    hidden: true
+  - name: empty policy denies everything
+    input: |
+      {
+        "Statement": [],
+        "Requests": [
+          {"action": "s3:GetObject", "resource": "arn:aws:s3:::anything"}
+        ]
+      }
+    expected: |
+      s3:GetObject arn:aws:s3:::anything -> DENY (implicit: no matching allow)
+    hidden: true
+  - name: several allows and denies, first matching statement is reported
+    input: |
+      {
+        "Statement": [
+          {"Sid": "A1", "Effect": "Allow", "Action": "dynamodb:*", "Resource": "arn:aws:dynamodb:*:*:table/orders"},
+          {"Sid": "A2", "Effect": "Allow", "Action": ["dynamodb:GetItem"], "Resource": ["arn:aws:dynamodb:*:*:table/*"]},
+          {"Sid": "D1", "Effect": "Deny", "Action": ["dynamodb:DeleteTable", "dynamodb:UpdateTable"], "Resource": "*"},
+          {"Sid": "D2", "Effect": "Deny", "Action": "dynamodb:*", "Resource": "arn:aws:dynamodb:*:*:table/orders"}
+        ],
+        "Requests": [
+          {"action": "dynamodb:GetItem", "resource": "arn:aws:dynamodb:ap-south-1:111122223333:table/customers"},
+          {"action": "dynamodb:DeleteTable", "resource": "arn:aws:dynamodb:ap-south-1:111122223333:table/orders"},
+          {"action": "dynamodb:GetItem", "resource": "arn:aws:dynamodb:ap-south-1:111122223333:table/orders"}
+        ]
+      }
+    expected: |
+      dynamodb:GetItem arn:aws:dynamodb:ap-south-1:111122223333:table/customers -> ALLOW (A2)
+      dynamodb:DeleteTable arn:aws:dynamodb:ap-south-1:111122223333:table/orders -> DENY (explicit deny: D1)
+      dynamodb:GetItem arn:aws:dynamodb:ap-south-1:111122223333:table/orders -> DENY (explicit deny: D2)
+    hidden: true
+explanation: |
+  Cloud IAM evaluation is **deny by default**: a request is refused unless something allows it, and an explicit
+  Deny overrides any number of Allows. That is why the solution first collects every matching statement and only
+  then decides - checking statements one by one and stopping at the first Allow would let an admin-style Allow
+  defeat a protective Deny written below it.
+
+  Wildcards are translated to an anchored regular expression with every literal character escaped. Using
+  `re.fullmatch` means `app-?` does not match `app-12`, and escaping means `[2026]` is literal text, not a regex or
+  `fnmatch` character class. Actions are case-insensitive in real AWS IAM, resources are not - getting either wrong
+  creates either surprise access or surprise failures.
+
+  Real IAM evaluation has more layers (identity and resource policies, permission boundaries, organisation-level
+  guardrails, conditions), but every one of them keeps the same core rule you implemented: explicit deny wins.
+solution: |
+  import json
+  import re
+  import sys
+
+
+  def wildcard(pattern, text, ignore_case=False):
+      regex = "".join(".*" if ch == "*" else "." if ch == "?" else re.escape(ch) for ch in pattern)
+      flags = re.IGNORECASE | re.DOTALL if ignore_case else re.DOTALL
+      return re.fullmatch(regex, text, flags) is not None
+
+
+  def as_list(value):
+      return [value] if isinstance(value, str) else list(value or [])
+
+
+  def matches(statement, action, resource):
+      action_ok = any(wildcard(p, action, ignore_case=True) for p in as_list(statement.get("Action")))
+      resource_ok = any(wildcard(p, resource) for p in as_list(statement.get("Resource")))
+      return action_ok and resource_ok
+
+
+  data = json.loads(sys.stdin.read())
+  statements = data["Statement"]
+  for request in data["Requests"]:
+      action, resource = request["action"], request["resource"]
+      hits = [s for s in statements if matches(s, action, resource)]
+      denies = [s for s in hits if s.get("Effect") == "Deny"]
+      allows = [s for s in hits if s.get("Effect") == "Allow"]
+      if denies:
+          decision = f"DENY (explicit deny: {denies[0].get('Sid', '?')})"
+      elif allows:
+          decision = f"ALLOW ({allows[0].get('Sid', '?')})"
+      else:
+          decision = "DENY (implicit: no matching allow)"
+      print(f"{action} {resource} -> {decision}")

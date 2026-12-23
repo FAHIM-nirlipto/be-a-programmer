@@ -1,0 +1,130 @@
+id: java-rest-fundamentals-ch-pagination-links
+title: Pagination links for a collection resource
+module: java-rest-fundamentals
+type: write-code
+difficulty: medium
+minutes: 25
+objective: Design a paginated collection response - item ranges, total pages, prev/next links - and reject invalid paging with 400.
+lessons: [java-rest-fundamentals]
+language: java
+instructions: |
+  `GET /api/books?page=P&size=S` returns one page of the book collection. Pages are **zero-based** (page 0 is the
+  first page, as in Spring Data). Your job is the metadata the API puts next to the items.
+
+  Each non-empty line of **stdin** is `total page size` - the number of books in the database, the requested page
+  and the requested page size. For each line print one line:
+
+  * If `page < 0`, `size < 1` or `size > 100`: print `400 Bad Request`.
+  * Otherwise compute `pages` = the number of pages (total divided by size, **rounded up**; 0 when total is 0) and
+    print
+
+    ```text
+    200 items 21-30 of 95 | pages 10 | prev /api/books?page=1&size=10 | next /api/books?page=3&size=10
+    ```
+
+    * `items a-b` uses 1-based positions: a = page * size + 1, b = the smaller of (page + 1) * size and total.
+      If the page is beyond the last page (`page >= pages`), print `items none` instead.
+    * `prev` links to page - 1 when 0 < page < pages, otherwise `prev none`.
+    * `next` links to page + 1 when page + 1 < pages, otherwise `next none`.
+    * Keep the same `size` in every link.
+starter: |
+  import java.util.Scanner;
+
+  public class Main {
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          while (in.hasNextInt()) {
+              int total = in.nextInt();
+              int page = in.nextInt();
+              int size = in.nextInt();
+              int pages = total / size;
+              int first = page * size;
+              int last = first + size;
+              System.out.println("200 items " + first + "-" + last + " of " + total
+                      + " | pages " + pages
+                      + " | prev /api/books?page=" + (page - 1) + "&size=" + size
+                      + " | next /api/books?page=" + (page + 1) + "&size=" + size);
+          }
+      }
+  }
+hints:
+  - Validate first - a size of 0 would make the division crash. A client mistake in the query string is a 400, not a 500.
+  - "95 books in pages of 10 need 10 pages, not 9. Use Math.ceilDiv(total, size) (Java 18+) or (total + size - 1) / size."
+  - The last page is usually shorter - b = Math.min((page + 1) * size, total). Build prev and next with if-statements and the "none" fallbacks.
+tests:
+  - name: middle page
+    input: "95 2 10\n"
+    expected: "200 items 21-30 of 95 | pages 10 | prev /api/books?page=1&size=10 | next /api/books?page=3&size=10"
+  - name: first and last page
+    input: "95 0 10\n95 9 10\n"
+    expected: |
+      200 items 1-10 of 95 | pages 10 | prev none | next /api/books?page=1&size=10
+      200 items 91-95 of 95 | pages 10 | prev /api/books?page=8&size=10 | next none
+  - name: invalid paging parameters
+    input: "50 0 0\n50 -1 10\n50 0 101\n"
+    expected: |
+      400 Bad Request
+      400 Bad Request
+      400 Bad Request
+  - name: empty collection
+    input: "0 0 20\n"
+    expected: "200 items none of 0 | pages 0 | prev none | next none"
+    hidden: true
+  - name: exact multiple and a page past the end
+    input: "40 1 20\n40 5 20\n"
+    expected: |
+      200 items 21-40 of 40 | pages 2 | prev /api/books?page=0&size=20 | next none
+      200 items none of 40 | pages 2 | prev none | next none
+    hidden: true
+  - name: single page and maximum size
+    input: "7 0 100\n250 1 100\n"
+    expected: |
+      200 items 1-7 of 7 | pages 1 | prev none | next none
+      200 items 101-200 of 250 | pages 3 | prev /api/books?page=0&size=100 | next /api/books?page=2&size=100
+    hidden: true
+explanation: |
+  Pagination keeps a collection endpoint fast and its responses small, and clients rely on the metadata to build
+  "Previous / Next" buttons without doing the arithmetic themselves. Three details make it correct: the number of
+  pages is a **ceiling** division (95 items need 10 pages), the last page is shorter, so the end position is capped
+  at the total, and links are only offered when the target page exists. An empty page beyond the end is still a
+  valid `200` answer - the collection exists, it just has nothing there - whereas a negative page or a size of 0 is
+  a client error, so the API answers `400 Bad Request` instead of crashing with a `500`. Capping `size` at 100
+  protects the database from `size=1000000`.
+solution: |
+  import java.util.Scanner;
+
+  public class Main {
+      static final String BASE = "/api/books";
+
+      static String link(int page, int size) {
+          return BASE + "?page=" + page + "&size=" + size;
+      }
+
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          while (in.hasNextInt()) {
+              int total = in.nextInt();
+              int page = in.nextInt();
+              int size = in.nextInt();
+              if (page < 0 || size < 1 || size > 100) {
+                  System.out.println("400 Bad Request");
+                  continue;
+              }
+              int pages = Math.ceilDiv(total, size);
+              String items;
+              if (page >= pages) {
+                  items = "none";
+              } else {
+                  int first = page * size + 1;
+                  int last = Math.min((page + 1) * size, total);
+                  items = first + "-" + last;
+              }
+              String prev = (page > 0 && page < pages) ? link(page - 1, size) : "none";
+              String next = (page + 1 < pages) ? link(page + 1, size) : "none";
+              System.out.println("200 items " + items + " of " + total
+                      + " | pages " + pages
+                      + " | prev " + prev
+                      + " | next " + next);
+          }
+      }
+  }

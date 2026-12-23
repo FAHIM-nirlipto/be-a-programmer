@@ -1,0 +1,47 @@
+id: ml-random-forest-ch-overfit-importance
+title: Read a random forest's report card
+module: ml-random-forest
+type: multiple-choice
+difficulty: hard
+minutes: 10
+objective: Interpret train/test scores and impurity-based feature importances of a random forest and choose sensible next steps.
+lessons: [ml-random-forest]
+instructions: |
+  A teammate trained `RandomForestClassifier(n_estimators=300, random_state=42)` (all other settings default) on
+  8,000 loan applications and shares this report:
+
+  ```text
+  train accuracy        1.000
+  OOB accuracy          0.842
+  test accuracy         0.838
+
+  feature_importances_  (impurity-based)
+    application_id      0.31
+    income              0.22
+    debt_ratio          0.19
+    age                 0.12
+    employment_years    0.09
+    has_guarantor       0.07
+  ```
+
+  They say: "The forest is massively overfitting - look at the 1.000. And application_id is our best predictor, so
+  let's keep it."
+question: Which response is most accurate?
+options:
+  - "Agree on both points: reduce n_estimators to 20 to stop the overfitting and keep application_id"
+  - "A training accuracy of 1.0 is normal for fully grown trees; OOB and test agree at about 0.84, which is the honest estimate. application_id ranks high because impurity importance favours features with many unique values - it is an identifier, so drop it and check importances with permutation_importance on held-out data. To regularise, tune max_depth, min_samples_leaf or max_features with cross-validation"
+  - "OOB accuracy is computed on the training set, so it is meaningless; only the test score counts and importances are always reliable"
+  - "Increase n_estimators to 3000 - more trees always fix the gap between training and test accuracy"
+answer: 1
+hints:
+  - Each tree is grown until its leaves are pure. What does that imply for accuracy on the rows the forest was trained on?
+  - Impurity-based importance is computed from the training data. Which kind of feature can create many splits without any real pattern?
+explanation: |
+  With default settings every tree grows until its leaves are pure, so the forest nearly memorises the training set
+  - a train accuracy of 1.0 says little. The **OOB** score uses only trees that never saw each row, and it agrees
+  with the test score (0.84), so the generalisation estimate is trustworthy. Adding or removing trees does not
+  change that gap much: more trees reduce variance but do not add bias or regularisation. Impurity-based
+  `feature_importances_` are biased towards **high-cardinality** features such as an ID, which can split the
+  training data finely; `permutation_importance` on a validation set measures how much the score really drops
+  without the feature. An identifier carries no pattern that transfers to new applicants, so it must go. Limits such
+  as `max_depth`, `min_samples_leaf` and `max_features`, chosen by cross-validation, are the levers for a forest.

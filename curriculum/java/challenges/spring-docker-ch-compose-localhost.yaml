@@ -1,0 +1,52 @@
+id: spring-docker-ch-compose-localhost
+title: "Connection refused: the database is on localhost... or is it?"
+module: spring-docker
+type: multiple-choice
+difficulty: medium
+minutes: 8
+objective: Connect containers through compose service names and wait for a healthy database instead of a running one.
+lessons: [spring-docker]
+instructions: |
+  The team runs the Library API and PostgreSQL with `docker compose up`:
+
+  ```yaml
+  services:
+    db:
+      image: postgres:17
+      environment:
+        POSTGRES_DB: library
+        POSTGRES_USER: library
+        POSTGRES_PASSWORD: ${DB_PASSWORD}
+      ports: ["5432:5432"]
+    api:
+      build: .
+      ports: ["8080:8080"]
+      environment:
+        SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/library
+        SPRING_DATASOURCE_USERNAME: library
+        SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD}
+      depends_on: [db]
+  ```
+
+  The `api` container stops at start-up with
+  `org.postgresql.util.PSQLException: Connection to localhost:5432 refused`. "But the database is running,"
+  says a teammate, "I can connect to localhost:5432 from DBeaver on my laptop."
+question: What is the right diagnosis and fix?
+options:
+  - "PostgreSQL 17 does not accept JDBC connections; use postgres:16"
+  - "Inside the api container, localhost is the api container itself. Use the service name - jdbc:postgresql://db:5432/library - and add a healthcheck (pg_isready) to db with depends_on: db: condition: service_healthy so the API waits until the database accepts connections"
+  - "Remove the ports mapping from db; mapped ports block other containers"
+  - "Run the api container with --network host in production so localhost works everywhere"
+answer: 1
+hints:
+  - Every container has its own network namespace - its own localhost. What does localhost mean for a process inside api?
+  - Compose puts both services on one network and gives each a DNS name. What is the database's name there?
+  - A plain depends_on only waits until the db container has started, not until PostgreSQL is ready.
+explanation: |
+  `localhost` always means "this machine", and for a process in a container that machine is **the container**.
+  Your laptop reaches PostgreSQL through the published port `5432:5432`, but the `api` container has no database
+  inside it, so its connection is refused. Compose creates a shared network on which each service is reachable by
+  its **service name**, so the URL must be `jdbc:postgresql://db:5432/library`. There is a second, timing trap:
+  `depends_on: [db]` only waits for the db container to *start*; PostgreSQL may still be initialising. A
+  `healthcheck` running `pg_isready` plus `condition: service_healthy` makes the API wait for a ready database. The
+  `ports` line is only needed for tools on the host - you could even remove it to keep the database private.

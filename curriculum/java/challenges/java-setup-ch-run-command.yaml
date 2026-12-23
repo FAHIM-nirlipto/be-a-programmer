@@ -1,0 +1,33 @@
+id: java-setup-ch-run-command
+title: "Could not find or load main class Main.class"
+module: java-setup
+type: multiple-choice
+difficulty: easy
+minutes: 5
+objective: Use javac, java and the single-file source launcher with the right arguments.
+lessons: [java-setup]
+instructions: |
+  In a folder containing only `Main.java` (a correct `public class Main` with a `main` method), a learner types:
+
+  ```text
+  > javac Main.java
+  > java Main.class
+  Error: Could not find or load main class Main.class
+  Caused by: java.lang.ClassNotFoundException: Main.class
+  ```
+question: Which statement is correct?
+options:
+  - "javac failed silently; the JDK must be reinstalled"
+  - "java expects a class name, not a file name: run java Main. Alternatively, skip javac and run java Main.java, which compiles the source in memory and runs it"
+  - "The class must be renamed to Main.class inside the source file"
+  - "java can only run programs packaged as a .jar file"
+answer: 1
+hints:
+  - javac printed nothing - for javac, silence means success. Is there a Main.class file now?
+  - The java command looks for a CLASS called Main.class - with a dot in its name. Does such a class exist?
+explanation: |
+  `javac Main.java` succeeded (no output means no errors) and created `Main.class`. The `java` launcher, however,
+  takes a **class name**, and `Main.class` would be a class called `class` in a package called `Main` - so it is not
+  found. `java Main` is correct. Since Java 11 the **source-file launcher** also accepts a `.java` file: `java
+  Main.java` compiles it in memory and runs it without leaving a `.class` behind, which is handy for one-file
+  experiments. JAR files are how real applications are shipped, but they are not required to run a class.

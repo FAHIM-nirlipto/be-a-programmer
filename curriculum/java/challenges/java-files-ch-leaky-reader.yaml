@@ -1,0 +1,45 @@
+id: java-files-ch-leaky-reader
+title: The file that stays locked
+module: java-files
+type: code-reading
+difficulty: medium
+minutes: 8
+objective: Spot a resource leak on the exception path and choose try-with-resources as the fix.
+lessons: [java-files]
+language: java
+instructions: |
+  An import service on Windows calls `countLines` for every uploaded CSV and then tries to move the file to an
+  `archive/` folder. Most of the time it works. But after somebody uploads a huge file, the move fails with
+  `java.nio.file.FileSystemException: ... The process cannot access the file because it is being used by another
+  process`, and the number of open file handles of the JVM keeps growing.
+code: |
+  static long countLines(Path path) throws IOException {
+      BufferedReader reader = Files.newBufferedReader(path);
+      long count = 0;
+      while (reader.readLine() != null) {
+          count++;
+          if (count > 1_000_000) {
+              throw new IOException("file too large: " + path);
+          }
+      }
+      reader.close();
+      return count;
+  }
+question: What is the real problem, and what is the best fix?
+options:
+  - "Files.newBufferedReader uses the platform default charset, which locks the file on Windows; pass StandardCharsets.UTF_8"
+  - "When the exception is thrown, reader.close() is never reached, so the file stays open. Declare the reader in try (BufferedReader reader = Files.newBufferedReader(path)) { ... } so it is closed on every path"
+  - "readLine() loads the whole file into memory; use Files.readAllLines instead"
+  - "The long counter overflows after a million lines; use a BigInteger"
+answer: 1
+hints:
+  - Follow the code for a file with two million lines. Which statement is the last one to run?
+  - Which Java construct closes a resource automatically, whether the block ends normally or with an exception?
+explanation: |
+  For a large file the method leaves through `throw`, and `reader.close()` on the normal path is skipped. The open
+  handle keeps the file locked on Windows and leaks one descriptor per large upload until the process runs out.
+  **try-with-resources** calls `close()` automatically when the block ends - normally, through `return`, or through
+  an exception - and attaches any exception thrown by `close()` as suppressed. The charset is a distractor:
+  `Files.newBufferedReader(path)` always uses UTF-8 (and since Java 18 the default charset is UTF-8 too).
+  `readLine()` streams one line at a time, which is exactly right for big files; `readAllLines` would load them all
+  into memory. A `long` can count far beyond a million.

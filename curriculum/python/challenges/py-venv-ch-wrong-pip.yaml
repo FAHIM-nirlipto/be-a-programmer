@@ -1,0 +1,47 @@
+id: py-venv-ch-wrong-pip
+title: "I installed requests - so why ModuleNotFoundError?"
+module: py-venv
+type: code-reading
+difficulty: medium
+minutes: 10
+objective: Find out which interpreter and which environment a command really uses, and install packages into the right venv.
+lessons: [py-venv]
+language: text
+instructions: |
+  Karim works on Linux. He created a virtual environment for his project, installed `requests` and ran his script.
+  Here is his terminal history:
+code: |
+  karim@laptop:~/weather$ python3 -m venv .venv
+  karim@laptop:~/weather$ pip install requests
+  Defaulting to user installation because normal site-packages is not writeable
+  Successfully installed certifi-2025.4.26 charset-normalizer-3.4.2 idna-3.10 requests-2.32.3 urllib3-2.4.0
+
+  karim@laptop:~/weather$ source .venv/bin/activate
+  (.venv) karim@laptop:~/weather$ python app.py
+  Traceback (most recent call last):
+    File "/home/karim/weather/app.py", line 1, in <module>
+      import requests
+  ModuleNotFoundError: No module named 'requests'
+
+  (.venv) karim@laptop:~/weather$ python -c "import sys; print(sys.prefix)"
+  /home/karim/weather/.venv
+question: What went wrong, and what is the correct fix?
+options:
+  - "requests is not compatible with virtual environments; use urllib instead"
+  - "pip ran before activation, so it was the system pip and installed requests into the user's global site-packages. The activated .venv is an isolated environment that does not see it. With the venv active, run python -m pip install requests (and record it in requirements.txt)"
+  - "The venv is broken because it was created with python3 instead of python; delete it and run python -m venv .venv"
+  - "app.py must be moved into the .venv folder so it can find the packages"
+answer: 1
+hints:
+  - Look at the order of the commands. Which environment was active when pip install ran?
+  - The message "Defaulting to user installation" tells you which pip ran.
+  - sys.prefix shows the environment that the running python uses. Is requests installed there?
+explanation: |
+  A virtual environment is a separate folder with its own `site-packages`; that isolation is the whole point. When
+  `pip install` ran, nothing was activated, so the system `pip` installed `requests` into `~/.local/...` - the
+  message "Defaulting to user installation" gives it away (on Debian 12+ and Ubuntu 23.04+ the system pip refuses
+  outright with `externally-managed-environment`, which is the OS telling you to use a venv). After `source .venv/bin/activate`, `python` is the venv's
+  interpreter (`sys.prefix` is `.../weather/.venv`), which does not see user-wide packages. Installing again with
+  the venv active fixes it; `python -m pip` is the safest form because it guarantees pip belongs to the same
+  interpreter you will run. Writing the dependency to `requirements.txt` (or `pyproject.toml`) lets anyone recreate
+  the environment. Creating the venv with `python3` was correct, and code never goes inside `.venv`.

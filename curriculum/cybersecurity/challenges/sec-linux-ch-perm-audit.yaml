@@ -1,0 +1,157 @@
+id: sec-linux-ch-perm-audit
+title: Permission audit - octal values and risky files
+module: sec-linux
+type: write-code
+difficulty: medium
+minutes: 35
+objective: Convert symbolic Linux modes, including SUID, SGID and sticky bits, to octal and flag risky entries.
+lessons: [sec-linux]
+language: python
+instructions: |
+  You exported `ls -l` style lines from your own server. Each non-empty stdin line is `<mode> <name>`: a
+  10-character mode string, a space, and a name (which may contain spaces).
+
+  **Valid mode:** position 0 is one of `- d l c b p s`. The nine permission characters must be:
+
+  | Position | Allowed |
+  |---|---|
+  | read (owner, group, others) | `r` or `-` |
+  | write (owner, group, others) | `w` or `-` |
+  | owner execute | `x`, `s` (SUID + execute), `S` (SUID, no execute), `-` |
+  | group execute | `x`, `s` (SGID + execute), `S` (SGID, no execute), `-` |
+  | others execute | `x`, `t` (sticky + execute), `T` (sticky, no execute), `-` |
+
+  **Output** for a valid line: `<name> <octal>` followed by any flags, separated by spaces, in this order:
+
+  * `SUID` if the SUID bit is set, `SGID` if the SGID bit is set
+  * `WORLD-WRITABLE` if others have `w` - **except** symbolic links (type `l`, whose own mode is not used) and
+    directories with the sticky bit (like `/tmp`)
+
+  The octal value has three digits (owner, group, others). If any special bit is set, put a fourth digit in front:
+  SUID = 4, SGID = 2, sticky = 1, added together (so `-rwsr-xr-x` is `4755`).
+
+  For an invalid mode (wrong length, unknown type, or a character not allowed in its position) print `<name> INVALID`.
+
+  Example:
+
+  ```text
+  -rwxr-x--- backup.sh
+  -rwsr-xr-x passwd
+  -rw-rw-rw- config.ini
+  ```
+
+  Output:
+
+  ```text
+  backup.sh 750
+  passwd 4755 SUID
+  config.ini 666 WORLD-WRITABLE
+  ```
+starter: |
+  import sys
+
+  for line in sys.stdin:
+      if not line.strip():
+          continue
+      mode, name = line.split()
+      digits = ""
+      for i in (1, 4, 7):
+          value = 0
+          if mode[i] == "r":
+              value += 4
+          if mode[i + 1] == "w":
+              value += 2
+          if mode[i + 2] == "x":
+              value += 1
+          digits += str(value)
+      print(name, digits)
+hints:
+  - "Validate first: len(mode) == 10, mode[0] in '-dlcbps', then check each of the nine characters against the allowed set for its position (build a list of nine allowed-character strings)."
+  - "In an execute position, lower-case s/t means 'special bit AND execute', upper-case S/T means 'special bit only'. So execute is set when the character is in 'xst', and the special bit is set when it is in 'sStT'."
+  - "Compute special = 4*suid + 2*sgid + 1*sticky. Print f'{special}{digits}' if special else digits. Use line.rstrip('\\n').split(' ', 1) so names with spaces survive."
+tests:
+  - name: example from the instructions
+    input: |
+      -rwxr-x--- backup.sh
+      -rwsr-xr-x passwd
+      -rw-rw-rw- config.ini
+    expected: "backup.sh 750\npasswd 4755 SUID\nconfig.ini 666 WORLD-WRITABLE"
+  - name: directories, sticky and symlinks
+    input: |
+      drwxrwxrwt tmp
+      drwxrwxrwx uploads
+      lrwxrwxrwx current
+      drwxr-sr-x team share
+    expected: "tmp 1777\nuploads 777 WORLD-WRITABLE\ncurrent 777\nteam share 2755 SGID"
+  - name: capital letters mean special bit without execute
+    input: |
+      -rwSr--r-- odd-suid
+      -rwxrwSrwT strange
+      ---------- locked
+    expected: "odd-suid 4644 SUID\nstrange 3766 SGID WORLD-WRITABLE\nlocked 000"
+    hidden: true
+  - name: invalid modes
+    input: |
+      -rwxr-xr- short
+      xrwxr-xr-x badtype
+      -rwtr-xr-x sticky-in-owner
+      -rw-r--r-s suid-in-others
+      -wrxr-xr-x swapped
+    expected: "short INVALID\nbadtype INVALID\nsticky-in-owner INVALID\nsuid-in-others INVALID\nswapped INVALID"
+    hidden: true
+  - name: everything at once
+    input: |
+      -rwsrwsrwx danger zone.sh
+      -rw------- id_ed25519
+    expected: "danger zone.sh 6777 SUID SGID WORLD-WRITABLE\nid_ed25519 600"
+    hidden: true
+explanation: |
+  The nine permission characters are fixed-position flags, so conversion is just adding 4, 2 and 1 per triplet. The
+  security value is in the details the starter misses. The execute position carries two facts at once: `s`/`t` mean
+  "special bit and execute", `S`/`T` mean "special bit without execute" (often a sign of a mistake). SUID and SGID
+  programs run with their owner's or group's privileges, which is why audits list every one of them. World-writable
+  entries let any account change a file - except that a symlink's own mode is meaningless (Linux always shows
+  `lrwxrwxrwx`) and a sticky world-writable directory like `/tmp` is the normal, safe setup. Rejecting malformed modes
+  instead of guessing keeps an audit tool honest: a parser that silently reads garbage as `000` hides problems.
+solution: |
+  import sys
+
+  ALLOWED = ["r-", "w-", "xsS-", "r-", "w-", "xsS-", "r-", "w-", "xtT-"]
+
+  def audit(mode):
+      if len(mode) != 10 or mode[0] not in "-dlcbps":
+          return None
+      perms = mode[1:]
+      if any(c not in ALLOWED[i] for i, c in enumerate(perms)):
+          return None
+      digits = ""
+      for i in (0, 3, 6):
+          value = 0
+          if perms[i] == "r":
+              value += 4
+          if perms[i + 1] == "w":
+              value += 2
+          if perms[i + 2] in "xst":
+              value += 1
+          digits += str(value)
+      suid = perms[2] in "sS"
+      sgid = perms[5] in "sS"
+      sticky = perms[8] in "tT"
+      special = 4 * suid + 2 * sgid + 1 * sticky
+      octal = f"{special}{digits}" if special else digits
+      flags = []
+      if suid:
+          flags.append("SUID")
+      if sgid:
+          flags.append("SGID")
+      if perms[7] == "w" and mode[0] != "l" and not (mode[0] == "d" and sticky):
+          flags.append("WORLD-WRITABLE")
+      return " ".join([octal] + flags)
+
+  for line in sys.stdin:
+      line = line.rstrip("\n")
+      if not line.strip():
+          continue
+      mode, _, name = line.partition(" ")
+      result = audit(mode)
+      print(name, result if result is not None else "INVALID")

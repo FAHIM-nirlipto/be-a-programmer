@@ -1,0 +1,37 @@
+id: sec-careers-ch-legal-practice
+title: Which practice plan stays legal?
+module: sec-careers
+type: multiple-choice
+difficulty: easy
+minutes: 8
+objective: Tell legal security practice apart from activities that need authorisation you do not have.
+lessons: [sec-careers]
+instructions: |
+  Four learners describe their plans for the next month of hands-on practice:
+
+  * **Rafi** - builds two virtual machines on his laptop on a host-only network and attacks a deliberately vulnerable
+    web app running in one of them.
+  * **Mitu** - joins an online CTF event and attacks only the challenge servers listed on the event's page, following
+    its rules.
+  * **Tanvir** - runs a vulnerability scanner against his internet provider's routers "to see what is out there",
+    because he pays for the service.
+  * **Nadia** - signs up for a company's public bug bounty, reads the scope, and tests only the listed domain, without
+    the denial-of-service tests the rules forbid.
+question: Whose plans are legal and ethical?
+options:
+  - "Only Rafi's - anything on the internet is off limits for practice"
+  - "Rafi, Mitu and Nadia - each works on their own systems or inside written permission and published rules; Tanvir does not have permission"
+  - "All four - paying for a service gives you the right to test it"
+  - "Mitu and Tanvir - CTFs and providers' networks are public"
+answer: 1
+hints:
+  - "For each plan, ask: who owns the target, and where is the written permission?"
+  - "A CTF's rules and a bug bounty's scope are written permission from the target's owner - but only for what they list."
+  - "Being a customer of a service is not the same as being authorised to test it. Check the provider's terms: they almost never allow it."
+explanation: |
+  Rafi owns his lab, so he can attack it freely - and the host-only network keeps the traffic from reaching anyone
+  else. Mitu and Nadia are working inside written rules published by the owners of the targets (the CTF organisers and
+  the bug bounty company); they stay legal as long as they stay inside those rules. Tanvir's plan is unauthorised
+  scanning of someone else's network: paying for internet access does not give him permission to probe the provider's
+  infrastructure, and it may break the cyber law in force (in Bangladesh, the Cyber Security Ordinance 2025 - check the
+  current text) as well as his service contract.

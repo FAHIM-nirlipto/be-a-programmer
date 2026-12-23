@@ -1,0 +1,130 @@
+id: sec-linux-ch-who-can-read
+title: "Find the bug: the access checker that is too generous"
+module: sec-linux
+type: find-bug
+difficulty: medium
+minutes: 25
+objective: Implement the Linux rule that exactly one permission class (owner, group or others) applies to a user.
+lessons: [sec-linux]
+language: python
+instructions: |
+  A teammate wrote a small tool that answers "may this user do this to this file?" for an access review. It says
+  ALLOWED far too often. Find and fix the bug.
+
+  Each non-empty stdin line has six fields separated by spaces:
+
+  ```text
+  <user> <groups> <file-owner> <file-group> <mode> <op>
+  alice  dev,web  alice        dev          -rw-r----- r
+  ```
+
+  * `groups` is a comma-separated list of the groups the user belongs to.
+  * `mode` is a 10-character mode string that uses only `r`, `w`, `x` and `-`.
+  * `op` is `r`, `w` or `x`.
+
+  The rules (the real Linux rules for ordinary files):
+
+  1. `root` may always read and write. root may execute only if **at least one** of the three execute bits is set.
+  2. Otherwise exactly **one** class applies: if the user is the file owner, only the owner bits count; else if the
+     user is in the file's group, only the group bits count; else only the others bits count.
+
+  Print `<user> <op> <ALLOWED|DENIED>` for each line.
+starter: |
+  import sys
+
+  BIT = {"r": 0, "w": 1, "x": 2}
+
+  def can(user, groups, owner, group, mode, op):
+      if user == "root":
+          if op == "x":
+              return "x" in mode[1:]
+          return True
+      owner_bits, group_bits, other_bits = mode[1:4], mode[4:7], mode[7:10]
+      bit = BIT[op]
+      allowed = False
+      if user == owner and owner_bits[bit] != "-":
+          allowed = True
+      if group in groups and group_bits[bit] != "-":
+          allowed = True
+      if other_bits[bit] != "-":
+          allowed = True
+      return allowed
+
+  for line in sys.stdin:
+      if not line.strip():
+          continue
+      user, groups, owner, group, mode, op = line.split()
+      verdict = "ALLOWED" if can(user, groups.split(","), owner, group, mode, op) else "DENIED"
+      print(user, op, verdict)
+hints:
+  - "Try the line `alice dev alice dev ----r--r-- r` by hand. The owner bits say no - what does the starter answer, and why?"
+  - "The three `if` blocks are independent, so any class that says yes wins. Linux does not combine classes - it picks one."
+  - "Choose the bits first with if / elif / else (owner, then group, then others), then return bits[bit] != '-'."
+tests:
+  - name: owner, group and others on a normal file
+    input: |
+      alice dev alice dev -rw-r----- w
+      bob dev alice dev -rw-r----- r
+      bob dev alice dev -rw-r----- w
+      carol web alice dev -rw-r----- r
+    expected: "alice w ALLOWED\nbob r ALLOWED\nbob w DENIED\ncarol r DENIED"
+  - name: owner bits win even when others have more
+    input: |
+      alice dev alice dev ----r--r-- r
+      carol web alice dev ----r--r-- r
+    expected: "alice r DENIED\ncarol r ALLOWED"
+  - name: group bits win even when others have more
+    input: |
+      bob dev,web alice web -rw----rw- w
+      dave ops alice web -rw----rw- w
+      bob dev,web alice web -rw----rw- r
+    expected: "bob w DENIED\ndave w ALLOWED\nbob r DENIED"
+    hidden: true
+  - name: root rules
+    input: |
+      root root alice dev ---------- r
+      root root alice dev ---------- w
+      root root alice dev ---------- x
+      root root alice dev -rw-r----x x
+    expected: "root r ALLOWED\nroot w ALLOWED\nroot x DENIED\nroot x ALLOWED"
+    hidden: true
+  - name: execute for owner and others
+    input: |
+      alice dev alice dev -rw-r-xr-x x
+      erin guests alice dev -rw-r-xr-x x
+      bob dev alice dev -rw-r-xr-x x
+    expected: "alice x DENIED\nerin x ALLOWED\nbob x ALLOWED"
+    hidden: true
+explanation: |
+  The bug is that the starter checks all three classes and lets any one of them grant access. Linux does not merge
+  permissions: it selects **one** class - owner if the user owns the file, otherwise group if the user is in the
+  file's group, otherwise others - and only those three bits decide. That is why `----r--r--` locks the owner out
+  while everyone else can read, and why `-rw----rw-` gives strangers write access but not the group. An access-review
+  tool that over-reports "ALLOWED" might look harmless, but the same logic in an authorisation check is a real
+  vulnerability, and an access review that is wrong in either direction cannot be trusted. Owners can still change
+  the mode with `chmod`, and root bypasses read/write checks but still needs at least one execute bit to run a file.
+solution: |
+  import sys
+
+  BIT = {"r": 0, "w": 1, "x": 2}
+
+  def can(user, groups, owner, group, mode, op):
+      if user == "root":
+          if op == "x":
+              return "x" in mode[1:]
+          return True
+      owner_bits, group_bits, other_bits = mode[1:4], mode[4:7], mode[7:10]
+      if user == owner:
+          bits = owner_bits
+      elif group in groups:
+          bits = group_bits
+      else:
+          bits = other_bits
+      return bits[BIT[op]] != "-"
+
+  for line in sys.stdin:
+      if not line.strip():
+          continue
+      user, groups, owner, group, mode, op = line.split()
+      verdict = "ALLOWED" if can(user, groups.split(","), owner, group, mode, op) else "DENIED"
+      print(user, op, verdict)

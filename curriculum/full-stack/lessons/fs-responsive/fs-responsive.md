@@ -12,7 +12,7 @@ objectives:
   - Write mobile-first CSS with min-width media queries and sensible breakpoints.
   - Use fluid units (%, rem, vw, clamp) and intrinsic layouts (Grid auto-fill, Flexbox wrap).
   - Make images and touch targets responsive, and test with device emulation.
-challenges: []
+challenges: [fs-responsive-ch-fluid-clamp, fs-responsive-ch-missing-viewport]
 projects: [fs-portfolio-website, fs-blog-platform]
 quiz:
   - type: choice

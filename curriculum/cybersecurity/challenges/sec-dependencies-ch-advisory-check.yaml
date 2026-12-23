@@ -1,0 +1,203 @@
+id: sec-dependencies-ch-advisory-check
+title: Which installed packages are vulnerable?
+module: sec-dependencies
+type: write-code
+difficulty: hard
+minutes: 40
+objective: Match installed package versions against advisory version ranges using a correct numeric version comparison.
+lessons: [sec-dependencies]
+language: python
+instructions: |
+  Build a tiny dependency scanner. The package names and advisories in the tests are fictional training data.
+
+  **Input (stdin)** has two sections, each introduced by a header line:
+
+  ```text
+  [installed]
+  <package> <version>
+  ...
+  [advisories]
+  <advisory-id> <package> <affected-range> <fixed-version>
+  ...
+  ```
+
+  * Versions are 1 to 4 dot-separated whole numbers. Missing parts count as 0, so `2.1` equals `2.1.0`.
+  * An affected range is one or more conditions joined by commas, all of which must hold (AND). Operators:
+    `>=`, `>`, `<=`, `<`, `==`. Example: `>=1.0,<1.4.2`.
+  * Package names are case-insensitive. Skip blank lines.
+
+  **Output:** for every installed package (in input order) matched by at least one advisory, print
+
+  `VULNERABLE <package> <version> -> <highest fixed version among its matching advisories> (<ids>)`
+
+  using the package name as written in `[installed]` and the matching advisory ids in input order, joined by `, `.
+  Finish with the line `<v> vulnerable of <n> packages`.
+
+  Example: installed `tinyhttp 1.9.0`, advisory `ADV-1 tinyhttp >=1.0,<1.10.0 1.10.0` gives
+  `VULNERABLE tinyhttp 1.9.0 -> 1.10.0 (ADV-1)` and then `1 vulnerable of 1 packages`.
+starter: |
+  import sys
+
+  def parse_version(text):
+      # TODO: return a tuple of 4 ints, padding with zeros
+      return text
+
+  def matches(version, spec):
+      # TODO: True if version satisfies every condition in spec
+      return False
+
+  def main():
+      installed, advisories, section = [], [], None
+      for line in sys.stdin.read().splitlines():
+          line = line.strip()
+          if not line:
+              continue
+          if line in ("[installed]", "[advisories]"):
+              section = line
+          elif section == "[installed]":
+              installed.append(line.split())
+          elif section == "[advisories]":
+              advisories.append(line.split())
+      # TODO: report vulnerable packages and the summary line
+      print(f"0 vulnerable of {len(installed)} packages")
+
+  main()
+hints:
+  - "Start with parse_version: split on '.', convert to int, append zeros until there are 4 parts, return a tuple. Tuples then compare correctly with < and >."
+  - "In `matches`, split the spec on ',' and test each condition. Check the two-character operators (`>=`, `<=`, `==`) before `>` and `<`, or `>=1.0` will be misread."
+  - "For each installed package, collect the advisories whose package name equals it (compare `.lower()`) and whose range matches. If any: the upgrade target is `max(fixed versions, key=parse_version)`."
+tests:
+  - name: example from the instructions
+    input: |
+      [installed]
+      tinyhttp 1.9.0
+      [advisories]
+      ADV-1 tinyhttp >=1.0,<1.10.0 1.10.0
+    expected: |
+      VULNERABLE tinyhttp 1.9.0 -> 1.10.0 (ADV-1)
+      1 vulnerable of 1 packages
+  - name: several packages, some safe
+    input: |
+      [installed]
+      pdfmaker 3.2.1
+      colorlog 0.9
+      jsonfast 2.0.0
+      [advisories]
+      ADV-10 pdfmaker <3.2.2 3.2.2
+      ADV-11 jsonfast >=2.1.0,<2.3.0 2.3.0
+      ADV-12 colorlog ==0.9.0 0.9.1
+    expected: |
+      VULNERABLE pdfmaker 3.2.1 -> 3.2.2 (ADV-10)
+      VULNERABLE colorlog 0.9 -> 0.9.1 (ADV-12)
+      2 vulnerable of 3 packages
+  - name: nothing vulnerable
+    input: |
+      [installed]
+      tinyhttp 1.10.0
+      [advisories]
+      ADV-1 tinyhttp >=1.0,<1.10.0 1.10.0
+    expected: "0 vulnerable of 1 packages"
+  - name: two advisories for one package - pick the highest fix
+    input: |
+      [installed]
+      ImageKit 4.1.0
+      [advisories]
+      ADV-20 imagekit <4.1.5 4.1.5
+      ADV-21 IMAGEKIT >=4.0,<=4.2 4.3.0
+      ADV-22 imagekit >=5.0 5.0.9
+    expected: |
+      VULNERABLE ImageKit 4.1.0 -> 4.3.0 (ADV-20, ADV-21)
+      1 vulnerable of 1 packages
+    hidden: true
+  - name: numeric comparison and boundaries
+    input: |
+      [installed]
+      alpha 1.10
+      beta 2.0.0
+      gamma 2.0.1
+      delta 1.2.3.4
+      [advisories]
+      ADV-30 alpha <1.9.9 1.9.9
+      ADV-31 beta <2.0.0 2.0.0
+      ADV-32 gamma >2.0.0,<2.0.2 2.0.2
+      ADV-33 delta >=1.2.3.4,<=1.2.3.4 1.2.3.5
+    expected: |
+      VULNERABLE gamma 2.0.1 -> 2.0.2 (ADV-32)
+      VULNERABLE delta 1.2.3.4 -> 1.2.3.5 (ADV-33)
+      2 vulnerable of 4 packages
+    hidden: true
+  - name: no advisories section content and blank lines
+    input: |
+
+      [installed]
+      tinyhttp 1.0.0
+
+      oldlib 0.1
+      [advisories]
+
+    expected: "0 vulnerable of 2 packages"
+    hidden: true
+explanation: |
+  The scanner is three small ideas:
+
+  1. **Numeric versions.** `parse_version("1.10")` becomes `(1, 10, 0, 0)`, so `1.10 > 1.9.9` (string comparison
+     says the opposite) and `0.9 == 0.9.0`.
+  2. **Ranges are ANDed conditions.** `>2.0.0,<2.0.2` matches only versions strictly between the two. Boundaries
+     matter: an advisory `<2.0.0` does *not* affect 2.0.0, because 2.0.0 is the fixed release. Checking
+     `>=`/`<=`/`==` before `>`/`<` avoids misreading the operator.
+  3. **Several advisories, one upgrade.** If a package is hit by more than one advisory, upgrading to the highest
+     fixed version among them closes all of them - here 4.3.0 rather than 4.1.5.
+
+  Real scanners (pip-audit, npm audit, OSV-Scanner, Dependabot) do exactly this against public databases, but with
+  each ecosystem's full version rules (pre-releases, epochs, build metadata). After finding a vulnerable package,
+  a professional also asks whether the vulnerable code is actually reachable and how severe it is - that is
+  vulnerability management, later in this track.
+solution: |
+  import sys
+
+  OPERATORS = [
+      (">=", lambda a, b: a >= b),
+      ("<=", lambda a, b: a <= b),
+      ("==", lambda a, b: a == b),
+      (">", lambda a, b: a > b),
+      ("<", lambda a, b: a < b),
+  ]
+
+  def parse_version(text):
+      parts = [int(p) for p in text.split(".")]
+      return tuple(parts + [0] * (4 - len(parts)))
+
+  def matches(version, spec):
+      v = parse_version(version)
+      for condition in spec.split(","):
+          for op, test in OPERATORS:
+              if condition.startswith(op):
+                  if not test(v, parse_version(condition[len(op):])):
+                      return False
+                  break
+      return True
+
+  def main():
+      installed, advisories, section = [], [], None
+      for line in sys.stdin.read().splitlines():
+          line = line.strip()
+          if not line:
+              continue
+          if line in ("[installed]", "[advisories]"):
+              section = line
+          elif section == "[installed]":
+              installed.append(line.split())
+          elif section == "[advisories]":
+              advisories.append(line.split())
+      vulnerable = 0
+      for name, version in installed:
+          hits = [(adv_id, fixed) for adv_id, pkg, spec, fixed in advisories
+                  if pkg.lower() == name.lower() and matches(version, spec)]
+          if hits:
+              vulnerable += 1
+              target = max((fixed for _, fixed in hits), key=parse_version)
+              ids = ", ".join(adv_id for adv_id, _ in hits)
+              print(f"VULNERABLE {name} {version} -> {target} ({ids})")
+      print(f"{vulnerable} vulnerable of {len(installed)} packages")
+
+  main()

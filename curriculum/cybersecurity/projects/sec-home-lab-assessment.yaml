@@ -1,0 +1,132 @@
+id: sec-home-lab-assessment
+title: Authorised Security Assessment of Your Own Home Lab
+track: cybersecurity
+level: professional
+hours: 28
+summary: >
+  Build an isolated virtual lab, write the scope and rules of engagement for yourself, assess the lab machines
+  methodically (recon, scanning, confirmation, controlled exploitation of intentionally vulnerable practice VMs),
+  and deliver a professional penetration test report with an executive summary, scored findings, evidence and a
+  remediation plan - then retest after fixing.
+scenario: |
+  You are preparing for a junior security role and need proof that you can run an assessment from start to finish
+  the way a consultancy would. Your "client" is yourself: you own every machine in the lab, so you can authorise the
+  test - but you still write the paperwork, because the paperwork is half the job. The lab contains a few ordinary
+  machines you configure yourself (a Linux server with SSH and a web server, a Windows or second Linux desktop) and
+  one or two intentionally vulnerable practice VMs or apps (for example Metasploitable, DVWA or OWASP Juice Shop)
+  that are designed to be attacked.
+
+  Every activity stays inside the lab's host-only network. Nothing in this project may be pointed at your home
+  router, other people's devices, your employer's or university's network or any internet address. Testing
+  systems without written permission is illegal (for example under the US CFAA, the UK Computer Misuse Act and the
+  Bangladesh cyber law in force - check its current text).
+functional:
+  - "Lab: a hypervisor (VirtualBox, VMware or Hyper-V) with a host-only/internal network that has no route to your home LAN or the internet, snapshots of every VM before testing"
+  - "Rules of engagement document: owner and authorisation (signed by you), exact in-scope IP addresses, exclusions (your host machine, the hypervisor), time window, allowed and forbidden techniques (no denial of service), evidence handling and a rollback plan"
+  - "Reconnaissance and asset inventory: every host, open port, service and version in scope, recorded in a table"
+  - "Vulnerability identification: automated scanning plus manual confirmation; false positives documented as such"
+  - "Controlled exploitation only of the intentionally vulnerable practice targets, only to demonstrate impact, with the minimum steps needed"
+  - "Configuration review of your own ordinary machines: SSH settings, password policy, unnecessary services, firewall rules, patch level, file permissions, logging"
+  - "Report: executive summary, scope and methodology, findings table, detailed findings (title, CVSS v3.1 vector and score, affected asset, evidence, impact, fix, references), remediation roadmap, appendix with tool versions"
+  - "Remediation and retest: fix or harden at least the high and critical findings on your own machines, retest and record the result per finding"
+  - "Detection check: review the lab machines' logs and note which of your test activities were logged and which were invisible"
+nonFunctional:
+  - "Scope discipline: a scope-check step (for example the scope guard from the sec-pentest-method challenge) runs before every tool invocation"
+  - "Reproducible: commands, tool versions and timestamps recorded in a test log so someone else could repeat the assessment"
+  - "Evidence is redacted (no real passwords or keys in the report) and raw evidence is kept in an encrypted folder"
+  - "The report is understandable for a non-technical reader in the first two pages and precise for engineers after that"
+  - "The published version of the report contains only lab IP addresses and invented data"
+architecture: |
+  ```text
+     Your physical computer (host) - EXCLUDED from scope
+     ┌──────────────────────────────────────────────────────────────────┐
+     │  Hypervisor                                                      │
+     │   host-only network 192.168.56.0/24  (no NAT, no bridge)         │
+     │   ┌────────────┐   ┌──────────────┐   ┌──────────────────────┐   │
+     │   │ attacker   │   │ linux-srv    │   │ practice VM          │   │
+     │   │ VM (tools) │──>│ SSH, web     │   │ (intentionally       │   │
+     │   │ .56.10     │   │ .56.20       │   │  vulnerable) .56.30  │   │
+     │   └────────────┘   └──────────────┘   └──────────────────────┘   │
+     └──────────────────────────────────────────────────────────────────┘
+  ```
+
+  ```text
+   assessment/
+   ├── 00-roe.md              rules of engagement + authorisation
+   ├── 01-test-log.md         timestamped commands and observations
+   ├── 02-inventory.csv       host, port, service, version
+   ├── 03-findings/F-01.md    one file per finding
+   ├── 04-report.md           the final report (also exported to PDF)
+   └── 05-retest.md           per-finding retest results
+  ```
+tasks:
+  - Build the isolated lab network and verify isolation (no route to your LAN or the internet from the lab VMs)
+  - Snapshot every VM
+  - Write and sign the rules of engagement; list exact in-scope addresses and exclusions
+  - Perform reconnaissance and build the asset inventory
+  - Scan, then confirm each potential weakness manually; mark false positives
+  - Demonstrate impact on the intentionally vulnerable practice VM only, with minimal steps
+  - Review the configuration of your ordinary lab machines against a hardening checklist
+  - Score each finding with CVSS v3.1 and write it up with evidence and a fix
+  - Write the executive summary, methodology and remediation roadmap
+  - Fix the high and critical issues on your own machines, retest and record the results
+  - Review the lab logs to see which test activities were detected
+milestones:
+  - id: m1
+    title: Lab and rules of engagement
+    description: A safe, isolated lab and the paperwork that authorises the test.
+    acceptance:
+      - The lab network is host-only/internal and isolation was verified and recorded
+      - The RoE lists owner, in-scope IPs, exclusions, window, forbidden techniques and evidence handling
+      - Every VM has a pre-test snapshot
+  - id: m2
+    title: Discovery and validation
+    description: Inventory and confirmed weaknesses.
+    acceptance:
+      - The inventory lists every in-scope host, port, service and version
+      - Every reported weakness was confirmed manually; false positives are documented
+      - The test log has timestamps and the exact commands used
+  - id: m3
+    title: Report
+    description: A professional penetration test report.
+    acceptance:
+      - The executive summary explains the overall risk in plain language in under one page
+      - Every finding has a title, CVSS v3.1 vector and score, asset, evidence, impact and fix
+      - Evidence is redacted and the remediation roadmap is prioritised
+  - id: m4
+    title: Remediation, retest and detection review
+    description: Close the loop like a real engagement.
+    acceptance:
+      - High and critical findings on your own machines are fixed or mitigated and retested
+      - The retest document records fixed / not fixed / accepted for each finding
+      - The detection review lists which activities appeared in the logs and proposes one detection improvement
+readme: |
+  # Home Lab Security Assessment
+
+  An authorised assessment of my own isolated virtual lab, written up as a professional penetration test report.
+  All targets are virtual machines I own on a host-only network; no external system was tested.
+
+  ## Lab
+  Diagram, VMs, network isolation and how it was verified.
+
+  ## Scope and rules of engagement
+  Summary of `00-roe.md`.
+
+  ## Results
+  | Severity | Found | Fixed after retest |
+  |---|---|---|
+  | Critical | ... | ... |
+
+  ## Report
+  `04-report.md` (and PDF). Raw evidence is kept privately and encrypted.
+
+  ## What I learned
+  Methodology lessons, detection gaps, what I would do differently.
+reviewChecklist:
+  - Written authorisation and scope existed before the first scan
+  - The lab is isolated and nothing outside it was touched
+  - Findings are confirmed, scored, evidenced and actionable
+  - Exploitation was limited to intentionally vulnerable practice targets and to the minimum needed
+  - The report reads well for both managers and engineers
+  - Evidence is redacted; the public version contains only lab data
+  - Fixes were retested and the results recorded honestly

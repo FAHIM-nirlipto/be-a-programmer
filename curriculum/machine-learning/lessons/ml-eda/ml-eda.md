@@ -12,7 +12,7 @@ objectives:
   - Produce a per-column summary table and a correlation with the target by hand.
   - Spot data problems and leakage risks before modelling.
   - Turn observations into written findings and modelling decisions.
-challenges: []
+challenges: [ml-eda-ch-column-profile, ml-eda-ch-spot-leakage]
 projects: [ml-student-performance]
 quiz:
   - type: choice

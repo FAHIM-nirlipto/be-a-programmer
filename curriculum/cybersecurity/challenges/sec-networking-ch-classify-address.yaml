@@ -1,0 +1,118 @@
+id: sec-networking-ch-classify-address
+title: Classify the addresses in an alert
+module: sec-networking
+type: write-code
+difficulty: easy
+minutes: 20
+objective: Label IPv4 and IPv6 addresses as loopback, private, link-local, documentation, multicast or public.
+lessons: [sec-networking]
+language: python
+instructions: |
+  When an alert arrives, the first question is "where did this come from?". Each stdin line is one address (trim
+  spaces, skip empty lines). Print `<address> <LABEL>`, checking the categories **in this order** and using the first
+  that matches:
+
+  | Label | Networks |
+  |---|---|
+  | `LOOPBACK` | `127.0.0.0/8`, `::1/128` |
+  | `PRIVATE` | `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7` |
+  | `LINK-LOCAL` | `169.254.0.0/16`, `fe80::/10` |
+  | `DOCUMENTATION` | `192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`, `2001:db8::/32` |
+  | `MULTICAST` | `224.0.0.0/4`, `ff00::/8` |
+  | `PUBLIC` | any other valid address |
+  | `INVALID` | not a valid IPv4/IPv6 address (print the trimmed text) |
+
+  Use exactly this table - do not rely on the `is_private` / `is_global` flags, whose exact meaning has changed between
+  Python versions. Print valid addresses in the normalised form `str(ipaddress.ip_address(text))` gives (for example
+  `FE80::1` becomes `fe80::1`).
+
+  Example: input `10.1.2.3` prints `10.1.2.3 PRIVATE`; input `172.32.0.1` prints `172.32.0.1 PUBLIC`.
+starter: |
+  import sys
+
+  for line in sys.stdin:
+      text = line.strip()
+      if not text:
+          continue
+      if text.startswith("127."):
+          print(text, "LOOPBACK")
+      elif text.startswith("10.") or text.startswith("172.") or text.startswith("192.168."):
+          print(text, "PRIVATE")
+      else:
+          print(text, "PUBLIC")
+hints:
+  - "Build a list of (label, [networks]) pairs in the table's order, with every network created by ipaddress.ip_network."
+  - "Parse each line with ipaddress.ip_address inside try/except ValueError. Loop over the pairs and stop at the first network that contains the address."
+  - "`172.` as a prefix is wrong - 172.32.0.1 is public. And `ip in net` safely returns False when the versions differ (IPv4 vs IPv6)."
+tests:
+  - name: the common IPv4 cases
+    input: |
+      127.0.0.1
+      10.1.2.3
+      192.168.0.10
+      11.22.33.44
+    expected: "127.0.0.1 LOOPBACK\n10.1.2.3 PRIVATE\n192.168.0.10 PRIVATE\n11.22.33.44 PUBLIC"
+  - name: range edges of 172.16.0.0/12
+    input: |
+      172.15.255.255
+      172.16.0.0
+      172.31.255.255
+      172.32.0.1
+    expected: "172.15.255.255 PUBLIC\n172.16.0.0 PRIVATE\n172.31.255.255 PRIVATE\n172.32.0.1 PUBLIC"
+  - name: special IPv4 ranges and invalid input
+    input: |
+      169.254.12.7
+      203.0.113.50
+      239.255.255.250
+      127.255.255.254
+      256.1.1.1
+      192.168.1
+       hello
+    expected: "169.254.12.7 LINK-LOCAL\n203.0.113.50 DOCUMENTATION\n239.255.255.250 MULTICAST\n127.255.255.254 LOOPBACK\n256.1.1.1 INVALID\n192.168.1 INVALID\nhello INVALID"
+    hidden: true
+  - name: IPv6 addresses are normalised and classified
+    input: |
+      ::1
+      FE80::1
+      fd12:3456::7
+      2001:DB8::42
+      ff02::1
+      2a00:1:2:3::5
+    expected: "::1 LOOPBACK\nfe80::1 LINK-LOCAL\nfd12:3456::7 PRIVATE\n2001:db8::42 DOCUMENTATION\nff02::1 MULTICAST\n2a00:1:2:3::5 PUBLIC"
+    hidden: true
+explanation: |
+  Classifying addresses is the first step of almost every triage: a login from a PRIVATE address came from inside the
+  network, one from a PUBLIC address came from the internet, and LOOPBACK means the machine talked to itself. The
+  starter shows the two classic mistakes: treating every `172.` address as private (only 172.16.0.0-172.31.255.255 is)
+  and accepting garbage like `256.1.1.1` as if it were real. Using explicit `ip_network` objects and the first-match
+  order makes the rules visible and stable across Python versions, and parsing with `ip_address` gives you validation
+  and IPv6 normalisation for free - `FE80::1` and `fe80::1` are the same address and should be counted together.
+solution: |
+  import ipaddress
+  import sys
+
+  CATEGORIES = [
+      ("LOOPBACK", ["127.0.0.0/8", "::1/128"]),
+      ("PRIVATE", ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"]),
+      ("LINK-LOCAL", ["169.254.0.0/16", "fe80::/10"]),
+      ("DOCUMENTATION", ["192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24", "2001:db8::/32"]),
+      ("MULTICAST", ["224.0.0.0/4", "ff00::/8"]),
+  ]
+  RULES = [(label, [ipaddress.ip_network(n) for n in nets]) for label, nets in CATEGORIES]
+
+  def classify(ip):
+      for label, nets in RULES:
+          if any(ip in net for net in nets):
+              return label
+      return "PUBLIC"
+
+  for line in sys.stdin:
+      text = line.strip()
+      if not text:
+          continue
+      try:
+          ip = ipaddress.ip_address(text)
+      except ValueError:
+          print(text, "INVALID")
+          continue
+      print(ip, classify(ip))

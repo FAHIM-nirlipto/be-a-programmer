@@ -1,0 +1,40 @@
+id: spring-performance-ch-pool-bottleneck
+title: Virtual threads are on, but requests still queue
+module: spring-performance
+type: multiple-choice
+difficulty: hard
+minutes: 10
+objective: Read pool metrics to see that the database connection pool, not the thread model, limits throughput.
+lessons: [spring-performance]
+instructions: |
+  The reporting endpoint of a Spring Boot 3.5 / Java 21 API runs one SQL query that takes about **200 ms** in the
+  database. Under a load test of 300 concurrent users, the p95 response time is **6 seconds**. A developer enables
+  `spring.threads.virtual.enabled=true`; the p95 barely changes. Actuator metrics during the test show:
+
+  ```text
+  hikaricp.connections.max      10
+  hikaricp.connections.active   10
+  hikaricp.connections.pending  287
+  hikaricp.connections.acquire  p95 = 5.7 s
+  jvm.threads.live              ~60
+  process.cpu.usage             0.18
+  ```
+question: What is the most accurate reading of these numbers?
+options:
+  - "The CPU is the bottleneck; virtual threads need a bigger machine to help"
+  - "Virtual threads are broken in Java 21; turn them off"
+  - "Requests are waiting for a database connection: only 10 exist, all busy, 287 waiting, and acquiring one takes 5.7 s. Virtual threads made waiting cheap but cannot create connections. Make the query faster (index, less data, caching) and size the pool from measurements and the database's limits"
+  - "The JVM has too few live threads; set server.tomcat.threads.max to 3000"
+answer: 2
+hints:
+  - Low CPU usage means the application is mostly waiting. Waiting for what?
+  - Compare connections.active with connections.max, and look at the acquire time.
+  - Each connection can serve about five 200 ms queries per second. How many requests per second can 10 connections serve?
+explanation: |
+  With 10 connections and 200 ms per query, the pool can serve about 50 queries per second, so 300 users queue
+  behind it: `pending 287` and an acquire time of 5.7 s explain almost the whole 6-second response time. The CPU is
+  idle (0.18), so the machine is not the limit. Virtual threads make **blocking** cheap - thousands of requests can
+  wait without thousands of platform threads - but they do not add database capacity; more Tomcat threads would only
+  add more waiters. The real fixes are to make each query cheaper (an index, selecting fewer columns, paging, or
+  caching a report that changes rarely with `@Cacheable`) and then to size `maximum-pool-size` from measurements,
+  remembering that the database itself has a `max_connections` limit shared by every instance.

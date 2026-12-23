@@ -12,6 +12,7 @@ objectives:
   - Write a multi-stage Dockerfile for a Spring Boot 3.5 / Java 21 application that runs as a non-root user.
   - Run the API together with PostgreSQL using docker compose, environment variables and health checks.
   - Know the alternatives - Cloud Native Buildpacks and Spring Boot's Docker Compose support for development.
+challenges: [spring-docker-ch-read-dockerfile, spring-docker-ch-compose-localhost]
 quiz:
   - type: choice
     question: Why use a multi-stage Dockerfile?

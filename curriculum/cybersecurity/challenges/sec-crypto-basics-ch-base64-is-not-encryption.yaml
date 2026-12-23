@@ -1,0 +1,136 @@
+id: sec-crypto-basics-ch-base64-is-not-encryption
+title: "The config logger that 'encrypts' secrets with Base64"
+module: sec-crypto-basics
+type: find-bug
+difficulty: easy
+minutes: 15
+objective: Recognise Base64 used as fake encryption and replace it with real redaction of secrets in logs.
+lessons: [sec-crypto-basics]
+language: python
+instructions: |
+  At start-up your team's service prints its configuration so operators can check it. A teammate added
+  "encryption" so secrets would not appear in the logs. During review you decode one log line with
+  `base64.b64decode` and read the production database password in one second.
+
+  Fix the program so that secrets are **redacted**, not encoded.
+
+  * Input: one setting per line in the form `name=value`. The value itself may contain `=`. Blank lines are ignored.
+  * A setting is secret when its name, compared **case-insensitively**, contains `password`, `secret`, `token` or
+    `key`.
+  * Output: one line per setting, in input order: `name=value` for normal settings and `name=[REDACTED]` for
+    secrets (do not reveal the length or any part of a secret).
+  * After the settings print `<n> secret(s) redacted`.
+
+  Keep the output format exactly as described. There is more than one bug.
+starter: |
+  import base64
+  import sys
+
+  SECRET_WORDS = ("password", "secret", "token", "key")
+
+  def is_secret(name):
+      return any(word in name for word in SECRET_WORDS)
+
+  def protect(value):
+      # "encrypt" the secret so it is safe to log
+      return base64.b64encode(value.encode()).decode()
+
+  count = 0
+  for line in sys.stdin.read().splitlines():
+      if not line.strip():
+          continue
+      name, value = line.split("=")
+      if is_secret(name):
+          print(f"{name}={protect(value)}")
+          count += 1
+      else:
+          print(f"{name}={value}")
+  print(f"{count} secret(s) redacted")
+hints:
+  - "Decode one of the 'protected' values with base64.b64decode. Does it need a key? Then look at what happens to a value such as abc==."
+  - "Three problems: Base64 is reversible by anyone, line.split('=') breaks values that contain '=', and the name check is case-sensitive (DB_PASSWORD slips through)."
+  - "Print a fixed '[REDACTED]' marker, split with line.split('=', 1) and compare name.lower() against the secret words."
+tests:
+  - name: mixed settings
+    input: |
+      app_name=student-portal
+      db_password=S3cret!
+      port=8080
+    expected: |
+      app_name=student-portal
+      db_password=[REDACTED]
+      port=8080
+      1 secret(s) redacted
+  - name: upper-case names and api keys
+    input: |
+      DB_PASSWORD=hunter2
+      API_KEY=k-12345
+      LOG_LEVEL=INFO
+    expected: |
+      DB_PASSWORD=[REDACTED]
+      API_KEY=[REDACTED]
+      LOG_LEVEL=INFO
+      2 secret(s) redacted
+  - name: values that contain equals signs
+    input: |
+      jwt_secret=abc==def
+      db_url=sqlite:///app.db?mode=ro
+    expected: |
+      jwt_secret=[REDACTED]
+      db_url=sqlite:///app.db?mode=ro
+      1 secret(s) redacted
+    hidden: true
+  - name: blank lines and an empty secret
+    input: |
+      GitHubToken=
+
+      region=ap-south-1
+    expected: |
+      GitHubToken=[REDACTED]
+      region=ap-south-1
+      1 secret(s) redacted
+    hidden: true
+  - name: no secrets at all
+    input: |
+      theme=dark
+    expected: |
+      theme=dark
+      0 secret(s) redacted
+    hidden: true
+checks:
+  mustNotContain: ["b64encode"]
+explanation: |
+  Base64 is an **encoding**: a public, keyless mapping from bytes to text. Anyone who can read the log can run
+  `base64.b64decode` and get the password back, so the "protected" log line was a plaintext leak with extra steps.
+  Logs are copied to many places (log servers, support tickets, screenshots), so secrets must never reach them in
+  any reversible form. The fix prints a fixed marker that reveals neither the value nor its length.
+
+  The other two bugs are just as real in security code:
+
+  * `line.split("=")` raises `ValueError` for a value such as `abc==def` - the start-up script crashes, or worse, a
+    teammate "fixes" it by logging the raw line. `split("=", 1)` splits only at the first `=`.
+  * The name check was case-sensitive, so `DB_PASSWORD` and `API_KEY` were printed in clear text. Security
+    allow/deny checks should normalise their input (`name.lower()`) before comparing.
+
+  If a secret really must be stored so that it can be read back later, that is a job for real encryption with a
+  managed key, not Base64.
+solution: |
+  import sys
+
+  SECRET_WORDS = ("password", "secret", "token", "key")
+
+  def is_secret(name):
+      lowered = name.lower()
+      return any(word in lowered for word in SECRET_WORDS)
+
+  count = 0
+  for line in sys.stdin.read().splitlines():
+      if not line.strip():
+          continue
+      name, value = line.split("=", 1)
+      if is_secret(name):
+          print(f"{name}=[REDACTED]")
+          count += 1
+      else:
+          print(f"{name}={value}")
+  print(f"{count} secret(s) redacted")

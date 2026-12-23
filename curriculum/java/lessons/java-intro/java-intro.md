@@ -12,7 +12,7 @@ objectives:
   - Name real places where Java runs today - servers, banks, Android, big data.
   - Explain the difference between source code, bytecode and a running program.
   - Recognise the parts of a minimal Java program.
-challenges: []
+challenges: [java-intro-ch-predict-first-program, java-intro-ch-class-file-travels]
 quiz:
   - type: choice
     question: What does the Java compiler (javac) produce from your .java file?

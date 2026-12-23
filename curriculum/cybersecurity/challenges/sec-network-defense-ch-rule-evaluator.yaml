@@ -1,0 +1,238 @@
+id: sec-network-defense-ch-rule-evaluator
+title: Write a first-match firewall evaluator
+module: sec-network-defense
+type: write-code
+difficulty: medium
+minutes: 35
+objective: Evaluate packets against an ordered rule list with CIDR ranges, port ranges and a default-deny policy.
+lessons: [sec-network-defense]
+language: python
+instructions: |
+  Before a firewall change goes live, your team runs every planned rule set through a small simulator. Write it.
+
+  **Input (stdin)** has two sections:
+
+  ```text
+  RULES
+  <action> <protocol> <source> <destination> <ports>
+  ...
+  PACKETS
+  <protocol> <source-ip> <destination-ip> <destination-port>
+  ...
+  ```
+
+  * `action` is `allow` or `deny`; `protocol` is `tcp`, `udp` or `any`.
+  * `source` / `destination` are CIDR networks such as `10.0.1.0/24` or `10.0.2.20/32`, or `any`.
+  * `ports` is `any`, a single port (`443`) or an **inclusive** range (`8000-8100`).
+  * Blank lines and lines starting with `#` are ignored. Rules are numbered from 1 in the order they appear.
+
+  **Output:** one line per packet, in input order:
+
+  * `ALLOW rule <n>` or `DENY rule <n>` for the **first** rule that matches, or
+  * `DENY default` when no rule matches (default deny).
+
+  Use the `ipaddress` module for address matching. Example:
+
+  ```text
+  RULES
+  allow tcp any 10.0.1.10/32 443
+  deny tcp any any 22
+  PACKETS
+  tcp 198.51.100.23 10.0.1.10 443
+  tcp 10.0.9.4 10.0.1.10 22
+  udp 198.51.100.23 10.0.1.10 53
+  ```
+
+  prints `ALLOW rule 1`, `DENY rule 2` and `DENY default`.
+starter: |
+  import sys
+  import ipaddress
+
+
+  def decide(rules, packet):
+      # TODO: return "ALLOW rule n", "DENY rule n" or "DENY default"
+      return "ALLOW default"
+
+
+  def main():
+      rules, packets, section = [], [], None
+      for raw in sys.stdin.read().splitlines():
+          line = raw.strip()
+          if not line or line.startswith("#"):
+              continue
+          if line in ("RULES", "PACKETS"):
+              section = line
+              continue
+          if section == "RULES":
+              rules.append(line.split())
+          elif section == "PACKETS":
+              packets.append(line.split())
+      for packet in packets:
+          print(decide(rules, packet))
+
+
+  main()
+hints:
+  - "Write three small helpers: one for the protocol (`any` or equal), one for an address (`any` or ip_address(ip) in ip_network(spec)) and one for the port."
+  - "For a port range, split on '-' and check low <= port <= high - both ends are included. Remember the port in the packet is text: convert it with int()."
+  - "Loop with enumerate(rules, start=1) and RETURN as soon as all four parts match: f\"{action.upper()} rule {n}\". After the loop, return \"DENY default\"."
+tests:
+  - name: example from the instructions
+    input: |
+      RULES
+      allow tcp any 10.0.1.10/32 443
+      deny tcp any any 22
+      PACKETS
+      tcp 198.51.100.23 10.0.1.10 443
+      tcp 10.0.9.4 10.0.1.10 22
+      udp 198.51.100.23 10.0.1.10 53
+    expected: |
+      ALLOW rule 1
+      DENY rule 2
+      DENY default
+  - name: three-tier network
+    input: |
+      RULES
+      # web
+      allow tcp any 10.0.1.0/24 80
+      allow tcp any 10.0.1.0/24 443
+      # app -> db
+      allow tcp 10.0.1.0/24 10.0.2.20/32 5432
+      # admin ssh
+      allow tcp 10.0.9.0/24 10.0.0.0/16 22
+      deny any any any any
+      PACKETS
+      tcp 198.51.100.7 10.0.1.12 443
+      tcp 198.51.100.7 10.0.2.20 5432
+      tcp 10.0.1.12 10.0.2.20 5432
+      tcp 10.0.1.12 10.0.2.20 22
+      tcp 10.0.9.200 10.0.2.20 22
+    expected: |
+      ALLOW rule 2
+      DENY rule 5
+      ALLOW rule 3
+      DENY rule 5
+      ALLOW rule 4
+  - name: inclusive port ranges
+    input: |
+      RULES
+      allow tcp 10.0.0.0/8 any 8000-8100
+      PACKETS
+      tcp 10.1.2.3 10.0.1.5 8000
+      tcp 10.1.2.3 10.0.1.5 8100
+      tcp 10.1.2.3 10.0.1.5 8101
+      tcp 10.1.2.3 10.0.1.5 7999
+    expected: |
+      ALLOW rule 1
+      ALLOW rule 1
+      DENY default
+      DENY default
+    hidden: true
+  - name: first match wins even when a later rule is more specific
+    input: |
+      RULES
+      deny tcp any any 22
+      allow tcp 10.0.9.0/24 any 22
+      PACKETS
+      tcp 10.0.9.4 10.0.1.10 22
+    expected: "DENY rule 1"
+    hidden: true
+  - name: CIDR is bit-exact, not a string prefix
+    input: |
+      RULES
+      allow tcp 10.0.1.0/28 any any
+      PACKETS
+      tcp 10.0.1.15 10.0.2.1 443
+      tcp 10.0.1.16 10.0.2.1 443
+      tcp 10.0.1.150 10.0.2.1 443
+    expected: |
+      ALLOW rule 1
+      DENY default
+      DENY default
+    hidden: true
+  - name: protocol any versus a specific protocol
+    input: |
+      RULES
+      allow udp any 10.0.0.53/32 53
+      deny any 203.0.113.0/24 any any
+      allow any any any 53
+      PACKETS
+      udp 198.51.100.1 10.0.0.53 53
+      tcp 203.0.113.9 10.0.0.53 53
+      tcp 198.51.100.1 10.0.0.53 53
+    expected: |
+      ALLOW rule 1
+      DENY rule 2
+      ALLOW rule 3
+    hidden: true
+  - name: no rules at all means default deny
+    input: |
+      RULES
+      PACKETS
+      tcp 10.0.0.1 10.0.0.2 80
+    expected: "DENY default"
+    hidden: true
+explanation: |
+  The evaluator is a loop over the rules that **returns at the first match** - that early return is the whole
+  "first match wins" semantics, and the `DENY default` after the loop is the default-deny policy.
+
+  Matching each field correctly matters as much as the order:
+
+  * `ipaddress.ip_address(ip) in ipaddress.ip_network(spec)` compares bits, so `10.0.1.16` is correctly outside
+    `10.0.1.0/28` (which ends at 10.0.1.15), and `10.0.1.150` is not confused with `10.0.1.15`. A string check such
+    as `ip.startswith("10.0.1.1")` gets both wrong.
+  * Port ranges are inclusive at both ends; an off-by-one at the end of a range either blocks a needed port or opens
+    one too many.
+  * `any` must be handled for protocol, both addresses and ports.
+
+  Simulating a rule set like this before deployment (and keeping the test packets in version control) is how teams
+  catch shadowed rules and accidental exposure before an attacker does.
+solution: |
+  import sys
+  import ipaddress
+
+
+  def proto_ok(spec, proto):
+      return spec == "any" or spec == proto
+
+
+  def addr_ok(spec, ip):
+      return spec == "any" or ipaddress.ip_address(ip) in ipaddress.ip_network(spec)
+
+
+  def port_ok(spec, port):
+      if spec == "any":
+          return True
+      if "-" in spec:
+          low, high = map(int, spec.split("-"))
+          return low <= port <= high
+      return port == int(spec)
+
+
+  def decide(rules, packet):
+      proto, src, dst, port = packet[0], packet[1], packet[2], int(packet[3])
+      for n, (action, r_proto, r_src, r_dst, r_ports) in enumerate(rules, start=1):
+          if (proto_ok(r_proto, proto) and addr_ok(r_src, src)
+                  and addr_ok(r_dst, dst) and port_ok(r_ports, port)):
+              return f"{action.upper()} rule {n}"
+      return "DENY default"
+
+
+  def main():
+      rules, packets, section = [], [], None
+      for raw in sys.stdin.read().splitlines():
+          line = raw.strip()
+          if not line or line.startswith("#"):
+              continue
+          if line in ("RULES", "PACKETS"):
+              section = line
+              continue
+          if section == "RULES":
+              rules.append(line.split())
+          elif section == "PACKETS":
+              packets.append(line.split())
+      for packet in packets:
+          print(decide(rules, packet))
+
+
+  main()

@@ -12,7 +12,7 @@ objectives:
   - Create, activate, use and delete a venv on Windows, macOS and Linux.
   - Check from code and from the shell which interpreter and environment are active.
   - Keep virtual environments out of Git and recreate them from a requirements file.
-challenges: []
+challenges: [py-venv-ch-wrong-pip, py-venv-ch-committed-venv]
 quiz:
   - type: choice
     question: What does a virtual environment contain?

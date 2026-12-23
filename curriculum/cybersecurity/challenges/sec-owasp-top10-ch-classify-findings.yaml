@@ -1,0 +1,169 @@
+id: sec-owasp-top10-ch-classify-findings
+title: Group review findings by OWASP Top 10:2025 category
+module: sec-owasp-top10
+type: write-code
+difficulty: medium
+minutes: 25
+objective: Map concrete weakness tags from a code review to OWASP Top 10:2025 categories and produce a grouped summary.
+lessons: [sec-owasp-top10]
+language: python
+instructions: |
+  After a code review of **your team's own** application, each finding was tagged with a short weakness name.
+  Write a program that groups the findings by OWASP Top 10:2025 category so the report can be read by category.
+
+  **Input (stdin):** one finding per line: `<finding-id> <tag>`, separated by whitespace. Ignore blank lines.
+  Tags are case-insensitive (`SQL-Concat` = `sql-concat`).
+
+  | Category | Tags |
+  |---|---|
+  | `A01 Broken Access Control` | `missing-authz-check`, `idor`, `path-traversal`, `ssrf` |
+  | `A02 Security Misconfiguration` | `debug-enabled`, `default-credentials` |
+  | `A03 Software Supply Chain Failures` | `vulnerable-dependency`, `unpinned-dependency` |
+  | `A04 Cryptographic Failures` | `weak-hash`, `no-tls`, `hardcoded-key` |
+  | `A05 Injection` | `sql-concat`, `xss`, `command-injection` |
+  | `A06 Insecure Design` | `trusted-client-price` |
+  | `A07 Authentication Failures` | `no-login-rate-limit`, `weak-password-policy` |
+  | `A08 Software or Data Integrity Failures` | `unsigned-update`, `unsafe-deserialization` |
+  | `A09 Security Logging and Alerting Failures` | `no-audit-log`, `no-alerting` |
+  | `A10 Mishandling of Exceptional Conditions` | `fail-open`, `stack-trace-to-user` |
+
+  **Output:** for every category that has at least one finding, in order A01 to A10, print
+  `<category>: <ids>` with the ids in the order they appeared in the input, separated by `, `.
+  If some tags are not in the table, print a final line `UNMAPPED: <ids>` (input order).
+  If there are no findings at all, print exactly `no findings`.
+
+  Example input:
+
+  ```text
+  F1 sql-concat
+  F2 idor
+  F3 XSS
+  ```
+
+  Example output:
+
+  ```text
+  A01 Broken Access Control: F2
+  A05 Injection: F1, F3
+  ```
+starter: |
+  import sys
+
+  CATEGORIES = [
+      ("A01 Broken Access Control", {"missing-authz-check", "idor", "path-traversal", "ssrf"}),
+      # TODO: add A02 to A10 from the table
+  ]
+
+  def main():
+      findings = []
+      for line in sys.stdin.read().splitlines():
+          parts = line.split()
+          if len(parts) == 2:
+              findings.append((parts[0], parts[1]))
+      # TODO: group the findings and print the report
+      print("no findings")
+
+  main()
+hints:
+  - "Build a dictionary from tag to category name first, so each finding needs only one lookup. Remember to lower-case the tag."
+  - "Keep a dictionary from category name to a list of ids. Then loop over CATEGORIES in order (not over the dictionary) so the output is always A01 to A10."
+  - "Collect unknown tags in a separate list and print `UNMAPPED: ` + ', '.join(ids) last. Print `no findings` only when the findings list is empty."
+tests:
+  - name: example from the instructions
+    input: "F1 sql-concat\nF2 idor\nF3 XSS\n"
+    expected: |
+      A01 Broken Access Control: F2
+      A05 Injection: F1, F3
+  - name: every category once and sorted by category
+    input: |
+      R10 stack-trace-to-user
+      R9 no-alerting
+      R8 unsafe-deserialization
+      R7 weak-password-policy
+      R6 trusted-client-price
+      R5 command-injection
+      R4 hardcoded-key
+      R3 unpinned-dependency
+      R2 default-credentials
+      R1 ssrf
+    expected: |
+      A01 Broken Access Control: R1
+      A02 Security Misconfiguration: R2
+      A03 Software Supply Chain Failures: R3
+      A04 Cryptographic Failures: R4
+      A05 Injection: R5
+      A06 Insecure Design: R6
+      A07 Authentication Failures: R7
+      A08 Software or Data Integrity Failures: R8
+      A09 Security Logging and Alerting Failures: R9
+      A10 Mishandling of Exceptional Conditions: R10
+  - name: unknown tags are reported last
+    input: "B1 fail-open\nB2 typo-in-tag\nB3 no-tls\nB4 clickjacking\n"
+    expected: |
+      A04 Cryptographic Failures: B3
+      A10 Mishandling of Exceptional Conditions: B1
+      UNMAPPED: B2, B4
+  - name: empty input
+    input: ""
+    expected: "no findings"
+    hidden: true
+  - name: blank lines, mixed case and extra spaces
+    input: "\n  X1    PATH-TRAVERSAL  \n\nX2 Debug-Enabled\nX3 missing-authz-check\n\n"
+    expected: |
+      A01 Broken Access Control: X1, X3
+      A02 Security Misconfiguration: X2
+    hidden: true
+  - name: only unmapped findings
+    input: "U1 something-new\n"
+    expected: "UNMAPPED: U1"
+    hidden: true
+explanation: |
+  The program turns the table into a lookup dictionary `tag -> category` once, then makes a single pass over the
+  findings, appending each id to its category's list (or to `unmapped`). Printing is driven by the ordered
+  `CATEGORIES` list, not by the dictionary, so the report is always in A01-A10 order regardless of input order.
+
+  Real review reports group findings exactly like this, usually with a CWE number per finding as well (for example
+  CWE-89 for SQL injection, CWE-22 for path traversal). Note two 2025-specific mappings: SSRF now belongs to A01, and
+  detailed error messages such as stack traces shown to users belong to A10. Keeping an explicit `UNMAPPED` bucket
+  is good practice: a finding that does not fit the list is still a finding and must not silently disappear.
+solution: |
+  import sys
+
+  CATEGORIES = [
+      ("A01 Broken Access Control", {"missing-authz-check", "idor", "path-traversal", "ssrf"}),
+      ("A02 Security Misconfiguration", {"debug-enabled", "default-credentials"}),
+      ("A03 Software Supply Chain Failures", {"vulnerable-dependency", "unpinned-dependency"}),
+      ("A04 Cryptographic Failures", {"weak-hash", "no-tls", "hardcoded-key"}),
+      ("A05 Injection", {"sql-concat", "xss", "command-injection"}),
+      ("A06 Insecure Design", {"trusted-client-price"}),
+      ("A07 Authentication Failures", {"no-login-rate-limit", "weak-password-policy"}),
+      ("A08 Software or Data Integrity Failures", {"unsigned-update", "unsafe-deserialization"}),
+      ("A09 Security Logging and Alerting Failures", {"no-audit-log", "no-alerting"}),
+      ("A10 Mishandling of Exceptional Conditions", {"fail-open", "stack-trace-to-user"}),
+  ]
+
+  def main():
+      findings = []
+      for line in sys.stdin.read().splitlines():
+          parts = line.split()
+          if len(parts) == 2:
+              findings.append((parts[0], parts[1].lower()))
+      if not findings:
+          print("no findings")
+          return
+      tag_to_category = {tag: name for name, tags in CATEGORIES for tag in tags}
+      grouped = {name: [] for name, _ in CATEGORIES}
+      unmapped = []
+      for finding_id, tag in findings:
+          category = tag_to_category.get(tag)
+          if category is None:
+              unmapped.append(finding_id)
+          else:
+              grouped[category].append(finding_id)
+      for name, _ in CATEGORIES:
+          if grouped[name]:
+              print(f"{name}: {', '.join(grouped[name])}")
+      if unmapped:
+          print(f"UNMAPPED: {', '.join(unmapped)}")
+
+  main()

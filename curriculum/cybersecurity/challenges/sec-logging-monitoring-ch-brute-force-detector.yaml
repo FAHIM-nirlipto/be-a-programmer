@@ -1,0 +1,189 @@
+id: sec-logging-monitoring-ch-brute-force-detector
+title: Build a brute-force login detector
+module: sec-logging-monitoring
+type: write-code
+difficulty: medium
+minutes: 30
+objective: Implement a threshold + sliding-window detection rule and correlate a later success with the alert.
+lessons: [sec-logging-monitoring]
+language: python
+instructions: |
+  Your team exported authentication events from **your own** test server. Write the detection rule that the SOC
+  will run on them.
+
+  **Input (stdin)**
+
+  * Line 1: settings, for example `threshold=3 window=60` (window in seconds).
+  * Every other line: `<ISO timestamp> <ip> <FAIL|OK> <user>`, for example
+    `2026-12-23T10:00:05 203.0.113.7 FAIL admin`. Lines are already in chronological order. Ignore blank lines.
+
+  **Rule**
+
+  * An IP is a brute-force source when it has at least `threshold` FAIL events whose timestamps are at most
+    `window` seconds older than the newest of them (newest minus oldest `<= window`).
+  * Alert **once** per IP, at the FAIL event that makes it reach the threshold:
+    `ALERT <ip> <n> failures within <window>s at <timestamp>` where `<n>` is the number of failures currently in
+    the window (this is the threshold value when it first fires).
+  * Every OK event from an IP that has **already** alerted is printed as
+    `CRITICAL <ip> login as <user> succeeded after brute-force alert at <timestamp>`.
+    An OK before the alert is normal and prints nothing.
+  * Print the lines in the order they happen. If nothing was printed at all, print `no alerts`.
+
+  Example input:
+
+  ```text
+  threshold=3 window=60
+  2026-12-23T10:00:00 203.0.113.7 FAIL admin
+  2026-12-23T10:00:10 203.0.113.7 FAIL admin
+  2026-12-23T10:00:20 203.0.113.7 FAIL root
+  2026-12-23T10:00:30 203.0.113.7 OK root
+  ```
+
+  Expected output:
+
+  ```text
+  ALERT 203.0.113.7 3 failures within 60s at 2026-12-23T10:00:20
+  CRITICAL 203.0.113.7 login as root succeeded after brute-force alert at 2026-12-23T10:00:30
+  ```
+starter: |
+  import sys
+  from datetime import datetime
+
+
+  def main():
+      lines = [line.strip() for line in sys.stdin.read().splitlines() if line.strip()]
+      if not lines:
+          print("no alerts")
+          return
+      settings = dict(part.split("=") for part in lines[0].split())
+      threshold = int(settings["threshold"])
+      window = int(settings["window"])
+      output = []
+      for line in lines[1:]:
+          ts, ip, result, user = line.split()
+          when = datetime.fromisoformat(ts)
+          # TODO: keep the recent failures per IP, alert once, escalate a later OK
+      print("\n".join(output) if output else "no alerts")
+
+
+  main()
+hints:
+  - "Keep a separate list (or collections.deque) of failure times for each IP, e.g. in a defaultdict(deque)."
+  - "When a new FAIL arrives, append it, then drop failures from the left while (newest - oldest).total_seconds() > window. The length of what is left is the count inside the window."
+  - "Use a set `alerted`: alert only if len(window_list) >= threshold and ip not in alerted. For OK lines, print CRITICAL only when ip in alerted."
+tests:
+  - name: burst from one IP, one stray typo from another
+    input: |
+      threshold=3 window=60
+      2026-12-23T10:00:00 203.0.113.7 FAIL admin
+      2026-12-23T10:00:05 198.51.100.23 FAIL rina
+      2026-12-23T10:00:10 203.0.113.7 FAIL admin
+      2026-12-23T10:00:20 203.0.113.7 FAIL root
+      2026-12-23T10:00:25 203.0.113.7 FAIL root
+      2026-12-23T10:00:40 198.51.100.23 OK rina
+    expected: |
+      ALERT 203.0.113.7 3 failures within 60s at 2026-12-23T10:00:20
+  - name: success after the alert is critical
+    input: |
+      threshold=3 window=60
+      2026-12-23T10:00:00 203.0.113.7 FAIL admin
+      2026-12-23T10:00:10 203.0.113.7 FAIL admin
+      2026-12-23T10:00:20 203.0.113.7 FAIL root
+      2026-12-23T10:00:30 203.0.113.7 OK root
+    expected: |
+      ALERT 203.0.113.7 3 failures within 60s at 2026-12-23T10:00:20
+      CRITICAL 203.0.113.7 login as root succeeded after brute-force alert at 2026-12-23T10:00:30
+  - name: slow failures spread over hours never alert
+    input: |
+      threshold=3 window=60
+      2026-12-23T09:00:00 198.51.100.40 FAIL nadia
+      2026-12-23T09:30:00 198.51.100.40 FAIL nadia
+      2026-12-23T10:00:00 198.51.100.40 FAIL nadia
+      2026-12-23T10:00:30 198.51.100.40 OK nadia
+    expected: "no alerts"
+    hidden: true
+  - name: window boundary is inclusive
+    input: |
+      threshold=3 window=60
+      2026-12-23T10:00:00 203.0.113.9 FAIL admin
+      2026-12-23T10:00:30 203.0.113.9 FAIL admin
+      2026-12-23T10:01:00 203.0.113.9 FAIL admin
+    expected: "ALERT 203.0.113.9 3 failures within 60s at 2026-12-23T10:01:00"
+    hidden: true
+  - name: old failures fall out, then a new burst alerts later
+    input: |
+      threshold=3 window=60
+      2026-12-23T10:00:00 203.0.113.9 FAIL admin
+      2026-12-23T10:00:50 203.0.113.9 FAIL admin
+      2026-12-23T10:01:30 203.0.113.9 FAIL admin
+      2026-12-23T10:01:40 203.0.113.9 FAIL admin
+    expected: "ALERT 203.0.113.9 3 failures within 60s at 2026-12-23T10:01:40"
+    hidden: true
+  - name: interleaved IPs, OK before alert is normal, one alert per IP
+    input: |
+      threshold=2 window=30
+      2026-12-23T11:00:00 203.0.113.1 OK rina
+      2026-12-23T11:00:01 203.0.113.1 FAIL rina
+      2026-12-23T11:00:02 203.0.113.2 FAIL bob
+      2026-12-23T11:00:03 203.0.113.2 FAIL bob
+      2026-12-23T11:00:04 203.0.113.1 FAIL rina
+      2026-12-23T11:00:05 203.0.113.2 FAIL bob
+      2026-12-23T11:00:06 203.0.113.2 OK bob
+      2026-12-23T11:00:07 203.0.113.2 OK bob
+    expected: |
+      ALERT 203.0.113.2 2 failures within 30s at 2026-12-23T11:00:03
+      ALERT 203.0.113.1 2 failures within 30s at 2026-12-23T11:00:04
+      CRITICAL 203.0.113.2 login as bob succeeded after brute-force alert at 2026-12-23T11:00:06
+      CRITICAL 203.0.113.2 login as bob succeeded after brute-force alert at 2026-12-23T11:00:07
+    hidden: true
+  - name: settings line only
+    input: "threshold=5 window=300\n"
+    expected: "no alerts"
+    hidden: true
+explanation: |
+  The rule has three parts that every real detection rule shares:
+
+  1. **Group-by key** - failures are counted per source IP, so one attacker does not hide among normal users.
+  2. **Sliding window** - a `deque` per IP holds only the failures that are at most `window` seconds older than the
+     newest one. `popleft()` removes old entries cheaply, so memory stays small even for long logs. Without the
+     window, a user who mistypes once a day would eventually look like an attacker.
+  3. **State** - the `alerted` set makes the rule fire once per IP (no alert flood) and lets a later success be
+     correlated with the earlier alert. "Many failures, then a success" means a guess probably worked: that account
+     must be checked immediately, which is why it is CRITICAL.
+
+  Real SIEM rules (Sigma, Splunk, Elastic) express the same idea declaratively, but the logic underneath is this
+  loop. Writing it by hand once makes it much easier to tune thresholds and to explain false positives.
+solution: |
+  import sys
+  from collections import defaultdict, deque
+  from datetime import datetime
+
+
+  def main():
+      lines = [line.strip() for line in sys.stdin.read().splitlines() if line.strip()]
+      if not lines:
+          print("no alerts")
+          return
+      settings = dict(part.split("=") for part in lines[0].split())
+      threshold = int(settings["threshold"])
+      window = int(settings["window"])
+      recent = defaultdict(deque)
+      alerted = set()
+      output = []
+      for line in lines[1:]:
+          ts, ip, result, user = line.split()
+          when = datetime.fromisoformat(ts)
+          if result == "FAIL":
+              q = recent[ip]
+              q.append(when)
+              while (when - q[0]).total_seconds() > window:
+                  q.popleft()
+              if len(q) >= threshold and ip not in alerted:
+                  alerted.add(ip)
+                  output.append(f"ALERT {ip} {len(q)} failures within {window}s at {ts}")
+          elif result == "OK" and ip in alerted:
+              output.append(f"CRITICAL {ip} login as {user} succeeded after brute-force alert at {ts}")
+      print("\n".join(output) if output else "no alerts")
+
+
+  main()

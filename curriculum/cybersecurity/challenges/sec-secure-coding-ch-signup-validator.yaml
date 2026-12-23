@@ -1,0 +1,121 @@
+id: sec-secure-coding-ch-signup-validator
+title: The sign-up validator that lets too much through
+module: sec-secure-coding
+type: find-bug
+difficulty: easy
+minutes: 15
+objective: Fix allow-list validation that uses re.match, str.isdigit and a missing upper bound.
+lessons: [sec-secure-coding]
+language: python
+instructions: |
+  Your sign-up endpoint validates two fields before creating an account. The rules are:
+
+  * **username**: 3 to 20 characters, only lower-case `a-z`, digits `0-9` and `_`.
+  * **age**: a whole number written with ASCII digits only, from 13 to 120 inclusive.
+
+  QA found accounts named `bob<script>` and users aged 999 in the database, and one request with a strange age
+  crashed the server. Fix `validate` so it enforces the rules exactly.
+
+  * Input: one sign-up per line as `username,age` (split on the first comma; a line without a comma has an empty
+    age). Skip blank lines. Do not strip or change the values - spaces are not allowed characters.
+  * Output: `OK`, or `INVALID ` followed by the invalid field names in the order `username,age`
+    (for example `INVALID username` or `INVALID username,age`).
+starter: |
+  import re
+  import sys
+
+  def validate(username, age):
+      errors = []
+      if not re.match(r"[a-z0-9_]{3,20}", username):
+          errors.append("username")
+      if not age.isdigit() or int(age) < 13:
+          errors.append("age")
+      return errors
+
+  for line in sys.stdin.read().splitlines():
+      if not line.strip():
+          continue
+      username, _, age = line.partition(",")
+      errors = validate(username, age)
+      print("OK" if not errors else "INVALID " + ",".join(errors))
+hints:
+  - "Try `bob<script>` by hand: what does re.match return when only the beginning of the string fits the pattern?"
+  - "There are three problems: a partial regex match, no maximum age, and `isdigit()` accepting characters that int() then rejects or that are not plain ASCII digits."
+  - "Use `re.fullmatch` for the username, and for the age `re.fullmatch(r\"[0-9]{1,3}\", age)` before converting, then check `13 <= int(age) <= 120`."
+tests:
+  - name: valid sign-ups
+    input: "rafi_01,20\nnadia,13\n"
+    expected: |
+      OK
+      OK
+  - name: too short and not a number
+    input: "ab,20\nsumon,abc\n"
+    expected: |
+      INVALID username
+      INVALID age
+  - name: markup after a valid prefix
+    input: "bob<script>,25\n"
+    expected: "INVALID username"
+  - name: age above the maximum
+    input: "nadia,999\ntania,120\nbijoy,121\n"
+    expected: |
+      INVALID age
+      OK
+      INVALID age
+    hidden: true
+  - name: unicode digits must not crash the server
+    input: "nadia,²\nrafi,١٥\n"
+    expected: |
+      INVALID age
+      INVALID age
+    hidden: true
+  - name: too long, upper case, spaces and missing age
+    input: "abcdefghijklmnopqrstu,30\nRafi,30\n rafi,30\nrafi\n"
+    expected: |
+      INVALID username
+      INVALID username
+      INVALID username
+      INVALID age
+    hidden: true
+  - name: both fields invalid
+    input: "x,-1\n"
+    expected: "INVALID username,age"
+    hidden: true
+checks:
+  mustContain: ["fullmatch"]
+explanation: |
+  Three classic validation bugs:
+
+  1. **`re.match` checks only the start.** `bob<script>` begins with three allowed characters, so the match
+     succeeded and the rest was ignored. A 21-character name matched its first 20 characters. `re.fullmatch` (or a
+     pattern anchored with `\A...\Z`) requires the whole value to fit.
+  2. **No upper bound.** `int(age) < 13` rejected children but accepted 999. Every numeric allow-list needs both
+     ends of the range.
+  3. **`str.isdigit()` is broader than ASCII.** It returns True for `²`, so `int("²")` then raised `ValueError` and
+     crashed the request - an unhandled exceptional condition. For Arabic-Indic digits such as `١٥`, `int()` would
+     even succeed, letting non-ASCII data into a field the rest of the system assumes is ASCII.
+     `re.fullmatch(r"[0-9]{1,3}", age)` checks the exact characters *and* limits the length before any conversion.
+
+  Validate on the server, reject rather than "repair" bad input, and test the boundaries (12/13, 120/121, 2/3 and
+  20/21 characters) as well as hostile values.
+solution: |
+  import re
+  import sys
+
+  USERNAME = re.compile(r"[a-z0-9_]{3,20}")
+  AGE = re.compile(r"[0-9]{1,3}")
+
+  def validate(username, age):
+      errors = []
+      if not USERNAME.fullmatch(username):
+          errors.append("username")
+      if not AGE.fullmatch(age) or not 13 <= int(age) <= 120:
+          errors.append("age")
+      return errors
+
+  for line in sys.stdin.read().splitlines():
+      if not line.strip():
+          continue
+      username, _, age = line.partition(",")
+      errors = validate(username, age)
+      print("OK" if not errors else "INVALID " + ",".join(errors))

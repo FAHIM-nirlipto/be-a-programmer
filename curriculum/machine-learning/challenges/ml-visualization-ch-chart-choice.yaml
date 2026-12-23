@@ -1,0 +1,31 @@
+id: ml-visualization-ch-chart-choice
+title: Pick the chart for each question
+module: ml-visualization
+type: multiple-choice
+difficulty: easy
+minutes: 7
+objective: Match an analysis question to the chart type that answers it.
+lessons: [ml-visualization]
+instructions: |
+  You are exploring a dataset of 2,000 home deliveries. Your manager asks four questions:
+
+  1. How are delivery times distributed - are most around 30 minutes, and is there a long tail of very late ones?
+  2. Do longer distances lead to longer delivery times?
+  3. How did the number of deliveries per day change over the last six months?
+  4. How do delivery times compare across the five delivery zones, including their medians and outliers?
+question: Which set of charts answers the questions best?
+options:
+  - "1: pie chart  2: bar chart  3: histogram  4: scatter plot"
+  - "1: histogram  2: scatter plot  3: line chart  4: box plot per zone"
+  - "1: line chart  2: histogram  3: scatter plot  4: pie chart"
+  - "1: box plot  2: line chart  3: bar chart of the mean  4: histogram of all zones together"
+answer: 1
+hints:
+  - One question is about the shape of a single numeric column, one about the relation between two numeric columns.
+  - Time on the x-axis with points joined in order is a line chart. Comparing distributions across groups is what box plots are for.
+explanation: |
+  A **histogram** shows the shape of one numeric variable - the peak near 30 minutes and the right tail. A **scatter
+  plot** puts distance on x and time on y, so a trend (and its noise) becomes visible. A **line chart** with dates on
+  the x-axis shows change over time. **Box plots** side by side compare the median, the spread and the outliers of
+  each zone in one picture. Pie charts are poor for precise comparisons, a bar chart of means hides the spread, and
+  a single histogram of all zones mixes the groups you wanted to compare.

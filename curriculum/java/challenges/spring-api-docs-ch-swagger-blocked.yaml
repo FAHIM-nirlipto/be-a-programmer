@@ -1,0 +1,37 @@
+id: spring-api-docs-ch-swagger-blocked
+title: Swagger UI broke after adding Spring Security
+module: spring-api-docs
+type: multiple-choice
+difficulty: medium
+minutes: 8
+objective: Make API docs reachable through Spring Security in development and switch them off per profile in production.
+lessons: [spring-api-docs]
+instructions: |
+  The Library API used springdoc without problems. Then the team added JWT security with this rule:
+
+  ```java norun
+  http.authorizeHttpRequests(auth -> auth
+          .requestMatchers(HttpMethod.GET, "/api/books/**").permitAll()
+          .anyRequest().authenticated());
+  ```
+
+  Now opening `http://localhost:8080/swagger-ui.html` in the browser gives **401 Unauthorized**. The security lead
+  also says: "In production nobody outside the team should be able to download our API description."
+question: Which change solves both points?
+options:
+  - "Remove Spring Security from the project while the docs are in use"
+  - "Permit /v3/api-docs/**, /swagger-ui/** and /swagger-ui.html in the security rules, and in the prod profile set springdoc.api-docs.enabled=false and springdoc.swagger-ui.enabled=false (or keep them enabled but behind authentication)"
+  - "Add @Hidden to every controller so the docs no longer need security"
+  - "Move Swagger UI to port 8081; ports other than 8080 are not covered by Spring Security"
+answer: 1
+hints:
+  - Swagger UI is a set of static files plus a JSON document. Which URLs does the browser request, and does the rule permit them?
+  - Docs can be configured per environment with Spring profiles, just like the database URL.
+explanation: |
+  Spring Security protects **every** URL that is not explicitly permitted, and the docs live at `/swagger-ui.html`,
+  `/swagger-ui/**` (the HTML, JavaScript and CSS) and `/v3/api-docs/**` (the OpenAPI JSON). Permitting these paths
+  brings the UI back; the API endpoints themselves stay protected, and the UI's **Authorize** button sends the JWT
+  for "Try it out". For production, `application-prod.yml` can switch both endpoints off with
+  `springdoc.api-docs.enabled: false` and `springdoc.swagger-ui.enabled: false`, or the team can keep them but
+  require a login or an internal network. Removing security or hiding every controller defeats the purpose, and
+  moving the UI to another port would not escape the security filter chain of the same application.

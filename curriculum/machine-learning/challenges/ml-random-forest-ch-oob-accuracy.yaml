@@ -1,0 +1,154 @@
+id: ml-random-forest-ch-oob-accuracy
+title: Out-of-bag accuracy by hand
+module: ml-random-forest
+type: write-code
+difficulty: hard
+minutes: 30
+objective: Compute a random forest's out-of-bag (OOB) predictions and accuracy, using only the trees that never saw each row.
+lessons: [ml-random-forest]
+language: python
+instructions: |
+  Each tree in a random forest is trained on a **bootstrap sample** - rows drawn with replacement - so roughly a third
+  of the rows are never seen by that tree. Those are its **out-of-bag (OOB)** rows. Voting only with the trees that
+  did not train on a row gives a free validation score: `RandomForestClassifier(oob_score=True)` reports exactly this.
+
+  **Input (stdin):**
+
+  ```text
+  labels 1 0 1 1 0
+  tree 0 0 2 3 3 | 1 1 1 0 0
+  tree 1 1 2 4 4 | 1 0 0 1 1
+  ```
+
+  * `labels` gives the true class of rows 0, 1, 2, ... (any words, such as `1`/`0` or `cat`/`dog`).
+  * Each `tree` line lists that tree's bootstrap sample (row indexes, repeats allowed), then `|`, then the tree's
+    prediction for **every** row in order.
+
+  **Output:** for each row `i`, the OOB trees are the trees whose sample does **not** contain `i`.
+
+  * If there are none, print `row i: no oob trees`.
+  * Otherwise take the majority vote of their predictions (on a tie, choose the label that sorts first as text) and
+    print `row i: K oob trees -> pred P, true T`.
+
+  Finally print `oob accuracy A (correct/scored)` with A to three decimals over the rows that had OOB trees, or
+  `oob accuracy n/a` if no row had any.
+
+  The starter votes with **all** trees for every row.
+starter: |
+  import sys
+  from collections import Counter
+
+  labels = []
+  trees = []
+  for line in sys.stdin:
+      parts = line.split()
+      if not parts:
+          continue
+      if parts[0] == "labels":
+          labels = parts[1:]
+      elif parts[0] == "tree":
+          bar = parts.index("|")
+          sample = [int(i) for i in parts[1:bar]]
+          trees.append((sample, parts[bar + 1:]))
+
+  correct = 0
+  for i, truth in enumerate(labels):
+      votes = [preds[i] for sample, preds in trees]
+      pred = Counter(votes).most_common(1)[0][0]
+      if pred == truth:
+          correct += 1
+      print(f"row {i}: {len(votes)} oob trees -> pred {pred}, true {truth}")
+  print(f"oob accuracy {correct / len(labels):.3f} ({correct}/{len(labels)})")
+hints:
+  - Filter the trees - keep a tree's prediction for row i only if i is not in that tree's sample. A set makes the membership test fast.
+  - "Counter.most_common breaks ties by first appearance, not by label. Find the highest count, then min() over the labels that have it."
+  - Count the scored rows separately - rows without OOB trees must not be in the denominator - and handle the case where nothing was scored.
+tests:
+  - name: three trees, five rows
+    input: |
+      labels 1 0 1 1 0
+      tree 0 0 2 3 3 | 1 1 1 0 0
+      tree 1 1 2 4 4 | 1 0 0 1 1
+      tree 0 1 1 3 4 | 0 0 1 1 0
+    expected: |
+      row 0: 1 oob trees -> pred 1, true 1
+      row 1: 1 oob trees -> pred 1, true 0
+      row 2: 1 oob trees -> pred 1, true 1
+      row 3: 1 oob trees -> pred 1, true 1
+      row 4: 1 oob trees -> pred 0, true 0
+      oob accuracy 0.800 (4/5)
+  - name: word labels and a real majority
+    input: |
+      labels cat dog dog
+      tree 0 0 1 | cat dog dog
+      tree 1 1 1 | dog cat cat
+      tree 0 0 0 | dog dog cat
+    expected: |
+      row 0: 1 oob trees -> pred dog, true cat
+      row 1: 1 oob trees -> pred dog, true dog
+      row 2: 3 oob trees -> pred cat, true dog
+      oob accuracy 0.333 (1/3)
+  - name: a tie and a row seen by every tree
+    input: |
+      labels 1 0 1
+      tree 0 2 2 | 1 1 1
+      tree 1 1 2 | 0 0 0
+      tree 0 2 0 | 0 0 1
+    expected: |
+      row 0: 1 oob trees -> pred 0, true 1
+      row 1: 2 oob trees -> pred 0, true 0
+      row 2: no oob trees
+      oob accuracy 0.500 (1/2)
+    hidden: true
+  - name: no out-of-bag rows at all
+    input: |
+      labels 1 1
+      tree 0 1 | 1 1
+    expected: |
+      row 0: no oob trees
+      row 1: no oob trees
+      oob accuracy n/a
+    hidden: true
+explanation: |
+  In the first test the starter's all-tree vote gets 5/5 right, while the honest OOB estimate is 4/5: a tree that
+  trained on a row has, in effect, seen the answer, so including it makes the score look better than the forest
+  will do on new data. Restricting each row's vote to the trees whose bootstrap sample missed it turns the
+  training data into a validation set for free - about 37% of rows are out-of-bag for any single tree, because the
+  chance that a row is never drawn in n draws is (1 - 1/n)^n, roughly 1/e. A deterministic tie rule keeps the result
+  reproducible, and rows without OOB trees are left out of the denominator, as scikit-learn does (it warns when
+  that happens because there are too few trees).
+solution: |
+  import sys
+  from collections import Counter
+
+  labels = []
+  trees = []
+  for line in sys.stdin:
+      parts = line.split()
+      if not parts:
+          continue
+      if parts[0] == "labels":
+          labels = parts[1:]
+      elif parts[0] == "tree":
+          bar = parts.index("|")
+          sample = {int(i) for i in parts[1:bar]}
+          trees.append((sample, parts[bar + 1:]))
+
+  correct = scored = 0
+  for i, truth in enumerate(labels):
+      votes = [preds[i] for sample, preds in trees if i not in sample]
+      if not votes:
+          print(f"row {i}: no oob trees")
+          continue
+      counts = Counter(votes)
+      best = max(counts.values())
+      pred = min(label for label, count in counts.items() if count == best)
+      scored += 1
+      if pred == truth:
+          correct += 1
+      print(f"row {i}: {len(votes)} oob trees -> pred {pred}, true {truth}")
+
+  if scored:
+      print(f"oob accuracy {correct / scored:.3f} ({correct}/{scored})")
+  else:
+      print("oob accuracy n/a")
