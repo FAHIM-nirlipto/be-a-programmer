@@ -28,12 +28,16 @@ Backend http://localhost:8095 (Swagger `/swagger-ui.html`) · Frontend http://lo
 | Curriculum | **15 tracks, 422 lessons, 720 challenges, 63 projects, 387 interview questions**; Bangla: everything (`python scripts/validate_translations.py --require-all` passes). `python scripts/validate_curriculum.py --run` → **0 errors, 0 warnings**: every exercise solution, challenge solution (against every test, and every starter fails at least one), predict-output answer and runnable example was executed. |
 | Coverage | All 391 modules in all 15 tracks have lessons and challenges; no module is *Planned*. Per-track numbers: `docs/CURRICULUM_COVERAGE.md`. Project Management, Product Management and Business Analysis were added on 2026-12-24, together with 24 new modules in the older tracks. ML/AI library code (scikit-learn, PyTorch, TensorFlow, Hugging Face, MLflow) is `norun` because the sandbox runs stdlib Python only; their exercises and challenges model the ideas in plain Python. |
 | Backend tests | `mvn test`: **43/43 pass**. Covers the curriculum loader on the real content (0 issues), auth, the full learner journey, sandbox security per language, competency rules, achievement rules, the mentor including an Ollama adapter against a fake server. |
-| Frontend tests | `npm test`: **48/48 pass**. `npx tsc -b` is clean and `vite build` succeeds. |
+| Frontend tests | `npm test`: **65 tests pass**. `npx tsc -b` is clean and `vite build` succeeds. |
 | Browser E2E | Playwright `e2e/journey.spec.ts`: register → onboard as Java developer → real Java run → 100% quiz → exercise → achievement → hidden-test challenge → portfolio (**passes**). `e2e/smoke.spec.ts`: the main pages, no errors, no horizontal scroll on desktop **and** mobile (**passes**). |
 | Starter projects | Spring Boot API 36 tests, Django API 42, Java console 26, ML 20, React portal 35, local RAG 19, coding examples. All pass. Both backends follow `starter-projects/API_CONTRACT.md` (incl. the JWT `roles` claim). |
 | Launchers | `BeAProgrammer-Off.cmd` frees 8095/5178. `BeAProgrammer-On.cmd` starts both, checks health and opens the browser. |
 
 ## Not verified / known limitations
+
+- **Read aloud (2026-12-24):** uses the voices of the browser. Real Bangla and English voices were tried in Microsoft Edge
+  on Windows (Bangla voices are online and need 1-5 seconds to start). Browsers without a Bangla voice show a message.
+  Voice typing was tested with a fake recogniser only, not with a real microphone.
 
 - **Docker:** the Docker runner, `docker-compose.yml` and the Dockerfiles are untested (no Docker here).
 - **AI models:** Ollama and OpenAI-compatible providers are tested with a fake HTTP server only. No real model

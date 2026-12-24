@@ -23,6 +23,7 @@ framer-motion + lucide-react + sonner. Dev server port 5178, proxy `/api` → ba
 | Code | `CodeEditor` (Monaco, local), `RunOutput`, `useRunCode`, `useRuntimes` in `src/components/code/` |
 | Markdown | `Markdown` from `src/components/Markdown.tsx` - renders lessons/AI answers, runnable code blocks, safe (no raw HTML) |
 | Rewards | `showReward(reward)` + `useProgressInvalidation()` in `src/components/reward.tsx` after every graded action |
+| Read aloud | `useReader` store (one utterance per sentence), `lib/reader/segments.ts` (DOM to sentences). Mark readable content with `data-read` and add `<ListenButton source title />`; code blocks are announced, not read. Wrap long texts in `className="reading" style={useReadingStyle()}` for the text size setting |
 | Layout | `AppShell` (sidebar, search, theme/lang toggles, XP chip, floating mentor button) wraps all signed-in routes - pages render only their content |
 
 Design tokens (Tailwind classes): `bg-bg`, `bg-surface`, `bg-surface-2`, `border-border`, `text-fg`, `text-muted`,

@@ -29,12 +29,15 @@ import { showReward, useProgressInvalidation } from "@/components/reward";
 import { LessonExercise } from "@/components/lesson/LessonExercise";
 import { LessonQuiz } from "@/components/lesson/LessonQuiz";
 import { Outline, ReadingProgress, useSectionOutline } from "@/components/lesson/Outline";
+import { ListenButton, pageElements, readElements } from "@/components/reader/ListenButton";
+import { ReadingOptions, useReadingStyle } from "@/components/reader/ReadingView";
 import { useBookmark } from "@/components/lesson/useBookmark";
 import { DIFFICULTY_TONE, typeMeta } from "@/components/challenge/meta";
 import { levelLabel } from "@/components/roadmap/meta";
 import { useT } from "@/lib/i18n";
 import { usePrefs, type Lang } from "@/stores/prefs";
 import { useMentor } from "@/stores/mentor";
+import { useReader } from "@/stores/reader";
 import { cn } from "@/lib/utils";
 
 function SectionTitle({ id, icon, children }: { id: string; icon: ReactNode; children: ReactNode }) {
@@ -71,6 +74,10 @@ export default function LessonPage() {
   const invalidateProgress = useProgressInvalidation();
   const bodyRef = useRef<HTMLDivElement>(null);
   const [justCompleted, setJustCompleted] = useState(false);
+  const readingStyle = useReadingStyle();
+  const focus = usePrefs((s) => s.focus);
+  const setFocus = usePrefs((s) => s.setFocus);
+  const autoStart = useReader((s) => s.autoStart);
 
   const lesson = useQuery({
     queryKey: ["lesson", lessonId, lang],
@@ -91,6 +98,14 @@ export default function LessonPage() {
     if (l?.id) setContext({ lessonId: l.id, language: ctxLanguage });
     return () => setContext({});
   }, [l?.id, ctxLanguage, setContext]);
+
+  useEffect(() => () => setFocus(false), [setFocus]);
+
+  // "Continue with the next lesson": the player opened this page and waits for its text.
+  useEffect(() => {
+    if (!l || autoStart !== `/learn/${l.id}`) return;
+    void readElements({ key: `lesson:${l.id}`, title: l.title, nextUrl: l.next ? `/learn/${l.next.id}` : null }, pageElements());
+  }, [l, autoStart]);
 
   if (lesson.isLoading) return <LessonSkeleton />;
   if (lesson.isError || !l)
@@ -125,7 +140,7 @@ export default function LessonPage() {
   return (
     <>
       <ReadingProgress />
-      <div className="grid gap-10 xl:grid-cols-[minmax(0,1fr)_220px]">
+      <div className={cn("grid gap-10", !focus && "xl:grid-cols-[minmax(0,1fr)_220px]")}>
         <article className="mx-auto w-full min-w-0 max-w-3xl">
           <nav aria-label={t("learn.lesson.breadcrumb")} className="mb-4 flex flex-wrap items-center gap-1 text-sm text-muted">
             <Link to="/learn" className="hover:text-fg">
@@ -140,7 +155,7 @@ export default function LessonPage() {
           </nav>
 
           <header className="mb-6">
-            <h1 className="font-display text-3xl font-bold leading-tight tracking-tight sm:text-4xl">{l.title}</h1>
+            <h1 data-read className="font-display text-3xl font-bold leading-tight tracking-tight sm:text-4xl">{l.title}</h1>
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <Badge tone={DIFFICULTY_TONE[l.difficulty]}>{levelLabel(l.difficulty)}</Badge>
               <Badge>
@@ -166,6 +181,7 @@ export default function LessonPage() {
                   { value: "bn", label: "বাংলা" },
                 ]}
               />
+              <ListenButton source={`lesson:${l.id}`} title={l.title} nextUrl={l.next ? `/learn/${l.next.id}` : null} />
               <Button variant="outline" size="sm" onClick={bookmark.toggle} loading={bookmark.pending} aria-pressed={bookmark.bookmarked}>
                 {bookmark.bookmarked ? <BookmarkCheck className="text-accent" /> : <Bookmark />}
                 {bookmark.bookmarked ? t("learn.lesson.bookmarked") : t("learn.lesson.bookmark")}
@@ -173,6 +189,7 @@ export default function LessonPage() {
               <Button variant="outline" size="sm" onClick={askMentor}>
                 <Bot /> {t("learn.lesson.askMentor")}
               </Button>
+              <ReadingOptions withFocus />
             </div>
             {lang === "bn" && !l.translated && (
               <p role="note" className="mt-3 flex items-center gap-2 rounded-xl bg-info-soft px-3 py-2 text-sm text-info">
@@ -184,7 +201,7 @@ export default function LessonPage() {
           {(l.objectives.length > 0 || l.prerequisites.length > 0) && (
             <Card className="mb-8 grid gap-5 bg-gradient-to-br from-accent-soft/60 to-surface sm:grid-cols-[1fr_auto]">
               {l.objectives.length > 0 && (
-                <div className="min-w-0">
+                <div className="min-w-0" data-read>
                   <p className="mb-2 flex items-center gap-2 font-semibold">
                     <Target className="size-4 text-accent" /> {t("lesson.objectives")}
                   </p>
@@ -215,7 +232,7 @@ export default function LessonPage() {
             </Card>
           )}
 
-          <div ref={bodyRef}>
+          <div ref={bodyRef} data-read className="reading" style={readingStyle}>
             <Markdown>{l.body}</Markdown>
           </div>
 
@@ -373,7 +390,7 @@ export default function LessonPage() {
           </section>
         </article>
 
-        <aside className="hidden xl:block">
+        <aside className={cn("hidden", !focus && "xl:block")}>
           <div className="sticky top-24">
             <Outline headings={headings} active={active} extra={extraSections} />
           </div>

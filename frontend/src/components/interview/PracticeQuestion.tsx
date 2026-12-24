@@ -1,8 +1,10 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Swords, XCircle } from "lucide-react";
 import { Markdown } from "@/components/Markdown";
+import { ListenButton } from "@/components/reader/ListenButton";
+import { MicButton } from "@/components/reader/MicButton";
 import { showReward } from "@/components/reward";
 import { Button } from "@/components/ui/button";
 import { Badge, Card } from "@/components/ui/card";
@@ -74,6 +76,8 @@ type Score = "0" | "1" | "2" | "3" | "4" | "5";
 export function PracticeQuestion({ bankId, question, onAnswered }: { bankId: string; question: InterviewQuestionView; onAnswered?: () => void }) {
   const t = useT();
   const qc = useQueryClient();
+  const questionRef = useRef<HTMLDivElement>(null);
+  const modelRef = useRef<HTMLDivElement>(null);
   const [answer, setAnswer] = useState("");
   const [score, setScore] = useState<Score>("0");
   const submit = useMutation({
@@ -104,8 +108,11 @@ export function PracticeQuestion({ bankId, question, onAnswered }: { bankId: str
           </Badge>
         )}
       </div>
-      <div className="mt-3 text-lg font-semibold leading-snug">
-        <Markdown className="[&>p]:my-0">{question.question}</Markdown>
+      <div className="mt-3 flex items-start gap-2 text-lg font-semibold leading-snug">
+        <div ref={questionRef} data-read className="min-w-0 flex-1">
+          <Markdown className="[&>p]:my-0">{question.question}</Markdown>
+        </div>
+        <ListenButton compact source={`question:${question.id}`} title={t("reader.question")} elements={() => (questionRef.current ? [questionRef.current] : [])} />
       </div>
 
       {!r ? (
@@ -116,9 +123,12 @@ export function PracticeQuestion({ bankId, question, onAnswered }: { bankId: str
             if (answer.trim()) submit.mutate();
           }}
         >
-          <label htmlFor="iv-answer" className="text-sm font-medium">
-            {t("grow.practice.yourAnswer")}
-          </label>
+          <div className="flex items-center justify-between gap-2">
+            <label htmlFor="iv-answer" className="text-sm font-medium">
+              {t("grow.practice.yourAnswer")}
+            </label>
+            <MicButton value={answer} onChange={setAnswer} maxLength={20000} />
+          </div>
           <Textarea
             id="iv-answer"
             value={answer}
@@ -187,8 +197,13 @@ export function PracticeQuestion({ bankId, question, onAnswered }: { bankId: str
             <p className="mt-2 whitespace-pre-wrap text-sm text-muted">{answer}</p>
           </details>
           <div className="rounded-xl border border-border bg-surface-2/50 p-4">
-            <p className="mb-2 text-sm font-semibold">{t("grow.practice.modelAnswer")}</p>
-            <Markdown>{r.modelAnswer}</Markdown>
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <p className="text-sm font-semibold">{t("grow.practice.modelAnswer")}</p>
+              <ListenButton compact source={`answer:${question.id}`} title={t("grow.practice.modelAnswer")} elements={() => (modelRef.current ? [modelRef.current] : [])} />
+            </div>
+            <div ref={modelRef} data-read>
+              <Markdown>{r.modelAnswer}</Markdown>
+            </div>
           </div>
           <div className="flex flex-wrap gap-2">
             {challenge && (

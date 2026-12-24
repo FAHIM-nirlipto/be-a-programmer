@@ -1,6 +1,7 @@
 import { useEffect, useState, type RefObject } from "react";
 import { cn } from "@/lib/utils";
 import { useT } from "@/lib/i18n";
+import { usePrefs } from "@/stores/prefs";
 
 export interface Heading {
   id: string;
@@ -87,6 +88,7 @@ export function Outline({ headings, active, extra }: { headings: Heading[]; acti
 /** Thin bar under the top bar showing how far the learner has read. */
 export function ReadingProgress() {
   const [p, setP] = useState(0);
+  const focus = usePrefs((s) => s.focus);
   useEffect(() => {
     const onScroll = () => {
       const max = document.documentElement.scrollHeight - window.innerHeight;
@@ -101,7 +103,7 @@ export function ReadingProgress() {
     };
   }, []);
   return (
-    <div className="pointer-events-none fixed inset-x-0 top-16 z-20 h-0.5 lg:left-64" aria-hidden>
+    <div className={cn("pointer-events-none fixed inset-x-0 z-20 h-0.5", focus ? "top-0" : "top-16 lg:left-64")} aria-hidden>
       <div className="h-full bg-gradient-brand transition-[width] duration-150" style={{ width: `${p}%` }} />
     </div>
   );

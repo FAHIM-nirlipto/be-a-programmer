@@ -37,6 +37,7 @@ import { SqlReportView, SqlSchema } from "@/components/challenge/SqlParts";
 import { HelpPanel } from "@/components/challenge/HelpPanel";
 import { SolutionCard } from "@/components/challenge/SolutionCard";
 import { HypothesisStep, MissionStepper, ScenarioStep } from "@/components/debug/Mission";
+import { ListenButton } from "@/components/reader/ListenButton";
 import { useMentor } from "@/stores/mentor";
 import { usePrefs } from "@/stores/prefs";
 import { cn } from "@/lib/utils";
@@ -201,9 +202,10 @@ function Workspace({ c }: { c: ChallengeView }) {
             <meta.icon className="size-5" />
           </span>
           <div className="min-w-0 flex-1">
-            <h1 className="font-display text-2xl font-bold leading-tight sm:text-3xl">{c.title}</h1>
-            <p className="mt-1 text-[15px] text-muted">{c.objective}</p>
+            <h1 data-read className="font-display text-2xl font-bold leading-tight sm:text-3xl">{c.title}</h1>
+            <p data-read className="mt-1 text-[15px] text-muted">{c.objective}</p>
           </div>
+          <ListenButton source={`challenge:${c.id}`} title={c.title} />
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <Badge tone="accent">{t(meta.labelKey)}</Badge>
@@ -259,7 +261,9 @@ function Workspace({ c }: { c: ChallengeView }) {
             </>
           )}
           <Panel title={isMission ? t("practice.challenge.yourTask") : t("practice.challenge.instructions")} icon={<BookOpen />}>
-            <Markdown>{c.instructions}</Markdown>
+            <div data-read>
+              <Markdown>{c.instructions}</Markdown>
+            </div>
             {(c.mustContain.length > 0 || c.mustNotContain.length > 0) && (
               <div className="mt-4 rounded-xl bg-surface-2 p-3 text-sm">
                 <p className="mb-1 font-semibold">{t("practice.challenge.codeReq")}</p>

@@ -16,7 +16,7 @@ export default defineConfig({
   },
   projects: [
     { name: "desktop", use: { ...devices["Desktop Chrome"] } },
-    { name: "mobile", use: { ...devices["Pixel 7"] }, testMatch: /smoke/ },
+    { name: "mobile", use: { ...devices["Pixel 7"] }, testMatch: /smoke|reader/ },
   ],
   webServer: {
     command: "npx vite --port 5178",

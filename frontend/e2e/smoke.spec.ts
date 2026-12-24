@@ -2,17 +2,19 @@ import { expect, test } from "@playwright/test";
 
 /** Every main page renders for a signed-in, onboarded learner, without errors or horizontal scrolling. */
 
-const PAGES = ["/dashboard", "/roadmaps", "/roadmaps/java", "/roadmaps/ai-agent-dev", "/roadmaps/blockchain", "/labs", "/labs?lab=chain", "/labs?lab=plan", "/labs?lab=priority", "/roadmaps/project-management", "/learn/agent-loop",
+const API = process.env.E2E_API_URL ?? "http://localhost:8095";
+
+const PAGES = ["/dashboard", "/roadmaps", "/roadmaps/java", "/roadmaps/ai-agent-dev", "/roadmaps/blockchain", "/labs", "/labs?lab=chain", "/labs?lab=plan", "/labs?lab=priority", "/roadmaps/project-management", "/learn/agent-loop", "/learn/java-variables",
   "/learn", "/challenges", "/debug-lab", "/playground",
   "/projects", "/mentor", "/interview", "/library", "/planner", "/portfolio", "/settings"];
 
 test("main pages render without errors at this viewport", async ({ page, request }) => {
   const name = "smoke" + Date.now().toString(36) + Math.floor(Math.random() * 1000);
-  const reg = await request.post("http://localhost:8095/api/auth/register", {
+  const reg = await request.post(`${API}/api/auth/register`, {
     data: { username: name, email: `${name}@example.org`, password: "password123" },
   });
   const session = await reg.json();
-  await request.put("http://localhost:8095/api/me/profile", {
+  await request.put(`${API}/api/me/profile`, {
     headers: { Authorization: `Bearer ${session.accessToken}` },
     data: { careerTrack: "python", experienceLevel: "SOME", onboarded: true },
   });

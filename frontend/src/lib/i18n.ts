@@ -5,6 +5,7 @@ import { grow } from "./i18n/grow";
 import { learn } from "./i18n/learn";
 import { practice } from "./i18n/practice";
 import { projects } from "./i18n/projects";
+import { reader } from "./i18n/reader";
 import { shell } from "./i18n/shell";
 
 /**
@@ -12,7 +13,7 @@ import { shell } from "./i18n/shell";
  * interface labels. Missing Bangla keys fall back to English, so adding a key in `en` is always safe.
  *
  * The texts of each area of the app live in their own file under `i18n/` (dashboard, learn, practice, projects,
- * grow, account, shell); this file holds the oldest shared keys and merges everything.
+ * grow, account, reader, shell); this file holds the oldest shared keys and merges everything.
  * Placeholders: `t("planner.daysLeft", { n: 3 })` fills `{n}` in "{n} days left".
  */
 const core = {
@@ -75,6 +76,7 @@ const en = {
   ...projects.en,
   ...grow.en,
   ...account.en,
+  ...reader.en,
 } as const;
 
 export type MessageKey = keyof typeof en;
@@ -140,6 +142,7 @@ const bn: Partial<Record<MessageKey, string>> = {
   ...projects.bn,
   ...grow.bn,
   ...account.bn,
+  ...reader.bn,
 };
 
 export function translate(lang: "en" | "bn", key: MessageKey, vars?: MessageVars): string {

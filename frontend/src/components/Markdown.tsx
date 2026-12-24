@@ -65,7 +65,7 @@ function CodeBlock({ language, meta, code, children }: { language: string; meta:
   const runnable = RUNNABLE.has(language) && !norun && !javaPartial && !(language === "sql" && !dataset);
   const available = runtimes.data?.runtimes?.[language as Language]?.available ?? true;
   return (
-    <div className="not-prose group my-5 overflow-hidden rounded-xl border border-border bg-code-bg">
+    <div data-code={language} className="not-prose group my-5 overflow-hidden rounded-xl border border-border bg-code-bg">
       <div className="flex items-center gap-2 border-b border-white/10 px-3 py-1.5">
         <span className="font-mono text-[11px] uppercase tracking-wider text-slate-400">
           {language === "text" ? t("shell.md.diagram") : language || t("shell.md.code")}

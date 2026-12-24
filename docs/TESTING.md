@@ -28,6 +28,9 @@ Python.
 Page tests mock the network (`fetch` or `@/lib/api`). Monaco is replaced with a `<textarea>` in tests because it
 does not run in jsdom.
 
+Browser tests: `npx playwright test`. `journey` and `smoke` need the real backend on port 8095; `reader` fakes the API and
+the speech engine, so it runs without a backend and on machines without voices.
+
 ## Manual end-to-end checklist (Python/Django learner)
 
 1. Register, then onboard as "Python Django Developer" with experience NONE. The dashboard recommends Foundations

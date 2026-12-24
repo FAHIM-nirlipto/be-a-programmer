@@ -6,6 +6,8 @@ import { ArrowLeft, Download, FileText, ListTree, Printer } from "lucide-react";
 import { BookmarkButton } from "@/components/library/BookmarkButton";
 import { categoryLabel } from "@/components/library/categories";
 import { extractToc } from "@/components/library/toc";
+import { ListenButton } from "@/components/reader/ListenButton";
+import { ReadingOptions, useReadingStyle } from "@/components/reader/ReadingView";
 import { Markdown } from "@/components/Markdown";
 import { Button } from "@/components/ui/button";
 import { Badge, Card, CardTitle } from "@/components/ui/card";
@@ -17,7 +19,7 @@ import { cn } from "@/lib/utils";
 
 /** Print only the article: hide the app chrome (sidebar, top bar, floating mentor) and page controls. */
 const printCss = (mentorLabel: string) => `@media print {
-  aside, header, .no-print, [aria-label="${mentorLabel}"] { display: none !important; }
+  aside, header, .no-print, [data-testid="reader-bar"], [aria-label="${mentorLabel}"] { display: none !important; }
   .lg\\:pl-64 { padding-left: 0 !important; }
   main { max-width: none !important; padding: 0 !important; }
   .print-article { border: 0 !important; padding: 0 !important; }
@@ -27,6 +29,7 @@ const printCss = (mentorLabel: string) => `@media print {
 export default function ResourcePage() {
   const t = useT();
   const { resourceId = "" } = useParams();
+  const readingStyle = useReadingStyle();
   const article = useRef<HTMLDivElement>(null);
   const res = useQuery({ queryKey: ["resource", resourceId], queryFn: () => http.get<Resource>(`/resources/${resourceId}`) });
   const category = res.data?.category;
@@ -78,10 +81,11 @@ export default function ResourcePage() {
       <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div className="min-w-0">
           <Badge tone="accent">{categoryLabel(r.category)}</Badge>
-          <h1 className="mt-2 text-2xl font-bold sm:text-3xl">{r.title}</h1>
+          <h1 data-read className="mt-2 text-2xl font-bold sm:text-3xl">{r.title}</h1>
           <p className="mt-1.5 max-w-3xl text-[15px] text-muted">{r.summary}</p>
         </div>
-        <div className="no-print flex shrink-0 flex-wrap gap-2">
+        <div className="no-print flex flex-wrap gap-2 lg:max-w-md lg:justify-end">
+          <ListenButton source={`resource:${r.id}`} title={r.title} />
           <BookmarkButton itemType="RESOURCE" itemId={r.id} />
           <Button
             variant="outline"
@@ -93,12 +97,15 @@ export default function ResourcePage() {
           <Button variant="outline" size="sm" onClick={() => window.print()}>
             <Printer /> {t("projects.resource.print")}
           </Button>
+          <ReadingOptions />
         </div>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_260px]">
         <article ref={article} className="print-article min-w-0 rounded-2xl border border-border bg-surface p-5 sm:p-8">
-          <Markdown className="[&_h2]:scroll-mt-24 [&_h3]:scroll-mt-24">{body}</Markdown>
+          <div data-read className="reading" style={readingStyle}>
+            <Markdown className="[&_h2]:scroll-mt-24 [&_h3]:scroll-mt-24">{body}</Markdown>
+          </div>
           <p className="mt-8 border-t border-border pt-3 text-xs text-muted">
             {t("projects.resource.source")} <code>{r.sourcePath}</code>
           </p>

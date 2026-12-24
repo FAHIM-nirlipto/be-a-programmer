@@ -219,6 +219,45 @@
 .prose-lesson pre {
   @apply overflow-x-auto font-mono text-[13.5px] leading-6;
 }
+/* Learner's own text size and spacing (components/reader/ReadingView). Code keeps its size so lines do not wrap. */
+.reading .prose-lesson {
+  font-size: calc(15.5px * var(--read-scale, 1));
+  line-height: calc(1.8 * var(--read-leading, 1));
+}
+:lang(bn) .reading .prose-lesson {
+  font-size: calc(16px * var(--read-scale, 1));
+  line-height: calc(2 * var(--read-leading, 1));
+}
+
+.reading .prose-lesson h2 {
+  font-size: 1.55em;
+  line-height: 1.35;
+}
+.reading .prose-lesson h3 {
+  font-size: 1.17em;
+  line-height: 1.45;
+}
+.reading .prose-lesson table {
+  font-size: 0.9em;
+}
+
+/* What the read-aloud player is saying right now. */
+::highlight(reader-sentence) {
+  background-color: color-mix(in srgb, var(--accent) 20%, transparent);
+}
+::highlight(reader-word) {
+  background-color: var(--spark);
+  color: #12142a;
+}
+[data-reading="block"] {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+@supports not selector(::highlight(x)) {
+  [data-reading="text"] {
+    background-color: color-mix(in srgb, var(--accent) 14%, transparent);
+  }
+}
 .hljs {
   background: transparent !important;
 }

@@ -1,6 +1,8 @@
 import { forwardRef, useEffect, useId, useRef, type KeyboardEvent } from "react";
 import { AlertTriangle, Bot, Cpu, SendHorizontal, Sparkles, UserRound } from "lucide-react";
 import { Markdown } from "@/components/Markdown";
+import { ListenButton } from "@/components/reader/ListenButton";
+import { MicButton } from "@/components/reader/MicButton";
 import { Badge } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/lib/i18n";
@@ -70,6 +72,8 @@ export function ChatThread({ messages, pending, className }: { messages: ThreadM
             </span>
             <div className="min-w-0 flex-1">
               <div
+                data-read
+                data-message={m.key}
                 className={cn(
                   "min-w-0 rounded-2xl rounded-tl-md border px-3.5 py-2.5 text-[14px]",
                   m.failed ? "border-danger/30 bg-danger-soft" : "border-border bg-surface",
@@ -77,7 +81,17 @@ export function ChatThread({ messages, pending, className }: { messages: ThreadM
               >
                 <Markdown className="text-[14px] [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">{m.content}</Markdown>
               </div>
-              {m.provider && <p className="mt-1 px-1 text-[11px] text-muted">{t("grow.chat.answeredBy", { provider: m.provider === "rule-based" ? t("grow.chat.ruleBased") : m.provider })}</p>}
+              <div className="mt-1 flex items-center gap-1 px-1">
+                {!m.failed && (
+                  <ListenButton
+                    compact
+                    source={`chat:${m.key}`}
+                    title={t("nav.mentor")}
+                    elements={() => Array.from(document.querySelectorAll<HTMLElement>(`[data-message="${m.key}"]`)).slice(-1)}
+                  />
+                )}
+                {m.provider && <p className="text-[11px] text-muted">{t("grow.chat.answeredBy", { provider: m.provider === "rule-based" ? t("grow.chat.ruleBased") : m.provider })}</p>}
+              </div>
             </div>
           </div>
         ),
@@ -135,6 +149,7 @@ export const Composer = forwardRef<
         placeholder={placeholder ?? t("grow.chat.placeholder")}
         className="max-h-40 min-h-12 flex-1 resize-y rounded-xl border border-border bg-surface px-3 py-2 text-[14px] leading-relaxed placeholder:text-muted focus-visible:outline-2 focus-visible:outline-ring"
       />
+      <MicButton value={value} onChange={onChange} maxLength={8000} />
       <Button type="submit" variant="accent" size="icon" loading={pending} disabled={!value.trim()} aria-label={t("grow.chat.send")}>
         {!pending && <SendHorizontal />}
       </Button>

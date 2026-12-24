@@ -30,6 +30,9 @@ import {
 import { CommandPalette, type PaletteLink } from "@/components/layout/CommandPalette";
 import { Logo } from "@/components/layout/Logo";
 import { MentorDrawer } from "@/components/mentor/MentorDrawer";
+import { ReaderBar } from "@/components/reader/ReaderBar";
+import { FocusExit } from "@/components/reader/ReadingView";
+import { SelectionTools } from "@/components/reader/SelectionTools";
 import { useStudyReminder } from "@/components/planner/reminder";
 import { http } from "@/lib/api";
 import { useT, type MessageKey } from "@/lib/i18n";
@@ -38,6 +41,7 @@ import type { Dashboard } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/stores/auth";
 import { usePrefs } from "@/stores/prefs";
+import { useReader } from "@/stores/reader";
 
 interface NavItem {
   to: string;
@@ -210,6 +214,8 @@ export function AppShell({ children }: { children?: ReactNode }) {
   const navigate = useNavigate();
   const location = useLocation();
   const setMentorOpen = usePrefs((s) => s.setMentorOpen);
+  const focus = usePrefs((s) => s.focus);
+  const reading = useReader((s) => s.status !== "idle");
   useEffect(() => setMobileOpen(false), [location.pathname]);
   useStudyReminder(); // daily study reminder fires on any signed-in page while a tab is open
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -236,7 +242,7 @@ export function AppShell({ children }: { children?: ReactNode }) {
         {t("shell.skipToContent")}
       </a>
       {/* Desktop sidebar */}
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-border bg-surface lg:flex">
+      <aside className={cn("fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-border bg-surface", !focus && "lg:flex")}>
         <Link to="/dashboard" className="flex h-16 items-center px-6">
           <Logo />
         </Link>
@@ -278,8 +284,8 @@ export function AppShell({ children }: { children?: ReactNode }) {
         </div>
       )}
 
-      <div className="lg:pl-64">
-        <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-border bg-bg/85 px-4 backdrop-blur sm:px-6">
+      <div className={cn(!focus && "lg:pl-64")}>
+        <header className={cn("sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-border bg-bg/85 px-4 backdrop-blur sm:px-6", focus && "hidden")}>
           <button type="button" onClick={() => setMobileOpen(true)} className="cursor-pointer rounded-lg p-2 hover:bg-surface-2 lg:hidden" aria-label={t("shell.nav.openMenu")}>
             <Menu className="size-5" />
           </button>
@@ -302,7 +308,7 @@ export function AppShell({ children }: { children?: ReactNode }) {
             <TopBarControls />
           </div>
         </header>
-        <main id="main" className="mx-auto w-full max-w-7xl px-4 pb-24 pt-6 sm:px-6 lg:pt-8">
+        <main id="main" className={cn("mx-auto w-full max-w-7xl px-4 pt-6 sm:px-6 lg:pt-8", reading ? "pb-48" : "pb-24", focus && "pt-16 lg:pt-16")}>
           {children ?? <Outlet />}
         </main>
       </div>
@@ -311,11 +317,18 @@ export function AppShell({ children }: { children?: ReactNode }) {
       <button
         type="button"
         onClick={() => setMentorOpen(true)}
-        className="glow fixed bottom-5 right-5 z-40 inline-flex cursor-pointer items-center gap-2 rounded-full bg-gradient-brand px-4 py-3 text-sm font-semibold text-white shadow-lg transition-transform hover:scale-[1.03]"
+        className={cn(
+          "glow fixed right-5 z-30 inline-flex cursor-pointer items-center gap-2 rounded-full bg-gradient-brand px-4 py-3 text-sm font-semibold text-white shadow-lg transition-transform hover:scale-[1.03]",
+          reading ? "bottom-24" : "bottom-5",
+          focus && "hidden",
+        )}
         aria-label={t("common.askMentor")}
       >
         <Bot className="size-5" /> <span className="hidden sm:inline">{t("common.askMentor")}</span>
       </button>
+      {focus && <FocusExit />}
+      <ReaderBar />
+      <SelectionTools />
       <MentorDrawer />
       <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} pages={pages} />
     </div>
