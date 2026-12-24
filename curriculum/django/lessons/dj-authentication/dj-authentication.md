@@ -52,6 +52,23 @@ quiz:
     options: ["With a GET link", "With a POST form that includes {% csrf_token %}", "With a DELETE request", "Any method works"]
     answer: 1
     explanation: Logging out through GET was deprecated in 4.1 and removed in 5.0, because any page could log you out with a hidden image tag. Use a small POST form.
+  - type: output
+    question: What does this print?
+    code: |
+      from urllib.parse import urlparse
+      for url in ["/events/", "//evil.test/x"]:
+          print(repr(urlparse(url).netloc), end=" ")
+    answer: "'' 'evil.test'"
+    explanation: A URL that starts with two slashes has a host, even without http. Checking only that next starts with a slash is therefore not enough to stop an open redirect.
+  - type: choice
+    question: Someone steals a copy of the database, including the django_session table and the password column. Which statement is correct?
+    options:
+      - "The passwords can be decrypted with SECRET_KEY"
+      - "Passwords must be guessed one by one against the hashes, but a stolen live session key could be used until it expires"
+      - "Nothing is at risk because everything is hashed"
+      - "The salt makes guessing impossible"
+    answer: 1
+    explanation: Hashing with a salt and many iterations makes guessing slow, not impossible. Session keys are a different secret, so after a leak you should delete the sessions and ask users with weak passwords to change them.
 exercise:
   prompt: >
     Complete `login()` and `logout()` for the simulated session. `login` must rotate the session key (call
@@ -281,6 +298,53 @@ print(make_password("campus-2026") == stored)   # new random salt, different str
 7. Django can also upgrade hashes: when the iteration count of a stored hash is lower than the current default,
    the next successful login re-hashes the password transparently.
 
+## Another worked example
+
+The first program dealt with passwords. After the password is accepted, two more things happen: the server has to
+**remember** the user across requests, and it has to send them on to the page they originally wanted, without
+letting an attacker choose that page.
+
+```python
+import secrets
+from urllib.parse import urlparse
+
+SESSIONS = {}                      # server side: session key -> data
+
+def safe_next(url, default="/events/"):
+    if not url or not url.startswith("/") or url.startswith("//") or "\\" in url:
+        return default
+    parts = urlparse(url)
+    return default if parts.scheme or parts.netloc else url
+
+def login_view(username, next_url=None):
+    key = secrets.token_urlsafe(16)               # a new, unguessable key
+    SESSIONS[key] = {"user": username}
+    return {"status": 302, "Location": safe_next(next_url), "Set-Cookie": key}
+
+def current_user(cookie):                          # what AuthenticationMiddleware does
+    return SESSIONS.get(cookie, {}).get("user", "AnonymousUser")
+
+response = login_view("rina", "/events/ai-meetup/register/")
+cookie = response["Set-Cookie"]
+print(response["status"], response["Location"])
+print(current_user(cookie), current_user("guessed-key"), current_user(None))
+for bad in ["https://evil.test/", "//evil.test/", "javascript:alert(1)", None]:
+    print(repr(bad), "->", safe_next(bad))
+del SESSIONS[cookie]                               # logout: forget on the server
+print(current_user(cookie))
+```
+
+What is new here:
+
+* The cookie holds only a random key; the user name stays in `SESSIONS` on the server. The first two lines are
+  `302 /events/ai-meetup/register/` and `rina AnonymousUser AnonymousUser`.
+* `safe_next` accepts only a path on this site. All four bad values are replaced by `/events/`. It is a teaching
+  version; in real code use Django's `url_has_allowed_host_and_scheme()`.
+* Logout deletes the entry on the server, so an old copy of the cookie is useless and the last line is
+  `AnonymousUser`.
+* An unknown or missing cookie is not an error. It simply means an anonymous visitor, which is why `request.user`
+  always exists.
+
 ## Common mistakes
 
 * **Storing raw passwords.** `user.password = "secret"` or `User.objects.create(password=...)` saves plain text,
@@ -294,6 +358,21 @@ print(make_password("campus-2026") == stored)   # new random salt, different str
   "accounts.User"` (a subclass of `AbstractUser`) *before* the first `migrate`. Switching later is painful.
 * **Trusting `next` blindly in your own login code.** Redirecting to any URL from the query string creates an open
   redirect. Django's views check it with `url_has_allowed_host_and_scheme()`.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, and compare with the expected result.
+
+1. **Read the parts.** Make a hash with `make_password("abc", salt="s1", iterations=10)` and print the second and
+   third parts of the string. *Expected:* `10 s1`.
+2. **Same salt, same hash.** Call `make_password("abc", "s1", 10)` twice and print whether the results are equal,
+   then repeat with salts `s1` and `s2`. *Expected:* `True` and then `False`.
+3. **Lock after three.** Write `attempt(name, ok)` that counts failed logins per name and returns `"locked"` once
+   there have been three failures, otherwise `"ok"` or `"wrong"`. Call it four times for `rina` with `False`.
+   *Expected:* `wrong`, `wrong`, `locked`, `locked`.
+
+If a password check fails unexpectedly, print the stored string and count the `$` signs - a raw password saved by
+mistake has none.
 
 ## Mini assignment
 

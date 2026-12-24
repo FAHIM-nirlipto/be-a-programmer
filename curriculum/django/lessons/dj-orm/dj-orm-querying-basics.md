@@ -56,6 +56,22 @@ quiz:
       0
       1 [1, 2]
     explanation: Holding a recipe for a query costs nothing; running it is what counts - exactly like an unevaluated QuerySet.
+  - type: output
+    question: What does this print?
+    code: |
+      rows = [1, 2, 3, 4, 5, 6, 7]
+      print(rows[:3], rows[3:6])
+    answer: "[1, 2, 3] [4, 5, 6]"
+    explanation: Slicing a QuerySet uses the same numbers. qs[:3] becomes LIMIT 3 and qs[3:6] becomes LIMIT 3 OFFSET 3, so the database returns only those rows.
+  - type: choice
+    question: You only need to know whether at least one published event exists. Which is the best choice?
+    options:
+      - "len(Event.objects.filter(is_published=True)) > 0"
+      - "Event.objects.filter(is_published=True).exists()"
+      - "list(Event.objects.filter(is_published=True))"
+      - "Event.objects.get(is_published=True)"
+    answer: 1
+    explanation: exists() asks the database for a yes or no without loading the rows. len() and list() load every row, and get() raises when there is more than one.
 exercise:
   prompt: >
     The tiny `QuerySet` class below supports `filter()` with exact matches. Add `exclude(**kwargs)` (keep rows that do
@@ -251,6 +267,55 @@ print("queries so far:", LazyQuery.executed)
 7. In the plain-Python model, `filter` and `order_by` only record steps; the counter changes from 0 to 1 when the
    list comprehension iterates the query.
 
+## Another worked example
+
+The first example showed **when** a query runs. This one shows **what** is sent. It turns keyword lookups such as
+`capacity__gte=100` into SQL with placeholders, which is the job the ORM does for you, and runs it on a real
+SQLite database.
+
+```python
+import sqlite3
+
+db = sqlite3.connect(":memory:")
+db.execute("CREATE TABLE event (title TEXT, capacity INTEGER)")
+db.executemany("INSERT INTO event VALUES (?, ?)",
+               [("AI Meetup", 120), ("Robot Race", 40), ("Python Night", 200)])
+
+LOOKUPS = {
+    "exact": ("= ?", lambda v: v),
+    "gte": (">= ?", lambda v: v),
+    "lt": ("< ?", lambda v: v),
+    "icontains": ("LIKE ?", lambda v: f"%{v}%"),     # SQLite LIKE ignores ASCII case
+}
+
+def filter_events(**conditions):
+    clauses, params = [], []
+    for key, value in conditions.items():
+        field, _, lookup = key.partition("__")
+        operator, prepare = LOOKUPS[lookup or "exact"]
+        clauses.append(f"{field} {operator}")
+        params.append(prepare(value))
+    sql = "SELECT title FROM event WHERE " + " AND ".join(clauses) + " ORDER BY title"
+    print(sql, params)
+    return [row[0] for row in db.execute(sql, params)]
+
+print(filter_events(capacity__gte=100))
+print(filter_events(title__icontains="python", capacity__lt=500))
+print(filter_events(title="'; DROP TABLE event; --"))
+print(db.execute("SELECT COUNT(*) FROM event").fetchone()[0])
+```
+
+What is new here:
+
+* `partition("__")` splits `capacity__gte` into the field and the lookup; a key without `__` means `exact`.
+* The SQL text and the values travel separately. The first call prints
+  `SELECT title FROM event WHERE capacity >= ? ORDER BY title [100]` and then `['AI Meetup', 'Python Night']`.
+  Two conditions are joined with `AND` and the second result is `['Python Night']`.
+* The hostile title is only a value, so it matches nothing (`[]`) and the table survives: the last line is `3`.
+  This is why the ORM protects you from SQL injection.
+* A real library must never build **field names** from user input, as they are placed in the SQL text. Django
+  checks every field name against the model and raises `FieldError` for an unknown one.
+
 ## Common mistakes
 
 * **Expecting `get()` to return `None`.** It raises; in views use `get_object_or_404`.
@@ -262,6 +327,21 @@ print("queries so far:", LazyQuery.executed)
 * **Using naive datetimes.** With `USE_TZ = True` (the default) use `django.utils.timezone.now()`, not
   `datetime.now()`, or Django warns about naive datetimes.
 * **Negative indexing.** `qs[-1]` is not supported; use `order_by("-field").first()` or `.last()`.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, and compare with the expected result.
+
+1. **One more lookup.** Add `gt` to `LOOKUPS` and print `filter_events(capacity__gt=120)`.
+   *Expected:* the SQL line and then `['Python Night']`.
+2. **First or None.** Write `first(rows)` that returns the first item or `None`, and print it for `[]` and for
+   `["a", "b"]` on one line. *Expected:* `None a`.
+3. **A strict get.** Write `get(rows)` that returns the only item, raises `LookupError("does not exist")` for an
+   empty list and `LookupError("multiple objects")` for two or more. Call it with `[]` inside `try` and print the
+   message. *Expected:* `does not exist`.
+
+If a query returns something odd, print the SQL and the parameters before looking at the data - in Django that is
+`print(queryset.query)`.
 
 ## Mini assignment
 

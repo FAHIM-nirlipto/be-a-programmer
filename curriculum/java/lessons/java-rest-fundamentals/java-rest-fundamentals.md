@@ -40,6 +40,32 @@ quiz:
     options: ["GET /api/getAllStudents", "POST /api/students/create", "GET /api/students?city=Dhaka&page=0&size=20", "GET /api/student_list.do"]
     answer: 2
     explanation: Use plural nouns for collections, let the HTTP method express the action, and use query parameters for filtering and paging.
+  - type: output
+    question: "This imitates a client that repeats a request after a timeout. What does it print?"
+    code: |
+      import java.util.*;
+
+      public class Main {
+          public static void main(String[] args) {
+              List<String> posted = new ArrayList<>();
+              Map<Integer, String> put = new HashMap<>();
+              for (int attempt = 1; attempt <= 3; attempt++) {
+                  posted.add("Rina");
+                  put.put(42, "Rina");
+              }
+              System.out.println("POST created " + posted.size());
+              System.out.println("PUT stored " + put.size());
+          }
+      }
+    answer: |
+      POST created 3
+      PUT stored 1
+    explanation: Each repeated POST adds another resource, but PUT writes the same resource under the same address. That is why PUT is idempotent and POST is not.
+  - type: choice
+    question: A student is already enrolled in a course and the client sends the same enrolment request again. The request is well formed. Which status describes the problem best?
+    options: ["200 OK", "400 Bad Request", "409 Conflict", "500 Internal Server Error"]
+    answer: 2
+    explanation: Nothing is wrong with the format and the server did not fail; the request clashes with the current state of the data, which is what 409 Conflict means.
 exercise:
   prompt: >
     Write a tiny router that answers with the status code a well-designed students API would return. The "database"
@@ -264,6 +290,53 @@ public class Main {
 6. The plain-Java version prints exactly what goes over the wire: a status line, a header and a JSON document.
    Real code uses Jackson (built into Spring Boot) instead of hand-made strings, which also escapes quotes safely.
 
+## Another worked example
+
+The first example showed a successful create and a missing resource. Real endpoints spend most of their code on
+**what can go wrong**. Here `POST /api/courses/{courseId}/enrollments` enrols a student, and every failure gets its
+own status code and a readable error body.
+
+```java
+import java.util.*;
+
+public class Main {
+    static final Set<Integer> COURSES = Set.of(10);
+    static final Set<String> enrolled = new HashSet<>();
+    static int seats = 2;
+
+    static String enrol(int courseId, String student) {
+        if (student == null || student.isBlank()) return error(400, "student is required");
+        if (!COURSES.contains(courseId)) return error(404, "course " + courseId + " not found");
+        if (enrolled.contains(student)) return error(409, student + " is already enrolled");
+        if (seats == 0) return error(409, "course is full");
+        enrolled.add(student);
+        seats--;
+        return "201 Created Location: /api/courses/" + courseId + "/enrollments/" + student;
+    }
+
+    static String error(int status, String detail) {
+        return status + " {\"status\":" + status + ",\"detail\":\"" + detail + "\"}";
+    }
+
+    public static void main(String[] args) {
+        System.out.println(enrol(10, "rina"));
+        System.out.println(enrol(10, "rina"));
+        System.out.println(enrol(10, ""));
+        System.out.println(enrol(99, "omar"));
+        System.out.println(enrol(10, "omar"));
+        System.out.println(enrol(10, "tania"));
+    }
+}
+```
+
+What is new here:
+
+* The URL is **nested**: an enrolment belongs to a course, so it lives under `/api/courses/{courseId}`.
+* The checks run from the cheapest and most basic (is the input usable?) to business rules (is there a seat?).
+* `409 Conflict` covers requests that are valid in form but clash with the current data: a duplicate or a full course.
+* Every error has the same JSON shape (`status`, `detail`), so a client can handle all of them with one piece of code.
+* The six lines start with `201`, `409`, `400`, `404`, `201` and `409`; the last one says `course is full`.
+
 ## Common mistakes
 
 * **Verbs in URLs** (`/createStudent`, `/deleteStudent?id=3`). The method is the verb.
@@ -275,6 +348,20 @@ public class Main {
 * **Unbounded lists.** `GET /api/orders` returning 2 million rows will take the server down. Paginate by default.
 * **Breaking clients silently.** Renaming a JSON field breaks every app that uses it. Add fields freely; remove or
   rename only in a new version.
+
+## Try it yourself
+
+Three short drills. Write the answer first, then check it against the lesson or the Playground.
+
+1. **Design the URL.** Write the method and URL that returns page 0, with 10 items, of the orders of customer 7.
+   *Expected:* `GET /api/customers/7/orders?page=0&size=10`.
+2. **Choose the status.** Give the status for: a request without any token, a valid user deleting somebody else's
+   order, and a successful delete. *Expected:* `401`, `403`, `204`.
+3. **Add a rule.** In the enrolment example add `DELETE`: a method `withdraw(student)` that returns `204` when the
+   student was enrolled and `404` otherwise, freeing the seat. Call it twice for `rina`. *Expected:* `204` then `404`,
+   while the data is the same after both calls.
+
+The third drill shows that idempotent is about the **state of the server**, not about getting the same status twice.
 
 ## Mini assignment
 

@@ -50,6 +50,22 @@ quiz:
       - "Scaling features"
     answer: 1
     explanation: With oob_score=True scikit-learn gives a free validation estimate without a separate hold-out set.
+  - type: output
+    question: What does this print?
+    code: |
+      n = 100
+      print(round((1 - 1 / n) ** n, 3))
+    answer: "0.366"
+    explanation: This is the chance that one row is never drawn in n draws with replacement. It is why about 37% of rows are out-of-bag for each tree.
+  - type: choice
+    question: A forest has 500 trees, but all of them were trained on the same rows with the same features and settings, with no randomness. How does it compare with one of those trees?
+    options:
+      - "It is 500 times more accurate"
+      - "It gives the same predictions, because identical errors do not cancel"
+      - "It cannot overfit"
+      - "It can now extrapolate"
+    answer: 1
+    explanation: Averaging helps only when the trees differ. Bootstrap rows and random feature subsets create that difference.
 exercise:
   prompt: >
     Build the two ingredients of a random forest. (1) For 3 trees, draw a **bootstrap sample** of 6 row indexes
@@ -237,6 +253,50 @@ print(dict(zip(features, perm.importances_mean.round(3))))
    `permutation_importance` on the test set measures how much the score drops when a feature is shuffled, which is
    usually more trustworthy.
 
+## Another worked example
+
+Forests also predict numbers, by **averaging**. This example builds 200 regression stumps on bootstrap samples of
+a delivery-time table and compares their answers with those of one stump.
+
+```python
+import random
+
+km = [1, 2, 3, 4, 5, 6, 7, 8]
+minutes = [11, 16, 19, 27, 30, 37, 39, 46]
+
+
+def fit_stump(rows):
+    best = None
+    for t in sorted({d for d, _ in rows}):
+        sides = [[m for d, m in rows if d <= t], [m for d, m in rows if d > t]]
+        if not all(sides):
+            continue
+        means = [sum(s) / len(s) for s in sides]
+        error = sum((m - mean) ** 2 for s, mean in zip(sides, means) for m in s)
+        if best is None or error < best[0]:
+            best = (error, t, means[0], means[1])
+    return best[1:]
+
+
+rng = random.Random(1)
+rows = list(zip(km, minutes))
+forest = [fit_stump([rng.choice(rows) for _ in rows]) for _ in range(200)]
+
+for d in (2, 4, 5, 7):
+    votes = [low if d <= t else high for t, low, high in forest]
+    t, low, high = fit_stump(rows)
+    print(f"km={d} one_stump={low if d <= t else high:.1f} forest={sum(votes) / len(votes):.1f}")
+```
+
+What is new here:
+
+* `rng.choice(rows)` called once per row is another way to draw a **bootstrap sample**.
+* Each tree returns a number, and the forest returns their mean, not a vote.
+* One stump knows only two values, so it prints `one_stump=15.3` for 2 km and `one_stump=35.8` for 4, 5 and 7 km.
+* The forest thresholds differ from tree to tree, so the average rises step by step: `forest=18.9`, `30.9`, `34.3`
+  and `37.3` for 2, 4, 5 and 7 km.
+* The averaged curve is smoother than any single tree, but it still cannot go beyond the training values.
+
 ## Common mistakes
 
 * **Too few trees** (10 or 20) and unstable results; start with a few hundred.
@@ -247,6 +307,15 @@ print(dict(zip(features, perm.importances_mean.round(3))))
 * **Forgetting `random_state`**, then wondering why scores change on every run.
 * **Using a forest as an excuse to skip feature engineering and leakage checks** - it will happily learn leaked
   answers too.
+
+## Try it yourself
+
+1. Three trees predict `10`, `12` and `17` for one house. *Expected:* the forest predicts `13.0`.
+2. Three trees predict `[1, 0, 1]`, `[1, 1, 0]` and `[0, 0, 1]` for three rows. Take the majority vote per row.
+   *Expected:* `[1, 0, 1]`.
+3. Compute `(1 - 1/n) ** n` for `n = 10` and `n = 1000`. *Expected:* `0.349` and `0.368`.
+
+Ask of every ensemble: how different are its members?
 
 ## Mini assignment
 

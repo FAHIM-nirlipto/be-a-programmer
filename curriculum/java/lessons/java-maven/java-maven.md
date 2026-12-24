@@ -72,7 +72,8 @@ quiz:
     explanation: Scope decides which classpaths a library is on. test scope makes the driver available while tests run, so they pass, but it is not on the runtime classpath of the application. A JDBC driver belongs in runtime scope.
 exercise:
   prompt: >
-    Maven picks dependency versions by comparing version strings. Input: two versions on one line, e.g.
+    Maven compares version numbers, for example in version ranges and when it looks for newer releases. Input: two
+    versions on one line, e.g.
     `3.9.10 3.9.9`. Print `NEWER`, `OLDER` or `SAME` describing the first version compared to the second.
     Compare numerically part by part; missing parts count as 0 (so `3.9` equals `3.9.0`). The starter compares
     the strings as text, which is wrong.

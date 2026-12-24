@@ -1,0 +1,68 @@
+id: java-modern-ch-predict-patterns
+title: Which case catches it?
+module: java-modern
+type: predict-output
+difficulty: hard
+minutes: 12
+objective: Trace record equality, a leaking list and the order of guarded cases without running the program.
+lessons: [java-modern]
+language: java
+instructions: |
+  Read the program slowly and write down its seven lines of output. Three questions guide you:
+
+  * What does the generated `equals` of a record compare?
+  * Who else holds a reference to the list?
+  * Which case is the **first** one whose type *and* guard match?
+code: |
+  import java.util.ArrayList;
+  import java.util.List;
+
+  public class Main {
+      record Team(String name, List<String> members) {}
+
+      static String label(Object value) {
+          return switch (value) {
+              case null -> "nothing";
+              case String s when s.isBlank() -> "blank text";
+              case String s -> s.length() + " letters";
+              case Team(String name, List<String> m) when m.size() > 1 -> name + " with " + m.size();
+              case Team t -> t.name() + " alone";
+              default -> "other";
+          };
+      }
+
+      public static void main(String[] args) {
+          List<String> names = new ArrayList<>(List.of("Rina"));
+          Team first = new Team("QA", names);
+          Team second = new Team("QA", List.of("Rina"));
+          System.out.println(first.equals(second));
+          names.add("Arif");
+          System.out.println(first.equals(second));
+          System.out.println(label(first));
+          System.out.println(label(second));
+          System.out.println(label("   "));
+          System.out.println(label(null));
+          System.out.println(label(names));
+      }
+  }
+answer: |
+  true
+  false
+  QA with 2
+  QA alone
+  blank text
+  nothing
+  other
+hints:
+  - "Two lists are equal when they contain equal elements in the same order, even if one is an ArrayList and the other comes from List.of."
+  - "names and first.members() are the same list. What does names.add change?"
+  - "The text of three spaces is a String. Check the guard of the first String case before you look at the second. An ArrayList is neither a String nor a Team."
+explanation: |
+  At first both teams have the name QA and a list with `Rina`, so the generated `equals` returns `true`. `names.add("Arif")`
+  changes the very list that `first` holds, because the record has no compact constructor with `List.copyOf`. Now the lists
+  differ and the answer is `false`. A record inside a `HashSet` would become impossible to find in the same way.
+
+  `label(first)` sees two members, so the guarded record pattern matches. `second` still has one member, fails the guard and
+  reaches `case Team t`. Three spaces are blank, so the first `String` case wins. `case null` makes `null` an ordinary value;
+  without that line the call would throw a `NullPointerException` in spite of the `default`. The list itself is a different
+  type and ends in `default`, which is necessary here because `Object` is not sealed.

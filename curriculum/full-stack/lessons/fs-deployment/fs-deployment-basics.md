@@ -54,6 +54,22 @@ quiz:
     options: ["PORT=8080", "LOG_LEVEL=INFO", "DB_PASSWORD=Xk9!pq2", "APP_ENV=staging"]
     answer: 2
     explanation: Logs are copied to many systems and read by many people. Secrets must be masked (DB_PASSWORD=****) or not logged at all.
+  - type: output
+    question: A flag is read from the environment. What does this print?
+    code: |
+      value = "false"
+      print(bool(value), value.strip().lower() in ("1", "true", "yes"))
+    answer: "True False"
+    explanation: Any non-empty string is truthy, so bool("false") is True. Environment values are strings and must be compared with the accepted words.
+  - type: choice
+    question: A teammate puts the payment provider's secret key in `VITE_PAYMENT_SECRET` and adds `.env` to .gitignore. Is the key safe?
+    options:
+      - "Yes, because .env is not committed"
+      - "No, VITE_ variables are written into the JavaScript bundle that every visitor downloads"
+      - "Yes, because Vite encrypts environment variables"
+      - "No, only because the variable name is too long"
+    answer: 1
+    explanation: Keeping it out of Git does not keep it out of the build output. A secret key belongs on the backend, which calls the provider itself.
 exercise:
   prompt: >
     Many projects keep local settings in a `.env` file. Complete `parse_env(text)` so that it ignores blank lines and
@@ -264,6 +280,58 @@ server {
 S3 + CloudFront, Nginx). The backend needs a process that runs continuously - a VM, a container platform or a PaaS
 (Render, Railway, Fly.io, Heroku-style). Many teams host the two separately and point the frontend at the API URL.
 
+## Another worked example
+
+Configuration values arrive as **strings**, and several sources can set the same key. This example merges three
+layers (defaults, a config file, environment variables) and converts each value to a proper type. The environment
+wins.
+
+```python
+def to_bool(text):
+    value = text.strip().lower()
+    if value in ("1", "true", "yes", "on"):
+        return True
+    if value in ("0", "false", "no", "off"):
+        return False
+    raise ValueError(f"not a boolean: {text!r}")
+
+
+SCHEMA = {"PORT": int, "DEBUG": to_bool, "SITE_NAME": str}
+
+
+def build_config(*layers):
+    merged = {}
+    for name, values in layers:
+        for key, raw in values.items():
+            if key in SCHEMA:
+                merged[key] = (raw, name)
+    config = {}
+    for key, convert in SCHEMA.items():
+        raw, source = merged[key]
+        config[key] = convert(raw)
+        print(f"{key}={config[key]!r} (from {source})")
+    return config
+
+
+defaults = {"PORT": "8080", "DEBUG": "true", "SITE_NAME": "Shop"}
+config_file = {"PORT": "8000", "SITE_NAME": "Dhaka Shop"}
+environment = {"DEBUG": "False", "HOME": "/home/app"}
+
+config = build_config(("default", defaults), ("file", config_file), ("env", environment))
+print(config["PORT"] + 1, bool("False"), config["DEBUG"])
+```
+
+What is new here:
+
+* **Precedence** is just the order of merging: a later layer overwrites an earlier one, so a server can change one
+  value without editing any file.
+* Only keys in `SCHEMA` are taken, so unrelated environment variables such as `HOME` are ignored.
+* `bool("False")` is `True`, a classic deployment bug. `to_bool` accepts only known words and fails loudly on a typo.
+* Printing where each value came from makes "why is it using port 8000?" a one-line answer. Do not print secrets
+  this way.
+* The output is `PORT=8000 (from file)`, `DEBUG=False (from env)`, `SITE_NAME='Dhaka Shop' (from file)` and
+  `8001 True False`.
+
 ## Common mistakes
 
 * **Committing `.env` or `application-prod.yml` with real passwords.** Add them to `.gitignore`, commit an
@@ -276,6 +344,19 @@ S3 + CloudFront, Nginx). The backend needs a process that runs continuously - a 
   variable for the API base URL.
 * **Forgetting `try_files`** - the home page works but refreshing any other route returns 404.
 * **Exposing the app port to the internet** next to the proxy, which bypasses HTTPS and any rules the proxy enforces.
+
+## Try it yourself
+
+Change the configuration programs from the two examples.
+
+1. **One more layer.** Add `("cli", {"PORT": "9999"})` as the last layer. *Expected:* `PORT=9999 (from cli)` and
+   the last line starts with `10000`.
+2. **A required key.** Add `"DB_URL": str` to `SCHEMA` without giving it a value anywhere. Replace the resulting
+   `KeyError` with your own message. *Expected:* `missing configuration: DB_URL`.
+3. **Stricter production.** In `load_config` from the code example, also report an error when `APP_ENV` is `prod`
+   and `APP_LOG_LEVEL` is `DEBUG`. *Expected:* `{"APP_ENV": "prod"}` now produces two errors.
+
+A configuration mistake should stop the application at startup, not surprise a customer an hour later.
 
 ## Mini assignment
 

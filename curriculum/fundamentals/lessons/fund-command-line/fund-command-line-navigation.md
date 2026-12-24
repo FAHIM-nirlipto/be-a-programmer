@@ -45,6 +45,23 @@ quiz:
     options: ["Get-ChildItem -Force", "Get-Content", "Set-Location -Hidden", "dir /hidden"]
     answer: 0
     explanation: Get-ChildItem (alias ls or dir) lists items; -Force includes hidden and system items.
+  - type: output
+    question: This Python program uses the same path rules as the shell. What does it print?
+    code: |
+      import posixpath
+      here = "/home/rina/projects/app"
+      print(posixpath.normpath(posixpath.join(here, "../../notes.txt")))
+    answer: "/home/rina/notes.txt"
+    explanation: The first .. leaves app, the second leaves projects, and then notes.txt is looked up inside /home/rina.
+  - type: choice
+    question: "`report.txt` and `summary.txt` both exist. What happens when you run `mv report.txt summary.txt` in bash?"
+    options:
+      - "The two files are joined together"
+      - "bash always asks you to confirm first"
+      - "summary.txt is replaced by report.txt without any warning"
+      - "Nothing, because the target already exists"
+    answer: 2
+    explanation: By default mv overwrites the target silently. Use mv -i when you want to be asked first.
 ---
 
 ## Why it matters
@@ -187,6 +204,37 @@ Two habits that make you fast:
 Names with spaces need quotes: `cd "My Documents"`. Better still, avoid spaces in project folder names - use
 `my-project`.
 
+## Another worked example
+
+Your downloads folder is a mess, and you want to sort it into `images` and `docs` without the mouse. You build a
+practice folder first, so nothing real can be damaged.
+
+```bash norun
+mkdir -p tidy-demo/downloads tidy-demo/sorted/images tidy-demo/sorted/docs
+cd tidy-demo/downloads
+touch cat.jpg dog.jpg bill.pdf notes.pdf
+ls                          # look before you move
+mv *.jpg ../sorted/images/
+mv *.pdf ../sorted/docs/
+ls                          # now empty: prints nothing
+cd ../sorted
+ls images
+ls docs
+cp -r docs docs-backup      # copy the whole folder
+ls
+cd ../..
+rm -r tidy-demo             # remove the practice folder
+```
+
+What is new here:
+
+* `mkdir -p` creates several nested folders in one command, including the parents that do not exist yet.
+* `*` is a **wildcard**: `*.jpg` means every name that ends in `.jpg`, so one `mv` moves many files.
+* `../sorted/images/` is a relative path that goes up one level and then down another branch.
+* Run `ls` before a wildcard `mv` or `rm`, so you know which files will match.
+* The first `ls` shows `bill.pdf  cat.jpg  dog.jpg  notes.pdf`, the second shows nothing, `ls images` shows
+  `cat.jpg  dog.jpg`, `ls docs` shows `bill.pdf  notes.pdf`, and the last `ls` shows `docs  docs-backup  images`.
+
 ## Common mistakes
 
 * **Running a command in the wrong folder.** Before `rm` or `git init`, check where you are with `pwd`.
@@ -197,6 +245,20 @@ Names with spaces need quotes: `cd "My Documents"`. Better still, avoid spaces i
 * **Forgetting quotes around spaces.** `cd My Documents` is read as two arguments and fails.
 * **Typing cmd.exe commands in bash.** `dir` and `del` are Windows commands; on Linux use `ls` and `rm`.
 * **Thinking nothing happened.** No output does not mean failure; check with `ls`.
+
+## Try it yourself
+
+Work in a new practice folder, never in a folder with real files.
+
+1. Create `drill/a/b` with one command, go into `b`, then return to `drill` with one command.
+   *Expected:* `pwd` ends in `drill/a/b` first and in `drill` afterwards.
+2. In `drill`, create `one.txt` and `two.txt`, then move both into `a` using a wildcard.
+   *Expected:* `ls a` shows `b`, `one.txt` and `two.txt`.
+3. From inside `drill/a/b`, show the content of a file in `drill/a` using a relative path, after writing `hello`
+   into `one.txt`.
+   *Expected:* `cat ../one.txt` prints `hello`.
+
+Say the full path of where you are before every command that changes or deletes something.
 
 ## Mini assignment
 

@@ -1,0 +1,103 @@
+id: ba-business-case-ch-compare-options
+title: "Which option deserves the money?"
+module: ba-business-case
+type: build-feature
+difficulty: medium
+minutes: 25
+objective: "Rank options by net present value and recommend doing nothing when none of them earns the required rate."
+lessons: [ba-business-case]
+language: python
+instructions: |
+  The investment committee compares options by adding up all payments and taking the largest total. This favours options whose money arrives late, and it always recommends something. Build two features into the program:
+
+  1. Calculate the **net present value** instead of the plain total: the payment of year `t` is divided by `(1 + rate)` to the power of `t`. The first payment belongs to year 0.
+  2. Recommend `do nothing` if no option has an NPV **above 0**.
+
+  Input: the first line holds the rate in percent and the number of options. Each further line holds a name and the net payments from year 0 on; the number of years can differ.
+
+  Output: for each option, in the order of the input, the name and the NPV with one decimal place. Then `recommend: ` and the name of the option with the highest NPV.
+
+  Example input:
+
+  ```text
+  10 2
+  fast -100 120 0
+  slow -100 0 128
+  ```
+
+  Output:
+
+  ```text
+  fast 9.1
+  slow 5.8
+  recommend: fast
+  ```
+starter: |
+  def value(rate, flows):
+      # TODO: payments that come later must count less
+      return sum(flows)
+
+  first = input().split()
+  rate = float(first[0]) / 100
+  count = int(first[1])
+
+  best_name, best_value = None, None
+  for _ in range(count):
+      name, *numbers = input().split()
+      result = value(rate, [float(x) for x in numbers])
+      print(f"{name} {result:.1f}")
+      if best_value is None or result > best_value:
+          best_name, best_value = name, result
+
+  # TODO: is the best option good enough?
+  print("recommend:", best_name)
+hints:
+  - "You need the number of the year for each payment. enumerate(flows) gives you the pairs (0, first), (1, second) and so on."
+  - "Divide each payment by (1 + rate) ** year and add up the results."
+  - "The value of doing nothing is 0. What happens if you start with best_name = \"do nothing\" and best_value = 0?"
+tests:
+  - name: example - the later money is worth less
+    input: "10 2\nfast -100 120 0\nslow -100 0 128\n"
+    expected: "fast 9.1\nslow 5.8\nrecommend: fast"
+  - name: the larger investment wins
+    input: "10 2\nbuy -100 60 60\nbuild -300 200 200\n"
+    expected: "buy 4.1\nbuild 47.1\nrecommend: build"
+  - name: no option is good enough
+    input: "12 2\nA -500 100 100\nB -200 50 50\n"
+    expected: "A -331.0\nB -115.5\nrecommend: do nothing"
+  - name: a plain gain that does not reach the rate
+    input: "10 1\npilot -100 50 60\n"
+    expected: "pilot -5.0\nrecommend: do nothing"
+    hidden: true
+  - name: options with different numbers of years
+    input: "10 2\nlong -100 40 40 40\nshort -100 115\n"
+    expected: "long -0.5\nshort 4.5\nrecommend: short"
+    hidden: true
+  - name: rate 0 and exactly nothing gained
+    input: "0 1\neven -50 25 25\n"
+    expected: "even 0.0\nrecommend: do nothing"
+    hidden: true
+explanation: |
+  The neat part is the starting value. "Do nothing" is an ordinary option with the value 0, so it simply enters the race first: `best_name, best_value = "do nothing", 0`. An option must be **better** than that, and no special case is needed at the end.
+
+  The test with the pilot is the most instructive one. 50 + 60 is more than 100, so everybody sees a gain of 10. At a rate of 10% it is a loss of 5: the company could have earned more elsewhere with the same money.
+
+  Two warnings for real life. Options with different numbers of years are only roughly comparable, because after the short one the money is free again. And the highest NPV is not automatically the right choice: `build` needs three times the money of `buy`. Whether that amount is available, and how certain the payments are, belongs
+  next to the number.
+solution: |
+  def value(rate, flows):
+      return sum(flow / (1 + rate) ** year for year, flow in enumerate(flows))
+
+  first = input().split()
+  rate = float(first[0]) / 100
+  count = int(first[1])
+
+  best_name, best_value = "do nothing", 0       # doing nothing is an option, too
+  for _ in range(count):
+      name, *numbers = input().split()
+      result = value(rate, [float(x) for x in numbers])
+      print(f"{name} {result:.1f}")
+      if result > best_value:
+          best_name, best_value = name, result
+
+  print("recommend:", best_name)

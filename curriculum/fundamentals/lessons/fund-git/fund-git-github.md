@@ -62,6 +62,26 @@ quiz:
       - "I changed some files in the checkout module because there was a problem"
     answer: 1
     explanation: Short (about 50 characters), imperative mood ("Fix", not "Fixed"), says what and where, no trailing period. Details go in the body.
+  - type: output
+    question: A protected branch needs one approval and a green CI. What does this print?
+    code: |
+      approvals = 1
+      ci_passed = False
+      if approvals >= 1 and ci_passed:
+          print("merge")
+      else:
+          print("blocked")
+    answer: blocked
+    explanation: Both conditions must be true. The approval is there, but CI has failed.
+  - type: choice
+    question: What is the difference between `git fetch` and `git pull`?
+    options:
+      - "fetch uploads commits and pull downloads them"
+      - "fetch only downloads the new commits; pull downloads them and also merges them into your branch"
+      - "They are two names for exactly the same command"
+      - "fetch deletes the remote branch"
+    answer: 1
+    explanation: fetch lets you look at the remote work first. pull is fetch followed by merge.
 exercise:
   prompt: >
     Your team wants a small check for commit message subjects. A subject is GOOD when it starts with a capital
@@ -218,6 +238,45 @@ take comments personally, answer every one, and say thank you. Review is about t
 **A useful README** answers: What is this? How do I install and run it? How do I run the tests? What does it look
 like (a screenshot or example output)? Who made it and under which licence?
 
+## Another worked example
+
+Your team protects `main`: a pull request can be merged only when its rules are satisfied. This program imitates
+those rules and explains why each pull request can or cannot be merged.
+
+```python
+pull_requests = [
+    {"number": 17, "author": "rina", "approved_by": ["karim"], "ci": "passed", "conflicts": False},
+    {"number": 18, "author": "karim", "approved_by": ["karim"], "ci": "passed", "conflicts": False},
+    {"number": 19, "author": "mina", "approved_by": ["rina"], "ci": "failed", "conflicts": True},
+]
+
+def blockers(pr):
+    problems = []
+    others = [name for name in pr["approved_by"] if name != pr["author"]]
+    if not others:
+        problems.append("needs approval from a teammate")
+    if pr["ci"] != "passed":
+        problems.append("CI is not green")
+    if pr["conflicts"]:
+        problems.append("has merge conflicts")
+    return problems
+
+for pr in pull_requests:
+    problems = blockers(pr)
+    if problems:
+        print(f"PR #{pr['number']} blocked: " + ", ".join(problems))
+    else:
+        print(f"PR #{pr['number']} can be merged")
+```
+
+What is new here:
+
+* Approving your own pull request does not count, which is why the list `others` leaves the author out.
+* A pull request can have **several** blockers at once, so the function collects all of them before reporting.
+* Merge conflicts block a merge even when a review exists: update your branch from `main`, resolve them and push.
+* The output is `PR #17 can be merged`, `PR #18 blocked: needs approval from a teammate` and
+  `PR #19 blocked: CI is not green, has merge conflicts`.
+
 ## Common mistakes
 
 * **`git push --force` on a shared branch** overwrites teammates' commits. If you truly must after a rebase of your
@@ -229,6 +288,19 @@ like (a screenshot or example output)? Who made it and under which licence?
   deleting the commit is not enough.
 * **Empty or default README.** A portfolio repo with no explanation looks abandoned.
 * **Ignoring a red CI check** and asking someone to "just merge it". Read the log, reproduce locally, fix it.
+
+## Try it yourself
+
+Do these with a practice repository of your own on GitHub.
+
+1. Run `git remote -v` inside your local project.
+   *Expected:* two lines for `origin`, one marked `(fetch)` and one marked `(push)`.
+2. Edit `README.md` on the GitHub website and commit there, then run `git fetch` followed by `git status`.
+   *Expected:* Git says your branch is behind `origin/main` by 1 commit, and your file is not changed yet.
+3. Now run `git pull` and open the file again.
+   *Expected:* the change you made on the website is in your local file.
+
+Run `git status` whenever you are unsure; it usually tells you the next command.
 
 ## Mini assignment
 

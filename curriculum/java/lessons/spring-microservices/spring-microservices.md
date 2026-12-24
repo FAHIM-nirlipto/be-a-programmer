@@ -53,6 +53,27 @@ quiz:
       System.out.println(state + " " + failures);
     answer: "OPEN 3"
     explanation: The success in the middle resets the count; the last three failures in a row reach the threshold.
+  - type: output
+    question: "What does this plain-Java code print?"
+    code: |
+      double chain = 1;
+      for (double availability : new double[] {0.99, 0.99, 0.99}) chain *= availability;
+      System.out.println(Math.round(chain * 1000) / 10.0);
+    answer: "97.0"
+    explanation: >
+      In a synchronous chain every service must be up, so availabilities multiply: 0.99 three times is about 97.0%,
+      worse than any single service.
+  - type: choice
+    question: A broker delivers the same LoanCreated event twice to the notification service. What should the consumer do?
+    options:
+      - "Nothing special, brokers always deliver exactly once"
+      - "Be idempotent: remember the event id and skip an event it has already processed"
+      - "Crash, so that someone notices"
+      - "Delete the loan in the loan service"
+    answer: 1
+    explanation: >
+      Most brokers promise at-least-once delivery, so duplicates happen. Processing an event a second time must not
+      send a second e-mail or change the data again.
 exercise:
   prompt: >
     Implement a minimal circuit breaker. CLOSED: calls go through; 3 consecutive failures switch to OPEN. OPEN:
@@ -297,6 +318,63 @@ class LoanEventsPublisher {
 7. Micrometer Tracing adds a trace id to logs and outgoing calls, so a single borrow can be followed through
    gateway, loan service, catalog service and the Kafka consumer.
 
+## Another worked example
+
+The first example protected a synchronous call. This one shows the asynchronous side and its two classic problems:
+publishing an event **reliably** (the outbox pattern) and receiving it **more than once** (an idempotent consumer).
+
+```java
+import java.util.*;
+
+public class Main {
+    record Event(String id, String text) {}
+
+    static final List<Event> outbox = new ArrayList<>();      // saved in the same transaction as the loan
+    static final Set<String> processed = new HashSet<>();     // the consumer's own table
+
+    static void borrow(int loanId) {
+        outbox.add(new Event("evt-" + loanId, "LoanCreated " + loanId));
+    }
+
+    static void consume(Event e) {
+        if (!processed.add(e.id())) {
+            System.out.println("skip duplicate " + e.id());
+            return;
+        }
+        System.out.println("send e-mail for " + e.text());
+    }
+
+    static void relay(boolean crashBeforeMarking) {            // reads the outbox and publishes
+        for (Event e : new ArrayList<>(outbox)) {
+            consume(e);
+            if (crashBeforeMarking) {
+                System.out.println("relay crashed");
+                return;
+            }
+            outbox.remove(e);
+        }
+    }
+
+    public static void main(String[] args) {
+        borrow(1);
+        borrow(2);
+        relay(true);
+        relay(false);
+        System.out.println("left in outbox: " + outbox.size());
+    }
+}
+```
+
+What is new here:
+
+* The event is stored **with** the loan, so it cannot be lost between "committed" and "sent". A separate relay
+  publishes it afterwards.
+* The relay crashes after delivering event 1 but before removing it, so it delivers event 1 **again**. That is
+  at-least-once delivery.
+* The consumer remembers ids it has handled. `Set.add` returns `false` for a known id.
+* The output is `send e-mail for LoanCreated 1`, `relay crashed`, `skip duplicate evt-1`,
+  `send e-mail for LoanCreated 2`, `left in outbox: 0`.
+
 ## Common mistakes
 
 * **Splitting too early** or along technical layers ("database service", "validation service") instead of business
@@ -309,6 +387,19 @@ class LoanEventsPublisher {
 * **Distributed transactions across services.** Use local transactions plus events (and the outbox pattern for
   reliable publishing) and design for eventual consistency.
 * **No tracing or correlation ids.** Debugging across five services by reading five unrelated log files is hopeless.
+
+## Try it yourself
+
+Three drills.
+
+1. **Break idempotency.** Remove the `processed` check and run the worked example again. *Expected:* the e-mail for
+   loan 1 is sent twice.
+2. **Backoff delays.** Print the waiting times for 4 retries starting at 200 ms and doubling each time. *Expected:*
+   `200`, `400`, `800`, `1600`.
+3. **Sync or async.** For "check the book exists before lending" and "send a welcome e-mail", choose a style and give
+   one reason. *Expected:* synchronous for the first (the answer is needed now), asynchronous for the second.
+
+For every remote call ask two questions: what if it is slow, and what if it happens twice?
 
 ## Mini assignment
 

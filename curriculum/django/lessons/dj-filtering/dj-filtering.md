@@ -45,6 +45,23 @@ quiz:
       - "In the serializer's to_representation"
     answer: 1
     explanation: Filters are optional client input. Security rules belong in get_queryset; filter backends then narrow that queryset further.
+  - type: output
+    question: What does this print?
+    code: |
+      requested = "-capacity,password"
+      allowed = {"starts_at", "capacity"}
+      print([f for f in requested.split(",") if f.lstrip("-") in allowed])
+    answer: "['-capacity']"
+    explanation: An ordering whitelist removes unknown fields. The leading minus is ignored when checking the name, so -capacity is allowed and password is dropped.
+  - type: choice
+    question: An API uses filterset_fields = ["is_free"]. A student then adds ?is_free=true to a list of their own registrations built by get_queryset(). Which rows come back?
+    options:
+      - "Free registrations of every student"
+      - "Only that student's registrations that are also free, because the filter narrows the safe queryset"
+      - "All registrations, because filters replace get_queryset"
+      - "Nothing, because filters and get_queryset cannot be combined"
+    answer: 1
+    explanation: get_queryset() runs first and the filter backend narrows its result, so a filter can never widen what a user may see.
 exercise:
   prompt: >
     This function applies query-string filters to a list of events. It supports `venue` and `starts_after`, but
@@ -245,6 +262,45 @@ class EventViewSet(viewsets.ReadOnlyModelViewSet):
 7. Filters only ever **narrow** what `queryset`/`get_queryset()` returns, which is why visibility rules belong
    there.
 
+## Another worked example
+
+The notice board offers a single search box and a sort menu at the same time. This script combines free-text search
+(as DRF's `SearchFilter` does) with a whitelisted `ordering` parameter.
+
+```python
+from urllib.parse import parse_qs
+
+EVENTS = [
+    {"title": "Robotics Fair", "venue": "Main Hall", "capacity": 120},
+    {"title": "Career Day", "venue": "Auditorium", "capacity": 300},
+    {"title": "Robot Race", "venue": "Lab 2", "capacity": 40},
+]
+ALLOWED_ORDERING = {"title", "capacity"}
+
+def list_events(query):
+    params = {k: v[0] for k, v in parse_qs(query).items()}
+    rows = EVENTS
+    for term in params.get("search", "").lower().split():
+        rows = [e for e in rows if term in e["title"].lower() or term in e["venue"].lower()]
+    order = params.get("ordering", "title")
+    if order.lstrip("-") not in ALLOWED_ORDERING:
+        order = "title"
+    rows = sorted(rows, key=lambda e: e[order.lstrip("-")], reverse=order.startswith("-"))
+    return [e["title"] for e in rows]
+
+for query in ["search=robot&ordering=-capacity", "ordering=venue", "search=hall+fair"]:
+    print(query, "->", list_events(query))
+```
+
+What is new here:
+
+* Several search words are combined with AND, and each word may match any of the search fields.
+* A field outside the whitelist is ignored and the default order is used, so nobody can sort by hidden data.
+* `+` in a query string means a space, and `parse_qs` decodes it.
+* The output is `search=robot&ordering=-capacity -> ['Robotics Fair', 'Robot Race']`, then
+  `ordering=venue -> ['Career Day', 'Robot Race', 'Robotics Fair']`, then
+  `search=hall+fair -> ['Robotics Fair']`.
+
 ## Going further
 
 **Several lookups for one field without a class.** `filterset_fields` also accepts a dictionary, which is often
@@ -298,6 +354,20 @@ invalid value returns 400. These tests catch the day someone renames a parameter
   Pass `distinct=True` to that filter, or call `.distinct()` in the filter method.
 * **Expecting `?is_free=yes` to work.** The DRF flavour of `BooleanFilter` understands `true` and `false`; spellings
   such as `yes` are treated as "no filter", so the client silently gets every event. Document the accepted values for your frontend team.
+
+## Try it yourself
+
+Use the `list_events` function from the worked example.
+
+1. Call `list_events("search=lab")`.
+   *Expected:* `['Robot Race']`.
+2. Call `list_events("ordering=capacity")`.
+   *Expected:* `['Robot Race', 'Robotics Fair', 'Career Day']`.
+3. Add a `min_capacity` parameter that returns an error message `"min_capacity: Enter a number."` for bad input,
+   then call `list_events("min_capacity=lots")`.
+   *Expected:* the message instead of a crash with `ValueError`.
+
+Keep every filter a small step that only narrows the previous result.
 
 ## Mini assignment
 

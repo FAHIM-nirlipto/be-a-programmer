@@ -74,6 +74,30 @@ quiz:
       - "The class attribute is deleted"
     answer: 1
     explanation: Assigning through an instance creates an instance attribute that shadows the class attribute for that object only.
+  - type: output
+    question: What does this print?
+    code: |
+      class Team:
+          members = []
+
+          def add(self, name):
+              self.members.append(name)
+
+      a = Team()
+      b = Team()
+      a.add("Rina")
+      print(b.members)
+    answer: "['Rina']"
+    explanation: members is one list stored on the class. append changes that shared list, so every instance sees it. Create the list in __init__ instead.
+  - type: choice
+    question: "`x = Dog(\"Rex\", 3)` and `y = x`. Then `y.age = 4`. What is `x.age`?"
+    options:
+      - "3, because y is a copy"
+      - "4, because x and y are two names for the same object"
+      - "An AttributeError"
+      - "None"
+    answer: 1
+    explanation: Assignment never copies an object. Both names refer to one instance.
 exercise:
   prompt: >
     Complete the `BankAccount` class. `deposit` must add to the balance and `withdraw` must subtract, but only if
@@ -272,6 +296,64 @@ except Exception as e:
 Note: annotations in a dataclass are **not enforced** at runtime. `Item("Pen", "cheap")` happily stores the
 string. Type checkers such as mypy catch that - you will meet them in the Type Hints lesson.
 
+## Another worked example
+
+The first example had independent objects. Real programs also have objects that **hold other objects**, and a class
+attribute that is useful on purpose: here every ticket gets the next number automatically.
+
+```python
+from dataclasses import dataclass, field
+
+
+class Ticket:
+    next_number = 1                      # class attribute: one counter for all tickets
+
+    def __init__(self, title):
+        self.number = Ticket.next_number
+        Ticket.next_number += 1
+        self.title = title
+        self.done = False
+
+    def close(self):
+        self.done = True
+
+
+@dataclass
+class Board:
+    name: str
+    tickets: list = field(default_factory=list)
+
+    def add(self, title):
+        ticket = Ticket(title)
+        self.tickets.append(ticket)
+        return ticket
+
+    def open_titles(self):
+        return [t.title for t in self.tickets if not t.done]
+
+
+web = Board("Web")
+app = Board("App")
+login = web.add("Fix login")
+web.add("Add search")
+crash = app.add("Crash on start")
+
+login.close()
+print(login.number, crash.number, Ticket.next_number)
+print(web.open_titles(), app.open_titles())
+print(web.tickets[0] is login, web.tickets[0].done)
+```
+
+What is new here:
+
+* **A class attribute as a shared counter.** It is updated through the class name, `Ticket.next_number += 1`. Writing
+  `self.next_number += 1` would create a separate attribute on one object. The first line is `1 3 4`.
+* **Composition.** A `Board` *has* tickets and its methods create and search them.
+* **Each board has its own list** thanks to `default_factory`, so the second line is
+  `['Add search'] ['Crash on start']`.
+* **Variables hold references.** `login` and `web.tickets[0]` are the same object, so closing one is visible through
+  the other: `True True`.
+
 ## Common mistakes
 
 * **Forgetting `self`.** `def deposit(amount):` inside a class fails with
@@ -284,6 +366,19 @@ string. Type checkers such as mypy catch that - you will meet them in the Type H
 * **Calling the class without parentheses.** `acc = BankAccount` stores the class itself, not a new object.
 * **Using a class where a function is enough.** A class with only `__init__` and one method is often just a
   function in disguise. Use classes when you have state that several operations share.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, and compare with the expected result.
+
+1. **First class.** Write `Rectangle(width, height)` with a method `area()`. Print the area of `Rectangle(3, 4)`.
+   *Expected:* `12`.
+2. **State that changes.** Write `Light` with `is_on` starting as `False` and a method `toggle()`. Toggle one light
+   three times and print `is_on`. *Expected:* `True`.
+3. **Dataclass.** Define a dataclass `Song` with `title: str` and `seconds: int = 180`, make a list of two songs and
+   print the total seconds after giving one of them `200`. *Expected:* `380`.
+
+For every new class, first say which data it keeps and which questions it answers; write the code after that.
 
 ## Mini assignment
 

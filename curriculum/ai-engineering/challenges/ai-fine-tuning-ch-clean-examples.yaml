@@ -1,0 +1,149 @@
+id: ai-fine-tuning-ch-clean-examples
+title: Clean a fine-tuning dataset
+module: ai-fine-tuning
+type: write-code
+difficulty: medium
+minutes: 30
+objective: Find invalid, duplicated and contradictory training examples before they teach a model the wrong thing.
+lessons: [ai-fine-tuning]
+language: python
+instructions: |
+  A support team exported examples for fine-tuning as JSONL, one JSON object per line with the keys `input` and `output`.
+  Write the check that runs before every training job. Read all lines from stdin and sort each one into exactly one group:
+
+  * **invalid** - the line is not valid JSON, is not an object with both keys, or one of the two texts is empty (or only
+    spaces). The values themselves are always text.
+  * **conflicts** - after making the inputs comparable, the same input appears with **different** outputs. Then nobody knows
+    which is right, so **all** rows with this input count as conflicts.
+  * **duplicates** - the same input appears again with the same output. The first row is kept, the others are duplicates.
+  * **kept** - everything else.
+
+  Two inputs are the same if they are equal after ignoring upper/lower case and extra spaces. Outputs are compared exactly,
+  after removing spaces at both ends. Ignore completely empty lines. Print four lines:
+
+  ```text
+  kept 2
+  duplicates 1
+  conflicts 0
+  invalid 1
+  ```
+starter: |
+  import json
+  import sys
+
+  groups = {}          # comparable input -> list of outputs
+  invalid = 0
+  for line in sys.stdin.read().splitlines():
+      if not line.strip():
+          continue
+      # TODO: read the JSON safely, count invalid rows, and add good rows to groups
+
+  kept = duplicates = conflicts = 0
+  # TODO: look at every group and decide
+
+  print("kept", kept)
+  print("duplicates", duplicates)
+  print("conflicts", conflicts)
+  print("invalid", invalid)
+hints:
+  - You can only recognise a conflict after reading all lines. Collect the outputs of each input first, then judge each group.
+  - "A comparable input: \" \".join(text.lower().split()). Reading row[\"input\"] can raise KeyError, and on a list it raises TypeError."
+  - "For each group: if len(set(answers)) > 1, all of them are conflicts. Otherwise one is kept and len(answers) - 1 are duplicates."
+tests:
+  - name: one duplicate and one empty input
+    input: |
+      {"input": "Where is my parcel?", "output": "delivery"}
+      {"input": "where is  my PARCEL?", "output": "delivery"}
+      {"input": "I want my money back", "output": "returns"}
+      {"input": "", "output": "other"}
+    expected: |
+      kept 2
+      duplicates 1
+      conflicts 0
+      invalid 1
+  - name: contradictory labels
+    input: |
+      {"input": "Payment failed", "output": "billing"}
+      {"input": "payment failed", "output": "other"}
+      {"input": "Payment failed", "output": "billing"}
+      {"input": "Rider was rude", "output": "delivery"}
+    expected: |
+      kept 1
+      duplicates 0
+      conflicts 3
+      invalid 0
+  - name: many kinds of invalid lines
+    input: |
+      {"input": "Hello", "output": "other"}
+      {"input": "Bye", "output": "other"
+      ["Hello", "other"]
+      {"input": "Refund please"}
+      {"input": "Refund please", "output": "  "}
+
+      {"input": "HELLO ", "output": "other"}
+    expected: |
+      kept 1
+      duplicates 1
+      conflicts 0
+      invalid 4
+    hidden: true
+  - name: duplicates and a conflict together
+    input: |
+      {"input": "A", "output": "x"}
+      {"input": "a", "output": "x"}
+      {"input": " A ", "output": "x"}
+      {"input": "B", "output": "x"}
+      {"input": "b", "output": "y"}
+    expected: |
+      kept 1
+      duplicates 2
+      conflicts 2
+      invalid 0
+    hidden: true
+  - name: an empty file
+    input: ""
+    expected: |
+      kept 0
+      duplicates 0
+      conflicts 0
+      invalid 0
+    hidden: true
+explanation: |
+  The decision needs the whole file: when the first "Payment failed" arrives, it still looks fine. So the program first
+  collects all outputs per comparable input and judges the groups afterwards. A set of the outputs shows at once whether a
+  group contradicts itself. Invalid lines are counted, not silently skipped, because a sudden jump in that number tells you
+  that the export is broken. In a real project the conflicts go back to the people who label the data, and usually the
+  labelling guide needs a clearer sentence.
+solution: |
+  import json
+  import sys
+
+  groups = {}          # comparable input -> list of outputs
+  invalid = 0
+  for line in sys.stdin.read().splitlines():
+      if not line.strip():
+          continue
+      try:
+          row = json.loads(line)
+          text, answer = row["input"].strip(), row["output"].strip()
+      except (json.JSONDecodeError, KeyError, TypeError):
+          invalid += 1
+          continue
+      if not text or not answer:
+          invalid += 1
+          continue
+      key = " ".join(text.lower().split())
+      groups.setdefault(key, []).append(answer)
+
+  kept = duplicates = conflicts = 0
+  for answers in groups.values():
+      if len(set(answers)) > 1:
+          conflicts += len(answers)
+      else:
+          kept += 1
+          duplicates += len(answers) - 1
+
+  print("kept", kept)
+  print("duplicates", duplicates)
+  print("conflicts", conflicts)
+  print("invalid", invalid)

@@ -1,0 +1,196 @@
+id: pm-rescue-and-close
+title: "Take Over a Red Project, Rescue It and Close It"
+track: project-management
+level: professional
+hours: 35
+summary: >
+  Take over a project that is reported as almost green, find out its real state with earned value, give the steering group
+  honest options, run six weeks of delivery under pressure, and close it with a report that others can learn from.
+scenario: |
+  **Surma Health** (fictional) runs five clinics in Sylhet. A vendor, **Delta Byte**, is building a stock system for the
+  clinic pharmacies, so that medicines no longer expire on the shelf or run out. The project manager has left. You take
+  over at the end of month 5 of 8. The last status report says: "GREEN. 21 of 40 lakh taka spent, about half finished."
+
+  You find this table on the shared drive. Amounts are in thousand taka. The column *accepted* does not come from the old
+  report: a pharmacist went through the packages with you and counted only what a clinic has tested and accepted.
+
+  | Package | Budget | Planned until today | Reported | Accepted |
+  |---|---|---|---|---|
+  | Project management | 400 | 60% | 60% | 60% |
+  | Stock screens | 1000 | 100% | 90% | 70% |
+  | Purchase orders | 800 | 75% | 70% | 40% |
+  | Expiry warnings | 500 | 40% | 20% | 0% |
+  | Old stock data moved | 600 | 50% | 30% | 10% |
+  | Training and launch | 700 | 0% | 0% | 0% |
+
+  In your first three days you also learn:
+
+  * The accounts show 2100 as paid. In a drawer lies an invoice of 300 from the vendor for work done in month 4.
+  * Eleven wishes were agreed with the vendor by phone. None is written down, and two of them contradict each other.
+  * The contract has a fixed price. 70% of the vendor's price has been paid, and it contains no word about who owns the code.
+  * The risk register was last opened in month 1. It contains the line "Data - medium".
+  * The vendor's best developer works on another customer's project for three days a week.
+  * The pharmacists enter everything twice, on paper and in the test system, and two of them have stopped doing so.
+  * An inspection of the medicine stock takes place in month 9. Its date cannot move.
+
+  The steering group (managing director, head of pharmacy, head of finance) meets in ten days.
+functional:
+  - "A diagnosis with PV, EV, AC, CPI, SPI, EAC and TCPI, calculated once from the old report and once from the facts, and an explanation of the difference"
+  - "A list of causes with evidence, separated from symptoms and opinions"
+  - "A change log for the eleven phone agreements (you invent the wishes): impact, decision, date, and who decided"
+  - "A repaired risk and issue register with at least ten entries, owners and dates"
+  - "A decision paper for the steering group with three or four options, including stopping the project"
+  - "A new baseline after the decision, a Definition of Done and a payment plan linked to accepted results"
+  - "Six weekly status reports from the simulation below, a decision log and at least one escalation message"
+  - "A closing report with a fair comparison of plan and result, a handover list, the benefit with a date and a name, and four usable lessons"
+nonFunctional:
+  - "The first report after the takeover names the bad news in its first lines"
+  - "Work counts as finished only when somebody outside the project team has accepted it"
+  - "No sentence blames a person: conditions, decisions and facts only"
+  - "Every forecast names its assumption, and at least two different ones are compared"
+  - "Changes to the baseline are visible, dated and approved, and the old baseline remains readable"
+  - "The options are calculated in the same way, so that the preferred one does not only look better"
+architecture: |
+  ```text
+   days 1-3          days 4-7            days 8-10          weeks 1-6            end
+   FACTS      -->    DIAGNOSIS    -->    DECISION    -->    CONTROL LOOP   -->   CLOSING
+   accounts          EVM twice           3-4 options        +-> plan week        acceptance
+   accepted work     causes              recommendation     |   event (dice)     handover
+   contract          change log          steering group     |   act, decide      benefit
+   conversations     risks, issues       new baseline       +-- report           lessons
+  ```
+
+  Roll a dice at the start of each of the six simulated weeks. If a number comes up again, take the next unused one:
+
+  | Dice | What happens |
+  |---|---|
+  | 1 | The vendor's best developer is moved completely to the other customer |
+  | 2 | The head of pharmacy wants a report for the inspection that nobody has mentioned so far |
+  | 3 | The test import shows that every eighth medicine has two different names |
+  | 4 | The vendor sends an invoice for "additional work" of 350 thousand taka |
+  | 5 | A clinic reports that the pilot system was not available for four hours |
+  | 6 | Good news: a pharmacist offers to train her colleagues herself |
+
+  For each event you write down: effect on scope, time, money and risk, who decides, what you tell whom, and what changes
+  in the registers.
+tasks:
+  - "Separate the facts from the claims on one page, and list what you still have to check yourself"
+  - "Calculate the project status from the old report first, and understand why it looked harmless"
+  - "Calculate it again with accepted work and with all costs that have been incurred, and explain both corrections in simple words"
+  - "Talk to the vendor, a pharmacist and finance (role play, or write the questions and likely answers), with the same three questions for each"
+  - "Rebuild the change log, and decide for each wish: in, out or later"
+  - "Work out three or four options up to the inspection, with money, date, scope and risk for each"
+  - "Prepare the conversation with the vendor: accepted results, the developer's time, the rights to the code, the open invoice"
+  - "Write the decision paper, and let three people play the steering group with different interests"
+  - "Run the six weeks with the dice, one status report per week on one page, and keep the logs up to date"
+  - "Close the project, also if your steering group decided to stop it"
+  - "Compare your first forecast with the end of the simulation, and write down what you misjudged"
+milestones:
+  - id: m1
+    title: "The truth on one page"
+    description: "The real status is known, and it can be proven."
+    acceptance:
+      - "From the old report: PV 2340, EV 1980, AC 2100, so CPI 0.94 and SPI 0.85"
+      - "From the facts: EV 1320 and AC 2400, so CPI 0.55 and SPI 0.56"
+      - "The two forecasts are compared: about 7273 if the work goes on like this (BAC / CPI), and 5080 if the rest goes as planned (AC + BAC - EV)"
+      - "TCPI is 1.68 (1.675), and one sentence says what that means for the original budget of 4000"
+      - "The page can be read without knowing earned value"
+  - id: m2
+    title: "Causes and registers"
+    description: "It is clear why the project is in this state and what is still threatening it."
+    acceptance:
+      - "At least five causes are backed by evidence, and at least two of them lie on the customer's side"
+      - "All eleven changes have an impact and a decision, and the contradicting pair has been resolved by a named person"
+      - "The entry Data - medium has been rewritten as cause, event and effect, with a response"
+      - "The unclear rights to the code are treated as a risk with an owner and a date"
+  - id: m3
+    title: "The decision"
+    description: "The steering group decides knowingly, and not out of hope."
+    acceptance:
+      - "One option is to stop, with its cost and what could still be used"
+      - "At least one option makes the scope smaller, so that the inspection date can be kept"
+      - "Money that has already been spent is not used as an argument for continuing"
+      - "The decision, its reason and its date are in the decision log, and the new baseline has been approved"
+      - "The remaining payments to the vendor depend on accepted results"
+  - id: m4
+    title: "Six weeks of control"
+    description: "The project is steered through events, week by week."
+    acceptance:
+      - "Six status reports of one page each use the same RAG limits, agreed before the first week"
+      - "Each event has left a trace in at least one register or log"
+      - "At least one change was rejected or postponed, with a reason and a friendly sentence for the person who wanted it"
+      - "One escalation message has the effect, the reason, what was tried, two options and a date, in at most twelve lines"
+  - id: m5
+    title: "Closing"
+    description: "The project ends in an orderly way, and the next one benefits from it."
+    acceptance:
+      - "The comparison of plan and result says what was not delivered and compares like with like"
+      - "The handover list has at least eight entries, each with a new owner, and one of them is the access data"
+      - "The benefit, for example the value of expired medicines per month, has a number from before, a goal, a date and a person"
+      - "Each of the four lessons has a fact, a number, an action and a moment, and one of them is about something that went well"
+readme: |
+  # Surma Health pharmacy stock: rescue and closing
+
+  > Practice project with a fictional company and invented numbers.
+
+  ## 1. Status in 60 seconds
+  - **Overall:** RED / AMBER / GREEN
+  - **Needed from you, by when:**
+  - **Finished and accepted:** ... of 4000 thousand taka
+  - **Forecast:** ... to ..., depending on ...
+
+  ## 2. Diagnosis
+  | Measure | Old report | Facts | What it means in plain words |
+  |---|---|---|---|
+  | PV | | | |
+  | EV | | | |
+  | AC | | | |
+  | CPI | | | |
+  | SPI | | | |
+  | EAC (assumption) | | | |
+  | TCPI | | | |
+
+  ### Causes
+  | Cause | Evidence | Side | What we change |
+  |---|---|---|---|
+
+  ## 3. Decision paper
+  | Option | Scope | Date | Cost to finish | Main risk | What happens to the inspection |
+  |---|---|---|---|---|---|
+
+  Recommendation:
+  Decision, by whom, on:
+
+  ## 4. Registers
+  ### Change log
+  | Id | Wish | From | Days | Money | Risk | Decision | By | Date |
+  |---|---|---|---|---|---|---|---|---|
+
+  ### Risks and issues
+  | Id | R or I | Cause - event - effect | Rating | Response or action | Owner | Due | Status |
+  |---|---|---|---|---|---|---|---|
+
+  ### Decision log
+  | Date | Decision | By | Reason |
+  |---|---|---|---|
+
+  ## 5. New baseline and payments
+  | Result | Accepted when | Accepted by | Date | Payment |
+  |---|---|---|---|---|
+
+  ## 6. Weekly reports
+  `reports/week-1.md` to `reports/week-6.md`
+
+  ## 7. Closing report
+  Result against goals, plan and actual, open points, handover, benefit, lessons, thanks.
+
+  ## 8. What I misjudged
+reviewChecklist:
+  - "The numbers for the old report and for the facts can both be recalculated from the scenario"
+  - "Unpaid work that has already been done is part of the actual cost"
+  - "The recommendation follows from the comparison, and stopping was seriously examined"
+  - "The status reports tell a consistent story, and the colours follow the agreed limits"
+  - "Requests from powerful people went through the same path as all others"
+  - "The vendor is held to the agreement without being made the scapegoat"
+  - "The closing report also names what was not achieved"
+  - "No real names, patient data or confidential numbers appear anywhere"

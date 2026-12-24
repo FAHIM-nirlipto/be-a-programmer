@@ -51,6 +51,24 @@ quiz:
       - "A CVSS score"
     answer: 1
     explanation: A Software Bill of Materials (common formats - CycloneDX and SPDX) lets you answer "are we affected?" in minutes when a new advisory is published.
+  - type: output
+    question: What does this print?
+    code: |
+      def parse(v):
+          parts = [int(p) for p in v.split(".")]
+          return tuple(parts + [0] * (3 - len(parts)))
+      print(parse("2.0") == parse("2.0.0"), parse("2.0.10") < parse("2.0.7"))
+    answer: "True False"
+    explanation: Padding makes 2.0 and 2.0.0 the same tuple, and 10 is compared with 7 as a number, so 2.0.10 is the newer release.
+  - type: choice
+    question: An advisory names a package that is not in your requirements.txt, but it is in your lock file. What does that mean?
+    options:
+      - "You are not affected, because you never asked for it"
+      - "It is a transitive dependency that you ship, so check its installed version against the affected range"
+      - "The lock file is wrong and should be deleted"
+      - "Only the author of the package that needs it can do anything"
+    answer: 1
+    explanation: Code you did not choose still runs in your application. Check the version, then upgrade it directly or upgrade the dependency that pulls it in.
 exercise:
   prompt: >
     The release script sorts versions with sorted(), which compares strings, so 1.10.0 comes before 1.2.0.
@@ -194,6 +212,49 @@ ADV-0003: pillow 10.0.0 is affected (>=9.0,<10.0.1) - upgrade to 10.0.1
 5. Real versions can be messier (`2.0.0rc1`, `1.2.3-beta`, epochs). Production tools use the ecosystem's rules -
    in Python, the `packaging` library - so use `pip-audit`, `npm audit` or OSV-Scanner rather than this toy in CI.
 
+## Another worked example
+
+The checker above tells you that `urllib3` is affected. The next question in real work is "we never asked for it, so
+who pulled it in?". The answer tells you which direct dependency to upgrade. This program walks a small dependency
+tree and prints every chain that leads to a package.
+
+```python
+DEPENDS_ON = {
+    "my-shop": ["requests", "boto3", "jinja2"],
+    "requests": ["urllib3", "idna"],
+    "boto3": ["botocore"],
+    "botocore": ["urllib3"],
+    "jinja2": ["markupsafe"],
+}
+
+def chains_to(target, package="my-shop", path=()):
+    path = path + (package,)
+    if package == target:
+        return [path]
+    found = []
+    for child in DEPENDS_ON.get(package, []):
+        if child not in path:                       # never walk in a circle
+            found += chains_to(target, child, path)
+    return found
+
+chains = chains_to("urllib3")
+for chain in chains:
+    print(" -> ".join(chain))
+print("upgrade or check:", sorted({chain[1] for chain in chains}))
+print("unused package:", chains_to("flask"))
+```
+
+What is new here:
+
+* A dependency tree is a **graph**: the same package can be reached along several roads, and fixing only one of them
+  may leave the old version in place.
+* `chains_to` calls itself for each child and carries the `path` so far. The `child not in path` check stops an
+  endless loop if two packages depend on each other.
+* The program prints `my-shop -> requests -> urllib3` and `my-shop -> boto3 -> botocore -> urllib3`, then
+  `upgrade or check: ['boto3', 'requests']`.
+* For `flask` there is no chain, so the last line is `unused package: []` - a quick way to say "we are not affected".
+* Real tools give the same answer: `npm ls <package>` in npm and `pipdeptree -r -p <package>` in Python.
+
 ## Common mistakes
 
 * **Comparing versions as strings.** `"1.10.0" < "1.9.0"` is `True` in Python.
@@ -204,6 +265,20 @@ ADV-0003: pillow 10.0.0 is affected (>=9.0,<10.0.1) - upgrade to 10.0.1
   major versions. Small, regular updates are safer.
 * **Trusting a package because of its name.** Typosquats (`reqeusts`) and dependency confusion (a public package
   with the same name as your internal one) are real attacks. Use trusted registries and verify names.
+
+## Try it yourself
+
+Three short drills. Run the code ones on your own computer and compare with the expected result.
+
+1. **Numbers, not text.** Turn `"3.10.2"` and `"3.9.18"` into tuples of ints and print the larger version as text.
+   *Expected:* `3.10.2`.
+2. **Read a caret range.** For npm's `^2.3.0`, decide which of `2.3.0`, `2.9.1`, `3.0.0` and `2.2.9` may be
+   installed. *Expected:* `2.3.0` and `2.9.1`.
+3. **Extend the tree.** Add `"idna"` to the list under `"botocore"` in the worked example and call
+   `chains_to("idna")`. *Expected:* two chains, one through `requests` and one through `boto3`.
+
+When an advisory arrives, write down the installed version, the affected range and the chain before you change
+anything.
 
 ## Mini assignment
 

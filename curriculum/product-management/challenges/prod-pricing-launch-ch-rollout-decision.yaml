@@ -1,0 +1,52 @@
+id: prod-pricing-launch-ch-rollout-decision
+title: "All gates are green. Go on?"
+module: prod-pricing-launch
+type: code-reading
+difficulty: medium
+minutes: 15
+objective: Decide about the next rollout stage when the average looks good and one group suffers.
+lessons: [prod-pricing-launch]
+language: text
+instructions: |
+  Nouka Pay is an invented wallet. A new way to pay electricity bills has been open to 20% of the users since Sunday. It is
+  Wednesday, 11:00. According to the plan, today is the day for 50%.
+
+  You are the person who may continue, hold or stop. Read the plan and the numbers completely.
+code: |
+  PLAN     go on if     failed payments < 2%   and  calls < 30 a day
+           go back if   failed payments > 4%   or   money is missing
+
+  NUMBERS  Wednesday, 11:00, stage 20%
+    failed payments        1.6%          OK
+    calls about bills      22 a day      OK
+    missing money          0 cases       OK
+
+  DETAILS  failed payments by phone
+    newer phones           85% of users      0.2% failed
+    older phones           15% of users      9.5% failed
+
+  CHAT     support: "Callers say they press Pay three times and then go to the shop."
+           engineering: "We know the reason, the fix needs two days. We can switch the
+           feature off for older phones only. The old way of paying still works there."
+question: What do you decide?
+options:
+  - "Go on to 50% today. All conditions of the plan are met, and changing the rules afterwards would be unfair."
+  - "Go back to 0% for everybody until the fix is ready, because a payment feature must never contain errors."
+  - "Stay at 20%, switch the feature off for older phones now, fix it, and look at both groups again on Friday."
+  - "Stay at 20% and change nothing for a week, so that there is more data about the older phones."
+answer: 2
+hints:
+  - Calculate the average again from the two groups. What does it hide?
+  - Who pays the price for each of the four decisions, and is there one that costs nobody very much?
+explanation: |
+  0.85 × 0.2% + 0.15 × 9.5% is about 1.6%. The average is correct, and it hides that nearly one in ten payments fails on older
+  phones. These people press three times and then walk to the shop. At 50% there would be two and a half times as many of them.
+
+  Switching off one group helps at once, because the old way still works there. The other 85% keep a feature that works well.
+  The fix takes two days, so Friday is a realistic date.
+
+  * Conditions in a plan are a help and not a reason to look away. The mistake was in the plan: it had no line for groups. Add
+    one before the next stage: "no group above 3%".
+  * Going back to 0% would be right if money were missing or nobody knew the reason. Here it would take something useful away
+    from many people.
+  * A week without a change produces more data about a problem that you already understand, paid for by your customers.

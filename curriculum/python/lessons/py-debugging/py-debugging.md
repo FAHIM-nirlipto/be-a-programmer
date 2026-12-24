@@ -67,6 +67,26 @@ quiz:
       - "The file email.py is missing"
     answer: 1
     explanation: KeyError means a missing dictionary key. Check the dict's real keys (print(d.keys())) - often a spelling or case difference.
+  - type: output
+    question: What does this print?
+    code: |
+      def add_item(item, basket=[]):
+          basket.append(item)
+          return basket
+
+      add_item("tea")
+      print(add_item("milk"))
+    answer: "['tea', 'milk']"
+    explanation: The default list is created once, when the function is defined, so both calls share it. Printing id(basket) in each call would expose the shared object.
+  - type: choice
+    question: A function returns a wrong total for a 10,000-line input file, with no traceback. What is the most efficient first step?
+    options:
+      - "Rewrite the function from scratch"
+      - "Shrink the input, for example by halving it repeatedly, until a few lines still show the wrong result"
+      - "Wrap the whole function in try/except"
+      - "Add print statements after every line of the whole program"
+    answer: 1
+    explanation: A tiny failing input makes the cause visible and becomes a ready-made test. Halving finds the bad line in about 14 tries.
 exercise:
   prompt: >
     The function should return the average order value per customer, but it crashes. Read the error, find the bug
@@ -252,6 +272,50 @@ so it only pauses for the interesting iteration.
    breakpoint before committing - linters such as ruff can flag forgotten ones.
 6. In VS Code the same steps are clicks: breakpoint, F5, inspect *Variables*, F10 through the loop.
 
+## Another worked example
+
+Sometimes the traceback names the failing line but not the **data** that triggered it: a nightly import of thousands
+of rows crashes with a `ValueError` and you cannot read them all. The **isolate** step has a mechanical tool for this -
+cut the input in half, keep the half that still fails, and repeat.
+
+```python
+def total_amount(rows):
+    total = 0
+    for row in rows:
+        total += int(row.split(",")[1])
+    return total
+
+
+def fails(rows):
+    try:
+        total_amount(rows)
+        return False
+    except ValueError:
+        return True
+
+
+rows = [f"order-{n},{n * 10}" for n in range(1, 1001)]
+rows[636] = "order-637,6 370"          # the bad row, hidden in the middle
+
+suspects = rows
+steps = 0
+while len(suspects) > 1:
+    half = suspects[: len(suspects) // 2]
+    suspects = half if fails(half) else suspects[len(half):]
+    steps += 1
+
+print("steps:", steps)
+print("culprit:", repr(suspects[0]))
+```
+
+What is new here:
+
+* `fails()` turns "does the bug happen?" into `True` or `False`. Once a bug can be asked that question, a loop can
+  hunt it for you.
+* Each round throws away half of the rows, so 1000 rows need about 10 rounds instead of 1000 manual checks.
+* `repr` shows the space inside `'6 370'` clearly - the reason `int()` rejected it.
+* The script prints `steps: 10` and then `culprit: 'order-637,6 370'`. That one row is now your test case.
+
 ## Common mistakes
 
 * **Reading the traceback top-down** and getting lost in framework frames.
@@ -262,6 +326,19 @@ so it only pauses for the interesting iteration.
 * **Forgetting `breakpoint()` in committed code**, which freezes a server or CI job waiting for input.
 * **Not reproducing first.** If you cannot trigger the bug on demand, you cannot know it is fixed.
 * **Debugging the wrong file or interpreter.** Check `sys.executable` and that you saved the file.
+
+## Try it yourself
+
+Three short drills. The first two run in the Playground; do the third in a local terminal.
+
+1. **Read it bottom-up.** Call `{"name": "Rina"}["Name"]` inside a function and run it. *Expected:* the last line is
+   `KeyError: 'Name'`, and the frame above it names your function.
+2. **Unmask the value.** For `a = "5"` and `b = 5`, print both with `print` and then with `repr`. *Expected:* `5 5`
+   and then `'5' 5`.
+3. **Drive pdb.** Put `breakpoint()` as the first line inside a loop over `[4, 8, 15]` that keeps a running total. At the pause use
+   `p total`, `n` and `c`. *Expected:* `total` reads `0`, `4` and `12` at the three pauses.
+
+Write your guess before you look at a value - debugging is testing guesses, not staring at code.
 
 ## Mini assignment
 

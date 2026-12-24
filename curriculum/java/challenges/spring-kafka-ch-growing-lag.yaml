@@ -1,0 +1,56 @@
+id: spring-kafka-ch-growing-lag
+title: One partition is falling behind
+module: spring-kafka
+type: multiple-choice
+difficulty: medium
+minutes: 12
+objective: Combine consumer lag and a log extract to find out why a consumer group makes no progress in one partition.
+lessons: [spring-kafka]
+instructions: |
+  A fictional courier company reads `order-events` with the group `delivery`. The topic has 3 partitions, and the service runs
+  with `concurrency = "3"`. Since 09:40 some customers have been waiting for their tracking number. At 10:00 and again at 10:10
+  you call `kafka-consumer-groups.sh --describe --group delivery` (shortened):
+
+  ```text
+  10:00  TOPIC         PARTITION  CURRENT-OFFSET  LOG-END-OFFSET  LAG   CONSUMER-ID
+         order-events  0          48210           48212           2     delivery-1
+         order-events  1          47655           49020           1365  delivery-2
+         order-events  2          48004           48004           0     delivery-3
+
+  10:10  order-events  0          48905           48905           0     delivery-1
+         order-events  1          47655           49730           2075  delivery-2
+         order-events  2          48691           48693           2     delivery-3
+  ```
+
+  The log repeats the same lines every second:
+
+  ```text
+  ERROR partition=1 offset=47655 UnknownDistrictException: district 'Dhakka' does not exist
+  ERROR partition=1 offset=47655 UnknownDistrictException: district 'Dhakka' does not exist
+  ```
+
+  The configuration contains `new DefaultErrorHandler(new FixedBackOff(1000, FixedBackOff.UNLIMITED_ATTEMPTS))`.
+question: What is happening, and what is the right permanent correction?
+options:
+  - "Three consumers are too few for the load. Raise the concurrency to 6, so that two consumers share partition 1."
+  - "The broker lost the committed offset of partition 1. Reset the offsets of the group to the latest position."
+  - "One record that can never succeed is retried without end and blocks everything behind it in partition 1. Exclude this exception from retries, limit the others, and send failed records to a dead-letter topic with an alarm."
+  - "The key is badly chosen, so nearly all orders land in partition 1. Use a random key to spread the load."
+answer: 2
+hints:
+  - Compare the CURRENT-OFFSET of each partition at 10:00 and at 10:10. Which one has not moved at all?
+  - A consumer that is only too slow still moves forward. What does the log say about offset 47655?
+  - Would the district 'Dhakka' exist if you tried once more? And how many consumers of one group may read a partition?
+explanation: |
+  The committed offset of partition 1 is 47655 at both times, while the end of the log keeps growing. So the consumer is not
+  slow, it is **stuck**, and the log names the record: offset 47655 with a misspelt district. With unlimited attempts the
+  handler repeats it forever, and all later orders of this partition wait - although nothing is wrong with them.
+
+  More concurrency does not help: within a group, one partition belongs to one consumer, and the additional three would be idle.
+  Resetting to the latest position would "solve" the alarm by throwing away more than 2,000 orders. The key is fine, too: the
+  log end of all three partitions grows by about 700 in ten minutes, so the load is evenly spread. A random key would only
+  destroy the order.
+
+  Permanent errors such as `UnknownDistrictException` belong on the list of exceptions that are not retried; temporary ones
+  get a limited number of attempts. Then the record moves to `order-events-dlt`, the partition continues, and a person can
+  correct the district and send the event again.

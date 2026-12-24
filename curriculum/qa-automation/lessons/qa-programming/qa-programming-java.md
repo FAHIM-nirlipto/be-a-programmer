@@ -54,6 +54,23 @@ quiz:
       - "Retries are never allowed in tests"
     answer: 1
     explanation: A good retry only retries transient errors and rethrows (or wraps) the last exception so the report shows the real problem.
+  - type: output
+    question: What does this print?
+    code: |
+      Map<String, Integer> count = new TreeMap<>();
+      for (String s : List.of("b", "a", "b")) count.merge(s, 1, Integer::sum);
+      System.out.println(count);
+    answer: "{a=1, b=2}"
+    explanation: merge stores 1 for a new key and adds 1 to an existing one. A TreeMap prints its keys in sorted order.
+  - type: choice
+    question: You want the ids that are expected but not returned. Why write new TreeSet<>(exp.keySet()) before removeAll?
+    options:
+      - "removeAll does not work on a Set"
+      - "keySet() is a view of the map, so removing from it directly would delete entries from the map"
+      - "A TreeSet makes equals faster"
+      - "It converts the ids to strings"
+    answer: 1
+    explanation: The copy can be changed safely. It also sorts the ids, which keeps the report stable.
 exercise:
   prompt: >
     Complete `parse(String line)` so it turns `id,name,grade` into a `Student` record. Trim the parts, require exactly
@@ -260,6 +277,57 @@ void adminSeesDashboard() {
    log in, land on the dashboard, check the greeting.
 8. The password comes from a `secret(...)` helper reading an environment variable, not from a literal in the test.
 
+## Another worked example
+
+Testers often have to summarise a log: how many calls failed per endpoint, and how slow were they on average? A broken
+line must be reported with its number, without stopping the rest of the run.
+
+```java
+import java.util.*;
+
+public class Main {
+    record Call(String path, int status, int millis) {}
+
+    static Call parse(String line) {
+        String[] parts = line.split(" ");
+        if (parts.length != 3) {
+            throw new IllegalArgumentException("expected 3 fields, got " + parts.length);
+        }
+        return new Call(parts[0], Integer.parseInt(parts[1]), Integer.parseInt(parts[2]));
+    }
+
+    public static void main(String[] args) {
+        List<String> log = List.of("/api/students 200 120", "/api/courses 200 95",
+                "/api/students 500 2300", "/api/students 200", "/api/courses 404 80");
+        Map<String, Integer> errors = new TreeMap<>();
+        long totalMillis = 0;
+        int parsed = 0;
+        for (int i = 0; i < log.size(); i++) {
+            try {
+                Call call = parse(log.get(i));
+                parsed++;
+                totalMillis += call.millis();
+                if (call.status() >= 400) errors.merge(call.path(), 1, Integer::sum);
+            } catch (IllegalArgumentException e) {
+                System.out.println("line " + (i + 1) + " skipped: " + e.getMessage());
+            }
+        }
+        System.out.println("errors by path: " + errors);
+        System.out.println(String.format(Locale.ROOT, "average: %.1f ms over %d calls",
+                (double) totalMillis / parsed, parsed));
+    }
+}
+```
+
+What is new here:
+
+* `errors.merge(key, 1, Integer::sum)` counts per key: it stores 1 the first time and adds 1 afterwards.
+* `TreeMap` keeps the paths sorted, so the report is the same on every run.
+* `NumberFormatException` is a kind of `IllegalArgumentException`, so one `catch` handles bad numbers and a wrong
+  field count.
+* The output is `line 4 skipped: expected 3 fields, got 2`, then
+  `errors by path: {/api/courses=1, /api/students=1}`, then `average: 648.8 ms over 4 calls`.
+
 ## Common mistakes
 
 * **`==` on Strings or boxed Integers.** It compares references. `Integer` values above 127 are usually different
@@ -272,6 +340,19 @@ void adminSeesDashboard() {
   Mixing them makes the page class impossible to reuse for negative tests.
 * **`Thread.sleep(5000)` instead of a condition-based wait or a bounded retry** - slow when the app is fast and
   still flaky when it is slow.
+
+## Try it yourself
+
+Three small programs.
+
+1. **Common ids.** Put `1, 2, 3` in one set and `2, 3, 4` in another, then use `retainAll` on a copy of the first.
+   *Expected:* `[2, 3]`.
+2. **Count the fields.** Print `"x,,".split(",").length` and `"x,,".split(",", -1).length`.
+   *Expected:* `1` then `3`.
+3. **Slow calls.** Extend the log example to count parsed calls slower than 1000 ms and print the count.
+   *Expected:* `slow calls: 1`.
+
+Compile often and read the first error message before the others.
 
 ## Mini assignment
 

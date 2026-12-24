@@ -1,0 +1,75 @@
+title: "প্রজেক্ট ম্যানেজার"
+tagline: "অস্পষ্ট একটি অনুরোধকে এমন একটি ডেলিভার করা প্রজেক্টে পরিণত করুন, যার শর্ত শুরু থেকেই সবার কাছে পরিষ্কার।"
+description: "প্রজেক্ট ম্যানেজার নিশ্চিত করেন যে সঠিক মানুষ সঠিক কাজ সঠিক ক্রমে করছেন এবং শেষে গিয়ে কেউ চমকে যাচ্ছেন না। আপনি predictive, agile ও hybrid পদ্ধতিতে সফটওয়্যার প্রজেক্ট শুরু, পরিকল্পনা, পরিচালনা ও শেষ করতে শিখবেন। এই কাজের পেছনের হিসাবগুলো - critical path, estimate, earned value, flow metric - আপনি ছোট ছোট চালানো যায় এমন প্রোগ্রামে করবেন, যাতে কোনো টুলের ওপর অন্ধ ভরসা না করে সংখ্যাগুলো নিজে বোঝেন। উদাহরণগুলো সফটওয়্যার টিমের, সাথে আছে বাংলাদেশের বাস্তব ধরনের কেস।"
+outcomes:
+  - "টিম সত্যিই ব্যবহার করতে পারে এমন charter, scope statement ও work breakdown structure লিখতে পারবেন।"
+  - "schedule বানাতে, তার critical path বের করতে এবং কোনো দেরির প্রভাব ব্যাখ্যা করতে পারবেন।"
+  - "Scrum বা Kanban চালাতে এবং যুক্তিসহ predictive, agile ও hybrid পদ্ধতির মধ্যে বেছে নিতে পারবেন।"
+  - "earned value ও flow metric দিয়ে খরচ ও অগ্রগতি অনুসরণ করতে এবং খারাপ খবর আগেভাগে জানাতে পারবেন।"
+  - "সমস্যা না লুকিয়ে ঝুঁকি, পরিবর্তন, vendor ও stakeholder সামলাতে পারবেন।"
+readiness:
+  - "আপনি তিন মাসের একটি সফটওয়্যার প্রজেক্ট কাগজে পরিকল্পনা করতে পারেন এবং প্রতিটি estimate একটি range হিসেবে যুক্তি দিয়ে বোঝাতে পারেন।"
+  - "আপনি status report দেখে deadline আসার আগেই বলতে পারেন কোথায় সমস্যা।"
+  - "আপনি scope পরিবর্তনে না বলতে পারেন, অথবা আসল খরচ লিখে রেখে তা মেনে নিতে পারেন।"
+portfolio:
+  - "একটি বাস্তবসম্মত প্রজেক্টের পূর্ণ পরিকল্পনা: charter, WBS, schedule, budget, risk register ও communication plan।"
+  - "আপনি অংশ নিয়েছেন এমন একটি প্রজেক্টের closing report, সৎ lessons learned-সহ।"
+stages:
+  - id: pm-foundations
+    title: "সঠিকভাবে শুরু"
+    summary: "কাজটি আসলে কী, প্রজেক্ট কীভাবে বাছাই হয় এবং আনুষ্ঠানিকভাবে কীভাবে শুরু হয়।"
+    modules:
+      - id: pm-intro
+        title: "প্রজেক্ট ম্যানেজার কী করেন"
+        summary: "প্রজেক্ট, নিয়মিত কাজ, সীমাবদ্ধতা এবং product manager ও business analyst-এর সাথে পার্থক্য।"
+      - id: pm-lifecycles
+        title: "Predictive, Agile ও Hybrid"
+        summary: "অনিশ্চয়তা, চুক্তি ও ঝুঁকি দেখে কাজের পদ্ধতি বেছে নেওয়া।"
+      - id: pm-charter-stakeholders
+        title: "Charter ও Stakeholder"
+        summary: "লক্ষ্য, sponsor, ক্ষমতা, আর কার আগ্রহ আছে ও কে সিদ্ধান্ত নেন তার মানচিত্র।"
+  - id: pm-planning
+    title: "কাজের পরিকল্পনা"
+    summary: "কাজ ভাঙা, estimate করা, ক্রম সাজানো ও খরচের হিসাব।"
+    modules:
+      - id: pm-scope-wbs
+        title: "Scope ও Work Breakdown"
+        summary: "deliverable, কী বাদ থাকবে, acceptance ও WBS।"
+      - id: pm-estimation
+        title: "বাস্তবে টেকে এমন Estimation"
+        summary: "range, three-point estimate, story point ও সাধারণ পক্ষপাত।"
+      - id: pm-schedule-critical-path
+        title: "Schedule ও Critical Path"
+        summary: "dependency, float, Gantt chart এবং প্রজেক্ট আসলে কিসে দেরি হয়।"
+      - id: pm-budget-evm
+        title: "Budget ও Earned Value"
+        summary: "cost baseline, PV, EV, AC, CPI, SPI ও পূর্বাভাস।"
+      - id: pm-risk
+        title: "ঝুঁকি ব্যবস্থাপনা"
+        summary: "risk register, probability ও impact, response, reserve এবং issue।"
+  - id: pm-delivery
+    title: "টিম নিয়ে ডেলিভারি"
+    summary: "সপ্তাহে সপ্তাহে কাজ চালানো এবং সব সৎ রাখা।"
+    modules:
+      - id: pm-scrum
+        title: "বাস্তবে Scrum"
+        summary: "accountability, event, artifact, sprint goal ও প্রচলিত ভুল ব্যবহার।"
+      - id: pm-kanban-flow
+        title: "Kanban ও Flow Metric"
+        summary: "WIP limit, cycle time, throughput, Little's Law ও পূর্বাভাস।"
+      - id: pm-communication-reporting
+        title: "যোগাযোগ ও Status Report"
+        summary: "উদ্দেশ্যসহ মিটিং, RAG status, escalation ও remote টিম।"
+      - id: pm-people-conflict
+        title: "ক্ষমতা ছাড়াই নেতৃত্ব"
+        summary: "অনুপ্রেরণা, দায়িত্ব বণ্টন, RACI, feedback ও দ্বন্দ্ব।"
+  - id: pm-professional
+    title: "নিয়ন্ত্রণ, সমাপ্তি ও ক্যারিয়ার"
+    summary: "মান, পরিবর্তন, vendor, সমাপ্তি ও আপনার ক্যারিয়ার।"
+    modules:
+      - id: pm-quality-change-vendors
+        title: "মান, পরিবর্তন ও Vendor"
+        summary: "definition of done, change control, চুক্তি ও procurement।"
+      - id: pm-closing-careers
+        title: "সমাপ্তি, শিক্ষা ও ক্যারিয়ার"
+        summary: "handover, retrospective, certification এবং প্রথম PM চাকরি।"

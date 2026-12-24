@@ -62,6 +62,30 @@ quiz:
       Rina high
       Sami normal
     explanation: This mirrors a cursor FOR loop with an IF inside it - one line per row.
+  - type: output
+    question: What does this Python analogue of a nested block print?
+    code: |
+      salaries = {1: 500}
+      for emp_id in [1, 2]:
+          try:
+              print(salaries[emp_id])
+          except KeyError:
+              print("missing")
+      print("done")
+    answer: |
+      500
+      missing
+      done
+    explanation: The handler is inside the loop, so a missing row is handled and the loop continues. In PL/SQL you get the same with a nested BEGIN ... EXCEPTION ... END inside the loop.
+  - type: choice
+    question: A loop processes 100 orders. One order raises an error. You want the other 99 to be processed. Where should the EXCEPTION section be?
+    options:
+      - "Only at the end of the outer block"
+      - "In a nested BEGIN ... EXCEPTION ... END block inside the loop"
+      - "In the DECLARE section"
+      - "Nowhere; PL/SQL continues automatically"
+    answer: 1
+    explanation: After an exception, control never returns to the statement that failed. A handler at the end of the outer block therefore ends the loop. A nested block limits the damage to one iteration.
 exercise:
   prompt: >
     `get_salary()` imitates PL/SQL's SELECT INTO: it must return one value. For an id that does not exist the
@@ -272,6 +296,63 @@ except LookupError as e:
    `BEGIN` is skipped.
 7. In the Python analogue, `fetchmany(2)` mimics Oracle's "is there more than one row?" check.
 
+## Another worked example
+
+In the first example one error ended the whole block. A nightly job cannot work like that: if one employee record
+is bad, the others must still be processed. The PL/SQL answer is a **nested block** inside the loop:
+
+```sql norun
+FOR r IN (SELECT id FROM bonus_requests ORDER BY id) LOOP
+  BEGIN
+    -- work for one row
+  EXCEPTION
+    WHEN NO_DATA_FOUND THEN
+      -- note it and let the loop continue
+  END;
+END LOOP;
+```
+
+Here is the whole idea as a runnable analogue, a bonus run where two of the four requests are bad:
+
+```python
+import sqlite3
+
+db = sqlite3.connect(":memory:")
+db.execute("CREATE TABLE emp (id INTEGER PRIMARY KEY, name TEXT, salary INTEGER)")
+db.executemany("INSERT INTO emp VALUES (?, ?, ?)", [(1, "Rina", 60000), (2, "Sami", 0), (3, "Tushar", 90000)])
+
+requests = [(1, 6000), (99, 5000), (2, 3000), (3, 9000)]
+done, errors = 0, []
+
+for emp_id, bonus in requests:
+    try:                                   # nested BEGIN
+        row = db.execute("SELECT name, salary FROM emp WHERE id = ?", (emp_id,)).fetchone()
+        if row is None:
+            raise LookupError("NO_DATA_FOUND")
+        name, salary = row
+        percent = bonus * 100 // salary    # fails when salary is 0
+        print(f"{name}: bonus {bonus} ({percent}%)")
+        done += 1
+    except LookupError as e:               # WHEN NO_DATA_FOUND
+        errors.append(f"id {emp_id}: {e}")
+    except ZeroDivisionError:              # WHEN ZERO_DIVIDE
+        errors.append(f"id {emp_id}: ZERO_DIVIDE")
+
+print("processed:", done)
+for line in errors:
+    print("error:", line)
+```
+
+What is new here:
+
+* The `try` is **inside** the loop, so a failure skips only the current request.
+* Two different errors get two different handlers. Oracle has the predefined names `NO_DATA_FOUND` and
+  `ZERO_DIVIDE` for them.
+* Errors are collected and reported at the end instead of being swallowed. In PL/SQL you would insert them into an
+  error log table.
+* The output is `Rina: bonus 6000 (10%)`, `Tushar: bonus 9000 (10%)`, `processed: 2`, then
+  `error: id 99: NO_DATA_FOUND` and `error: id 2: ZERO_DIVIDE`.
+
 ## Common mistakes
 
 * **Forgetting `SET SERVEROUTPUT ON`** and concluding the block "did nothing".
@@ -282,6 +363,19 @@ except LookupError as e:
   1.05 WHERE department_id = 2` beats a loop of single-row updates; for necessary loops use `BULK COLLECT` and `FORALL`.
 * **Writing `ELSEIF` or `ELSE IF`.** PL/SQL spells it `ELSIF`.
 * **Comparing with `= NULL`.** Same rule as SQL: use `IS NULL`.
+
+## Try it yourself
+
+Three short drills. Write them as PL/SQL on Oracle Database Free, or as Python in the Playground if you have no
+Oracle yet.
+
+1. **Counter loop.** Add the numbers 1 to 10 in a `FOR` loop and print `total=...`. *Expected:* `total=55`.
+2. **IF chain.** For the salaries 45000, 125000 and 210000, print the band with the same limits as the code example.
+   *Expected:* `junior`, `mid`, `senior`.
+3. **Survive an error.** Loop over the divisors 2, 0 and 5, print `100 / divisor` for each, and print `skip` for
+   the bad one without stopping the loop. *Expected:* `50`, `skip`, `20`.
+
+For drill 3, move the handler outside the loop once and watch what you lose.
 
 ## Mini assignment
 

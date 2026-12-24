@@ -64,6 +64,9 @@ stages:
       - { id: java-concurrency, title: Concurrency-র মৌলিক ধারণা }
       - { id: java-jvm-memory, title: JVM মেমোরি }
       - { id: java-gc, title: গার্বেজ কালেকশন }
+      - id: java-modern
+        title: "Record, Sealed Type ও Pattern Matching"
+        summary: "পরিষ্কার ডেটা ও নিরাপদ branching-এর জন্য আধুনিক জাভা।"
   - id: java-tooling
     title: টুলিং, টেস্টিং ও ডেটা
     summary: ডিবাগিং, টেস্টিং, build tool, Git, SQL আর JDBC।
@@ -99,6 +102,12 @@ stages:
       - { id: spring-docker, title: Docker ও কনটেইনার }
       - { id: spring-deployment, title: ডিপ্লয়মেন্ট }
       - { id: spring-performance, title: Performance ও Optimization }
+      - id: spring-caching
+        title: "Spring-এ Caching"
+        summary: "cache-aside, expiry, invalidation ও stampede।"
+      - id: spring-kafka
+        title: "Kafka দিয়ে Messaging"
+        summary: "topic, consumer group, retry ও idempotency।"
       - { id: java-design-patterns, title: ডিজাইন প্যাটার্ন }
       - { id: java-clean-architecture, title: ক্লিন আর্কিটেকচার }
       - { id: spring-microservices, title: Microservices-এর মৌলিক ধারণা }

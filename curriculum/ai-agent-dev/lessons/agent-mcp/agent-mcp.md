@@ -53,6 +53,24 @@ quiz:
       - "The text must be sent as a prompt"
     answer: 1
     explanation: With the stdio transport, each line on standard output must be a valid MCP message. Write logs to standard error.
+  - type: output
+    question: A host adds the server name in front of each tool name. What does this print?
+    code: |
+      servers = {"shop": ["search"], "mail": ["search", "send"]}
+      names = [f"{s}_{t}" for s, tools in servers.items() for t in tools]
+      print(len(names), len(set(names)), names[0])
+    answer: |
+      3 3 shop_search
+    explanation: Both servers have a tool called search, but with the prefix all three names are different. The dictionary keeps its insertion order, so shop_search comes first.
+  - type: choice
+    question: A company handbook should be attached to the conversation by the application when the user opens a certain project. Which MCP feature fits best?
+    options:
+      - "A tool, because every piece of data must be fetched by the model"
+      - "A prompt, because the user reads the handbook"
+      - "A resource, because the application decides when to load it"
+      - "A notification, because no answer is needed"
+    answer: 2
+    explanation: Resources are data that the application chooses to load. Tools are chosen by the model, and prompts are templates picked by the user.
 exercise:
   prompt: >
     An agent uses two MCP servers, and both have a tool called `search`. Write `merge(servers)`. It returns a dictionary that maps the name
@@ -278,6 +296,46 @@ import `FastMCP` from the `mcp` package were written for version 1 of the SDK.
 6. `drop_table` does not exist. This is a protocol error, and the client should log it.
 7. The old client gets a clear answer about versions. It does not get a strange failure three steps later.
 
+## Another worked example
+
+The first server offered only tools. This one shows the other two kinds: a **resource** that the application reads by its
+URI, and a **prompt** that the user picks. To keep it short, the handler receives the method and parameters directly and
+leaves out the `_meta` checks and caching fields you saw above.
+
+```python
+TICKETS = {"42": "Printer on floor 2 is broken", "43": "VPN drops every hour"}
+
+def handle(method, params):
+    if method == "resources/list":
+        return {"resources": [{"uri": f"ticket://{n}", "name": f"Ticket {n}"} for n in TICKETS]}
+    if method == "resources/read":
+        uri = params["uri"]
+        number = uri.removeprefix("ticket://")
+        if number not in TICKETS:
+            return {"error": {"code": -32602, "message": f"Resource not found: {uri}"}}
+        return {"contents": [{"uri": uri, "mimeType": "text/plain", "text": TICKETS[number]}]}
+    if method == "prompts/get" and params["name"] == "weekly_report":
+        team = params["arguments"]["team"]
+        text = f"Write a short weekly report about the open tickets of team {team}."
+        return {"messages": [{"role": "user", "content": {"type": "text", "text": text}}]}
+    return {"error": {"code": -32601, "message": f"Method not found: {method}"}}
+
+for item in handle("resources/list", {})["resources"]:
+    print(item["uri"])
+print(handle("resources/read", {"uri": "ticket://43"})["contents"][0]["text"])
+print(handle("resources/read", {"uri": "ticket://7"})["error"]["message"])
+prompt = handle("prompts/get", {"name": "weekly_report", "arguments": {"team": "network"}})
+print(prompt["messages"][0]["content"]["text"])
+```
+
+What is new here:
+
+* A resource is addressed by a **URI**, not by a tool name and arguments. The application decides which one to read.
+* A missing resource is a protocol error. There is no model in the middle that could repair the request.
+* A prompt returns **messages** that are ready to put into the conversation. The user chose it, and filled in `team`.
+* The output is `ticket://42`, `ticket://43`, then `VPN drops every hour`, then `Resource not found: ticket://7`, and
+  last the sentence asking for a weekly report about team network.
+
 ## Security duties
 
 * **Validate all input** in the server. The caller is a model, and its input may come from an attacker's text.
@@ -295,6 +353,19 @@ import `FastMCP` from the `mcp` package were written for version 1 of the SDK.
 * **Keeping hidden state between calls.** The protocol is stateless. If a tool starts something, return an id, and let the next call
   send this id as an argument.
 * **Ignoring name collisions.** Two servers may both offer `search`. Add a prefix in the host.
+
+## Try it yourself
+
+Three short drills.
+
+1. **An unknown method.** In the first example, call `client.request("tickets/delete")`. *Expected:* a reply with an
+   `error` whose message is `Method not found: tickets/delete`.
+2. **A silent notification.** Call `server(json.dumps({"jsonrpc": "2.0", "method": "notifications/cancelled"}))` and print
+   the result. *Expected:* `None`.
+3. **Add a ticket.** In the second example, add ticket `44` to `TICKETS`. *Expected:* `resources/list` now prints three
+   URIs, without any change to `handle`.
+
+When a host cannot talk to your server, first log every line that goes in and out to standard error.
 
 ## Mini assignment
 

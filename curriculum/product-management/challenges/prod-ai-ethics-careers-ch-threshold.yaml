@@ -1,0 +1,139 @@
+id: prod-ai-ethics-careers-ch-threshold
+title: "How much may the machine do alone?"
+module: prod-ai-ethics-careers
+type: write-code
+difficulty: hard
+minutes: 35
+objective: Choose the confidence limit with the lowest total cost, and accept that sometimes only people should answer.
+lessons: [prod-ai-ethics-careers]
+language: python
+instructions: |
+  BhortiDesk (an invented admission service) has an assistant that answers questions from parents. For each question of the
+  evaluation set we know how sure the model was and whether its answer was right. Find the best limit.
+
+  Input (stdin):
+
+  ```text
+  person_cost mistake_cost        two whole numbers in taka
+  n
+  confidence|verdict              n lines (n can be 0), confidence 0-100, verdict right or wrong
+  ```
+
+  With a limit L, the assistant answers alone if `confidence >= L`. All other questions go to a person. The cost is
+
+  > questions for people × person_cost + wrong answers given alone × mistake_cost
+
+  Try the limits **50, 60, 70, 80 and 90**, and as a sixth possibility **people only** (the assistant never answers). Choose the
+  lowest cost. If several are equally cheap, take the **more careful** one: the higher limit, and people only before all limits.
+
+  Print four lines, as in the examples.
+
+  Example input:
+
+  ```text
+  15 300
+  6
+  95|right
+  88|right
+  82|right
+  74|wrong
+  65|right
+  40|wrong
+  ```
+
+  Example output:
+
+  ```text
+  limit: 80
+  alone: 3 of 6
+  mistakes: 0
+  cost: 45
+  ```
+
+  If people only is best, the first line is `limit: people only`, and the assistant answers 0 questions.
+starter: |
+  person_cost, mistake_cost = map(int, input().split())
+  n = int(input())
+  questions = []
+  for _ in range(n):
+      confidence, verdict = input().split("|")
+      questions.append((int(confidence), verdict.strip() == "right"))
+
+  def result(limit):
+      """returns (cost, alone, mistakes) for one limit"""
+      # TODO: count the answers given alone and the wrong ones among them
+      return 0, 0, 0
+
+  # TODO: try people only and the five limits, and keep the cheapest
+  limit = 50
+  cost, alone, mistakes = result(limit)
+
+  print("limit:", limit)
+  print(f"alone: {alone} of {n}")
+  print("mistakes:", mistakes)
+  print("cost:", cost)
+hints:
+  - No confidence is higher than 100. Which limit could you therefore use to describe "people only" with the same function?
+  - "Go through the limits from the most careful to the least careful: 101, 90, 80, 70, 60, 50."
+  - "If you go in this order and change the best result only when the new cost is really smaller (<), ties are solved by themselves."
+tests:
+  - name: the example
+    input: "15 300\n6\n95|right\n88|right\n82|right\n74|wrong\n65|right\n40|wrong\n"
+    expected: "limit: 80\nalone: 3 of 6\nmistakes: 0\ncost: 45"
+  - name: a mistake is cheap, so let it work
+    input: "15 5\n4\n91|right\n72|wrong\n61|wrong\n55|right\n"
+    expected: "limit: 50\nalone: 4 of 4\nmistakes: 2\ncost: 10"
+  - name: very sure and wrong
+    input: "20 1000\n3\n99|wrong\n95|right\n60|right\n"
+    expected: "limit: people only\nalone: 0 of 3\nmistakes: 0\ncost: 60"
+    hidden: true
+  - name: equal cost, the more careful limit wins
+    input: "10 200\n3\n97|right\n90|right\n30|wrong\n"
+    expected: "limit: 90\nalone: 2 of 3\nmistakes: 0\ncost: 10"
+    hidden: true
+  - name: people are exactly as cheap
+    input: "10 20\n2\n95|right\n92|wrong\n"
+    expected: "limit: people only\nalone: 0 of 2\nmistakes: 0\ncost: 20"
+    hidden: true
+  - name: no questions yet
+    input: "15 300\n0\n"
+    expected: "limit: people only\nalone: 0 of 0\nmistakes: 0\ncost: 0"
+    hidden: true
+explanation: |
+  "People only" is the limit 101: nobody can reach it. So the same function handles all six possibilities without a special case.
+
+  The loop goes from careful to bold and changes the result only when it becomes *really* cheaper. This way a tie always goes to
+  the more careful choice. That is a product decision, written as a single `<`.
+
+  Look at the test "very sure and wrong". One wrong answer with 99% confidence is enough to make every limit too expensive. In such
+  a case a better limit does not help. The team has to find out *why* the model was so sure, or keep the topic for people.
+
+  With real data, do not choose the limit on the same questions with which you later report the result. Keep a second part of the
+  evaluation set for this. Otherwise the number is too good to be true.
+solution: |
+  person_cost, mistake_cost = map(int, input().split())
+  n = int(input())
+  questions = []
+  for _ in range(n):
+      confidence, verdict = input().split("|")
+      questions.append((int(confidence), verdict.strip() == "right"))
+
+  def result(limit):
+      """returns (cost, alone, mistakes) for one limit"""
+      answers = [right for confidence, right in questions if confidence >= limit]
+      alone = len(answers)
+      mistakes = answers.count(False)
+      return (n - alone) * person_cost + mistakes * mistake_cost, alone, mistakes
+
+  limit = 101                              # nobody reaches 101: people only
+  cost, alone, mistakes = result(limit)
+  for candidate in [90, 80, 70, 60, 50]:   # from careful to bold
+      new = result(candidate)
+      if new[0] < cost:
+          limit = candidate
+          cost, alone, mistakes = new
+
+  print("limit:", "people only" if limit == 101 else limit)
+  print(f"alone: {alone} of {n}")
+  print("mistakes:", mistakes)
+  print("cost:", cost)

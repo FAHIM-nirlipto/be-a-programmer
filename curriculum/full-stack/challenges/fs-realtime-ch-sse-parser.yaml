@@ -1,0 +1,113 @@
+id: fs-realtime-ch-sse-parser
+title: Read an event stream like a browser
+module: fs-realtime
+type: complete-code
+difficulty: hard
+minutes: 35
+objective: Parse the text/event-stream format with its small but important rules.
+lessons: [fs-realtime]
+language: javascript
+instructions: |
+  Complete the parser. Stdin is a whole event stream; print one line for each event that a browser would deliver:
+
+  `<event type> <last id or -> <data as JSON string>`
+
+  Rules (a part of the HTML standard):
+
+  * An **empty line** delivers the collected event. If there was no `data` line, nothing is delivered.
+  * A line that starts with `:` is a comment and is ignored.
+  * Otherwise the text before the first `:` is the field, the rest is the value. **One** space directly after the
+    colon is removed, further spaces stay. A line without a colon is a field with an empty value.
+  * `data` lines of one event are joined with `\n`. `event` sets the type; without it, the type is `message`.
+  * `id` sets the last id. It **stays valid** for the following events until a new id arrives.
+  * After an empty line, data and type start fresh. Unknown fields are ignored.
+  * An event that is not finished by an empty line before the end of the stream is thrown away.
+
+  The empty text after the last line break is not an empty line. Data is printed with `JSON.stringify`.
+starter: |
+  const lines = require("fs").readFileSync(0, "utf8").split(/\r?\n/);
+  lines.pop();                     // the text after the last line break is not a line
+
+  let data = [];
+  let type = "message";
+  let lastId = "-";
+
+  function deliver() {
+    // TODO: print the event if there is data, then start fresh
+  }
+
+  for (const line of lines) {
+    if (line === "") {
+      deliver();
+      continue;
+    }
+    // TODO: comments
+    const colon = line.indexOf(":");
+    const field = line.slice(0, colon);
+    const value = line.slice(colon + 1);
+    // TODO: lines without a colon, the one space, the fields data, event and id
+  }
+hints:
+  - Decide for each of the three variables whether an empty line resets it. One of them survives.
+  - "indexOf returns -1 if there is no colon. Then field is the whole line and value is an empty text."
+  - "For the space: if (value.startsWith(\" \")) value = value.slice(1). A comment is simply a line that starts with a colon."
+tests:
+  - name: two simple events
+    input: "id: 41\nevent: order\ndata: accepted\n\nid: 42\nevent: order\ndata: cooking\n\n"
+    expected: "order 41 \"accepted\"\norder 42 \"cooking\""
+  - name: default type, no id, comment between
+    input: ": alive\n\ndata: hello\n\n: alive\ndata: again\n\n"
+    expected: "message - \"hello\"\nmessage - \"again\""
+  - name: several data lines
+    input: "data: line one\ndata: line two\n\n"
+    expected: "message - \"line one\\nline two\""
+  - name: the id stays, the type does not
+    input: "id: 7\nevent: order\ndata: a\n\ndata: b\n\nevent: order\n\ndata: c\n\n"
+    expected: "order 7 \"a\"\nmessage 7 \"b\"\nmessage 7 \"c\""
+    hidden: true
+  - name: only one space is removed, colons in the value stay
+    input: "data:no space\ndata:  two spaces\ndata: 10:30\n\n"
+    expected: "message - \"no space\\n two spaces\\n10:30\""
+    hidden: true
+  - name: unfinished event and unknown field
+    input: "colour: red\ndata: done\n\nid: 9\ndata: lost\n"
+    expected: "message - \"done\""
+    hidden: true
+  - name: a data line without a colon is empty data
+    input: "data\n\ndata\ndata\n\n"
+    expected: "message - \"\"\nmessage - \"\\n\""
+    hidden: true
+explanation: |
+  The format is simple enough to read with your eyes, but three rules cause real bugs. The empty line is the only sign
+  that an event is complete, so a server that forgets it seems to send nothing. The id survives across events, because
+  it is a position in the stream, not a property of one message; this is the value the browser sends later as
+  `Last-Event-ID`. And an unfinished event is thrown away when the connection breaks. That is safe, because the
+  browser reports only the id of the last complete event, so a server that replays by id sends the lost one again.
+solution: |
+  const lines = require("fs").readFileSync(0, "utf8").split(/\r?\n/);
+  lines.pop();                     // the text after the last line break is not a line
+
+  let data = [];
+  let type = "message";
+  let lastId = "-";
+
+  function deliver() {
+    if (data.length > 0) console.log(type, lastId, JSON.stringify(data.join("\n")));
+    data = [];
+    type = "message";
+  }
+
+  for (const line of lines) {
+    if (line === "") {
+      deliver();
+      continue;
+    }
+    if (line.startsWith(":")) continue;
+    const colon = line.indexOf(":");
+    const field = colon === -1 ? line : line.slice(0, colon);
+    let value = colon === -1 ? "" : line.slice(colon + 1);
+    if (value.startsWith(" ")) value = value.slice(1);
+    if (field === "data") data.push(value);
+    else if (field === "event") type = value || "message";
+    else if (field === "id") lastId = value;
+  }

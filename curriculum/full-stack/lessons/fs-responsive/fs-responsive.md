@@ -49,6 +49,23 @@ quiz:
       - "Only works in print"
     answer: 1
     explanation: clamp(min, preferred, max) gives fluid typography with safe limits - often replacing several media queries.
+  - type: output
+    question: A browser needs an image of at least (slot width x device pixel ratio) pixels. What does this print?
+    code: |
+      const files = [400, 800, 1600];
+      const pick = (slot, dpr) => files.find(w => w >= slot * dpr) ?? files.at(-1);
+      console.log(pick(360, 1), pick(360, 2), pick(900, 2));
+    answer: "400 800 1600"
+    explanation: The needs are 360, 720 and 1800 pixels. The first file at least that large is taken, and the largest file is used when none is big enough.
+  - type: choice
+    question: In mobile-first CSS, which rule should be written outside every media query?
+    options:
+      - "The three-column desktop grid"
+      - "The single-column layout that works on the smallest screen"
+      - "Hover effects for the mouse"
+      - "A fixed width of 1200px"
+    answer: 1
+    explanation: Base styles apply everywhere, so they should suit the smallest screen. min-width queries then add to them as space grows.
 exercise:
   prompt: >
     Complete `columnsFor(width)` - mobile-first rules: 1 column by default, 2 columns from 600px, 3 from 900px and
@@ -195,6 +212,49 @@ Responsive images let the browser download a smaller file on small screens:
    size - they respect touch screens and accessibility preferences.
 9. `srcset` and `sizes` let the browser pick a 400px image on a phone instead of downloading the 1600px one.
 
+## Another worked example
+
+The first example changed the layout. This one looks at the **weight** of a page: with `srcset`, which image does a
+browser really download? The program copies the basic calculation, so you can see why a small phone with a sharp
+screen may still ask for a bigger file.
+
+```javascript
+const files = [400, 800, 1600];                 // widths listed in srcset
+
+function slotWidth(viewport) {                   // sizes="(min-width: 900px) 60vw, 100vw"
+  return viewport >= 900 ? viewport * 0.6 : viewport;
+}
+
+function pickImage(viewport, dpr) {
+  const needed = Math.round(slotWidth(viewport) * dpr);
+  const chosen = files.find(w => w >= needed) ?? files[files.length - 1];
+  return { needed, chosen };
+}
+
+const devices = [
+  { name: "small phone", viewport: 360, dpr: 1 },
+  { name: "modern phone", viewport: 390, dpr: 3 },
+  { name: "tablet", viewport: 768, dpr: 2 },
+  { name: "laptop", viewport: 1280, dpr: 1 },
+];
+
+for (const d of devices) {
+  const { needed, chosen } = pickImage(d.viewport, d.dpr);
+  console.log(`${d.name}: needs ${needed}px, downloads ${chosen}w`);
+}
+```
+
+What is new here:
+
+* `sizes` tells the browser how wide the image will be **before** the CSS has been applied: 60% of the window from
+  900px, the full width below that.
+* **Device pixel ratio** (DPR) is the number of real pixels per CSS pixel. A 390px phone with DPR 3 needs
+  `1170px`, so it downloads the `1600w` file.
+* The output is `small phone: needs 360px, downloads 400w`, `modern phone: needs 1170px, downloads 1600w`,
+  `tablet: needs 1536px, downloads 1600w` and `laptop: needs 768px, downloads 800w`.
+* Real browsers may choose differently - for example on a slow network or when a larger file is already cached.
+  Treat this as a model, and check the *Network* panel for the truth.
+
 ## Common mistakes
 
 * **Forgetting the viewport meta tag.** Media queries then seem to "not work" on phones.
@@ -204,6 +264,19 @@ Responsive images let the browser download a smaller file on small screens:
 * **Hiding important content on mobile.** Phone users need the same information; reorganise it instead.
 * **Testing only by resizing the desktop browser.** Also test on a real phone - touch, slow network and on-screen
   keyboards behave differently.
+
+## Try it yourself
+
+Three short drills. Use Chrome DevTools device mode to check.
+
+1. **Break the overflow.** Put a 1200px image on a 360px screen, then add `max-width: 100%; height: auto`.
+   *Expected:* the horizontal scrollbar disappears.
+2. **Fluid heading.** With `font-size: clamp(1.5rem, 5vw, 3rem)` and a 16px root, what size do you get at 320px,
+   600px and 1200px? *Expected:* `24px`, `30px` and `48px`.
+3. **Cards without queries.** Build six cards with `repeat(auto-fill, minmax(min(100%, 250px), 1fr))` and no gap.
+   *Expected:* `1` column at 360px and `3` columns at 800px (ignoring page padding).
+
+Always drag the window slowly from narrow to wide; problems often hide between the popular device sizes.
 
 ## Mini assignment
 

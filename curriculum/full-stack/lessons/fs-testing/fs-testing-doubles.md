@@ -74,6 +74,30 @@ quiz:
       - "Run the test only on the day it was written"
     answer: 1
     explanation: The current time is a hidden dependency. Once the clock is injected, a stub makes "today" a fixed value and the test gives the same result on every day and every machine.
+  - type: output
+    question: A stub can also simulate failure. What does this print?
+    code: |
+      from unittest.mock import Mock
+
+      gateway = Mock()
+      gateway.charge.side_effect = [TimeoutError("slow"), "approved"]
+
+      for attempt in (1, 2):
+          try:
+              print(attempt, gateway.charge(100))
+          except TimeoutError as e:
+              print(attempt, e)
+    answer: "1 slow\n2 approved"
+    explanation: With a list as side_effect, each call takes the next item. An exception in the list is raised, any other value is returned. This lets a test check retry behaviour without a real slow network.
+  - type: choice
+    question: A teammate's test replaces the order repository, the price calculator and the validator of OrderService with mocks. It stays green although orders are priced wrongly. Why?
+    options:
+      - "The test runner caches old results"
+      - "The pricing logic itself was mocked, so the real calculation never ran"
+      - "Mocks cannot be used with services"
+      - "The database was empty"
+    answer: 1
+    explanation: Mock the edges such as the database, network and email, and keep your own logic real. Whatever you mock is not tested.
 exercise:
   prompt: >
     `umbrella_advice` asks a weather service for the rain chance in a city. Complete `StubWeather` so it returns the
@@ -319,6 +343,65 @@ it("calls onAdd with the typed text", async () => {
 8. For one or two critical journeys, an **end-to-end** tool such as Playwright starts the real frontend and backend
    and drives a real browser. Keep those few: they are the slowest and most fragile tests you own.
 
+## Another worked example
+
+The order example used a mock and a spy. This one uses a **fake** and a **stub clock**: a library lends a book for
+14 days and refuses a second loan of the same book.
+
+```python
+from datetime import date, timedelta
+
+
+class FakeLoanRepo:
+    """A working in-memory version of the real database repository."""
+    def __init__(self):
+        self.loans = {}
+
+    def is_on_loan(self, book_id):
+        return book_id in self.loans
+
+    def save(self, book_id, member, due):
+        self.loans[book_id] = (member, due)
+
+
+class StubClock:
+    def __init__(self, today):
+        self._today = today
+
+    def today(self):
+        return self._today
+
+
+class Library:
+    def __init__(self, repo, clock):
+        self.repo = repo
+        self.clock = clock
+
+    def lend(self, book_id, member):
+        if self.repo.is_on_loan(book_id):
+            return "already on loan"
+        due = self.clock.today() + timedelta(days=14)
+        self.repo.save(book_id, member, due)
+        return f"due {due.isoformat()}"
+
+
+repo = FakeLoanRepo()
+library = Library(repo, StubClock(date(2026, 12, 24)))
+print(library.lend(7, "Rina"))
+print(library.lend(7, "Karim"))
+print(repo.loans[7][0], len(repo.loans))
+```
+
+What is new here:
+
+* The fake **really works**: after the first loan it remembers the book, so the second call takes the other branch
+  with no extra setup.
+* The test checks **state** (`repo.loans`), not a list of method calls, so renaming internal helpers will not break
+  it.
+* The stub clock makes "today" fixed, and the chosen date also checks that the due date rolls over into the next
+  year.
+* The output is `due 2027-01-07`, then `already on loan`, then `Rina 1`.
+
 ## Common mistakes
 
 * **Mocking what you own and the thing under test.** If you mock the repository *and* the service's helper methods,
@@ -330,6 +413,19 @@ it("calls onAdd with the typed text", async () => {
 * **`new` inside the service.** `self.mailer = SmtpMailer()` hard-wires the dependency so no double can replace it.
 * **Querying the DOM by CSS class or index** in component tests - they break whenever the design changes.
 * **Shared state between tests**: a fake repository created once at module level keeps users from the previous test.
+
+## Try it yourself
+
+Start from the two Python examples.
+
+1. **Count the calls.** In the order example, call `place_order` with amount `0` inside `try`/`except ValueError`
+   using a fresh `Mock` for payments, then print `payments.charge.call_count`. *Expected:* `0`.
+2. **Return a book.** Add `give_back(book_id)` to `Library` and the repository. Lend, give back, then lend to
+   another member. *Expected:* the second loan prints a due date instead of `already on loan`.
+3. **A failing gateway.** Make `payments.charge.side_effect = TimeoutError()` and change `place_order` to return
+   `"try again later"` without sending mail. *Expected:* that text is printed and `mailer.sent` is `[]`.
+
+For each test, say which object is the double and what would really happen in production instead.
 
 ## Mini assignment
 

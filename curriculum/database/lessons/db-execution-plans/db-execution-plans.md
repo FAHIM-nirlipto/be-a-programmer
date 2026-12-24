@@ -50,6 +50,23 @@ quiz:
       WHERE c.city = 'Dhaka';
     answer: "10"
     explanation: The Dhaka customers are Arif (orders 1, 3, 8, 16), Chandni (4, 13), Fuad (7, 14) and Habib (10, 15) - 10 orders. Whatever join order or access path the optimiser picks, the result is the same.
+  - type: output
+    question: What does this SQLite query return?
+    code: |
+      SELECT COUNT(*)
+      FROM (SELECT 1 AS a UNION ALL SELECT 2 UNION ALL SELECT 3) x
+      CROSS JOIN (SELECT 1 AS b UNION ALL SELECT 2) y;
+    answer: "6"
+    explanation: A nested loop with no join condition visits the inner input (2 rows) once for each of the 3 outer rows, so 3 x 2 = 6 rows. A plan with such a loop on big tables is a warning sign.
+  - type: choice
+    question: A plan for WHERE customer_id = 7 says SEARCH ... USING INDEX. After you select only columns that are all inside that index, it says USING COVERING INDEX. What changed?
+    options:
+      - "The database created a second copy of the table"
+      - "The query can be answered from the index alone, so the lookup into the table for each row is no longer needed"
+      - "The result is now cached in memory forever"
+      - "The index was rebuilt"
+    answer: 1
+    explanation: A normal index search finds the matching entries and then visits the table for the other columns. A covering index already holds every column the query needs.
 ---
 
 ## Why it matters
@@ -170,7 +187,8 @@ Hash Join  (cost=1.14..2.43 rows=6 width=64) (actual time=0.031..0.036 rows=8 lo
         Filter: (salary > 100000)
         Rows Removed by Filter: 9
   ->  Hash  (cost=1.06..1.06 rows=6 width=32) (actual time=0.012..0.012 rows=6 loops=1)
-        Buffers: shared hit=1
+        ->  Seq Scan on departments d  (cost=0.00..1.06 rows=6 width=32) (actual time=0.004..0.006 rows=6 loops=1)
+  Buffers: shared hit=2
 Planning Time: 0.120 ms
 Execution Time: 0.060 ms
 ```
@@ -193,6 +211,45 @@ Execution Time: 0.060 ms
 6. In PostgreSQL compare `rows=6` (estimate) with `actual ... rows=8`. Close enough here; a factor of 100 would be
    a red flag. `Rows Removed by Filter` shows wasted reads, `Buffers: shared hit` shows pages read from cache.
 
+## Another worked example
+
+The first example had a join. This one has a single table and a very common page: "show this customer's orders,
+oldest first". We read three plans for it, and each one removes a little more work.
+
+```sql dataset=shop
+-- 1. no useful index: read every order, then sort
+EXPLAIN QUERY PLAN
+SELECT id, ordered_at, status FROM orders
+WHERE customer_id = 1 ORDER BY ordered_at;
+
+CREATE INDEX ix_orders_cust_date ON orders(customer_id, ordered_at);
+
+-- 2. one index for the filter AND the order
+EXPLAIN QUERY PLAN
+SELECT id, ordered_at, status FROM orders
+WHERE customer_id = 1 ORDER BY ordered_at;
+
+-- 3. ask only for what the index already holds
+EXPLAIN QUERY PLAN
+SELECT id, ordered_at FROM orders
+WHERE customer_id = 1 ORDER BY ordered_at;
+
+SELECT id, ordered_at, status FROM orders
+WHERE customer_id = 1 ORDER BY ordered_at;
+```
+
+What is new here:
+
+* The first plan has two lines, `SCAN orders` and `USE TEMP B-TREE FOR ORDER BY`: all 16 orders are read and the
+  matching ones are sorted afterwards.
+* In the composite index the equality column comes first and the sort column second. Inside `customer_id = 1` the
+  entries are already in date order, so the second plan is one line, `SEARCH orders USING INDEX
+  ix_orders_cust_date (customer_id=?)`, with no sort.
+* The third plan says `USING COVERING INDEX`, because `id` (the rowid) and `ordered_at` are both inside the index
+  and `status` is no longer requested.
+* The final query returns 4 rows, orders 1, 3, 8 and 16, in date order. The plan changed three times; the answer
+  never did.
+
 ## Common mistakes
 
 * **Reading the plan top to bottom like a script.** In Oracle and PostgreSQL the innermost (most indented) step runs
@@ -204,6 +261,19 @@ Execution Time: 0.060 ms
 * **Running `EXPLAIN ANALYZE` on an `UPDATE` in production.** It really executes; wrap it in `BEGIN ... ROLLBACK`.
 * **Expecting identical plan text across versions.** SQLite's wording changes between releases; read the ideas,
   not exact strings.
+
+## Try it yourself
+
+Three short drills. Predict the plan first, then run `EXPLAIN QUERY PLAN` and compare.
+
+1. **Primary key.** On `shop`, explain `SELECT * FROM customers WHERE id = 3`. *Expected:* one line containing
+   `SEARCH customers USING INTEGER PRIMARY KEY`.
+2. **Unique column.** On `shop`, explain a search of `customers` by `email`. You created no index. *Expected:* a
+   `SEARCH` that uses `sqlite_autoindex_customers_1`, the index SQLite built for the `UNIQUE` constraint.
+3. **Remove a sort.** On `shop`, explain `SELECT id FROM orders ORDER BY status`, then add one index so the sort
+   disappears. *Expected:* before, the plan has `USE TEMP B-TREE FOR ORDER BY`; after, it does not.
+
+If your prediction was wrong, write down which index or constraint you did not think of.
 
 ## Mini assignment
 

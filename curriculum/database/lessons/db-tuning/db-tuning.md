@@ -55,6 +55,25 @@ quiz:
     options: ["None", "Oracle Diagnostics Pack", "Oracle Partitioning", "Oracle RAC"]
     answer: 1
     explanation: AWR, ASH and ADDM are part of the separately licensed Diagnostics Pack. Statspack is the free alternative.
+  - type: output
+    question: Sessions block each other as shown (waiter, blocker). What does this print?
+    code: |
+      blocked_by = {12: 30, 30: 45, 51: 45}
+      sid = 12
+      while sid in blocked_by:
+          sid = blocked_by[sid]
+      print(sid)
+    answer: "45"
+    explanation: Session 12 waits for 30, which waits for 45. Session 45 waits for nobody, so it is the root blocker and the one to investigate.
+  - type: choice
+    question: A batch job inserts 100000 rows and commits after each one. log file sync is the top wait. What is the most sensible change?
+    options:
+      - "Add an index on the target table"
+      - "Commit once per batch of a few thousand rows (where the business rules allow it)"
+      - "Increase the number of sessions"
+      - "Gather statistics every minute"
+    answer: 1
+    explanation: Every commit waits for redo to reach disk. 100 commits instead of 100000 remove almost all of that waiting. The batch size must still keep restart and recovery correct.
 exercise:
   prompt: >
     The program models Oracle's shared pool: each new SQL text is a hard parse. It runs five lookups with
@@ -265,6 +284,51 @@ print("after :", plan(q))
 6. In the Python demo, 50 literal texts versus 1 bind text is the shared-pool story in miniature, and the plan
    switches from `SCAN order_items` to `SEARCH order_items USING INDEX ix_items_product` after the index.
 
+## Another worked example
+
+The first demo was about parsing and indexes. This one is a different incident: "the application hangs". The
+evidence is a list of waiting sessions, the same columns you get from `v$session`. We must find the **root
+blocker**, because killing or fixing a session in the middle of the chain solves nothing.
+
+```python
+# (sid, blocking_session, event, seconds_in_wait)
+sessions = [
+    (12, 30, "enq: TX - row lock contention", 95),
+    (30, 45, "enq: TX - row lock contention", 140),
+    (45, None, "SQL*Net message from client", 600),
+    (51, 45, "enq: TX - row lock contention", 60),
+    (60, None, "db file sequential read", 0),
+]
+
+blocked_by = {sid: blocker for sid, blocker, _, _ in sessions if blocker is not None}
+
+
+def root_of(sid):
+    while sid in blocked_by:
+        sid = blocked_by[sid]
+    return sid
+
+
+victims = {}
+for sid in blocked_by:
+    victims.setdefault(root_of(sid), []).append(sid)
+
+info = {sid: (event, seconds) for sid, _, event, seconds in sessions}
+for root, waiting in victims.items():
+    event, seconds = info[root]
+    print("root blocker:", root, "blocks", sorted(waiting))
+    print("root is doing:", event, f"({seconds}s)")
+```
+
+What is new here:
+
+* Sessions form a **chain**: 12 waits for 30, and 30 waits for 45. Following the links finds the start.
+* The root blocker is waiting on `SQL*Net message from client`. It is not working at all: it is idle, holding a row
+  lock, waiting for the application to send the next command. Usually someone forgot to commit.
+* No index or parameter would help. The fix is in the application's transaction design.
+* The output is `root blocker: 45 blocks [12, 30, 51]` and
+  `root is doing: SQL*Net message from client (600s)`.
+
 ## Common mistakes
 
 * **Tuning without a baseline.** If you do not know what "normal" looked like, you cannot prove you fixed anything.
@@ -274,6 +338,19 @@ print("after :", plan(q))
 * **Committing after every row** in batch jobs - `log file sync` explodes. Commit every few thousand rows or once.
 * **Adding indexes for every slow query.** Each index slows inserts and updates; check the plan and the workload.
 * **Using AWR/ASH on a production EE database without the Diagnostics Pack licence** - a real audit risk.
+
+## Try it yourself
+
+Three short drills.
+
+1. **Find the top wait.** DB time is 100 s: index reads 52 s, CPU 24 s, log file sync 10 s, locks 6 s, other 8 s. If
+   you halve only the top item, what is the new total? *Expected:* `74` seconds.
+2. **Count the parses.** In the code example, change `range(50)` to `range(200)` in both sets. *Expected:* `200`
+   distinct texts with literals and `1` with binds.
+3. **Another chain.** Add the session `(70, 12, "enq: TX - row lock contention", 5)` to the worked example.
+   *Expected:* session 45 now blocks `[12, 30, 51, 70]`.
+
+For every change you propose at work, write the number you expect to improve before you make it.
 
 ## Mini assignment
 

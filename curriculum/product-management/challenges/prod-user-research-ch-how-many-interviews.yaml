@@ -1,0 +1,91 @@
+id: prod-user-research-ch-how-many-interviews
+title: "How many people should we talk to?"
+module: prod-user-research
+type: complete-code
+difficulty: medium
+minutes: 20
+objective: Use simple probability to plan the number of interviews instead of guessing.
+lessons: [prod-user-research]
+language: python
+instructions: |
+  Your team at BhortiDesk (an invented admission service) argues about research. One person says three interviews are
+  enough, another wants fifty. Write a small calculator that ends the argument.
+
+  A problem affects some percent of the users. Each interview is with a randomly chosen user. We want to hear about the
+  problem **at least once**. The chance that `n` interviews all miss it is `(1 - share)` multiplied by itself `n` times.
+
+  Input (stdin): one line with two whole numbers separated by a space:
+
+  * how many percent of users have the problem (0 to 100);
+  * the chance, in percent, that we want to reach (1 to 99).
+
+  Output: the **smallest** number of interviews that reaches the wanted chance. If the problem affects 0 percent of users,
+  print `never`, because no number of interviews can find it.
+
+  Example: for `30 80` the answer is `5`. Four interviews give about 76%, five give about 83%.
+
+  Complete the two places marked `TODO`.
+starter: |
+  percent, wanted = map(int, input().split())
+  share = percent / 100
+
+  if percent == 0:
+      print("never")
+  else:
+      n = 0
+      miss_all = 1.0        # with zero interviews we certainly miss it
+      # TODO 1: repeat while the chance of hearing it is still too small
+      while False:
+          n += 1
+          # TODO 2: one more interview: multiply miss_all by the chance to miss once
+      print(n)
+hints:
+  - The chance to hear the problem at least once is 1 - miss_all. When is that still too small?
+  - "Compare 1 - miss_all with wanted / 100. While it is smaller, you need one more interview."
+  - "Inside the loop, one more interview changes miss_all to miss_all * (1 - share)."
+tests:
+  - name: a common problem
+    input: "30 80\n"
+    expected: "5"
+  - name: a rare problem needs many interviews
+    input: "5 80\n"
+    expected: "32"
+  - name: exactly on the wanted chance
+    input: "50 75\n"
+    expected: "2"
+    hidden: true
+  - name: everybody has the problem
+    input: "100 99\n"
+    expected: "1"
+    hidden: true
+  - name: nobody has the problem
+    input: "0 90\n"
+    expected: "never"
+    hidden: true
+  - name: one user in a hundred
+    input: "1 95\n"
+    expected: "299"
+    hidden: true
+explanation: |
+  The loop adds one interview at a time and stops as soon as the chance of hearing the problem reaches the wanted level.
+  Because it checks before each new interview, the result is the smallest number that works.
+
+  Look at the two results 5 and 32. A handful of interviews is a good plan for finding **common** problems. For a problem
+  that touches 5 users in 100 you would need 32 conversations, and for 1 in 100 almost 300. That is the point where product
+  data, support logs or a survey are the better tool.
+
+  The formula also assumes a random choice of people. Thirty-two interviews with your happiest customers are still a poor
+  sample.
+solution: |
+  percent, wanted = map(int, input().split())
+  share = percent / 100
+
+  if percent == 0:
+      print("never")
+  else:
+      n = 0
+      miss_all = 1.0        # with zero interviews we certainly miss it
+      while 1 - miss_all < wanted / 100:
+          n += 1
+          miss_all = miss_all * (1 - share)
+      print(n)

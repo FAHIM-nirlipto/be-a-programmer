@@ -1,0 +1,90 @@
+id: pm-people-conflict-ch-double-booked
+title: "Not lazy, but double-booked"
+module: pm-people-conflict
+type: complete-code
+difficulty: medium
+minutes: 25
+objective: "Add up bookings across several projects and find out who is overloaded before you talk about motivation."
+lessons: [pm-people-conflict]
+language: python
+instructions: |
+  At Nodi Soft (fictional), each project manager plans on their own. In your project, two people are "slow". Before you speak to them, you put the bookings of all
+  projects together.
+
+  Input: the first line holds the number of bookings `n`. Then come `n` lines `person project percent`. A person may appear in several lines. 100 percent is a full
+  working week.
+
+  Print one line per person, in alphabetical order:
+
+  * more than 100: `Arif 130% overloaded by 30`
+  * from 80 to 100: `Shila 90% full`
+  * less than 80: `Tareq 50% free 50` (the number is what is missing to 100)
+
+  In the last line, print the number of overloaded people: `overloaded: 1`.
+
+  Complete the two TODO places.
+starter: |
+  n = int(input())
+  booked = {}
+  for _ in range(n):
+      person, project, percent = input().split()
+      # TODO 1: add the percentage to the person's total
+      booked[person] = int(percent)
+
+  overloaded = 0
+  for person in sorted(booked):
+      total = booked[person]
+      # TODO 2: choose the right text and count the overloaded people
+      print(f"{person} {total}% full")
+  print(f"overloaded: {overloaded}")
+hints:
+  - "At the moment each new line overwrites the previous one of the same person. booked.get(person, 0) gives the total so far, or 0."
+  - "You need three cases. Test for more than 100 first, then for 80 or more, and the rest is free."
+  - "The surplus is total - 100, the free part 100 - total."
+tests:
+  - name: three people, one overloaded
+    input: "5\nArif Clinic 60\nShila Shop 90\nArif Shop 50\nTareq Clinic 50\nArif Support 20\n"
+    expected: "Arif 130% overloaded by 30\nShila 90% full\nTareq 50% free 50\noverloaded: 1"
+  - name: exactly full
+    input: "2\nNadia Shop 60\nNadia Clinic 40\n"
+    expected: "Nadia 100% full\noverloaded: 0"
+  - name: two overloaded
+    input: "4\nRumi Shop 80\nBela Shop 70\nRumi Clinic 30\nBela Clinic 35\n"
+    expected: "Bela 105% overloaded by 5\nRumi 110% overloaded by 10\noverloaded: 2"
+  - name: on the borders of the groups
+    input: "4\nA P1 80\nB P1 79\nC P1 101\nD P1 100\n"
+    expected: "A 80% full\nB 79% free 21\nC 101% overloaded by 1\nD 100% full\noverloaded: 1"
+    hidden: true
+  - name: a booking of zero percent
+    input: "1\nKamal Shop 0\n"
+    expected: "Kamal 0% free 100\noverloaded: 0"
+    hidden: true
+  - name: no bookings
+    input: "0\n"
+    expected: "overloaded: 0"
+    hidden: true
+explanation: |
+  `booked.get(person, 0) + int(percent)` collects the bookings of all projects. Seen from a single project, 60% for Arif looks completely harmless. Only the total shows that he is supposed to work 130%.
+
+  What do you do with it? Do not go to Arif and tell him to set better priorities. He cannot decide which project comes first. Go to the other project managers and to his line manager, with the table and a
+  proposal: "Arif is booked for 130%. If the clinic keeps its date, the shop needs someone else for two weeks. Which is more important?"
+
+  And note the lower border: 100% booked also means no space for illness, questions and meetings. That is why planning often stops at around 80%.
+solution: |
+  n = int(input())
+  booked = {}
+  for _ in range(n):
+      person, project, percent = input().split()
+      booked[person] = booked.get(person, 0) + int(percent)
+
+  overloaded = 0
+  for person in sorted(booked):
+      total = booked[person]
+      if total > 100:
+          print(f"{person} {total}% overloaded by {total - 100}")
+          overloaded += 1
+      elif total >= 80:
+          print(f"{person} {total}% full")
+      else:
+          print(f"{person} {total}% free {100 - total}")
+  print(f"overloaded: {overloaded}")

@@ -1,0 +1,101 @@
+id: ba-intro-ch-value-check
+title: "Did the change deliver value?"
+module: ba-intro
+type: complete-code
+difficulty: easy
+minutes: 20
+objective: "Compare baseline, target and actual value of a measure and give an honest verdict, also when lower is better."
+lessons: [ba-intro]
+language: python
+instructions: |
+  Six months after go-live the head teacher asks: "Was it worth it?" You wrote a baseline and a target for each measure,
+  so you can answer.
+
+  Each input line holds a measure name (one word), its **baseline**, its **target** and the **actual** value today, all
+  whole numbers. The last line is `END`. Reading and printing are already written; you complete the function `verdict`.
+
+  The target tells you the wanted direction: if the target is below the baseline, lower is better; otherwise higher is
+  better. Return one of these texts:
+
+  * `reached` - the actual value is equal to the target or even better
+  * `improved` - better than the baseline, but the target is not reached
+  * `no change` - exactly the baseline
+  * `worse` - it moved in the wrong direction
+
+  Example input:
+
+  ```text
+  status_calls 210 60 55
+  forms_with_phone 300 390 340
+  END
+  ```
+
+  Output:
+
+  ```text
+  status_calls: reached
+  forms_with_phone: improved
+  ```
+starter: |
+  def verdict(baseline, target, actual):
+      # TODO: find the wanted direction, then compare
+      return "reached"
+
+  while True:
+      line = input()
+      if line == "END":
+          break
+      name, baseline, target, actual = line.split()
+      print(f"{name}: {verdict(int(baseline), int(target), int(actual))}")
+hints:
+  - "For calls, 55 is better than 60. For forms with a phone number, 55 would be worse than 60. How do you know which case you have?"
+  - "If target < baseline, lower is better. You can handle that case separately, or flip the sign of all three numbers so that higher is always better."
+  - "Once higher is better, check in this order: actual >= target, actual > baseline, actual == baseline, everything else."
+tests:
+  - name: one of each direction
+    input: "status_calls 210 60 55\nforms_with_phone 300 390 340\nEND\n"
+    expected: "status_calls: reached\nforms_with_phone: improved"
+  - name: exactly the target
+    input: "waiting_minutes 40 15 15\nsales 100 120 120\nEND\n"
+    expected: "waiting_minutes: reached\nsales: reached"
+  - name: moved the wrong way
+    input: "complaints 30 10 41\nsign_ups 80 100 70\nEND\n"
+    expected: "complaints: worse\nsign_ups: worse"
+  - name: nothing moved
+    input: "errors 12 4 12\nvisits 500 700 500\nEND\n"
+    expected: "errors: no change\nvisits: no change"
+    hidden: true
+  - name: improved while lower is better, target zero
+    input: "lost_forms 9 0 1\nlost_receipts 9 0 0\nEND\n"
+    expected: "lost_forms: improved\nlost_receipts: reached"
+    hidden: true
+  - name: no measures were defined
+    input: "END\n"
+    expected: ""
+    hidden: true
+explanation: |
+  The same number can be good or bad, depending on the direction the team wanted. The target already contains that
+  information. Multiplying by -1 when lower is better turns "smaller is better" into "bigger is better", so one set of
+  comparisons is enough.
+
+  The four verdicts are different on purpose. A report that says only "not reached" hides the difference between a measure
+  that is on its way and one that got worse. Remember also what this program cannot tell you: a measure that improved does
+  not prove that *your* change caused it. Ask what else happened in those six months.
+solution: |
+  def verdict(baseline, target, actual):
+      if target < baseline:  # lower is better: flip the signs
+          baseline, target, actual = -baseline, -target, -actual
+      if actual >= target:
+          return "reached"
+      if actual > baseline:
+          return "improved"
+      if actual == baseline:
+          return "no change"
+      return "worse"
+
+  while True:
+      line = input()
+      if line == "END":
+          break
+      name, baseline, target, actual = line.split()
+      print(f"{name}: {verdict(int(baseline), int(target), int(actual))}")

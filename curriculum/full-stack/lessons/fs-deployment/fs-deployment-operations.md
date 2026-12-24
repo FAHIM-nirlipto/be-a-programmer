@@ -56,6 +56,23 @@ quiz:
       - "Nowhere, logs slow the app down"
     answer: 1
     explanation: Containers are replaced often and their files vanish. Platforms collect stdout and ship it to a log system where JSON fields can be searched.
+  - type: output
+    question: A release script computes an error rate. What does this print?
+    code: |
+      const statuses = [200, 200, 500, 404, 503, 200, 200, 200];
+      const errors = statuses.filter(s => s >= 500).length;
+      console.log(errors, (errors / statuses.length * 100).toFixed(1) + "%");
+    answer: "2 25.0%"
+    explanation: Only 500 and 503 are server errors. A 404 is usually the client's mistake, so it is not counted. 2 of 8 is 25.0%.
+  - type: choice
+    question: After a release the database is slow for two minutes. The liveness check queries the database. What is the likely result?
+    options:
+      - "Nothing, the check is only informative"
+      - "All instances are judged dead and restarted together, turning a slowdown into an outage"
+      - "The database becomes faster"
+      - "Only the new version is rolled back"
+    answer: 1
+    explanation: Every instance shares the database, so they all fail liveness at once. Put dependency checks in readiness, and keep liveness about the process itself.
 exercise:
   prompt: >
     The log system gives you raw lines. Print only the `error` events as `<time> [<requestId>] <msg>`, skip lines that
@@ -218,6 +235,53 @@ spring:
 6. A release is not finished when the deploy command ends. Watch the error rate, latency and logs for a few minutes;
    that is when canary and blue-green releases decide to continue or to switch back.
 
+## Another worked example
+
+The first model watched readiness. Some bugs pass readiness and only show up under **real traffic**. A canary
+release sends a little traffic to the new version and compares its numbers with the old one before going further.
+
+```javascript
+const errorRate = stats => stats.errors / stats.requests;
+
+function judge(stable, canary) {
+  if (canary.requests < 100) return "wait: not enough traffic";
+  if (errorRate(canary) > errorRate(stable) + 0.01) return "rollback: more errors";
+  if (canary.p95ms > stable.p95ms * 1.5) return "rollback: too slow";
+  return "promote";
+}
+
+function canaryRelease(stable, measurements) {
+  const steps = [5, 25, 50, 100];
+  for (let i = 0; i < steps.length; i++) {
+    const canary = measurements[i];
+    const verdict = judge(stable, canary);
+    console.log(`${steps[i]}% canary -> ${verdict}`);
+    if (verdict !== "promote") return "stayed on old version";
+  }
+  return "new version is live";
+}
+
+const stable = { requests: 20000, errors: 40, p95ms: 200 };
+
+console.log(canaryRelease(stable, [
+  { requests: 500, errors: 1, p95ms: 210 },
+  { requests: 2500, errors: 6, p95ms: 220 },
+  { requests: 5000, errors: 190, p95ms: 230 },
+]));
+console.log(judge(stable, { requests: 30, errors: 0, p95ms: 100 }));
+console.log(judge(stable, { requests: 900, errors: 2, p95ms: 650 }));
+```
+
+What is new here:
+
+* The decision is **relative** to the old version. A fixed limit would blame the release for problems that were
+  already there.
+* **p95** latency is the time within which 95% of requests finish. It catches slow requests that an average hides.
+* A minimum sample size stops one lucky or unlucky request from deciding the release.
+* The third step has 190 errors in 5000 requests (3.8% against 0.2%), so it stops at 50% and users are moved back.
+* The output is `5% canary -> promote`, `25% canary -> promote`, `50% canary -> rollback: more errors`,
+  `stayed on old version`, `wait: not enough traffic` and `rollback: too slow`.
+
 ## Common mistakes
 
 * **A liveness check that calls the database.** When the database hiccups, every instance gets restarted at once and
@@ -229,6 +293,20 @@ spring:
 * **Logs that are prose and lack context**: `Error occurred` with no request id, user, path or cause.
 * **Logging secrets or personal data** such as passwords, tokens or full card numbers.
 * **Comparing versions as text** in scripts - "1.10.0" sorts before "1.9.0".
+
+## Try it yourself
+
+Change the two models and run them.
+
+1. **Two at a time.** In `rollingDeploy`, add a fourth instance `app-4` to `fleet`. *Expected:* the successful run
+   ends with `deployed 1.4.0 to 4 instances`.
+2. **A correct version sort.** Sort `["1.10.0", "1.9.0", "1.2.0"]` by comparing the numbers between the dots.
+   *Expected:* `1.2.0 1.9.0 1.10.0`.
+3. **A stricter judge.** Make `judge` return `"rollback: too slow"` already when p95 grows by more than 10%, and
+   re-run the canary. *Expected:* the 25% step still promotes (220 is exactly 10% above 200), and the 50% step still
+   reports more errors, because errors are checked first.
+
+Decide your rollback limits **before** a release. Under pressure it is easy to explain any bad number away.
 
 ## Mini assignment
 

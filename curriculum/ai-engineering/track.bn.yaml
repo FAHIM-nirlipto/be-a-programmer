@@ -32,6 +32,12 @@ stages:
       - { id: ai-llms, title: Large Language Model (বড় ভাষা মডেল) }
       - { id: ai-prompting, title: Prompt Engineering (প্রম্পট লেখার কৌশল) }
       - { id: ai-rag, title: Retrieval-Augmented Generation (RAG) পদ্ধতি }
+      - id: ai-fine-tuning
+        title: "Fine-Tuning"
+        summary: "কখন tune করবেন, dataset-এর মান, LoRA ও evaluation।"
+      - id: ai-multimodal
+        title: "ছবি, অডিও ও ডকুমেন্ট"
+        summary: "multimodal input, তথ্য বের করা ও ফল যাচাই।"
   - id: ai-apps
     title: AI Application
     modules:

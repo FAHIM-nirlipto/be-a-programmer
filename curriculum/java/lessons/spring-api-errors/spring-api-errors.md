@@ -46,6 +46,26 @@ quiz:
       System.out.println((ex instanceof NotFound) + " " + ex.getClass().getSuperclass().getSimpleName());
     answer: "true NotFound"
     explanation: A handler for NotFound also catches every subclass, the same way @ExceptionHandler(NotFound.class) does.
+  - type: output
+    question: "Two handlers match. What does this plain-Java code print?"
+    code: |
+      Map<Class<?>, Integer> handlers = Map.of(RuntimeException.class, 500, IllegalArgumentException.class, 400);
+      Class<?> type = NumberFormatException.class;
+      while (!handlers.containsKey(type)) {
+          type = type.getSuperclass();
+      }
+      System.out.println(type.getSimpleName() + " " + handlers.get(type));
+    answer: "IllegalArgumentException 400"
+    explanation: NumberFormatException extends IllegalArgumentException, which is closer in the hierarchy than RuntimeException.
+  - type: choice
+    question: "Your @RestControllerAdvice has a handler for Exception, yet a request without a token still gets Spring Security's 401 body. Why?"
+    options:
+      - "The handler must be declared first"
+      - "401 cannot have a body"
+      - "Security filters reject the request before it reaches Spring MVC, so controller advice never sees the exception"
+      - "Exception does not include security exceptions"
+    answer: 2
+    explanation: Filters run before the DispatcherServlet. Configure an AuthenticationEntryPoint and an AccessDeniedHandler for those responses.
 exercise:
   prompt: >
     Model a @RestControllerAdvice. Handlers are registered for base exception types (NotFoundException -> 404,
@@ -311,6 +331,63 @@ ProblemDetail onLoan(BookAlreadyOnLoanException ex) {
    turn those 404s into 500s unless you extend `ResponseEntityExceptionHandler` or add a handler for it - a common
    surprise when upgrading.
 
+## Another worked example
+
+A catch-all `Exception` handler is a good safety net, but on its own it catches too much: framework exceptions that
+should be 404, 405 or 400 become 500 as well. This model resolves four failures twice, once with only the catch-all
+and once with specific handlers added. The three small classes stand in for Spring's `NoResourceFoundException`,
+`HttpRequestMethodNotSupportedException` and `HttpMessageNotReadableException`.
+
+```java
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+public class Main {
+    static class NoResourceFound extends Exception {}
+    static class MethodNotSupported extends Exception {}
+    static class UnreadableBody extends Exception {}
+
+    static String handle(Map<Class<?>, Integer> handlers, Exception ex) {
+        for (Class<?> c = ex.getClass(); c != null; c = c.getSuperclass()) {
+            Integer status = handlers.get(c);                  // closest type is found first
+            if (status != null) {
+                return status + (status >= 500 ? " (logged with stack trace)" : "");
+            }
+        }
+        return "500 (container default)";
+    }
+
+    public static void main(String[] args) {
+        Map<Class<?>, Integer> catchAllOnly = new LinkedHashMap<>();
+        catchAllOnly.put(Exception.class, 500);
+
+        Map<Class<?>, Integer> complete = new LinkedHashMap<>(catchAllOnly);
+        complete.put(NoResourceFound.class, 404);
+        complete.put(MethodNotSupported.class, 405);
+        complete.put(UnreadableBody.class, 400);
+
+        Map<String, Exception> failures = new LinkedHashMap<>();
+        failures.put("GET /api/boks", new NoResourceFound());
+        failures.put("PATCH /api/books/1", new MethodNotSupported());
+        failures.put("POST with broken JSON", new UnreadableBody());
+        failures.put("NullPointerException", new NullPointerException());
+
+        failures.forEach((name, ex) -> System.out.println(
+                name + ": before=" + handle(catchAllOnly, ex) + " after=" + handle(complete, ex)));
+    }
+}
+```
+
+What is new here:
+
+* The handler for the **closest type** wins. Walking from the exception's class up through its superclasses finds it
+  before `Exception` is reached.
+* With only the catch-all, a mistyped URL, a wrong method and broken JSON all look like server crashes and fill the
+  log with stack traces.
+* After adding the three handlers they answer `404`, `405` and `400`, and only the `NullPointerException` - a real
+  bug - is still `500 (logged with stack trace)`.
+* In a real project, extending `ResponseEntityExceptionHandler` gives you most of these framework cases at once.
+
 ## Common mistakes
 
 * **Try/catch in every controller method.** Repetitive and inconsistent. Throw, and handle centrally.
@@ -320,6 +397,19 @@ ProblemDetail onLoan(BookAlreadyOnLoanException ex) {
 * **Logging the same exception at every layer.** Log once, where it is handled.
 * **Two error formats** - your custom one and Spring's default - depending on which code path failed. Test the
   common failures (404, 400, 401, 403, 405, 409, 500) and make them look the same.
+
+## Try it yourself
+
+Three short drills on the worked example.
+
+1. **A new failure.** Add a class `AccessDenied` and a failure that throws it. *Expected:*
+   `before=500 (logged with stack trace) after=500 (logged with stack trace)`; after registering 403 for it in
+   `complete`, `after=403`.
+2. **Inherited handler.** Add `class NoSuchPage extends NoResourceFound {}` and a failure that throws it, without
+   registering anything new. *Expected:* `after=404`.
+3. **No advice at all.** Call `handle` with an empty map. *Expected:* `500 (container default)`.
+
+Test the failures of your API as carefully as the successes: each one is a promise to the client.
 
 ## Mini assignment
 

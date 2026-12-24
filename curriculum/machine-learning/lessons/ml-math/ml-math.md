@@ -48,6 +48,24 @@ quiz:
       print(sum(e * e for e in errors) / len(errors))
     answer: "4.666666666666667"
     explanation: Squared errors are 4, 1 and 9. Their mean (the MSE) is 14 / 3.
+  - type: output
+    question: This runs two gradient-descent steps on the loss (w - 5) ** 2. What does it print?
+    code: |
+      w = 0.0
+      for _ in range(2):
+          w -= 0.25 * 2 * (w - 5)
+      print(w)
+    answer: "3.75"
+    explanation: The first gradient is -10, so w becomes 2.5. The next gradient is -5, so w becomes 3.75. Each step halves the distance to 5.
+  - type: choice
+    question: "During training the loss goes 4.0, 9.5, 31.0, 220.0. What is the most likely cause?"
+    options:
+      - "The learning rate is too small"
+      - "The learning rate is too large, or the update adds the gradient instead of subtracting it"
+      - "The model has already converged"
+      - "The loss function is correct and more steps will fix it"
+    answer: 1
+    explanation: A loss that grows step after step means each update moves away from the minimum. Overshooting with a big step and using the wrong sign both do that.
 exercise:
   prompt: >
     We want the weight `w` that minimises the loss `(w - 3) ** 2`. Its gradient is `2 * (w - 3)`. Starting at
@@ -168,6 +186,40 @@ for step in range(30):
    shrinking - the model has learned "price is about twice the size".
 6. scikit-learn and deep-learning libraries do exactly this (with smarter variants) for thousands of parameters.
 
+## Another worked example
+
+The first example ran a fixed 30 steps with one learning rate. In practice you do not know how many steps you need,
+and you have to try several rates. Here we minimise `(w - 4) ** 2` with four rates, **stop early** when the slope
+is almost zero, and **detect divergence** instead of letting the numbers explode.
+
+```python
+def descend(lr, start=0.0, max_steps=1000):
+    w = start
+    for step in range(1, max_steps + 1):
+        grad = 2 * (w - 4)
+        if abs(grad) < 0.001:                 # the ground is flat: stop
+            return "converged", step - 1, round(w, 3)
+        w -= lr * grad
+        if abs(w) > 1_000_000:                # running away: stop
+            return "diverged", step, None
+    return "still moving", max_steps, round(w, 3)
+
+for lr in [0.001, 0.1, 0.9, 1.1]:
+    status, steps, w = descend(lr)
+    print(f"lr={lr:<5} {status:<12} steps={steps} w={w}")
+```
+
+What is new here:
+
+* A **stopping condition** on the gradient: a slope near zero means we are at the bottom, so more steps are wasted
+  work. `lr = 0.1` converges in 41 steps.
+* `lr = 0.9` also converges in 41 steps, but in a different way: every step jumps to the other side of the valley,
+  and the jumps shrink.
+* `lr = 1.1` jumps further away each time. The guard reports `diverged` after 69 steps instead of printing huge
+  numbers.
+* `lr = 0.001` is so small that after all 1000 steps it is `still moving`, at `w = 3.46`. The output is four lines,
+  one for each rate, in that order: `still moving`, `converged`, `converged`, `diverged`.
+
 ## Common mistakes
 
 * **Adding the gradient instead of subtracting it.** That is gradient *ascent* - the loss grows every step.
@@ -178,6 +230,20 @@ for step in range(30):
 * **Using a huge `h` for numeric slopes** (like `h = 1`). The estimate becomes rough; use something like `1e-5`.
 * **Confusing parameters and features.** Features (`size`) come from the data and never change during training;
   parameters (`w`) are what training changes.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, and compare with the expected result.
+
+1. **Sigma in code.** For `x = [2, 4, 6, 8]` compute `Σ xᵢ` and `Σ xᵢ²` and print both on one line.
+   *Expected:* `20 120`.
+2. **Estimate a slope.** Using `(f(x + h) - f(x)) / h` with `h = 1e-6`, print the slope of `f(x) = x ** 3` at
+   `x = 2`, rounded to 2 decimals. *Expected:* `12.0`.
+3. **Count the steps.** Starting at `w = 0` with learning rate `0.25`, run gradient descent on `(w - 10) ** 2`
+   until `w` is within 0.01 of 10, and print the number of steps. *Expected:* `10`.
+
+If your descent moves away from the target, print `w` and the gradient at every step - the sign mistake is visible
+on the first line.
 
 ## Mini assignment
 

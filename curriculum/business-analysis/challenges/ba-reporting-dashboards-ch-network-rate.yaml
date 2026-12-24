@@ -1,0 +1,96 @@
+id: ba-reporting-dashboards-ch-network-rate
+title: "The rate that nobody can explain"
+module: ba-reporting-dashboards
+type: find-bug
+difficulty: medium
+minutes: 20
+objective: "Repair a KPI report that averages percentages and breaks when a branch has no cases."
+lessons: [ba-reporting-dashboards]
+language: python
+instructions: |
+  The weekly report of Titas Courier, a fictional parcel service, shows the on-time rate per branch and for the whole network. Two complaints have arrived: "The network rate cannot be right, almost all of our parcels are in Dhaka", and "Since we opened
+  a new branch the report has been crashing".
+
+  Input: the first line holds the number of branches `n`. Each of the next `n` lines holds the name of the branch, the parcels that were **due** and the parcels that arrived **on time**.
+
+  Output:
+
+  * for each branch the name and the rate with one decimal place, such as `Dhaka 95.0%`
+  * a branch with 0 due parcels has no rate: print `Bogura no data`
+  * last line: `Network` and the rate of **all parcels together**, or `Network no data` if nothing was due anywhere
+
+  Example input:
+
+  ```text
+  2
+  Dhaka 900 855
+  Khulna 100 50
+  ```
+
+  Output:
+
+  ```text
+  Dhaka 95.0%
+  Khulna 50.0%
+  Network 90.5%
+  ```
+starter: |
+  n = int(input())
+  rates = []
+  for _ in range(n):
+      name, due, on_time = input().split()
+      rate = int(on_time) / int(due) * 100
+      rates.append(rate)
+      print(f"{name} {rate:.1f}%")
+
+  network = sum(rates) / len(rates)
+  print(f"Network {network:.1f}%")
+hints:
+  - "Calculate the example by hand: how many parcels were due in total, and how many of them were on time?"
+  - "A list of rates is not enough for the network. Collect the two totals during the loop instead."
+  - "Check due == 0 before you divide, both for a branch and for the total at the end."
+tests:
+  - name: example
+    input: "2\nDhaka 900 855\nKhulna 100 50\n"
+    expected: "Dhaka 95.0%\nKhulna 50.0%\nNetwork 90.5%"
+  - name: new branch without parcels
+    input: "3\nDhaka 200 180\nBogura 0 0\nSylhet 50 30\n"
+    expected: "Dhaka 90.0%\nBogura no data\nSylhet 60.0%\nNetwork 84.0%"
+  - name: branches of equal size
+    input: "2\nJashore 40 30\nFeni 40 20\n"
+    expected: "Jashore 75.0%\nFeni 50.0%\nNetwork 62.5%"
+  - name: nothing was due anywhere
+    input: "2\nDhaka 0 0\nSylhet 0 0\n"
+    expected: "Dhaka no data\nSylhet no data\nNetwork no data"
+    hidden: true
+  - name: nothing on time is a real zero
+    input: "2\nRangpur 8 0\nDhaka 992 992\n"
+    expected: "Rangpur 0.0%\nDhaka 100.0%\nNetwork 99.2%"
+    hidden: true
+  - name: no branches
+    input: "0\n"
+    expected: "Network no data"
+    hidden: true
+explanation: |
+  The first mistake sits in the definition, not in the arithmetic: the average of 95% and 50% is 72.5%, but 905 of 1,000 parcels were on time. The average of the rates answers the question "How good is a typical branch?", and nobody had asked that.
+
+  The second mistake is a missing rule. A branch without parcels is neither at 0% nor at 100%. Both would be a lie: 0% punishes the new branch, 100% praises it for nothing. `no data` is the honest answer, and it belongs on the KPI card. The hidden test with Rangpur shows the difference: eight parcels, none on
+  time, that is a **real** 0.0%.
+solution: |
+  n = int(input())
+  total_due = 0
+  total_on_time = 0
+  for _ in range(n):
+      name, due, on_time = input().split()
+      due, on_time = int(due), int(on_time)
+      total_due += due
+      total_on_time += on_time
+      if due == 0:
+          print(f"{name} no data")
+      else:
+          print(f"{name} {on_time / due * 100:.1f}%")
+
+  if total_due == 0:
+      print("Network no data")
+  else:
+      print(f"Network {total_on_time / total_due * 100:.1f}%")

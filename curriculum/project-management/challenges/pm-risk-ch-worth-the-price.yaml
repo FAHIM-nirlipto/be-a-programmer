@@ -1,0 +1,111 @@
+id: pm-risk-ch-worth-the-price
+title: "Is the response worth its price?"
+module: pm-risk
+type: write-code
+difficulty: medium
+minutes: 25
+objective: "Compare the exposure before and after a response with its price, and calculate the reserve for what remains."
+lessons: [pm-risk]
+language: python
+instructions: |
+  After a risk workshop you have a list of proposed responses. For each one you must decide whether it is worth its money.
+
+  The first line on stdin holds the number of risks `n`. Then come `n` lines with a name (without spaces) and five whole numbers:
+
+  `name probability impact price new_probability new_impact`
+
+  Probabilities are in percent, amounts in thousand taka. `new_probability` and `new_impact` apply if the response is carried out.
+
+  * Exposure = probability x impact / 100.
+  * The benefit is the exposure before minus the exposure after the response.
+  * If the benefit is **greater than** the price, print `name: do it`, otherwise `name: accept`.
+
+  At the end print two more lines: `responses` with the total price of the chosen responses, and `reserve` with the exposure that remains.
+  (For an accepted risk the old exposure remains, for a treated one the new one.) The reserve has one decimal place.
+
+  Example input:
+
+  ```text
+  2
+  server 20 600 40 5 600
+  data 50 120 70 10 120
+  ```
+
+  Output:
+
+  ```text
+  server: do it
+  data: accept
+  responses 40
+  reserve 90.0
+  ```
+starter: |
+  n = int(input())
+  responses = 0
+  reserve = 0
+  for _ in range(n):
+      name, *numbers = input().split()
+      probability, impact, price, new_probability, new_impact = map(int, numbers)
+      before = probability * impact / 100
+      # TODO: calculate the exposure after the response and decide
+      print(f"{name}: accept")
+      reserve += before
+
+  print("responses", responses)
+  print(f"reserve {reserve:.1f}")
+hints:
+  - "For the server, 120 before becomes 30 after the response. What is the difference worth, compared with the price of 40?"
+  - "In the case 'do it', two totals change: the price is added to responses, and the new exposure to the reserve."
+  - "Write one if with before - after > price. The branch adds after, the else branch adds before."
+tests:
+  - name: one worth it, one not
+    input: "2\nserver 20 600 40 5 600\ndata 50 120 70 10 120\n"
+    expected: "server: do it\ndata: accept\nresponses 40\nreserve 90.0"
+  - name: response that lowers the impact
+    input: "1\nexpert 10 500 15 10 200\n"
+    expected: "expert: do it\nresponses 15\nreserve 20.0"
+  - name: three treated risks
+    input: "3\nbank 40 250 20 10 250\nserver 20 600 40 5 600\nexpert 10 500 15 10 200\n"
+    expected: "bank: do it\nserver: do it\nexpert: do it\nresponses 75\nreserve 75.0"
+  - name: benefit exactly equals the price
+    input: "1\ncourier 30 200 40 10 200\n"
+    expected: "courier: accept\nresponses 0\nreserve 60.0"
+    hidden: true
+  - name: risk avoided completely
+    input: "1\nrush 35 90 10 0 0\n"
+    expected: "rush: do it\nresponses 10\nreserve 0.0"
+    hidden: true
+  - name: a response that makes things worse
+    input: "2\nswitch 10 100 0 20 100\nprinter 5 30 1 1 30\n"
+    expected: "switch: accept\nprinter: do it\nresponses 1\nreserve 10.3"
+    hidden: true
+  - name: no risks at all
+    input: "0\n"
+    expected: "responses 0\nreserve 0.0"
+    hidden: true
+explanation: |
+  The program compares what a response saves on average with what it certainly costs. If both are equal, it says `accept`, because the
+  work has a price beyond money: somebody has to do it and check it.
+
+  In practice the calculation is the start of the conversation, not its end. Some risks are treated even though the sum speaks against it,
+  for example if people could be injured, if a law is involved or if the damage would close the company. An average is no comfort then. The
+  opposite exists as well: a response that looks good on paper but needs the one person who is already overloaded.
+solution: |
+  n = int(input())
+  responses = 0
+  reserve = 0
+  for _ in range(n):
+      name, *numbers = input().split()
+      probability, impact, price, new_probability, new_impact = map(int, numbers)
+      before = probability * impact / 100
+      after = new_probability * new_impact / 100
+      if before - after > price:
+          print(f"{name}: do it")
+          responses += price
+          reserve += after
+      else:
+          print(f"{name}: accept")
+          reserve += before
+
+  print("responses", responses)
+  print(f"reserve {reserve:.1f}")

@@ -44,6 +44,23 @@ quiz:
       print(statistics.pstdev(data))
     answer: "2.0"
     explanation: The mean is 5; squared deviations sum to 32; 32 / 8 = 4 is the population variance and its square root is 2.0.
+  - type: output
+    question: What does this print?
+    code: |
+      import statistics
+      data = [1, 3, 3, 8, 10]
+      print(statistics.median(data), statistics.mode(data), statistics.mean(data))
+    answer: "3 3 5"
+    explanation: The middle value of the sorted list is 3, the most frequent value is 3, and the mean is 25 / 5 = 5.
+  - type: choice
+    question: Two shops both average 200 sales a day. Shop A has a standard deviation of 5 and shop B of 80. What does this tell you?
+    options:
+      - "Shop B sells more in total"
+      - "Shop A's daily sales are much more predictable than shop B's"
+      - "Shop B has made calculation errors"
+      - "Nothing, because the means are equal"
+    answer: 1
+    explanation: The standard deviation measures how far values usually fall from the mean. A small one means a typical day is close to 200.
 exercise:
   prompt: >
     Implement mean, median and **population** standard deviation by hand (no `statistics` module). For the given
@@ -178,6 +195,48 @@ print("statistics.correlation:", round(statistics.correlation(distance, times), 
    hand-made value matches `statistics.correlation` (available since Python 3.10). A value of about +0.99 says
    distance and delivery time move together almost on a straight line.
 
+## Another worked example
+
+The first example described one set of delivery times. Now we **compare** two riders whose averages are identical,
+and then ask whether one particular delivery was unusual for that rider. The tool for that is the **z-score**: how
+many standard deviations a value lies from the mean.
+
+```python
+import statistics
+
+riders = {
+    "Karim": [28, 30, 31, 29, 32, 30, 30],
+    "Jamal": [15, 45, 20, 50, 18, 42, 20],
+}
+
+for name, times in riders.items():
+    mean = statistics.mean(times)
+    spread = statistics.pstdev(times)
+    print(f"{name}: mean={mean:.1f} median={statistics.median(times)} "
+          f"range={max(times) - min(times)} std={spread:.2f}")
+
+def z_score(value, data):
+    return (value - statistics.mean(data)) / statistics.pstdev(data)
+
+for name in riders:
+    z = z_score(40, riders[name])
+    label = "unusual" if abs(z) > 2 else "normal"
+    print(f"40 minutes for {name}: z={z:.2f} ({label})")
+
+late = {name: sum(t > 35 for t in times) for name, times in riders.items()}
+print("deliveries over 35 minutes:", late)
+```
+
+What is new here:
+
+* Both riders have `mean=30.0`, but Karim's standard deviation is `1.20` and Jamal's is `13.83`. The mean alone hides
+  the whole story.
+* The same 40 minutes gives `z=8.37` for Karim, which is `unusual`, and `z=0.72` for Jamal, which is `normal`.
+  "Unusual" depends on the usual spread.
+* Jamal's median (`20`) is far below his mean, a sign that a few slow trips pull the average up.
+* `sum(t > 35 for t in times)` counts the `True` values. The last line prints
+  `deliveries over 35 minutes: {'Karim': 0, 'Jamal': 3}`.
+
 ## Common mistakes
 
 * **Reporting only the mean for skewed data** such as incomes or house prices. Report the median too.
@@ -186,6 +245,19 @@ print("statistics.correlation:", round(statistics.correlation(distance, times), 
 * **Trusting correlation for curved relationships.** A perfect U-shape can have correlation 0. Always plot.
 * **Deleting every outlier.** Some are typing errors, some are your most important customers. Investigate first.
 * **Taking the median of an unsorted list** by grabbing the middle index - sort first.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, and compare with the expected result.
+
+1. **Three centres.** For `[4, 8, 6, 5, 3, 8, 8]` print the mean, median and mode.
+   *Expected:* `6 6 8`.
+2. **Two divisors.** For `[10, 20, 30]` print `statistics.pstdev` and `statistics.stdev`, rounded to 2 decimals.
+   *Expected:* `8.16 10.0`.
+3. **Outlier rule.** For `[20, 22, 23, 25, 26, 28, 90]` compute Q1 and Q3 with `method="inclusive"` and print the
+   values outside the 1.5 IQR fences. *Expected:* `[90]`.
+
+For every number you print, say in one sentence what it tells a person who has never heard of statistics.
 
 ## Mini assignment
 

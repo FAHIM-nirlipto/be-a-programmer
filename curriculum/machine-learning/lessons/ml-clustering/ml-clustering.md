@@ -51,6 +51,23 @@ quiz:
       - "Because inertia rises after k = 3"
     answer: 1
     explanation: More clusters always fit tighter. Look for the elbow where improvement slows, and check silhouette and business meaning.
+  - type: output
+    question: What does this print?
+    code: |
+      points = [1, 2, 9, 11]
+      centroids = [1.5, 10]
+      print(sum(min((p - c) ** 2 for c in centroids) for p in points))
+    answer: "2.5"
+    explanation: Each point takes its nearest centroid. The squared distances are 0.25, 0.25, 1 and 1, and their sum is the inertia.
+  - type: choice
+    question: You run k-means twice with different seeds. The same customers are grouped together, but cluster 0 and cluster 2 have swapped numbers. What does this mean?
+    options:
+      - "The second run failed"
+      - "Nothing is wrong; cluster numbers are only names with no order"
+      - "k was too small"
+      - "The data was not scaled"
+    answer: 1
+    explanation: k-means discovers groups, not names. The number depends on which starting centroid ended up in which group.
 exercise:
   prompt: >
     Run k-means with k = 2 on the points below, starting from the given centroids. Repeat **assign** (each point to
@@ -229,6 +246,46 @@ print(df.groupby("segment")[["age", "annual_income_k", "spending_score"]].mean()
 8. In the scikit-learn version, `StandardScaler` puts age, income and spending on the same scale, and the per-
    segment means give each cluster a human-readable profile you can name.
 
+## Another worked example
+
+A gym describes members by age and monthly spend in taka. This example runs the same two-cluster k-means twice, on
+the raw numbers and on min-max scaled numbers, so you can see scaling change the answer.
+
+```python
+def kmeans(points, centroids):
+    labels = None
+    while True:
+        new = [min(range(len(centroids)), key=lambda k: sum((a - b) ** 2 for a, b in zip(p, centroids[k])))
+               for p in points]
+        if new == labels:
+            return labels
+        labels = new
+        centroids = [[sum(col) / len(col) for col in zip(*[p for p, l in zip(points, labels) if l == k])]
+                     for k in range(len(centroids))]
+
+
+def min_max(points):
+    columns = list(zip(*points))
+    return [[(v - min(c)) / (max(c) - min(c)) for v, c in zip(p, columns)] for p in points]
+
+
+# (age, monthly spend in taka)
+members = [[19, 1000], [20, 2000], [21, 3000], [59, 1100], [60, 2100], [61, 3100]]
+
+for name, data in (("raw   ", members), ("scaled", min_max(members))):
+    labels = kmeans(data, [data[0], data[-1]])
+    print(name, labels)
+```
+
+What is new here:
+
+* Without scaling it prints `raw    [0, 0, 1, 0, 1, 1]`: the clusters are simply "lower spend" and "higher spend",
+  because differences of hundreds of taka outweigh any difference in years.
+* After scaling it prints `scaled [0, 0, 0, 1, 1, 1]`: the clusters are now "young" and "older".
+* Neither answer is automatically "correct". Scaling gives both features a fair vote; you decide whether that
+  matches the business question.
+* The starting centroids are passed in, so the run is fully repeatable.
+
 ## Common mistakes
 
 * **Not scaling features** - the feature with the largest numbers decides everything.
@@ -238,6 +295,14 @@ print(df.groupby("segment")[["age", "annual_income_k", "spending_score"]].mean()
 * **Expecting k-means to find long, curved or nested shapes**; it draws roughly round regions.
 * **Treating cluster numbers as meaningful order** - cluster 3 is not "more" than cluster 1, and labels can swap
   between runs.
+
+## Try it yourself
+
+1. With 1-D points `[1, 2, 8, 9]` and centroids `0` and `10`, assign each point. *Expected:* `[0, 0, 1, 1]`.
+2. Update both centroids from that assignment. *Expected:* `1.5` and `8.5`.
+3. Compute the inertia before and after the update. *Expected:* `10` before and `1.0` after.
+
+Each round should never increase the inertia; if it does, look for a bug.
 
 ## Mini assignment
 

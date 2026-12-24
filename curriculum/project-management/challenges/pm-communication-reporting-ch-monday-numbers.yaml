@@ -1,0 +1,48 @@
+id: pm-communication-reporting-ch-monday-numbers
+title: "Three numbers for Monday"
+module: pm-communication-reporting
+type: sql
+difficulty: medium
+minutes: 20
+objective: "Get reliable figures for a status report from the data, without counting anything twice."
+lessons: [pm-communication-reporting]
+language: sql
+dataset: shop
+ordered: true
+instructions: |
+  For the Monday report, the owner of an online shop asks: "Where are orders lying around, how much money is in them, and since when?" You use the
+  dataset `shop`: `orders` holds the status and the date, `order_items` the products with quantity and price.
+
+  An order is **open** if its status is `NEW`, `PAID` or `SHIPPED`. Return one row per open status with these columns:
+
+  1. `status`
+  2. `orders` - the number of orders (one order counts once, however many products it contains)
+  3. `value` - the sum of quantity x `unit_price` over all their products
+  4. `oldest` - the date of the oldest order in this status, without the time, for example `2025-03-01`
+
+  Sort by `oldest`, the oldest first.
+starter: |
+  SELECT o.status, COUNT(*) AS orders
+  FROM orders o
+  JOIN order_items i ON i.order_id = o.id
+  GROUP BY o.status
+hints:
+  - "After the join there is one row per product. An order with two products would therefore be counted twice by COUNT(*)."
+  - "COUNT(DISTINCT ...) counts each different value only once. Which column identifies an order?"
+  - "date(o.ordered_at) cuts off the time, and MIN finds the oldest date. Filter with WHERE o.status IN (...)."
+explanation: |
+  The join creates one row for each product line. That is right for the value, but wrong for the number of orders, hence `COUNT(DISTINCT o.id)`. With `COUNT(*)`, the report would have shown
+  4 shipped orders instead of 2. Such a mistake is embarrassing, because the owner can disprove it with one look at the shelf.
+
+  For the report itself, the table is not enough yet. The useful sentence is: "Two orders worth 3,550 taka have been marked as shipped since March. Either the customers never received them, or nobody confirms
+  the delivery. I am asking the courier today." A number becomes information when it leads to a question or an action.
+solution: |
+  SELECT o.status,
+         COUNT(DISTINCT o.id) AS orders,
+         SUM(i.quantity * i.unit_price) AS value,
+         MIN(date(o.ordered_at)) AS oldest
+  FROM orders o
+  JOIN order_items i ON i.order_id = o.id
+  WHERE o.status IN ('NEW', 'PAID', 'SHIPPED')
+  GROUP BY o.status
+  ORDER BY oldest

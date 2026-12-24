@@ -47,6 +47,26 @@ quiz:
           print("rejected:", e)
     answer: "rejected: UNIQUE constraint failed: enrollments.student_id, enrollments.course_id, enrollments.term"
     explanation: A composite primary key makes the combination unique. The database, not your application code, guarantees that a student cannot be enrolled twice in the same course in the same term.
+  - type: output
+    question: A join table has a composite primary key. What does this print?
+    code: |
+      import sqlite3
+      db = sqlite3.connect(":memory:")
+      db.execute("CREATE TABLE likes (user_id INTEGER, post_id INTEGER, PRIMARY KEY (user_id, post_id))")
+      for pair in [(1, 10), (1, 11), (1, 10), (2, 10)]:
+          db.execute("INSERT OR IGNORE INTO likes VALUES (?, ?)", pair)
+      print(db.execute("SELECT COUNT(*) FROM likes").fetchone()[0])
+    answer: "3"
+    explanation: The pair (1, 10) arrives twice. The composite key allows each pair once, and OR IGNORE silently skips the repeat, so 3 rows remain.
+  - type: choice
+    question: "A hospital system records that a patient can see the same doctor many times, each visit with its own date and diagnosis. Which design fits?"
+    options:
+      - "patients.doctor_id"
+      - "An appointments table with its own id, patient_id, doctor_id, visit_at and diagnosis"
+      - "A join table with PRIMARY KEY (patient_id, doctor_id)"
+      - "A diagnosis column on doctors"
+    answer: 1
+    explanation: The visit is an entity of its own with attributes, and the same pair repeats. A key of only (patient_id, doctor_id) would allow just one visit ever.
 exercise:
   prompt: >
     The schema below models books and authors as many-to-many through `book_authors`. Replace the TODO query so the
@@ -236,6 +256,55 @@ ORDER BY cl.name;
    and as `ForeignKey` / `ManyToManyField(through=...)` in Django. Use an explicit join entity whenever the link has
    its own attributes, as it does here.
 
+## Another worked example
+
+Clubs were many-to-many. Now a case with **one-to-one** and **two foreign keys to the same table**: a chat app where
+each user has at most one profile and every message has a sender and a receiver.
+
+```sql dataset=school
+CREATE TABLE users (
+    id    INTEGER PRIMARY KEY,
+    email TEXT NOT NULL UNIQUE
+);
+CREATE TABLE profiles (
+    user_id  INTEGER PRIMARY KEY REFERENCES users(id),
+    nickname TEXT NOT NULL
+);
+CREATE TABLE messages (
+    id          INTEGER PRIMARY KEY,
+    sender_id   INTEGER NOT NULL REFERENCES users(id),
+    receiver_id INTEGER NOT NULL REFERENCES users(id),
+    body        TEXT NOT NULL,
+    CHECK (sender_id <> receiver_id)
+);
+
+INSERT INTO users VALUES (1, 'nila@example.org'), (2, 'omar@example.org'), (3, 'rumi@example.org');
+INSERT INTO profiles VALUES (1, 'Nila'), (2, 'Omar');
+INSERT INTO messages VALUES (1, 1, 2, 'Are you free?'), (2, 2, 1, 'After class'), (3, 3, 1, 'Hello');
+
+SELECT m.id,
+       COALESCE(sp.nickname, s.email) AS sender,
+       COALESCE(rp.nickname, r.email) AS receiver,
+       m.body
+FROM messages m
+JOIN users s ON s.id = m.sender_id
+JOIN users r ON r.id = m.receiver_id
+LEFT JOIN profiles sp ON sp.user_id = s.id
+LEFT JOIN profiles rp ON rp.user_id = r.id
+ORDER BY m.id;
+```
+
+What is new here:
+
+* **One-to-one:** `profiles.user_id` is both the primary key and a foreign key, so a user cannot get a second
+  profile.
+* **Two roles, one table:** `sender_id` and `receiver_id` both point at `users`, so the query joins `users` twice
+  with different aliases.
+* `CHECK (sender_id <> receiver_id)` compares two columns of the same row and blocks messaging yourself.
+* Rumi has no profile, so the `LEFT JOIN` keeps her message and `COALESCE` falls back to the email.
+* The result rows are `1 | Nila | Omar | Are you free?`, `2 | Omar | Nila | After class` and
+  `3 | rumi@example.org | Nila | Hello`.
+
 ## Common mistakes
 
 * **Comma-separated lists in a column** (`tags = 'gift,sale'`). You cannot join, index or constrain them, and
@@ -248,6 +317,21 @@ ORDER BY cl.name;
   disagree one day. The next lesson turns this into a rule: normalization.
 * **Making everything nullable.** Every nullable column is a question your code must answer forever: what does
   NULL mean here?
+
+## Try it yourself
+
+Write these in the SQL editor with the `school` dataset.
+
+1. **A lookup table.** Create `rooms(id, code)` where `code` is required and unique, insert `A-101` and `B-202`, and
+   select them ordered by code. *Expected:* two rows, `A-101` first.
+2. **A guarded rule.** Add a table `bookings(room_id, day, slot)` with a composite primary key and a `CHECK` that
+   `slot` is between 1 and 8. Insert the same booking twice. *Expected:* the second insert fails with a
+   `UNIQUE constraint failed` error.
+3. **A full design.** "A course has many assignments; a student submits each assignment at most once." Create
+   `assignments` and `submissions`, then count submissions per assignment with a `LEFT JOIN`. *Expected:* an
+   assignment with no submissions shows `0`, not a missing row.
+
+Say each relationship aloud as "one X has many Y" before you type any SQL.
 
 ## Mini assignment
 

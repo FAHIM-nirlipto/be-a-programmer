@@ -51,6 +51,22 @@ quiz:
       - "It is faster"
     answer: 1
     explanation: A normal comparison can stop at the first different character. Constant-time comparison removes that timing signal for secrets such as tokens, MACs and API keys.
+  - type: output
+    question: A value is placed into a URL. What does this print?
+    code: |
+      from urllib.parse import quote
+      print(quote("tea&milk=1", safe=""))
+    answer: "tea%26milk%3D1"
+    explanation: In a query string & separates parameters and = separates a name from its value. Encoding them keeps the whole text inside one value.
+  - type: choice
+    question: A site sets its session cookie with HttpOnly, but a comment box still has an XSS bug. What can the injected script still do?
+    options:
+      - "Nothing at all, HttpOnly blocks every script"
+      - "Send requests to the site as the logged-in user and change what the page shows, although it cannot read the cookie"
+      - "Read the cookie through document.cookie"
+      - "Only slow the page down"
+    answer: 1
+    explanation: HttpOnly hides the cookie from JavaScript. The script still runs inside your site, so the real fix is output encoding, with CSP as a second layer.
 exercise:
   prompt: >
     `safe_link(url)` is used to build `<a href="...">` from a user's profile website. It must return "#" for any
@@ -195,6 +211,43 @@ print("other session's token:", csrf_valid("sess-43", token))
 6. `hmac.compare_digest` compares in constant time. Frameworks such as Django ship CSRF protection - use it rather
    than inventing your own; this code shows what it does inside.
 
+## Another worked example
+
+One value often lands in two places at once. A search page of your own wants a "search again" link: the user's term
+goes **into a URL** and is also **shown as text**. Each place needs its own encoding.
+
+```python
+import html
+from urllib.parse import parse_qs, quote, urlsplit
+
+def search_link(term):
+    url = "/search?q=" + quote(term, safe="")          # 1) encode for the URL
+    return f'<a href="{html.escape(url)}">{html.escape(term)}</a>'   # 2) encode for HTML
+
+def read_back(term):
+    url = "/search?q=" + quote(term, safe="")
+    return parse_qs(urlsplit(url).query)["q"][0]
+
+for term in ["rice & dal", "a#1", '"><b>hi']:
+    print(search_link(term))
+    print("server receives the same text:", read_back(term) == term)
+
+broken = "/search?q=" + "rice & dal"
+print("without URL encoding:", parse_qs(urlsplit(broken).query)["q"])
+```
+
+What is new here:
+
+* `quote(term, safe="")` turns `&`, `#`, spaces and quotes into `%..` codes, so the term cannot end the parameter or
+  start a new one.
+* `html.escape` is still applied, to the link text and to the whole attribute value. URL encoding is not HTML
+  encoding.
+* The first link is `<a href="/search?q=rice%20%26%20dal">rice &amp; dal</a>`. The second is
+  `<a href="/search?q=a%231">a#1</a>`, and the third is
+  `<a href="/search?q=%22%3E%3Cb%3Ehi">&quot;&gt;&lt;b&gt;hi</a>`. Each is followed by
+  `server receives the same text: True`.
+* The last line prints `without URL encoding: ['rice ']`: everything from `&` onwards was lost.
+
 ## Common mistakes
 
 * **Sanitising input instead of encoding output.** Removing `<script>` misses `<img onerror=...>` and many others.
@@ -205,6 +258,21 @@ print("other session's token:", csrf_valid("sess-43", token))
 * **Thinking HttpOnly fixes XSS.** It protects the cookie, but the injected script can still act as the user.
 * **CSRF protection on forms but not on JSON endpoints** that accept cookie authentication.
 * **Relying only on browser defaults** for SameSite. Set it explicitly and still use tokens for sensitive actions.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground. Nothing is sent over a network.
+
+1. **Text context.** Print `html.escape("5 < 7")`.
+   *Expected:* `5 &lt; 7`.
+2. **URL context.** Print `quote("a&b c", safe="")`.
+   *Expected:* `a%26b%20c`.
+3. **Only state changes need a token.** Using `csrf_valid` and `token` from the code example, write
+   `allowed(method, session_id, submitted)` that always allows `GET` and allows other methods only with a valid token.
+   Print the result for a `GET` with an empty token, a `POST` with an empty token and a `POST` with `token`, all for
+   `sess-42`. *Expected:* `True`, `False`, `True`.
+
+Before you encode a value, say where it is going: text, attribute or URL.
 
 ## Mini assignment
 

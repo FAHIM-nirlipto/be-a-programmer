@@ -58,6 +58,22 @@ quiz:
       - "Wrap json.loads in try/except and ignore errors silently"
     answer: 1
     explanation: Combine a precise format request, the platform's structured-output feature, validation and a retry path.
+  - type: output
+    question: What does this print?
+    code: |
+      template = 'Reply as {{"city": "..."}} for: {text}'
+      print(template.format(text="Sylhet trip"))
+    answer: 'Reply as {"city": "..."} for: Sylhet trip'
+    explanation: In a str.format template, doubled braces become literal braces, while {text} is replaced.
+  - type: choice
+    question: A model reply fails validation. What makes a retry most likely to succeed?
+    options:
+      - "Sending exactly the same messages again with no change"
+      - "Adding the rejected reply and a short, specific error message to the conversation, with a limit on attempts"
+      - "Retrying forever until the JSON parses"
+      - "Accepting the invalid reply"
+    answer: 1
+    explanation: Telling the model what was wrong gives it something to fix, and the attempt limit keeps cost bounded.
 exercise:
   prompt: >
     Complete `few_shot(examples, query)` so it builds a few-shot sentiment prompt. Each example becomes two lines,
@@ -208,6 +224,58 @@ for fake_reply in ['{"category": "returns", "reason": "damaged item"}',
 6. The three fake replies show the three outcomes you will see in production: valid, chatty prose, and a
    made-up category.
 
+## Another worked example
+
+Falling back to a default is one way to handle a bad reply. Another is to tell the model what was wrong and ask
+again. Here a scripted model fails twice before it gets the refund request right.
+
+```python
+import json
+
+PROMPT = (
+    "Extract the order id and the refund amount from the email.\n"
+    'Reply with JSON only: {{"order_id": <int>, "amount": <number or null>}}\n'
+    "<email>\n{email}\n</email>"
+)
+
+def check(reply):
+    try:
+        data = json.loads(reply)
+    except json.JSONDecodeError:
+        return None, "reply was not valid JSON"
+    if not isinstance(data.get("order_id"), int):
+        return None, "order_id must be an integer"
+    amount = data.get("amount")
+    if amount is not None and not isinstance(amount, (int, float)):
+        return None, "amount must be a number or null"
+    return data, None
+
+def ask(model, email, max_attempts=3):
+    messages = [{"role": "user", "content": PROMPT.format(email=email)}]
+    for attempt in range(1, max_attempts + 1):
+        reply = model(messages)
+        data, error = check(reply)
+        if error is None:
+            return data, attempt
+        print(f"attempt {attempt} rejected: {error}")
+        messages.append({"role": "assistant", "content": reply})
+        messages.append({"role": "user", "content": f"That reply was invalid: {error}. Reply with JSON only."})
+    return None, max_attempts
+
+replies = iter(['Sure! The order is 5521.', '{"order_id": "5521", "amount": 450}', '{"order_id": 5521, "amount": 450}'])
+data, attempts = ask(lambda messages: next(replies), "Please refund 450 taka for order 5521.")
+print(data, "after", attempts, "attempts")
+```
+
+What is new here:
+
+* The JSON braces in `PROMPT` are doubled (`{{` and `}}`) so that `format` keeps them and fills only `{email}`.
+* `check` returns a **reason**, not just true or false. The same text goes to the log and back to the model.
+* The rejected reply is added as an `assistant` message and the correction as a `user` message, so the model sees
+  its own mistake.
+* The loop is limited by `max_attempts`. The program prints two rejections (`reply was not valid JSON`,
+  `order_id must be an integer`) and then `{'order_id': 5521, 'amount': 450} after 3 attempts`.
+
 ## Common mistakes
 
 * **Instructions buried inside user content.** Rules belong in the system message; user text may be long and
@@ -220,6 +288,20 @@ for fake_reply in ['{"category": "returns", "reason": "damaged item"}',
   a clearly marked field so your parser does not choke on the reasoning text.
 * **Building prompts with string concatenation of untrusted input and no delimiters.** It invites prompt
   injection; see the AI Safety lesson.
+
+## Try it yourself
+
+Three short drills on the refund example.
+
+1. **A missing amount.** Call `check('{"order_id": 1, "amount": null}')` and print the result.
+   *Expected:* the dictionary with `amount` as `None`, and `None` as the error.
+2. **A new rule.** Reject a negative amount with the message `amount must be positive`, then check
+   `'{"order_id": 1, "amount": -5}'`.
+   *Expected:* `(None, 'amount must be positive')`.
+3. **Never valid.** Give the model three bad replies.
+   *Expected:* three `rejected` lines and then `None after 3 attempts`.
+
+Every rule you add to a validator deserves one reply that breaks it.
 
 ## Mini assignment
 

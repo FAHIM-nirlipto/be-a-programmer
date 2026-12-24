@@ -1,0 +1,134 @@
+id: py-datetime-ch-wrong-day
+title: "Debugging mission: midnight sales on the wrong day"
+module: py-datetime
+type: debugging-mission
+difficulty: medium
+minutes: 20
+objective: Find out why a daily report puts late sales on the wrong local day, and convert time zones correctly.
+lessons: [py-datetime]
+language: python
+scenario: |
+  An online bakery in Dhaka takes orders around the clock. The server stores every order in UTC. The daily report should
+  show the sales of each **Dhaka** day. The accountant compares it with the cash book: the monthly total is right, but
+  almost every single day is wrong. Orders placed between midnight and six in the morning always appear on the day before.
+  The developer answers: "Impossible, I set the Dhaka time zone in the code."
+instructions: |
+  Each input line holds a timestamp and an amount: `2026-11-05T19:45:00+00:00 450`. Most stamps are in UTC, but orders
+  from the new phone app arrive with another offset, for example `+06:00`.
+
+  The program must print one line per Dhaka day (`<date> <sum>`), in date order. Blank lines are ignored.
+
+  Run it, compare the actual output below with the expected one, choose the most likely root cause and repair the
+  program. Do not simply add six hours: that would be wrong for the app orders.
+errorOutput: |
+  input:
+  2026-11-05T17:30:00+00:00 300
+  2026-11-05T19:45:00+00:00 450
+
+  expected:
+  2026-11-05 300
+  2026-11-06 450
+
+  actual:
+  2026-11-05 750
+hypotheses:
+  - text: "replace(tzinfo=DHAKA) only changes the label: the clock reading stays 19:45 on 5 November, so the date never moves to the next day."
+    correct: true
+  - text: The orders arrive unsorted, so they are added to the wrong day.
+    correct: false
+    why: The sums are kept in a dict with the day as key. The order of the lines makes no difference.
+  - text: fromisoformat ignores the offset in the text, so the program cannot know that the stamps are in UTC.
+    correct: false
+    why: fromisoformat reads the offset and returns an aware datetime. The offset is thrown away one step later.
+  - text: Dhaka should be five and a half hours ahead of UTC, not six.
+    correct: false
+    why: Bangladesh is at +06:00. A wrong offset would also move only some of the orders, and here none of them move.
+starter: |
+  import sys
+  from datetime import datetime, timedelta, timezone
+
+  DHAKA = timezone(timedelta(hours=6))
+
+  totals = {}
+  for line in sys.stdin:
+      if not line.strip():
+          continue
+      stamp, amount = line.split()
+      moment = datetime.fromisoformat(stamp).replace(tzinfo=DHAKA)
+      day = moment.date()
+      totals[day] = totals.get(day, 0) + int(amount)
+
+  for day in sorted(totals):
+      print(day, totals[day])
+hints:
+  - "Print `moment` for the second order. What does its clock show, and what should a clock in Dhaka show?"
+  - "There are two methods that take a zone. One writes a new label on the same reading, the other calculates a new reading for the same moment."
+  - "astimezone(DHAKA) respects the offset that is already in the stamp, whatever it is. After that, .date() is the Dhaka day."
+tests:
+  - name: before and after midnight
+    input: |
+      2026-11-05T17:30:00+00:00 300
+      2026-11-05T19:45:00+00:00 450
+    expected: |
+      2026-11-05 300
+      2026-11-06 450
+  - name: orders from the app
+    input: |
+      2026-11-06T00:15:00+06:00 200
+      2026-11-05T18:15:00+00:00 100
+    expected: "2026-11-06 300"
+  - name: exactly midnight
+    input: |
+      2026-11-05T17:59:59+00:00 10
+      2026-11-05T18:00:00+00:00 20
+    expected: |
+      2026-11-05 10
+      2026-11-06 20
+  - name: end of the year and unsorted lines
+    input: |
+      2026-12-31T20:00:00+00:00 700
+
+      2026-12-31T06:00:00+00:00 50
+    expected: |
+      2026-12-31 50
+      2027-01-01 700
+    hidden: true
+  - name: an order from a traveller
+    input: |
+      2026-11-06T01:00:00+09:00 80
+      2026-11-05T22:30:00-05:00 90
+    expected: |
+      2026-11-05 80
+      2026-11-06 90
+    hidden: true
+rootCause: |
+  `replace(tzinfo=DHAKA)` threw away the correct UTC offset and wrote `+06:00` next to the unchanged clock reading.
+  `19:45 UTC` became `19:45 Dhaka`, a moment six hours earlier, and it was still 5 November. Every order between 18:00
+  and 24:00 UTC, which is midnight to six in Dhaka, therefore stayed on the day before.
+
+  `astimezone(DHAKA)` keeps the moment and calculates the new reading: `01:45` on 6 November. It also handles stamps
+  that arrive with `+06:00` or any other offset.
+explanation: |
+  The monthly total was right because no order was lost; the orders were only in the wrong boxes. If a total is right but
+  the parts are wrong, look at how the parts are assigned.
+
+  The developer was sure about the time zone because the word DHAKA stood in the code. Naming a zone and converting to it
+  are two different actions. A test at 17:59 and 18:00 UTC would have shown the bug on the first day: for time code,
+  always test both sides of midnight.
+solution: |
+  import sys
+  from datetime import datetime, timedelta, timezone
+
+  DHAKA = timezone(timedelta(hours=6))
+
+  totals = {}
+  for line in sys.stdin:
+      if not line.strip():
+          continue
+      stamp, amount = line.split()
+      moment = datetime.fromisoformat(stamp).astimezone(DHAKA)
+      day = moment.date()
+      totals[day] = totals.get(day, 0) + int(amount)
+
+  for day in sorted(totals):
+      print(day, totals[day])

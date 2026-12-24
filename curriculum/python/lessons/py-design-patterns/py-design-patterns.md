@@ -63,6 +63,37 @@ quiz:
       - "Modules cannot have state"
     answer: 1
     explanation: Module-level objects already behave like singletons - without the boilerplate. Prefer passing dependencies explicitly anyway.
+  - type: output
+    question: What does this print?
+    code: |
+      listeners = []
+      listeners.append(lambda x: print("log", x))
+      listeners.append(lambda x: print("mail", x * 2))
+
+      for listener in listeners:
+          listener(5)
+    answer: |-
+      log 5
+      mail 10
+    explanation: This is Observer in its smallest form. The callbacks run in the order they were added, each receiving the same value.
+  - type: choice
+    question: Your code must use a payment library whose method is charge_cents(amount), but the rest of the app calls pay(taka). Which pattern fits best?
+    options:
+      - "Singleton"
+      - "Adapter"
+      - "Observer"
+      - "Iterator"
+    answer: 1
+    explanation: An adapter is a thin wrapper that offers pay(taka), converts the value and calls charge_cents. The rest of the application stays unchanged.
+  - type: choice
+    question: A program has exactly one pricing rule and no plan for a second one. What should you write?
+    options:
+      - "A plain function"
+      - "A strategy dict with an abstract base class"
+      - "A factory that creates the rule"
+      - "A singleton pricing manager"
+    answer: 0
+    explanation: A pattern pays off when there is real variation to separate. With one rule it only adds code to read; refactor when the second case appears.
 exercise:
   prompt: >
     Implement a tiny event bus (Observer). `subscribe(event, handler)` stores handlers; `publish(event, data)` calls
@@ -264,6 +295,62 @@ print("test passed:", fake.messages)
 7. **Observer** appears in the exercise: an event bus that calls every subscribed callback. Django signals and GUI
    event handlers are the same idea.
 
+## Another worked example
+
+The first example chose behaviour and built objects. Another frequent request is **undo**: every change must be
+reversible. The **Command** pattern stores each action together with the way to reverse it. In Python a command can
+be just a pair of functions.
+
+```python
+cart: dict[str, int] = {}
+history: list[tuple] = []
+
+
+def set_qty(item: str, qty: int) -> None:
+    if qty:
+        cart[item] = qty
+    else:
+        cart.pop(item, None)
+
+
+def run(label: str, do, undo) -> None:
+    do()
+    history.append((label, undo))
+    print(f"{label:12} {cart}")
+
+
+def change(item: str, qty: int) -> None:
+    before = cart.get(item, 0)              # remember the old value now
+    run(f"{item} -> {qty}", lambda: set_qty(item, qty), lambda: set_qty(item, before))
+
+
+def undo_last() -> None:
+    if not history:
+        print("nothing to undo")
+        return
+    label, undo = history.pop()
+    undo()
+    print(f"undo {label}: {cart}")
+
+
+change("tea", 2)
+change("rice", 1)
+change("tea", 5)
+undo_last()
+undo_last()
+undo_last()
+undo_last()
+```
+
+What is new here:
+
+* A **command** is an action saved as data: here a label and the function that reverses it.
+* `before` is read when the command is created, and the `lambda` is a closure that keeps it. That is why undoing
+  `tea -> 5` restores `2`.
+* `history` is a **stack**: the last change is undone first. The same structure drives Ctrl+Z in an editor.
+* The run prints `tea -> 2`, `rice -> 1` and `tea -> 5` with the growing cart, then `undo tea -> 5: {'tea': 2,
+  'rice': 1}`, `undo rice -> 1: {'tea': 2}`, `undo tea -> 2: {}` and finally `nothing to undo`.
+
 ## Common mistakes
 
 * **Patterns for their own sake** - an `AbstractPricingStrategyFactory` for two rules that never change. Start with a
@@ -275,6 +362,21 @@ print("test passed:", fake.messages)
   would help.
 * **Observers with hidden side effects and unclear order.** Keep handlers small, document the order, and make sure
   one failing handler does not silently stop the others (or does, deliberately).
+
+## Try it yourself
+
+Three short drills. All of them run in the Playground.
+
+1. **Strategy from a dict.** Put `add`, `multiply` and `max` behind the keys `"sum"`, `"product"` and `"max"` and
+   apply each to `6` and `7`. *Expected:* `13`, `42`, `7`.
+2. **A registry that registers itself.** Write a `@command("name")` decorator that stores functions in a dict, add
+   `hello` and `bye`, and call one by name. *Expected:* the chosen function's message, and a clear message of your
+   own for an unknown name.
+3. **Inject a clock.** Write `greeting(now_hour)` where `now_hour` is a function returning the hour, so that it says
+   `Good morning` before 12. Test it with `lambda: 9` and `lambda: 15`. *Expected:* `Good morning`, then
+   `Good afternoon`.
+
+For every pattern you use, say in one sentence which change it will make easier.
 
 ## Mini assignment
 

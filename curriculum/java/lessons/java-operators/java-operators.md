@@ -52,6 +52,25 @@ quiz:
       - "It is not safe; it always throws an exception"
     answer: 1
     explanation: "&& short-circuits: if the left operand is false, the right one is not evaluated."
+  - type: output
+    question: What does this print?
+    code: |
+      int x = 10;
+      x += 5;
+      x *= 2;
+      x %= 7;
+      System.out.println(x);
+    answer: "2"
+    explanation: x becomes 15, then 30, and 30 % 7 is the remainder 2.
+  - type: choice
+    question: Which expression always gives the same result as `!(hasTicket && hasId)`?
+    options:
+      - "!hasTicket && !hasId"
+      - "!hasTicket || !hasId"
+      - "hasTicket || hasId"
+      - "!hasTicket || hasId"
+    answer: 1
+    explanation: '"Not both" means at least one is missing. This rule is called De Morgan''s law.'
 exercise:
   prompt: >
     A shop sells pens in packs of 12. Given `pens = 100`, print how many full packs can be made and how many pens
@@ -189,6 +208,49 @@ public class Main {
 7. `(double) (85 + 90 + 78) / 3` - the parentheses add first (`253`), the cast turns it into `253.0`, and the
    division gives `84.333...`, printed as `84.33`.
 
+## Another worked example
+
+The first example was a shop bill. This one is about time and safety: a bus leaves late in the evening, the
+arrival time passes midnight, and a group splits the fare - possibly a group of zero people.
+
+```java
+public class Main {
+    public static void main(String[] args) {
+        int startHour = 22;
+        int startMinute = 45;
+        int tripMinutes = 200;
+
+        int totalMinutes = startHour * 60 + startMinute + tripMinutes;
+        int arrivalHour = totalMinutes / 60 % 24;     // % 24 wraps past midnight
+        int arrivalMinute = totalMinutes % 60;
+        System.out.println("Arrives at " + arrivalHour + ":" + arrivalMinute);
+
+        int ticketNumber = 4827;
+        int digitSum = ticketNumber % 10 + ticketNumber / 10 % 10
+                + ticketNumber / 100 % 10 + ticketNumber / 1000;
+        System.out.println("Digit sum: " + digitSum);
+
+        int fare = 900;
+        int people = 0;
+        boolean expensive = people != 0 && fare / people > 200;
+        System.out.println("Expensive per head: " + expensive);
+
+        System.out.println(-7 % 3);
+        System.out.println(Math.floorMod(-7, 3));
+    }
+}
+```
+
+What is new here:
+
+* **`%` as a wrap-around.** `totalMinutes / 60` is `26`, and `26 % 24` is `2`, so the first line is
+  `Arrives at 2:5`. (Printing `2:05` needs formatting: `%02d` in `printf`.)
+* **Taking a number apart.** `/ 10`, `/ 100` shift digits away and `% 10` keeps the last one: 7 + 2 + 8 + 4 gives
+  `Digit sum: 21`.
+* **Short-circuit as a guard.** `people != 0` is `false`, so `fare / people` is never evaluated and there is no
+  `ArithmeticException`: `Expensive per head: false`.
+* **Negative remainders.** The last two lines are `-1` and `2`.
+
 ## Common mistakes
 
 * **`=` instead of `==`.** `=` assigns, `==` compares. In Java, `if (x = 5)` does not compile for an `int`, which
@@ -201,6 +263,18 @@ public class Main {
   `Math.abs(a - b) < 1e-9`.
 * **Negative remainders.** In Java `-7 % 3` is `-1`, not `2`: the result has the sign of the left operand. Use
   `Math.floorMod(-7, 3)` when you need `2`.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground and compare with the expected result.
+
+1. **Even or odd.** Put `46` in a variable and print the boolean "is it even?". *Expected:* `true`.
+2. **Change maker.** For `787` taka, print how many 500, 100 and 50 notes you need and what is left. *Expected:*
+   `1 2 1 37`.
+3. **Leap year.** A year is a leap year if it divides by 4 but not by 100, or if it divides by 400. Write it as one
+   boolean expression and test `2024`, `1900` and `2000`. *Expected:* `true`, `false`, `true`.
+
+Write the parentheses first, then fill in the comparisons.
 
 ## Mini assignment
 

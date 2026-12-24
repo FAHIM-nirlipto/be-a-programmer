@@ -51,6 +51,30 @@ quiz:
       - "Call them without await"
     answer: 1
     explanation: Promise.all runs them concurrently and resolves when all succeed (or rejects as soon as one fails).
+  - type: output
+    question: What does this print?
+    code: |
+      async function f() {
+        console.log("1");
+        await null;
+        console.log("2");
+      }
+      f();
+      console.log("3");
+    answer: |
+      1
+      3
+      2
+    explanation: An async function runs synchronously until its first await. The rest is queued as a microtask, so the caller continues and prints 3 first.
+  - type: choice
+    question: You retry a failed request. Which request is the most dangerous to retry automatically?
+    options:
+      - "GET /api/products"
+      - "A POST that charges the customer's card, with no idempotency key"
+      - "A GET that returned a network error"
+      - "DELETE /api/drafts/7"
+    answer: 1
+    explanation: The server may have processed the first attempt even though the reply was lost. Repeating a payment POST can charge twice.
 exercise:
   prompt: >
     `loadUser` and `loadOrders` simulate API calls. Complete `main` so it waits for both IN PARALLEL with
@@ -201,6 +225,59 @@ main();
 6. `Promise.allSettled` never rejects; it reports `fulfilled` or `rejected` for each promise, useful for dashboards
    where one widget failing should not blank the whole page.
 
+## Another worked example
+
+The first example ran several calls once. Real networks also fail **for a moment**, so this one retries a failing
+call, waiting a little longer each time (**exponential backoff**). Here `await` inside a loop is exactly right,
+because each attempt must finish before the next one starts.
+
+```javascript
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+function flakyService(failures) {
+  let calls = 0;
+  return async () => {
+    calls += 1;
+    if (calls <= failures) throw new Error(`network down (call ${calls})`);
+    return `data after ${calls} calls`;
+  };
+}
+
+async function retry(task, attempts, delayMs) {
+  for (let i = 1; i <= attempts; i++) {
+    try {
+      return await task();
+    } catch (err) {
+      if (i === attempts) throw err;
+      console.log(`${err.message} - retrying in ${delayMs} ms`);
+      await sleep(delayMs);
+      delayMs *= 2;
+    }
+  }
+}
+
+async function main() {
+  console.log(await retry(flakyService(2), 4, 10));
+  try {
+    await retry(flakyService(5), 3, 10);
+  } catch (err) {
+    console.log("gave up:", err.message);
+  }
+}
+
+main();
+```
+
+What is new here:
+
+* `retry` receives a **function**, not a promise. A promise has already started and cannot be run again.
+* `return await task()` matters: without `await`, a rejection would skip the `catch` block inside the loop.
+* The first call prints `network down (call 1) - retrying in 10 ms`, then
+  `network down (call 2) - retrying in 20 ms`, then `data after 3 calls`.
+* The second service fails too often: two retry lines are printed again and then
+  `gave up: network down (call 3)`.
+* Retry only operations that are safe to repeat, and always set a maximum number of attempts.
+
 ## Common mistakes
 
 * **Forgetting `await`.** `const data = fetch(url);` gives you a Promise, not data. The bug shows up as
@@ -213,6 +290,20 @@ main();
 * **Accidental sequential code.** Awaiting independent requests one by one makes pages slow.
 * **Mixing up async and parallel.** JavaScript does not run your functions on several CPU cores; it overlaps
   *waiting*, which is what network-heavy apps need.
+
+## Try it yourself
+
+Three short drills. Run each one with `node`.
+
+1. **Predict first.** Print `A` synchronously, schedule `B` with `setTimeout(..., 0)`, schedule `C` with
+   `queueMicrotask`, then print `D`. *Expected:* `A D C B`, one per line.
+2. **Total time.** Make three delays of 30, 60 and 90 ms. Await them one by one, then together with `Promise.all`,
+   and measure both with `Date.now()`. *Expected:* about `180` ms and about `90` ms.
+3. **Partial failure.** Give `Promise.allSettled` two resolving and one rejecting promise and print how many
+   fulfilled. *Expected:* `2`.
+
+Say the order of the output aloud before you run the code; the places where you guess wrong are the places to
+study.
 
 ## Mini assignment
 

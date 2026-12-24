@@ -1,0 +1,43 @@
+id: ba-intro-ch-hidden-need
+title: "The export button nobody needed"
+module: ba-intro
+type: multiple-choice
+difficulty: medium
+minutes: 10
+objective: "Read a conversation, look past the requested feature and choose the need statement that the evidence supports."
+lessons: [ba-intro]
+instructions: |
+  Padma Bazar is a fictional online shop. The warehouse supervisor, Kamal, has asked for an "Export to Excel" button on
+  the order page. You visited him and took these notes:
+
+  ```text
+  - Every morning at 9 Kamal copies about 120 new orders by hand from the order page into Excel.
+  - He sorts them by delivery area and prints one list for each of the 6 riders.
+  - Copying takes about 50 minutes. Riders wait and leave at 10 instead of 9:15.
+  - Last week two orders were skipped while copying; both customers complained.
+  - "After I print the lists I delete the Excel file. I never open it again."
+  ```
+
+  Read the notes twice. What does Kamal do with the file, and what happens to it afterwards?
+question: "Which need statement is best supported by the notes?"
+options:
+  - "Kamal needs an Excel export with the columns order number, customer, address and area, so that he no longer has to copy 120 orders by hand each morning."
+  - "The warehouse needs a route planning system that calculates the shortest path for each rider, because the riders leave too late."
+  - "The shop needs to hire a second person for the morning, because one person cannot copy 120 orders without mistakes."
+  - "Each rider needs a complete list of the day's orders for his area by 9:15; today it is ready at about 10 and orders are sometimes missing."
+answer: 3
+hints:
+  - "Which of the four options would still make sense if Excel did not exist?"
+  - "A need names who lacks what, and what it costs today. Cross out every option that already chooses a tool or a person to hire."
+explanation: |
+  The Excel file lives for one hour and is then deleted, so the file is not the goal. What matters is the rider's list:
+  complete, sorted by area, and ready at 9:15.
+
+  * **The export** removes the copying but keeps the sorting, the printing and the dependence on Kamal. It may be a cheap
+    first step, but it is a solution, not the need.
+  * **Route planning** goes far beyond the evidence. Nobody said that the routes are bad; the riders leave late because the
+    lists are late.
+  * **A second person** is also a solution, and it keeps the manual work that loses orders.
+
+  With the need written this way, new options appear: print one list per area directly from the shop system, or let each
+  rider see his orders on his phone. Kamal's request was useful. It showed you where to look.

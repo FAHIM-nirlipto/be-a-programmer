@@ -1,0 +1,393 @@
+id: business-analysis
+title: "Business Analyst Interview"
+track: business-analysis
+questions:
+  - id: ba-iq-1
+    type: concept
+    difficulty: easy
+    question: "What does a business analyst do, and how does the role differ from a project manager and a product owner?"
+    keyPoints: ["finds and describes the real need", "PM: delivery with time, money and people", "product owner: value and order of the backlog", "titles vary, one person can hold two roles", "short example"]
+    answer: |
+      A business analyst finds out what an organisation really needs, describes it so that others can build and test it,
+      and recommends a solution that is worth its cost. The **project manager** asks: "How do we deliver this with the
+      time, money and people we have?" The **product owner** asks: "What should the team do next to create the most value?"
+      The analyst asks: "What is needed, and does this solve it?"
+
+      Take a school that wants online fee payment. I would find out why fees arrive late and write the rules for discounts.
+      The project manager plans the start before the January fees. The product owner decides that paying comes before the
+      fee history. In small companies one person may do two of these jobs, and Scrum has no separate analyst
+      accountability. The work is still there, so I would ask you how it is divided here.
+    challenge: ba-intro-ch-hidden-need
+  - id: ba-iq-2
+    type: concept
+    difficulty: easy
+    question: "A clinic owner tells you: \"We need a mobile app, the phone is always busy.\" What do you do first?"
+    keyPoints: ["an app is a solution, not the need", "ask about the last real case", "count the reasons for the calls", "goal with baseline and target", "options including no software and doing nothing"]
+    answer: |
+      I thank her and write the wish down, but I treat it as a **solution**, not as the need. The fact in her sentence is
+      that the phone is busy. So I ask: Who calls, when, and what about? What happened the last time somebody could not get
+      through? What would you do differently the next morning if you had the app?
+
+      Then I ask the receptionist to keep a tally for one week. Suppose 60 of 100 calls are "Is my test result ready?" Then
+      the need is that patients learn when their result is there. An SMS might solve that in days, also for patients
+      without a smartphone. I would propose a goal such as "result calls fall from 60 to at most 15 a week" and compare
+      the SMS, a second phone line, an app and doing nothing. The app can still win, but then we know why.
+    challenge: ba-intro-ch-hidden-need
+  - id: ba-iq-3
+    type: concept
+    difficulty: easy
+    question: "Explain business, stakeholder, functional, non-functional and transition requirements with one example. Where do BRD and SRS fit in?"
+    keyPoints: ["each level answers another question", "levels are linked", "non-functional needs a number", "transition = only for the move", "BRD explains why and what, SRS describes the solution precisely"]
+    answer: |
+      I use one case, a library that wants fewer overdue books:
+
+      * **Business**: overdue books fall from 18% to 8% within six months.
+      * **Stakeholder**: members need to know in time when a book is due.
+      * **Functional**: three days before the due date the system shall send the member an SMS with title and date.
+      * **Non-functional**: 98% of these messages shall be handed to the operator before 10 a.m. of that day.
+      * **Transition**: before the start, the staff shall check the phone numbers of all members with an open loan.
+
+      Read upwards, the list answers "why do we need this?", and downwards "is this enough?".
+
+      A **BRD** explains goals, scope and needs to the business. An **SRS** describes the solution precisely for the people
+      who build and test it. Agile teams often keep the same content in a backlog. Names differ between companies, so I ask
+      who will read the document and what they have to decide.
+    challenge: ba-requirements-ch-average-hides
+  - id: ba-iq-4
+    type: technical
+    difficulty: medium
+    question: "How do you choose elicitation techniques? Someone important tells you a \"fact\" that sounds doubtful. What then?"
+    keyPoints: ["technique follows the question", "combine at least two", "observation shows what people forget to say", "a statement is a claim until checked", "bring the numbers back politely"]
+    answer: |
+      The question decides. For details and sensitive topics I use an **interview**, for agreement between departments a
+      **workshop**, for real work with its workarounds **observation**, for rules and contracts **document analysis**, and to
+      find out how often something happens, **data**. I never rely on one alone: people describe the official way, and
+      observation shows the real one.
+
+      If a registrar tells me "every course has a teacher", I note it as a claim. Then I run a small query. If two courses
+      have none, I do not say "you were wrong". I ask: "I found two courses without a teacher, code X and Y. Is this a gap in
+      the data, or do courses exist for a while without one?" Often this is exactly where a hidden rule comes to light. I
+      confirm the answer in writing, with the source and the date.
+    challenge: ba-stakeholders-elicitation-ch-check-the-claim
+  - id: ba-iq-5
+    type: technical
+    difficulty: medium
+    question: "Improve this requirement: \"The system should notify customers quickly about problems with their order.\""
+    keyPoints: ["name the vague words", "ask before writing", "trigger, actor, action, limit", "failure case", "quality as a separate, measurable requirement"]
+    answer: |
+      Four things are open: which *problems*, *notify* by which channel, how fast is *quickly*, and *should* leaves open
+      whether it is needed at all. I would first ask support for the last ten cases, because I must not invent the answers.
+      Assume the result is that customers call when the delivery day changes. Then I write:
+
+      ```text
+      FR-9   When the courier reports a new delivery date, the system shall send one SMS with the order number and the
+             new date to the phone number of the order.
+             Failure: if the operator refuses the SMS, the order appears in the support list "customer not informed".
+      NF-4   95% of these messages shall be handed to the operator within 5 minutes after the courier's report,
+             between 8:00 and 21:00. Reports from the night are sent at 8:00.
+      Reason BR-2: calls about delivery dates fall from 300 to at most 120 a month.
+      ```
+
+      Now a tester can say pass or fail. The percentage matters, too: an average of 5 minutes could hide a few customers who
+      waited for a day. The question "Do we also inform customers who cancelled?" goes on the list of open points.
+    challenge: ba-requirements-ch-review-srs
+  - id: ba-iq-6
+    type: technical
+    difficulty: medium
+    question: "Write a user story with acceptance criteria for \"free delivery from 1,000 taka\". Which cases do you test?"
+    keyPoints: ["role, goal, reason", "rule plus scenarios with values", "boundary: 999, 1,000", "what counts towards the amount", "what happens after a change or cancellation"]
+    answer: |
+      > As a **customer who orders for the family once a month**, I want delivery to be free from 1,000 taka, so that
+      > I can plan one larger order instead of three small ones.
+
+      **Rules:** R1 If the goods are worth 1,000 taka or more after discounts, delivery costs 0. R2 Otherwise it costs 60 taka.
+
+      ```text
+      Given goods worth 1,000 taka, no discount      When I open the summary   Then delivery is 0 taka
+      Given goods worth   999 taka, no discount      When I open the summary   Then delivery is 60 taka
+      Given goods worth 1,050 taka, 100 taka coupon  When I open the summary   Then delivery is 60 taka
+      ```
+
+      The third scenario shows the value of the method. Whether the limit applies before or after the coupon was not in the
+      request. I would bring exactly this example to the product owner. I also walk through *empty, twice, too late, not
+      allowed, broken*: an empty basket, a coupon used twice, and an item that is returned later. The card is only the
+      start; I write the criteria together with a developer and a tester.
+    challenge: ba-user-stories-ch-boundary-report
+  - id: ba-iq-7
+    type: technical
+    difficulty: medium
+    question: "What is a decision table good for, and how do you know that it is complete? Use an example."
+    keyPoints: ["several conditions decide together", "2 x 2 x 2 = 8 combinations", "gaps and conflicts", "dash covers several cases", "owner decides, hit policy is stated"]
+    answer: |
+      It helps when several conditions **together** decide a result, because text hides missing and contradicting cases.
+      A school says: "Staff children pay nothing, low income pays half, siblings pay 75%." With three yes/no conditions there
+      are 2 x 2 x 2 = 8 families. If I test the sentences with all eight, four families get two or three answers, and the
+      normal family gets none.
+
+      I ask the head teacher about a concrete child and get: "The most favourable rule counts, never two together."
+
+      | Rule | Staff child? | Low income? | Sibling? | Pays |
+      |---|---|---|---|---|
+      | D1 | Y | - | - | 0% |
+      | D2 | N | Y | - | 50% |
+      | D3 | N | N | Y | 75% |
+      | D4 | N | N | N | 100% |
+
+      Check by counting: 4 + 2 + 1 + 1 = 8, so nothing is missing. No family fits two rows, so I can write "unique" as the hit
+      policy. The table also needs an owner, a start date and a definition of "low income".
+    challenge: ba-business-rules-ch-ifs-to-table
+  - id: ba-iq-8
+    type: technical
+    difficulty: medium
+    question: "Explain exclusive and parallel gateways in BPMN. What goes wrong if you mix them up, and what do beginners forget in process models?"
+    keyPoints: ["exclusive: exactly one path", "parallel: all paths, merge waits for all", "split with X and merge with + hangs", "timer and message flow", "paths for no, damaged, nobody answers"]
+    answer: |
+      At an **exclusive** gateway (X) a case takes exactly one path, so it needs a question with an answer on every arrow.
+      At a **parallel** gateway (+) all paths start, and the merging gateway waits until every one has arrived.
+
+      If I split with X and merge with +, the merge waits for a branch that was never started, and the case hangs for ever. If I
+      split with + and merge with X, everything after the merge happens once per branch, for example two refunds.
+
+      Beginners mostly forget the unpleasant paths. I ask four questions: What starts it? How can it end, also badly? What
+      happens if the answer is no? What happens if **nobody answers**? The last one becomes a timer: "no reply after 3 days:
+      remind, after 7 days: close". I also check that a sequence flow never leaves its pool. We can send the customer a
+      message, but we cannot order him around with our arrow.
+    challenge: ba-process-bpmn-ch-gateway-trap
+  - id: ba-iq-9
+    type: technical
+    difficulty: medium
+    question: "A clinic has doctors and branches. Doctors work in several branches and charge a different fee in each. How do you model this without talking about tables?"
+    keyPoints: ["many-to-many needs an entity in the middle", "the fee belongs to the pair", "read both directions aloud", "fee agreed at booking is a different fact", "minimum and maximum at each end"]
+    answer: |
+      "A doctor works in one or many branches; in a branch work zero or many doctors." That is **many-to-many**, so I need an
+      entity in the middle, for example PRACTICE: this doctor in this branch. The current **fee** belongs there, together
+      with the weekdays. On DOCTOR it could not differ between branches, and on BRANCH all doctors would cost the same.
+
+      Then I read each relationship aloud to the manager in both directions and wait for "well, except when...". Two
+      follow-up questions are important here. Can a doctor be registered before he works anywhere? That decides between
+      "zero" and "at least one". And if the fee rises in January, what does a patient pay who booked in December? If it is
+      the old fee, APPOINTMENT needs its own attribute "agreed fee". It looks like a copy, but it is another fact.
+    challenge: ba-data-modelling-ch-where-is-the-fee
+  - id: ba-iq-10
+    type: technical
+    difficulty: hard
+    question: "An online shop will send orders to a courier's API. What must your interface specification contain, beyond the list of fields?"
+    keyPoints: ["mapping with units, formats and null", "who acts on which error", "no answer does not mean failure", "unique reference makes a repeat harmless", "reconciliation, volume, freshness, contacts"]
+    answer: |
+      The **mapping** itself needs more than names: required or not, format, unit and the meaning of empty. A shop that sends
+      1050 taka to a system that reads paisa asks the customer for 10.50. I read the list from both sides, because the target
+      may demand something that the source does not know.
+
+      Then I specify **what happens when it goes wrong**:
+
+      | Situation | Reaction |
+      |---|---|
+      | 400 or 422, wrong data | do not repeat; a person corrects it |
+      | 429, 500 or 503 | repeat later, with growing pauses and an end |
+      | 409, exists already | look up the existing parcel first |
+      | no answer | the state is **unknown**; ask or repeat with the same reference |
+
+      The last line is the most expensive one if it is missing. A lost answer may mean that the parcel was booked. If both
+      sides treat our order number as a unique reference, a repeat creates no second parcel. Finally I add a daily
+      **reconciliation** that compares both lists, volume and peak, how fresh the data must be, who may see personal data, a
+      test system and a contact for changes. I check it all with three real examples: normal, complete and ugly.
+    challenge: ba-use-cases-uml-ch-lost-answer
+  - id: ba-iq-11
+    type: sql
+    difficulty: medium
+    question: "Shop database with customers, orders and payments: list the customers from whom we have never received a payment, with their number of orders. Why is a normal join dangerous here?"
+    keyPoints: ["customers without any order belong to the answer", "NOT EXISTS for never", "LEFT JOIN keeps zeros", "COUNT(o.id), not COUNT(*)", "ask what never paid means"]
+    answer: |
+      First the definition: "never paid" means that no payment exists for any of the customer's orders. Somebody who has not
+      ordered yet belongs to it as well, but is a different group for marketing. That is why the number of orders is shown.
+
+      ```sql dataset=shop
+      SELECT c.id,
+             c.name,
+             c.city,
+             COUNT(o.id) AS orders
+      FROM customers AS c
+      LEFT JOIN orders AS o ON o.customer_id = c.id
+      WHERE NOT EXISTS (
+          SELECT 1
+          FROM orders AS x
+          JOIN payments AS p ON p.order_id = x.id
+          WHERE x.customer_id = c.id
+      )
+      GROUP BY c.id, c.name, c.city
+      ORDER BY c.id;
+      ```
+
+      The sample data gives two rows: Gulshan Ara with 1 order and Jamil Ahmed with 0. With a normal join between customers
+      and orders, Jamil would disappear without an error message. With `COUNT(*)` instead of `COUNT(o.id)` he would get a 1,
+      because his empty row is counted. I check the result the other way round: 8 different customers appear in the payments,
+      and 8 + 2 = 10 customers in total.
+    challenge: ba-sql-analysis-ch-city-revenue
+  - id: ba-iq-12
+    type: sql
+    difficulty: hard
+    question: "Management asks: \"How much of our revenue comes from repeat customers?\" Define it, write the query and say what the result does not prove."
+    keyPoints: ["define revenue and repeat", "one row per customer first", "one payment per order in this data", "check against the total", "limits: short period, one large order"]
+    answer: |
+      I agree on this: **revenue** is the money received, and a **repeat customer** has paid for at least two orders. The
+      period is all of the data, January to August 2025. First I bring everything to one row per customer, then I group.
+
+      ```sql dataset=shop
+      WITH per_customer AS (
+          SELECT o.customer_id,
+                 COUNT(*)      AS paid_orders,
+                 SUM(p.amount) AS taka
+          FROM payments AS p
+          JOIN orders AS o ON o.id = p.order_id
+          GROUP BY o.customer_id
+      )
+      SELECT CASE WHEN paid_orders > 1 THEN 'repeat' ELSE 'one order' END AS customer_type,
+             COUNT(*)         AS customers,
+             SUM(paid_orders) AS orders,
+             SUM(taka)        AS taka,
+             ROUND(100.0 * SUM(taka) / (SELECT SUM(amount) FROM payments), 1) AS percent
+      FROM per_customer
+      GROUP BY customer_type
+      ORDER BY taka DESC;
+      ```
+
+      Result: 5 customers with one paid order brought 21,790 taka (53.0%), 3 repeat customers 19,310 taka (47.0%). Together
+      that is 41,100, the same as the payments table. `COUNT(*)` counts orders only because each order has at most one
+      payment here. I checked that; with instalments I would need `COUNT(DISTINCT o.id)`.
+
+      I would add the limits: one single order of 9,500 taka carries the first group, eight customers are very few, and
+      somebody who ordered in July may still come back. The query shows a share. It does not show that a loyalty programme
+      would work.
+    challenge: ba-sql-analysis-ch-average-order
+  - id: ba-iq-13
+    type: coding
+    difficulty: medium
+    question: "Two options cost and save money over four years. Calculate payback and NPV in a short program and explain why they can recommend different options."
+    keyPoints: ["compare with doing nothing, same period", "year 0 is not discounted", "payback ignores everything afterwards", "discount rate comes from finance", "test the weakest assumption"]
+    answer: |
+      The payments are differences to doing nothing, in thousand taka. The rate of 10% is given by finance.
+
+      ```python
+      options = {"A": [-300, 150, 150, 150], "B": [-100, 60, 60, 20]}
+      RATE = 0.10
+
+      def npv(flows):
+          return sum(flow / (1 + RATE) ** year for year, flow in enumerate(flows))
+
+      def payback(flows):
+          balance = 0
+          for year, flow in enumerate(flows):
+              if balance < 0 and balance + flow >= 0:
+                  return year - 1 + -balance / flow
+              balance += flow
+          return None
+
+      for name, flows in options.items():
+          print(name, f"payback {payback(flows):.1f} years, NPV {npv(flows):.1f}")
+      ```
+
+      It prints `A payback 2.0 years, NPV 73.0` and `B payback 1.7 years, NPV 19.2`. **B** returns the money sooner, **A**
+      creates more value over the whole period. Payback stops looking when the money is back, and NPV counts all years but
+      weighs later ones less.
+
+      If cash is short, B may be right. Otherwise I would tend to A, and first ask how sure the 150 a year is. I let this
+      number fall until A is no longer worth it, and suggest a small test for exactly that number.
+    challenge: ba-business-case-ch-compare-options
+  - id: ba-iq-14
+    type: debugging
+    difficulty: medium
+    question: "The dashboard of a parcel service shows \"93% on time\", but complaints are rising. How do you investigate?"
+    keyPoints: ["read the definition, first the denominator", "lost parcels are missing from delivered", "total hides branches", "never average rates of unequal groups", "new definition card and a mark in the chart"]
+    answer: |
+      I do not start with the complaints or with the code, but with the **definition**: on time divided by what? If only
+      **delivered** parcels are counted, a lost parcel never spoils the rate. Then I calculate it again with all parcels that
+      were **due**.
+
+      Next I split the total. A large branch with a good rate can cover two small ones with a bad one. Example: Dhaka 8,550 of
+      9,200 on time and Khulna 130 of 300. Together that is 91.4%, although in Khulna less than half arrive on time. The
+      average of the two rates would be wrong as well, because it gives 300 parcels the same weight as 9,200.
+
+      I also check which date is used (the promised one or a corrected one) and whether complaints rose only because there
+      are more parcels. Then I propose a KPI card with formula, what counts, owner, target and reaction, and I show total and
+      branches. The past is recalculated, or the chart gets a mark on the day of the change, so that nobody looks for a
+      collapse that never took place.
+    challenge: ba-reporting-dashboards-ch-network-rate
+  - id: ba-iq-15
+    type: technical
+    difficulty: medium
+    question: "How do you prepare a user acceptance test, and how do you tell a defect from a change request?"
+    keyPoints: ["real users, real cases, no click path", "entry and exit criteria before the start", "one person decides in writing", "defect breaks the agreement, change alters it", "traceability finds requirements without a test"]
+    answer: |
+      Before the UAT I agree on five things in writing: who tests, with which cases, when it may begin, when it is finished, and
+      who decides. The cases come from real, also ugly ones of last year, with changed names, and describe a **task**: "Admit a
+      child whose certificate arrives two days later." I say nothing while people work, and note where they hesitate. A
+      traceability matrix shows me beforehand which *must* requirement has no test at all.
+
+      I compare each finding with the **agreed requirement**, not with the mood in the room:
+
+      * The rule says "SMS within 10 minutes", and none arrives: **defect**.
+      * It arrives after 7 minutes, and the tester wants seconds: **change request**, with reason, impact, options and price.
+      * It works, but nobody finds it: a **question**. If many people stumble there, it is a design problem and not a training topic.
+      * No requirement mentions the case: a gap. I say so openly, and the accountable person decides.
+
+      For "go or no go" I bring the results against the exit criteria, plus the open points with owner and date.
+    challenge: ba-uat-traceability-careers-ch-go-no-go
+  - id: ba-iq-16
+    type: behavioral
+    difficulty: medium
+    question: "Two managers want opposite things, and both expect you to write down their version. Tell me how you handled something like this."
+    keyPoints: ["situation, task, action, result", "interests behind the positions", "facts and options", "accountable person decides", "decision recorded, relationship intact"]
+    answer: |
+      Use a real case of your own, in the order situation, task, action, result. An example of the shape:
+
+      *Situation:* In a college project the accounts office wanted admission forms to be locked after payment, and the
+      admission office wanted to be able to change them until the last day. *Task:* I was to write one rule for the system.
+      *Action:* I spoke to each of them alone and asked what had gone wrong in the past. Accounts feared changed amounts,
+      admission feared wrong phone numbers. So the conflict was not about the form but about two **different fields**. I counted
+      40 corrections of last year: 36 were phone numbers and addresses, 4 affected the fee. I offered three options, and the
+      principal, who was accountable, chose: contact data stays open, everything that affects the fee needs approval by
+      accounts. *Result:* the rule was in the document with date and reason, and it was not reopened later.
+
+      Then say what you learned, for example: "Today I would ask for the past cases before the first joint meeting." Weak
+      answers win against one of the two, or decide in the analyst's own name.
+    challenge: ba-stakeholders-elicitation-ch-raci-check
+  - id: ba-iq-17
+    type: behavioral
+    difficulty: hard
+    question: "Tell me about a requirement that you missed or got wrong. What happened?"
+    keyPoints: ["a real mistake with a consequence", "informed early, no blame", "fixed the case first", "changed the way of working", "evidence that the change helped"]
+    answer: |
+      The interviewer wants to see honesty and learning, so do not choose a fake weakness. Take a real case, also from studies or
+      voluntary work. An example of the shape:
+
+      "For the booking list of a student club I wrote that every member may book the hall. I had asked only the board. On the
+      first evening two groups stood at the door, because the caretaker always keeps Thursday free for repairs. I told the
+      board the same evening, apologised to the second group and found them another room. With the caretaker I then added the
+      blocked times as a rule. After that I changed two things. I ask every person I interview **who else** I should talk to, and
+      I watch one real case at the place where the work happens before I call a requirement finished. At the next project this
+      brought up two unwritten rules in the first week."
+
+      Good signs in an answer: the consequence is named, nobody else is blamed, the affected people were informed quickly, and
+      the lesson is a **habit** and not just "I will be more careful".
+  - id: ba-iq-18
+    type: system-design
+    difficulty: hard
+    question: "Case: an education office wants \"one online admission system\" for 200 schools. You have 30 days before a decision is made. How do you proceed, and what do you deliver?"
+    keyPoints: ["clarify decision and goal first", "sample of different schools", "differences in rules before screens", "families without internet, personal data", "options with pilot, not one big start"]
+    answer: |
+      First I clarify the **decision**: Who decides what on day 30, with which budget, and why now? "One system" is a solution.
+      The need could be fair places, less paperwork, or numbers for the office. Each leads to something different.
+
+      1. **Days 1 to 5, frame.** Need statement with baseline, stakeholders (office, heads, clerks, parents, the legal
+         department, the exam board), RACI, and a list of the riskiest assumptions.
+      2. **Days 6 to 16, learn.** I cannot visit 200 schools. I take about eight very different ones: city and village, large and
+         small, with and without stable internet. I watch real cases, collect the forms and ask all 200 a few questions in a short survey.
+      3. **Days 17 to 24, compare.** As-is process, decision tables for places and quotas, a rough data model. The important
+         result is a list: what is the same everywhere, what differs by law, and what is only a habit.
+      4. **Days 25 to 30, options.** Do nothing, common rules with paper, buy, build, each with cost, benefit, risk and tipping
+         point.
+
+      I would deliver a decision paper of a few pages, plus the linked key requirements, open questions and a **pilot** with a
+      handful of schools and exit criteria. Three topics must be in it from the start: a way for families without internet, the
+      protection of children's data, and the peak on the last evening. I would state openly what 30 days cannot answer.
+    challenge: ba-business-case-ch-counted-twice

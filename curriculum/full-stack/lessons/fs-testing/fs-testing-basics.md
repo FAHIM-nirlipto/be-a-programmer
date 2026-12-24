@@ -53,6 +53,23 @@ quiz:
       - "A compile error - upgrade the JDK"
     answer: 0
     explanation: Flaky tests usually depend on the current time, test order, shared data or a real network call. Re-running hides the problem and teaches the team to ignore red builds.
+  - type: output
+    question: A test uses `===` to compare two arrays. What does this print?
+    code: |
+      const actual = [1, 2, 3];
+      const expected = [1, 2, 3];
+      console.log(actual === expected, JSON.stringify(actual) === JSON.stringify(expected));
+    answer: "false true"
+    explanation: "=== compares references for arrays and objects, so two separate arrays are never equal. Test frameworks give you a deep comparison such as Vitest's toEqual for this."
+  - type: choice
+    question: A function gives a discount only on Fridays. How do you make its test give the same result every day?
+    options:
+      - "Run the test only on Fridays"
+      - "Pass the date into the function and give the test a fixed Friday and a fixed Saturday"
+      - "Accept either result in the assertion"
+      - "Retry the test until it passes"
+    answer: 1
+    explanation: Making the date an input removes the hidden dependency on the real clock, so both branches are tested deterministically.
 exercise:
   prompt: >
     The password rules are - at least 8 characters, at least one digit and at least one uppercase letter.
@@ -247,6 +264,49 @@ describe("cartTotal", () => {
 6. The pytest version uses `parametrize` to run one test body with several input rows. JUnit has
    `@ParameterizedTest` and Vitest has `it.each` for the same idea - use them when only the data changes.
 
+## Another worked example
+
+The first tests had fixed inputs. Real code often depends on **today's date**, which makes tests pass one day and
+fail the next. The cure is to pass the date in. This example also uses a **table of cases**, so adding a test is
+adding one row.
+
+```javascript
+// code under test: a book may be kept 14 days, then the fine is 5 taka a day, at most 100
+function lateFine(borrowedOn, today) {
+  const DAY = 24 * 60 * 60 * 1000;
+  const days = Math.round((Date.parse(today) - Date.parse(borrowedOn)) / DAY);
+  if (days < 0) throw new RangeError("borrowed in the future");
+  return Math.min(Math.max(days - 14, 0) * 5, 100);
+}
+
+const cases = [
+  ["returned the same day", "2026-03-01", 0],
+  ["last free day", "2026-03-15", 0],
+  ["first late day", "2026-03-16", 5],
+  ["fine is capped", "2026-09-01", 100],
+];
+
+for (const [name, today, expected] of cases) {
+  const actual = lateFine("2026-03-01", today);
+  console.log(actual === expected ? "PASS" : "FAIL", name, actual);
+}
+
+try {
+  lateFine("2026-03-01", "2026-02-01");
+  console.log("FAIL future date was accepted");
+} catch (e) {
+  console.log("PASS future date:", e.message);
+}
+```
+
+What is new here:
+
+* `today` is a parameter, so the test controls time. Production code passes the real date; tests pass a fixed one.
+* The cases sit exactly on the **boundaries** (day 14 and day 15), where `>` and `>=` mistakes hide.
+* The last block tests that bad input **fails**. A test that only expects success never proves the guard works.
+* The output is `PASS returned the same day 0`, `PASS last free day 0`, `PASS first late day 5`,
+  `PASS fine is capped 100` and `PASS future date: borrowed in the future`.
+
 ## Common mistakes
 
 * **Testing the implementation instead of the behaviour.** Assert on what the function returns or what the user
@@ -261,6 +321,20 @@ describe("cartTotal", () => {
   meaningful assertion raises coverage and catches nothing.
 * **An upside-down pyramid** (an "ice-cream cone"): mostly slow UI tests and few unit tests. The suite takes forty
   minutes, fails randomly and nobody trusts it.
+
+## Try it yourself
+
+Work in the editor with the runner from the code example.
+
+1. **Fix the red test.** Change `cartTotal` so a coupon above 100 is treated as 100. *Expected:* all four lines
+   print `PASS`.
+2. **Write the test first.** Add a test that a negative coupon changes nothing (`cartTotal` of one 600 item with
+   `-10` is `600`), run it, then fix the code. *Expected:* `FAIL ... expected 600 but got 660` before the fix and
+   `PASS` after it.
+3. **A table of your own.** Write `gradeFor(score)` (`80+` is `A`, `60+` is `B`, `40+` is `C`, otherwise `F`) and
+   test `80`, `79`, `40` and `39` from a table. *Expected:* four `PASS` lines for `A`, `B`, `C` and `F`.
+
+A test you have never seen fail has not yet proved that it can.
 
 ## Mini assignment
 

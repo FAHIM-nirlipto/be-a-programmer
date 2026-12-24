@@ -6,8 +6,11 @@ import { MemoryRouter } from "react-router-dom";
 import { sha256 } from "@/lib/sha256";
 import { AgentLab } from "./AgentLab";
 import { ChainLab } from "./ChainLab";
+import { PlanLab } from "./PlanLab";
+import { PriorityLab } from "./PriorityLab";
 import { advance, answerApproval, LAB_BRAKE, SCENARIOS, START, STEP_LIMIT, type Guards, type RunState } from "./agent";
 import { buildChain, hashBlock, inspect, mine, TARGET } from "./chain";
+import { FEATURES, plan, PROJECT, rice, schedule } from "./plan";
 
 describe("sha256", () => {
   it("matches Node's implementation, including block-boundary lengths and Bangla text", () => {
@@ -92,5 +95,49 @@ describe("lab components", () => {
     await userEvent.click(screen.getByRole("button", { name: /^allow/i }));
     await userEvent.click(screen.getByRole("button", { name: /next step/i }));
     expect(screen.getByTestId("agent-verdict")).toHaveTextContent(/finished/i);
+  });
+});
+
+describe("project plan", () => {
+  const withDays = (id: string, days: number) => PROJECT.map((x) => (x.id === id ? { ...x, days } : x));
+  const critical = (tasks: typeof PROJECT) => schedule(tasks).tasks.filter((x) => x.slack === 0).map((x) => x.id);
+
+  it("finds the finish day, the critical path and the slack", () => {
+    const s = schedule(PROJECT);
+    expect(s.finish).toBe(32);
+    expect(critical(PROJECT)).toEqual(["requirements", "database", "api", "payment", "testing", "launch"]);
+    expect(s.tasks.find((x) => x.id === "screens")).toMatchObject({ start: 11, finish: 19, slack: 5 });
+  });
+
+  it("only moves the finish day after the slack is used up", () => {
+    expect(schedule(withDays("screens", 13)).finish).toBe(32);
+    expect(schedule(withDays("screens", 14)).finish).toBe(33);
+    expect(critical(withDays("screens", 14))).toContain("design");
+    expect(critical(withDays("screens", 14))).not.toContain("api");
+  });
+
+  it("tells the learner when the plan misses the deadline", async () => {
+    render(<PlanLab />);
+    expect(screen.getByTestId("plan-verdict")).toHaveTextContent("Days to spare: 2");
+    for (let i = 0; i < 3; i++) await userEvent.click(screen.getByRole("button", { name: "Backend API: one day more" }));
+    expect(screen.getByTestId("plan-verdict")).toHaveTextContent("Days late: 1");
+    expect(screen.getByTestId("plan-screens")).toHaveAttribute("data-critical", "false");
+  });
+});
+
+describe("priorities", () => {
+  it("scores with RICE and fills the capacity in order", () => {
+    expect(FEATURES.map(rice)).toEqual([1600, 1500, 625, 38, 400]);
+    const p = plan(FEATURES, 10);
+    expect(p.items.filter((x) => x.fits).map((x) => x.id)).toEqual(["wallet", "tracking", "darkMode"]);
+    expect(p.used).toBe(7);
+  });
+
+  it("puts required work first, whatever its score, and pushes something else out", async () => {
+    render(<PriorityLab />);
+    await userEvent.click(screen.getByRole("checkbox", { name: "VAT invoice: Required (law or contract)" }));
+    expect(screen.getAllByRole("listitem")[0]).toHaveTextContent("1. VAT invoice");
+    expect(screen.getByTestId("feature-invoice")).toHaveAttribute("data-fits", "true");
+    expect(screen.getByTestId("feature-darkMode")).toHaveAttribute("data-fits", "false");
   });
 });

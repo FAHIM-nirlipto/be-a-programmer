@@ -47,6 +47,27 @@ quiz:
       - "User must be a class"
     answer: 1
     explanation: Type assertions perform no checking. Validate the data (a type guard or a schema library such as zod) at the boundary.
+  - type: output
+    question: This is the compiled JavaScript of a narrowing function. What does it print?
+    code: |
+      function describe(result) {        // TS: result: { ok: true; data: string[] } | { ok: false; error: string }
+        return result.ok ? `${result.data.length} items` : `failed: ${result.error}`;
+      }
+      console.log(describe({ ok: true, data: ["a", "b"] }));
+      console.log(describe({ ok: false, error: "timeout" }));
+    answer: |
+      2 items
+      failed: timeout
+    explanation: The ok field is the discriminant. In the true branch TypeScript knows data exists, in the false branch it knows error exists.
+  - type: choice
+    question: What is the main difference between `any` and `unknown`?
+    options:
+      - "They are two names for the same type"
+      - "`unknown` accepts any value but makes you narrow it before use; `any` switches checking off"
+      - "`unknown` can only hold undefined"
+      - "`any` is checked at runtime and `unknown` is not"
+    answer: 1
+    explanation: Both accept every value. Only unknown forces a check before you read a property or call it, so mistakes are still caught.
 exercise:
   prompt: >
     Write the runtime type guard `isTask(value)` - true only for an object with a string `title`, a boolean `done`
@@ -212,6 +233,52 @@ for (const raw of responses) {
 6. In larger projects a schema library (zod, valibot) generates both the type and the runtime validator from one
    definition.
 
+## Another worked example
+
+The first example guarded data coming **in** from an API. This one protects your own code when it **grows**: a
+discriminated union of payment states, and an *exhaustiveness check* with the `never` type that turns a forgotten
+case into a compile error.
+
+```typescript
+type Payment =
+  | { kind: "pending" }
+  | { kind: "paid"; amount: number; method: "bkash" | "card" }
+  | { kind: "failed"; reason: string };
+
+function assertNever(value: never): never {
+  throw new Error(`unhandled case: ${JSON.stringify(value)}`);
+}
+
+function label(p: Payment): string {
+  switch (p.kind) {
+    case "pending":
+      return "Waiting for payment";
+    case "paid":
+      return `Paid ${p.amount} BDT by ${p.method}`;
+    case "failed":
+      return `Failed: ${p.reason}`;
+    default:
+      return assertNever(p);
+  }
+}
+
+const history: Payment[] = [
+  { kind: "pending" },
+  { kind: "failed", reason: "insufficient balance" },
+  { kind: "paid", amount: 750, method: "bkash" },
+];
+
+for (const p of history) console.log(label(p));
+```
+
+What is new here:
+
+* Each variant has its own fields. `p.amount` is allowed only inside `case "paid"`.
+* In `default` every variant has already been handled, so the type of `p` is `never` and the call compiles.
+* Add `{ kind: "refunded" }` to the union and the compiler reports an error at `assertNever(p)` - it shows you every
+  `switch` that must be updated.
+* The output is `Waiting for payment`, `Failed: insufficient balance` and `Paid 750 BDT by bkash`.
+
 ## Common mistakes
 
 * **Sprinkling `any`.** Each `any` silently disables checking and spreads to everything it touches. Use `unknown`
@@ -223,6 +290,19 @@ for (const raw of responses) {
 * **Ignoring `strict` mode.** Turn on `"strict": true` in `tsconfig.json` from day one; it enables null checks that
   catch the most common bug in JavaScript.
 * **Optional vs undefined confusion.** `dueDate?: string` means the property may be missing; always handle that case.
+
+## Try it yourself
+
+Three short drills. Use `npx tsc --strict --noEmit` or the TypeScript playground.
+
+1. **A union of literals.** Declare `type Size = "S" | "M" | "L"` and assign `"XL"` to a `Size` variable.
+   *Expected:* a compile error saying `"XL"` is not assignable to type `Size`.
+2. **Optional property.** Write `dueText(task: { dueDate?: string }): string` that returns the date or `no due date`.
+   *Expected:* `no due date` for `{}`.
+3. **Narrow `unknown`.** Write `lengthOf(value: unknown): number` that returns the length of a string or an array and
+   `-1` otherwise, without `any` or `as`. *Expected:* `3`, `2` and `-1` for `"abc"`, `[1, 2]` and `42`.
+
+Read a type error from the last line upwards: the most specific reason is usually at the bottom.
 
 ## Mini assignment
 

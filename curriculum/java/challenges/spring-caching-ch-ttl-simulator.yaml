@@ -1,0 +1,138 @@
+id: spring-caching-ch-ttl-simulator
+title: Build a small cache with an expiry
+module: spring-caching
+type: write-code
+difficulty: medium
+minutes: 40
+objective: Implement cache-aside with a TTL and eviction, and see which kind of change stays invisible for how long.
+lessons: [spring-caching]
+language: java
+instructions: |
+  Simulate what `@Cacheable`, `@CacheEvict` and an expiry do together. Time is part of the input, so the result is always the
+  same. The database starts empty, the cache as well.
+
+  **Input (stdin):** the first line holds the TTL in seconds and the number of commands `n`. Then `n` lines follow, with times
+  that never go backwards:
+
+  * `UPDATE <time> <key> <value>` - the application changes the database **and evicts** the entry with this key.
+  * `IMPORT <time> <key> <value>` - a script changes the database directly. The cache hears nothing about it.
+  * `GET <time> <key>` - read with cache-aside.
+
+  Only `GET` prints something: `hit <value>` if a valid entry is in the cache, otherwise `miss <value>` with the value from
+  the database, which is then stored.
+
+  Rules:
+
+  * An entry stored at time `t` is valid as long as `now < t + TTL`. A hit does **not** extend its life.
+  * If the database does not know the key, the value is the text `none`. This answer is cached too, just like any other.
+
+  After the last command print `loads N`, the number of times the database was read.
+starter: |
+  import java.util.HashMap;
+  import java.util.Map;
+  import java.util.Scanner;
+
+  public class Main {
+      record Entry(String value, int expiresAt) {}
+
+      static final Map<String, String> database = new HashMap<>();
+      static final Map<String, Entry> cache = new HashMap<>();
+      static int loads = 0;
+
+      static String get(String key, int now, int ttl) {
+          // TODO: hit, or load + store + miss
+          return "miss none";
+      }
+
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          int ttl = in.nextInt();
+          int n = in.nextInt();
+          for (int i = 0; i < n; i++) {
+              String command = in.next();
+              int time = in.nextInt();
+              String key = in.next();
+              // TODO: handle UPDATE, IMPORT and GET
+          }
+          System.out.println("loads " + loads);
+      }
+  }
+hints:
+  - "Read the value with in.next() only for UPDATE and IMPORT; a GET line has no fourth part."
+  - "In get, fetch the entry first. It is a hit only if it is not null and now < entry.expiresAt()."
+  - "On a miss, increase loads, read database.getOrDefault(key, \"none\"), store new Entry(value, now + ttl) and return \"miss \" + value. UPDATE needs one more line than IMPORT."
+tests:
+  - name: miss, hit, expired
+    input: "60 4\nUPDATE 0 pen 20\nGET 1 pen\nGET 30 pen\nGET 61 pen\n"
+    expected: "miss 20\nhit 20\nmiss 20\nloads 2"
+  - name: update evicts, import does not
+    input: "60 7\nUPDATE 0 pen 20\nGET 1 pen\nUPDATE 5 pen 25\nGET 6 pen\nIMPORT 10 pen 30\nGET 11 pen\nGET 66 pen\n"
+    expected: "miss 20\nmiss 25\nhit 25\nmiss 30\nloads 3"
+  - name: a hit does not extend the life
+    input: "10 6\nUPDATE 0 rice 70\nGET 0 rice\nGET 9 rice\nIMPORT 9 rice 75\nGET 9 rice\nGET 10 rice\n"
+    expected: "miss 70\nhit 70\nhit 70\nmiss 75\nloads 2"
+    hidden: true
+  - name: unknown keys are cached too
+    input: "100 5\nGET 1 lamp\nGET 2 lamp\nIMPORT 3 lamp 900\nGET 4 lamp\nGET 101 lamp\n"
+    expected: "miss none\nhit none\nhit none\nmiss 900\nloads 2"
+    hidden: true
+  - name: eviction affects only one key
+    input: "50 6\nUPDATE 0 a 1\nUPDATE 0 b 2\nGET 1 a\nGET 1 b\nUPDATE 2 a 9\nGET 3 b\n"
+    expected: "miss 1\nmiss 2\nhit 2\nloads 2"
+    hidden: true
+  - name: nothing is read
+    input: "10 1\nUPDATE 0 a 1\n"
+    expected: "loads 0"
+    hidden: true
+explanation: |
+  `get` is cache-aside in eight lines: look, check the expiry, load, store, return. The expiry is saved together with the
+  value, so no background thread is needed; an old entry is recognised when somebody asks for it.
+
+  `UPDATE` and `IMPORT` differ by one line, `cache.remove(key)`, and that line decides how long customers see an old value.
+  After an `IMPORT` the old value can survive for nearly the whole TTL. Notice also the cached `none`: it protects the
+  database from repeated questions about keys that do not exist, but a product that was imported a moment ago stays invisible
+  until the entry expires. Real systems therefore give such "not there" answers a shorter TTL.
+solution: |
+  import java.util.HashMap;
+  import java.util.Map;
+  import java.util.Scanner;
+
+  public class Main {
+      record Entry(String value, int expiresAt) {}
+
+      static final Map<String, String> database = new HashMap<>();
+      static final Map<String, Entry> cache = new HashMap<>();
+      static int loads = 0;
+
+      static String get(String key, int now, int ttl) {
+          Entry entry = cache.get(key);
+          if (entry != null && now < entry.expiresAt()) {
+              return "hit " + entry.value();
+          }
+          loads++;
+          String value = database.getOrDefault(key, "none");
+          cache.put(key, new Entry(value, now + ttl));
+          return "miss " + value;
+      }
+
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          int ttl = in.nextInt();
+          int n = in.nextInt();
+          for (int i = 0; i < n; i++) {
+              String command = in.next();
+              int time = in.nextInt();
+              String key = in.next();
+              switch (command) {
+                  case "UPDATE" -> {
+                      database.put(key, in.next());
+                      cache.remove(key);
+                  }
+                  case "IMPORT" -> database.put(key, in.next());
+                  case "GET" -> System.out.println(get(key, time, ttl));
+                  default -> throw new IllegalArgumentException("unknown command: " + command);
+              }
+          }
+          System.out.println("loads " + loads);
+      }
+  }

@@ -50,6 +50,21 @@ quiz:
       - "1.56"
     answer: 1
     explanation: 1000 times 0.80 is 800, and 800 / 640 is 1.25. The position can be liquidated when the value falls below 1.
+  - type: output
+    question: What does this print?
+    code: |
+      shares = 7 * 100 // 30
+      print(shares, shares * 30 // 100, 7 // 30 * 100)
+    answer: "23 6 0"
+    explanation: 700 // 30 is 23, and converting back gives only 6, so rounding down keeps one unit in the pool. Dividing first gives 0 and loses everything.
+  - type: choice
+    question: A lending protocol's liquidation bonus is very small and gas is expensive. What is a likely problem?
+    options:
+      - "Borrowers can no longer repay their own debt"
+      - "The health factor stops being calculated"
+      - "Nobody finds it worth liquidating small unsafe positions, so bad debt can build up"
+    answer: 2
+    explanation: Liquidators are strangers who act only when the reward is larger than their cost. Incentives are part of the safety design.
 exercise:
   prompt: >
     The swap below has no protection. Add a `min_out` check to `swap`: if the output is smaller than `min_out`, raise
@@ -237,6 +252,45 @@ for price in (100, 80, 70):
   problem.
 * **Congestion.** When prices move quickly, blocks are full, and people cannot add collateral in time.
 
+## Another worked example
+
+The price of the collateral falls and a stranger liquidates the position. This model uses integers only. The liquidator
+repays half of the debt and receives collateral worth that amount plus a 5% bonus.
+
+```python
+def health_percent(units, price, debt):
+    return units * price * 80 // debt          # 80 is the liquidation threshold
+
+
+def liquidate(units, price, debt):
+    if health_percent(units, price, debt) >= 100:
+        raise ValueError("position is healthy")
+    repay = debt // 2
+    seized = min(units, repay * 105 // (100 * price))
+    return units - seized, debt - repay, seized
+
+
+for price in (100, 70, 40):
+    units, debt = 100, 6000
+    try:
+        left, rest, seized = liquidate(units, price, debt)
+    except ValueError as error:
+        print(price, error)
+        continue
+    print(price, f"seized {seized}, left {left}, debt {rest}, health {health_percent(left, price, rest)}")
+```
+
+What is new here:
+
+* The health factor is kept in percent, so `100` means 1.00 and no decimal numbers are needed.
+* Liquidation is refused for a healthy position. Without that check, anyone could take a user's collateral.
+* At price 70 the health was 93. After liquidation it is 102, so the position is safe again and the owner keeps 55
+  units.
+* At price 40 the collateral is worth less than the debt. The health was 53 and falls to 23, because the bonus takes
+  value away. The remaining hole is called **bad debt**.
+* The output is `100 position is healthy`, then `70 seized 45, left 55, debt 3000, health 102`, then
+  `40 seized 78, left 22, debt 3000, health 23`.
+
 ## Common mistakes
 
 * **`min_out = 0` in a frontend.** It tells the world that the user accepts any price.
@@ -246,6 +300,19 @@ for price in (100, 80, 70):
 * **Using the spot price of a pool as an oracle.**
 * **Accepting any token.** Tokens with a transfer fee or a callback can break your accounting.
 * **Showing a yearly return without the risks.** That is marketing. State the risks beside every number.
+
+## Try it yourself
+
+Use `Pool` and `health_percent` from above. Predict each result before you run it.
+
+1. Make `Pool(1_000, 1_000)` and print `quote(100)`. *Expected:* `90`, clearly below the `100` that the spot price of 1
+   to 1 suggests.
+2. Call `swap(100, 0, now=10, deadline=9)` on that pool and catch the error. *Expected:* `expired`, and `x` and `y`
+   are still `1000`.
+3. With `units=100` and `debt=6000`, find the highest whole price at which `health_percent` is below `100`.
+   *Expected:* `74`.
+
+Check every formula with very small and very large inputs. Rounding only hurts someone when you look at the edges.
 
 ## Mini assignment
 

@@ -59,6 +59,24 @@ quiz:
       print(queue[0][0])
     answer: "INC-2"
     explanation: Python's sort is stable, so among the two SEV1 incidents the one that came first in the list (INC-2) stays first.
+  - type: output
+    question: An alert fired just before midnight and the host was isolated just after. What does this print?
+    code: |
+      from datetime import datetime
+      detected = datetime.fromisoformat("2026-12-23T23:50:00+00:00")
+      contained = datetime.fromisoformat("2026-12-24T00:20:00+00:00")
+      print(int((contained - detected).total_seconds() // 60))
+    answer: "30"
+    explanation: A full datetime carries the date, so crossing midnight is handled. Subtracting only the clock times would give a negative number.
+  - type: choice
+    question: An API key of your service is found in a public repository. Which action is containment?
+    options:
+      - "Revoke the key so that it stops working"
+      - "Write down how the key got into the repository"
+      - "Add a secret scanner to the build"
+      - "Hold the post-incident review"
+    answer: 0
+    explanation: Containment stops further harm now. The other three matter, but none of them stops someone from using the leaked key today.
 exercise:
   prompt: >
     The script below reports how long each incident took to contain, but INC-102 shows a negative number. The
@@ -227,6 +245,51 @@ time to recover: 1:35:00
 5. Subtracting aware datetimes gives `timedelta` values: time to detect 36 minutes, time to contain 29 minutes.
    Teams track these (often as mean time to detect / respond, MTTD / MTTR) to see whether they are improving.
 
+## Another worked example
+
+The timeline told the story of one laptop. The next question is **scope**: did the same attacker touch anything
+else? Responders take the clues already found, called **indicators of compromise**, and search the logs of every
+machine for them.
+
+```python
+INDICATORS = {
+    "domain": "files.invoice-check.example",
+    "ip": "203.0.113.99",
+    "file": "invoice.exe",
+}
+
+LOGS = {
+    "HR-07":  ["GET http://files.invoice-check.example/invoice.zip", "process start invoice.exe"],
+    "HR-09":  ["GET http://intranet.local/leave-form", "process start excel.exe"],
+    "FIN-02": ["connect 203.0.113.99:443", "process start outlook.exe"],
+    "DEV-11": [],
+}
+
+def scope(logs, indicators):
+    report = {}
+    for host, lines in sorted(logs.items()):
+        if not lines:
+            report[host] = "NO LOGS - cannot say"
+            continue
+        hits = sorted(kind for kind, value in indicators.items()
+                      if any(value.lower() in line.lower() for line in lines))
+        report[host] = "affected: " + ", ".join(hits) if hits else "no indicator seen"
+    return report
+
+for host, verdict in scope(LOGS, INDICATORS).items():
+    print(f"{host:<7} {verdict}")
+```
+
+What is new here:
+
+* The search runs over **every** machine, not only the one that raised the alert. It prints
+  `HR-07   affected: domain, file` and `FIN-02  affected: ip`, so a finance computer now needs containment too.
+* `DEV-11  NO LOGS - cannot say` is not the same as clean. A machine without logs has to be checked another way.
+* `HR-09   no indicator seen` is worded carefully: the known clues are absent, which does not prove that nothing
+  happened.
+* Both sides are lower-cased, because a domain or a file name may be written with different capital letters.
+* If the list of indicators grows during the investigation, run the search again from the start.
+
 ## Common mistakes
 
 * **Destroying evidence first.** Rebooting or reimaging before collecting memory, logs and disk images.
@@ -236,6 +299,19 @@ time to recover: 1:35:00
 * **Mixing time zones** in the timeline, which reverses cause and effect.
 * **Skipping the review** once service is restored; the same weakness then causes the next incident.
 * **Blame.** Punishing the employee who clicked the link guarantees that the next one will not report it.
+
+## Try it yourself
+
+Three short drills. They need no real systems.
+
+1. **To UTC.** Convert `2026-12-23T23:30:00+06:00` to UTC in Python and print only the time as `HH:MM`.
+   *Expected:* `17:30`.
+2. **Name the step.** Label each action as containment, eradication or recovery: disable the stolen account, remove
+   the malware, restore the database from a clean backup. *Expected:* containment, eradication, recovery.
+3. **Mean and median.** Three incidents took `20`, `40` and `90` minutes to contain. Print the mean and the median
+   with Python's `statistics` module. *Expected:* a mean of `50` and a median of `40`.
+
+In every time calculation, check that both values carry an offset before you subtract them.
 
 ## Mini assignment
 

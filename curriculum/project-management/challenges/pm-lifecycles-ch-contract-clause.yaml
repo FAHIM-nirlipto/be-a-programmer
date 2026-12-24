@@ -1,0 +1,44 @@
+id: pm-lifecycles-ch-contract-clause
+title: "Agile, says the first page of the contract"
+module: pm-lifecycles
+type: code-reading
+difficulty: medium
+minutes: 12
+objective: "Find the contradiction between a promised way of working and the terms of payment and acceptance."
+lessons: [pm-lifecycles]
+language: text
+instructions: |
+  A fictional online shop, Rongin Bazar, sends your company this draft before you sign. Read it as a project manager: which
+  points support learning from users, and which make it impossible?
+code: |
+  Draft agreement - Rongin Bazar, new shopping app            page 1 of 1
+
+  1. The supplier works in an agile way, in sprints of two weeks.
+  2. Annex A lists 64 features. All 64 are included in the fixed price
+     of 38,00,000 taka. Launch: 30 June.
+  3. Customer feedback from the monthly test group shall be included.
+  4. The supplier is paid once, after acceptance of all features
+     in Annex A.
+  5. Rongin Bazar names one contact person. He is available for
+     questions on the last working day of each month.
+question: "What is the most important problem to solve before signing?"
+options:
+  - "Sprints of two weeks are too short for an app with 64 features, so point 1 should allow longer ones"
+  - "Point 3 adds work from feedback, but points 2 and 4 fix scope, price and date, and no rule says what may be exchanged or who pays"
+  - "A fixed price is always wrong for software, so the project should be refused unless it is paid by the hour"
+  - "The test group meets only once a month, so all feedback should be collected after the launch and handled as a new project"
+answer: 1
+hints:
+  - "Imagine the test group asks for something that is not in Annex A. What happens to the 64 features, the price and the date?"
+  - "Look for two points that cannot both be kept, not for a detail you would like to improve."
+explanation: |
+  The draft promises change (point 3) and forbids its consequences (points 2 and 4). As soon as the first test group asks for
+  something new, there will be an argument, and the supplier carries the whole risk: one payment, at the very end, for
+  everything.
+
+  A workable proposal keeps the price and the date but adds an exchange rule: a new item can enter if an item of the same
+  size leaves Annex A, decided by a named person within a few days. Partial payments for accepted releases help both sides.
+
+  Point 5 is a real weakness as well: one day of answers per month is far too little for two-week sprints. It belongs on
+  the list, but without an exchange rule even a contact person who is always there could not solve the conflict. Fixed prices
+  are not wrong in themselves, and waiting for feedback until after the launch gives away the reason for working in sprints.

@@ -283,7 +283,7 @@ python -m pytest --lf         # re-run only the tests that failed last time
 6. `pytest.approx` compares floats with a tolerance, avoiding the `0.1 + 0.2` trap.
 7. A fixture can `yield` instead of `return`; code after the `yield` is teardown (closing a connection, deleting
    data). Fixtures shared by many files go in `tests/conftest.py`.
-8. The output ends with a summary such as `9 passed in 0.03s`. In CI, a non-zero exit code fails the build.
+8. The output ends with a summary such as `10 passed in 0.03s`. In CI, a non-zero exit code fails the build.
 
 The standard library also has `unittest` (class-based, `self.assertEqual`); pytest runs those tests too, so you will
 meet both styles in real codebases.

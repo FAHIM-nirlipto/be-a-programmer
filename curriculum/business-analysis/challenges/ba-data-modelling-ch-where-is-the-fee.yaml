@@ -1,0 +1,43 @@
+id: ba-data-modelling-ch-where-is-the-fee
+title: "Where does the consultation fee belong?"
+module: ba-data-modelling
+type: multiple-choice
+difficulty: medium
+minutes: 12
+objective: "Turn interview notes into entities and place an attribute where it can hold every real case."
+lessons: [ba-data-modelling]
+instructions: |
+  Nodi Clinic, a fictional clinic in Khulna, has opened two more branches. You take notes in the interview with the manager:
+
+  ```text
+  - "Dr. Selina sees patients in Khulna on Sunday and in Jashore on Wednesday."
+  - "In Khulna she takes 800 taka, in Jashore 600."
+  - "Dr. Omar works only in Khulna. His fee is 800, too."
+  - "Fees went up in January. Patients who had booked before still paid the old fee."
+  - "Every appointment is with one doctor in one branch."
+  ```
+
+  The entities DOCTOR, BRANCH, PATIENT and APPOINTMENT are already on the whiteboard. Now somebody asks: "And where do we write the **fee**?" Test each answer with every note.
+question: "Which model can hold everything that the manager said?"
+options:
+  - "The fee is an attribute of DOCTOR, because each doctor decides the fee. Dr. Selina is entered twice, once for each branch, so that both fees fit."
+  - "A new entity between DOCTOR and BRANCH holds the current fee and the weekday. APPOINTMENT also stores the fee that was agreed when it was booked."
+  - "The fee is an attribute of BRANCH, because the fee depends on the town. When the fee changes, it is changed once for the whole branch."
+  - "A new entity between DOCTOR and BRANCH holds the current fee and the weekday. An appointment always shows the fee from there, so nothing is stored twice."
+answer: 1
+hints:
+  - "A doctor works in several branches and a branch has several doctors. What do you do with a many-to-many relationship?"
+  - "Now take the note about January. Which fee does an old appointment show after the increase?"
+explanation: |
+  The fee is a fact about the **pair** "doctor at a branch". So it belongs to the entity that resolves the many-to-many relationship, together with the weekday. You can call it PRACTICE DAY or ASSIGNMENT; ask the
+  manager which word they use.
+
+  The note about January adds a second fact that only sounds the same: the fee that was **agreed** for one appointment. It must not change when the current fee changes. This is not an unnecessary copy. It is the same idea as the price in the order line of a shop.
+
+  The other options:
+
+  * Two records for one doctor: her phone number, her specialty and her holidays now exist twice, and a search finds two doctors.
+  * Fee at the branch: works only as long as all doctors of a branch cost the same. A specialist with a higher fee breaks it, and so does a doctor who earns something different elsewhere.
+  * Always showing the current fee: sounds tidy, but in January every old appointment would suddenly show the new amount. The patient paid 700, the system says 800, and the accounts no longer match.
+
+  "Current value" and "value at that time" are two attributes. Look for words such as *before*, *still*, *went up* and *used to* in your notes.

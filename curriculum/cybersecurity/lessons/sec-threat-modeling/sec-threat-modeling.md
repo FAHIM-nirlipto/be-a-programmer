@@ -58,6 +58,22 @@ quiz:
       - "Never; scanners find design flaws automatically"
     answer: 1
     explanation: Design flaws are cheapest to fix on a whiteboard. Scanners find coding bugs, but rarely missing authorisation or a wrongly placed trust boundary.
+  - type: output
+    question: Each flow is written with a flag that says whether it crosses a trust boundary. What does this print?
+    code: |
+      flows = [("browser -> api", True), ("api -> db", False), ("api -> sms provider", True)]
+      print([name for name, crosses in flows if crosses])
+    answer: "['browser -> api', 'api -> sms provider']"
+    explanation: The two flows that leave one area of trust for another are the ones to review first. The call to the outside SMS provider is as much a boundary as the browser.
+  - type: choice
+    question: The team decides to live with a low-impact threat for now. What should the threat model say?
+    options:
+      - "Nothing - delete the threat so the list stays short"
+      - "Accepted, with the reason, the person who accepted it and when it will be looked at again"
+      - "Mitigated, so the report looks complete"
+      - "Only the STRIDE letter"
+    answer: 1
+    explanation: Accepting a risk is a real decision. Written down with an owner and a review date, it can be questioned later, when the system or the threat has changed.
 exercise:
   prompt: >
     Each STRIDE category violates one security property: Spoofing - authenticity, Tampering - integrity,
@@ -248,6 +264,54 @@ R = Repudiation: Can someone deny doing it, because nothing proves it?
 6. For each real threat you then record a decision: **mitigate** (add a control), **accept** (document why),
    **transfer** (e.g. to a provider) or **avoid** (remove the feature).
 
+## Another worked example
+
+The program above produces questions. After the meeting, somebody has to make sure that every answer ended in a
+decision. This checker reads a small **threat register** and lists the rows that are not finished.
+
+```python
+DECISIONS = {"mitigate", "accept", "transfer", "avoid"}
+
+register = [
+    {"id": "TM-1", "threat": "student changes the deadline field", "decision": "mitigate",
+     "owner": "Rina", "note": "server checks its own clock"},
+    {"id": "TM-2", "threat": "student denies submitting", "decision": "mitigate",
+     "owner": "", "note": "audit log"},
+    {"id": "TM-3", "threat": "flood of uploads", "decision": "later",
+     "owner": "Tamim", "note": ""},
+    {"id": "TM-4", "threat": "SMS provider sees phone numbers", "decision": "accept",
+     "owner": "Nadia", "note": ""},
+]
+
+def problems(row):
+    found = []
+    if row["decision"] not in DECISIONS:
+        found.append(f"unknown decision '{row['decision']}'")
+    if not row["owner"]:
+        found.append("no owner")
+    if row["decision"] == "accept" and not row["note"]:
+        found.append("accepted without a reason")
+    return found
+
+open_rows = 0
+for row in register:
+    issues = problems(row)
+    if issues:
+        open_rows += 1
+        print(f"{row['id']} {row['threat']}: {'; '.join(issues)}")
+print(f"{open_rows} of {len(register)} rows need work")
+```
+
+What is new here:
+
+* This is question four, **"did we do a good job?"**, partly automated: the program cannot judge a mitigation, but
+  it can find the rows nobody finished.
+* `TM-1` is complete and is not printed.
+* The output lines are `TM-2 ... : no owner`, `TM-3 ... : unknown decision 'later'` and
+  `TM-4 ... : accepted without a reason`, followed by `3 of 4 rows need work`.
+* `later` is not a decision. Allowing only the four known words stops a threat from being parked for ever.
+* Because the register is data, the same check can run whenever the model changes in a pull request.
+
 ## Common mistakes
 
 * **Modelling too late** - after release, when changes are expensive.
@@ -256,6 +320,20 @@ R = Repudiation: Can someone deny doing it, because nothing proves it?
 * **Trusting the client.** Hidden fields, headers and JavaScript checks are all under the attacker's control.
 * **Forgetting the boring stores** - logs, backups and caches hold the same sensitive data as the main database.
 * **One-off models.** The model must change when the design changes (new third party, new data, new role).
+
+## Try it yourself
+
+Three short drills. Pen and paper is enough for the first and the third.
+
+1. **Which letters?** Write the STRIDE letters that STRIDE per element gives to a data store that is not an audit
+   log. *Expected:* `T I D`.
+2. **Count the questions.** A diagram has 1 external entity, 2 processes, 1 data store and 3 data flows. Work out
+   the number of questions, then check it with the `APPLIES` table. *Expected:* `26`.
+3. **Name the threat.** Give the STRIDE category for each: a user edits the price inside a request; nothing records
+   who approved a refund; a script creates 10,000 accounts a minute. *Expected:* Tampering, Repudiation, Denial of
+   service.
+
+When two letters seem to fit, ask which security property is broken first.
 
 ## Mini assignment
 

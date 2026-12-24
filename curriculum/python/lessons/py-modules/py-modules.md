@@ -41,6 +41,23 @@ quiz:
     options: ["ModuleNotFoundError", "ImportError: cannot import name 'squareroot'", "NameError", "SyntaxError"]
     answer: 1
     explanation: The module math exists, so it is not ModuleNotFoundError - but it has no name squareroot, so the import itself fails with ImportError.
+  - type: output
+    question: What does this print?
+    code: |
+      import math
+      from math import floor as down
+      print(down(7.9), math.ceil(7.1), down is math.floor)
+    answer: "7 8 True"
+    explanation: as gives the same function object a second name, so down and math.floor are identical.
+  - type: choice
+    question: A module prints "loading" at its top level. Two different files in your running program both import it. How many times is "loading" printed?
+    options:
+      - "Twice, once per importing file"
+      - "Once, because the module is cached in sys.modules after the first import"
+      - "Never, because imports are silent"
+      - "Once per function you use from it"
+    answer: 1
+    explanation: The first import executes the file and stores the module object; every later import gets that same object.
 exercise:
   prompt: >
     Use the standard library instead of hand-written code: print the square root of 2 rounded to 3 decimals and
@@ -206,6 +223,51 @@ print(f"VAT {VAT_RATE:.0%}:", add_vat(200))
    is false there (`__name__ == "pricing"`), so the self-test does not run. Running `python pricing.py` directly
    runs the self-test instead.
 
+## Another worked example
+
+The first example used standard-library modules that already exist on disk. To see what an import really does, this
+program **builds a module object by hand**, registers it in `sys.modules` and then imports it, all in one file. It
+also shows what `import` caches.
+
+```python
+import sys
+import types
+
+source = """
+print("running body of", __name__)
+RATE = 0.15
+
+def add_vat(price):
+    return round(price * (1 + RATE), 2)
+"""
+
+module = types.ModuleType("pricing")
+sys.modules["pricing"] = module        # register it before running its code
+exec(source, module.__dict__)          # this is roughly what import does with a file
+
+import pricing
+from pricing import add_vat, RATE
+import pricing as again
+
+print(add_vat(200), again is pricing)
+
+pricing.RATE = 0.05
+print(add_vat(200), RATE)
+print([name for name in dir(pricing) if not name.startswith("_")])
+```
+
+What is new here:
+
+* **The body runs once.** `running body of pricing` is printed a single time although there are three `import`
+  statements: each one finds `"pricing"` in `sys.modules` and reuses the object.
+* **A module is an object with a namespace.** Its top-level names live in `module.__dict__`, which is why `dir` lists
+  `['RATE', 'add_vat']`.
+* **`as` only gives a second name** to the same object, so the next line is `230.0 True`.
+* **`from m import name` copies a reference at import time.** Changing `pricing.RATE` changes what `add_vat` uses,
+  because the function reads the module's global, but your local `RATE` still holds the old value. The line is
+  `210.0 0.15`.
+* This trick with `exec` is only for learning. In real code, write a `.py` file and import it.
+
 ## Common mistakes
 
 * **`ModuleNotFoundError: No module named 'textutils'`** - the name does not match any file (typo, wrong folder, or
@@ -219,6 +281,19 @@ print(f"VAT {VAT_RATE:.0%}:", add_vat(200))
   module, giving errors like `AttributeError: module 'random' has no attribute 'randint'`.
 * **Top-level code with side effects.** Code outside functions runs on import. Put script behaviour under the
   `__main__` guard.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, and compare with the expected result.
+
+1. **Two styles.** Print the circumference of a circle of radius 5 rounded to 2 decimals, once with `import math`
+   and once with `from math import pi`. *Expected:* `31.42` twice.
+2. **Date arithmetic.** Using `from datetime import date`, print how many days are between 2026-01-01 and
+   2026-03-01. *Expected:* `59`.
+3. **Read the error.** Inside `try`, run `from math import cube`, catch `ImportError` and print the class name of the
+   exception. Then do the same for `import nothing_here`. *Expected:* `ImportError` and then `ModuleNotFoundError`.
+
+Never name your practice file after a module you import, such as `math.py` or `random.py`.
 
 ## Mini assignment
 

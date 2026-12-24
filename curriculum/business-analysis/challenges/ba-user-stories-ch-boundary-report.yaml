@@ -1,0 +1,55 @@
+id: ba-user-stories-ch-boundary-report
+title: "Which scenario catches the bug?"
+module: ba-user-stories
+type: predict-output
+difficulty: easy
+minutes: 12
+objective: "Predict the result of a scenario run and see why boundary values find mistakes that comfortable values miss."
+lessons: [ba-user-stories]
+language: python
+instructions: |
+  Padma Bazar, a fictional online shop, has this acceptance criterion:
+
+  > Orders of **1,000 taka or more** ship free. All other orders pay 60 taka for delivery. A cancelled order pays nothing.
+
+  A developer wrote the function `delivery_fee`, and a tester wrote four scenarios with the **correct** expected fee. The program runs them. Without
+  running it, write down exactly what it prints: four lines and a last line.
+code: |
+  def delivery_fee(total, cancelled):
+      if total > 1000:
+          return 0
+      return 60
+
+  scenarios = [
+      ("big order", 5000, False, 0),
+      ("small order", 300, False, 60),
+      ("exactly 1000", 1000, False, 0),
+      ("small and cancelled", 300, True, 0),
+  ]
+
+  failed = 0
+  for title, total, cancelled, expected in scenarios:
+      if delivery_fee(total, cancelled) == expected:
+          print("ok", title)
+      else:
+          failed += 1
+          print("FAIL", title)
+  print(failed, "failed")
+answer: |
+  ok big order
+  ok small order
+  FAIL exactly 1000
+  FAIL small and cancelled
+  2 failed
+hints:
+  - "Take the scenarios one by one. Write the fee that the function returns beside the expected fee."
+  - "Is 1000 greater than 1000? And does the function look at the value of cancelled anywhere?"
+explanation: |
+  The function returns 0 only when the total is **greater than** 1,000. For exactly 1,000 it returns 60, but the criterion says "or more". The parameter
+  `cancelled` is never used, so a cancelled small order still pays 60.
+
+  Imagine the tester had written only the first two scenarios. Both pass, the report is green, and two mistakes go live. Comfortable values far from the
+  boundary prove little.
+
+  There is one more trap. A cancelled order of 5,000 taka would return 0 and look correct by accident. When you test a rule, choose values for which the rule alone
+  decides the result.

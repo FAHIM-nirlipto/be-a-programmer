@@ -60,6 +60,27 @@ quiz:
       print(dloss_dz * x, dloss_dz * w)
     answer: "2.0 3.0"
     explanation: "For a product, the gradient for one factor is the other factor: d(w*x)/dw = x = 2 and d(w*x)/dx = w = 3."
+  - type: output
+    question: What does this print?
+    code: |
+      grad = 0.0
+      history = []
+      for step in range(3):
+          grad = 0.0          # zero_grad()
+          grad += 2.0         # backward()
+          history.append(grad)
+      print(history)
+    answer: "[2.0, 2.0, 2.0]"
+    explanation: "Because the gradient is cleared at the start of every step, each step sees only its own gradient. Without that line it would grow 2.0, 4.0, 6.0."
+  - type: choice
+    question: Why is `losses.append(loss.item())` preferred over `losses.append(loss)` in a training loop?
+    options:
+      - "item() makes the loss value more accurate"
+      - "item() gives a plain number, so the computation graph of each step can be freed instead of staying alive in the list"
+      - "A list cannot hold tensors"
+      - "item() clears the gradients"
+    answer: 1
+    explanation: "A stored loss tensor still references the graph that produced it. Keeping thousands of them makes memory grow every step."
 exercise:
   prompt: >
     Complete `backward` for the graph `z = w * x`, `loss = (z - t) ** 2`. It must return the gradients of the loss
@@ -223,6 +244,46 @@ print("all grads zero when z < 0:", all(v == 0 for v in backward(-1.0, 0.0, 2.0,
 7. With `w = -1`, `z` is negative, ReLU outputs 0 and its slope is 0, so nothing flows back. If that happens for every
    input, the neuron is "dead" and never recovers - one reason for careful initialisation and learning rates.
 
+## Another worked example
+
+The first example showed that gradients accumulate, which looked like a trap. Used on purpose, it is a very useful
+tool: **gradient accumulation** lets you train with a "large batch" that does not fit in memory, by processing small
+micro-batches and updating once.
+
+```python
+data = [(1.0, 3.0), (2.0, 5.0), (3.0, 7.0), (4.0, 9.0)]
+w = 0.5
+
+def grad_w(w, rows):
+    # gradient of the SUM of squared errors for y_hat = w * x
+    return sum(2 * (w * x - y) * x for x, y in rows)
+
+# one big batch: all four examples at once
+full = grad_w(w, data) / len(data)
+
+# four examples processed as two micro-batches of two
+acc = 0.0                                        # plays the role of w.grad
+for start in range(0, len(data), 2):
+    micro = data[start:start + 2]
+    acc += grad_w(w, micro) / len(data)          # like (loss / 4).backward()
+    print(f"after micro-batch at {start}: grad = {acc}")
+
+print("full batch:", full, "accumulated:", acc)
+
+w -= 0.05 * acc                                  # optimizer.step()
+acc = 0.0                                        # optimizer.zero_grad()
+print("new w:", w)
+```
+
+What is new here:
+
+* Each micro-batch **adds** its share to the same accumulator, and `w` does not change in between.
+* Dividing by the size of the **whole** batch, not of the micro-batch, is what makes the two results equal. The printed
+  lines are `grad = -5.25`, then `grad = -27.5`, and `full batch: -27.5 accumulated: -27.5`.
+* The update happens once, after the last micro-batch, and then the gradient is cleared: `new w: 1.875`.
+* In PyTorch this is `(loss / accumulation_steps).backward()` inside the loop, with `optimizer.step()` and
+  `optimizer.zero_grad()` every few iterations.
+
 ## Common mistakes
 
 * **Mixing devices.** Model on `cuda`, batch on `cpu` -> "Expected all tensors to be on the same device". Move both
@@ -238,6 +299,18 @@ print("all grads zero when z < 0:", all(v == 0 for v in backward(-1.0, 0.0, 2.0,
   `tensor.detach().cpu().numpy()`.
 * **Assuming `.grad` resets itself.** It does not. Zero it every step (optimizers do this with `zero_grad()`, which
   in PyTorch 2.x sets gradients to `None` by default).
+
+## Try it yourself
+
+Three short drills.
+
+1. **Chain rule by hand.** `z = 3 * x`, `loss = z ** 2`, with `x = 2`. What is `dloss/dx`? *Expected:* `36`.
+2. **Accumulation.** `.grad` is `0` and you call `backward()` three times, each producing `1.5`, without zeroing. What
+   does `.grad` hold? *Expected:* `4.5`.
+3. **Check a gradient.** Estimate the slope of `f(w) = w ** 3` at `w = 2` with `h = 1e-6`, using the two-sided formula
+   from the code example, and round it to 3 decimals. *Expected:* `12.0`.
+
+When a hand-written gradient and the numerical one disagree, check the local slopes one node at a time.
 
 ## Mini assignment
 

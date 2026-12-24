@@ -50,6 +50,23 @@ quiz:
       - "Report it again as a new bug"
     answer: 1
     explanation: Most "cannot reproduce" cases come from a missing precondition. Find it, document it, and work with the developer.
+  - type: output
+    question: What does this print?
+    code: |
+      VAGUE = ["broken", "not working"]
+      title = "Search is NOT WORKING"
+      print(any(word in title.lower() for word in VAGUE), len(title) < 20)
+    answer: "True False"
+    explanation: After lower() the title contains "not working", and it is 21 characters long, so it is not shorter than 20. Length alone does not make a title precise.
+  - type: choice
+    question: "Login fails \"sometimes\". What is the most useful thing to do before reporting it?"
+    options:
+      - "Report it immediately with the word 'sometimes' in the title"
+      - "Vary account, data, browser and steps to find the condition under which it fails, and note how often it happens"
+      - "Wait until it fails every time"
+      - "Set the severity to critical so that someone investigates"
+    answer: 1
+    explanation: Finding the condition turns an intermittent complaint into reproducible steps. If it stays intermittent, record the frequency and attach evidence.
 exercise:
   prompt: >
     Complete `validate(report)` so it returns a list of problems: every required field that is missing or empty
@@ -204,6 +221,45 @@ for r in reports:
 6. The first report fails several checks; the second is precise: exact data (`rina+test@...`), exact environment,
    minimal steps, observable result (`HTTP 500`), and it already hints at the cause - the `+` character.
 
+## Another worked example
+
+Registration returns HTTP 500 for `rina.akter+test99@example.org`. Which part of that address matters? Before writing
+the report, we shrink the input: remove one character at a time and keep the removal only if the failure remains.
+
+```python
+def register(email):
+    """Stands in for the real application and returns an HTTP status."""
+    local = email.split("@")[0]
+    return 500 if "+" in local else 201
+
+local, domain = "rina.akter+test99@example.org".split("@")
+assert register(f"{local}@{domain}") == 500
+
+smallest = local
+shrunk = True
+while shrunk:
+    shrunk = False
+    for i in range(len(smallest)):
+        candidate = smallest[:i] + smallest[i + 1:]
+        if candidate and register(f"{candidate}@{domain}") == 500:
+            smallest = candidate
+            shrunk = True
+            break
+
+print("smallest failing local part:", repr(smallest))
+for email in ["rina@example.org", "a+b@example.org", "rina.akter99@example.org"]:
+    print(f"{email:26} -> {register(email)}")
+```
+
+What is new here:
+
+* This is **isolation and minimisation** done by a loop. By hand you do the same: remove a step or a piece of data
+  and see whether the bug survives.
+* The first line of output is `smallest failing local part: '+'`, so the dots and digits are irrelevant.
+* The three control addresses print `201`, `500` and `201`: an address without `+` works and any address with it
+  fails.
+* The title can now be precise: "Registration: email containing '+' returns HTTP 500".
+
 ## Common mistakes
 
 * **One report, several bugs.** Each defect gets its own report so it can be fixed, retested and closed independently.
@@ -213,6 +269,21 @@ for r in reports:
 * **Severity inflation.** Marking everything critical makes the label meaningless.
 * **No retest after the fix.** "Fixed" is a claim; "Verified" is evidence. Also check nearby features for regressions.
 * **Blame.** Write about the product, not the person. Good relations with developers make everyone faster.
+
+## Try it yourself
+
+Three writing exercises.
+
+1. **Fix a title.** Rewrite "Upload not working" using these facts: profile page, a 6 MB JPG, the page goes blank, the
+   requirement says to show a size error. *Expected:* a title naming the area, action, condition and wrong result, such
+   as "Profile: uploading a 6 MB JPG shows a blank page instead of a size error".
+2. **Rate three bugs.** (a) An old export report that nobody has used this year crashes the app; (b) the home page
+   banner shows the wrong date during a campaign; (c) no user can log in. *Expected:* (a) high severity, low priority;
+   (b) low severity, high priority; (c) critical severity, high priority.
+3. **Pass the lint.** Write a report as a dictionary for a bug you invent and add it to `reports` in the first code
+   example. *Expected:* its line ends with `-> OK`.
+
+Ask yourself: could a developer who has never seen this screen reproduce it from your report alone?
 
 ## Mini assignment
 

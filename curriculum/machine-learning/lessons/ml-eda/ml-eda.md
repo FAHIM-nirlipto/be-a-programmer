@@ -52,6 +52,22 @@ quiz:
       - "It should become the target"
     answer: 1
     explanation: A near-constant column cannot help separate rows; it mostly adds noise and cost.
+  - type: output
+    question: What does this print?
+    code: |
+      rows = [(1, "a"), (2, "b"), (1, "a"), (3, "b"), (1, "a")]
+      print(len(rows) - len(set(rows)))
+    answer: "2"
+    explanation: set keeps one copy of each distinct row. There are 3 distinct rows out of 5, so 2 rows are extra duplicates.
+  - type: choice
+    question: Hours and score have a correlation near 0, but a scatter plot shows a clear U shape. What is the right conclusion?
+    options:
+      - "The feature is useless and should be dropped"
+      - "There is a relationship, but it is not a straight line, so correlation misses it"
+      - "The scatter plot must be wrong"
+      - "The two columns are duplicates"
+    answer: 1
+    explanation: Pearson correlation measures only straight-line association. A strong curve can give a value close to 0, which is why EDA plots the data as well.
 exercise:
   prompt: >
     Write the first EDA report for two columns. For `hours` and `score` print
@@ -196,6 +212,51 @@ df.hist(figsize=(10, 8), bins=20)                           # one histogram per 
 7. A finding is written as *observation -> decision*, e.g. "attendance missing in 2 rows -> median impute inside
    the pipeline", "`passed` is derived from `final_score` -> never use one to predict the other".
 
+## Another worked example
+
+A delivery company wants to predict which orders will arrive late. The export looks clean at first sight, but a
+quality-and-leakage pass (steps 3 and 8 of the checklist) finds four different problems in six rows.
+
+```python
+rows = [
+    {"id": 1, "items": 2, "km": 3.2, "country": "BD", "refund_taka": 0, "late": 0},
+    {"id": 2, "items": 5, "km": 8.5, "country": "BD", "refund_taka": 120, "late": 1},
+    {"id": 3, "items": 1, "km": -4.0, "country": "BD", "refund_taka": 0, "late": 0},
+    {"id": 4, "items": 3, "km": 9.1, "country": "BD", "refund_taka": 80, "late": 1},
+    {"id": 5, "items": 4, "km": 2.0, "country": "BD", "refund_taka": 0, "late": 0},
+    {"id": 2, "items": 5, "km": 8.5, "country": "BD", "refund_taka": 120, "late": 1},
+]
+
+seen, unique = set(), []
+for row in rows:
+    key = tuple(row.values())
+    if key not in seen:
+        seen.add(key)
+        unique.append(row)
+print("duplicates:", len(rows) - len(unique))
+print("impossible km:", [r["id"] for r in unique if r["km"] < 0])
+
+for col in unique[0]:
+    if len({r[col] for r in unique}) == 1:
+        print("constant column:", col)
+
+for col in ("items", "refund_taka"):
+    # does "value > 0" match the target on every single row?
+    match = sum((r[col] > 0) == (r["late"] == 1) for r in unique) / len(unique)
+    verdict = "LEAK?" if match == 1.0 else "ok"
+    print(f"{col}: agrees with late on {match:.0%} -> {verdict}")
+```
+
+What is new here:
+
+* A row is turned into a tuple so that a set can spot **exact duplicates**; the output is `duplicates: 1`.
+* **Impossible values** come from domain knowledge, not statistics: a distance cannot be negative, so it prints
+  `impossible km: [3]`.
+* A column with one distinct value is **constant** and prints `constant column: country`.
+* A column that agrees with the target **100%** of the time is suspicious: `refund_taka` prints `LEAK?`, because a
+  refund is paid only *after* a delivery is already late. `items` agrees on only 40% and prints `ok`.
+* The script only raises a question. A human who knows how the data was collected confirms the leak.
+
 ## Common mistakes
 
 * **Exploring the test set.** Decisions influenced by test rows leak information. Split first, explore the
@@ -206,6 +267,21 @@ df.hist(figsize=(10, 8), bins=20)                           # one histogram per 
 * **Ignoring the target distribution** and then being impressed by 90% accuracy on a 90/10 dataset.
 * **No written conclusions.** An EDA notebook without a findings list is hard for anyone (including future you)
   to use.
+
+## Try it yourself
+
+Do these in plain Python, then write one "observation -> decision" line for each.
+
+1. For `ages = [22, 25, None, 31, None, 40]` print how many values are missing and the median of the rest.
+   *Expected:* `2` missing, median `28.0`.
+2. A target list holds 45 times `"no"` and 5 times `"yes"`. Print the share of each class and decide whether
+   accuracy is a good metric. *Expected:* `0.9` and `0.1`; a model that always says `no` already scores 90%, so
+   accuracy is not enough.
+3. For `hours = [1, 2, 3, 4, 5]` and `score = [40, 45, 55, 60, 95]` compute the correlation twice with
+   `statistics.correlation`: on all rows and without the last row. *Expected:* `0.914` and `0.99` (3 decimals);
+   one unusual row changes the picture.
+
+Before you trust any number, ask yourself what one row means.
 
 ## Mini assignment
 

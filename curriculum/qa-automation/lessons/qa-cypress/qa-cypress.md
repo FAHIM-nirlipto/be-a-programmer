@@ -65,6 +65,26 @@ quiz:
       - "No tool can test multiple tabs"
     answer: 1
     explanation: Cypress controls one tab from inside the browser. Playwright handles multiple pages and WebKit; Selenium drives real Safari through safaridriver and device clouds.
+  - type: output
+    question: This models a value that is only set inside a queued callback. What does it print?
+    code: |
+      const queue = [];
+      let heading = "empty";
+      queue.push(() => { heading = "Dashboard"; });
+      console.log("before:", heading);
+      queue.forEach(run => run());
+      console.log("after:", heading);
+    answer: "before: empty\nafter: Dashboard"
+    explanation: The callback is only queued when the first log runs. In Cypress too, use a value inside then() or through an alias, not on the next line of your test.
+  - type: choice
+    question: After you move login into cy.session, the next test starts on a blank page and cannot find the student list. Why?
+    options:
+      - "cy.session is broken and should be removed"
+      - "cy.session restores cookies and storage but does not open a page, so the test must call cy.visit"
+      - "The test needs cy.wait(3000) after the session"
+      - "A fixture file is missing"
+    answer: 1
+    explanation: A session is browser state, not a page. Visit the page you want to test after restoring it.
 exercise:
   prompt: >
     Cypress custom commands are registered with Cypress.Commands.add and called like built-in commands. In this
@@ -275,6 +295,48 @@ describe("student list", () => {
 | Waiting | automatic retry-ability | auto-waiting + web-first assertions | explicit waits you write |
 | Best fit | JS front-end teams, fast feedback | cross-browser, multi-tab, many languages | large existing suites, Grid, enterprise Java |
 
+## Another worked example
+
+The `login` command above relies on `cy.session`. This plain JavaScript model shows what a session cache does, so you
+can see when a real login happens and when an old one is restored.
+
+```javascript
+// A model of cy.session: run the login only when this id has not been seen before.
+const sessions = new Map();
+let logins = 0;
+
+function session(id, setup) {
+  const key = JSON.stringify(id);
+  if (!sessions.has(key)) {
+    sessions.set(key, setup());
+    return `login ran for ${id[0]}`;
+  }
+  return `restored session of ${id[0]}`;
+}
+
+const login = (email, password) =>
+  session([email, password], () => ({ cookie: `sid-${++logins}` }));
+
+const tests = [
+  ["rina@example.com", "S3cret!"],
+  ["rina@example.com", "S3cret!"],
+  ["admin@example.com", "Adm1n!"],
+  ["rina@example.com", "N3wPass!"],
+];
+for (const [email, password] of tests) console.log(login(email, password));
+console.log("real logins:", logins, "tests:", tests.length);
+```
+
+What is new here:
+
+* The **id** decides whether a cached session can be reused. Here it is the email and the password together.
+* The output is `login ran for rina@example.com`, `restored session of rina@example.com`,
+  `login ran for admin@example.com`, `login ran for rina@example.com` (the password changed) and finally
+  `real logins: 3 tests: 4`.
+* If you left the user out of the id, one user's session could be handed to another test.
+* Real Cypress also accepts a `validate` function that checks a restored session is still alive, and you still call
+  `cy.visit` afterwards, because restoring a session does not open a page.
+
 ## Common mistakes
 
 * **Treating commands as synchronous**: `const text = cy.get("h1").invoke("text")` does not give you a string. Use
@@ -285,6 +347,21 @@ describe("student list", () => {
 * **Selecting by CSS classes or text** that designers change. Add `data-cy` attributes.
 * **Logging in through the UI in every test** without `cy.session` or an API login.
 * **Sharing state between `it` blocks** - each test should set up its own data.
+
+## Try it yourself
+
+Three short drills, from easy to harder.
+
+1. **Select and click.** Write the command that clicks `<button class="btn" data-cy="save">Save</button>`.
+   *Expected:* `cy.get('[data-cy=save]').click()`.
+2. **One more test.** In the worked example above, add `["admin@example.com", "Adm1n!"]` at the end of the list.
+   *Expected:* the new line is `restored session of admin@example.com` and the last line is
+   `real logins: 3 tests: 5`.
+3. **Empty list.** On paper, write a test that stubs `GET /api/students*` with an empty array and checks the page.
+   *Expected:* `cy.intercept` comes before `cy.visit`, you `cy.wait` for the alias, then assert the empty message and
+   `should("have.length", 0)` on the rows, with no `cy.wait` on a number.
+
+Say out loud which lines only add to the queue; that habit prevents most Cypress surprises.
 
 ## Mini assignment
 

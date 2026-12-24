@@ -52,6 +52,44 @@ quiz:
       System.out.println(mapScope("provided"));
     answer: "compileOnly"
     explanation: Maven's provided scope (available at compile time, supplied at runtime by the server) matches Gradle's compileOnly.
+  - type: choice
+    question: "A project has JUnit 5 tests, `./gradlew build` succeeds, but the test report shows that no tests ran. What is the most likely cause?"
+    options:
+      - "The tests are too fast to be reported"
+      - "The test task is missing useJUnitPlatform(), so JUnit 5 tests are not discovered"
+      - "Gradle only runs tests after clean"
+      - "JUnit must use the implementation configuration"
+    answer: 1
+    explanation: Without useJUnitPlatform() the test task looks for older JUnit tests, finds none and still reports success. Adding it inside tasks.test makes the JUnit 5 tests run.
+  - type: output
+    question: "This imitates how a build tool walks a task graph: dependencies run first, and each task runs only once. What does it print?"
+    code: |
+      import java.util.*;
+
+      public class Main {
+          static Map<String, List<String>> deps = Map.of(
+                  "build", List.of("jar", "test"),
+                  "jar", List.of("compile"),
+                  "test", List.of("compile"),
+                  "compile", List.of());
+          static Set<String> done = new HashSet<>();
+
+          static void run(String task) {
+              if (!done.add(task)) return;
+              for (String d : deps.get(task)) run(d);
+              System.out.println(task);
+          }
+
+          public static void main(String[] args) {
+              run("build");
+          }
+      }
+    answer: |
+      compile
+      jar
+      test
+      build
+    explanation: build needs jar, and jar needs compile, so compile is printed first. When test asks for compile again it is already done, so it is skipped, and build comes last.
 exercise:
   prompt: >
     You are migrating a project from Maven to Gradle. Each input line is a Maven scope (`compile`, `test`,
@@ -273,6 +311,47 @@ Everyday commands (use `gradlew.bat` or `.\gradlew` on Windows):
 6. `useJUnitPlatform()` is required - without it Gradle looks for JUnit 4 tests and silently runs **zero** tests.
 7. In the Kotlin DSL, strings use double quotes and configurations are function calls. The meaning is identical.
 
+## Another worked example
+
+The first build file described one application. Now a school project is split into **two modules**: `core` holds the
+domain classes, and `app` is the program that uses them. `core` has a public method that returns Jackson's `JsonNode`,
+and it also uses a CSV library internally. The configurations decide which of those two libraries `app` can see.
+
+```kotlin norun
+// ---- settings.gradle.kts (project root) ----
+rootProject.name = "school"
+include("core", "app")
+
+// ---- core/build.gradle.kts ----
+plugins { `java-library` }               // gives us the api configuration
+repositories { mavenCentral() }
+dependencies {
+    // JsonNode appears in a public method of core, so users of core need it too
+    api("com.fasterxml.jackson.core:jackson-databind:2.18.2")
+    // used only inside core's methods
+    implementation("org.apache.commons:commons-csv:1.12.0")
+}
+
+// ---- app/build.gradle.kts ----
+plugins { application }
+repositories { mavenCentral() }
+dependencies {
+    implementation(project(":core"))     // depend on the other module
+}
+application { mainClass = "com.school.app.Main" }
+```
+
+What is new here:
+
+* `settings.gradle.kts` lists the modules. `./gradlew build` from the root builds both, and `core` first, because
+  `app` depends on it.
+* `project(":core")` is a dependency on a sibling module. There is no version and no need to publish a jar first.
+* `app` can compile `import com.fasterxml.jackson.databind.JsonNode;` because `core` declared Jackson with `api`.
+* `import org.apache.commons.csv.CSVFormat;` in `app` fails to compile with
+  `package org.apache.commons.csv does not exist`: `implementation` keeps it off the consumer's compile classpath.
+  The jar is still there at runtime, so `core` works.
+* `./gradlew :app:run` runs a task of one module only; the leading `:app:` selects the module.
+
 ## Common mistakes
 
 * **Forgetting `useJUnitPlatform()`.** The build is green because no tests ran. Check the test report in
@@ -286,6 +365,20 @@ Everyday commands (use `gradlew.bat` or `.\gradlew` on Windows):
   `implementation("x:y:1")`.
 * **Too much custom logic in the build script.** A build file full of loops and string hacks becomes a second,
   untested application. Keep it declarative.
+
+## Try it yourself
+
+Three short drills. Answer on paper first; if you have a Gradle project, confirm with the wrapper.
+
+1. **Translate one line.** Write the Kotlin DSL line for Mockito (`org.mockito:mockito-core:5.14.2`), which Maven
+   declares with `<scope>test</scope>`. *Expected:* `testImplementation("org.mockito:mockito-core:5.14.2")`.
+2. **api or implementation?** A library has the public method `public ImmutableList<String> names()` (from Guava) and
+   uses `commons-lang3` only inside a private method. Choose a configuration for each.
+   *Expected:* Guava `api`, `commons-lang3` `implementation`.
+3. **Predict the second run.** You run `./gradlew build` twice without changing anything. What happens to
+   `compileJava` and `test` the second time? *Expected:* both are reported `UP-TO-DATE` and do no work.
+
+If a prediction is wrong, run the command with `--info`: Gradle then tells you why a task was or was not executed.
 
 ## Mini assignment
 

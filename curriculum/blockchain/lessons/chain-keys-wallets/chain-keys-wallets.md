@@ -57,6 +57,24 @@ quiz:
       - "The message has not been used before"
     answer: 0
     explanation: A signature proves key possession and message integrity. Understanding, real-world identity and freshness need other checks.
+  - type: output
+    question: What does this print?
+    code: |
+      for words, random_bits in [(12, 128), (24, 256)]:
+          print(words * 11, words * 11 - random_bits)
+    answer: |
+      132 4
+      264 8
+    explanation: Each word stands for 11 bits. Whatever is not random data is the checksum, so 12 words carry 4 checksum bits and 24 words carry 8.
+  - type: choice
+    question: A wallet library uses the same one-time secret k for two different messages. What is the result?
+    options:
+      - "Only those two signatures become invalid"
+      - "Nothing, as long as the private key is large"
+      - "Anyone who sees both signatures can calculate the private key"
+      - "The second message is refused as a replay"
+    answer: 2
+    explanation: The two signatures form two equations with the same unknown k, which can be removed. This has happened with real keys, which is why you use reviewed libraries.
 exercise:
   prompt: >
     Ethereum takes the last 20 bytes of the Keccak-256 hash of the public key as the address. Write the same idea
@@ -187,6 +205,52 @@ print("toy key broken by trying every number:", guess)
    never finish. Security comes from the size of the numbers and from well-studied algorithms, not from secrecy of
    the code.
 
+## Another worked example
+
+The walkthrough said that the one-time secret `k` must never be used twice. This program shows why. A careless
+developer keeps `k` fixed, Rina signs two different orders, and an observer calculates her private key from public
+data alone. It uses the same **toy** numbers as before.
+
+```python
+import hashlib
+
+P, Q, G = 2039, 1019, 4        # TOY parameters
+
+
+def h(*parts):
+    text = "|".join(str(p) for p in parts)
+    return int.from_bytes(hashlib.sha256(text.encode()).digest(), "big") % Q
+
+
+private, k = 777, 123          # BUG: k stays the same for every message
+public = pow(G, private, P)
+
+
+def bad_sign(message):
+    r = pow(G, k, P)
+    return r, (k + h(r, public, message) * private) % Q
+
+
+first, second = "rina pays omar 30", "rina pays sadia 5"
+r1, s1 = bad_sign(first)
+r2, s2 = bad_sign(second)
+print("same r:", r1 == r2)
+
+e1, e2 = h(r1, public, first), h(r2, public, second)
+found = (s1 - s2) * pow(e1 - e2, -1, Q) % Q       # uses only public values
+print("recovered key:", found)
+print("matches public key:", pow(G, found, P) == public)
+```
+
+What is new here:
+
+* The attacker does not try all keys. Each signature is one equation, `s = k + e * private`. With the same `k`,
+  subtracting the two equations removes `k`, and only `private` is left.
+* `r` gives the mistake away: two signatures with the same `r` used the same `k`, and anyone can see that on a chain.
+* `pow(x, -1, Q)` is the modular inverse, which is "division" in this kind of arithmetic.
+* The output is `same r: True`, then `recovered key: 777` and `matches public key: True`. A large real key would
+  fall in the same way, because the method does not depend on the size of the numbers.
+
 ## Seed phrases
 
 Most wallets show 12 or 24 words at the start. The common standard, BIP-39, works like this:
@@ -222,6 +286,19 @@ also sign an authorisation to run a contract's code (EIP-7702). That is useful, 
 * **Writing your own cryptography.** Use maintained, reviewed libraries.
 * **Signing without nonce and chain id.** The signature will be used again by someone.
 * **Treating an address as an identity.** One person can have many addresses, and one address can belong to a group.
+
+## Try it yourself
+
+Three short drills. The first two use the toy `sign` and `verify` functions from the code example.
+
+1. **Another chain.** Verify Rina's `signature` against the same order with `chain=toy-2` instead of `chain=toy-1`.
+   *Expected:* `False`.
+2. **Damaged signature.** Take `r, s = signature` and verify the original order with `(r, (s + 1) % Q)`.
+   *Expected:* `False`.
+3. **Count the words.** A wallet shows 18 words. Each word stands for 11 bits, and BIP-39 adds 1 checksum bit for
+   every 32 random bits. Work out the total, random and checksum bits. *Expected:* 198 total, 192 random, 6 checksum.
+
+Keep using invented toy keys for practice. A key that controls anything of value never belongs in a test script.
 
 ## Mini assignment
 

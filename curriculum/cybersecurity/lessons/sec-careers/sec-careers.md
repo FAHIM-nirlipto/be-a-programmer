@@ -44,6 +44,32 @@ quiz:
       print(math.ceil(320 / 12), 320 // 12)
     answer: "27 26"
     explanation: "320 / 12 = 26.67. You need 27 weeks to finish; floor division (//) says 26 and would leave the last part unplanned."
+  - type: output
+    question: Skills from several job adverts are counted. What does this print?
+    code: |
+      from collections import Counter
+      wanted = ["linux", "logs", "networking", "logs", "linux", "logs"]
+      print(Counter(wanted).most_common(2))
+    answer: "[('logs', 3), ('linux', 2)]"
+    explanation: most_common(2) returns the two most frequent items with their counts. Skills that keep appearing are the ones to learn first.
+  - type: choice
+    question: You solved a challenge in a CTF that is still running, and the rules say no write-ups until it ends. What do you do for your portfolio?
+    options:
+      - "Publish it now, because early write-ups get more readers"
+      - "Keep private notes and publish after the event has ended"
+      - "Publish it under another name"
+      - "Send it only to other teams"
+    answer: 1
+    explanation: Following rules of engagement is part of the job. A write-up that breaks them tells an employer the wrong thing about you.
+  - type: choice
+    question: You are a developer who likes reading code and wants to move into security. Which first target role builds most directly on what you already do?
+    options:
+      - "Application security engineer"
+      - "Data centre electrician"
+      - "Digital marketing specialist"
+      - "None - developers have to start again from zero"
+    answer: 0
+    explanation: AppSec work is reviewing code and designs and helping developers fix them, so programming experience counts from the first day.
 exercise:
   prompt: >
     The Cyber Security track is about 320 hours. The program should print how many whole weeks are needed at 12 and
@@ -91,7 +117,7 @@ and security engineering (building internal tools). A developer who writes secur
 and is the most natural route into AppSec.
 
 **Legal practice labs.** Everything you practise must be on systems you own or have written permission to test.
-Unauthorised access is a crime in Bangladesh (under the cyber law in force, the Cyber Security Ordinance 2025 - check
+Unauthorised access is a crime in Bangladesh (under the cyber law in force, the Cyber Security Act 2026 - check
 the current text) and in most countries. Good, legal options:
 
 * **Your own virtual machines** (VirtualBox, VMware, Hyper-V, WSL) on a host-only network, so lab traffic cannot reach
@@ -168,6 +194,42 @@ for weekly in (10, 6):
 5. Extend it: add a weekly "portfolio hour", a review week after every stage, and two weeks for an interview-prep
    sprint at the end.
 
+## Another worked example
+
+The planner answers "how long?". This one answers "what should I learn first?". Take the skills asked for in a few
+job adverts for your target role, count them and remove what you can already show. The adverts here are invented.
+
+```python
+from collections import Counter
+
+ADVERTS = [
+    {"linux", "networking", "logs", "siem"},
+    {"logs", "siem", "english report writing", "windows"},
+    {"networking", "logs", "linux", "english report writing"},
+]
+I_CAN_SHOW = {"networking", "python"}
+
+demand = Counter(skill for advert in ADVERTS for skill in advert)
+gaps = [(skill, count) for skill, count in demand.items() if skill not in I_CAN_SHOW]
+gaps.sort(key=lambda item: (-item[1], item[0]))
+
+for skill, count in gaps:
+    note = "learn first" if count >= 2 else "later"
+    print(f"{skill:<23} {count} of {len(ADVERTS)}  {note}")
+
+print("not asked for here:", sorted(I_CAN_SHOW - set(demand)))
+```
+
+What is new here:
+
+* Each advert is a **set**, so a skill that one advert repeats still counts once for it.
+* The sort key `(-count, skill)` puts the most wanted skill first and settles ties alphabetically.
+* `logs` comes first with `3 of 3`. `english report writing`, `linux` and `siem` follow with `2 of 3` and are also
+  marked `learn first`, while `windows` can wait.
+* The last line is `not asked for here: ['python']`. That does not make Python useless, but it is not what will get
+  this particular interview.
+* "Can show" is the honest test: something you read about is not yet a skill that a portfolio proves.
+
 ## Common mistakes
 
 * **Tool-collecting instead of learning fundamentals.** Knowing fifty tool names is worth less than understanding
@@ -178,6 +240,19 @@ for weekly in (10, 6):
 * **Ignoring writing.** Every security role writes: tickets, incident notes, reports. Clear English is a core skill.
 * **Hiding your developer background.** Being able to read and write code is a big advantage in AppSec and cloud
   security.
+
+## Try it yourself
+
+Three short drills. Write your answers down before you check them.
+
+1. **Weeks needed.** A plan has 150 hours and you can study 8 hours a week. Print the number of whole weeks.
+   *Expected:* `19`.
+2. **Name the role.** "Review pull requests for security bugs, threat-model new features and coach developers."
+   *Expected:* application security (AppSec) engineer.
+3. **Legal or not?** Juice Shop in a container on your laptop; port-scanning your employer's server without written
+   permission; testing a random website that looks weak. *Expected:* legal, not legal, not legal.
+
+Look at your plan again every month and change the dates when your real hours change.
 
 ## Mini assignment
 

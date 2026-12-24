@@ -1,0 +1,176 @@
+id: prod-discovery-brief
+title: "Discovery Case: Is This Problem Worth Solving?"
+track: product-management
+level: beginner
+hours: 14
+summary: >
+  Take a feature request that everybody likes, talk to real people about the problem behind it, and write a problem brief
+  that ends with a clear recommendation - build, test first, or leave it.
+scenario: |
+  Jhuri is an invented wholesale app for small grocery shops. The head of sales writes: "Four shopkeepers asked for a
+  digital credit book, so that they can note who owes them money. Let us build it before the next festival." The estimate
+  of the engineers is eight weeks.
+
+  You are the new product manager. A request is usually a solution, and nobody has written down the problem yet. You have
+  two weeks and no budget. Find out what really happens when a customer buys on credit, who has the problem, how often, and
+  what they do about it today. Then tell the head of sales what the team should do, and why.
+
+  You may choose another small, real problem near you instead, for example a coaching centre that collects fees or a
+  tailor who takes orders in a notebook. The deliverables stay the same.
+functional:
+  - "A learning plan of one page: what you want to know, whom you will ask, and the sentence \"I would change my mind if I heard ...\""
+  - An interview guide with open questions about the last real event, about 40 minutes long
+  - Notes from at least five interviews, with P1 to P5 instead of names
+  - A table of tags that counts people and not mentions
+  - One persona with a source for every line, one job story and one journey map with the most painful step marked
+  - "A table of alternatives with at least four rows, including paper and doing nothing"
+  - A problem brief of one page with evidence, a target with start value and review date, and what is not included
+  - A recommendation with the next cheap step and a polite message to the person who asked
+nonFunctional:
+  - Every person gave consent before you took notes, and could stop at any time
+  - No names, phone numbers or amounts of single customers in any document
+  - Facts, quotes and your own guesses can be told apart at first sight
+  - Results are written as "4 of 5 people" and never as a percentage
+  - The brief can be read in three minutes by somebody who was not there
+architecture: |
+  Each document feeds the next one. If you cannot point to the box on the left, the sentence on the right is a guess.
+
+  ```text
+   request --> learning plan --> 5+ interviews --> notes (P1..P5)
+                                                     |
+                                                     v
+                                       tags, counted by PEOPLE
+                                                     |
+                      +------------------+-----------+----------+
+                      v                  v                      v
+                   persona           job story             journey map
+                      |                  |                      |
+                      +------------------+-----------+----------+
+                                                     v
+      alternatives today --------------------> problem brief --> recommendation
+                                                                build / test / leave
+  ```
+tasks:
+  - "Ask the person with the request three questions before anything else: who, when did it last happen, what did they do then?"
+  - Write the learning plan and the interview guide, and mark every question that contains your own answer
+  - Do one practice interview with a friend, and correct the guide
+  - Find at least five people from the target group, among them one who does not use any app for this
+  - Interview them where they work, ask about the last real event, and ask to see the notebook or the phone
+  - Write clean notes on the same day, with quotes in quotation marks
+  - Tag the notes after the last interview, and count how many people belong to each tag
+  - Write the persona, the job story and the journey map from the notes
+  - Compare the alternatives that people use today, through their eyes
+  - Write the problem brief, check it against value, usability, feasibility and viability, and decide on a recommendation
+  - Send the brief to one critical reader, and correct what was not clear
+milestones:
+  - id: m1
+    title: Ready to listen
+    description: The plan and the guide exist before the first conversation.
+    acceptance:
+      - The learning plan names the riskiest assumption and what would change your mind
+      - No question in the guide begins with "Would you" or contains a suggested answer
+      - The guide has a welcome, a warm-up, the last event, the problem and a close
+      - The practice interview led to at least one written change in the guide
+  - id: m2
+    title: Five conversations
+    description: You have notes from real people and not from colleagues.
+    acceptance:
+      - At least five people from the target group, among them one person who solves the problem without software
+      - Each interview has the story of one real event with a rough date
+      - Every note has a person code, and quotes are marked as quotes
+      - Consent is recorded for each person, and names are not in the notes
+  - id: m3
+    title: From notes to a pattern
+    description: The notes became a persona, a job and a journey.
+    acceptance:
+      - The table counts people, and the number of mentions stands next to it only for comparison
+      - Every line of the persona has a source or is marked as a guess
+      - The job story contains no screen, no button and no product name
+      - The journey starts before the credit is given and ends after the money came back
+      - At least one finding that does not fit the pattern is written down
+  - id: m4
+    title: Brief and recommendation
+    description: Somebody can decide something with your page.
+    acceptance:
+      - The problem is written without naming a feature
+      - The target has a start value, a target value, a date and a way to measure it, or the first task is to measure the start value
+      - At least three options are compared by the four risks, and one of them needs no software
+      - The recommendation is "build", "test first" or "leave it", with one reason and one next step within a week
+      - The message to the head of sales says what was right in the request
+readme: |
+  # Discovery Case: <problem in five words>
+
+  ## 1. Learning plan
+  - Request, word for word: "..."
+  - Riskiest assumption:
+  - I want to know:
+  - I will talk to:
+  - I would change my mind if I heard:
+
+  ## 2. Interview guide
+  | Part | Minutes | Questions |
+  |---|---|---|
+  | Welcome and consent | 3 | |
+  | Warm-up | 5 | |
+  | The last event | 20 | "Tell me about the last time ..." |
+  | The problem | 7 | "What was the hardest part? What did you do about it?" |
+  | Close | 5 | "What did I forget to ask?" |
+
+  ## 3. Notes
+  | Person | Kind of person | Note or "quote" | Tag |
+  |---|---|---|---|
+  | P1 | grocery shop, 9 years, notebook | "..." | |
+
+  ## 4. Pattern
+  | Tag | People | Mentions | Best quote |
+  |---|---|---|---|
+  | | _ of 5 | | |
+
+  Does not fit the pattern: ...
+
+  ## 5. Persona
+  | Part | Filled in | Source |
+  |---|---|---|
+  | Role | | |
+  | Goal | | |
+  | Behaviour | | |
+  | Obstacles | | |
+  | Not true for this person | | |
+
+  **Job story:** When ..., I want to ..., so I can ...
+
+  ## 6. Journey
+  | Step | What the person does | What they say | Time | Problem |
+  |---|---|---|---|---|
+
+  ## 7. Alternatives today
+  | What the person cares about | Paper | A phone app | Memory, or asking the family | Doing nothing |
+  |---|---|---|---|---|
+
+  ## 8. Problem brief
+  | Part | Filled in |
+  |---|---|
+  | Who | |
+  | Problem | |
+  | Evidence | |
+  | Target | from ... to ..., by ..., measured by ... |
+  | Options | (a) (b) (c) |
+  | Not included | |
+
+  | Option | Value | Usability | Feasibility | Viability |
+  |---|---|---|---|---|
+
+  ## 9. Recommendation
+  Build / test first / leave it, because ...
+  Next step within a week: ...
+  What I do not know: ...
+
+  ## 10. Message to the person who asked
+reviewChecklist:
+  - Every claim in the brief leads back to a note with a person code
+  - The original request and the problem behind it are both written down
+  - Nothing in the report turns five people into a percentage
+  - Paper and doing nothing appear among the alternatives, with their strong sides
+  - The recommendation follows from the evidence, also if it disagrees with the request
+  - The section about what you do not know is present and honest
+  - No personal data of an interviewed person can be found in the files

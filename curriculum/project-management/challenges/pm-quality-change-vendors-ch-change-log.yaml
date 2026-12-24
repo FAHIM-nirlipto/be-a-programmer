@@ -1,0 +1,110 @@
+id: pm-quality-change-vendors-ch-change-log
+title: "The change log that decides nothing by accident"
+module: pm-quality-change-vendors
+type: build-feature
+difficulty: medium
+minutes: 30
+objective: "Apply the limits of authority to change requests and keep the baseline honest."
+lessons: [pm-quality-change-vendors]
+language: python
+instructions: |
+  Karnaphuli Diagnostics (fictional) keeps its change requests in a small program. So far, it adds **every** request to the plan. Build in the rules of the
+  charter.
+
+  Input: the first line contains the planned `days`, the planned `cost` and the `limit` of the project manager (amounts in thousand taka). The second line contains the number of requests `n`. Then come `n` lines
+  `id days cost sponsor`. `days` and `cost` are the additional days and costs and may also be negative. `sponsor` is `yes`, `no` or `open`.
+
+  The rules:
+
+  1. If a request changes **no** days and costs **at most** `limit`, the project manager may approve it: `CR1: approved by PM`. The sponsor's answer does not matter then.
+  2. All others need the sponsor: `yes` gives `CR2: approved by sponsor`, `no` gives `CR2: rejected`, `open` gives `CR2: waiting`.
+  3. Only approved requests change the plan.
+
+  In the end, print `plan: DAYS days, COST cost`. If requests are waiting, add a line `waiting: N`.
+
+  Write the decision in the function `decide`.
+starter: |
+  def decide(days, cost, sponsor, limit):
+      # TODO: return "approved by PM", "approved by sponsor", "rejected" or "waiting"
+      return "approved by sponsor"
+
+
+  plan_days, plan_cost, limit = map(int, input().split())
+  n = int(input())
+  waiting = 0
+  for _ in range(n):
+      request, days, cost, sponsor = input().split()
+      days, cost = int(days), int(cost)
+      result = decide(days, cost, sponsor, limit)
+      print(f"{request}: {result}")
+      # TODO: change the plan only if the request has been approved
+      plan_days += days
+      plan_cost += cost
+
+  print(f"plan: {plan_days} days, {plan_cost} cost")
+  # TODO: print the number of waiting requests if there are any
+hints:
+  - "Start with the project manager's case in decide. Two conditions must both be true: about the days and about the cost."
+  - "For the rest, sponsor alone decides. Three values lead to three return texts."
+  - "Both approvals begin with the same word, so result.startswith(\"approved\") covers them."
+tests:
+  - name: one of each kind
+    input: "60 1800 50\n4\nCR1 0 40 open\nCR2 9 160 yes\nCR3 5 90 no\nCR4 3 20 open\n"
+    expected: "CR1: approved by PM\nCR2: approved by sponsor\nCR3: rejected\nCR4: waiting\nplan: 69 days, 2000 cost\nwaiting: 1"
+  - name: nothing is waiting
+    input: "30 500 20\n2\nCR1 0 10 open\nCR2 4 60 yes\n"
+    expected: "CR1: approved by PM\nCR2: approved by sponsor\nplan: 34 days, 570 cost"
+  - name: everything rejected
+    input: "30 500 20\n2\nCR1 2 10 no\nCR2 0 300 no\n"
+    expected: "CR1: rejected\nCR2: rejected\nplan: 30 days, 500 cost"
+  - name: cost exactly at the limit and just above
+    input: "10 100 50\n2\nA 0 50 no\nB 0 51 open\n"
+    expected: "A: approved by PM\nB: waiting\nplan: 10 days, 150 cost\nwaiting: 1"
+    hidden: true
+  - name: cheap, but it moves the date
+    input: "10 100 50\n2\nA 1 0 open\nB -2 10 no\n"
+    expected: "A: waiting\nB: rejected\nplan: 10 days, 100 cost\nwaiting: 1"
+    hidden: true
+  - name: a change that saves time and money
+    input: "40 900 25\n2\nCR8 -5 -120 yes\nCR9 0 -30 open\n"
+    expected: "CR8: approved by sponsor\nCR9: approved by PM\nplan: 35 days, 750 cost"
+    hidden: true
+  - name: no requests
+    input: "40 900 25\n0\n"
+    expected: "plan: 40 days, 900 cost"
+    hidden: true
+explanation: |
+  The rule from the charter now stands in one place, in the function `decide`. If the limit changes, you change one number and not five habits.
+
+  Two things are easy to overlook. First, a cheap request can still need the sponsor, because it moves the date. Second, a rule for days must also cover **negative** values: finishing two days earlier sounds good, but others have planned with the old
+  date, for example the training. That is why the condition says `days == 0` and not `days <= 0`.
+
+  The line `waiting` is the most useful one for the next meeting with the sponsor. Open requests are neither in the plan nor off the table, and the team does not know what to do as long as they are open.
+solution: |
+  def decide(days, cost, sponsor, limit):
+      if days == 0 and cost <= limit:
+          return "approved by PM"
+      if sponsor == "yes":
+          return "approved by sponsor"
+      if sponsor == "no":
+          return "rejected"
+      return "waiting"
+
+
+  plan_days, plan_cost, limit = map(int, input().split())
+  n = int(input())
+  waiting = 0
+  for _ in range(n):
+      request, days, cost, sponsor = input().split()
+      days, cost = int(days), int(cost)
+      result = decide(days, cost, sponsor, limit)
+      print(f"{request}: {result}")
+      if result.startswith("approved"):
+          plan_days += days
+          plan_cost += cost
+      elif result == "waiting":
+          waiting += 1
+
+  print(f"plan: {plan_days} days, {plan_cost} cost")
+  if waiting > 0:
+      print(f"waiting: {waiting}")

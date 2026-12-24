@@ -43,6 +43,19 @@ quiz:
       - "It does not need Python"
     answer: 1
     explanation: Long-term support releases get security and data-loss fixes for roughly three years, which suits teams that upgrade on a schedule.
+  - type: output
+    question: What does this print?
+    code: |
+      ROUTES = {"/events/": "event_list", "/about/": "about"}
+      for path in ["/about/", "/events", "/events/"]:
+          print(ROUTES.get(path, "404"), end=" ")
+    answer: "about 404 event_list"
+    explanation: The "URLconf" here is an exact dictionary lookup, so /events without the final slash matches nothing. Real Django would redirect it to /events/ by default (APPEND_SLASH).
+  - type: choice
+    question: A designer wants the list of events shown as cards instead of bullet points. Which layer should change?
+    options: ["The model", "The view", "The template", "The URLconf"]
+    answer: 2
+    explanation: Only the presentation changes. The data, the rule about which events are public and the path all stay the same, so only the template is edited.
 exercise:
   prompt: >
     Complete the tiny MVT program. `MODEL` holds events. Write the view `upcoming_view(min_seats)` so that it
@@ -224,6 +237,54 @@ print(handle("/nope/"))
 5. Each layer can change without touching the others: a designer edits templates, a data change touches only the
    model.
 
+## Another worked example
+
+The first example listed events. A real site also has a page for **one** event, and that page has two new
+problems: the event may not exist (or may still be a draft), and a title typed by a user may contain characters
+that mean something in HTML.
+
+```python
+from html import escape
+
+EVENTS = {
+    "jazz-night": {"title": "Jazz Night", "published": True},
+    "quiz-bowl": {"title": "Quiz <Bowl> & Friends", "published": True},
+    "budget-meeting": {"title": "Budget Meeting", "published": False},
+}
+
+def find_published(slug):            # "model": data plus the visibility rule
+    event = EVENTS.get(slug)
+    if event and event["published"]:
+        return event
+    return None
+
+def render(context):                 # "template": escape, then place in HTML
+    return "<h1>{}</h1>".format(escape(context["title"]))
+
+def event_detail(slug):              # "view": choose the status and the data
+    event = find_published(slug)
+    if event is None:
+        return 404, "<h1>Not Found</h1>"
+    return 200, render(event)
+
+for slug in ["jazz-night", "quiz-bowl", "budget-meeting", "no-such-event"]:
+    status, body = event_detail(slug)
+    print(status, slug, body)
+```
+
+What is new here:
+
+* The view decides the **status code**, not only the content. A missing event is answered with 404. Django has a
+  shortcut for this, `get_object_or_404`.
+* A draft and a non-existent event give the same answer, so a visitor cannot find out that `budget-meeting`
+  exists. The two lines print `404 budget-meeting <h1>Not Found</h1>` and
+  `404 no-such-event <h1>Not Found</h1>`.
+* `escape` turns `<`, `>` and `&` into harmless entities, so the second line is
+  `200 quiz-bowl <h1>Quiz &lt;Bowl&gt; &amp; Friends</h1>`. Django templates do this for every `{{ variable }}`
+  automatically; it is the basic defence against cross-site scripting (XSS).
+* The first line is `200 jazz-night <h1>Jazz Night</h1>`. The model knows nothing about HTML and the template
+  knows nothing about drafts - each rule lives in one place.
+
 ## Common mistakes
 
 * **Putting everything in the view.** Long views that build HTML strings and run raw SQL are hard to test. Keep
@@ -236,6 +297,21 @@ print(handle("/nope/"))
   feature packages inside it. The next lesson covers this.
 * **Unpinned versions.** `pip install django` today and next year gives different versions. Pin a range such as
   `django>=5.2,<5.3` in `requirements.txt`.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, and compare with the expected result.
+
+1. **One more rule.** In the first code example add a fourth, published event and print `len(published_events())`.
+   *Expected:* `3`.
+2. **A second route.** Add a view `about(request)` that returns `200` and the text `About us`, register it under
+   `/about/`, then print `handle("/about/")`. *Expected:* `(200, 'About us')`.
+3. **Count the requests.** Write `handle_and_count(path)` that calls `handle(path)` and counts in a dictionary how
+   many times each status code was returned. Call it for `/events/`, `/nope/` and `/events/`, then print the
+   dictionary. *Expected:* `{200: 2, 404: 1}`.
+
+If a result differs, print the value of each layer separately - first the data, then the rendered text, then what
+the route table returns - and the broken layer will show itself.
 
 ## Mini assignment
 

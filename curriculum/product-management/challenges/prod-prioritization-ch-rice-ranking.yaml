@@ -1,0 +1,124 @@
+id: prod-prioritization-ch-rice-ranking
+title: "A ranking that admits a close call"
+module: prod-prioritization
+type: write-code
+difficulty: hard
+minutes: 30
+objective: Rank ideas with RICE, keep must-do work out of the ranking and say when the winner is not clear.
+lessons: [prod-prioritization]
+language: python
+instructions: |
+  Jhuri (an invented wholesale app) wants a ranking that is honest about its limits.
+
+  Input (stdin): the number of ideas `n` (at least 1), then `n` lines:
+
+  ```text
+  name|reach|impact|confidence|effort|must
+  ```
+
+  `confidence` is a percentage such as 80, `effort` is in person-months, and `must` is `yes` or `no`. Reach, impact and
+  effort may have decimals.
+
+  Output:
+
+  1. First all ideas with `must` = `yes`, in the order of the input: `name: must do`. They get no score.
+  2. Then all others, sorted by RICE score from high to low: `name: score` with **one decimal**. The score is
+     reach × impact × (confidence / 100) / effort. If two scores are equal, the idea with the **smaller effort** comes first.
+  3. One last line about the scored ideas:
+     * `nothing to rank` if there are none;
+     * `close call: A, B` if there are at least two and the second score is at least 80% of the first (A and B are the
+       first two names);
+     * otherwise `clear winner: A`.
+
+  Example input:
+
+  ```text
+  4
+  Reorder list|5000|0.5|100|0.5|no
+  Credit book|4000|1|80|2|no
+  Consent text|50|1|100|1|yes
+  Restaurant menu|300|3|50|6|no
+  ```
+
+  Example output:
+
+  ```text
+  Consent text: must do
+  Reorder list: 5000.0
+  Credit book: 1600.0
+  Restaurant menu: 75.0
+  clear winner: Reorder list
+  ```
+starter: |
+  n = int(input())
+  scored = []
+  for _ in range(n):
+      name, reach, impact, confidence, effort, must = input().split("|")
+      score = float(reach) * float(impact) * float(confidence) / 100 / float(effort)
+      # TODO: print must-do ideas at once and do not score them
+      scored.append((score, float(effort), name))
+
+  # TODO: sort by score (high to low), and by effort (low to high) when scores are equal
+  for score, effort, name in scored:
+      print(f"{name}: {score:.1f}")
+
+  # TODO: print the last line: nothing to rank, close call or clear winner
+  print("clear winner:", scored[0][2])
+hints:
+  - Must-do ideas can be printed inside the reading loop, because they keep the order of the input. Skip the rest of that round with continue.
+  - "To sort one value downwards and another upwards, use a key with two parts: (-score, effort)."
+  - Check the three cases for the last line in this order - an empty list, then two or more ideas with a close second place, then everything else.
+tests:
+  - name: a clear winner and one duty
+    input: "4\nReorder list|5000|0.5|100|0.5|no\nCredit book|4000|1|80|2|no\nConsent text|50|1|100|1|yes\nRestaurant menu|300|3|50|6|no\n"
+    expected: "Consent text: must do\nReorder list: 5000.0\nCredit book: 1600.0\nRestaurant menu: 75.0\nclear winner: Reorder list"
+  - name: two ideas that are practically equal
+    input: "3\nDark mode|5000|0.25|80|1|no\nSave draft|4000|1|80|2|no\nPhoto help|3000|1|50|1|no\n"
+    expected: "Save draft: 1600.0\nPhoto help: 1500.0\nDark mode: 1000.0\nclose call: Save draft, Photo help"
+  - name: equal scores, smaller effort first
+    input: "2\nBig one|100|1|100|2|no\nSmall one|50|1|100|1|no\n"
+    expected: "Small one: 50.0\nBig one: 50.0\nclose call: Small one, Big one"
+    hidden: true
+  - name: exactly 80 percent is still close
+    input: "2\nB|800|1|100|1|no\nA|1000|1|100|1|no\n"
+    expected: "A: 1000.0\nB: 800.0\nclose call: A, B"
+    hidden: true
+  - name: only duties
+    input: "2\nTax rule|10|1|100|1|yes\nSecurity fix|10|3|100|2|yes\n"
+    expected: "Tax rule: must do\nSecurity fix: must do\nnothing to rank"
+    hidden: true
+  - name: a single idea
+    input: "1\nLonely|10|2|50|4|no\n"
+    expected: "Lonely: 2.5\nclear winner: Lonely"
+    hidden: true
+explanation: |
+  Must-do ideas leave the program before the scoring. If they stayed in, "Consent text" would end near the bottom with a
+  score of 50, and somebody would eventually move a legal duty to next quarter.
+
+  The sort key `(-score, effort)` turns the score around, so the largest comes first, while the effort still sorts from
+  small to large.
+
+  The most important part is the last line. RICE inputs are estimates, so a second place at 80% or more is not a real
+  defeat. "Close call" tells the reader to look for another reason or to run a small test. The limit of 80% is a choice
+  the team made. Any fixed limit is, so agree on it before you see the ranking.
+solution: |
+  n = int(input())
+  scored = []
+  for _ in range(n):
+      name, reach, impact, confidence, effort, must = input().split("|")
+      if must.strip() == "yes":
+          print(f"{name}: must do")
+          continue
+      score = float(reach) * float(impact) * float(confidence) / 100 / float(effort)
+      scored.append((score, float(effort), name))
+
+  scored.sort(key=lambda idea: (-idea[0], idea[1]))
+  for score, effort, name in scored:
+      print(f"{name}: {score:.1f}")
+
+  if not scored:
+      print("nothing to rank")
+  elif len(scored) >= 2 and scored[1][0] >= 0.8 * scored[0][0]:
+      print(f"close call: {scored[0][2]}, {scored[1][2]}")
+  else:
+      print("clear winner:", scored[0][2])

@@ -59,6 +59,23 @@ quiz:
       - "A larger batch size"
     answer: 0
     explanation: "model.to(device) moves the parameters once, but every batch the DataLoader yields starts on the CPU and must be moved too."
+  - type: output
+    question: What does this print?
+    code: |
+      data = list(range(7))
+      batches = [data[i:i + 3] for i in range(0, len(data), 3)]
+      print(len(batches), batches[-1])
+    answer: "3 [6]"
+    explanation: "Seven items in batches of three give [0, 1, 2], [3, 4, 5] and the partial batch [6]."
+  - type: choice
+    question: Your model reaches the same validation loss every time you call evaluation, except when you forget one line. The result then changes on every call. Which line is it?
+    options:
+      - "optimizer.zero_grad()"
+      - "model.eval()"
+      - "torch.no_grad()"
+      - "loss.backward()"
+    answer: 1
+    explanation: "Without model.eval(), dropout stays active and randomly removes activations, so repeated evaluation gives different numbers. no_grad() only affects gradient recording."
 exercise:
   prompt: >
     The loop below trains `w` to fit y = 3x with a tiny hand-made optimizer, but the five steps are scrambled and
@@ -306,6 +323,63 @@ print("predicted price for 2,000 sq ft:", round(model.forward(2.0), 1), "lakh")
 7. The state is saved as JSON here; in PyTorch, `torch.save(model.state_dict(), path)` writes the tensors, and
    `load_state_dict` restores them into a freshly constructed model with the same architecture.
 
+## Another worked example
+
+The first example had no layer that behaves differently during evaluation. This one does: a tiny module system with a
+`Dropout` layer, showing exactly what `model.train()` and `model.eval()` switch.
+
+```python
+import random
+
+class Module:                              # like nn.Module
+    training = True
+    def __init__(self, *layers):
+        self.layers = list(layers)
+    def train(self, mode=True):
+        self.training = mode
+        for layer in self.layers:
+            layer.train(mode)              # the switch reaches every child
+    def eval(self):
+        self.train(False)
+    def __call__(self, x):
+        for layer in self.layers:
+            x = layer(x)
+        return x
+
+class Double(Module):
+    def __call__(self, x):
+        return [2 * v for v in x]
+
+class Dropout(Module):
+    def __init__(self, p, seed):
+        super().__init__()
+        self.p, self.rng = p, random.Random(seed)
+    def __call__(self, x):
+        if not self.training:
+            return x
+        return [0.0 if self.rng.random() < self.p else v / (1 - self.p) for v in x]
+
+model = Module(Double(), Dropout(p=0.5, seed=3))
+x = [1.0, 2.0, 3.0, 4.0]
+
+print("train:", model(x))
+print("train:", model(x))
+model.eval()
+print("eval: ", model(x))
+print("eval: ", model(x))
+print("dropout in training mode?", model.layers[1].training)
+```
+
+What is new here:
+
+* `train(mode)` walks down to **every child layer**, so one call on the model is enough. `eval()` is simply
+  `train(False)`.
+* In training mode the same input gives different outputs: `train: [0.0, 8.0, 0.0, 16.0]` and then
+  `train: [4.0, 0.0, 0.0, 16.0]`. Kept values are scaled by 2.
+* In evaluation mode both lines are `eval:  [2.0, 4.0, 6.0, 8.0]`: deterministic, with no scaling.
+* The last line prints `dropout in training mode? False`.
+* Nothing here records gradients, which shows that the mode switch and `no_grad()` are two separate things.
+
 ## Common mistakes
 
 * **Forgetting `optimizer.zero_grad()`** - gradients accumulate across steps and training becomes erratic or
@@ -321,6 +395,19 @@ print("predicted price for 2,000 sq ft:", round(model.forward(2.0), 1), "lakh")
   refactor. Save the `state_dict`, and the optimizer's `state_dict` too if you want to resume training.
 * **No seed.** Without `torch.manual_seed(...)` (and a seeded `generator` for the DataLoader) two runs shuffle
   differently and initialise differently, which makes comparisons meaningless.
+
+## Try it yourself
+
+Three short drills.
+
+1. **Batch sizes.** A dataset has 23 examples, `batch_size=5` and `drop_last=False`. List the batch sizes.
+   *Expected:* `5, 5, 5, 5, 3`.
+2. **Count the updates.** With the same dataset and `drop_last=True`, how many times does `optimizer.step()` run in 3
+   epochs? *Expected:* `12`.
+3. **Forget on purpose.** `w = 0`, `lr = 0.1` and every batch gives a gradient of `-1`. Without `zero_grad()`, what is
+   `w` after three steps? *Expected:* about `0.6`, instead of `0.3` with `zero_grad()`.
+
+For drill 3, write down `w.grad` and `w` after each step.
 
 ## Mini assignment
 

@@ -1,0 +1,45 @@
+id: pm-closing-careers-ch-useful-lesson
+title: "The last page of the report"
+module: pm-closing-careers
+type: code-reading
+difficulty: medium
+minutes: 12
+objective: "Check a closing report for what is missing before the team goes apart."
+lessons: [pm-closing-careers]
+language: text
+instructions: |
+  The online admission project of Shapla Model School (fictional) ends on Thursday. On Sunday the four team members start in other projects. The project manager asks you to read her closing report before
+  the head teacher signs it.
+code: |
+  CLOSING REPORT - online admission                         draft
+
+  Goal      Parents apply from home. At most 10% come to the school
+            for the application (last year: all).
+  Result    Form online since 24 November, 1,140 applications,
+            96 of them at the school (8%). Goal reached.
+  Time      Launch on the planned day.
+  Cost      21.4 lakh taka, planned 20.0 lakh (+7%). Reason: second
+            load test after the first one had failed.
+  Lessons   First load test found the main error 14 days before the
+            start. Next time: load test at least 3 weeks before.
+  Handover  The team will gladly answer questions in future.
+  Open      SMS contract runs until cancelled (9,000 taka per month).
+  Thanks    Farid, Salma, Mitu, Rakib - and the school office!
+question: "What has to be changed most urgently before the head teacher signs?"
+options:
+  - "The cost: an overrun of 7% means that the project failed, and the report should say so clearly"
+  - "Handover and open point: name an owner at the school, hand over documents and access while the team is still there, and decide who ends or takes over the SMS contract and by when"
+  - "The result: 96 parents still came to the school, so the goal has not been reached and the project must continue"
+  - "The lessons: one lesson is not enough for a project of this size, so the team should collect at least ten more"
+answer: 1
+hints:
+  - "Imagine it is February and the form shows an error. Whom does the school office call?"
+  - "Which line of the report costs money every month without anybody having decided it?"
+explanation: |
+  "Will gladly answer questions" is kind, but it is not a handover. From Sunday on, the four have other tasks. The school needs a named person who has the access data, has worked through the instructions herself and knows whom to
+  call in an emergency. This is possible only as long as the team is still there, so by Thursday. The SMS contract costs 9,000 taka a month, and the line says neither who decides nor when.
+
+  The rest of the report is good. The goal can be checked and has been reached (8% with a limit of 10%). The overrun is stated openly, with a reason that probably prevented a much more expensive failure on the opening day. And one lesson with a fact, an action and a
+  moment is better than ten wishes.
+
+  If the handover cannot be done by Thursday, tell the head teacher now and ask for two days of Farid's time in the next two weeks. That is better than a signature under a hole.

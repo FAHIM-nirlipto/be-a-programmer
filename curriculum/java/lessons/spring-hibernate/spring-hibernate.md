@@ -49,6 +49,29 @@ quiz:
       no update
       UPDATE
     explanation: Hibernate compares each managed entity with the copy taken when it was loaded; only changed entities are written.
+  - type: output
+    question: "A plain-Java model of the first-level cache. What does it print?"
+    code: |
+      Map<Long, String> context = new HashMap<>();
+      int selects = 0;
+      for (long id : new long[] {2, 2, 3, 2}) {
+          if (!context.containsKey(id)) {
+              selects++;
+              context.put(id, "book " + id);
+          }
+      }
+      System.out.println(selects);
+    answer: "2"
+    explanation: Only the first request for each id reaches the database; repeats are answered from the persistence context.
+  - type: choice
+    question: "A controller receives an entity from a @Transactional service, calls a setter on it and returns. Why is the change not in the database?"
+    options:
+      - "Setters never affect the database"
+      - "Dirty checking only works on inserts"
+      - "The transaction has ended, so the entity is detached and no longer dirty-checked"
+      - "Controllers are read-only by default"
+    answer: 2
+    explanation: Dirty checking applies to managed entities inside a persistence context. Make the change inside the transactional method.
 exercise:
   prompt: >
     This model of a persistence context keeps a snapshot of each loaded book. At flush, Hibernate writes an UPDATE
@@ -208,7 +231,7 @@ fetches every item from the warehouse in a separate trip instead of bringing the
 
  N+1:  SELECT * FROM loan                      (1)
        SELECT * FROM book WHERE id=?   x N     (N)   <- one per lazy proxy touched
- fix:  SELECT l, b FROM loan l JOIN FETCH l.book b   (1)
+ fix:  SELECT l FROM Loan l JOIN FETCH l.book       (1)
 ```
 
 ## Code example
@@ -304,6 +327,63 @@ logging:
    not work with `IDENTITY` ids, because Hibernate must insert each row to learn its id - one reason large
    systems use sequences.)
 
+## Another worked example
+
+How bad N+1 is depends on your data, which is why it often goes unnoticed on a developer's machine. This model
+counts the `SELECT` statements needed to list 100 loans with their book titles in two situations: every loan has a
+different book, or the loans share only 8 books.
+
+```java
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+public class Main {
+    // 'bookIds' is the foreign key of each loan; the result is how many SELECTs run
+    static int naive(List<Long> bookIds) {
+        Set<Long> inContext = new HashSet<>();   // the first-level cache
+        int selects = 1;                         // SELECT * FROM loan
+        for (Long id : bookIds) {
+            if (inContext.add(id)) selects++;    // a new proxy is initialised
+        }
+        return selects;
+    }
+
+    static int batched(List<Long> bookIds, int batchSize) {
+        int distinct = new HashSet<>(bookIds).size();
+        return 1 + (distinct + batchSize - 1) / batchSize;   // IN (...) with up to batchSize ids
+    }
+
+    static int joinFetch() {
+        return 1;                                // loans and books in one statement
+    }
+
+    static List<Long> loans(int count, int differentBooks) {
+        List<Long> ids = new ArrayList<>();
+        for (int i = 0; i < count; i++) ids.add((long) (i % differentBooks));
+        return ids;
+    }
+
+    public static void main(String[] args) {
+        for (int[] shape : new int[][] {{100, 100}, {100, 8}}) {
+            List<Long> ids = loans(shape[0], shape[1]);
+            System.out.println(shape[0] + " loans, " + shape[1] + " different books: naive=" + naive(ids)
+                    + " batch(50)=" + batched(ids, 50) + " joinFetch=" + joinFetch());
+        }
+    }
+}
+```
+
+What is new here:
+
+* Hibernate loads a proxy only **once per persistence context**. With 8 different books the naive version runs 9
+  queries, not 101 - small test data hides the problem.
+* Batch fetching does not remove the extra query, it groups the ids: `1 + ceil(distinct / batchSize)` statements.
+* A join fetch needs one statement regardless of the data.
+* The output is `100 loans, 100 different books: naive=101 batch(50)=3 joinFetch=1` and
+  `100 loans, 8 different books: naive=9 batch(50)=2 joinFetch=1`.
+
 ## Common mistakes
 
 * **Expecting `save()` to be necessary for updates** - and, worse, being surprised that an accidental setter call in
@@ -312,9 +392,22 @@ logging:
 * **Not reading the SQL log.** Turn on `org.hibernate.SQL` in development and count the queries per request.
 * **"Fixing" N+1 with `FetchType.EAGER`.** Eager to-many associations still load with separate queries in many
   cases, and now every use case pays for them.
-* **`join fetch` on two collections at once.** It produces a cartesian product and Hibernate throws
-  `MultipleBagFetchException`. Fetch one collection per query, or use batch fetching for the second.
+* **`join fetch` on two collections at once.** With two `List`s Hibernate throws `MultipleBagFetchException`; with
+  `Set`s the query runs but returns a cartesian product. Fetch one collection per query, or use batch fetching for
+  the second.
 * **Huge transactions in batch jobs.** Thousands of managed entities slow dirty checking down; flush and clear.
+
+## Try it yourself
+
+Three short drills. Predict the numbers before you run the program.
+
+1. **Grow the data.** Add the shape `{1000, 1000}`. *Expected:* `naive=1001 batch(50)=21 joinFetch=1`.
+2. **Bigger batches.** Call `batched(ids, 100)` for the two original shapes and print the results. *Expected:* `2`
+   and `2`.
+3. **The empty list.** Call all three methods with an empty list of loans. *Expected:* `1`, `1` and `1` - the query
+   for the loans still runs.
+
+In your real project the same counting is done by reading the SQL log: one request, one look, count the `select`s.
 
 ## Mini assignment
 

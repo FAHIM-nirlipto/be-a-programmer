@@ -1,0 +1,107 @@
+id: ba-problem-analysis-ch-pareto
+title: "Find the vital few"
+module: ba-problem-analysis
+type: write-code
+difficulty: medium
+minutes: 25
+objective: "Rank causes by frequency and select the smallest top group that explains at least 80 percent of the cases."
+lessons: [ba-problem-analysis]
+language: python
+instructions: |
+  A service desk sends you its complaint tally. Print the causes that deserve attention first.
+
+  Input: the first line is the number of causes `n`. Then `n` lines follow, each with a one-word cause and its number of
+  cases (a whole number, 0 or more).
+
+  1. Sort the causes by number of cases, largest first. If two causes have the same number, sort those two alphabetically.
+  2. Go down the list and print each cause as `name count` until the printed causes together reach **at least 80%** of all
+     cases. The cause that reaches 80% is still printed.
+  3. Finish with `K of N causes explain P%`, where `P` is the share of the printed causes, rounded **down** to a whole
+     number.
+
+  If there are no causes, or all counts are 0, print only `no data`.
+
+  Example input:
+
+  ```text
+  4
+  power 5
+  fabric 50
+  rework 10
+  approval 35
+  ```
+
+  Output:
+
+  ```text
+  fabric 50
+  approval 35
+  2 of 4 causes explain 85%
+  ```
+starter: |
+  n = int(input())
+  causes = []
+  for _ in range(n):
+      name, count = input().split()
+      causes.append((name, int(count)))
+
+  # TODO: sort, print the vital few, print the last line
+hints:
+  - "Do it on paper first: sort, then keep a running total. After which line do you stop?"
+  - "Sort with key=lambda c: (-c[1], c[0]). The minus sign puts large counts first while names stay in alphabetical order."
+  - "Avoid decimals: the 80% line is reached when running * 100 >= 80 * total. For the last line use running * 100 // total."
+tests:
+  - name: example
+    input: "4\npower 5\nfabric 50\nrework 10\napproval 35\n"
+    expected: "fabric 50\napproval 35\n2 of 4 causes explain 85%"
+  - name: one cause dominates
+    input: "3\nlogin 90\nprint 6\nother 4\n"
+    expected: "login 90\n1 of 3 causes explain 90%"
+  - name: equal counts are sorted by name
+    input: "3\nwrong_size 10\ndamaged 10\nlate 10\n"
+    expected: "damaged 10\nlate 10\nwrong_size 10\n3 of 3 causes explain 100%"
+  - name: exactly 80 percent is enough
+    input: "4\na 60\nb 20\nc 15\nd 5\n"
+    expected: "a 60\nb 20\n2 of 4 causes explain 80%"
+    hidden: true
+  - name: share is rounded down
+    input: "3\nx 6\ny 1\nz 0\n"
+    expected: "x 6\n1 of 3 causes explain 85%"
+    hidden: true
+  - name: all counts are zero
+    input: "2\na 0\nb 0\n"
+    expected: "no data"
+    hidden: true
+  - name: no causes at all
+    input: "0\n"
+    expected: "no data"
+    hidden: true
+explanation: |
+  The program does what you do with a pencil: sort, add up, stop at the line. Two details make it trustworthy. Comparing
+  `running * 100 >= 80 * total` uses whole numbers only, so exactly 80% is recognised without rounding surprises. And the
+  "no data" check comes first, because dividing by a total of 0 would crash.
+
+  Look at the third test. Three equal causes give "3 of 3": there is no vital few here, and that is a finding too. 80 is a
+  convention, not a law. When the bars are flat, split the data another way (by branch, by weekday, by product) and look
+  again.
+solution: |
+  n = int(input())
+  causes = []
+  for _ in range(n):
+      name, count = input().split()
+      causes.append((name, int(count)))
+
+  total = sum(count for _, count in causes)
+  if total == 0:
+      print("no data")
+  else:
+      causes.sort(key=lambda c: (-c[1], c[0]))
+      running = 0
+      printed = 0
+      for name, count in causes:
+          print(name, count)
+          running += count
+          printed += 1
+          if running * 100 >= 80 * total:
+              break
+      print(f"{printed} of {n} causes explain {running * 100 // total}%")

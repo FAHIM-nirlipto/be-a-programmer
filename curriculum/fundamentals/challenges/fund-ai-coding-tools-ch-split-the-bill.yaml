@@ -1,0 +1,85 @@
+id: fund-ai-coding-tools-ch-split-the-bill
+title: "Check the suggestion: splitting the restaurant bill"
+module: fund-ai-coding-tools
+type: find-bug
+difficulty: easy
+minutes: 20
+objective: Test a believable AI suggestion against the real rule and repair what the rule demands.
+lessons: [fund-ai-coding-tools]
+language: python
+instructions: |
+  Friends eat together and want to split the bill in whole taka. Someone asked an AI tool: "split a bill between
+  people in Python" and got the program below. It runs, and for 1000 taka and 4 people it is right. For 1000 taka and
+  3 people the restaurant is one taka short.
+
+  The friends' real rule:
+
+  * Everybody pays a whole number of taka and the shares add up **exactly** to the bill.
+  * If the bill cannot be divided evenly, the **first** people in the list pay one taka more each.
+  * With 0 people there is nothing to split: print only `no people`.
+
+  **Input (stdin):** one line with two whole numbers, the bill and the number of people, e.g. `1000 3`.
+  **Output:** one line per person, `person 1: 334` and so on, then a last line `total N` with the sum of all shares.
+starter: |
+  bill, people = input().split()
+  bill = int(bill)
+  people = int(people)
+
+  share = bill // people
+  total = 0
+  for number in range(1, people + 1):
+      print(f"person {number}: {share}")
+      total += share
+  print("total", total)
+hints:
+  - Work out 1000 taka for 3 people on paper. How much is still missing after everybody has paid 333?
+  - "bill % people gives the taka that are left over. That is also the number of people who must pay one more."
+  - "Inside the loop, person number pays share + 1 when number <= the leftover. Handle 0 people before you divide."
+tests:
+  - name: divides evenly
+    input: "1000 4\n"
+    expected: "person 1: 250\nperson 2: 250\nperson 3: 250\nperson 4: 250\ntotal 1000"
+  - name: one taka left over
+    input: "1000 3\n"
+    expected: "person 1: 334\nperson 2: 333\nperson 3: 333\ntotal 1000"
+  - name: several taka left over
+    input: "1004 5\n"
+    expected: "person 1: 201\nperson 2: 201\nperson 3: 201\nperson 4: 201\nperson 5: 200\ntotal 1004"
+    hidden: true
+  - name: nobody at the table
+    input: "500 0\n"
+    expected: "no people"
+    hidden: true
+  - name: more people than taka
+    input: "2 4\n"
+    expected: "person 1: 1\nperson 2: 1\nperson 3: 0\nperson 4: 0\ntotal 2"
+    hidden: true
+  - name: one person pays everything
+    input: "775 1\n"
+    expected: "person 1: 775\ntotal 775"
+    hidden: true
+explanation: |
+  The suggestion answered the question that was asked, "split a bill", and dropped the remainder without a word. The
+  rule "the shares add up exactly" was never in the request. `bill % people` is the number of leftover taka, always
+  smaller than the number of people, so giving one extra taka to that many people uses up the remainder precisely.
+  Dividing by zero is the second gap: with 0 people `//` raises `ZeroDivisionError`, so that case is handled before the
+  division. The `total` line is a check you could keep in real code: it compares the result with the rule, not with
+  what the code happens to do.
+solution: |
+  bill, people = input().split()
+  bill = int(bill)
+  people = int(people)
+
+  if people == 0:
+      print("no people")
+  else:
+      share = bill // people
+      leftover = bill % people
+      total = 0
+      for number in range(1, people + 1):
+          amount = share
+          if number <= leftover:
+              amount += 1
+          print(f"person {number}: {amount}")
+          total += amount
+      print("total", total)

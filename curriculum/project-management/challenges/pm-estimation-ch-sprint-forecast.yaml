@@ -1,0 +1,46 @@
+id: pm-estimation-ch-sprint-forecast
+title: "How many sprints until the opening?"
+module: pm-estimation
+type: predict-output
+difficulty: medium
+minutes: 12
+objective: "Follow a velocity forecast by hand and see what a slowly growing backlog does to it."
+lessons: [pm-estimation]
+instructions: |
+  Doya Clinic asks how many sprints are left. The project manager uses this short program. The first three numbers are the forecast for the
+  best, average and worst pace. The last line answers a different question: what happens if the clinic adds 4 points of new wishes after each
+  sprint, as it has done so far?
+
+  Read the program, calculate on paper and write down exactly what it prints. There are two lines.
+language: python
+code: |
+  import math
+
+  points_left = 60
+  velocities = [20, 12, 16]
+
+  average = sum(velocities) / len(velocities)
+  print(math.ceil(points_left / max(velocities)),
+        math.ceil(points_left / average),
+        math.ceil(points_left / min(velocities)))
+
+  sprints = 0
+  while points_left > 0:
+      points_left -= 16
+      sprints += 1
+      if points_left > 0:
+          points_left += 4
+  print("with new wishes:", sprints)
+answer: |
+  3 4 5
+  with new wishes: 5
+hints:
+  - "The average of 20, 12 and 16 is a round number. math.ceil rounds the result of each division up."
+  - "print with three values separated by commas writes them on one line, with a space between them."
+  - "Make a table for the loop: points after the work, then points after the new wishes. As long as work is left, the list shrinks by only 12 per sprint."
+explanation: |
+  The average pace is (20 + 12 + 16) / 3 = 16. So 60 / 20 = 3, 60 / 16 = 3.75, rounded up to 4, and 60 / 12 = 5. The first line is `3 4 5`.
+
+  In the loop the list goes 60, 48, 36, 24, 12, and in the fifth sprint the last points are done. Four points per sprint sound harmless, but
+  they turn 4 sprints into 5 at the same pace. A useful forecast therefore looks at both: how fast the team completes work, and how fast new
+  work arrives.

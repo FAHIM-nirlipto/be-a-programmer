@@ -49,6 +49,25 @@ quiz:
       System.out.println(cached + " " + loads[0]);
     answer: "Robert C. Martin 1"
     explanation: Like a Hibernate proxy, the value is loaded on first access and then reused.
+  - type: output
+    question: "A plain-Java model: only the owning side is written to the database. What does it print?"
+    code: |
+      class Book { String author; }
+      List<Book> authorBooks = new ArrayList<>();
+      Book book = new Book();
+      authorBooks.add(book);
+      System.out.println(authorBooks.size() + " " + book.author);
+    answer: "1 null"
+    explanation: The book is in the author's list, but its author field (the owning side, the foreign key) was never set.
+  - type: choice
+    question: "A repository method uses join fetch on a book's author. Why does book.getAuthor().getName() then work even after the transaction has ended?"
+    options:
+      - "The author was loaded by the same query, so the field holds real data and nothing has to be loaded later"
+      - "The session stays open after a join fetch"
+      - "join fetch turns the association into EAGER for the whole application"
+      - "getName() never needs the database"
+    answer: 0
+    explanation: LazyInitializationException happens only when something still has to be loaded. A join fetch loads it while the session is open.
 exercise:
   prompt: >
     This model of Hibernate lazy loading has a Session that is only open inside inTransaction(...), and a LazyRef
@@ -351,6 +370,70 @@ And in `application.yml`: `spring.jpa.open-in-view: false`.
 7. `open-in-view: false` stops Spring from keeping the session open during JSON rendering. Boot logs a warning
    when you leave it enabled, because it hides exactly the mistakes this lesson is about.
 
+## Another worked example
+
+The most confusing relationship bug is silent: the code runs, no exception appears, and `author_id` is `NULL` in the
+database. This model shows why. It has both sides of the `Author`-`Book` association, and its `insert` method does
+what Hibernate does - it looks only at the **owning** side.
+
+```java
+import java.util.ArrayList;
+import java.util.List;
+
+public class Main {
+    static class Author {
+        final String name;
+        final List<Book> books = new ArrayList<>();   // inverse side: mappedBy = "author"
+        Author(String name) { this.name = name; }
+
+        void addBook(Book b) {                        // helper: keeps BOTH sides in sync
+            books.add(b);
+            b.author = this;
+        }
+    }
+
+    static class Book {
+        final String title;
+        Author author;                                // owning side: the author_id column
+        Book(String title) { this.title = title; }
+    }
+
+    // what Hibernate writes to the book table: it reads ONLY the owning side
+    static String insert(Book b) {
+        return "INSERT book(title, author_id) = (" + b.title + ", "
+                + (b.author == null ? "null" : b.author.name) + ")";
+    }
+
+    public static void main(String[] args) {
+        Author martin = new Author("R.Martin");
+
+        Book wrong = new Book("Clean Code");
+        martin.books.add(wrong);                      // only the inverse side
+        System.out.println(insert(wrong));
+
+        Book right = new Book("Clean Architecture");
+        martin.addBook(right);
+        System.out.println(insert(right));
+
+        Book quiet = new Book("The Clean Coder");
+        quiet.author = martin;                        // only the owning side
+        System.out.println(insert(quiet));
+        System.out.println("books in memory: " + martin.books.size());
+    }
+}
+```
+
+What is new here:
+
+* Adding a book only to `author.books` (the `mappedBy` side) changes a list in memory and nothing in the database:
+  the first line is `INSERT book(title, author_id) = (Clean Code, null)`.
+* The helper `addBook` sets both sides, so the objects in memory and the row agree:
+  `INSERT book(title, author_id) = (Clean Architecture, R.Martin)`.
+* Setting only `book.author` saves the right row, `(The Clean Coder, R.Martin)`, but the author's list in memory does
+  not know about the book until it is loaded again.
+* That is why the last line is `books in memory: 2` although three books were created: the third never entered the
+  list.
+
 ## Common mistakes
 
 * **Leaving `@ManyToOne` eager.** Every query for loans also loads books and authors, often one by one.
@@ -361,6 +444,20 @@ And in `application.yml`: `spring.jpa.open-in-view: false`.
 * **Fixing lazy errors with `EAGER` everywhere.** It trades one exception for slow pages and huge object graphs.
 * **`CascadeType.ALL` on `@ManyToOne`.** Deleting a loan would try to delete the book. Cascade belongs on
   parent-to-child relations that share a lifecycle, if anywhere.
+
+## Try it yourself
+
+Three short drills. Each one extends the worked example.
+
+1. **Repair the list.** At the end call `martin.addBook(quiet)` and print `martin.books.size()`. *Expected:* `3`.
+2. **Unlink both sides.** Write `removeBook(Book b)` that removes the book from the list and sets `b.author = null`.
+   Call it for `right`, then print `insert(right)`. *Expected:*
+   `INSERT book(title, author_id) = (Clean Architecture, null)`.
+3. **A second association.** Add a class `Loan` with a `Book book` field and a `String email`, plus an `insert`
+   method for it. Create a loan of `right` for `karim@lib.org`. *Expected:*
+   `INSERT loan(book, borrower) = (Clean Architecture, karim@lib.org)`.
+
+When a foreign key is unexpectedly `NULL`, the first question is always: did anyone set the owning side?
 
 ## Mini assignment
 

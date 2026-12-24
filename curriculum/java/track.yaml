@@ -72,6 +72,9 @@ stages:
       - { id: java-concurrency, title: Concurrency Fundamentals }
       - { id: java-jvm-memory, title: JVM Memory }
       - { id: java-gc, title: Garbage Collection }
+      - id: java-modern
+        title: "Records, Sealed Types and Pattern Matching"
+        summary: "Modern Java for clear data and safe branching."
   - id: java-tooling
     title: Tooling, Testing and Data
     summary: Debugging, testing, build tools, Git, SQL and JDBC.
@@ -107,6 +110,12 @@ stages:
       - { id: spring-docker, title: Docker }
       - { id: spring-deployment, title: Deployment }
       - { id: spring-performance, title: Performance and Optimization }
+      - id: spring-caching
+        title: "Caching with Spring"
+        summary: "Cache-aside, expiry, invalidation and stampedes."
+      - id: spring-kafka
+        title: "Messaging with Kafka"
+        summary: "Topics, consumer groups, retries and idempotency."
       - { id: java-design-patterns, title: Design Patterns }
       - { id: java-clean-architecture, title: Clean Architecture }
       - { id: spring-microservices, title: Microservices Fundamentals }

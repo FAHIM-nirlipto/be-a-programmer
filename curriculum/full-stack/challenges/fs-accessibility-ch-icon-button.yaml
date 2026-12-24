@@ -1,0 +1,41 @@
+id: fs-accessibility-ch-icon-button
+title: The delete icon nobody can press without a mouse
+module: fs-accessibility
+type: code-reading
+difficulty: easy
+minutes: 10
+objective: Judge which change really repairs a custom control for keyboard and screen reader users.
+lessons: [fs-accessibility]
+language: javascript
+instructions: |
+  In the student portal every table row has a bin icon. A keyboard user reports: "Tab jumps over the bin. I cannot
+  delete anything." A screen reader user reports that nothing is announced there at all. Four colleagues propose a
+  fix in the code review. Only one of them solves **both** reports completely.
+code: |
+  function DeleteIcon({ student, onDelete }) {
+    return (
+      <div className="icon" onClick={() => onDelete(student.id)}>
+        <svg width="24" height="24"><path d="M4 6h16" /></svg>
+      </div>
+    );
+  }
+question: Which change repairs the control?
+options:
+  - "Add role=\"button\" and aria-label=\"Delete\" to the div, because assistive technology then treats it like a real button"
+  - "Add tabIndex={0} and title=\"Delete\" to the div, so that it receives focus and shows a tooltip"
+  - "Use <button type=\"button\" onClick=...> with aria-label={`Delete ${student.name}`} and aria-hidden=\"true\" on the svg"
+  - "Keep the div and add alt=\"Delete\" to the svg element, since icons are images"
+answer: 2
+hints:
+  - "Check each proposal with three questions: can Tab reach it, does Enter work, and what is announced?"
+  - ARIA changes the announcement only. Which proposals give the element keyboard behaviour?
+  - A focusable div still does not react to Enter or Space.
+explanation: |
+  The native `<button>` is reachable with Tab, reacts to Enter and Space, and has the role "button". The `aria-label`
+  gives it a name that also says **which** student, so thirty buttons in a table can be told apart; `type="button"`
+  prevents an accidental form submit.
+
+  The first proposal is announced correctly but cannot be focused, so the keyboard user is not helped. The second can
+  be focused, but `onClick` on a div does not react to Enter or Space, and it still has no role. The last one does
+  nothing: `alt` belongs to `<img>`, not to `<svg>`. You could repair the div with a role, a tabindex and two key
+  handlers, but that is a longer way to rebuild what the browser gives you for free.

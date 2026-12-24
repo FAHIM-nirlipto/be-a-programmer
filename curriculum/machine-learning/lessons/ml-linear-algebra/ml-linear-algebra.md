@@ -40,6 +40,20 @@ quiz:
       print(T)
     answer: "[[1, 3, 5], [2, 4, 6]]"
     explanation: zip(*M) walks the rows in parallel and yields the columns, which is the transpose. A 3x2 matrix becomes 2x3.
+  - type: output
+    question: What does this print?
+    code: |
+      a = [1, 0, 1]
+      b = [2, 2, 0]
+      dot = sum(x * y for x, y in zip(a, b))
+      print(dot, len(a), len(b))
+    answer: "2 3 3"
+    explanation: Only the first position has non-zero values in both vectors, so the dot product is 1*2 = 2. Both vectors have length 3.
+  - type: choice
+    question: "X is a dataset with shape (500, 4). Which weight shape gives exactly one prediction per row with X times w?"
+    options: ["(500, 1)", "(1, 4)", "(4, 1)", "(4, 500)"]
+    answer: 2
+    explanation: The inner sizes must match, so w needs 4 rows. (500, 4) x (4, 1) gives (500, 1) - one number for each of the 500 rows.
 exercise:
   prompt: >
     Implement `dot(a, b)` and `matmul(A, B)` with plain lists. The program must print the dot product of
@@ -167,7 +181,7 @@ import numpy as np
 
 X = np.array([[12, 3, 5], [8, 2, 20], [15, 4, 2]])
 w = np.array([250, 400, -30])
-print(X @ w + 500)      # [5050 3500 6385]
+print(X @ w + 500)      # [4550 2700 5790]
 print(X.shape, X.T.shape)
 ```
 
@@ -182,7 +196,51 @@ print(X.shape, X.T.shape)
    one prediction per house. That single line is a whole linear model evaluated for every row.
 5. For the first house: `12*250 + 3*400 + 5*(-30) + 500 = 3000 + 1200 - 150 + 500 = 4550`.
 6. The deliberate bad call shows the error message you get when shapes do not align - NumPy's message
-   ("shapes not aligned") means exactly the same thing.
+   (`np.dot` says "shapes ... not aligned") means exactly the same thing.
+
+## Another worked example
+
+The dot product also measures **how similar** two things are. We describe three articles by how often they use four
+words, and ask which one is closest to a reader's search. Dividing the dot product by both vector lengths gives
+**cosine similarity**: 1 means "same direction", 0 means "nothing in common".
+
+```python
+words = ["cricket", "run", "python", "code"]
+articles = {
+    "match report": [8, 6, 0, 0],
+    "coding guide": [0, 1, 5, 7],
+    "scoring app":  [3, 2, 4, 4],
+}
+query = [0, 0, 1, 1]                      # the reader searched "python code"
+
+def dot(a, b):
+    return sum(x * y for x, y in zip(a, b))
+
+def length(a):
+    return dot(a, a) ** 0.5
+
+def cosine(a, b):
+    return dot(a, b) / (length(a) * length(b))
+
+for title, counts in articles.items():
+    print(f"{title:<13} dot={dot(counts, query):<3} cosine={cosine(counts, query):.3f}")
+
+best = max(articles, key=lambda t: cosine(articles[t], query))
+print("best match:", best)
+
+long_guide = [c * 10 for c in articles["coding guide"]]
+print(dot(long_guide, query), round(cosine(long_guide, query), 3))
+```
+
+What is new here:
+
+* The **length** of a vector is the square root of its dot product with itself.
+* The plain dot products are 0, 12 and 8. The cosine values are `0.000`, `0.980` and `0.843`, so the program prints
+  `best match: coding guide`.
+* Repeating the guide ten times makes its dot product ten times bigger (`120`) but leaves the cosine at `0.98`.
+  Cosine similarity ignores how long a document is and looks only at the mix of words. The last line prints
+  `120 0.98`.
+* Search engines and recommendation systems use this same idea with vectors of hundreds of numbers.
 
 ## Common mistakes
 
@@ -193,6 +251,20 @@ print(X.shape, X.T.shape)
 * **Ragged lists.** `[[1, 2], [3]]` is not a matrix. NumPy refuses to make a normal numeric array from it.
 * **Forgetting the intercept.** A dot product alone always passes through zero. Add `b` separately, or add a
   column of ones to `X` so one of the weights plays the role of the intercept.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, and compare with the expected result.
+
+1. **A receipt.** Quantities are `[3, 2, 5]` and prices are `[40, 150, 12]`. Print their dot product.
+   *Expected:* `480`.
+2. **Transpose.** Print the transpose of `[[7, 8, 9], [1, 2, 3]]` using `zip`.
+   *Expected:* `[[7, 1], [8, 2], [9, 3]]`.
+3. **Two shops.** Multiply the quantities `[[2, 1], [0, 4]]` (one row per customer) by the prices
+   `[[50, 55], [20, 18]]` (one column per shop) and print the result.
+   *Expected:* `[[120, 128], [80, 72]]`.
+
+Write the two shapes on paper before you multiply - if the inner numbers differ, stop there.
 
 ## Mini assignment
 

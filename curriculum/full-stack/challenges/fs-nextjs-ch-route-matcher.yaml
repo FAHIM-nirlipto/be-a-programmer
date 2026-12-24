@@ -1,0 +1,110 @@
+id: fs-nextjs-ch-route-matcher
+title: Which page.tsx answers this URL?
+module: fs-nextjs
+type: write-code
+difficulty: hard
+minutes: 40
+objective: Rebuild the core of file-based routing with groups, private folders, dynamic and catch-all segments.
+lessons: [fs-nextjs]
+language: javascript
+instructions: |
+  Write a small router that works like the App Router.
+
+  **Input:** first the files of the project, one per line, then a line `---`, then URLs, one per line.
+
+  **Which files are routes?** Only files named `page.tsx` inside `app/`. A file is not a route if any of its folders
+  starts with an underscore. Folders in round brackets, such as `(shop)`, do not appear in the URL.
+
+  **Segments:** a plain name matches exactly. `[slug]` matches one segment. `[...slug]` matches one **or more** remaining
+  segments and is always the last folder.
+
+  **If several routes match**, compare them from left to right: a plain name wins over `[slug]`, and `[slug]` wins over
+  `[...slug]`.
+
+  **Output** per URL: the file, followed by a space and `name=value` for each parameter, in URL order. The value of a
+  catch-all keeps its slashes, e.g. `slug=a/b`. If nothing matches, print `404`. Ignore a slash at the end of a URL.
+starter: |
+  const lines = require("fs").readFileSync(0, "utf8").split("\n").map(s => s.trim()).filter(Boolean);
+  const cut = lines.indexOf("---");
+  const files = lines.slice(0, cut);
+  const urls = lines.slice(cut + 1);
+
+  const routes = files
+    .filter(f => f.endsWith("/page.tsx"))
+    .map(file => ({ file, segments: file.split("/").slice(1, -1) }));
+  // TODO: private folders, groups, [slug], [...slug], priorities
+
+  for (const url of urls) {
+    const parts = url.split("/").filter(Boolean);
+    const hit = routes.find(r => r.segments.join("/") === parts.join("/"));
+    console.log(hit ? hit.file : "404");
+  }
+hints:
+  - "Prepare the routes first: drop those with a folder that starts with _, then filter out folders that start with ( ."
+  - Write match(segments, parts), which returns a list of parameters or null. Walk through the segments; a catch-all takes the rest and ends the walk.
+  - "Give each segment a rank: 0 plain, 1 [slug], 2 [...slug]. Turn a route into the text of its ranks, such as \"01\", and sort all matching routes by it."
+tests:
+  - name: static and dynamic pages
+    input: "app/page.tsx\napp/layout.tsx\napp/courses/page.tsx\napp/courses/[slug]/page.tsx\n---\n/\n/courses\n/courses/react\n/teachers\n"
+    expected: "app/page.tsx\napp/courses/page.tsx\napp/courses/[slug]/page.tsx slug=react\n404"
+  - name: a plain name beats a parameter
+    input: "app/courses/[slug]/page.tsx\napp/courses/new/page.tsx\n---\n/courses/new\n/courses/old\n"
+    expected: "app/courses/new/page.tsx\napp/courses/[slug]/page.tsx slug=old"
+  - name: groups and private folders
+    input: "app/(shop)/cart/page.tsx\napp/_drafts/page.tsx\napp/blog/_components/page.tsx\napp/(info)/page.tsx\n---\n/cart\n/shop/cart\n/_drafts\n/blog/_components\n/\n"
+    expected: "app/(shop)/cart/page.tsx\n404\n404\n404\napp/(info)/page.tsx"
+  - name: catch-all needs at least one segment
+    input: "app/docs/[...path]/page.tsx\napp/docs/[id]/page.tsx\n---\n/docs\n/docs/intro\n/docs/intro/setup/windows/\n"
+    expected: "404\napp/docs/[id]/page.tsx id=intro\napp/docs/[...path]/page.tsx path=intro/setup/windows"
+    hidden: true
+  - name: several parameters
+    input: "app/blog/[year]/[slug]/page.tsx\napp/blog/[year]/archive/page.tsx\n---\n/blog/2026/eid\n/blog/2026/archive\n/blog/2026\n"
+    expected: "app/blog/[year]/[slug]/page.tsx year=2026 slug=eid\napp/blog/[year]/archive/page.tsx year=2026\n404"
+    hidden: true
+  - name: the leftmost difference decides
+    input: "app/[...all]/page.tsx\napp/[lang]/help/page.tsx\napp/en/[topic]/page.tsx\n---\n/en/help\n/bn/help\n/bn/other/page\n"
+    expected: "app/en/[topic]/page.tsx topic=help\napp/[lang]/help/page.tsx lang=bn\napp/[...all]/page.tsx all=bn/other/page"
+    hidden: true
+explanation: |
+  The work has three separate steps, and keeping them apart makes it easy: turn files into routes, find all routes
+  that match, choose the most specific one. The rank text does the choice: for `/en/help`, the route `en/[topic]` has
+  the ranks `01` and `[lang]/help` has `10`. Sorted as text, `01` comes first, which is exactly "compare from left to
+  right". The order of the files on disk never matters, unlike routers in which the first matching rule wins.
+solution: |
+  const lines = require("fs").readFileSync(0, "utf8").split("\n").map(s => s.trim()).filter(Boolean);
+  const cut = lines.indexOf("---");
+  const files = lines.slice(0, cut);
+  const urls = lines.slice(cut + 1);
+
+  const rank = s => (s.startsWith("[...") ? 2 : s.startsWith("[") ? 1 : 0);
+
+  const routes = files
+    .filter(f => f.startsWith("app/") && f.endsWith("/page.tsx"))
+    .map(file => ({ file, folders: file.split("/").slice(1, -1) }))
+    .filter(r => !r.folders.some(f => f.startsWith("_")))
+    .map(r => ({ file: r.file, segments: r.folders.filter(f => !f.startsWith("(")) }))
+    .map(r => ({ ...r, key: r.segments.map(rank).join("") }));
+
+  function match(segments, parts) {
+    const params = [];
+    for (let i = 0; i < segments.length; i++) {
+      const segment = segments[i];
+      if (parts[i] === undefined) return null;
+      if (rank(segment) === 2) {
+        params.push(`${segment.slice(4, -1)}=${parts.slice(i).join("/")}`);
+        return params;
+      }
+      if (rank(segment) === 1) params.push(`${segment.slice(1, -1)}=${parts[i]}`);
+      else if (segment !== parts[i]) return null;
+    }
+    return segments.length === parts.length ? params : null;
+  }
+
+  for (const url of urls) {
+    const parts = url.split("/").filter(Boolean);
+    const hits = routes
+      .map(r => ({ ...r, params: match(r.segments, parts) }))
+      .filter(r => r.params)
+      .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+    console.log(hits.length ? [hits[0].file, ...hits[0].params].join(" ") : "404");
+  }

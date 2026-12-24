@@ -52,6 +52,26 @@ quiz:
       - "The model can no longer overfit, whatever n_estimators is"
     answer: 0
     explanation: Each tree's contribution is multiplied by the learning rate, so smaller steps need more of them. Small steps are a form of regularisation, but with enough trees the model can still overfit.
+  - type: output
+    question: What does this print?
+    code: |
+      base, lr = 20.0, 0.5
+      stumps = [(5, -4, 6), (3, -2, 2)]
+      pred = base
+      for t, left, right in stumps:
+          pred += lr * (left if 4 <= t else right)
+      print(pred)
+    answer: "19.0"
+    explanation: For x=4 the first stump takes its left value (-4) and the second its right value (2). Each is halved, so the prediction is 20 - 2 + 1 = 19.
+  - type: choice
+    question: With absolute error as the loss, what does each new tree try to predict?
+    options:
+      - "The squared residuals"
+      - "The sign of the residual, which is the negative gradient of the absolute error"
+      - "The original target again"
+      - "The number of rows"
+    answer: 1
+    explanation: The gradient of |y - F| depends only on which side of y the prediction is, so the pseudo-residuals are +1 or -1. One huge outlier therefore cannot dominate.
 exercise:
   prompt: >
     The starter runs 4 boosting rounds but the update line is wrong: it **replaces** the predictions with the
@@ -276,6 +296,56 @@ print(dict(zip(features, gbr.feature_importances_.round(3))))
 6. Note what the loop never did: it never looked at a test set. Training MSE always keeps going down in boosting;
    whether the model *generalises* is the topic of the next lesson.
 
+## Another worked example
+
+The same loop can classify. Here the model predicts pass or fail from study hours. It adds up a raw score
+(**log-odds**), turns it into a probability with the sigmoid, and fits each stump to `label - probability`.
+
+```python
+import math
+
+hours = [1, 2, 3, 4, 5, 6, 7, 8]
+passed = [0, 0, 0, 1, 0, 1, 1, 1]
+
+
+def sigmoid(z):
+    return 1 / (1 + math.exp(-z))
+
+
+def fit_stump(x, r):
+    best = None
+    for t in sorted(set(x))[:-1]:
+        sides = [[ri for xi, ri in zip(x, r) if xi <= t], [ri for xi, ri in zip(x, r) if xi > t]]
+        means = [sum(s) / len(s) for s in sides]
+        sse = sum((v - m) ** 2 for s, m in zip(sides, means) for v in s)
+        if best is None or sse < best[0]:
+            best = (sse, t, means[0], means[1])
+    return best[1:]
+
+
+score = [0.0] * len(hours)                    # log-odds 0 means probability 0.5
+for m in range(1, 31):
+    residuals = [y - sigmoid(s) for y, s in zip(passed, score)]
+    t, left, right = fit_stump(hours, residuals)
+    score = [s + 0.5 * (left if h <= t else right) for h, s in zip(hours, score)]
+    if m in (1, 5, 30):
+        loss = -sum(math.log(sigmoid(s) if y else 1 - sigmoid(s)) for y, s in zip(passed, score)) / len(hours)
+        labels = [int(sigmoid(s) >= 0.5) for s in score]
+        print(f"round {m}: split x <= {t}, log loss {loss:.3f}, labels {labels}")
+```
+
+What is new here:
+
+* The **pseudo-residual** is `label - probability`: positive when the model is too low and negative when it is too
+  high.
+* The trees add up in log-odds space; the sigmoid is applied only to read a probability.
+* The log loss printed after rounds 1, 5 and 30 falls from `0.623` to `0.445` and then to `0.238`.
+* After round 1 the labels are `[0, 0, 0, 1, 1, 1, 1, 1]`. From round 5 on they are `[0, 0, 0, 0, 0, 1, 1, 1]`: the
+  student who passed after 4 hours is still labelled fail, yet the log loss keeps improving because the
+  probabilities keep changing.
+* This version uses the plain mean of the residuals in each leaf. Real libraries choose better leaf values with a
+  second-order step, but the idea is the same.
+
 ## Common mistakes
 
 * **Treating `n_estimators` like in a random forest.** In a forest more trees almost never hurt. In boosting every
@@ -289,6 +359,15 @@ print(dict(zip(features, gbr.feature_importances_.round(3))))
   is often better, but not always, and it costs more tuning.
 * **Forgetting the residuals must be recomputed every round** when you implement it yourself - otherwise every tree
   learns the same thing again (try the debugging challenge).
+
+## Try it yourself
+
+1. For `y = [3, 5, 10]`, start from the mean and print the residuals. *Expected:* `[-3.0, -1.0, 4.0]`.
+2. Suppose a stump predicts those residuals as `[-2.0, -2.0, 4.0]`. Update with learning rate `0.5`.
+   *Expected:* predictions `[5.0, 5.0, 8.0]`.
+3. Compute the MSE before and after that update. *Expected:* `8.667` before and `2.667` after (3 decimals).
+
+After every round, print the error; a rising training error means a bug.
 
 ## Mini assignment
 

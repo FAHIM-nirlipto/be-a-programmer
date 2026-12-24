@@ -85,6 +85,29 @@ quiz:
       - "Copy random code from the internet until it works"
     answer: 2
     explanation: Asking for help with a clear summary of what you tried is a skill. Teams lose more time from silent struggling than from questions.
+  - type: output
+    question: A developer tests the edge cases of a fix. What does this print?
+    code: |
+      def final_price(price, coupon):
+          if coupon > price:
+              return 0
+          return price - coupon
+
+      print(final_price(500, 100))
+      print(final_price(80, 100))
+    answer: |
+      400
+      0
+    explanation: The normal case subtracts the coupon. When the coupon is bigger than the price, the function returns 0 instead of a negative number.
+  - type: choice
+    question: You are about to fix a reported bug. What should you do before changing the code?
+    options:
+      - "Rewrite the whole file"
+      - "Reproduce the problem, so you can see it happen and later prove it is gone"
+      - "Close the ticket"
+      - "Open a pull request with no changes"
+    answer: 1
+    explanation: If you cannot see the bug happen, you cannot know whether your change fixed it.
 ---
 
 ## Why it matters
@@ -194,6 +217,44 @@ print("all checks passed")
    better fix.
 7. **Merge and move the ticket to Done.**
 
+## Another worked example
+
+A new ticket arrives from the support team: *"A customer used a 100 taka coupon on an 80 taka order and the app
+showed a total of -20."* This time the developer starts by **reproducing** the bug, then fixes it and checks the
+edge cases.
+
+```python
+# Step 1: reproduce the bug with the old code
+def old_total(price, coupon):
+    return price - coupon
+
+print("Old code:", old_total(80, 100))
+
+# Step 2: fix it
+def total_after_coupon(price, coupon):
+    """Return the amount to pay in taka. It is never below zero."""
+    if coupon < 0:
+        return price        # a negative coupon must not raise the price
+    if coupon > price:
+        return 0
+    return price - coupon
+
+# Step 3: check the normal case and the edge cases
+print("Normal:", total_after_coupon(500, 100))
+print("Coupon bigger than price:", total_after_coupon(80, 100))
+print("Coupon equals price:", total_after_coupon(100, 100))
+print("Negative coupon:", total_after_coupon(500, -50))
+```
+
+What is new here:
+
+* The bug is **reproduced first**. Seeing `-20` yourself proves you understood the ticket.
+* The fix handles a case the ticket did not mention (a negative coupon). The developer should write this in the
+  pull request, so the reviewer can agree or disagree with the rule.
+* "Exactly equal" is checked separately, because mistakes often hide at boundaries.
+* The output is `Old code: -20`, `Normal: 400`, `Coupon bigger than price: 0`, `Coupon equals price: 0` and
+  `Negative coupon: 500`.
+
 ## Common mistakes
 
 * **Starting to code before understanding the ticket.** Ten minutes of questions can save a day of building the
@@ -205,6 +266,21 @@ print("all checks passed")
 * **Staying stuck silently.** Struggle for a reasonable time, then ask - with details of what you tried.
 * **Skipping the testing step.** "It works on my machine" is not a test. Check the normal case, the edge cases
   (empty, zero, very large) and anything nearby that your change could have affected.
+
+## Try it yourself
+
+These drills practise the written side of the job. Do them on paper or in a text file.
+
+1. Rewrite the vague ticket *"Login is broken"* as a clear one with: what you did, what you expected and what
+   happened.
+   *Expected:* three separate lines that a teammate could follow to see the problem.
+2. Write your stand-up update in three sentences: yesterday, today, blockers.
+   *Expected:* under 30 seconds to read aloud, and the blocker says what you need and from whom.
+3. A reviewer writes: *"This name `x` is confusing."* Write your reply and pick a better name for a variable that
+   holds the delivery fee.
+   *Expected:* a polite answer without excuses, and a name such as `delivery_fee_taka`.
+
+Short and specific writing is a skill; it improves every time you practise it.
 
 ## Mini assignment
 

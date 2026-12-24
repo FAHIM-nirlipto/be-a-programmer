@@ -1,0 +1,30 @@
+title: মোবাইল ওয়ালেটের স্টেটমেন্ট
+objective: record pattern, একটি guard ও exhaustive switch দিয়ে লেনদেনের বন্ধ একটি তালিকা সামলানো।
+instructions: |
+  *TakaPouch* নামের একটি কাল্পনিক মোবাইল ওয়ালেট তিন ধরনের লেনদেন রাখে। sealed interface, record-গুলো ও parser তৈরি আছে।
+  আপনি `cost(Transaction t)` মেথডটি লিখুন, যা balance কত টাকা বদলাবে তা ফেরত দেয়।
+
+  * `CashIn(int taka)`: balance ওই পরিমাণ বাড়ে।
+  * `SendMoney(String phone, int taka)`: balance ওই পরিমাণ কমে। 1000 টাকার বেশি হলে বাড়তি 10 টাকা ফি। ঠিক 1000 হলে এখনো ফ্রি।
+  * `PayBill(String company, int taka)`: balance ওই পরিমাণ কমে, কখনো ফি নেই।
+
+  তারপর `main`-এর লুপটি সম্পূর্ণ করুন: যে লেনদেনে balance **ঋণাত্মক** হয়ে যেত সেটি বাতিল হয় এবং কিছুই বদলায় না।
+
+  **ইনপুট (stdin):** লেনদেনের সংখ্যা `n`, তারপর `n` টি লাইন, যেমন `IN 500`, `SEND 01700000000 200` বা
+  `BILL Desh-Power 850`। balance শুরু হয় 0 থেকে।
+  **আউটপুট:** প্রতিটি লেনদেনের পর `balance N`, অথবা অপরিবর্তিত balance-সহ `rejected, balance N`।
+
+  `cost`-এ pattern-সহ একটি `switch` ব্যবহার করুন, `default` **ছাড়া**।
+hints:
+  - "return switch (t) { ... } লিখে প্রতিটি record-এর জন্য একটি case দিয়ে শুরু করুন। একটি বাদ পড়লে compiler-ই বলে দেবে।"
+  - "SendMoney-র জন্য দুটি case লাগে। when taka > 1000 guard-সহ case-টি guard ছাড়াটির উপরে থাকতে হবে।"
+  - "main-এ আগে balance + change হিসাব করুন। সেটি ঋণাত্মক না হলে তবেই balance বদলানো যাবে।"
+explanation: |
+  `switch`-এ প্রতিটি ধরনের লেনদেন একটি করে লাইন। `SendMoney`-র লাগে দুটি: আগে guard-সহটি (`taka > 1000`), তারপর সাধারণটি।
+  উল্টো ক্রমে compile-ই হয় না, কারণ সাধারণ case-টি guard-সহটিকে ঢেকে ফেলত (dominate)।
+
+  `cost` শুধু হিসাব করে, balance সম্পর্কে কিছু জানে না; বাতিলের সিদ্ধান্ত নেয় `main`। ফি আগেই `change`-এর ভেতরে আছে, তাই
+  `balance + change < 0` যাচাইটি সেই অস্বস্তিকর অবস্থাও ধরে, যেখানে টাকার পরিমাণ কুলায় কিন্তু ফি-সহ কুলায় না।
+
+  TakaPouch চতুর্থ ধরনের লেনদেন চালু করলে, balance-এ তার প্রভাব কী হবে ঠিক না করা পর্যন্ত `cost` আর compile হবে না। লেখার
+  label নিয়ে কাজ করা parser-টির অবশ্য `default` দরকার: বাইরে থেকে আসা লেখা কোনো বন্ধ তালিকা নয়।

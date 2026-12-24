@@ -50,6 +50,26 @@ quiz:
       print(cur.rowcount)
     answer: "2"
     explanation: rowcount reports how many rows the DELETE removed - the rows with 15 and 25.
+  - type: output
+    question: What does this Python program print?
+    code: |
+      import sqlite3
+      db = sqlite3.connect(":memory:")
+      db.execute("CREATE TABLE t (a INTEGER, b INTEGER)")
+      db.execute("INSERT INTO t VALUES (1, 2)")
+      db.execute("UPDATE t SET a = b, b = a")
+      print(db.execute("SELECT a, b FROM t").fetchone())
+    answer: "(2, 1)"
+    explanation: Every expression on the right of SET reads the old values of the row, so the two columns are swapped. It does not run like two Python assignments one after the other.
+  - type: choice
+    question: A shop stops selling a product that appears in old orders. What is usually the best change?
+    options:
+      - "DELETE the product and all order_items that mention it"
+      - "Keep the row and mark it as not for sale, for example with UPDATE products SET active = 0"
+      - "Change its primary key to a negative number"
+      - "Turn foreign keys off and then delete the product"
+    answer: 1
+    explanation: Old orders still need to say what was bought. Marking the row inactive (a soft delete) keeps history correct, while deleting it would be refused by the foreign key or would destroy past records.
 exercise:
   prompt: >
     A shop gives a 10% discount on every product in category 3 (Stationery). The program applies the discount to
@@ -191,6 +211,49 @@ INSERT INTO enrollments (student_id, course_id, term, score) VALUES (99, 1, '202
    them **off** by default for backwards compatibility - always switch them on in your own apps. Oracle and
    PostgreSQL always enforce them.
 
+## Another worked example
+
+The shop wants cancelled orders out of the live tables, but the accountant says nothing may be lost. So we **copy
+first, then delete**, children before parents. We also retire a product without deleting it.
+
+```sql dataset=shop
+-- 1. make an archive table and copy the cancelled orders into it
+CREATE TABLE archived_orders (
+    id           INTEGER PRIMARY KEY,
+    customer_id  INTEGER NOT NULL,
+    ordered_at   TEXT NOT NULL
+);
+INSERT INTO archived_orders (id, customer_id, ordered_at)
+SELECT id, customer_id, ordered_at FROM orders WHERE status = 'CANCELLED';
+
+-- 2. delete the children first, then the parents
+DELETE FROM order_items
+WHERE order_id IN (SELECT id FROM archived_orders)
+RETURNING order_id, product_id;
+
+DELETE FROM orders
+WHERE id IN (SELECT id FROM archived_orders);
+
+-- 3. retire a product instead of deleting it (a "soft delete")
+UPDATE products SET active = 0 WHERE id = 3
+RETURNING name, stock, active;
+
+SELECT (SELECT COUNT(*) FROM orders)          AS live_orders,
+       (SELECT COUNT(*) FROM archived_orders) AS archived,
+       (SELECT COUNT(*) FROM order_items)     AS items_left;
+```
+
+What is new here:
+
+* `INSERT INTO ... SELECT` copies as many rows as the `SELECT` finds, with no `VALUES` list. Here it copies orders
+  4 and 15.
+* The order of the two `DELETE` statements matters. `order_items` points to `orders`, so deleting the orders first
+  would fail with `FOREIGN KEY constraint failed`. The first delete returns the pairs `4, 7` and `15, 12`.
+* The soft delete changes one column and keeps the row, so old orders can still show the product name. It returns
+  `SQL Pocket Reference`, `0`, `0`.
+* The final line returns `14`, `2`, `24`: 14 live orders, 2 archived ones and 24 order items.
+* In a real system you would wrap all of these statements in one transaction, so that they succeed or fail together.
+
 ## Common mistakes
 
 * **No WHERE clause.** Write the `WHERE` first, run it as a `SELECT`, then turn it into `UPDATE`/`DELETE`.
@@ -204,6 +267,19 @@ INSERT INTO enrollments (student_id, course_id, term, score) VALUES (99, 1, '202
   `PRAGMA foreign_keys = ON` on every connection.
 * **Using DELETE to empty a huge table** in Oracle/PostgreSQL when `TRUNCATE TABLE` would be instant (but
   `TRUNCATE` cannot be filtered and in Oracle cannot be rolled back).
+
+## Try it yourself
+
+Three drills on the `shop` dataset. Every Run starts from fresh data.
+
+1. **Add a row.** Insert a category named `'Toys'` and use `RETURNING id, name`. *Expected:* `6`, `Toys`.
+2. **Change a group.** Add 50 taka to the price of every product in category 1, after first looking at those rows
+   with a `SELECT`. *Expected:* 3 rows changed; products 1, 2 and 3 now cost `900`, `770` and `500`.
+3. **Meet the foreign key.** Delete customer 10, count the customers, then try to delete customer 1.
+   *Expected:* the count is `9` after the first delete, and the second delete fails with
+   `FOREIGN KEY constraint failed`.
+
+Say the number of rows you expect to change *before* you press Run. A surprise is your warning signal.
 
 ## Mini assignment
 

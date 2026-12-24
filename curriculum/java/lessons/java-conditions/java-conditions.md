@@ -58,6 +58,30 @@ quiz:
       - "It is only available in Java 8"
     answer: 1
     explanation: Switch expressions (standard since Java 14) return a value, arrow cases never fall through, and the compiler demands exhaustiveness (usually via default).
+  - type: output
+    question: What does this print?
+    code: |
+      int score = 2;
+      String result = switch (score) {
+          case 1 -> "one";
+          case 2 -> {
+              int doubled = score * 2;
+              yield "double " + doubled;
+          }
+          default -> "other";
+      };
+      System.out.println(result);
+    answer: "double 4"
+    explanation: An arrow case with a block returns its value with yield. Only the matching case runs.
+  - type: choice
+    question: What does `if (x > 5); { System.out.println("big"); }` do when x is 1?
+    options:
+      - "Prints nothing"
+      - "Prints big, because the semicolon ends the if and the block always runs"
+      - "Does not compile"
+      - "Throws an exception"
+    answer: 1
+    explanation: The semicolon is an empty statement and becomes the whole body of the if. The block after it is just an ordinary block.
 exercise:
   prompt: >
     Ticket prices depend on age: under 5 is free (`0`), 5-17 pay `150`, 18-59 pay `300`, 60 and over pay `200`.
@@ -254,6 +278,54 @@ public class Main {
 5. The last switch is a **statement** with arrows on a `String`. Only the `"stop"` branch runs - no `break`
    needed.
 
+## Another worked example
+
+The first example was a cash machine. A parcel delivery fee is different: one rule depends on another, so some
+conditions live *inside* others, and the switch needs more than one line in a case.
+
+```java
+public class Main {
+    public static void main(String[] args) {
+        String city = "Sylhet";
+        double weightKg = 3.5;
+        char speed = 'E';                 // E = express, N = normal
+        boolean member = true;
+
+        int fee;
+        if ("Dhaka".equals(city)) {
+            fee = 60;
+        } else {
+            fee = 120;
+            if (weightKg > 2) {           // only outside Dhaka
+                fee += 30;
+            }
+        }
+
+        fee = switch (speed) {
+            case 'E' -> {
+                int extra = fee / 2;
+                yield fee + extra;
+            }
+            case 'N' -> fee;
+            default -> -1;
+        };
+
+        if (member && fee > 100) {
+            fee -= 25;
+        }
+        System.out.println("Delivery fee: " + fee);
+    }
+}
+```
+
+What is new here:
+
+* **Nested `if`.** The weight rule is checked only for parcels that leave Dhaka.
+* **`switch` on a `char`**, used as an expression that replaces the old value of `fee`.
+* **`yield`** returns the value from a case that needs a block with more than one statement.
+* **Following the numbers:** outside Dhaka gives 120, the weight adds 30 (150), express adds half (225), the
+  member discount takes 25, so the output is `Delivery fee: 200`.
+
 ## Common mistakes
 
 * **Wrong order in an else-if chain.** Put narrow conditions before broad ones (`>= 90` before `>= 50`).
@@ -264,6 +336,17 @@ public class Main {
   `NullPointerException` when `input` is `null`.
 * **Forgetting `break` in a classic switch.** Execution falls into the next case. Prefer arrow cases.
 * **Overlapping ranges or gaps.** `if (age < 18) ... else if (age > 18)` forgets exactly 18. Test boundary values.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground and compare with the expected result.
+
+1. **Sign.** Put `-8` in a variable and print `positive`, `negative` or `zero`. *Expected:* `negative`.
+2. **Largest of three.** For `14`, `52` and `37`, print the largest using `if` only. *Expected:* `52`.
+3. **Season.** Use a switch expression with several labels per case to turn month `7` into a season name, with
+   months 3-5 `summer`, 6-10 `rainy` and the rest `winter`. *Expected:* `rainy`.
+
+Test each program again with a boundary value such as `0` or two equal numbers.
 
 ## Mini assignment
 

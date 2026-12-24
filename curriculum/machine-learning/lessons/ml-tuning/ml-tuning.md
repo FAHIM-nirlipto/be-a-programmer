@@ -61,6 +61,26 @@ quiz:
       - "It is not optimistic; it is exactly the test score"
     answer: 1
     explanation: Picking the maximum of many noisy estimates favours candidates that got lucky on these folds. This is the reason for a separate test set or nested cross-validation.
+  - type: output
+    question: Successive halving starts with 16 candidates. What does this print?
+    code: |
+      n, budget, spent = 16, 1, 0
+      while n > 1:
+          spent += n * budget
+          n //= 2
+          budget *= 2
+      print(spent, budget)
+    answer: "64 16"
+    explanation: Each of the 4 rounds costs 16 units (16x1, 8x2, 4x4, 2x8), 64 in total. Running all 16 candidates with a budget of 8 would cost 128.
+  - type: choice
+    question: In a random search the best value of C is the largest value the range allows. What should you do?
+    options:
+      - "Accept it, the search is finished"
+      - "Widen the range beyond that edge and search again around it, because the true optimum may lie outside"
+      - "Switch the metric"
+      - "Tune on the test set"
+    answer: 1
+    explanation: A winner on the boundary is a sign that the search space was cut too early.
 exercise:
   prompt: >
     Random search for a boosting model: draw 20 trials, each with a `learning_rate` between 0.001 and 0.3 and a
@@ -301,6 +321,48 @@ print(study.best_params, round(study.best_value, 3))
 6. `loguniform(1e-3, 0.3)` spreads samples evenly over orders of magnitude - the scikit-learn version of the
    exercise below. Passing `grid` to `cross_val_score` is nested CV: an inner search runs inside each outer fold.
 
+## Another worked example
+
+Grid search gave every candidate the same budget. **Successive halving** is thriftier: try many settings cheaply,
+keep the best half, give the survivors twice the budget and repeat. Here a "training run" is a short gradient
+descent, the setting is the learning rate and the budget is the number of steps.
+
+```python
+points = [(x, 3 * x + 1) for x in [0.0, 0.2, 0.4, 0.6, 0.8, 1.0]]
+
+
+def loss_after(rate, steps):
+    w = b = 0.0
+    for _ in range(steps):
+        dw = sum(2 * (w * x + b - y) * x for x, y in points) / len(points)
+        db = sum(2 * (w * x + b - y) for x, y in points) / len(points)
+        w, b = w - rate * dw, b - rate * db
+        if abs(w) > 1e6:                      # diverged: stop early
+            return float("inf")
+    return sum((w * x + b - y) ** 2 for x, y in points) / len(points)
+
+
+candidates = [0.001, 0.003, 0.01, 0.03, 0.1, 0.3, 0.9, 1.5]
+steps, spent = 10, 0
+while len(candidates) > 1:
+    scored = sorted((loss_after(rate, steps), rate) for rate in candidates)
+    spent += steps * len(candidates)
+    candidates = [rate for _, rate in scored[:len(candidates) // 2]]
+    print(f"budget {steps:>2} steps, keep {candidates}")
+    steps *= 2
+print(f"winner: {candidates[0]}, total steps spent {spent}")
+```
+
+What is new here:
+
+* Three rounds: 8 candidates with 10 steps, 4 with 20, 2 with 40, so `total steps spent 240`. Giving all eight the
+  full 40 steps would cost 320.
+* A rate that is far too large makes the loss explode and is thrown out in the first round - no more time is
+  wasted on it.
+* The risk: a setting that starts slowly but finishes best can be eliminated early. Halving suits cases where
+  early performance is a fair preview of final performance.
+* In a real project the score is a validation score, never the training loss used in this toy.
+
 ## Common mistakes
 
 * **Tuning on the test set** - choosing the setting with the best test score and then reporting that score. It is
@@ -314,6 +376,19 @@ print(study.best_params, round(study.best_value, 3))
   top of the range.
 * **Re-tuning after every test-set look.** Each look leaks a little; after a few rounds the test set is just
   another validation set.
+
+## Try it yourself
+
+Three short drills. Count before you run.
+
+1. **Price of a grid.** A grid has 5 values of `max_depth`, 4 of `learning_rate` and 3 of `max_leaf_nodes`, with
+   5-fold CV and a final refit. How many fits? *Expected:* `301`.
+2. **A log scale.** Print `10 ** e` for `e` in `[-3, -2, -1, 0]`. How are neighbouring values related?
+   *Expected:* `0.001 0.01 0.1 1`, each ten times the one before.
+3. **A third hyperparameter.** In the first code example, let `predict` optionally weigh each neighbour's vote by
+   `1 / (distance + 0.001)` and add `weighted` (False or True) to the grid. *Expected:* 16 candidates and 80 fits.
+
+Write down your budget and your search space before you start; it stops you from searching until luck agrees.
 
 ## Mini assignment
 

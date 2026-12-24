@@ -49,6 +49,28 @@ quiz:
       System.out.println(files);
     answer: "[V10__a.sql, V1__c.sql, V2__b.sql]"
     explanation: Plain string sorting compares character by character, so V10 sorts before V2 - which is why Flyway parses versions as numbers.
+  - type: output
+    question: "What does this plain-Java code print?"
+    code: |
+      var env = java.util.Map.of("DB_URL", "jdbc:postgresql://db/library");
+      String url = env.getOrDefault("DB_URL", "jdbc:postgresql://localhost/library");
+      String port = env.getOrDefault("PORT", "8080");
+      System.out.println(url.contains("localhost") + " " + port);
+    answer: "false 8080"
+    explanation: >
+      DB_URL is set, so the default is not used; PORT is not set, so the default 8080 applies. One artifact behaves
+      differently in each environment only through its configuration.
+  - type: choice
+    question: You must rename the column name of author to full_name, and you want to be able to roll back. What is the safe plan?
+    options:
+      - "Rename the column and deploy the new code in one release"
+      - "Add full_name and copy the data, deploy code that writes both and reads full_name, and drop name in a later release"
+      - "Edit V1 so that the column was always called full_name"
+      - "Set ddl-auto=update and let Hibernate rename it"
+    answer: 1
+    explanation: >
+      This is the expand and contract pattern. At every step the previous version of the application still finds the
+      columns it needs, so redeploying the old image stays possible.
 exercise:
   prompt: >
     Flyway orders migrations by version number, not alphabetically. Write the ordering: accept only files named
@@ -257,6 +279,9 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write                  # lets GITHUB_TOKEN push to ghcr.io
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -265,9 +290,15 @@ jobs:
           java-version: "21"
           cache: maven
       - run: ./mvnw -B verify            # unit, slice and Testcontainers tests
-      - name: Build image
+      - name: Build and push image
         if: github.ref == 'refs/heads/main'
-        run: docker build -t ghcr.io/${{ github.repository }}:${{ github.sha }} .
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}:${GITHUB_SHA}"    # ,, = lowercase, required for image names
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker build -t "$IMAGE" .
+          docker push "$IMAGE"
 ```
 
 ## Step-by-step walkthrough
@@ -287,6 +318,43 @@ jobs:
 7. Rollback = deploy the previous tag. This only works if migrations are **backward compatible** with the previous
    version: add columns first, deploy code that uses them, and remove old columns in a later release.
 
+## Another worked example
+
+The first example set up the pipeline. This one shows the decision that runs after a deploy: a **deployment gate**
+that asks the new version's readiness probe several times and either keeps it or rolls back. A list of probe
+results stands in for the real HTTP calls.
+
+```java
+import java.util.*;
+
+public class Main {
+    static String deploy(String newTag, String oldTag, List<String> probes, int neededInARow) {
+        int ok = 0;
+        for (int attempt = 1; attempt <= probes.size(); attempt++) {
+            String status = probes.get(attempt - 1);
+            ok = status.equals("UP") ? ok + 1 : 0;       // one failure resets the streak
+            System.out.println("  probe " + attempt + ": " + status + " (streak " + ok + ")");
+            if (ok == neededInARow) return "keep " + newTag;
+        }
+        return "rollback to " + oldTag;
+    }
+
+    public static void main(String[] args) {
+        System.out.println(deploy("1.4.0", "1.3.2", List.of("DOWN", "UP", "UP", "UP", "UP"), 3));
+        System.out.println(deploy("1.5.0", "1.4.0", List.of("DOWN", "UP", "DOWN", "UP", "DOWN"), 3));
+    }
+}
+```
+
+What is new here:
+
+* A starting application is `DOWN` at first, so one failure must not cause a rollback. The gate waits.
+* Requiring three `UP` results **in a row** rejects a "flapping" version that answers only now and then.
+* The first run prints probes 1 to 4 with streaks `0 1 2 3` and ends with `keep 1.4.0`. The second prints five
+  probes with streaks `0 1 0 1 0` and ends with `rollback to 1.4.0`.
+* Rolling back is just deploying the previous tag, which is why every build needs its own tag and why
+  migrations must stay backward compatible.
+
 ## Common mistakes
 
 * **`ddl-auto: update` in production** - no history, no review, no rollback, and some changes are never applied.
@@ -297,6 +365,20 @@ jobs:
 * **Health checks that call slow external services** on every probe, causing restarts when a dependency is merely
   slow. Keep liveness cheap.
 * **Deploying without the tests** "just this once".
+
+## Try it yourself
+
+Three drills.
+
+1. **Stricter gate.** Run the first probe list with `neededInARow` equal to `5`. *Expected:* the result is
+   `rollback to 1.3.2`, because there are only four `UP` results.
+2. **Call the probes.** Permit `/actuator/health/**` in your `SecurityConfig`, start the app with the `prod` profile
+   and `curl` `/actuator/health/liveness` and `/actuator/health/readiness` on port 8080. *Expected:* both answer with
+   `{"status":"UP"}`.
+3. **Watch a graceful stop.** Add a temporary endpoint that sleeps for 5 seconds, call it, and stop the app with
+   `Ctrl+C` while the request is running. *Expected:* the request still gets its response and then the app exits.
+
+Practise the rollback before you need it: a plan that has never been tried is only a hope.
 
 ## Mini assignment
 

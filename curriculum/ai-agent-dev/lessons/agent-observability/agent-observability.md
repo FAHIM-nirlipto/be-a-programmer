@@ -48,6 +48,26 @@ quiz:
       - "The Authorization header of a tool request"
     answer: 3
     explanation: Traces are read by many people and kept for a long time. Mask secrets and personal data before you store them.
+  - type: output
+    question: What does this print?
+    code: |
+      calls = ["a", "b", "a", "a"]
+      seen, again = set(), 0
+      for call in calls:
+          again += call in seen
+          seen.add(call)
+      print(again, len(seen))
+    answer: "2 2"
+    explanation: The third and fourth calls were seen before, so again is 2. The set holds only the two different values.
+  - type: choice
+    question: The error rate doubled after a release. What helps you most to find out why?
+    options:
+      - "Reading some failed traces of the new version and finding the first unreasonable step"
+      - "Looking at the error rate chart for a longer time"
+      - "Deleting the old traces so that only new data remains"
+      - "Printing only the final answer of each run"
+    answer: 0
+    explanation: The metric says that something is wrong. The traces show what the model saw and did, so they show why.
 exercise:
   prompt: >
     Print one JSON object per event, with the keys sorted, and replace the value of every key in `SECRET` with `***`.
@@ -218,6 +238,51 @@ OpenTelemetry is a common open standard for traces, and it has conventions for g
 conventions still had the status *Development*, so names can change. Keep your span code in one small module, so that you
 can rename a field in one place.
 
+## Another worked example
+
+One trace explains one run. With many saved runs you can compare prompt versions and find a pattern that nobody sees in a
+single run, such as an agent that repeats the same tool call.
+
+```python
+# Saved runs, made short: (run id, prompt version, tool calls, final status)
+RUNS = [
+    ("r1", "v3", [("get_order", 17), ("track", "BD9")], "finished"),
+    ("r2", "v3", [("get_order", 18), ("track", "BD4")], "finished"),
+    ("r3", "v4", [("get_order", 17), ("get_order", 17), ("get_order", 17)], "turn_limit"),
+    ("r4", "v4", [("get_order", 19), ("track", "BD7")], "finished"),
+    ("r5", "v4", [("search", "refund"), ("search", "refund")], "finished"),
+]
+
+def repeated(calls):
+    seen, again = set(), 0
+    for call in calls:
+        again += call in seen
+        seen.add(call)
+    return again
+
+report = {}
+for run_id, version, calls, status in RUNS:
+    row = report.setdefault(version, {"runs": 0, "calls": 0, "not_finished": 0, "loops": []})
+    row["runs"] += 1
+    row["calls"] += len(calls)
+    row["not_finished"] += status != "finished"
+    if repeated(calls):
+        row["loops"].append(run_id)
+
+for version, row in sorted(report.items()):
+    print(f"{version}: {row['runs']} runs, {row['calls'] / row['runs']:.1f} calls per run, "
+          f"{row['not_finished']} not finished, repeated calls in {row['loops']}")
+```
+
+What is new here:
+
+* This is a **metric** built from traces: numbers for many runs, grouped by one field. It works only because every run
+  recorded its prompt version.
+* A call counts as repeated when the tool **and** the argument are the same as before.
+* Run `r5` finished, so the status looks good, but it paid twice for the same search.
+* The output is `v3: 2 runs, 2.0 calls per run, 0 not finished, repeated calls in []` and
+  `v4: 3 runs, 2.3 calls per run, 1 not finished, repeated calls in ['r3', 'r5']`.
+
 ## Common mistakes
 
 * **Logging only the final answer.** You know that it failed, but not where.
@@ -227,6 +292,18 @@ can rename a field in one place.
 * **Secrets and personal data in traces.** Mask them *before* writing. Deleting them later is hard, because copies exist.
 * **Fixing the step that crashed.** The crash is often only the place where an earlier mistake became visible.
 * **Keeping everything forever.** Choose a storage time. Keep all failed runs and a sample of the successful ones.
+
+## Try it yourself
+
+Use the two programs above.
+
+1. In the tracer's `SCRIPT`, call `track` with `{"code": "BD9"}` instead of `None`. *Expected:* `tool track` has the status `ok` and the result
+   `in transit`.
+2. In the report, add a run `("r6", "v3", [("track", "BD9"), ("track", "BD9")], "finished")`. *Expected:* the `v3` line
+   shows `3 runs` and `repeated calls in ['r6']`.
+3. Print the run ids that are not finished, one per line, under each version line. *Expected:* only `r3`, under `v4`.
+
+When a number looks strange, open one of the runs behind it and read the trace.
 
 ## Mini assignment
 

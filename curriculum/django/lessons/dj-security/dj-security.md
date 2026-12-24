@@ -48,6 +48,24 @@ quiz:
       - "Only for GET requests"
     answer: 1
     explanation: CSRF abuses credentials the browser sends by itself (cookies). DRF enforces CSRF for SessionAuthentication, not for token or JWT authentication.
+  - type: output
+    question: What does this print?
+    code: |
+      allowed = ["campus-events.example.org", ".campus.edu"]
+      def ok(host):
+          return any(host == a or (a.startswith(".") and (host == a[1:] or host.endswith(a))) for a in allowed)
+      print(ok("cse.campus.edu"), ok("campus.edu"), ok("evilcampus.edu"))
+    answer: "True True False"
+    explanation: A leading dot in ALLOWED_HOSTS matches the domain and its subdomains. evilcampus.edu does not end with .campus.edu, so it is refused.
+  - type: choice
+    question: A student calls GET /api/registrations/57/ and sees another student's registration. The request is authenticated. What is the flaw?
+    options:
+      - "SQL injection"
+      - "Broken access control, because the queryset or object permission does not limit rows to the owner"
+      - "Cross-site scripting"
+      - "Clickjacking"
+    answer: 1
+    explanation: Being logged in is not enough. Scope get_queryset() to request.user or add an object permission, so that changing the id in the URL gains nothing.
 exercise:
   prompt: >
     This home-made renderer puts event titles straight into HTML, so a title containing a script tag would run in
@@ -196,6 +214,39 @@ DJANGO_SETTINGS_MODULE=config.settings.prod python manage.py check --deploy
 7. `ScopedRateThrottle` with `throttle_scope = "login"` on the token view slows down password guessing.
 8. `check --deploy` lists missing production settings - run it in CI against your production settings module.
 
+## Another worked example
+
+Password guessing against the login endpoint is slowed by throttling. This script shows how a sliding window limit of
+five attempts per minute behaves, the idea behind DRF's rate throttle.
+
+```python
+LIMIT = 5
+WINDOW = 60
+history = {}
+
+def allow(client, now):
+    recent = [t for t in history.get(client, []) if now - t < WINDOW]
+    if len(recent) >= LIMIT:
+        history[client] = recent
+        return f"429 retry in {WINDOW - (now - recent[0])}s"
+    recent.append(now)
+    history[client] = recent
+    return "200"
+
+for second in [0, 5, 10, 15, 20, 25, 30]:
+    print(f"t={second:>2} attacker {allow('10.0.0.9', second)}")
+print("t=30 student ", allow("10.0.0.7", 30))
+print("t=61 attacker", allow("10.0.0.9", 61))
+```
+
+What is new here:
+
+* The limit is counted per client, so one attacker does not block other students.
+* A rejected attempt is not added to the history, which is also how DRF behaves.
+* In production the history lives in a shared cache such as Redis, so that all processes see the same counts.
+* The output shows five `200` answers at t=0 to t=20, then `429 retry in 35s` at t=25 and `429 retry in 30s` at
+  t=30, then `200` for the student and `200` again for the attacker at t=61.
+
 ## Common mistakes
 
 * **`DEBUG = True` in production** - error pages reveal settings, paths and SQL.
@@ -205,6 +256,20 @@ DJANGO_SETTINGS_MODULE=config.settings.prod python manage.py check --deploy
 * **`@csrf_exempt` on session-authenticated views** to silence a 403.
 * **Trusting client-side checks**, ids in URLs or `is_admin` flags sent in the request body.
 * **Storing passwords with `hashlib.sha256(password)`** - fast, unsalted hashes are cracked in minutes.
+
+## Try it yourself
+
+Work with the throttle simulation and the escaping function from this lesson.
+
+1. Change `LIMIT` to `2` and run the same loop.
+   *Expected:* for the attacker only t=0 and t=5 get `200`, and every later attempt before t=60 gets `429`.
+2. Run `html.escape("a < b & c")`.
+   *Expected:* `a &lt; b &amp; c`.
+3. Write `safe_next(url)` that allows only local paths for a redirect after login: it must start with one `/` and not
+   with `//`. Test `/events/`, `//evil.example.com` and `https://evil.example.com`.
+   *Expected:* `True`, `False`, `False`.
+
+Django ships `url_has_allowed_host_and_scheme` for the third case; use it in real projects.
 
 ## Mini assignment
 

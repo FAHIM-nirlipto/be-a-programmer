@@ -95,9 +95,9 @@
   --color-brand: var(--brand);
   --color-spark: var(--spark);
   --color-code-bg: var(--code-bg);
-  --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-display: "Bricolage Grotesque Variable", "Inter Variable", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono Variable", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --font-sans: "Inter Variable", "Noto Sans Bengali Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Bricolage Grotesque Variable", "Anek Bangla Variable", "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", "Noto Sans Bengali Variable", ui-monospace, "Cascadia Mono", Consolas, monospace;
 }
 
 @theme {
@@ -120,6 +120,10 @@
     text-wrap: balance;
     letter-spacing: -0.02em;
   }
+  /* Bangla letters join at the top line and carry marks above and below it: no tight spacing, more line height. */
+  :lang(bn) :is(h1, h2, h3, .font-display) {
+    letter-spacing: normal;
+  }
   /* Browsers give fieldset min-width: min-content, so one long code line would widen the whole page. */
   fieldset {
     min-width: 0;
@@ -134,6 +138,12 @@
 }
 
 @layer utilities {
+  :lang(bn) h1 {
+    line-height: 1.25;
+  }
+  :lang(bn) :is(h2, h3) {
+    line-height: 1.35;
+  }
   .text-gradient {
     color: var(--accent-strong);
   }
@@ -157,6 +167,9 @@
 /* ---------------------------------------------------------------- lesson prose */
 .prose-lesson {
   @apply text-[15.5px] leading-7 text-fg;
+}
+:lang(bn) .prose-lesson {
+  @apply text-[16px] leading-8;
 }
 .prose-lesson > * + * {
   margin-top: 1rem;

@@ -47,6 +47,25 @@ quiz:
       }
     answer: "Setup OK"
     explanation: javac produced Main.class; java Main ran it and printed the text.
+  - type: output
+    question: What does this print on a correctly installed JDK 21?
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println(System.getProperty("java.class.version"));
+          }
+      }
+    answer: "65.0"
+    explanation: Every Java release has its own class file version. Java 17 writes and runs up to 61, Java 21 up to 65.
+  - type: choice
+    question: A program compiles fine with `javac`, but `java Main` fails with `UnsupportedClassVersionError`. What is the most likely cause?
+    options:
+      - "The source code has a missing semicolon"
+      - "javac and java come from different JDK versions, and java is the older one"
+      - "Main.java is in the wrong folder"
+      - "JAVA_HOME contains a space"
+    answer: 1
+    explanation: A newer javac wrote a class file that the older java cannot read. Compare `javac -version` with `java -version` and fix the PATH order.
 exercise:
   prompt: >
     Write the "installation check" program you will run after installing the JDK. It must print exactly
@@ -196,6 +215,44 @@ java Main.java       # Java 11+: compile in memory and run, one step
 5. `java Main.java` uses the **source-file launcher**: it compiles in memory and runs immediately. Use it for
    quick experiments; real projects use `javac` (or Maven/Gradle) so the compiled classes can be packaged.
 
+## Another worked example
+
+The first program showed *where* Java lives. This one answers a different question that comes up on a colleague's
+machine: *is this a full JDK, and which class files can it run?* Save it as `Main.java` and run it with
+`java Main.java`.
+
+```java
+import javax.tools.ToolProvider;
+
+public class Main {
+    public static void main(String[] args) {
+        // the major version of the Java that is running this program
+        int major = Runtime.version().feature();
+
+        // a compiler object exists only when a full JDK is running
+        boolean hasCompiler = ToolProvider.getSystemJavaCompiler() != null;
+
+        // the newest class file format this Java can read
+        String classVersion = System.getProperty("java.class.version");
+
+        System.out.println("Running Java " + major);
+        System.out.println("Compiler available: " + hasCompiler);
+        System.out.println("Class file version: " + classVersion);
+    }
+}
+```
+
+What is new here:
+
+* **`ToolProvider.getSystemJavaCompiler()`** gives you the compiler that is built into the JDK. On a runtime-only
+  installation it returns `null`, which means "there is no compiler here".
+* **Class file version** is a number stamped into every `.class` file. Java 21 uses `65`; Java 17 uses `61`. An
+  older `java` refuses a newer file with `UnsupportedClassVersionError` - the classic symptom of two JDKs on one
+  machine.
+* **`import`** at the top tells the compiler where `ToolProvider` comes from.
+* On JDK 21 the output is exactly `Running Java 21`, `Compiler available: true` and `Class file version: 65.0`, on
+  three lines.
+
 ## Common mistakes
 
 * **Not reopening the terminal** after changing environment variables. The old window still has the old `PATH`.
@@ -206,6 +263,20 @@ java Main.java       # Java 11+: compile in memory and run, one step
 * **Saving the file as `Main.java.txt`.** Windows hides known extensions by default; turn on *File name
   extensions* in Explorer.
 * **IDE using a different JDK than the terminal.** Check the project SDK setting in the IDE.
+
+## Try it yourself
+
+Three short drills. Do them in a terminal on your own machine.
+
+1. **Find every Java.** Run `where java` (Windows) or `which -a java` (Linux/macOS). *Expected:* the first line of
+   the list is inside your JDK 21 folder.
+2. **Make a classic mistake on purpose.** Compile `Main.java` with `javac`, then run `java Main.class`.
+   *Expected:* `Error: Could not find or load main class Main.class`.
+3. **Compile for an older Java.** Run `javac --release 17 Main.java`, then `javap -v Main.class` and look near the
+   top. *Expected:* `major version: 61`.
+
+If a command behaves strangely, run `java -version` and `javac -version` first - most setup puzzles are solved by
+those two lines.
 
 ## Mini assignment
 

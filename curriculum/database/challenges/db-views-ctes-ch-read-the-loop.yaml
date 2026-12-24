@@ -1,0 +1,49 @@
+id: db-views-ctes-ch-read-the-loop
+title: "Code reading: the list that went the wrong way"
+module: db-views-ctes
+type: code-reading
+difficulty: medium
+minutes: 10
+objective: Trace a recursive CTE round by round and recognise in which direction it walks a tree.
+lessons: [db-views-ctes]
+language: sql
+instructions: |
+  Sajid is on leave. The office wants a list of **everybody who works under him**, so that they can be told. A colleague wrote
+  the query below on the `hr` data. In that table Sajid (id 3) reports to Rumana, Rumana reports to Zahid, and Tushar,
+  Mehjabin and Pavel report to Sajid.
+
+  The query runs without an error, but the list looks strange.
+code: |
+  WITH RECURSIVE team AS (
+      SELECT id, first_name, manager_id, 0 AS level
+      FROM employees
+      WHERE id = 3
+      UNION ALL
+      SELECT e.id, e.first_name, e.manager_id, t.level + 1
+      FROM employees e
+      JOIN team t ON e.id = t.manager_id
+      WHERE t.level < 10
+  )
+  SELECT first_name FROM team WHERE level > 0 ORDER BY level;
+question: What does the query return, and what must change?
+options:
+  - "Tushar, Mehjabin and Pavel in an uncertain order; only `ORDER BY level, first_name` is missing"
+  - "Rumana and Zahid, his bosses; the join must be `e.manager_id = t.id`"
+  - "Only Sajid; the anchor must be `WHERE manager_id = 3` and the rest is right"
+  - "Rumana ten times, because of `t.level < 10`; the limit must be removed"
+answer: 1
+hints:
+  - "Write down the anchor row with all its columns. What is its manager_id?"
+  - "In round 1 the join looks for an employee whose id equals that number. Who is that?"
+  - "Round 2 does the same with the row from round 1. It ends at the person whose manager_id is NULL."
+explanation: |
+  Trace it. Round 0: Sajid, `manager_id` 2. Round 1 looks for `e.id = 2` and finds Rumana, `manager_id` 1. Round 2 finds
+  Zahid, whose `manager_id` is NULL. In round 3 nothing equals NULL, so the recursion ends. `level > 0` removes Sajid, and
+  Rumana and Zahid remain.
+
+  `e.id = t.manager_id` asks "who is the boss of the people I have?" and climbs up. For the team we need "whose boss is one
+  of the people I have?", which is `e.manager_id = t.id`.
+
+  The third option is a trap: with that anchor and the unchanged join, the query would start at the three team members and
+  climb up from there, visiting Sajid, Rumana and Zahid three times. The `level < 10` is only a safety limit against circles
+  in the data. It never takes effect here, and it is a good habit.

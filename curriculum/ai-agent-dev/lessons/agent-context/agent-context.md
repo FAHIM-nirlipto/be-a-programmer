@@ -52,6 +52,24 @@ quiz:
       - "Its place makes no difference"
     answer: 0
     explanation: A prompt cache reuses the unchanged beginning of a request. A value that changes in the first line makes everything after it new.
+  - type: output
+    question: An agent keeps only a preview of a long result. What does this print?
+    code: |
+      log = [f"line {n}" for n in range(1, 101)]
+      preview = log[:2]
+      print(f"{len(log)} lines, showing {len(preview)}: {preview}")
+    answer: |
+      100 lines, showing 2: ['line 1', 'line 2']
+    explanation: The model sees two lines and also learns that there are 100. It can then ask for another part, so nothing is lost and little space is used.
+  - type: choice
+    question: The user said at the start "never restart the production server". Which place keeps this rule safest during a long run?
+    options:
+      - "In the oldest message, because the model read it first"
+      - "In the pinned facts that your code writes into every request"
+      - "In the summary that the model writes during compaction"
+      - "Nowhere special; the model will remember an important rule"
+    answer: 1
+    explanation: Old messages are compacted or dropped, and a summary may leave a detail out. A pinned fact is kept by your own code and is written again every time.
 exercise:
   prompt: >
     Long tool results fill the context. Write `shorten(text, limit)`. If the text has at most `limit` characters, return it unchanged.
@@ -227,6 +245,45 @@ if count.input_tokens > 100_000:        # your own limit, far below the maximum 
    compactions happen.
 6. `build` puts the parts in a fixed order, from the most stable to the most recent.
 
+## Another worked example
+
+Compaction shortens history after the fact. **Just-in-time loading** keeps a big result out of the context from the
+start: the full text is stored in your program, the model gets a short handle with a preview, and a second tool reads
+only the part it asks for.
+
+```python
+STORE = {}
+
+def save_result(text, preview_lines=2):
+    name = f"result-{len(STORE) + 1}"
+    STORE[name] = text.splitlines()
+    head = "\n".join(STORE[name][:preview_lines])
+    return f"{name}: {len(STORE[name])} lines. Preview:\n{head}\n(use read_part or find to see more)"
+
+def read_part(name, start, count=3):
+    if name not in STORE:
+        return f"Error: unknown result {name}. Known: {', '.join(STORE) or 'none'}."
+    return "\n".join(STORE[name][start - 1:start - 1 + count])
+
+def find(name, word):
+    hits = [f"{n}: {line}" for n, line in enumerate(STORE[name], 1) if word in line]
+    return "\n".join(hits[:5]) or f"no line contains {word!r}"
+
+log = "\n".join("ERROR disk full" if n == 137 else f"INFO request {n} ok" for n in range(1, 201))
+context = save_result(log)
+print(context)
+print(find("result-1", "ERROR"))
+print(read_part("result-1", 136))
+print(len(log), "characters stored,", len(context), "sent")
+```
+
+What is new here:
+
+* The model receives a **name** it can use later, the total size and two sample lines, instead of 200 lines.
+* `find` answers the real question directly. Line `137` is the only line with `ERROR`.
+* `read_part` shows the neighbours of that line: request 136, the error, and request 138.
+* Nothing is lost. Compare the last line of the output: 3887 characters are stored, but only 101 are sent.
+
 ## Common mistakes
 
 * **Cutting without telling.** If text was removed, say so. Otherwise the model treats the rest as complete.
@@ -236,6 +293,19 @@ if count.input_tokens > 100_000:        # your own limit, far below the maximum 
 * **Putting everything in "to be safe".** Ten documents of which one is relevant are worse than that one document.
 * **A clock or a random id at the top of the system prompt.** It makes the prompt cache useless in every turn.
 * **Using one provider's token counts for another model.** Tokenizers differ, so count with the model you use.
+
+## Try it yourself
+
+Three short drills.
+
+1. **Turn off the cut.** In the first example, change the default `max_words=12` to `max_words=100` and run it again.
+   *Expected:* no `[cut ...]` note anywhere; the lines show `65 words`, then `83 words -> compacted to 40`, then
+   `57 words`, so the compaction now happens one question earlier.
+2. **Search for nothing.** In the second example, call `find("result-1", "WARN")`. *Expected:* `no line contains 'WARN'`.
+3. **Read past the end.** Call `read_part("result-1", 199, 5)`. *Expected:* only the two lines for requests 199 and 200,
+   with no error.
+
+Whenever a run gets expensive, print what each part of the context weighs before you change anything.
 
 ## Mini assignment
 

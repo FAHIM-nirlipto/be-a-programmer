@@ -50,6 +50,24 @@ quiz:
       print(f"[{item:<6}|{price:>8.2f}]")
     answer: "[Tea   |   45.50]"
     explanation: "<6 left-aligns in 6 characters; >8.2f right-aligns a float with 2 decimals in 8 characters."
+  - type: output
+    question: What does this print?
+    code: |
+      print("report.csv".strip(".csv"))
+      print("report.csv".removesuffix(".csv"))
+    answer: |
+      report
+      report
+    explanation: "Both happen to give the same result here: strip removes any of the characters . c s v from both ends and stops at r and t. With a name such as \"sales.csv\" strip would return \"ale\", so removesuffix is the correct tool."
+  - type: choice
+    question: "`text = \"a,b\"`. Which statement is true?"
+    options:
+      - "text.find(\";\") raises ValueError"
+      - "text.find(\";\") returns -1, while text.index(\";\") raises ValueError"
+      - "Both return -1"
+      - "Both return None"
+    answer: 1
+    explanation: find reports absence with -1 and index reports it with an exception. Remember that -1 is also a valid index, so test the result of find before slicing with it.
 exercise:
   prompt: >
     Turn the messy user input into a clean, title-cased full name with single spaces and print it:
@@ -166,9 +184,49 @@ print("report_2026.csv".removesuffix(".csv").removeprefix("report_"))
 6. The receipt uses alignment specs: names left-aligned in 10 characters, quantities right-aligned in 4, totals in
    10 with 2 decimals. `{'Item':<10}` formats a literal string inside the f-string (note the different quotes).
 7. `:.1%` multiplies by 100 and adds `%` (`25.6%`); `:03d` zero-pads (`007`); `{grand=}` prints
-   `grand=525.5`.
+   `grand=481.0`.
 8. `removesuffix` and `removeprefix` strip exact text from the ends, leaving `2026`. (Do not use `strip(".csv")`
    for this - `strip` removes any of those *characters*, not the word.)
+
+## Another worked example
+
+The first example cleaned single values. Here a whole block of messy log text must be turned into a tidy report:
+several lines, fields separated by `|`, inconsistent spaces and capitals, and a secret that must not be printed.
+
+```python
+log = """
+2026-03-01 | ERROR |  Payment failed: card=4111222233334444
+2026-03-01 | info  |  User logged in
+2026-03-02 | Error |  Disk almost full
+"""
+
+errors = []
+for line in log.strip().splitlines():
+    date, level, message = (part.strip() for part in line.split("|"))
+    if level.casefold() != "error":
+        continue
+    before, found, card = message.partition("card=")
+    if found:
+        message = before + found + "*" * (len(card) - 4) + card[-4:]
+    errors.append(f"{date[5:]}  {message}")
+
+print(f"{'ERRORS: ' + str(len(errors)):=^40}")
+print("\n".join(errors))
+print(errors[0].count("*"), "Disk" in errors[1])
+```
+
+What is new here:
+
+* **`splitlines()` after `strip()`** turns a triple-quoted block into three clean lines, without empty ones at the
+  start or end.
+* **`partition("card=")` always returns three pieces**: the text before, the separator and the text after. When the
+  separator is absent the last two are empty strings, so `if found:` is a safe test where `split` would need a length
+  check.
+* **Slices mask and shorten.** `card[-4:]` keeps the last four digits and `date[5:]` turns `2026-03-01` into `03-01`.
+* **`:=^40` centres a text** in 40 characters and fills the rest with `=`. The first output line is
+  `===============ERRORS: 2================`.
+* The next two lines are `03-01  Payment failed: card=************4444` and `03-02  Disk almost full`, and the last
+  line is `12 True`.
 
 ## Common mistakes
 
@@ -181,6 +239,18 @@ print("report_2026.csv".removesuffix(".csv").removeprefix("report_"))
 * **Backslashes in Windows paths.** `"C:\new"` contains a newline. Use a raw string, forward slashes, or better,
   `pathlib`.
 * **Case-sensitive comparisons of user input.** Compare `a.casefold() == b.casefold()`.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, and compare with the expected result.
+
+1. **Initials.** From `"  abdul   karim khan "` print the initials in capitals joined by dots. *Expected:* `A.K.K`.
+2. **Count vowels.** Count the vowels (`a e i o u`, either case) in `"Programming In Python"`. *Expected:* `5`.
+3. **Aligned prices.** For `[("Pen", 7.5), ("Notebook", 120)]` print each name left-aligned in 10 characters,
+   followed by the price right-aligned in 8 with two decimals, wrapped in `[` and `]`. *Expected:*
+   `[Pen           7.50]` and `[Notebook    120.00]`.
+
+When output does not line up or a comparison fails, print `repr(text)` - it shows the hidden spaces and newlines.
 
 ## Mini assignment
 

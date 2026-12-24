@@ -53,6 +53,29 @@ quiz:
       - "Indexes are deleted automatically after a day"
     answer: 1
     explanation: Indexes are copies of data kept in sorted order. They speed up reads that use them and cost time and space on every write.
+  - type: output
+    question: What does this Python program print?
+    code: |
+      import sqlite3
+      db = sqlite3.connect(":memory:")
+      db.execute("CREATE TABLE t (id INTEGER PRIMARY KEY, a TEXT, b TEXT)")
+      db.execute("CREATE INDEX idx_t_a ON t(a)")
+      for sql in ["SELECT id FROM t WHERE a = 'x'", "SELECT b FROM t WHERE a = 'x'"]:
+          plan = db.execute("EXPLAIN QUERY PLAN " + sql).fetchone()[3]
+          print("COVERING" in plan)
+    answer: |-
+      True
+      False
+    explanation: The index holds column a and the rowid (id), so the first query is answered from the index alone. The second also needs b, which is only in the table, so the index is used but it is not covering.
+  - type: choice
+    question: "A screen runs WHERE customer_id = 1 ORDER BY ordered_at DESC. Why can an index on (customer_id, ordered_at) help with the ORDER BY too?"
+    options:
+      - "Indexes always sort every result, whatever the columns"
+      - "Within one customer_id the index entries are already in ordered_at order, so no separate sort is needed"
+      - "ORDER BY is ignored when an index exists"
+      - "The index changes the order of the rows in the table"
+    answer: 1
+    explanation: A composite index is sorted by customer_id and then by ordered_at. After jumping to one customer, the database can read the entries backwards to get newest first without sorting.
 ---
 
 ## Why it matters
@@ -152,6 +175,45 @@ SELECT id FROM orders WHERE ordered_at >= '2025-03-01';
 Oracle and PostgreSQL use the same idea: `CREATE INDEX emp_last_name_ix ON employees(last_name);` and their plans
 show `INDEX RANGE SCAN` (Oracle) or `Index Scan using ...` (PostgreSQL) instead of SQLite's `SEARCH`.
 
+## Another worked example
+
+A shop has two slow screens. The first shows one customer's order history, **newest first**. The second searches
+a customer by name, **ignoring capital letters**. Both can be fixed, but not with a plain single-column index.
+
+```sql dataset=shop
+-- Screen 1: filter AND sort
+EXPLAIN QUERY PLAN
+SELECT id, ordered_at, status FROM orders
+WHERE customer_id = 1 ORDER BY ordered_at DESC;
+
+CREATE INDEX idx_orders_customer_date ON orders(customer_id, ordered_at);
+
+EXPLAIN QUERY PLAN
+SELECT id, ordered_at, status FROM orders
+WHERE customer_id = 1 ORDER BY ordered_at DESC;
+
+-- Screen 2: a function on the column needs an index on the same expression
+EXPLAIN QUERY PLAN
+SELECT id, name FROM customers WHERE lower(name) = 'eva rahman';
+
+CREATE INDEX idx_customers_lower_name ON customers(lower(name));
+
+EXPLAIN QUERY PLAN
+SELECT id, name FROM customers WHERE lower(name) = 'eva rahman';
+
+SELECT id, name FROM customers WHERE lower(name) = 'eva rahman';
+```
+
+What is new here:
+
+* The first plan has two steps: `SCAN orders` and `USE TEMP B-TREE FOR ORDER BY`, which means "I read
+  everything, then I sorted it myself".
+* After creating the composite index the plan is a single `SEARCH orders USING INDEX idx_orders_customer_date`.
+  The sort step has disappeared, because the index already keeps one customer's orders in date order.
+* `lower(name) = ...` starts as `SCAN customers`. An **expression index** stores the result of `lower(name)`, so
+  the plan becomes a `SEARCH`. The query must use the same expression as the index.
+* The last query returns `5`, `Eva Rahman` - with or without the index, the answer is the same.
+
 ## Common mistakes
 
 * **Indexing without measuring.** Look at the plan of the slow query first; add the index that changes it.
@@ -164,6 +226,21 @@ show `INDEX RANGE SCAN` (Oracle) or `Index Scan using ...` (PostgreSQL) instead 
 * **Forgetting foreign-key indexes.** Joins and parent deletes become full scans of the child table.
 * **Too many indexes on write-heavy tables.** Every insert updates every index. Drop indexes nobody uses.
 * **Indexing low-selectivity columns.** An index on `status` with five values rarely beats a scan.
+
+## Try it yourself
+
+Three drills on the `hr` dataset. Put `EXPLAIN QUERY PLAN` in front of each query.
+
+1. **From SCAN to SEARCH.** Look at the plan for `SELECT * FROM employees WHERE department_id = 2`, create an
+   index on `department_id`, and look again. *Expected:* first `SCAN employees`, then
+   `SEARCH employees USING INDEX` with your index name.
+2. **An index you already have.** Check the plan for `WHERE email = 'tushar@corp.example'` without creating
+   anything. *Expected:* a `SEARCH` using `sqlite_autoindex_employees_1`, the index behind `UNIQUE`.
+3. **The leftmost prefix.** Compare `SELECT * FROM assignments WHERE employee_id = 5` with `WHERE project_id = 2`,
+   then fix the slow one. *Expected:* the first is a `SEARCH` thanks to the primary key; the second is a `SCAN`
+   until you create an index on `project_id`.
+
+Always read the plan before and after. An index that does not change the plan is only extra cost.
 
 ## Mini assignment
 

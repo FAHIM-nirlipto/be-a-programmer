@@ -1,0 +1,124 @@
+id: prod-roadmaps-ch-fill-the-board
+title: "Fill the board without cheating"
+module: prod-roadmaps
+type: write-code
+difficulty: medium
+minutes: 30
+objective: Sort themes into now, next and later by evidence and by the capacity that is really free.
+lessons: [prod-roadmaps]
+language: python
+instructions: |
+  BhortiDesk (an invented admission service) wants a first draft of its roadmap from a list of themes that is already in
+  order of priority.
+
+  Input (stdin):
+
+  ```text
+  people weeks reserve        reserve = percent of the time kept free
+  n
+  theme|effort|evidence       n lines, most important first
+  ```
+
+  `effort` is a whole number of person-weeks. `evidence` is `strong` or `weak`. `n` can be 0.
+
+  The capacity is people × weeks × (100 - reserve) / 100, rounded **down** to a whole number. Go through the themes in the
+  given order:
+
+  * weak evidence: the theme goes to **later**, however small it is;
+  * strong evidence and the effort still fits into the capacity that is left: **now** (its effort is used up);
+  * strong evidence, but it does not fit: **next**. A smaller theme further down may still fit into now.
+
+  Print four lines. Separate the names with a comma and a space, and print `-` for an empty column.
+
+  Example input:
+
+  ```text
+  4 6 25
+  4
+  Save the form|10|strong
+  Fewer rejected photos|9|strong
+  Fees without the bank|2|weak
+  Form number by SMS|3|strong
+  ```
+
+  Example output:
+
+  ```text
+  now: Save the form, Form number by SMS
+  next: Fewer rejected photos
+  later: Fees without the bank
+  free: 5
+  ```
+starter: |
+  people, weeks, reserve = map(int, input().split())
+  n = int(input())
+
+  free = people * weeks        # TODO: keep the reserve out, and round down
+  now, later = [], []
+  next_up = []                 # not called "next", because Python already has a function with that name
+
+  for _ in range(n):
+      theme, effort, evidence = input().split("|")
+      effort = int(effort)
+      # TODO: choose the right list, and reduce free when a theme goes to now
+      now.append(theme)
+
+  print("now:", ", ".join(now))
+  print("next:", ", ".join(next_up))
+  print("later:", ", ".join(later))
+  print("free:", free)
+hints:
+  - Which of the three rules must be checked first, so that a small theme with weak evidence does not slip into now?
+  - "Whole-number division with // rounds down: people * weeks * (100 - reserve) // 100."
+  - "An empty list joins to an empty text, and an empty text counts as false. So ', '.join(now) or '-' prints the dash."
+tests:
+  - name: the example
+    input: "4 6 25\n4\nSave the form|10|strong\nFewer rejected photos|9|strong\nFees without the bank|2|weak\nForm number by SMS|3|strong\n"
+    expected: "now: Save the form, Form number by SMS\nnext: Fewer rejected photos\nlater: Fees without the bank\nfree: 5"
+  - name: everything fits exactly
+    input: "2 5 0\n2\nFaster search|6|strong\nClear receipt|4|strong\n"
+    expected: "now: Faster search, Clear receipt\nnext: -\nlater: -\nfree: 0"
+  - name: capacity is rounded down
+    input: "3 3 25\n2\nReminder|7|strong\nHelp page|6|strong\n"
+    expected: "now: Help page\nnext: Reminder\nlater: -\nfree: 0"
+    hidden: true
+  - name: no themes yet
+    input: "4 2 50\n0\n"
+    expected: "now: -\nnext: -\nlater: -\nfree: 4"
+    hidden: true
+  - name: only weak evidence
+    input: "5 4 20\n2\nVoice input|1|weak\nParent forum|3|weak\n"
+    expected: "now: -\nnext: -\nlater: Voice input, Parent forum\nfree: 16"
+    hidden: true
+explanation: |
+  The order of the checks carries the idea. Evidence comes first: a theme we do not understand must not become "now" only
+  because it is small and there is some space. It goes to later, and the team plans a test.
+
+  The reserve is taken away before the first theme is placed. If you subtract it at the end, the board is already too full,
+  and the repairs lose.
+
+  The result is a draft. A program cannot know that two themes belong together or that admissions open on 1 November. But it
+  can stop a team from promising 21 person-weeks when it has 18.
+solution: |
+  people, weeks, reserve = map(int, input().split())
+  n = int(input())
+
+  free = people * weeks * (100 - reserve) // 100
+  now, later = [], []
+  next_up = []                 # not called "next", because Python already has a function with that name
+
+  for _ in range(n):
+      theme, effort, evidence = input().split("|")
+      effort = int(effort)
+      if evidence.strip() == "weak":
+          later.append(theme)
+      elif effort <= free:
+          now.append(theme)
+          free -= effort
+      else:
+          next_up.append(theme)
+
+  print("now:", ", ".join(now) or "-")
+  print("next:", ", ".join(next_up) or "-")
+  print("later:", ", ".join(later) or "-")
+  print("free:", free)

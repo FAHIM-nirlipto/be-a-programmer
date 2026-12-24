@@ -1,0 +1,43 @@
+id: prod-okrs-ch-guardrail-review
+title: "All key results are green"
+module: prod-okrs
+type: multiple-choice
+difficulty: medium
+minutes: 12
+objective: Judge the end of a quarter when the key results were reached and something else went wrong.
+lessons: [prod-okrs]
+instructions: |
+  Jhuri is an invented wholesale app for small shops. This is the page for the quarterly review:
+
+  | | Start | Target | End |
+  |---|---|---|---|
+  | **Objective:** shopkeepers reorder without thinking about it | | | |
+  | KR 1: shops that reorder every week | 30% | 45% | **47%** |
+  | KR 2: average time to reorder | 6 min | 2 min | **1.5 min** |
+  | Guardrail: orders returned as "not what I wanted" | 4% | stay under 5% | **13%** |
+
+  Notes from the support team: "The app now repeats last week's order automatically at 9 p.m. unless the shop switches it
+  off. Many owners tell us they did not know."
+
+  Your director writes, "Two of two key results reached. Great quarter! Shall we roll this out in the next city?"
+question: What is the best answer to the director?
+options:
+  - "\"Not yet. Part of the 47% are orders nobody wanted. Let us ask before we repeat an order, then measure both numbers again.\""
+  - "\"Yes. Both key results were reached, and a guardrail is only a side note that we can discuss next quarter.\""
+  - "\"Yes, but we should first raise the guardrail to 15%, because our business has changed and 5% is no longer realistic.\""
+  - "\"No. The quarter was a failure, so we should remove the reorder feature completely and choose a new objective for the team.\""
+answer: 0
+hints:
+  - How can a shop count as "reorders every week" without the owner doing anything?
+  - What would the shopkeepers say about the objective, "reorder without thinking about it", after this quarter?
+explanation: |
+  The key results rose partly because the app decided for the shopkeepers. An order that comes back as "not what I wanted"
+  still counts in KR 1. The guardrail did its job: it shows that the number was reached in a way that hurts customers and
+  costs money for returns.
+
+  * Rolling out now would copy the problem to a new city and damage the trust the strategy depends on.
+  * Raising the limit after seeing the result removes the alarm and leaves the fire.
+  * Removing everything throws away something useful. A reorder in 1.5 minutes with a clear question ("Repeat last week's
+    order? Yes / Change / No") may keep most of the gain.
+
+  There is also a lesson for the next quarter: define KR 1 as "shops that reorder every week *and keep the goods*".

@@ -56,6 +56,28 @@ quiz:
       print(Child().get_context_data())
     answer: "{'object_list': [1, 2], 'count': 2}"
     explanation: Calling super() first keeps everything the parent provides and then adds extra keys - the standard way to extend generic views.
+  - type: output
+    question: What does this print?
+    code: |
+      class View:
+          def dispatch(self, method):
+              handler = getattr(self, method, None)
+              return handler() if handler else 405
+      class Page(View):
+          def get(self):
+              return 200
+      print(Page().dispatch("get"), Page().dispatch("delete"))
+    answer: "200 405"
+    explanation: dispatch looks up a method with the same name as the HTTP verb. Page has get() but no delete(), so the second call answers 405.
+  - type: choice
+    question: A logged-in user who is not the organiser opens the edit page of a view that uses LoginRequiredMixin and a UserPassesTestMixin. What happens?
+    options:
+      - "A redirect to the login page"
+      - "A 403 Forbidden response"
+      - "The edit form is shown read-only"
+      - "A 404 because the object is hidden"
+    answer: 1
+    explanation: The login check passes, then test_func returns False for a signed-in user, which raises PermissionDenied (403). Only anonymous users are redirected to login.
 exercise:
   prompt: >
     Finish `View.dispatch` for this mini framework. Lower-case the request method. If it is "head" and the class has
@@ -348,6 +370,50 @@ print([c.__name__ for c in MyEventsView.__mro__])
 6. `reverse_lazy` is needed in class attributes because they are evaluated when the module is imported, before the
    URLconf is ready.
 
+## Another worked example
+
+Organisers want their list of events paginated, three per page, with the page number read from the URL. This script
+adds a small `PaginationMixin` to a list view, using the same override-and-call-`super()` pattern.
+
+```python
+class ListView:
+    rows = []
+
+    def __init__(self, query=None):
+        self.query = query or {}
+
+    def get_context_data(self):
+        return {"object_list": list(self.rows)}
+
+class PaginationMixin:
+    paginate_by = 3
+
+    def get_context_data(self):
+        context = super().get_context_data()
+        items = context["object_list"]
+        pages = max(1, -(-len(items) // self.paginate_by))
+        number = min(max(int(self.query.get("page", 1)), 1), pages)
+        start = (number - 1) * self.paginate_by
+        context["object_list"] = items[start:start + self.paginate_by]
+        context["page"] = f"page {number} of {pages}"
+        return context
+
+class EventListView(PaginationMixin, ListView):
+    rows = ["AI", "Robots", "Chess", "Music", "Drama", "Quiz", "Art"]
+
+for query in [{}, {"page": "3"}, {"page": "99"}]:
+    context = EventListView(query).get_context_data()
+    print(context["page"], context["object_list"])
+```
+
+What is new here:
+
+* A mixin can change the context, not only guard access in `dispatch()`.
+* `-(-a // b)` is division rounded up, so 7 items at 3 per page make 3 pages.
+* A page number that is too large is clamped to the last page. Django's real `ListView` instead returns 404.
+* The output is `page 1 of 3 ['AI', 'Robots', 'Chess']`, then `page 3 of 3 ['Art']`, and the same line again for
+  page `99`.
+
 ## Common mistakes
 
 * **Mixin on the right.** `class EventCreateView(CreateView, LoginRequiredMixin)` - `CreateView.dispatch` is found
@@ -361,6 +427,21 @@ print([c.__name__ for c in MyEventsView.__mro__])
   `reverse_lazy` or override `get_success_url()`.
 * **Forcing everything into CBVs.** A one-off view with unusual flow is often clearer as a function. Choose the
   style that reads best.
+
+## Try it yourself
+
+Use the runnable plain-Python framework from this lesson.
+
+1. Add a `post` method to `EventListView` that returns `(201, "created")`, then send a POST to `event_list`.
+   *Expected:* `(201, 'created')` instead of 405.
+2. Call `my_events` with `"user": "karim"`.
+   *Expected:* `(200, 'Robot Race')`.
+3. Change the class line to `class MyEventsView(ListView, LoginRequiredMixin)`, then print the MRO and make the
+   anonymous call again.
+   *Expected:* the MRO is `['MyEventsView', 'ListView', 'View', 'LoginRequiredMixin', 'object']`, so the login check
+   never runs and the anonymous call crashes with `KeyError: 'user'` instead of redirecting.
+
+Write down your prediction first, then run it and explain any difference.
 
 ## Mini assignment
 

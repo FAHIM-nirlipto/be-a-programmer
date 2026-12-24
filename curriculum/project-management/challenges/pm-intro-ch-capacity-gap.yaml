@@ -1,0 +1,78 @@
+id: pm-intro-ch-capacity-gap
+title: "Does the promise fit the team?"
+module: pm-intro
+type: complete-code
+difficulty: easy
+minutes: 15
+objective: "Compare effort with realistic capacity and say how many weeks are needed when a promise does not fit."
+lessons: [pm-intro]
+language: python
+instructions: |
+  Nodi Soft receives several requests a week, and the project manager wants a quick check before anyone promises a date.
+
+  One line arrives on stdin with four whole numbers: `work_days people weeks days_per_person`. The last one is the number of
+  project days one person really has per week.
+
+  * If the work fits, print `fits, N days spare` (`N` may be 0).
+  * If it does not fit, print `short by N days, needs W weeks`, where `W` is the number of whole weeks the same team
+    needs for the full scope.
+
+  Example: `180 4 8 4` prints `short by 52 days, needs 12 weeks`.
+
+  The first part is written for you. Complete the two `TODO` lines.
+starter: |
+  import math
+
+  work_days, people, weeks, days_per_person = map(int, input().split())
+  capacity = people * weeks * days_per_person
+
+  if work_days <= capacity:
+      print(f"fits, {capacity - work_days} days spare")
+  else:
+      gap = 0              # TODO: how many work days do not fit?
+      weeks_needed = 0     # TODO: whole weeks this team needs for all the work
+      print(f"short by {gap} days, needs {weeks_needed} weeks")
+hints:
+  - "The gap is the difference between the work and the capacity. Which of the two is bigger in this branch?"
+  - "In one week the team delivers people * days_per_person work days."
+  - "Divide the work by the team's weekly output and round UP with math.ceil, because a started week is a week."
+tests:
+  - name: the school admission system
+    input: "180 4 8 4\n"
+    expected: "short by 52 days, needs 12 weeks"
+  - name: a small job that fits
+    input: "100 4 8 4\n"
+    expected: "fits, 28 days spare"
+  - name: needs an exact number of weeks
+    input: "60 3 4 4\n"
+    expected: "short by 12 days, needs 5 weeks"
+  - name: fits exactly
+    input: "128 4 8 4\n"
+    expected: "fits, 0 days spare"
+    hidden: true
+  - name: one day too much costs a whole week
+    input: "129 4 8 4\n"
+    expected: "short by 1 days, needs 9 weeks"
+    hidden: true
+  - name: one part-time person
+    input: "25 1 5 2\n"
+    expected: "short by 15 days, needs 13 weeks"
+    hidden: true
+explanation: |
+  Capacity is `people * weeks * days_per_person`. When the work is larger, the difference is the gap you must discuss.
+  The team delivers `people * days_per_person` days each week, so dividing the work by this number gives the weeks,
+  rounded up. Look at the test with 129 days: a single extra day pushes the plan into a ninth week. Small additions
+  are not free when a plan is already full. The result is still a best case, because it assumes the work can be
+  shared evenly. You will deal with that in the lesson about schedules.
+solution: |
+  import math
+
+  work_days, people, weeks, days_per_person = map(int, input().split())
+  capacity = people * weeks * days_per_person
+
+  if work_days <= capacity:
+      print(f"fits, {capacity - work_days} days spare")
+  else:
+      gap = work_days - capacity
+      weeks_needed = math.ceil(work_days / (people * days_per_person))
+      print(f"short by {gap} days, needs {weeks_needed} weeks")

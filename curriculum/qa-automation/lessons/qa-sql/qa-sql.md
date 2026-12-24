@@ -45,6 +45,27 @@ quiz:
       - "To delete production data"
     answer: 1
     explanation: The database is the source of truth. A success message on screen does not prove the right data was saved.
+  - type: output
+    question: What does this print?
+    code: |
+      import sqlite3
+      db = sqlite3.connect(":memory:")
+      db.execute("CREATE TABLE t (score INTEGER)")
+      db.executemany("INSERT INTO t VALUES (?)", [(80,), (None,), (40,)])
+      print(db.execute("SELECT COUNT(*) FROM t WHERE score = NULL").fetchone()[0],
+            db.execute("SELECT AVG(score) FROM t").fetchone()[0])
+    answer: "0 60.0"
+    explanation: "\"= NULL\" matches no row, and AVG ignores the NULL, so it averages only 80 and 40."
+    language: python
+  - type: choice
+    question: You want every course in a report, including courses with no enrollments. Which query shape is correct?
+    options:
+      - "courses INNER JOIN enrollments, then COUNT(*)"
+      - "courses LEFT JOIN enrollments, then COUNT(enrollments.student_id)"
+      - "enrollments LEFT JOIN courses, then COUNT(*)"
+      - "courses INNER JOIN enrollments with WHERE student_id IS NULL"
+    answer: 1
+    explanation: LEFT JOIN keeps courses without a match, and counting a column of the right-hand table gives 0 for them. COUNT(*) would give 1.
 exercise:
   prompt: >
     Use Python's built-in sqlite3 to check a data rule: every order total must equal the sum of its items. Complete the
@@ -203,6 +224,38 @@ WHERE c.teacher_id IS NULL;
 5. The last query is a business-rule check: does every course have a teacher? It returns CS202, which you would report
    (or confirm it is an expected "teacher not yet assigned" state).
 
+## Another worked example
+
+Before a release you do not want to run checks one by one and remember the results. `UNION ALL` stacks several counting
+queries into **one health report**, with one row per rule. It runs on the same `school` dataset.
+
+```sql dataset=school
+SELECT 'score out of range' AS check_name, COUNT(*) AS violations
+FROM enrollments
+WHERE NOT (score BETWEEN 0 AND 100)
+UNION ALL
+SELECT 'ungraded enrollment', COUNT(*)
+FROM enrollments
+WHERE score IS NULL
+UNION ALL
+SELECT 'student without email', COUNT(*)
+FROM students
+WHERE email IS NULL
+UNION ALL
+SELECT 'course without teacher', COUNT(*)
+FROM courses
+WHERE teacher_id IS NULL;
+```
+
+What is new here:
+
+* `WHERE NOT (rule)` selects the rows that **break** a rule, so 0 means the rule holds.
+* `UNION ALL` joins result sets that have the same number of columns. The column names come from the first query.
+* The report rows are `score out of range: 0`, `ungraded enrollment: 3`, `student without email: 7` and
+  `course without teacher: 1`.
+* The NULL trap again: for an ungraded row, `NOT (NULL BETWEEN 0 AND 100)` is unknown, so the first check does not
+  count it. Missing values need their own check.
+
 ## Common mistakes
 
 * **`= NULL` instead of `IS NULL`.** Always returns nothing.
@@ -211,6 +264,19 @@ WHERE c.teacher_id IS NULL;
 * **WHERE vs HAVING.** Conditions on aggregates (`COUNT(*) > 1`) belong in `HAVING`.
 * **Testing on production.** Run read-only queries there only with permission; never `UPDATE` or `DELETE`.
 * **String-built SQL in test code.** Use placeholders - test code gets copied into real code more often than you think.
+
+## Try it yourself
+
+Three queries on the `school` dataset.
+
+1. **Find the records.** List the ids of students from `Dhaka` in grade 9, ordered by id.
+   *Expected:* `1` and `19`.
+2. **Group and filter.** Show each city that has more than 3 students, with the count.
+   *Expected:* one row, `Dhaka` with `7`.
+3. **Find weak averages.** Join `courses` and `enrollments` and list the course codes whose average score is below 70,
+   ordered by code. *Expected:* `MATH101`, `MATH201`, `SCI202`.
+
+Before you trust a check that returns nothing, break it on purpose and make sure it can return something.
 
 ## Mini assignment
 

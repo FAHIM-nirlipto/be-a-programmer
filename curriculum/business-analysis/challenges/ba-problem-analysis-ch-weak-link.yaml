@@ -1,0 +1,53 @@
+id: ba-problem-analysis-ch-weak-link
+title: "Five whys, one weak link"
+module: ba-problem-analysis
+type: code-reading
+difficulty: medium
+minutes: 12
+objective: "Review a five-whys chain critically and find the step that the evidence does not support."
+lessons: [ba-problem-analysis]
+language: text
+instructions: |
+  A colleague at Karnaphuli College analysed why student certificates are issued late. He proposes to buy a faster printer.
+  Review his chain before it goes to the principal. For each step ask: does the evidence really support this answer?
+code: |
+  Problem: In March, 60 of 150 certificates were issued after the promised 7 days.
+
+  Why 1  Why were they late?
+         They were printed on day 9 on average.
+         Evidence: print log, all 60 certificates.
+  Why 2  Why were they printed so late?
+         They waited 6 days for the controller's signature on the list.
+         Evidence: date stamps on the lists, all 60 certificates.
+  Why 3  Why did the lists wait 6 days?
+         The printer is slow, so nobody hurries to sign.
+         Evidence: "The printer is slow" (one assistant).
+  Why 4  Why is the printer slow?
+         It is eight years old.
+         Evidence: purchase invoice.
+
+  Other facts in the file:
+         Printing one certificate takes 2 minutes.
+         The controller signs lists only on Thursdays.
+         The 90 certificates that were on time had been requested on Tuesday or Wednesday.
+question: "What is the best review comment?"
+options:
+  - "The chain has only four whys. Add a fifth one below the age of the printer before you recommend anything."
+  - "The chain breaks at Why 3. The other facts point to signing only on Thursdays; follow that before buying a printer."
+  - "The chain breaks at Why 1, because an average of 9 days cannot say anything about 60 certificates."
+  - "The chain is sound. Every step has evidence, and an eight-year-old printer is a cause the college can act on."
+answer: 1
+hints:
+  - "Compare the quality of the evidence: a log of all 60 cases, date stamps, a single sentence, an invoice."
+  - "150 certificates at 2 minutes each are 5 hours of printing in a month. Can that explain a wait of 6 days?"
+explanation: |
+  Why 1 and Why 2 rest on records of all 60 cases. Why 3 rests on one opinion, and the opinion does not even answer the
+  question: the lists waited for a **signature**, before any printing. The printer needs about 5 hours for all 150
+  certificates in a month.
+
+  The other facts tell a better story. The controller signs on Thursdays, and the certificates requested just before Thursday
+  were on time. A request made on Friday waits almost a week. Possible actions: sign twice a week, or let a deputy sign.
+
+  Why 4 is true and well documented, but it hangs on a broken link, so it proves nothing. That is typical of weak chains: a
+  correct fact at the end makes the whole story look solid. The number of whys does not matter; the strength of each link
+  does.

@@ -51,10 +51,19 @@ stages:
       - { id: py-exceptions, title: Exception Handling }
       - { id: py-files, title: File Handling }
       - { id: py-json-csv, title: JSON and CSV }
+      - id: py-regex
+        title: "Regular Expressions"
+        summary: "Match, extract and replace text safely."
+      - id: py-datetime
+        title: "Dates, Times and Time Zones"
+        summary: "Parse, calculate and store time without surprises."
   - id: py-intermediate
     title: Intermediate Python
     modules:
       - { id: py-oop, title: Object-Oriented Programming }
+      - id: py-dataclasses-enums
+        title: "Dataclasses and Enums"
+        summary: "Clear data objects with little code."
       - { id: py-iterators-generators, title: Iterators and Generators }
       - { id: py-decorators, title: Decorators }
       - { id: py-context-managers, title: Context Managers }

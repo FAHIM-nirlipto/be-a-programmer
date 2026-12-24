@@ -53,6 +53,35 @@ quiz:
       main.py False
       .env True
     explanation: fnmatch uses shell-style wildcards, similar to (but simpler than) .gitignore patterns.
+  - type: output
+    question: This script reads lines in the format of `git status --short`. What does it print?
+    code: |
+      status = ["M  app.py", " M README.md", "?? notes.txt", "A  tests/test_app.py"]
+      staged = [line[3:] for line in status if line[0] in "MA"]
+      print(len(staged))
+      print(staged)
+    answer: |-
+      2
+      ['app.py', 'tests/test_app.py']
+    explanation: The first column describes the staging area. README.md has a space there (changed but not staged) and notes.txt is untracked (??), so only two files would be committed.
+  - type: choice
+    question: A merge stops with `CONFLICT (content)` in settings.py. What should you do?
+    options:
+      - "Delete the .git folder and clone again"
+      - "Edit the file to the intended result, remove the conflict markers, then git add it and git commit"
+      - "Run git push --force to overwrite the other branch"
+      - "Commit the file with the markers still inside and fix it later"
+    answer: 1
+    explanation: Git cannot choose between two changes to the same line. You decide the content, stage the resolved file and commit; git merge --abort returns you to the state before the merge.
+  - type: choice
+    question: A bad commit is already pushed to main and teammates have pulled it. Which command undoes it safely?
+    options:
+      - "git revert <commit-sha>"
+      - "git commit --amend"
+      - "git push --force after deleting the commit locally"
+      - "git restore --staged ."
+    answer: 0
+    explanation: revert adds a new commit that reverses the bad one, so nobody's history is rewritten. amend and force push change commits others already have.
 exercise:
   prompt: >
     Git commit messages are easier to scan when they follow a convention like `type: summary`. Finish
@@ -219,6 +248,47 @@ git rm --cached -r __pycache__    # stop tracking files that are now in .gitigno
 removal and secret detection automatically when you commit, configured in `.pre-commit-config.yaml`. You will set
 it up in the Code Quality lesson.
 
+## Another worked example
+
+The first example merged a branch with no trouble. In a team, two branches sometimes change **the same line** and
+Git cannot choose for you - a **merge conflict**. Here `main` changed the currency to `"BDT"` while the branch
+`feat/europe` changed it to `"EUR"`.
+
+```bash norun
+git init -b main
+echo 'CURRENCY = "USD"' > settings.py
+git add settings.py
+git commit -m "chore: add settings"
+
+git switch -c feat/europe
+echo 'CURRENCY = "EUR"' > settings.py
+git commit -am "feat: use euro"
+
+git switch main
+echo 'CURRENCY = "BDT"' > settings.py
+git commit -am "feat: use taka"
+
+git merge feat/europe             # CONFLICT (content): Merge conflict in settings.py
+git status --short                # UU settings.py
+cat settings.py                   # shows the conflict markers
+
+# decide what the line should be, then mark the conflict as resolved
+echo 'CURRENCY = "BDT"' > settings.py
+git add settings.py
+git commit -m "merge: keep BDT as the currency"
+git log --oneline --graph         # two lines of history joined again
+```
+
+What is new here:
+
+* `git commit -am` stages and commits files Git **already tracks** in one step; brand-new files still need `git add`.
+* A conflicted file contains markers: `<<<<<<< HEAD`, then your side (`CURRENCY = "BDT"`), then `=======`, the other
+  side (`CURRENCY = "EUR"`) and `>>>>>>> feat/europe`. All three marker lines must be gone before you commit.
+* `git merge` prints `CONFLICT (content): Merge conflict in settings.py` and `Automatic merge failed; fix conflicts
+  and then commit the result.`; `git status --short` shows `UU settings.py`.
+* `git merge --abort` is the safe exit: it restores the state from before the merge so you can think or ask a
+  teammate. After a real resolution, run the tests before you commit.
+
 ## Common mistakes
 
 * **Committing `.venv`, `__pycache__` or `.env`.** Add `.gitignore` first; if it is too late, `git rm --cached`.
@@ -228,6 +298,19 @@ it up in the Code Quality lesson.
 * **Working directly on `main`** for everything, so half-finished features block a release.
 * **`git add .` without looking**, which picks up debug files, data dumps and editor folders.
 * **Force-pushing** (`git push --force`) to a shared branch, deleting teammates' work.
+
+## Try it yourself
+
+Three short drills. Use a throwaway folder in your own terminal, never a project you care about.
+
+1. **Ignore before you add.** Run `git init`, create `.env` and `main.py`, add a `.gitignore` containing `.env`, then
+   run `git status --short`. *Expected:* `?? .gitignore` and `?? main.py`, with no line for `.env`.
+2. **Unstage safely.** Commit those two files, change `main.py`, `git add` it, then run `git restore --staged main.py`.
+   *Expected:* `git status --short` shows ` M main.py` (the M in the second column) and your edit is still in the file.
+3. **Cause and solve a conflict.** Repeat the worked example with your own file and branch names. *Expected:*
+   `git log --oneline --graph` shows the two lines of history splitting and then joining in a merge commit.
+
+Run `git status` after every command until you can predict what it will say.
 
 ## Mini assignment
 

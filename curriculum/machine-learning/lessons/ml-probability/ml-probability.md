@@ -45,6 +45,22 @@ quiz:
       - "Exactly 50%"
     answer: 2
     explanation: "Per 10,000 emails: 90 flagged spam vs 0.05 * 9,900 = 495 flagged normal. 90 / 585 is about 0.15. The base rate matters."
+  - type: output
+    question: What does this print?
+    code: |
+      p_rain = 0.3
+      print(round(1 - p_rain, 2), round(p_rain * p_rain, 2))
+    answer: "0.7 0.09"
+    explanation: The complement of rain is 1 - 0.3 = 0.7. Assuming the two days are independent, rain on both has probability 0.3 * 0.3 = 0.09.
+  - type: choice
+    question: A fair coin landed heads five times in a row. What is the probability of heads on the next toss?
+    options:
+      - "Less than 0.5, because tails is due"
+      - "Exactly 0.5, because the tosses are independent"
+      - "More than 0.5, because heads is on a streak"
+      - "1/64"
+    answer: 1
+    explanation: A coin has no memory. 1/64 is the chance of six heads in a row judged before the first toss, not the chance of the sixth after five already happened.
 exercise:
   prompt: >
     Estimate the probability that the **sum of two dice is 7** by simulation. Call `random.seed(42)`, roll two dice
@@ -176,6 +192,47 @@ print("P(spam | free) =", round(p_spam_given_free, 3))
    "free" are still normal, because normal mail is 49 times more common. A Naive Bayes classifier combines many
    such word clues to push that probability up or down.
 
+## Another worked example
+
+The first example updated a belief with **one** clue. A real filter reads many words. We can apply Bayes' rule again
+and again: the answer after one clue becomes the prior for the next. This is the heart of the **Naive Bayes**
+classifier. It is "naive" because it assumes the words appear independently of each other.
+
+```python
+# word: (P(word | spam), P(word | normal))
+word_odds = {
+    "free":    (0.60, 0.04),
+    "winner":  (0.30, 0.01),
+    "meeting": (0.02, 0.20),
+}
+
+def update(prior, word):
+    in_spam, in_ham = word_odds[word]
+    evidence = in_spam * prior + in_ham * (1 - prior)
+    return in_spam * prior / evidence
+
+def classify(words, prior=0.02):
+    belief = prior
+    for word in words:
+        if word not in word_odds:
+            continue                          # an unknown word tells us nothing
+        belief = update(belief, word)
+        print(f"  after '{word}': {belief:.3f}")
+    return "spam" if belief > 0.5 else "normal"
+
+print(classify(["free", "winner"]))
+print(classify(["free", "meeting", "tomorrow"]))
+```
+
+What is new here:
+
+* The posterior of one step is fed in as the prior of the next step.
+* For the first message the belief climbs from 2% to `0.234` after "free" and to `0.902` after "winner", so it
+  prints `spam`. Two medium clues together make a strong one.
+* For the second message "free" again gives `0.234`, but "meeting" is far more common in normal mail, so the belief
+  falls to `0.030` and it prints `normal`. Evidence can push in both directions.
+* "tomorrow" is not in the table and is skipped, so it prints no line of its own.
+
 ## Common mistakes
 
 * **Confusing `P(A | B)` with `P(B | A)`.** "Most spam contains *free*" is not "most mail containing *free* is
@@ -187,6 +244,19 @@ print("P(spam | free) =", round(p_spam_given_free, 3))
   reproduce your result.
 * **Probabilities above 1.** If you add `P(A) + P(B)` for overlapping events you count the overlap twice. Use
   `P(A or B) = P(A) + P(B) - P(A and B)`.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, and compare with the expected result.
+
+1. **Count it.** List all 36 rolls of two dice and print how many have a sum of 10 or more.
+   *Expected:* `6`.
+2. **At least one head.** Use the complement rule to print the probability of at least one head in 3 coin flips.
+   *Expected:* `0.875`.
+3. **A medical test.** 1% of people have a disease, the test finds 99% of the sick and wrongly flags 5% of the
+   healthy. Print `P(sick | positive)` rounded to 3 decimals. *Expected:* `0.167`.
+
+Before you run drill 3, write down your guess. The gap between the guess and the answer is the base-rate effect.
 
 ## Mini assignment
 

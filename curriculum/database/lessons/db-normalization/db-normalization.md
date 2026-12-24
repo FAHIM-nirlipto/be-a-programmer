@@ -39,6 +39,26 @@ quiz:
       SELECT COUNT(DISTINCT teacher_id) FROM courses;
     answer: "8"
     explanation: All 8 teachers teach at least one course, and Nasrin, Maya and Sadia teach two each. In a flat spreadsheet each teacher's name would be typed once per course row; in the normalised design it is stored once in teachers.
+  - type: output
+    question: What does this Python program print?
+    code: |
+      import sqlite3
+      db = sqlite3.connect(":memory:")
+      db.execute("CREATE TABLE s (student TEXT, course TEXT, teacher TEXT)")
+      db.execute("INSERT INTO s VALUES ('Rina', 'Math', 'Nasrin'), ('Sami', 'Math', 'Nasrin')")
+      db.execute("UPDATE s SET teacher = 'Rafiq' WHERE student = 'Rina'")
+      print(db.execute("SELECT COUNT(DISTINCT teacher) FROM s WHERE course = 'Math'").fetchone()[0])
+    answer: "2"
+    explanation: The teacher of Math is stored once per student. Updating only one copy leaves the table saying that Math has two teachers - an update anomaly. In a normalised design the teacher is stored once in a courses table.
+  - type: choice
+    question: "A single table stores (student, course, teacher). The only student enrolled in Physics leaves and the row is deleted, and now nobody knows who teaches Physics. What is this called?"
+    options:
+      - "A delete anomaly"
+      - "A deadlock"
+      - "A phantom read"
+      - "A dirty read"
+    answer: 0
+    explanation: Deleting one fact (an enrolment) destroyed another fact (who teaches the course) because both lived in the same row. Separate tables remove the problem.
 ---
 
 ## Why it matters
@@ -151,6 +171,52 @@ Denormalise only when you have measured a real read problem, and document who ke
 Note that the shop's `order_items.unit_price` looks like a duplicate of `products.price` but is not: it records
 the price **at the time of the order**, a different fact.
 
+## Another worked example
+
+A school canteen writes every order on one sheet. This time we do the decomposition **with SQL**: load the sheet,
+read off the dependencies, split it into four tables with `SELECT DISTINCT`, and then rebuild it to prove that
+nothing was lost.
+
+The dependencies are `order_no -> ordered_on, phone`, `phone -> customer name`, `item -> price` and
+`(order_no, item) -> qty`.
+
+```sql dataset=school
+CREATE TABLE order_sheet (
+    order_no INTEGER, ordered_on TEXT, phone TEXT, customer TEXT,
+    item TEXT, price INTEGER, qty INTEGER,
+    PRIMARY KEY (order_no, item)
+);
+INSERT INTO order_sheet VALUES
+ (1, '2025-05-01', '0171', 'Rina', 'Tea',     10, 2),
+ (1, '2025-05-01', '0171', 'Rina', 'Singara', 15, 4),
+ (2, '2025-05-02', '0182', 'Sami', 'Tea',     10, 1),
+ (3, '2025-05-03', '0171', 'Rina', 'Tea',     10, 3);
+
+CREATE TABLE c_customers AS SELECT DISTINCT phone, customer AS name FROM order_sheet;
+CREATE TABLE c_items     AS SELECT DISTINCT item, price FROM order_sheet;
+CREATE TABLE c_orders    AS SELECT DISTINCT order_no, ordered_on, phone FROM order_sheet;
+CREATE TABLE c_lines     AS SELECT order_no, item, qty FROM order_sheet;
+
+SELECT o.order_no, c.name, l.item, i.price, l.qty
+FROM c_lines l
+JOIN c_orders o    ON o.order_no = l.order_no
+JOIN c_customers c ON c.phone = o.phone
+JOIN c_items i     ON i.item = l.item
+ORDER BY o.order_no, l.item;
+```
+
+What is new here:
+
+* Each arrow's left side became the key of a table: `phone` for customers, `item` for items, `order_no` for
+  orders, and `(order_no, item)` for the lines.
+* `customer` depended on `order_no` only **through** `phone` - a transitive dependency, so it got its own table.
+* The join returns the same `4` rows as the original sheet. A split that can be joined back without losing or
+  inventing rows is called **lossless**.
+* "Tea costs 10" is now stored once instead of three times. If the canteen must remember the price at the time of
+  each order, a `unit_price` column belongs in `c_lines` as well.
+* `CREATE TABLE ... AS SELECT` copies data but **not** keys or constraints. In a real migration you write the
+  `CREATE TABLE` statements with keys first, then use `INSERT INTO ... SELECT DISTINCT`.
+
 ## Common mistakes
 
 * **Storing lists in a column** (comma-separated ids, JSON arrays of foreign keys). You cannot join or constrain
@@ -162,6 +228,22 @@ the price **at the time of the order**, a different fact.
 * **Confusing "same value" with "same fact".** Historical prices, snapshot addresses on invoices and audit data
   are legitimately stored again.
 * **Denormalising without a sync plan.** Every copy needs an owner and a way to stay correct.
+
+## Try it yourself
+
+Three short drills, from recognising a problem to testing a dependency with a query.
+
+1. **Name the broken form.** `marks(student_id, subject, marks, student_name)` has the key
+   `(student_id, subject)`. *Expected:* it breaks 2NF, because `student_name` depends on `student_id` alone; move
+   it to a `students` table.
+2. **Split a table.** `books(id, title, publisher_id, publisher_city)` has the key `id`. *Expected:* it breaks
+   3NF; the result is `books(id, title, publisher_id)` and `publishers(id, city)`.
+3. **Test a dependency.** In the `shop` dataset, does `product_id -> unit_price` hold in `order_items`? Group by
+   `product_id` and keep the groups with more than one distinct `unit_price`. *Expected:* 3 rows, for products 1,
+   5 and 7 - so the dependency does not hold, and `unit_price` rightly stays in `order_items`.
+
+A dependency is a rule about the business, not just about today's data: a query can disprove it, but only the
+business can confirm it.
 
 ## Mini assignment
 

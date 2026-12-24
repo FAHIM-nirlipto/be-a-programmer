@@ -1,0 +1,57 @@
+title: "চালু হবে, নাকি হবে না?"
+objective: "Requirement আর টেস্টের ফলাফল থেকে প্রতিটি requirement-এর status, আর আগে ঠিক করা exit criteria মেনে একটি সিদ্ধান্ত বের করা।"
+instructions: |
+  UAT শেষ। অধ্যক্ষ জিজ্ঞেস করলেন: "সোমবার কি শুরু করা যাবে?" Exit criteria তিন সপ্তাহ আগেই ঠিক করা, তাই উত্তরটা একটা প্রোগ্রামই তৈরি করে দিতে পারে।
+
+  ইনপুট:
+
+  * requirement-এর সংখ্যা `n`, তারপর `n` লাইনে `ID PRIORITY`; priority হলো `MUST` বা `SHOULD`
+  * টেস্টের সংখ্যা `m`, তারপর `m` লাইনে `TEST ID RESULT`; result হলো `passed`, `failed` বা `blocked` (চালানো যায়নি)
+
+  তালিকায় নেই এমন requirement-এর টেস্ট বাদ যাবে।
+
+  ইনপুটের ক্রমে প্রতিটি requirement-এর জন্য প্রিন্ট করুন `ID PRIORITY STATUS`। যে নিয়মটা প্রথমে মেলে, status ঠিক হয় সেটাতেই:
+
+  1. কোনো টেস্টই নেই: `untested`
+  2. অন্তত একটি টেস্ট ব্যর্থ: `failed`
+  3. অন্তত একটি টেস্ট আটকে গেছে: `blocked`
+  4. নইলে: `passed`
+
+  শেষ লাইনে সিদ্ধান্ত:
+
+  * কোনো `MUST` requirement `passed` নয়: `decision: NO GO`
+  * সব `MUST` পাস, কিন্তু কোনো `SHOULD` নয়: `decision: GO WITH OPEN POINTS`
+  * সবকিছু পাস: `decision: GO`
+
+  উদাহরণ ইনপুট:
+
+  ```text
+  3
+  R1 MUST
+  R2 MUST
+  R3 SHOULD
+  3
+  T1 R1 passed
+  T2 R2 passed
+  T3 R3 failed
+  ```
+
+  আউটপুট:
+
+  ```text
+  R1 MUST passed
+  R2 MUST passed
+  R3 SHOULD failed
+  decision: GO WITH OPEN POINTS
+  ```
+hints:
+  - "results একটা লিস্ট। এটা কখন ফাঁকা হয়, আর requirement-টার জন্য তার মানে কী?"
+  - "if / elif / else-এর একটা শিকল চারটি নিয়মের ক্রম মেনে চলে। \"failed\" in results শর্তটা সরাসরি ব্যবহার করা যায়।"
+  - "যে requirement-গুলো passed নয় তাদের priority জমা করুন open_points নামের একটা set-এ। তারপর আগে দেখুন তাতে \"MUST\" আছে কি না, এরপর দেখুন আদৌ কিছু আছে কি না।"
+explanation: |
+  নিয়মগুলোর ক্রমটাই আসল requirement। আগে `failed` খুঁজে ফাঁকা লিস্টের কথা ভুলে গেলে, একটাও টেস্ট নেই এমন requirement `passed` হয়ে পার পেয়ে যায়, কারণ কিছুই তো ব্যর্থ হয়নি। "কেউ দেখেননি" আর "কাজ করে" রিপোর্টে কখনো একরকম দেখানো চলবে না।
+
+  শেষ লুকানো টেস্টটা আবার দেখুন। সব requirement `SHOULD`, কিছুই টেস্ট করা হয়নি, আর প্রোগ্রাম বলছে `GO WITH OPEN POINTS`। এটা হুবহু নিয়ম মেনেই হয়েছে, অথচ সুস্থ মাথায় কোনো অধ্যক্ষ শুরু করতেন না। তার মানে exit criteria-তে একটা নিয়ম বাদ পড়েছে, যেমন "প্রতিটি requirement অন্তত একবার টেস্ট করা হতে হবে"।
+  কেউ নিয়মগুলো আক্ষরিকভাবে পালন করলে তবেই প্রায়ই এমন ফাঁক ধরা পড়ে, আর প্রোগ্রাম ঠিক সেটাই করে।
+
+  সিদ্ধান্তটা তবু মানুষের। প্রোগ্রাম সেটা তৈরি করে দেয়, আর নিশ্চিত করে যে তথ্য নিয়ে কাউকে তর্ক করতে হবে না।

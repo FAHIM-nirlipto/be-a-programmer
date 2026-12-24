@@ -1,0 +1,85 @@
+id: pm-scrum-ch-honest-velocity
+title: "The velocity that promised too much"
+module: pm-scrum
+type: find-bug
+difficulty: medium
+minutes: 20
+objective: "Repair a velocity report that counts unfinished work and forgets a weak sprint."
+lessons: [pm-scrum]
+language: python
+instructions: |
+  The team of Meghna Wallet (fictional) plans each sprint with a small program. For three sprints it has planned too much, although it followed the
+  number exactly. The program contains **two** mistakes, and both make the number look better than reality.
+
+  Input: the first line holds the number of sprints `s` and the number of items `n`. Then come `n` lines `sprint points status`. The sprints
+  are numbered from 1 to `s`, and the status is `done`, `testing` or `open`.
+
+  Print the finished points for each sprint, then the average over **all** sprints with one decimal place:
+
+  ```text
+  sprint 1: 13
+  sprint 2: 0
+  average: 6.5
+  ```
+
+  Only items with the status `done` count. A sprint in which nothing was finished counts with 0.
+starter: |
+  s, n = map(int, input().split())
+  finished = [0] * (s + 1)          # position 0 stays unused
+  for _ in range(n):
+      sprint, points, status = input().split()
+      if status != "open":
+          finished[int(sprint)] += int(points)
+
+  for sprint in range(1, s + 1):
+      print(f"sprint {sprint}: {finished[sprint]}")
+
+  good = [points for points in finished[1:] if points > 0]
+  print(f"average: {sum(good) / max(len(good), 1):.1f}")
+hints:
+  - "Which status passes the condition in the loop, although the item does not meet the Definition of Done?"
+  - "Take two sprints with 13 and 0 points. By which number does the last line divide?"
+  - "Compare with == \"done\", and divide by the number of all sprints."
+tests:
+  - name: an item is still being tested
+    input: "2 5\n1 8 done\n1 5 done\n2 8 done\n2 3 testing\n2 5 open\n"
+    expected: "sprint 1: 13\nsprint 2: 8\naverage: 10.5"
+  - name: a sprint without a result
+    input: "2 3\n1 13 done\n2 8 testing\n2 5 testing\n"
+    expected: "sprint 1: 13\nsprint 2: 0\naverage: 6.5"
+  - name: three normal sprints
+    input: "3 4\n1 20 done\n2 21 done\n3 13 done\n3 8 open\n"
+    expected: "sprint 1: 20\nsprint 2: 21\nsprint 3: 13\naverage: 18.0"
+  - name: a sprint without any items
+    input: "3 2\n1 6 done\n3 9 done\n"
+    expected: "sprint 1: 6\nsprint 2: 0\nsprint 3: 9\naverage: 5.0"
+    hidden: true
+  - name: nothing finished at all
+    input: "2 2\n1 5 testing\n2 5 open\n"
+    expected: "sprint 1: 0\nsprint 2: 0\naverage: 0.0"
+    hidden: true
+  - name: items in mixed order
+    input: "2 4\n2 3 done\n1 2 done\n2 5 done\n1 8 testing\n"
+    expected: "sprint 1: 2\nsprint 2: 8\naverage: 5.0"
+    hidden: true
+explanation: |
+  `status != "open"` also lets `testing` through. This is exactly the "almost done" that the Definition of Done forbids. Worse still: such an item is counted again in the
+  next sprint, when it is really finished.
+
+  The second mistake removes the sprints with 0 points from the average. It sounds reasonable ("that week was an exception"), but illness, holidays and blocked accounts will come
+  again. A forecast has to contain the bad sprints as well.
+
+  With the honest number, the team plans less and reaches its goal more often. If a manager now asks why "the velocity has fallen", the answer is: it has not fallen, we
+  have started to measure it.
+solution: |
+  s, n = map(int, input().split())
+  finished = [0] * (s + 1)          # position 0 stays unused
+  for _ in range(n):
+      sprint, points, status = input().split()
+      if status == "done":
+          finished[int(sprint)] += int(points)
+
+  for sprint in range(1, s + 1):
+      print(f"sprint {sprint}: {finished[sprint]}")
+
+  print(f"average: {sum(finished) / s:.1f}")

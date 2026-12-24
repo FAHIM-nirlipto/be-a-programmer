@@ -48,6 +48,24 @@ quiz:
       - "The cache matches an identical beginning, so a change at the start makes everything after it a miss"
     answer: 2
     explanation: Prompt caches work on prefixes. Put stable content first and changing content last.
+  - type: output
+    question: What does this print?
+    code: |
+      cost, failing = 0, 1.0
+      for _ in range(2):
+          cost += failing * 100
+          failing *= 0.5
+      print(cost, failing)
+    answer: "150.0 0.25"
+    explanation: The first attempt always costs 100. The second happens half of the time and adds 50. A quarter of the tasks still fail.
+  - type: choice
+    question: A model call succeeds after the SDK retried it, and your own loop also retries 3 times. What is the danger of this setup?
+    options:
+      - "Retries in two layers multiply, so one broken service can receive many more requests than you planned"
+      - "The SDK and your loop cancel each other, so nothing is retried"
+      - "Retried requests are always free, so there is no danger"
+    answer: 0
+    explanation: Each outer attempt contains all the inner attempts. Keep the retry policy in one place.
 exercise:
   prompt: >
     Add a spending limit. Before each step, check whether the step fits in the budget. If it does not, print
@@ -249,6 +267,49 @@ There is also a minimum length for caching, which depends on the model. Check yo
 
 Track the **cost per successful task**, not per call. A cheap model that needs three tries may be the expensive one.
 
+## Another worked example
+
+A team wants to move to a cheaper model. The price per attempt is lower, but the model succeeds less often. This program
+compares the **cost per successful task**, with invented prices.
+
+```python
+# invented prices in paisa per attempt, and the share of attempts that succeed
+MODELS = {
+    "small": {"price": 40, "success": 0.50},
+    "medium": {"price": 90, "success": 0.90},
+    "large": {"price": 400, "success": 0.96},
+}
+HUMAN_COST = 3000            # a person finishes a task that failed every attempt
+
+def expected(price, success, max_attempts):
+    cost, still_failing = 0.0, 1.0
+    for _ in range(max_attempts):
+        cost += still_failing * price        # we pay only if we reach this attempt
+        still_failing *= 1 - success
+    return cost, still_failing
+
+for name, m in MODELS.items():
+    model_cost, failed = expected(m["price"], m["success"], max_attempts=3)
+    total = model_cost + failed * HUMAN_COST
+    per_success = model_cost / (1 - failed)
+    print(f"{name:6} model {model_cost:6.1f}  failed {failed:6.1%}  "
+          f"per success {per_success:6.1f}  with people {total:6.1f}")
+```
+
+What is new here:
+
+* A later attempt is paid only when all earlier ones failed, so its price is multiplied by that chance.
+* **Per success** counts only model money. The last column also counts the work that lands on a person.
+* The small model looks cheapest per success, but it fails 12.5% of the tasks. With people included, the medium model
+  wins. This assumes that attempts are independent and that you can detect a failure.
+* The output is:
+
+```text
+small  model   70.0  failed  12.5%  per success   80.0  with people  445.0
+medium model   99.9  failed   0.1%  per success  100.0  with people  102.9
+large  model  416.6  failed   0.0%  per success  416.7  with people  416.8
+```
+
 ## Common mistakes
 
 * **Retrying everything.** A wrong API key does not become right on the fifth attempt.
@@ -256,6 +317,19 @@ Track the **cost per successful task**, not per call. A cheap model that needs t
 * **A new key for each attempt.** Create the key once, before the first try, and store it.
 * **No timeout.** One hanging tool blocks the run forever.
 * **Checking the budget only at the end.** Check before each step, and keep enough for a last message to the user.
+
+## Try it yourself
+
+Use the two programs above.
+
+1. In the cost program, set `HUMAN_COST = 0`. *Expected:* `with people` equals the `model` column, and `small` is the
+   cheapest.
+2. In the retry program, call `with_retry` on a function that always raises `ApiError(500)`, with `attempts=3`.
+   *Expected:* two `waiting` lines, then the error is raised.
+3. Set `HUMAN_COST` back to `3000` and change `max_attempts` to `1` in the cost program.
+   *Expected:* `small` shows `failed  50.0%` and `with people 1540.0`.
+
+Write down the price of a failure before you choose the cheaper option.
 
 ## Mini assignment
 

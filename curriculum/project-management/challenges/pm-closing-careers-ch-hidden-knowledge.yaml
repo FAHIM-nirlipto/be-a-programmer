@@ -1,0 +1,59 @@
+id: pm-closing-careers-ch-hidden-knowledge
+title: "Whose head is the project in?"
+module: pm-closing-careers
+type: sql
+difficulty: hard
+minutes: 30
+objective: "Find the person in each running project who holds most of the knowledge, so that the handover starts there."
+lessons: [pm-closing-careers]
+language: sql
+dataset: hr
+ordered: true
+instructions: |
+  A department wants to prepare the handover of its running projects in good time. First question: with whom does most of the experience sit? You use the hours worked as a rough
+  measure.
+
+  The dataset `hr` contains `projects`, `assignments` (hours per person and project) and `employees`. Consider only running projects (`end_date` is NULL). Return **one** row per project, for the person
+  with the most hours in it:
+
+  1. `project` - the name of the project
+  2. `person` - first name and last name, separated by a space
+  3. `hours` - this person's hours
+  4. `percent` - their share of all hours of the project, rounded to one decimal place
+
+  Sort by `percent`, highest first. In the data, no project has two people sharing first place.
+starter: |
+  SELECT p.name AS project,
+         e.first_name || ' ' || e.last_name AS person,
+         a.hours AS hours
+  FROM projects p
+  JOIN assignments a ON a.project_id = p.id
+  JOIN employees e ON e.id = a.employee_id
+  WHERE p.end_date IS NULL
+hints:
+  - "You need two values per project: the largest number of hours and the sum of all hours. A small GROUP BY query on assignments provides both."
+  - "Join this result (as a subquery or WITH) through project_id, and keep only the rows in which a.hours equals the largest value."
+  - "Multiply by 100.0 so that the share is calculated with decimals, and round with ROUND(..., 1)."
+explanation: |
+  The WITH part calculates the largest and the total number of hours for each project. The main query keeps the person whose hours equal the largest value. A window function such as `RANK() OVER (PARTITION BY ...)` would also work.
+
+  In the "Customer Portal Redesign", almost two thirds of the hours sit with one person. She also leads the list of the "Mobile Banking App". If Mehjabin leaves or falls ill, two projects have a problem at the same time. This is a risk for
+  your register, and her handover should begin first.
+
+  Hours are only an indication. Somebody can know a decisive detail after 80 hours. So use the list for the order of your conversations, and in each one ask: "What will nobody know once you are gone?"
+solution: |
+  WITH totals AS (
+      SELECT project_id, MAX(hours) AS most, SUM(hours) AS all_hours
+      FROM assignments
+      GROUP BY project_id
+  )
+  SELECT p.name AS project,
+         e.first_name || ' ' || e.last_name AS person,
+         a.hours AS hours,
+         ROUND(100.0 * a.hours / t.all_hours, 1) AS percent
+  FROM projects p
+  JOIN totals t ON t.project_id = p.id
+  JOIN assignments a ON a.project_id = p.id AND a.hours = t.most
+  JOIN employees e ON e.id = a.employee_id
+  WHERE p.end_date IS NULL
+  ORDER BY percent DESC

@@ -1,0 +1,95 @@
+id: fs-realtime-ch-counted-twice
+title: The shop earns more money in every tunnel
+module: fs-realtime
+type: find-bug
+difficulty: medium
+minutes: 25
+objective: Repair the bookkeeping of event ids so that a reconnect neither repeats nor loses payments.
+lessons: [fs-realtime]
+language: javascript
+instructions: |
+  The dashboard of the online shop "Dokan Bari" adds up payments live. The owner checks it on the train and reports:
+  "After each tunnel the total is too high. And yesterday it stopped growing after nine payments."
+
+  The server is correct: after a reconnect it repeats some of the last events to be safe, always with their original
+  ids. Find the two bugs in the client.
+
+  **Input:** `pay <id> <taka>` is an event from the stream, `reconnect` means that the connection was lost and opened
+  again. Ids grow within a connection. Ignore empty lines.
+
+  **Output:** the total, then the number of payments counted, e.g. `1500 taka from 3 payments`.
+starter: |
+  const lines = require("fs").readFileSync(0, "utf8").split("\n").map(s => s.trim()).filter(Boolean);
+
+  let lastId = "0";
+  let total = 0;
+  let count = 0;
+
+  for (const line of lines) {
+    const [command, id, taka] = line.split(" ");
+    if (command === "reconnect") {
+      lastId = "0";
+      continue;
+    }
+    if (id > lastId) {
+      lastId = id;
+      total += Number(taka);
+      count++;
+    }
+  }
+
+  console.log(`${total} taka from ${count} payments`);
+hints:
+  - There are two complaints, so look for two causes. Which line runs only after a tunnel?
+  - "What type do id and lastId have? Try \"10\" > \"9\" in the Playground."
+  - Remember the last id across reconnects, and compare numbers instead of texts.
+tests:
+  - name: a quiet day
+    input: "pay 1 500\npay 2 700\npay 3 300\n"
+    expected: "1500 taka from 3 payments"
+  - name: the server repeats two events after a tunnel
+    input: "pay 1 500\npay 2 700\nreconnect\npay 1 500\npay 2 700\npay 3 300\n"
+    expected: "1500 taka from 3 payments"
+  - name: more than nine payments
+    input: "pay 8 100\npay 9 100\npay 10 100\npay 11 100\n"
+    expected: "400 taka from 4 payments"
+  - name: several tunnels around the tenth payment
+    input: "pay 9 50\nreconnect\npay 9 50\npay 10 60\nreconnect\nreconnect\npay 9 50\npay 10 60\npay 11 70\n"
+    expected: "180 taka from 3 payments"
+    hidden: true
+  - name: large ids
+    input: "pay 999 1\npay 1000 2\nreconnect\npay 1000 2\npay 1001 4\n"
+    expected: "7 taka from 3 payments"
+    hidden: true
+  - name: nothing sold yet
+    input: "\nreconnect\n"
+    expected: "0 taka from 0 payments"
+    hidden: true
+explanation: |
+  **Bug 1:** the client forgot its position at every reconnect, so repeated events looked new and were added again. The
+  last id describes the *stream*, not the *connection*, and must survive the tunnel. **Bug 2:** everything read from the
+  network is text, and `"10" > "9"` is false because `"1"` comes before `"9"`. From the tenth payment on, all events were
+  taken for old ones. `Number(id)` repairs it.
+
+  Two bugs that partly hide each other are typical here: right after a reconnect, `lastId` was `"0"`, so payments with
+  two digits were counted again. For money there is a third rule: treat the live total as a preview, and load the true
+  sum from the server from time to time.
+solution: |
+  const lines = require("fs").readFileSync(0, "utf8").split("\n").map(s => s.trim()).filter(Boolean);
+
+  let lastId = 0;                  // survives reconnects
+  let total = 0;
+  let count = 0;
+
+  for (const line of lines) {
+    const [command, idText, taka] = line.split(" ");
+    if (command === "reconnect") continue;
+    const id = Number(idText);
+    if (id > lastId) {
+      lastId = id;
+      total += Number(taka);
+      count++;
+    }
+  }
+
+  console.log(`${total} taka from ${count} payments`);

@@ -1,0 +1,39 @@
+title: "চারটি অভিযোগ, আসল defect একটি"
+objective: "UAT-তে পাওয়া বিষয়গুলো ঠিক করা requirement-এর সাথে মিলিয়ে defect, change, প্রশ্ন আর ফাঁক আলাদা করা।"
+instructions: |
+  কাল্পনিক সুরমা কলেজ তার অনলাইন ভর্তি পরীক্ষা করে দেখছে। টিম **defect** সাথে সাথে ঠিক করতে পারে, কাউকে জিজ্ঞেস না করেই। বাকি সবকিছুর জন্য একটা সিদ্ধান্ত লাগে। এই requirement-গুলোতে সবাই একমত হয়েছিলেন:
+
+  ```text
+  R3  When an application is submitted, the system shall show a receipt number.
+  R6  A photo may be at most 2 MB. For larger photos the system shall say so and name the limit.
+  R8  The office shall be able to change the phone number of an application until the offer is sent.
+  R9  When the fee has been paid, the family shall receive an SMS within 10 minutes.
+  ```
+
+  Tester-রা জানালেন:
+
+  ```text
+  F1  "My photo has 3 MB. The system says: 'Photo too large, at most 2 MB.' My phone does not make smaller ones."
+  F2  "I paid at 10:02. The SMS came at 10:09. A colleague at the bank gets hers in a few seconds."
+  F3  "The offer has not been sent yet. I changed the phone number, the page said 'Saved', but the old number is still there."
+  F4  "I submitted twice by accident. Now there are two applications with two receipt numbers for the same child."
+  ```
+question: "কোনটি এমন defect, যা টিম সাথে সাথে ঠিক করতে পারে?"
+options:
+  - "F1, কারণ সাধারণ ফোন আছে এমন পরিবার আবেদন শেষ করতে পারছে না।"
+  - "F2, কারণ অন্য সিস্টেমে ব্যবহারকারীরা যেমন পেয়ে অভ্যস্ত, বার্তাটা তার চেয়ে অনেক দেরিতে আসে।"
+  - "F4, কারণ একটি শিশুর যে দুটি আবেদন থাকা চলে না, সেটা তো জানা কথা।"
+  - "F3, কারণ R8 যা চায় সিস্টেম তা করছে না, যদিও দাবি করছে করেছে।"
+hints:
+  - "প্রতিটি অভিযোগের পেছনের requirement-টা খুঁজুন। সিস্টেম কি সেটা ভাঙছে, নাকি মেনে চলছে?"
+  - "একটি অভিযোগের জন্য কোনো requirement-ই নেই। সেটাকে কী বলবেন?"
+explanation: |
+  F3 ভাঙছে R8। অফার এখনো পাঠানো হয়নি, তাই বদলানো যেতেই হবে। পেজ আবার বলছে "Saved", যা error message-এর চেয়েও খারাপ, কারণ অফিস সেটার ওপর ভরসা করে।
+
+  বাকিগুলোতে সিদ্ধান্ত লাগবে:
+
+  * **F1 একটা change request।** R6 যা বলে সিস্টেম হুবহু তা-ই করছে, বার্তাটাসহ। সীমাটা নিজেই হয়তো ভুল, আর অভিযোগটা দামি। কতগুলো ফোনে এমন হয় জিজ্ঞেস করুন, তারপর সিদ্ধান্ত নিন।
+  * **F2 R9 মেনে চলছে।** সাত মিনিট দশ মিনিটের ভেতরেই। দশ মিনিট রাখাটা ভালো চিন্তা ছিল কি না, সেটা আলাদা প্রশ্ন।
+  * **F4 requirement-এর একটা ফাঁক।** R3 পূরণ হয়েছে দুবার। একই শিশুর আবেদন দুবার জমা পড়লে কী হবে, কেউ লিখে রাখেননি। উত্তরটা শুনতে যত সহজ, আসলে তত নয়: দ্বিতীয়টা ফিরিয়ে দেওয়া হবে, নাকি প্রথমটার জায়গায় বসবে? যমজ হলে? কাউকে সেটা ঠিক করতে হবে।
+
+  চারটির মধ্যে সম্ভবত F4-ই সবচেয়ে *জরুরি*, যদিও যা ঠিক হয়েছিল সেই হিসাবে এটা defect নয়। ধরন বলে সিদ্ধান্ত কার। Priority বলে কত তাড়াতাড়ি। তালিকায় দুটোকে আলাদা রাখুন।

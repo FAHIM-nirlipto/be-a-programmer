@@ -50,6 +50,21 @@ quiz:
       - "To make responses bigger"
     answer: 1
     explanation: When a complaint arrives or metrics drift, you need to know which model version produced each prediction.
+  - type: output
+    question: What does this print?
+    code: |
+      print(isinstance(True, int), True + 1, isinstance("5", (int, float)))
+    answer: "True 2 False"
+    explanation: bool is a subclass of int in Python, so a hand-written number check must exclude booleans separately. A numeric string is still a string.
+  - type: choice
+    question: You must rename the input field area_sqft to area_m2, and three other teams call your API. What is the safe way?
+    options:
+      - "Rename it and email them afterwards"
+      - "Publish /v2/predict with the new field, keep /v1 working, and remove v1 only after the callers have moved"
+      - "Accept any field name"
+      - "Return 500 for the old name"
+    answer: 1
+    explanation: The request shape is a contract. A new version lets each caller move in its own time.
 exercise:
   prompt: >
     Write the request handler a prediction API needs, with the standard library only. `handle(raw)` receives the raw
@@ -161,6 +176,8 @@ stable: if you change the input fields, version the API (`/v2/predict`).
 
 HTTP status codes you will use: **200** success, **400** malformed request (not JSON), **422** valid JSON but invalid
 fields, **500** a bug on the server (should never be the answer to bad input), **503** model not loaded yet.
+(FastAPI itself answers **422**, not 400, when the body is not valid JSON; the 400 is the convention our
+hand-written validator follows.)
 
 ## Real-world analogy
 
@@ -174,7 +191,7 @@ loaded at start-up), so each order is quick.
 ```text
  client                         FastAPI service                                model file
  ------                         ---------------                                ----------
- POST /predict                  1. parse JSON         (400 if broken)
+ POST /predict                  1. parse JSON         (422 if broken)
  {"area_sqft": 1000,  ------>   2. validate schema    (422 if invalid)
   "city": "Dhaka",              3. DataFrame with training column names
   ...}                          4. pipeline.predict  <------ loaded ONCE at start-up <-- house_price_pipeline.joblib
@@ -296,6 +313,57 @@ for raw in ['{"area_sqft": 1000, "bedrooms": 2, "city": "Dhaka"}',
 7. The plain-Python version shows what validation really means: parse, check types (careful: `True` is an `int`
    in Python), check ranges and allowed values, and collect all errors in a structured list like FastAPI does.
 
+## Another worked example
+
+The first example checked one request body. A real service also has to answer the **wrong path, the wrong method
+and requests that arrive before the model is ready**, and to add a `/v2` without breaking `/v1` clients. This is
+what a web framework's router does for you.
+
+```python
+MODEL = {}                                   # empty until start-up has finished
+
+
+def predict_v1(body):
+    return 200, {"price_k": round(MODEL["rate"] * body["area_sqft"], 1)}
+
+def predict_v2(body):
+    status, result = predict_v1(body)
+    result["currency"] = "BDT"               # new field, only in v2
+    return status, result
+
+def health(body):
+    ready = bool(MODEL)
+    return (200 if ready else 503), {"model_loaded": ready}
+
+ROUTES = {"/health": {"GET": health}, "/v1/predict": {"POST": predict_v1},
+          "/v2/predict": {"POST": predict_v2}}
+
+def app(method, path, body=None):
+    if path not in ROUTES:
+        return 404, {"detail": "Not Found"}
+    if method not in ROUTES[path]:
+        return 405, {"detail": "Method Not Allowed"}
+    if path != "/health" and not MODEL:
+        return 503, {"detail": "model not loaded"}
+    return ROUTES[path][method](body)
+
+
+print(app("GET", "/health"))
+print(app("POST", "/v1/predict", {"area_sqft": 900}))
+MODEL["rate"] = 6.5                          # start-up: the model is loaded once
+for request in [("GET", "/health"), ("POST", "/v1/predict"), ("POST", "/v2/predict"),
+                ("GET", "/v1/predict"), ("POST", "/predict")]:
+    print(app(*request, {"area_sqft": 900}))
+```
+
+What is new here:
+
+* Before loading, `/health` and `/v1/predict` both answer 503, which tells the caller "try again later".
+* After loading, v1 returns `(200, {'price_k': 5850.0})` and v2 returns the same price plus `'currency': 'BDT'`.
+  Old clients keep working because the v1 response did not change.
+* `GET /v1/predict` gives 405 (the path exists, the method does not) and `/predict` gives 404.
+* In FastAPI you get the 404 and 405 answers automatically; the 503 check is yours to write.
+
 ## Common mistakes
 
 * **Loading the model inside the endpoint** - every request pays the loading cost.
@@ -306,6 +374,20 @@ for raw in ['{"area_sqft": 1000, "bedrooms": 2, "city": "Dhaka"}',
 * **Unpinned versions**: a model saved with scikit-learn 1.5 may not load under a different version. Pin
   `scikit-learn==<training version>` in `requirements.txt`.
 * **No logging of inputs, outputs and model version**, making later monitoring and debugging impossible.
+
+## Try it yourself
+
+Three short drills. Start from the standard-library validator in this lesson.
+
+1. **A new field.** Add `"bathrooms": (int, 1, 10)` to `SCHEMA` and send the first request without it.
+   *Expected:* status `422` with the message `must be a int` for `bathrooms`.
+2. **A batch endpoint.** Write `validate_batch(list_of_json)` that returns how many items are valid and the
+   positions of the invalid ones. *Expected:* for the four sample requests (with the original `SCHEMA`), `1` valid and invalid positions
+   `[1, 2, 3]`.
+3. **A limit.** Make the batch function answer `413` when it gets more than 100 items. *Expected:* 101 items give
+   `413`, 100 items are processed.
+
+Send your own API the worst input you can think of; every `500` you find is a bug to fix.
 
 ## Mini assignment
 

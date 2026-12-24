@@ -1,0 +1,371 @@
+id: project-management
+title: "Project Manager Interview"
+track: project-management
+questions:
+  - id: pm-iq-1
+    type: concept
+    difficulty: easy
+    question: "What does a project manager do, and how is that different from a product manager and a business analyst?"
+    keyPoints: ["project = temporary and unique", "PM: how, when, with whom, at what cost and risk", "product manager: what is worth building and why", "BA: what exactly is needed, which rules apply", "one person can hold several roles"]
+    answer: |
+      A project is temporary work with a unique result. The **project manager** makes sure that it is delivered on terms
+      everybody knows: plan, budget, risks, agreements and honest reports. The **product manager** decides what is worth
+      building, for whom and why. The **business analyst** finds out what exactly is needed and which rules apply.
+
+      Take an online admission form for a school. The product manager says that parents without email matter more than a
+      nice design. The analyst finds the rule for children whose birth certificate is missing. The project manager notices
+      that the approval of the wallet company takes longer than the printed date allows, and brings the principal two
+      options.
+
+      In a small company one person may do all three. Then I say aloud which question I am answering at the moment.
+  - id: pm-iq-2
+    type: concept
+    difficulty: easy
+    question: "What belongs in a project charter, and what belongs in the scope statement and the WBS?"
+    keyPoints: ["charter: why, measurable goals, limits, authority, signed by the sponsor", "scope statement: deliverables, exclusions, acceptance criteria", "WBS: all the work as results, 100% rule", "no dates in the WBS"]
+    answer: |
+      * The **charter** officially starts the project. On about one page it says why the project exists, which goals can be
+        measured, which limits apply and who decides what. The sponsor signs it.
+      * The **scope statement** says exactly what is delivered and what is not, and how both sides recognise that a
+        deliverable is done.
+      * The **WBS** breaks this scope into work packages. It follows the 100% rule: all the work, including training and
+        project management, and nothing outside the scope. It has no order and no dates.
+
+      An example for a clinic: the charter says "a patient waits at most 10 minutes at the desk". The scope
+      statement lists the booking page and excludes lab reports. The WBS contains "1.4.2 Sending the reminder, 4 days".
+
+      The exclusions are the part I never leave out. They save the conversation "But I thought that was included".
+    challenge: pm-charter-stakeholders-ch-weak-charter
+  - id: pm-iq-3
+    type: concept
+    difficulty: easy
+    question: "What is the difference between a risk and an issue? Show me a good entry in a risk register."
+    keyPoints: ["risk is uncertain, issue has happened", "cause, event, effect", "probability and impact", "response with owner and date", "warning sign and weekly review"]
+    answer: |
+      A **risk** is uncertain: it may happen and would affect a goal. An **issue** has already happened. I prepare for risks
+      and solve issues. A risk can also be good, then it is called an opportunity.
+
+      A weak entry is "Server - medium". A good one is:
+
+      > Because all classes open at 9:00 on the same day, the server may fail in the first hour, and parents would have to
+      > use paper forms. 20%, 6 lakh taka, exposure 1.2 lakh. Mitigate: load test with 3,000 simulated parents. Owner:
+      > Farid, until 10 November. Warning sign: more than 2 seconds per page in the test.
+
+      The cause shows where to act, the effect whether it is worth it. I open the register every week for ten minutes. A
+      register that is filled in only at the start is decoration.
+    challenge: pm-risk-ch-silent-register
+  - id: pm-iq-4
+    type: behavioral
+    difficulty: easy
+    question: "You have never had the title project manager. Why should we believe that you can do this job?"
+    keyPoints: ["a real small project with beginning and end", "situation, task, action, result, learned", "I instead of we", "honest numbers and one mistake", "portfolio documents"]
+    answer: |
+      I would tell one concrete story and not list character traits. For example (use your own story here):
+
+      > **Situation:** In my team, a clinic's new appointment system had to start on a fixed date. **Task:** I took over the
+      > training of 34 people who work in three shifts. **Action:** I asked the shift leaders first, planned groups of four
+      > and trained two receptionists as helpers. **Result:** 33 of 34 were trained in time, and a helper trained the last
+      > one in the first week. **Learned:** I had forgotten the night shift at first. Today I ask on the first day who works
+      > when nobody sees them.
+
+      Then I offer proof: a charter, a schedule and a risk register from this or a practice project, clearly marked as such.
+      And I name what I have not done yet, for example a large budget. An honest limit makes the rest more believable.
+  - id: pm-iq-5
+    type: concept
+    difficulty: medium
+    question: "How do you decide between predictive, agile and hybrid delivery?"
+    keyPoints: ["how stable are the requirements", "cost of a late change", "usable parts and available users", "what the contract says", "choose per part, watch the meeting points"]
+    answer: |
+      I ask five questions: Do we know what is needed? What does a late change cost? Can we deliver usable parts? Are users
+      available for feedback? What does the contract say?
+
+      Stable needs and expensive changes point to **predictive**. Unknown needs and cheap changes point to **agile**, but
+      only if users really have time to look at the results. Often the answer is **hybrid**, and I choose per part.
+
+      In a garments factory that wants to track its orders, I would buy 120 scanners with a fixed plan, because the order is
+      binding and delivery takes weeks. The screens for the line supervisors would grow in two-week cycles, because the
+      supervisors work on paper today and cannot describe the right screen in advance. Then I write a list of the points
+      where the parts meet, such as "screens frozen before training". That is where hybrid projects usually fail.
+    challenge: pm-lifecycles-ch-contract-clause
+  - id: pm-iq-6
+    type: technical
+    difficulty: medium
+    question: "Task A takes 3 days. Then B (5 days) and C (2 days) can run in parallel. D (4 days) needs both. How long does the project take, and what happens if C is five days late?"
+    keyPoints: ["critical path A-B-D = 12 days", "float of C = 3 days", "five days late means the end moves by two", "the critical path changes to A-C-D"]
+    answer: |
+      The chain A - B - D takes 3 + 5 + 4 = **12 days**. A - C - D takes 9 days. So A, B and D are critical, and C has a
+      **float of 3 days**.
+
+      ```text
+       day   0  1  2  3  4  5  6  7  8  9 10 11 12
+       A     ########
+       B              ##############
+       C              =====.........
+       D                             ###########
+      ```
+
+      If C is five days late, it takes 7 days instead of 2. Three of them are absorbed by the float, and the end moves by
+      **two days to 14**. Now C is critical, and B has two days of float.
+
+      In practice I would then ask whether D really needs the whole of C. Questioning a dependency is often cheaper than
+      adding people. And I would check whether B and C are done by the same person, because the calculation does not know that.
+    challenge: pm-schedule-critical-path-ch-which-delay
+  - id: pm-iq-7
+    type: technical
+    difficulty: medium
+    question: "Your sponsor asks in the first week: \"When will it be finished?\" What do you answer?"
+    keyPoints: ["estimate, target and commitment are different", "range with assumptions", "two methods compared", "date of the next better estimate", "never reduce an estimate under pressure without changing something"]
+    answer: |
+      I give a range, the assumption behind it and the date of the next estimate: "From what we know today, between ten and
+      fourteen weeks. The biggest unknown is the bank interface. After the first test in week 3, I can narrow it down."
+
+      Behind it are two methods. I compare the project with a similar one that has been finished, using its **real**
+      duration, and I let the people who will do the work give three values per package. If the two results are far apart, I
+      look for what is missing.
+
+      If the sponsor says "It has to be eight weeks", I treat that as a **target** and not as a new estimate. Then we
+      compare: which scope fits into eight weeks, what would another person bring, and which risk would we take? I can
+      negotiate scope, people and date, but I cannot make the work shorter by nodding.
+    challenge: pm-estimation-ch-sprint-forecast
+  - id: pm-iq-8
+    type: technical
+    difficulty: medium
+    question: "A project has BAC 2000, PV 1000, EV 800 and AC 1000 (thousand taka). What do you tell the sponsor?"
+    keyPoints: ["CPI 0.80 and SPI 0.80", "EAC 2500 if it goes on like this", "2200 if the rest goes as planned", "TCPI 1.20", "cause, options and request instead of abbreviations"]
+    answer: |
+      First the arithmetic:
+
+      ```text
+      CPI  = EV / AC            =  800 / 1000 = 0.80
+      SPI  = EV / PV            =  800 / 1000 = 0.80
+      EAC  = BAC / CPI          = 2000 / 0.80 = 2500   if it goes on like this
+      EAC  = AC + (BAC - EV)    = 1000 + 1200 = 2200   if the rest goes as planned
+      TCPI = (BAC-EV)/(BAC-AC)  = 1200 / 1000 = 1.20
+      ```
+
+      PV and AC are both 1000, so somebody who compares only plan and expenses would say "exactly on budget". That is the
+      trap in this example.
+
+      To the sponsor I would say, without a single abbreviation: "We have spent 10 lakh and received work worth 8 lakh. If
+      nothing changes, we end at about 25 lakh instead of 20. The reason is that the booking rules changed three times. I
+      see two ways: we freeze the rules this week, or we leave out the SMS reminder. I need your decision by Thursday."
+
+      I choose the forecast formula by the cause. If the reason was a one-time event, the second formula is more honest.
+    challenge: pm-budget-evm-ch-status-check
+  - id: pm-iq-9
+    type: concept
+    difficulty: medium
+    question: "In the middle of a sprint, a director asks a developer directly for \"one small thing\". What should happen, and what is the project manager's part?"
+    keyPoints: ["the wish goes to the Product Owner", "scope may be renegotiated, the Sprint Goal is protected", "Developers plan their own work", "the Scrum Guide has no project manager role", "find out why the direct way was chosen"]
+    answer: |
+      The developer answers kindly: "Please talk to our Product Owner, she orders the work." The **Product Owner** decides
+      whether the wish goes into the Product Backlog or is so important that she talks to the Developers now. During the
+      sprint, scope may be clarified and renegotiated with her, but no change should endanger the **Sprint Goal**. If
+      something enters, something else leaves, and everybody sees it.
+
+      The Scrum Guide does not describe a project manager. If the organisation has one next to the team, I would not
+      distribute tasks in the Daily Scrum. I would talk to the director: What is it about, and what happens if it comes in
+      two weeks? Often there is a real problem behind it, for example that he has never been invited to the Sprint Review.
+
+      If it happens every day, the agreement is the problem and not the director. Then I would talk with the team about
+      whether sprints fit this kind of work, or whether Kanban with a clear rule for urgent cards would fit better.
+    challenge: pm-scrum-ch-urgent-wish
+  - id: pm-iq-10
+    type: technical
+    difficulty: medium
+    question: "A support team has 12 open tickets and finishes 4 per week. How long does a ticket take on average, and what would you promise a customer?"
+    keyPoints: ["Little's Law: 12 / 4 = 3 weeks", "only for averages and a stable flow", "promise a percentile, not the average", "lower WIP instead of starting more", "look at the age of open tickets"]
+    answer: |
+      By Little's Law, average cycle time = average WIP / average throughput = 12 / 4 = **3 weeks**. This holds for averages
+      over a stable period.
+
+      I would not promise the average, because many tickets take longer. I look at the finished tickets and take a value
+      such as "85% are finished within 8 working days". That is an expectation with a probability, and I say so.
+
+      To become faster, I would start less. If the team keeps finishing four per week with only 8 open tickets, the average
+      falls to 2 weeks. So: a WIP limit per column, and every day a look at the oldest open ticket first. I would also check
+      where tickets wait. If most of the time passes in "waiting for the bank", more developers will not help.
+    challenge: pm-kanban-flow-ch-false-promise
+  - id: pm-iq-11
+    type: sql
+    difficulty: medium
+    question: "In the hr dataset, find the people who work on more than one running project, with the number of projects and their total hours. Why does a project manager want to know this?"
+    keyPoints: ["join employees, assignments, projects", "end_date IS NULL = running", "GROUP BY person", "HAVING COUNT(*) > 1", "overload looks like laziness in a status report"]
+    answer: |
+      ```sql dataset=hr
+      SELECT e.first_name || ' ' || e.last_name AS person,
+             COUNT(*) AS running_projects,
+             SUM(a.hours) AS hours
+      FROM employees e
+      JOIN assignments a ON a.employee_id = e.id
+      JOIN projects p ON p.id = a.project_id
+      WHERE p.end_date IS NULL
+      GROUP BY e.id
+      HAVING COUNT(*) > 1
+      ORDER BY hours DESC;
+      ```
+
+      In the sample data this returns Mehjabin Sarker (2 projects, 1370 hours) and Kaniz Fatema (2 projects, 660 hours).
+      `WHERE` removes finished projects before grouping, and `HAVING` filters the groups afterwards.
+
+      I want to know it because these people connect two schedules. If one project slips, the other one feels it, although
+      no arrow in the plan shows this. Before I call somebody slow, I look at their bookings. The query has a limit: it shows
+      the hours up to now and not the plan for next month, so it starts a conversation with the two line managers and does
+      not replace it.
+    challenge: pm-closing-careers-ch-hidden-knowledge
+  - id: pm-iq-12
+    type: coding
+    difficulty: medium
+    question: "Write a small function that turns three-point estimates into an expected total and a cautious value. What does the result not tell you?"
+    keyPoints: ["E = (O + 4M + P) / 6", "SD = (P - O) / 6", "add the squares of the spreads, then take the root", "assumes independent packages", "effort is not duration"]
+    answer: |
+      ```python
+      import math
+
+      def forecast(packages):
+          expected = sum((o + 4 * m + p) / 6 for o, m, p in packages)
+          variance = sum(((p - o) / 6) ** 2 for o, m, p in packages)
+          spread = math.sqrt(variance)
+          return round(expected, 1), round(expected + 2 * spread, 1)
+
+      print(forecast([(3, 5, 13), (2, 4, 6)]))
+      ```
+
+      It prints `(10.0, 13.6)`: about 10 days expected, and 13.6 as a cautious value with two spreads added. The most likely
+      values alone would give 9.
+
+      The result does not tell you three things. It treats the packages as **independent**: if both wait for the same bank,
+      both are late, and that belongs on the risk list. It adds the packages up as if they were done **one after the
+      other**, so for parallel work I use it only along the critical path. And it is only as good as the three numbers,
+      which must come from the people who will do the work.
+    challenge: pm-estimation-ch-three-point-range
+  - id: pm-iq-13
+    type: debugging
+    difficulty: medium
+    question: "A project was green for ten weeks and red in the eleventh. How do you find out what went wrong with the reporting?"
+    keyPoints: ["watermelon: green outside, red inside", "percent by feeling or accepted results", "were limits agreed in advance", "when did somebody first know", "how was bad news received"]
+    answer: |
+      Projects rarely turn red in one week. I look for the week in which somebody **first knew** and the reason why it did not
+      reach the report.
+
+      1. **What was measured?** "90% finished" for five weeks in a row is a feeling. I count what a user has accepted.
+      2. **Which rule gave the colour?** Without limits agreed beforehand, the colour is a matter of courage.
+      3. **Did the report look back or ahead?** The delay in the forecast matters, not the delay so far.
+      4. **What was missing?** Open decisions, unpaid invoices, risks nobody had looked at.
+      5. **What happened to the last person who brought bad news?** If they were blamed, green is a sensible answer.
+
+      Then I change the system and not only the project manager: limits for each colour, work counts only when accepted, a
+      line "decision needed" at the top, and a sponsor who says thank you for an early amber. In the first weeks there will be
+      more amber than before. That is progress.
+    challenge: pm-communication-reporting-ch-watermelon
+  - id: pm-iq-14
+    type: behavioral
+    difficulty: medium
+    question: "Tell me about a time when somebody wanted more scope with the same date and the same budget."
+    keyPoints: ["neither yes nor no at once", "ask for the reason behind the wish", "effect on days, money, risk", "options with a recommendation", "the authorised person decides, written down"]
+    answer: |
+      I use a real example and keep the order: wish, reason, effect, options, decision. For example (fictional):
+
+      > Three weeks after the contract was signed, the head doctor of a laboratory wanted a page where doctors see all
+      > reports of their patients, with the same date. I did not say no. I asked what it was about: 22 doctors called the
+      > laboratory about 50 times a day.
+      >
+      > With the vendor I found out the effect: nine more working days, 1.6 lakh taka, and a new risk, because a doctor may
+      > only see their own patients. I wrote down three options: do it now and launch later, launch without it, or send the
+      > doctors a daily list by secure message, which costs one day.
+      >
+      > The sponsor chose the list now and the page in the next version. The launch date stayed.
+
+      What I learned from it: the reason behind a wish often allows a much smaller solution. And a yes without a price is paid
+      for by the team, in the evening.
+    challenge: pm-quality-change-vendors-ch-change-log
+  - id: pm-iq-15
+    type: behavioral
+    difficulty: medium
+    question: "Two people on your team are in open conflict, and you are not the boss of either. What do you do?"
+    keyPoints: ["talk to each alone first, never in the group chat", "interests behind the positions", "shared criteria, then solutions", "agreement with times and a stop rule", "exceptions: harassment, danger, fraud"]
+    answer: |
+      I speak to each person alone and on the same day, and I only want to understand: What do you need, and what are you
+      afraid of? Then we sit down together, and each one first repeats what matters to the other.
+
+      An example: a developer wants to release on Thursday, a tester not before Sunday. These are **positions**. The
+      **interests** are "customers cannot pay without the fix" and "last time customers were charged twice, and everybody
+      asked me why". From this we get criteria that both can accept: soon, and without double payments. The solution was
+      Thursday for a tenth of the customers, both watch the payments, and the tester may switch it off without asking.
+
+      I write down the agreement with times and names. If somebody's behaviour was the problem, I name situation, behaviour
+      and impact in private, and I ask a question. I go to the line managers only when we do not get further, and I tell both
+      beforehand. Harassment, danger and fraud are different: these I report at once.
+    challenge: pm-people-conflict-ch-first-sentence
+  - id: pm-iq-16
+    type: technical
+    difficulty: hard
+    question: "Three vendors have sent offers for a laboratory's report portal. How do you choose, and how do you design the contract and the payments?"
+    keyPoints: ["criteria, weights and must-haves before opening the offers", "evidence for points", "contract type follows the certainty of the scope", "payments for accepted results", "rights to code, access data, exit"]
+    answer: |
+      **Choosing.** Before the offers are opened, we agree on must-haves, criteria and weights, for example experience with
+      medical data 30, price 30, support 25, speed 15. A must-have, such as "the code belongs to us", has no points: whoever
+      does not meet it drops out. Each score needs evidence, for example a call to two existing customers. Changing the
+      weights afterwards is not allowed, because then the table only confirms what somebody wanted anyway.
+
+      **Contract type.** If the scope is clear and stable, a **fixed price** fits. If we still have to discover it, **time and
+      materials with an upper limit** is more honest. For old data in unknown condition, I would first pay for a small sample
+      and agree on a price afterwards.
+
+      **Payments** follow accepted results: for example 15% at signing, then parts for accepted screens, the first branch and
+      the launch, and 15% after 30 days without a serious error. This way both sides always have something to gain.
+
+      The contract also covers rights to the code, data protection, the path for changes, and what we receive if we part ways.
+      A lawyer checks the text. And we look at the results together every one or two weeks, because the responsibility stays
+      with us even if the work is bought.
+    challenge: pm-quality-change-vendors-ch-dangerous-offer
+  - id: pm-iq-17
+    type: behavioral
+    difficulty: hard
+    question: "Tell me about a project that failed or missed its date. What was your part in it?"
+    keyPoints: ["a real failure, not a hidden strength", "own decision named clearly", "when it could have been noticed", "how the sponsor was told", "what changed afterwards, with proof"]
+    answer: |
+      The interviewer wants to hear whether I can look at my own part without blaming others and without falling apart. I choose
+      a real case with a limited loss. For example (fictional, use your own):
+
+      > I led the move of a clinic's appointments to a new system. We started five weeks late and spent 14 lakh taka instead of
+      > 12, without the SMS reminder.
+      >
+      > My part: the booking rules changed three times, and I accepted each change in the corridor without writing down its
+      > price. In April the numbers already showed that our work was more expensive than planned. I hoped that we would catch
+      > up, and told the sponsor only at the end of May. In April we would have had more choices.
+      >
+      > When I told her, I brought three options, and we agreed on freezing the rules and launching without SMS.
+      >
+      > Since then two doctors go through ten real appointments before anybody programs, and each change gets a line with days
+      > and money. In the next project, I reported amber in week 4. It was uncomfortable, and it was solved within a week.
+
+      I do not say "the vendor was bad" and I do not choose "I work too hard". I also do not compare unfairly: without the
+      reminder, the comparison is 14 against 11 lakh, and I say so myself.
+  - id: pm-iq-18
+    type: system-design
+    difficulty: hard
+    question: "You take over a project that is officially \"almost finished\" but has missed two dates. Describe your first two weeks."
+    keyPoints: ["facts before promises", "count accepted work and all costs", "talk to users, team, vendor, sponsor", "options including stopping", "new baseline, small steps, honest weekly report"]
+    answer: |
+      I promise **no new date** in the first days, but I do promise the day on which I will give an honest forecast.
+
+      ```text
+       day 1-3    Facts      what is accepted, what is paid and owed, contract, open changes
+       day 3-6    Talks      users, each team member, vendor, sponsor: same three questions
+       day 6-8    Diagnosis  forecast as a range, causes with evidence, top 5 risks
+       day 8-10   Decision   options for the sponsor, one recommendation, new baseline
+      ```
+
+      * **Facts.** I count only what a user has accepted. "90% finished" often becomes 50%. An invoice that has not been paid
+        yet belongs to the costs as well.
+      * **Talks.** What is really finished? What is stopping you? What would you leave out? The team has usually known the
+        answer for a long time.
+      * **Options.** For example: less scope with the old date, full scope with a new date, or **stop** and keep the usable
+        parts. Money that is already gone is not a reason to continue.
+      * **After the decision.** Short steps with accepted results, one list of changes, one page of status per week with
+        limits agreed in advance, and early relief for the people who have been working at night.
+
+      The biggest mistake would be to add people at once and announce a new date to please everybody. A third missed date costs
+      more trust than an uncomfortable conversation in week two.
+    challenge: pm-budget-evm-ch-status-check

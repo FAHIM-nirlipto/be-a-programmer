@@ -54,6 +54,22 @@ quiz:
       - "Put the password inside the token"
     answer: 1
     explanation: Self-contained tokens cannot be revoked easily. Short lifetimes, server-checked refresh tokens and (if needed) a deny list solve it.
+  - type: output
+    question: How many padding characters must be added back before decoding? What does this print?
+    code: |
+      for part in ("ab", "abc", "abcd"):
+          print(-len(part) % 4)
+    answer: "2\n1\n0"
+    explanation: Base64 text must have a length that is a multiple of 4. The lengths 2, 3 and 4 need 2, 1 and 0 extra characters.
+  - type: choice
+    question: A school uses one HS256 secret and gives it to an outside app so the app can verify tokens. What is wrong?
+    options:
+      - "Nothing, verifying is harmless"
+      - "The same secret also signs, so the outside app can create any token it likes; use RS256 or ES256 and share only the public key"
+      - "HS256 tokens cannot be verified by another app"
+      - "The secret should be put in the token payload instead"
+    answer: 1
+    explanation: With a shared secret, whoever can verify can also forge. A key pair separates the two powers.
 exercise:
   prompt: >
     JWTs use base64url: '-' instead of '+', '_' instead of '/', and no '=' padding. Complete b64url_encode and
@@ -162,11 +178,15 @@ def verify(token: str, now: int) -> str:
     parts = token.split(".")
     if len(parts) != 3:
         return "invalid: malformed"
-    header = json.loads(b64url_decode(parts[0]))
-    if header.get("alg") != "HS256":                       # the SERVER decides, not the token
+    try:
+        header = json.loads(b64url_decode(parts[0]))
+        signature = b64url_decode(parts[2])
+    except ValueError:                                    # broken base64 or JSON: reject, do not crash
+        return "invalid: malformed"
+    if not isinstance(header, dict) or header.get("alg") != "HS256":  # the SERVER decides, not the token
         return "invalid: alg not allowed"
     expected = hmac.new(SECRET, f"{parts[0]}.{parts[1]}".encode(), hashlib.sha256).digest()
-    if not hmac.compare_digest(expected, b64url_decode(parts[2])):
+    if not hmac.compare_digest(expected, signature):
         return "invalid: bad signature"
     claims = json.loads(b64url_decode(parts[1]))
     if not isinstance(claims.get("exp"), int) or now >= claims["exp"]:
@@ -206,6 +226,48 @@ In production, use a maintained library (PyJWT, `jjwt` in Java, Spring Security'
 allowed algorithms explicitly**, for example `jwt.decode(token, key, algorithms=["HS256"], audience="school-api")`.
 Writing the verifier yourself, as here, is how you learn what those options protect against.
 
+## Another worked example
+
+A correct signature only says who **made** the token. It does not say the token is meant for you, or that it is still
+wanted. This function runs after the signature check has passed, and decides whether the school API should accept the
+claims.
+
+```python
+REVOKED = {"t-1002"}          # ids of tokens cancelled on the server (a deny list)
+LEEWAY = 30                   # seconds of clock difference we tolerate
+
+def check_claims(claims, now):
+    if claims.get("iss") != "school-auth":
+        return "reject: wrong issuer"
+    if claims.get("aud") != "school-api":
+        return "reject: not meant for this API"
+    if now >= claims.get("exp", 0) + LEEWAY:
+        return "reject: expired"
+    if claims.get("jti") in REVOKED:
+        return "reject: revoked"
+    return "accept " + claims["sub"]
+
+base = {"iss": "school-auth", "aud": "school-api", "exp": 5000, "jti": "t-1001", "sub": "rina"}
+cases = [
+    ("normal", base, 4000),
+    ("library token", {**base, "aud": "library-api"}, 4000),
+    ("10 s late", base, 5010),
+    ("2 min late", base, 5120),
+    ("logged out", {**base, "jti": "t-1002"}, 4000),
+]
+for label, claims, now in cases:
+    print(f"{label}: {check_claims(claims, now)}")
+```
+
+What is new here:
+
+* `iss` and `aud` stop a genuine token from one service being replayed against another.
+* A small **leeway** forgives servers whose clocks differ by a few seconds. Keep it in seconds, not hours.
+* `jti` is the token's unique id. A deny list makes logout work before `exp`, at the price of a server lookup.
+* `{**base, "aud": "library-api"}` copies the dictionary and changes one entry.
+* The output is `normal: accept rina`, `library token: reject: not meant for this API`, `10 s late: accept rina`,
+  `2 min late: reject: expired` and `logged out: reject: revoked`.
+
 ## Common mistakes
 
 * **Decoding instead of verifying** - reading the payload with base64 and trusting it, without checking the
@@ -221,6 +283,19 @@ Writing the verifier yourself, as here, is how you learn what those options prot
 * **Storing tokens where scripts can read them** (`localStorage`) in apps with XSS risk; an `HttpOnly`, `Secure`,
   `SameSite` cookie is often safer for browser apps, combined with CSRF protection.
 * **Comparing signatures with `==`** instead of `hmac.compare_digest`.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, adding to the code example of this lesson.
+
+1. **Read the header.** Split `token`, decode the first part with `b64url_decode` and print it as text.
+   *Expected:* `{"alg":"HS256","typ":"JWT"}`.
+2. **The exact second.** Call `verify(token, now=1766451600)`, which is exactly `exp`, and print the result.
+   *Expected:* `invalid: expired or no exp`.
+3. **Missing pieces.** Verify a token that `issue` made from `{"sub": "rina"}` only, then verify the text `"abc.def"`.
+   *Expected:* `invalid: expired or no exp`, then `invalid: malformed`.
+
+Keep these cases: they are the start of a test suite for your verifier.
 
 ## Mini assignment
 

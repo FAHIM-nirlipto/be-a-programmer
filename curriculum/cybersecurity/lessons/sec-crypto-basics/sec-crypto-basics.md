@@ -56,6 +56,24 @@ quiz:
       - "ECB is fine; it is the recommended default"
     answer: 1
     explanation: Use an authenticated mode such as AES-GCM (or ChaCha20-Poly1305) from a well-reviewed library instead.
+  - type: output
+    question: A hash has a fixed size whatever the input is. What does this print?
+    code: |
+      import hashlib
+      short = hashlib.sha256(b"a").hexdigest()
+      long = hashlib.sha256(b"a" * 10000).hexdigest()
+      print(len(short), len(long), short == long)
+    answer: "64 64 False"
+    explanation: SHA-256 always gives 256 bits, which is 64 hex characters, for 1 byte or 10000 bytes. Different inputs give different fingerprints.
+  - type: choice
+    question: A team encrypts customer phone numbers with AES-GCM and commits the key in the same Git repository as the code. What is the main problem?
+    options:
+      - "AES-GCM is too weak for phone numbers"
+      - "Anyone who can read the repository has the key, so the encryption protects little; the key must be kept apart and access to it limited"
+      - "Phone numbers cannot be encrypted"
+      - "The data should be Base64 encoded instead"
+    answer: 1
+    explanation: The algorithm is fine. Encryption is only as strong as the secrecy of the key, and a key stored with the code also stays in the Git history.
 exercise:
   prompt: >
     A "secret" message was protected with a Caesar cipher that shifts every letter 3 places forward
@@ -205,6 +223,41 @@ In real projects, Python's standard library has no general-purpose cipher on pur
 (for example the `cryptography` library's Fernet or AESGCM) and spend your effort on **key management**: where the
 key lives, who can read it, and how it is rotated.
 
+## Another worked example
+
+The first example broke a cipher because the attacker knew some plaintext. Here the attacker knows **nothing**, and
+the data still leaks. We build a toy block cipher that, like ECB mode, encrypts each 8-byte block on its own, and then
+simply count repeated blocks in the output.
+
+```python
+def toy_ecb(data, key):
+    blocks = []
+    for start in range(0, len(data), 8):
+        block = data[start:start + 8]
+        blocks.append(bytes(b ^ key[i] for i, b in enumerate(block)))
+    return blocks
+
+key = b"K9#mQ2!x"   # a toy key for your own demo data only
+marks = b"ROLL01:FROLL02:AROLL01:FROLL03:AROLL01:F"
+
+encrypted = toy_ecb(marks, key)
+for number, block in enumerate(encrypted, start=1):
+    print(number, block.hex())
+
+print("blocks:", len(encrypted), "different:", len(set(encrypted)))
+
+repeats = [n for n, block in enumerate(encrypted, start=1) if block == encrypted[0]]
+print("same as block 1:", repeats)
+```
+
+What is new here:
+
+* No key and no guessed word is needed: equal plaintext blocks give equal ciphertext blocks, and that is visible.
+* The observer learns that records 1, 3 and 5 are identical. If they know one of them, they know all three.
+* `set` keeps each different value once, so a set smaller than the list means something repeated.
+* The program prints five lines of hex, then `blocks: 5 different: 3` and `same as block 1: [1, 3, 5]`.
+* A real authenticated mode such as AES-GCM does not show these repeats. Do not fix a toy cipher; replace it.
+
 ## Common mistakes
 
 * **Calling Base64 (or hex, or URL encoding) "encryption".** Secrets in config files, cookies or API responses that
@@ -217,6 +270,20 @@ key lives, who can read it, and how it is rotated.
 * **Using MD5 or SHA-1 for security.** Both have practical collision attacks; use SHA-256 or better.
 * **Encrypting when you should hash.** Passwords should be hashed with a slow password hash, not encrypted - you
   never need to read a user's password back.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, using only text you made up yourself.
+
+1. **Encode.** Base64-encode `b"hello"` and print the result as text.
+   *Expected:* `aGVsbG8=`.
+2. **Decode hex.** Use `bytes.fromhex` on `"6869207468657265"` and print the decoded text.
+   *Expected:* `hi there`.
+3. **Too few keys.** Encrypt `b"meet at noon"` with the `xor` function and the one-byte key `bytes([42])`. Then try all
+   256 one-byte keys on the result and print every key whose output contains `b" at "`.
+   *Expected:* `42`.
+
+Count the possible keys for one, two and three bytes, and you will see why real keys are at least 16 bytes.
 
 ## Mini assignment
 

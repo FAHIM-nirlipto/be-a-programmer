@@ -45,6 +45,27 @@ quiz:
       System.out.println(afterBy.replace("ContainingIgnoreCase", "") + " LIKE");
     answer: "Title LIKE"
     explanation: The part after By names the property (title) and the keyword ContainingIgnoreCase becomes a case-insensitive LIKE '%...%'.
+  - type: output
+    question: "A plain-Java model of save(). What does it print?"
+    code: |
+      Map<Long, String> table = new TreeMap<>();
+      long sequence = 1;
+      Long id = null;
+      if (id == null) id = sequence++;
+      table.put(id, "Clean Code");
+      table.put(id, "Clean Code (2nd ed.)");
+      System.out.println(table.size() + " " + table.get(1L));
+    answer: "1 Clean Code (2nd ed.)"
+    explanation: The first save assigns id 1; saving again under the same id replaces the row instead of adding one.
+  - type: choice
+    question: "A repository declares findByTittle(String title) but the entity field is title. When do you find out?"
+    options:
+      - "When the method is called for the first time"
+      - "At application startup, when Spring Data creates the repository and cannot find the property"
+      - "Never - it returns an empty list"
+      - "Only when the table is created"
+    answer: 1
+    explanation: Spring Data checks every derived method name while building the repository, so startup fails with PropertyReferenceException.
 exercise:
   prompt: >
     This in-memory repository imitates JpaRepository.save(): a new entity (id == null) gets the next id, an
@@ -390,6 +411,61 @@ logging:
    `@Transactional`. Each service call becomes one database transaction.
 8. With `org.hibernate.SQL: debug` you see every statement. Always look at the SQL your code produces.
 
+## Another worked example
+
+`findByIsbn` works without any code from you, which can look like magic. It is not: Spring Data reads the method
+name and builds a query from it. This small model does the same for a few keywords, including what happens when the
+name contains a spelling mistake.
+
+```java
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+
+public class Main {
+    static final Set<String> PROPERTIES = Set.of("id", "title", "isbn", "publishedYear");
+
+    static String derive(String method) {
+        String criteria = method.substring("findBy".length());
+        List<String> conditions = new ArrayList<>();
+        int param = 1;
+        for (String part : criteria.split("And")) {
+            String keyword = part.endsWith("GreaterThan") ? "GreaterThan"
+                    : part.endsWith("Containing") ? "Containing" : "";
+            String name = part.substring(0, part.length() - keyword.length());
+            String property = Character.toLowerCase(name.charAt(0)) + name.substring(1);
+            if (!PROPERTIES.contains(property)) {
+                return "startup fails: No property '" + property + "' found for type 'Book'";
+            }
+            conditions.add(switch (keyword) {
+                case "GreaterThan" -> "b." + property + " > ?" + param++;
+                case "Containing" -> "b." + property + " like %?" + param++ + "%";
+                default -> "b." + property + " = ?" + param++;
+            });
+        }
+        return "select b from Book b where " + String.join(" and ", conditions);
+    }
+
+    public static void main(String[] args) {
+        for (String method : List.of("findByIsbn", "findByTitleContainingAndPublishedYearGreaterThan", "findByTittle")) {
+            System.out.println(method);
+            System.out.println("  " + derive(method));
+        }
+    }
+}
+```
+
+What is new here:
+
+* A name is split at `And` into **conditions**, and every condition gets its own numbered parameter `?1`, `?2`.
+* Keywords such as `Containing` and `GreaterThan` change the operator; without a keyword the operator is `=`.
+* The property must exist on the **entity**. `findByTittle` produces
+  `startup fails: No property 'tittle' found for type 'Book'` - the real application refuses to start for the same
+  reason, so the mistake cannot reach production.
+* The first two methods print `select b from Book b where b.isbn = ?1` and
+  `select b from Book b where b.title like %?1% and b.publishedYear > ?2`.
+* The model is deliberately small: real Spring Data has many more keywords, such as `Between`, `Or` and `OrderBy`.
+
 ## Common mistakes
 
 * **`ddl-auto: update` or `create` in production.** `create` wipes data; `update` never removes columns and can
@@ -403,6 +479,19 @@ logging:
   Use the wrapper `Long`.
 * **Typos in derived query names.** They fail at startup with `PropertyReferenceException: No property 'tittle'
   found for type 'Book'` - read the property name in the message.
+
+## Try it yourself
+
+Three short drills on the worked example.
+
+1. **Predict first.** Add `findByPublishedYearGreaterThanAndIsbn` to the list and write down the query before you
+   run it. *Expected:* `select b from Book b where b.publishedYear > ?1 and b.isbn = ?2`.
+2. **A new keyword.** Teach `derive` the keyword `LessThan` and call `findByPublishedYearLessThan`. *Expected:*
+   `select b from Book b where b.publishedYear < ?1`.
+3. **Another prefix.** Make `derive` accept `existsByIsbn` too. *Expected:*
+   `select count(b) > 0 from Book b where b.isbn = ?1`.
+
+If a derived name becomes hard to read aloud, stop and write an `@Query` instead.
 
 ## Mini assignment
 

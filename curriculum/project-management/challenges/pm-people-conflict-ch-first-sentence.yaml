@@ -1,0 +1,31 @@
+id: pm-people-conflict-ch-first-sentence
+title: "The first sentence decides"
+module: pm-people-conflict
+type: multiple-choice
+difficulty: easy
+minutes: 8
+objective: "Open a difficult conversation with an observation, an effect and a question."
+lessons: [pm-people-conflict]
+instructions: |
+  You lead the checkout project of Nodi Soft (fictional). Shila writes the texts and belongs to the marketing department, so you are not her boss. She has promised the text for the payment page twice:
+  first for Sunday, then for Tuesday. Today is Wednesday, and nothing has arrived. Because of that, Tareq could not start testing. In the corridor you heard that Shila has also been given the Eid campaign.
+
+  You have asked her for a ten-minute conversation, just the two of you. How do you begin?
+question: "Which opening is most likely to lead to a solution?"
+options:
+  - "I know that you have a lot to do with the Eid campaign, so do not worry about it. I will just write the text for the payment page myself this evening."
+  - "You have broken your word twice now. If the text is not there tomorrow, I will unfortunately have to inform your head of department."
+  - "The text for the payment page was agreed for Sunday and then for Tuesday, and I do not have it yet. Tareq cannot start testing without it. What is getting in the way?"
+  - "The whole team is wondering whether this project is important to you at all. We should be able to rely on each other more, shouldn't we?"
+answer: 2
+hints:
+  - "Look for facts that Shila cannot dispute, and for a judgement about her as a person. Which opening contains only the first?"
+  - "After which sentence do you learn something you do not know yet?"
+explanation: |
+  The third opening names the situation (two agreed dates), what happened (no text) and the effect (Tareq cannot test). Then it asks a real question. Now Shila can say: "The campaign came from above, I have not dared to
+  tell you." With that you have something you can solve, for example by talking to her head of department **together** about the order of the two tasks.
+
+  Writing the text yourself is kind, but it solves only today. The next text will be late as well, and Shila will not learn that Tareq was waiting. The threat may bring a text tomorrow, and after that only the bare minimum.
+  "The whole team is wondering" hides behind others and attacks the attitude. The only possible answer to it is self-defence.
+
+  You may mention what you heard in the corridor only as a question, since you do not know whether it is true.

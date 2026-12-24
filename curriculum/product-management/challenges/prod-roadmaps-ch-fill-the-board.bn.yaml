@@ -1,0 +1,54 @@
+title: "ফাঁকি না দিয়ে বোর্ড ভরা"
+objective: প্রমাণ আর সত্যিকারের ফাঁকা সময় দেখে theme-গুলোকে now, next আর later-এ সাজানো।
+instructions: |
+  BhortiDesk (একটি কাল্পনিক ভর্তি সেবা) তাদের roadmap-এর প্রথম খসড়া চায়। theme-গুলোর তালিকা আগে থেকেই গুরুত্বের ক্রমে সাজানো আছে।
+
+  ইনপুট (stdin):
+
+  ```text
+  people weeks reserve        reserve = percent of the time kept free
+  n
+  theme|effort|evidence       n lines, most important first
+  ```
+
+  `effort` হলো person-week-এ একটি পূর্ণসংখ্যা। `evidence` হয় `strong`, নয় `weak`। `n` 0-ও হতে পারে।
+
+  capacity হলো people × weeks × (100 - reserve) / 100, **নিচের দিকে** পূর্ণসংখ্যা করা। theme-গুলো দেওয়া ক্রমেই একে একে ধরুন:
+
+  * প্রমাণ দুর্বল (`weak`): theme যত ছোটই হোক, যাবে **later**-এ;
+  * প্রমাণ জোরালো (`strong`) এবং effort বাকি capacity-তে আঁটে: **now** (ততটা effort খরচ হয়ে গেল);
+  * প্রমাণ জোরালো, কিন্তু আঁটে না: **next**। তালিকার আরও নিচের ছোট একটি theme তবু now-এ জায়গা পেতে পারে।
+
+  চারটি লাইন প্রিন্ট করুন। নামগুলোর মাঝে থাকবে একটি কমা আর একটি স্পেস; কলাম ফাঁকা হলে প্রিন্ট করুন `-`।
+
+  ইনপুটের উদাহরণ:
+
+  ```text
+  4 6 25
+  4
+  Save the form|10|strong
+  Fewer rejected photos|9|strong
+  Fees without the bank|2|weak
+  Form number by SMS|3|strong
+  ```
+
+  আউটপুটের উদাহরণ:
+
+  ```text
+  now: Save the form, Form number by SMS
+  next: Fewer rejected photos
+  later: Fees without the bank
+  free: 5
+  ```
+hints:
+  - দুর্বল প্রমাণের ছোট একটি theme যাতে now-এ ঢুকে না পড়ে, সেজন্য তিনটি নিয়মের কোনটি আগে যাচাই করতে হবে?
+  - "// দিয়ে ভাগ করলে ফল নিচের পূর্ণসংখ্যায় নামে: people * weeks * (100 - reserve) // 100।"
+  - "ফাঁকা লিস্ট join করলে ফাঁকা লেখা পাওয়া যায়, আর ফাঁকা লেখা মিথ্যা বলে গণ্য হয়। তাই ', '.join(now) or '-' ড্যাশটি প্রিন্ট করে।"
+explanation: |
+  আসল কথাটা লুকিয়ে আছে যাচাইয়ের ক্রমে। প্রমাণ আগে: যে theme আমরা বুঝি না, সেটি ছোট আর একটু জায়গা ফাঁকা আছে বলেই "now" হয়ে যেতে পারে না।
+  সেটি যায় later-এ, আর টিম একটি টেস্টের পরিকল্পনা করে।
+
+  প্রথম theme বসানোর আগেই reserve বাদ দেওয়া হয়। শেষে বাদ দিতে গেলে বোর্ড ততক্ষণে উপচে পড়ছে, আর মার খায় মেরামতের কাজগুলোই।
+
+  ফলটা একটি খসড়া। দুটি theme যে একসাথে যায়, কিংবা ভর্তি যে 1 নভেম্বর শুরু, প্রোগ্রাম তা জানে না। তবে হাতে 18 person-week নিয়ে 21-এর
+  প্রতিশ্রুতি দেওয়া থেকে সে টিমকে আটকাতে পারে।

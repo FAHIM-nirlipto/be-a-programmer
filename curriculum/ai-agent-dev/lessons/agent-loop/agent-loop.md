@@ -52,6 +52,29 @@ quiz:
       - "Nothing; it should raise the limit and go on"
     answer: 0
     explanation: The caller must be able to tell a finished answer from an unfinished one. The partial work is still useful for a person or for a second run.
+  - type: output
+    question: The limit on tool calls is checked before the tools run. What does this print?
+    code: |
+      used, limit = 0, 3
+      for blocks in [2, 2, 1]:
+          if used + blocks > limit:
+              print("tool_limit", used)
+              break
+          used += blocks
+      else:
+          print("finished", used)
+    answer: |
+      tool_limit 2
+    explanation: The first reply uses 2 calls. The second would make 4, which is over 3, so none of its calls runs. The else part of the loop is skipped because of break.
+  - type: choice
+    question: A run stopped with `turn_limit`, and you saved its messages. What makes it safe to continue from them?
+    options:
+      - "The model keeps the run open on the server until you come back"
+      - "You can delete the last tool results, because the model remembers them"
+      - "Every tool call in the saved messages already has its result, so the next request is complete"
+      - "Nothing; a stopped run can only be started again from the beginning"
+    answer: 2
+    explanation: The messages are the whole state of the run. If each call has its result, you can send the list again and the model goes on from there, without repeating tools.
 exercise:
   prompt: >
     `run_calls` stops at the first tool that raises an exception, so the later calls get no result. Change it so that every call gets one
@@ -255,6 +278,43 @@ The SDK also has a *tool runner* that writes this loop for you. Other providers 
 7. The limit on tool calls is checked **before** the tools run. A single reply can ask for many calls, so a limit on
    turns alone is not enough.
 
+## Another worked example
+
+Turns are not the only thing you can run out of. Here the limit is a **token budget**, and a stopped run is **continued**
+later from its saved state instead of being started again. The scripted replies carry their own token counts.
+
+```python
+REPLIES = [(400, "search"), (700, "read"), (900, "read"), (300, "done")]
+
+def run(state, budget):
+    while state["turn"] < len(REPLIES):
+        cost, action = REPLIES[state["turn"]]
+        if state["spent"] >= budget:            # checked BEFORE the next model call
+            return "budget_limit"
+        state["spent"] += cost
+        state["turn"] += 1
+        if action == "done":
+            return "finished"
+        state["log"].append(f"{action}#{state['turn']}")
+    return "turn_limit"
+
+state = {"turn": 0, "spent": 0, "log": []}
+outcome = run(state, budget=1500)
+print(outcome, state["spent"], state["log"])
+
+outcome = run(state, budget=3000)               # a person allowed more
+print(outcome, state["spent"], state["log"])
+```
+
+What is new here:
+
+* Everything the run needs is in `state`. That is why it can stop and continue without repeating a tool.
+* The budget is checked before a call. The last call may still carry you past it, so a budget is a soft ceiling unless
+  you also limit the size of each reply.
+* `budget_limit` is a separate outcome, so the caller knows that asking for more budget, not a new prompt, is the fix.
+* The output is `budget_limit 2000 ['search#1', 'read#2', 'read#3']`, then
+  `finished 2300 ['search#1', 'read#2', 'read#3']`.
+
 ## Common mistakes
 
 * **Handling only the first tool call.** Go through all blocks of the reply.
@@ -265,6 +325,19 @@ The SDK also has a *tool runner* that writes this loop for you. Other providers 
 * **Showing raw tracebacks to the model.** They are long, and they can contain paths or secrets. Send the type and a
   helpful sentence, and keep the traceback in your log.
 * **Waiting forever.** Give each network tool a timeout of its own.
+
+## Try it yourself
+
+Three short drills with the first example.
+
+1. **A tool that does not exist.** Change the city call in the second reply to use the name `wether`. Look at the line
+   for turn 2. *Expected:* a `LookupError` that lists `weather` as available, and the first run still ends `finished`.
+2. **Tighten the tools.** Run `run_agent` with `max_tool_calls=2`. *Expected:* `outcome: tool_limit`, and only the two
+   calls of turn 1 have printed results.
+3. **Handle a cut-off reply.** Add a script whose first reply has the stop reason `max_tokens` and one text block, and
+   run it. *Expected:* `outcome: cut_off` with 2 messages.
+
+When a run behaves strangely, print the messages list; the loop bug is usually visible as a call without a result.
 
 ## Mini assignment
 

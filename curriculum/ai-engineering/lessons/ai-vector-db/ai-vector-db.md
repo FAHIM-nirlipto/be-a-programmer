@@ -50,6 +50,24 @@ quiz:
       - "In the embedding model"
     answer: 1
     explanation: Access control must be enforced by a hard filter (for example tenant_id = 42) before results ever reach the model.
+  - type: output
+    question: What does this print?
+    code: |
+      buckets = {"hr": [1, 2], "it": [3, 4, 5]}
+      probe = ["it"]
+      candidates = [doc for name in probe for doc in buckets[name]]
+      print(len(candidates), candidates)
+    answer: "3 [3, 4, 5]"
+    explanation: An IVF-style search only scores the vectors in the probed buckets, so ids 1 and 2 are never looked at.
+  - type: choice
+    question: Your ANN index is fast but sometimes misses the best document. What is the sensible next step?
+    options:
+      - "Search more of the index (for example more buckets or a higher ef_search) and measure recall against brute force"
+      - "Switch to a different embedding model without re-indexing"
+      - "Delete the metadata filters"
+      - "Ask the language model to guess the missing document"
+    answer: 0
+    explanation: Search-width parameters trade speed for recall. Brute-force results on sample queries give you the ground truth to measure against.
 exercise:
   prompt: >
     Complete `top_k` so it returns the ids of the `k` most similar documents to the query using the dot product
@@ -190,6 +208,61 @@ for score, rec_id, text in store.search([1.0, 0.2, 0.0], k=2, where={"team": "it
 6. The second query, filtered to `team = it`, can only return the VPN record even though it is not very similar.
    Filters are hard rules; similarity only orders what remains.
 
+## Another worked example
+
+Brute force checks everything, but an ANN index checks only *part* of the collection. This small simulation of the
+IVF idea puts five vectors into two buckets and shows what you can lose when you search only one of them.
+
+```python
+import math
+
+def normalise(v):
+    n = math.sqrt(sum(x * x for x in v))
+    return [x / n for x in v] if n else v
+
+def dot(a, b):
+    return sum(x * y for x, y in zip(a, b))
+
+vectors = {
+    "leave-1": [0.9, 0.1], "leave-2": [0.8, 0.3], "vpn-1": [0.1, 0.9],
+    "vpn-2": [0.2, 0.8], "mixed": [0.6, 0.55],
+}
+vectors = {key: normalise(v) for key, v in vectors.items()}
+centroids = {"hr": normalise([1.0, 0.2]), "it": normalise([0.2, 1.0])}
+
+buckets = {name: [] for name in centroids}
+for key, vec in vectors.items():
+    nearest = max(centroids, key=lambda c: dot(vec, centroids[c]))
+    buckets[nearest].append(key)
+print("buckets:", buckets)
+
+def search(query, k, nprobe):
+    q = normalise(query)
+    order = sorted(centroids, key=lambda c: -dot(q, centroids[c]))[:nprobe]
+    candidates = [key for c in order for key in buckets[c]]
+    best = sorted(candidates, key=lambda key: -dot(q, vectors[key]))[:k]
+    return best, len(candidates)
+
+query = [0.68, 0.73]
+exact, _ = search(query, k=2, nprobe=2)
+for nprobe in (1, 2):
+    found, checked = search(query, k=2, nprobe=nprobe)
+    recall = len(set(found) & set(exact)) / len(exact)
+    print(f"nprobe={nprobe}: {found} checked={checked} recall={recall:.1f}")
+```
+
+What is new here:
+
+* Each vector is assigned to its nearest **centroid** once, at indexing time. The output shows `hr` holding
+  `leave-1`, `leave-2` and `mixed`, and `it` holding the two VPN vectors.
+* `nprobe` says how many buckets a search opens. With `nprobe=1` only 2 vectors are checked and the result is
+  `['vpn-2', 'vpn-1']` with `recall=0.0`: the query sits near the border and its true neighbours are in the other
+  bucket.
+* With `nprobe=2` all 5 vectors are checked and the result is `['mixed', 'leave-2']` with `recall=1.0`, at the
+  price of doing as much work as brute force on this tiny set.
+* `recall` compares the fast result with the exact one. This is how you tune a real index: measure, then widen the
+  search until recall is good enough.
+
 ## Common mistakes
 
 * **Reaching for a dedicated vector database too early.** For a few thousand chunks, brute force in memory or
@@ -202,6 +275,19 @@ for score, rec_id, text in store.search([1.0, 0.2, 0.0], k=2, where={"team": "it
   collection.
 * **Ignoring the distance metric setting.** Collections are created with cosine, dot or L2. Use the metric your
   embedding model was trained for.
+
+## Try it yourself
+
+Three short drills. Change the code, run it, then compare.
+
+1. **Ask for too many.** In `TinyVectorStore`, search for `[1.0, 0.2, 0.0]` with `k=10` and no filter.
+   *Expected:* 4 results and no error.
+2. **Filter first.** Search the same query with `k=5` and `where={"team": "hr"}`.
+   *Expected:* only records `#1` and `#2`, in that order.
+3. **An easy query.** In the bucket example, change `query` to `[0.9, 0.2]` and read the `nprobe=1` line.
+   *Expected:* `['leave-1', 'leave-2']` with `recall=1.0`.
+
+A query deep inside one bucket is easy; queries near a border are the ones that expose a weak index.
 
 ## Mini assignment
 

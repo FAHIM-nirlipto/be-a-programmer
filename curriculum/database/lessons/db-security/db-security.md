@@ -45,6 +45,31 @@ quiz:
       - "They only allow numbers"
     answer: 1
     explanation: With binds, the statement's structure is fixed before any user data arrives. The data is treated purely as data.
+  - type: output
+    question: What does this Python code print?
+    code: |
+      ALLOWED = {"name", "salary"}
+
+      def order_clause(column):
+          if column not in ALLOWED:
+              column = "name"
+          return "ORDER BY " + column
+
+      print(order_clause("salary"))
+      print(order_clause("salary; DROP TABLE users"))
+    answer: |
+      ORDER BY salary
+      ORDER BY name
+    explanation: Only values from the fixed list are ever placed in the SQL text. Anything else falls back to the default, so the attack text never reaches the database.
+  - type: choice
+    question: A user can choose the column a report is sorted by. Why is a bind parameter not enough here?
+    options:
+      - "Bind parameters are slow with ORDER BY"
+      - "A bind parameter can only carry a value, not a column name, so the name must be checked against an allow-list"
+      - "ORDER BY cannot be attacked"
+      - "Column names are encrypted"
+    answer: 1
+    explanation: "ORDER BY ? sorts by a constant value, not by the column of that name. Identifiers must come from a fixed list in your code (or be checked with DBMS_ASSERT in PL/SQL)."
 exercise:
   prompt: >
     `find_user()` builds SQL by pasting the user's input into the string, so the attack input logs in as the first
@@ -218,6 +243,48 @@ print("safe result  :", safe_rows)
 8. In the Python demo the unsafe query returns both rows - the attacker sees the CEO's salary. The bound version
    searches for an email literally equal to the strange string and finds nothing.
 
+## Another worked example
+
+Bind parameters protect **values**. They cannot stand for a column name or a sort direction, and a report screen
+with "sort by" buttons needs exactly that. The safe pattern is an **allow-list**: the user picks a key, your code
+decides which SQL text belongs to it.
+
+```python
+import sqlite3
+
+db = sqlite3.connect(":memory:")
+db.execute("CREATE TABLE employees (name TEXT, salary INTEGER, dept TEXT)")
+db.executemany("INSERT INTO employees VALUES (?, ?, ?)",
+               [("Rina", 65000, "QA"), ("Arnob", 190000, "Data"), ("Sami", 90000, "QA")])
+
+SORTS = {"name": "name", "pay": "salary DESC"}
+
+
+def report(dept, sort_key):
+    order_by = SORTS.get(sort_key)
+    if order_by is None:
+        raise ValueError("unknown sort key")
+    sql = f"SELECT name FROM employees WHERE dept = ? ORDER BY {order_by}"
+    return [row[0] for row in db.execute(sql, (dept,))]
+
+
+print(report("QA", "name"))
+print(report("QA", "pay"))
+print(report("QA' OR '1'='1", "name"))
+try:
+    report("QA", "salary; DROP TABLE employees")
+except ValueError as e:
+    print("rejected:", e)
+```
+
+What is new here:
+
+* The f-string is safe **here** because `order_by` can only be one of two strings written by the programmer. The
+  user's text is used as a dictionary key, never as SQL.
+* The value `dept` still travels as a bind parameter. Both techniques are used in one query.
+* The injection attempt through `dept` simply finds no department with that strange name.
+* The output is `['Rina', 'Sami']`, `['Sami', 'Rina']`, `[]` and `rejected: unknown sort key`.
+
 ## Common mistakes
 
 * **Applications connecting as the schema owner or as `SYSTEM`.** One bug or stolen password and the attacker can
@@ -230,6 +297,20 @@ print("safe result  :", safe_rows)
 * **Passwords in source code or Git.** Use a secret store or Oracle wallet.
 * **Never reviewing privileges.** Query `DBA_SYS_PRIVS`, `DBA_TAB_PRIVS` and `DBA_ROLE_PRIVS` regularly and revoke
   what is unused.
+
+## Try it yourself
+
+Three short drills.
+
+1. **Bind it.** Rewrite `"... WHERE email = '" + email + "'"` with a `?` and run it with the input
+   `x' OR '1'='1` on any table with an `email` column. *Expected:* no rows.
+2. **Least privilege.** A reporting tool only reads `hr.employees` and `hr.jobs`. Write the grants for its account
+   `REPORT_APP`. *Expected:* `CREATE SESSION` and two `SELECT` object grants (directly or through a role), nothing
+   else.
+3. **Extend the allow-list.** In the worked example, add a sort key `dept_pay` that sorts by `dept` and then by
+   salary from high to low, and print all employees. *Expected:* `Arnob`, `Sami`, `Rina`.
+
+For drill 3, remove the `WHERE` clause in a second function; do not build it from user text.
 
 ## Mini assignment
 

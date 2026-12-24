@@ -1,0 +1,75 @@
+title: "বিজনেস অ্যানালিস্ট"
+tagline: "ব্যবসার আসলে কী দরকার তা খুঁজে বের করুন, আর এত পরিষ্কার করে লিখুন যেন তা বানানো ও টেস্ট করা যায়।"
+description: "বিজনেস অ্যানালিস্ট যাঁদের সমস্যা আছে আর যাঁরা সমাধান করতে পারেন তাঁদের মধ্যে সেতু তৈরি করেন। আপনি আসল প্রয়োজন খুঁজে বের করা, requirement সংগ্রহ ও লেখা, process ও ডেটা মডেল করা, SQL দিয়ে বিশ্লেষণ, API ও business rule নির্দিষ্ট করা এবং টেস্টিং ও ব্যবহার শুরুতে সহায়তা করা শিখবেন। নিয়মকে ছোট চালানো যায় এমন প্রোগ্রামে রূপ দেবেন এবং নমুনা ডেটাবেসে কুয়েরি করবেন, কারণ requirement-এর ফাঁক খোঁজার দ্রুততম উপায় হলো সেটি চালিয়ে দেখা। কেসগুলো ব্যাংকিং, খুচরা ব্যবসা, শিক্ষা ও সরকারি সেবার।"
+outcomes:
+  - "মুখে বলা ইচ্ছা থেকে আসল প্রয়োজন আলাদা করতে এবং বর্তমান ও লক্ষ্যের ফারাক বর্ণনা করতে পারবেন।"
+  - "interview ও workshop চালাতে এবং সম্পূর্ণ, যাচাইযোগ্য requirement লিখতে পারবেন।"
+  - "BPMN দিয়ে process, use case দিয়ে আচরণ এবং ER diagram দিয়ে ডেটা মডেল করতে পারবেন।"
+  - "SQL দিয়ে ব্যবসার প্রশ্নের উত্তর দিতে এবং সীমাবদ্ধতাসহ ফল উপস্থাপন করতে পারবেন।"
+  - "লক্ষ্য থেকে টেস্ট পর্যন্ত প্রতিটি requirement অনুসরণ করতে এবং তার পরিবর্তন সামলাতে পারবেন।"
+readiness:
+  - "একজন ডেভেলপার ও একজন টেস্টার আপনার requirement পড়ে একই জিনিস বোঝেন।"
+  - "সদ্য শোনা একটি process আঁকতে এবং বাদ পড়া exception খুঁজে বের করতে পারেন।"
+  - "কিছু না করার বিকল্পসহ একটি প্রস্তাবের খরচ ও লাভ দেখাতে পারেন।"
+portfolio:
+  - "একটি বাস্তবসম্মত সিস্টেমের requirement প্যাকেজ: context, process model, story, rule, data model ও traceability matrix।"
+  - "SQL দিয়ে একটি ছোট ডেটা বিশ্লেষণ, যার শেষে আছে স্পষ্ট সুপারিশ।"
+stages:
+  - id: ba-foundations
+    title: "প্রয়োজন বোঝা"
+    summary: "ভূমিকা, সমস্যা ও মানুষ।"
+    modules:
+      - id: ba-intro
+        title: "বিজনেস অ্যানালিস্ট কী করেন"
+        summary: "প্রয়োজন, value, পরিবর্তন এবং PM ও product owner-এর পাশে কাজ।"
+      - id: ba-problem-analysis
+        title: "সমস্যা ও মূল কারণ বিশ্লেষণ"
+        summary: "five whys, fishbone, Pareto ও gap analysis।"
+      - id: ba-stakeholders-elicitation
+        title: "Stakeholder ও Elicitation"
+        summary: "interview, workshop, পর্যবেক্ষণ, নথি বিশ্লেষণ ও মতবিরোধ।"
+  - id: ba-requirements-stage
+    title: "Requirement লেখা"
+    summary: "কী দরকার ঠিক তা-ই বলা, আগেভাগে ডিজাইন না করে।"
+    modules:
+      - id: ba-requirements
+        title: "ভালো Requirement"
+        summary: "business, stakeholder, functional ও quality requirement, BRD ও SRS।"
+      - id: ba-user-stories
+        title: "User Story ও Acceptance Criteria"
+        summary: "INVEST, story ভাগ করা, Given-When-Then ও edge case।"
+      - id: ba-business-rules
+        title: "Business Rule ও Decision Table"
+        summary: "কোডের আগেই বাদ পড়া ও পরস্পরবিরোধী rule খুঁজে বের করা।"
+  - id: ba-modelling
+    title: "মডেল ও বিশ্লেষণ"
+    summary: "লেখায় যা লুকিয়ে থাকে, ছবি ও ডেটায় তা দেখা।"
+    modules:
+      - id: ba-process-bpmn
+        title: "BPMN দিয়ে Process Modelling"
+        summary: "as-is, to-be, gateway, lane, exception ও অপচয়।"
+      - id: ba-use-cases-uml
+        title: "Use Case ও UML"
+        summary: "use case, activity, sequence ও state diagram।"
+      - id: ba-data-modelling
+        title: "অ্যানালিস্টের জন্য Data Modelling"
+        summary: "entity, relationship, data dictionary ও data quality।"
+      - id: ba-sql-analysis
+        title: "ব্যবসার প্রশ্নে SQL"
+        summary: "অস্পষ্ট প্রশ্ন থেকে যাচাই করা কুয়েরি।"
+      - id: ba-reporting-dashboards
+        title: "KPI, Report ও Dashboard"
+        summary: "সংজ্ঞা, সৎ চার্ট ও সিদ্ধান্ত।"
+  - id: ba-professional
+    title: "পরিবর্তন বাস্তবায়ন"
+    summary: "সমাধান নির্দিষ্ট করা, যৌক্তিকতা, টেস্ট ও সহায়তা।"
+    modules:
+      - id: ba-api-integration
+        title: "অ্যানালিস্টের জন্য API ও Integration"
+        summary: "JSON পড়া, field map করা ও error নির্দিষ্ট করা।"
+      - id: ba-business-case
+        title: "Business Case ও সমাধানের বিকল্প"
+        summary: "খরচ, লাভ, payback, NPV, ঝুঁকি এবং কেনা না বানানো।"
+      - id: ba-uat-traceability-careers
+        title: "UAT, Traceability ও ক্যারিয়ার"
+        summary: "অনুসরণ, গ্রহণ, পরিবর্তন সামলানো এবং প্রথম BA চাকরি।"

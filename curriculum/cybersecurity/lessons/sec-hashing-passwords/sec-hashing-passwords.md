@@ -55,6 +55,23 @@ quiz:
       - "sha1(salt + password)"
     answer: 2
     explanation: MD5 and SHA-1 are broken and fast; encryption is reversible by anyone who gets the key. Use a dedicated password hash.
+  - type: output
+    question: A stored record is checked against today's work factor. What does this print?
+    code: |
+      record = "pbkdf2_sha256$1000$aa11$bb22"
+      algorithm, iterations, salt_hex, hash_hex = record.split("$")
+      print(algorithm, int(iterations) < 600000, len(bytes.fromhex(salt_hex)))
+    answer: "pbkdf2_sha256 True 2"
+    explanation: The record splits into four parts. 1000 is lower than 600000, so it is outdated, and the four hex characters aa11 are two bytes of salt.
+  - type: choice
+    question: An attacker copied only the database. Where must a pepper be kept for it to still help?
+    options:
+      - "In the same table as the salt"
+      - "Outside the database, for example in a secrets manager"
+      - "Inside each password record after the hash"
+      - "In the source of the login page sent to browsers"
+    answer: 1
+    explanation: A pepper helps only if the thief of the database does not get it too. The salt sits in the record; the pepper must live somewhere else.
 exercise:
   prompt: >
     The program should print the first 16 hex characters of the PBKDF2-HMAC-SHA256 hash of the password
@@ -193,6 +210,52 @@ print("scrypt bytes:", len(s))
 A **pepper** is an extra secret (stored outside the database, e.g. in a secrets manager) mixed into every hash. It
 helps if only the database leaks. It is a bonus, never a replacement for salt and a slow hash.
 
+## Another worked example
+
+Good storage is only half of a safe login. This small login service uses the same hashing, and adds two things:
+it answers the same way for "no such user" and "wrong password", and it locks an account after three failures.
+
+```python
+import hashlib
+import hmac
+
+ITERATIONS = 1000   # small only to keep this demo fast
+
+def digest(password, salt):
+    return hashlib.pbkdf2_hmac("sha256", password.encode(), salt, ITERATIONS)
+
+USERS = {"rahima": (b"salt-for-rahima!", digest("blue-river-42", b"salt-for-rahima!"))}
+DUMMY = (b"salt-for-nobody!", digest("not-a-real-password", b"salt-for-nobody!"))
+failures = {}
+
+def login(name, password):
+    if failures.get(name, 0) >= 3:
+        return "too many attempts, try later"
+    salt, stored = USERS.get(name, DUMMY)
+    matches = hmac.compare_digest(digest(password, salt), stored)
+    if matches and name in USERS:
+        failures[name] = 0
+        return "welcome"
+    failures[name] = failures.get(name, 0) + 1
+    return "wrong username or password"
+
+for name, password in [("karim", "x"), ("rahima", "x"), ("rahima", "blue-river-42")]:
+    print(name, "->", login(name, password))
+for guess in ["1", "2", "3", "blue-river-42"]:
+    print("guess", guess, "->", login("rahima", guess))
+```
+
+What is new here:
+
+* An unknown name still runs one hash against `DUMMY`, so the answer takes about as long as for a real account. The
+  message is the same too, so neither tells an attacker which accounts exist.
+* The failure counter is checked **before** the password, so a locked account stays locked even for the right
+  password. A real system unlocks after some minutes and also limits attempts per address.
+* The first three lines are `karim -> wrong username or password`, `rahima -> wrong username or password` and
+  `rahima -> welcome`.
+* Then guesses `1`, `2` and `3` each print `wrong username or password`, and the last line is
+  `guess blue-river-42 -> too many attempts, try later`.
+
 ## Common mistakes
 
 * **Unsalted or fast hashes** - `md5(password)`, `sha1(password)`, a single `sha256(password)`.
@@ -205,6 +268,21 @@ helps if only the database leaks. It is a bonus, never a replacement for salt an
 * **Never upgrading the work factor.** Hardware gets faster; store the parameters in the record and re-hash on login.
 * **Putting limits in the wrong place** - truncating passwords silently, or forbidding long passphrases. Allow long
   passwords (at least 64 characters) and rate-limit login attempts instead.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground with made-up passwords only.
+
+1. **Sizes.** Print the length of the MD5 hex digest of `b"abc"`.
+   *Expected:* `32`.
+2. **What a salt does.** Hash `b"tiger"` with `pbkdf2_hmac` (1000 iterations) twice with the salt `b"salt-a"` and once
+   with `b"salt-b"`. Print whether the first equals the second, then whether the first equals the third.
+   *Expected:* `True`, then `False`.
+3. **Read a record.** Split `"pbkdf2_sha256$100000$00ff$abcd"` into its parts and print the algorithm, the iteration
+   count and the number of **bytes** in the salt on one line.
+   *Expected:* `pbkdf2_sha256 100000 2`.
+
+Two hex characters make one byte: keep that in mind whenever you read a stored record.
 
 ## Mini assignment
 

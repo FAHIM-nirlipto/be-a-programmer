@@ -1,0 +1,77 @@
+id: fund-clean-code-ch-which-refactor-changed
+title: Which refactoring changed the price?
+module: fund-clean-code
+type: code-reading
+difficulty: medium
+minutes: 12
+objective: Review refactored code and find the version whose behaviour is no longer the same.
+lessons: [fund-clean-code]
+language: python
+instructions: |
+  You review four proposals that tidy up the function `price`. The quantity is always a whole number of at least 1, and
+  `is_vip` is always `True` or `False`. Three proposals behave exactly like the original. One of them changes what some
+  customers pay.
+
+  Do not judge the style. Ask only: is there an input for which the result is different?
+code: |
+  def price(q, v):                          # original
+      if q > 10:
+          return q * 90
+      if v:
+          return q * 95
+      return q * 100
+
+
+  def price_a(quantity, is_vip):
+      if quantity > 10:
+          unit_price = 90
+      elif is_vip:
+          unit_price = 95
+      else:
+          unit_price = 100
+      return quantity * unit_price
+
+
+  def price_b(quantity, is_vip):
+      if is_vip:
+          return quantity * 95
+      if quantity > 10:
+          return quantity * 90
+      return quantity * 100
+
+
+  def price_c(quantity, is_vip):
+      is_bulk = quantity >= 11
+      if is_bulk:
+          return quantity * 90
+      return quantity * (95 if is_vip else 100)
+
+
+  def price_d(quantity, is_vip):
+      if quantity <= 10 and not is_vip:
+          return quantity * 100
+      if quantity <= 10:
+          return quantity * 95
+      return quantity * 90
+question: Which proposal changes the behaviour?
+options:
+  - "`price_a`, because the multiplication now happens after the conditions"
+  - "`price_b`, because the two conditions were swapped"
+  - "`price_c`, because `>= 11` is not the same condition as `> 10`"
+  - "`price_d`, because the normal price is now checked first"
+answer: 1
+hints:
+  - Make a small table with four kinds of customers - few or many pieces, VIP or not.
+  - For which of the four kinds are BOTH conditions of the original true? The order matters only there.
+  - Calculate all versions for 20 pieces and a VIP customer.
+explanation: |
+  For 20 pieces and a VIP customer both conditions are true, so the **order** decides. The original looks at the quantity
+  first: 20 * 90 = 1800. `price_b` looks at the VIP status first: 20 * 95 = 1900. The customer pays 100 taka more after a
+  change that should only have tidied up.
+
+  `price_a` picks the unit price in the same order and multiplies later, which gives the same result. In `price_c` the
+  condition `>= 11` equals `> 10`, because the quantity is a whole number; with 10.5 kilograms it would be different, so
+  the type matters. `price_d` also starts with another case, but its conditions exclude each other, so the order cannot
+  change anything.
+
+  In a review, look for inputs that satisfy several conditions at once. They are where swapped `if` blocks hurt.

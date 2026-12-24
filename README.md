@@ -14,9 +14,9 @@ application, so you can study it as an example.
 
 | | |
 |---|---|
-| **12 career roadmaps** | Programming Foundations, Java + Spring Boot, Python, Django, Machine Learning, AI Engineering, Full Stack, Database/DBA, QA Automation, Cyber Security, AI Agent Development, Blockchain Development. The content is data-driven, from files in `curriculum/`. |
-| **Real lessons** | Each lesson has a simple explanation, a real-world analogy, a diagram, runnable code, a walkthrough, common mistakes, an exercise, a quiz and a mini assignment. Some lessons have a Bangla translation. |
-| **Live labs** | Interactive simulators that run entirely in the browser: step through an AI agent and switch its guards on and off, or edit a real SHA-256 blockchain and see what repairing it costs. |
+| **15 career roadmaps** | Programming Foundations, Java + Spring Boot, Python, Django, Machine Learning, AI Engineering, Full Stack, Database/DBA, QA Automation, Cyber Security, AI Agent Development, Blockchain Development, Project Management, Product Management, Business Analysis. The content is data-driven, from files in `curriculum/`. |
+| **Real lessons** | Each lesson has a simple explanation, a real-world analogy, a diagram, runnable code, a walkthrough, common mistakes, an exercise, a quiz and a mini assignment. Everything is available in English and Bangla (switch with the EN/বাংলা button). |
+| **Live labs** | Interactive simulators that run entirely in the browser: step through an AI agent and switch its guards on and off, edit a real SHA-256 blockchain and see what repairing it costs, move the critical path of a project, or rank features with RICE. |
 | **Code playground** | A Monaco editor that runs **Java, Python, JavaScript and SQL for real**, with stdin, saved snippets, and SQL against bundled datasets. Each run happens in a separate sandboxed process (or a container), never inside the server. |
 | **Challenges** | Ten types: predict the output, find the bug, complete the code, multiple choice, write the code, refactor, build a feature, debugging mission, SQL, code reading. Hidden tests stay on the server, hints are progressive, and you get partial credit. |
 | **Debugging Lab** | Broken programs with real error output. You form a hypothesis before you touch the code, and learn to investigate rather than guess. |

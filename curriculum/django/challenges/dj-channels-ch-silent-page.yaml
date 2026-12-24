@@ -1,0 +1,170 @@
+id: dj-channels-ch-silent-page
+title: "Debugging mission: the seat counter that kills the connection"
+module: dj-channels
+type: debugging-mission
+difficulty: easy
+minutes: 20
+objective: Read an error from the message dispatcher and repair the link between message type and handler name.
+lessons: [dj-channels]
+language: python
+scenario: |
+  The live seat counter of Campus Events worked in the demo. Before the release a colleague "cleaned up the names".
+  Now students report that the page shows the right number when it opens, but at the first registration the counter
+  freezes, and the browser console shows that the socket was closed. A few seconds later it reconnects, shows the
+  right number again, and dies again at the next registration.
+
+  Below is a small model of the consumer that behaves in the same way. Input commands: `open <user> <event>`,
+  `register <event>` and `close <user>`. Every event starts with 3 seats.
+errorOutput: |
+  Traceback (most recent call last):
+    File "main.py", line 43, in <module>
+      group_send(event, {"type": "seats.changed", "left": seats[event]})
+    File "main.py", line 28, in group_send
+      consumer.dispatch(message)
+    File "main.py", line 11, in dispatch
+      raise ValueError(f"No handler for message type {message['type']}")
+  ValueError: No handler for message type seats.changed
+hypotheses:
+  - text: The consumer has no method called seats_changed, so the dispatcher cannot find a handler for the message.
+    correct: true
+  - text: Redis is not running, so the message never reaches the consumer.
+    correct: false
+    why: The message did arrive. The error is raised inside dispatch, while the consumer is looking for the handler.
+  - text: The user is not logged in, so the server closes the socket.
+    correct: false
+    why: Then the socket would never open. Here it opens, sends the first value, and closes at the first registration.
+  - text: The number of seats became negative and the consumer refused to send it.
+    correct: false
+    why: The error appears at the first registration, when 2 seats are left, and the message is about a missing handler.
+rootCause: |
+  Channels turns the message type into a method name: `seats.changed` becomes `seats_changed`. The colleague renamed
+  the method to `seat_update` but not the type in `group_send`. The two are connected only by a string, so no editor
+  and no import error warns you. The exception ends the consumer, the socket closes, and the JavaScript reconnects;
+  because `connect` sends the current value, the page looks healthy for a while, which hides the bug. Fix the name,
+  and add a test that sends a real message through the layer and waits for the answer on the socket.
+instructions: |
+  1. Read the last line of the traceback: which message, and what is missing?
+  2. Pick the most likely hypothesis.
+  3. Fix the program so that open pages receive every change of their own event.
+
+  Expected output format: `<user> sees <n>` for each value a page receives, and `event <event> is full` when nobody
+  can register any more. Pages are informed in the order in which they were opened.
+starter: |
+  import sys
+
+
+  class SeatConsumer:
+      def __init__(self, user, event):
+          self.user, self.event = user, event
+
+      def dispatch(self, message):
+          handler = getattr(self, message["type"].replace(".", "_"), None)
+          if handler is None:
+              raise ValueError(f"No handler for message type {message['type']}")
+          handler(message)
+
+      def send_json(self, left):
+          print(f"{self.user} sees {left}")
+
+      def seat_update(self, message):
+          self.send_json(message["left"])
+
+
+  consumers = []
+  seats = {}
+
+
+  def group_send(event, message):
+      for consumer in consumers:
+          if consumer.event == event:
+              consumer.dispatch(message)
+
+
+  for line in sys.stdin:
+      command, *args = line.split()
+      if command == "open":
+          user, event = args
+          consumers.append(SeatConsumer(user, event))
+          consumers[-1].send_json(seats.setdefault(event, 3))
+      elif command == "register":
+          event = args[0]
+          if seats.setdefault(event, 3) == 0:
+              print(f"event {event} is full")
+          else:
+              seats[event] -= 1
+              group_send(event, {"type": "seats.changed", "left": seats[event]})
+      elif command == "close":
+          consumers = [c for c in consumers if c.user != args[0]]
+hints:
+  - The first value is sent directly with send_json. Only the later values go through dispatch.
+  - Which method name does dispatch build from "seats.changed"? Compare it letter by letter with the class.
+  - Rename seat_update to seats_changed. Changing the type on the sending side would also work.
+tests:
+  - name: one page sees one registration
+    input: "open rina 7\nregister 7\n"
+    expected: "rina sees 3\nrina sees 2"
+  - name: a closed page gets nothing
+    input: "open rina 7\nopen tom 7\nclose rina\nregister 7\n"
+    expected: "rina sees 3\ntom sees 3\ntom sees 2"
+  - name: other events are not disturbed
+    input: "open rina 7\nopen mita 9\nregister 9\nregister 9\n"
+    expected: "rina sees 3\nmita sees 3\nmita sees 2\nmita sees 1"
+    hidden: true
+  - name: the event fills up
+    input: "register 7\nopen rina 7\nregister 7\nregister 7\nregister 7\n"
+    expected: "rina sees 2\nrina sees 1\nrina sees 0\nevent 7 is full"
+    hidden: true
+  - name: nobody is watching
+    input: "register 4\nregister 4\n"
+    expected: ""
+    hidden: true
+explanation: |
+  Renaming the method to `seats_changed` restores the link: `"seats.changed".replace(".", "_")` is exactly this name.
+  A useful habit is to keep the type string in one constant next to the consumer, and to write one test per message
+  type. String-based links like this one also exist in Celery task names, URL names and signal receivers.
+solution: |
+  import sys
+
+
+  class SeatConsumer:
+      def __init__(self, user, event):
+          self.user, self.event = user, event
+
+      def dispatch(self, message):
+          handler = getattr(self, message["type"].replace(".", "_"), None)
+          if handler is None:
+              raise ValueError(f"No handler for message type {message['type']}")
+          handler(message)
+
+      def send_json(self, left):
+          print(f"{self.user} sees {left}")
+
+      def seats_changed(self, message):
+          self.send_json(message["left"])
+
+
+  consumers = []
+  seats = {}
+
+
+  def group_send(event, message):
+      for consumer in consumers:
+          if consumer.event == event:
+              consumer.dispatch(message)
+
+
+  for line in sys.stdin:
+      command, *args = line.split()
+      if command == "open":
+          user, event = args
+          consumers.append(SeatConsumer(user, event))
+          consumers[-1].send_json(seats.setdefault(event, 3))
+      elif command == "register":
+          event = args[0]
+          if seats.setdefault(event, 3) == 0:
+              print(f"event {event} is full")
+          else:
+              seats[event] -= 1
+              group_send(event, {"type": "seats.changed", "left": seats[event]})
+      elif command == "close":
+          consumers = [c for c in consumers if c.user != args[0]]

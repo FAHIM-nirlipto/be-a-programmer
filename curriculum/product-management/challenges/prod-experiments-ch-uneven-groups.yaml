@@ -1,0 +1,53 @@
+id: prod-experiments-ch-uneven-groups
+title: "A clear winner, and something is wrong"
+module: prod-experiments
+type: code-reading
+difficulty: hard
+minutes: 15
+objective: Read a test report critically and find the fact that makes the result unusable.
+lessons: [prod-experiments]
+language: text
+instructions: |
+  Jhuri is an invented wholesale app. The team tested a new start page with large photos (version B) against the old page with
+  a plain list (version A). The plan said: divide the shops 50:50 by chance, run for two whole weeks, compare once at the end.
+
+  The analyst sends you this report and suggests releasing version B today. Read every line before you look at the options.
+code: |
+  TEST REPORT   start page with photos            1 June - 14 June (as planned)
+
+                               A  plain list      B  large photos
+  shops recorded                  2,400              1,980
+  shops with an order               720                693
+  order rate                      30.0%              35.0%
+  difference                             +5.0 points
+  95% range                              +2.2 to +7.8 points
+  p-value                                0.0004
+  guardrail: returned orders       3.9%               4.0%   (limit 5%)
+
+  Technical note: a shop is recorded as soon as its start page has loaded completely.
+  Version B needs about 6 seconds on a slow connection, version A about 1 second.
+question: What is the right next step?
+options:
+  - "Release B. The range is above 0, the guardrail is fine, and the test ran exactly as long as planned."
+  - "Do not trust the result yet. B lost about 400 shops before they were counted, probably those with slow phones."
+  - "Run the test for two more weeks, because 1,980 shops are not enough to find a difference of 5 points."
+  - "Release B only for shops in large cities, because their order rate is probably higher than in villages."
+answer: 1
+hints:
+  - The groups were divided by a coin toss. How likely is it that one of them has 420 shops fewer?
+  - Read the technical note again. What happens to a shopkeeper who gives up after four seconds? In which row does he appear?
+explanation: |
+  A 50:50 split of 4,380 shops should give roughly 2,190 on each side. Small differences are normal, 420 are not. The note
+  explains the gap: a shop counts only when the page has loaded. Many shopkeepers with slow connections left version B before
+  that moment and are missing from the report. B is compared without its unhappiest visitors, so its order rate looks better
+  than it is. This is called a **sample ratio mismatch**.
+
+  You can see it in the absolute numbers too. B brought 693 shops with an order, and A brought 720, although both should have had
+  the same number of visitors.
+
+  * The p-value is tiny, but it only says that luck does not explain the difference. It cannot notice that the groups are not
+    comparable.
+  * Two more weeks would repeat the same error with more data.
+  * The report contains nothing about cities. Choosing a subgroup afterwards is a guess.
+
+  Repair: record the shop at the moment of the coin toss, before the page loads, make the photos smaller, and repeat the test.

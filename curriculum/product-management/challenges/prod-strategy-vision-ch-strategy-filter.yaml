@@ -1,0 +1,121 @@
+id: prod-strategy-vision-ch-strategy-filter
+title: "Does our calendar match our strategy?"
+module: prod-strategy-vision
+type: build-feature
+difficulty: medium
+minutes: 25
+objective: Compare the hours a team plans to spend with the strategy it has announced.
+lessons: [prod-strategy-vision]
+language: javascript
+instructions: |
+  BhortiDesk (an invented admission service) announced a strategy: one customer group and a few bets. Now the team wants a
+  small check that compares the plan for next month with that strategy. The program already reads the input and sorts the
+  requests. Add the missing feature: the **focus** line.
+
+  Input (stdin):
+
+  ```text
+  customer
+  bet, bet, ...
+  n
+  name|customer|bet|hours        (n lines, n can be 0)
+  ```
+
+  For every request print `name: verdict`:
+
+  * `now` - the customer matches and the bet is one of our bets;
+  * `later` - the customer matches, but the bet is not ours;
+  * `no` - another customer.
+
+  Then print the new last line: `focus: P%`, the share of **all planned hours** that belongs to `now` requests, rounded
+  **down** to a whole percent. If there are no planned hours at all, print `focus: 0%`.
+
+  Example input:
+
+  ```text
+  primary schools
+  safe payment, fewer calls
+  3
+  Form number by SMS|primary schools|fewer calls|40
+  School choir page|primary schools|community|20
+  University search|universities|search|40
+  ```
+
+  Example output:
+
+  ```text
+  Form number by SMS: now
+  School choir page: later
+  University search: no
+  focus: 40%
+  ```
+starter: |
+  const lines = require("fs").readFileSync(0, "utf8").split("\n").map((line) => line.trim());
+  const customer = lines[0];
+  const bets = lines[1].split(",").map((bet) => bet.trim());
+  const n = Number(lines[2]);
+
+  for (let i = 0; i < n; i++) {
+    const [name, who, bet, hoursText] = lines[3 + i].split("|");
+    const hours = Number(hoursText);
+    let verdict = "no";
+    if (who === customer) {
+      verdict = bets.includes(bet) ? "now" : "later";
+    }
+    console.log(`${name}: ${verdict}`);
+    // TODO: remember the hours: all of them, and those of "now" requests
+  }
+  // TODO: print the focus line
+hints:
+  - You need two counters that start at 0 before the loop. Which hours go into both of them?
+  - "Every request adds its hours to the total. Only a request with the verdict now adds them to the second counter."
+  - Math.floor(100 * part / total) rounds down. Check first that total is not 0, because 0 / 0 gives NaN.
+tests:
+  - name: the example
+    input: "primary schools\nsafe payment, fewer calls\n3\nForm number by SMS|primary schools|fewer calls|40\nSchool choir page|primary schools|community|20\nUniversity search|universities|search|40\n"
+    expected: "Form number by SMS: now\nSchool choir page: later\nUniversity search: no\nfocus: 40%"
+  - name: everything supports the strategy
+    input: "clinics\nshort queues\n2\nQueue screen|clinics|short queues|30\nSerial at night|clinics|short queues|50\n"
+    expected: "Queue screen: now\nSerial at night: now\nfocus: 100%"
+  - name: round down, not to the nearest
+    input: "shops\ncredit, restock\n2\nReminder|shops|credit|2\nVideos|homes|content|1\n"
+    expected: "Reminder: now\nVideos: no\nfocus: 66%"
+    hidden: true
+  - name: an empty plan
+    input: "shops\ncredit\n0\n"
+    expected: "focus: 0%"
+    hidden: true
+  - name: requests without hours
+    input: "shops\ncredit\n1\nIdea without estimate|shops|credit|0\n"
+    expected: "Idea without estimate: now\nfocus: 0%"
+    hidden: true
+explanation: |
+  Two counters are enough: `total` for all hours and `strategic` for the hours of `now` requests. The check for zero comes
+  before the division, because `0 / 0` is `NaN` in JavaScript, and `NaN%` in a report destroys trust at once.
+
+  The number starts a conversation. A focus of 40% says that more than half of the month goes to work that does not support
+  the announced strategy. Sometimes there is a good reason, such as a legal duty or urgent repairs. Often nobody had noticed.
+  Do not aim for 100% either: a team also needs time for maintenance and for learning.
+solution: |
+  const lines = require("fs").readFileSync(0, "utf8").split("\n").map((line) => line.trim());
+  const customer = lines[0];
+  const bets = lines[1].split(",").map((bet) => bet.trim());
+  const n = Number(lines[2]);
+
+  let total = 0;
+  let strategic = 0;
+  for (let i = 0; i < n; i++) {
+    const [name, who, bet, hoursText] = lines[3 + i].split("|");
+    const hours = Number(hoursText);
+    let verdict = "no";
+    if (who === customer) {
+      verdict = bets.includes(bet) ? "now" : "later";
+    }
+    console.log(`${name}: ${verdict}`);
+    total += hours;
+    if (verdict === "now") {
+      strategic += hours;
+    }
+  }
+  const focus = total === 0 ? 0 : Math.floor((100 * strategic) / total);
+  console.log(`focus: ${focus}%`);

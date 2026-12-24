@@ -1,0 +1,114 @@
+id: prod-pricing-launch-ch-lifetime-value
+title: "The plan that looks healthy"
+module: prod-pricing-launch
+type: find-bug
+difficulty: medium
+minutes: 25
+objective: Find the errors in an LTV calculation that make a loss look like a success.
+lessons: [prod-pricing-launch]
+language: python
+instructions: |
+  SutaTrack (an invented tool for garment factories) checks its price plans with a program. According to it, every plan is
+  "healthy", although the cash is getting less every month. The formulas are wrong. Correct them.
+
+  Input (stdin): the number of plans `n`, then `n` lines `name|price|variable cost|CAC|churn`. All numbers are whole. Price
+  and variable cost are taka per month, and churn is a percentage per month (at least 1).
+
+  The correct rules:
+
+  * margin = price - variable cost;
+  * if the margin is 0 or less, print `name: loses money every month` and nothing else for this plan;
+  * LTV = margin × 100 / churn, rounded **down**;
+  * payback = CAC / margin in months, rounded **up**;
+  * verdict: `healthy` if the LTV is at least 3 × CAC, `thin` if it is at least 1 × CAC, otherwise `loss`.
+
+  Example input:
+
+  ```text
+  3
+  Standard|6000|1500|45000|3
+  Cheap|2500|1500|45000|5
+  Trial|500|700|1000|10
+  ```
+
+  Example output:
+
+  ```text
+  Standard: LTV 150000, payback 10 months, healthy
+  Cheap: LTV 20000, payback 45 months, loss
+  Trial: loses money every month
+  ```
+starter: |
+  n = int(input())
+  for _ in range(n):
+      name, price, variable, cac, churn = input().split("|")
+      price, variable, cac, churn = int(price), int(variable), int(cac), int(churn)
+
+      ltv = price * 100 // churn
+      payback = -(-cac // price)          # -(-a // b) divides and rounds up
+
+      if ltv >= cac:
+          verdict = "healthy"
+      elif ltv >= 3 * cac:
+          verdict = "thin"
+      else:
+          verdict = "loss"
+      print(f"{name}: LTV {ltv}, payback {payback} months, {verdict}")
+hints:
+  - Calculate the Cheap plan by hand and compare it with the program. Which number in the formula is too large?
+  - The program knows the variable cost, but it never uses it. In which two lines is it missing? And what happens if the result is 0?
+  - "Look at the order of the two conditions. Whoever is above 3 x CAC is also above 1 x CAC, so the stricter condition must come first."
+tests:
+  - name: the three plans of the example
+    input: "3\nStandard|6000|1500|45000|3\nCheap|2500|1500|45000|5\nTrial|500|700|1000|10\n"
+    expected: "Standard: LTV 150000, payback 10 months, healthy\nCheap: LTV 20000, payback 45 months, loss\nTrial: loses money every month"
+  - name: a thin plan
+    input: "1\nSmall|3000|1000|20000|4\n"
+    expected: "Small: LTV 50000, payback 10 months, thin"
+  - name: LTV is rounded down
+    input: "2\nA|1100|100|10000|4\nB|1100|100|30000|3\n"
+    expected: "A: LTV 25000, payback 10 months, thin\nB: LTV 33333, payback 30 months, thin"
+    hidden: true
+  - name: the limits belong to the better group
+    input: "2\nThree|400|100|5000|2\nOne|300|100|10000|2\n"
+    expected: "Three: LTV 15000, payback 17 months, healthy\nOne: LTV 10000, payback 50 months, thin"
+    hidden: true
+  - name: a margin of exactly zero
+    input: "1\nFree|200|200|0|5\n"
+    expected: "Free: loses money every month"
+    hidden: true
+explanation: |
+  There were three errors:
+
+  1. The full **price** instead of the margin. The Cheap plan seemed to bring 50,000 taka and really brings 20,000.
+  2. The **order of the conditions**. `ltv >= cac` came first, so nobody could ever reach "thin", and a plan that just covers its
+     CAC was called healthy.
+  3. The case **margin ≤ 0** was missing. Such a plan has no payback time at all, and with a margin of 0 the division
+     crashes.
+
+  The third point is more than programming. For a plan that loses money every month, a longer customer lifetime is bad news.
+  A formula that still prints a friendly number there is dangerous.
+
+  "Healthy" is a rule of thumb and says nothing about the churn being right. Run the program again with a churn two points
+  higher before you show the result to anybody.
+solution: |
+  n = int(input())
+  for _ in range(n):
+      name, price, variable, cac, churn = input().split("|")
+      price, variable, cac, churn = int(price), int(variable), int(cac), int(churn)
+
+      margin = price - variable
+      if margin <= 0:
+          print(f"{name}: loses money every month")
+          continue
+
+      ltv = margin * 100 // churn
+      payback = -(-cac // margin)         # -(-a // b) divides and rounds up
+
+      if ltv >= 3 * cac:
+          verdict = "healthy"
+      elif ltv >= cac:
+          verdict = "thin"
+      else:
+          verdict = "loss"
+      print(f"{name}: LTV {ltv}, payback {payback} months, {verdict}")

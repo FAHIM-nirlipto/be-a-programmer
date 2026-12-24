@@ -1,0 +1,84 @@
+id: pm-lifecycles-ch-late-discovery
+title: "When will somebody notice?"
+module: pm-lifecycles
+type: write-code
+difficulty: medium
+minutes: 20
+objective: "Calculate how much work a hidden mistake spoils for a given review rhythm."
+lessons: [pm-lifecycles]
+language: python
+instructions: |
+  Padma Knit wants to see what a review rhythm means before it signs the plan. One line arrives on stdin with three whole
+  numbers: `total_weeks wrong_week review_every`.
+
+  * The project lasts `total_weeks` weeks.
+  * A wrong assumption enters in week `wrong_week` (never later than the last week).
+  * Users review the result at the end of every `review_every`-th week. There is **always** a final review in the last week,
+    even if the rhythm does not hit it.
+
+  The mistake is found at the first review in or after `wrong_week`. All weeks from the mistake up to and including the
+  week of discovery must be redone. Print two lines:
+
+  ```text
+  found in week F
+  redo R weeks
+  ```
+
+  Example: `12 5 4` gives `found in week 8` and `redo 4 weeks`.
+starter: |
+  import math
+
+  total_weeks, wrong_week, review_every = map(int, input().split())
+
+  # 1) find the week of the first review in or after wrong_week
+  # 2) remember that the last review is always in total_weeks
+  # 3) count the weeks to redo
+  found = total_weeks
+  redo = 0
+
+  print("found in week", found)
+  print("redo", redo, "weeks")
+hints:
+  - "Write down the review weeks for 12 weeks with a review every 4: 4, 8, 12. Which is the first one that is not before week 5?"
+  - "math.ceil(wrong_week / review_every) tells you the number of that review. Multiply it by review_every to get the week."
+  - "The calculated week can lie after the end of the project. min(..., total_weeks) repairs that. Count both the first and the last week when you compute redo."
+tests:
+  - name: monthly review
+    input: "12 5 4\n"
+    expected: "found in week 8\nredo 4 weeks"
+  - name: only one review at the end
+    input: "12 5 12\n"
+    expected: "found in week 12\nredo 8 weeks"
+  - name: review every two weeks
+    input: "12 5 2\n"
+    expected: "found in week 6\nredo 2 weeks"
+  - name: mistake in the week of a review
+    input: "12 8 4\n"
+    expected: "found in week 8\nredo 1 weeks"
+    hidden: true
+  - name: the rhythm does not hit the last week
+    input: "10 9 4\n"
+    expected: "found in week 10\nredo 2 weeks"
+    hidden: true
+  - name: rhythm longer than the project
+    input: "6 1 8\n"
+    expected: "found in week 6\nredo 6 weeks"
+    hidden: true
+explanation: |
+  The first review at or after the mistake is the next multiple of `review_every`: divide, round up, multiply. `min` limits it
+  to the last week, because the project ends with a review in any case. `found - wrong_week + 1` counts both ends, so a
+  mistake that is found in its own week costs one week and not zero.
+
+  Compare the results of the first three tests: 4, 8 and 2 weeks. The mistake is the same, and only the moment when somebody
+  looks at the work is different. In a real plan you would put the cost of the reviews next to it before you choose the rhythm.
+solution: |
+  import math
+
+  total_weeks, wrong_week, review_every = map(int, input().split())
+
+  found = math.ceil(wrong_week / review_every) * review_every
+  found = min(found, total_weeks)
+  redo = found - wrong_week + 1
+
+  print("found in week", found)
+  print("redo", redo, "weeks")

@@ -47,6 +47,26 @@ quiz:
       - "EXISTS sorts the result"
     answer: 1
     explanation: EXISTS is a semi-join - it only asks whether a match exists, so it never multiplies rows. A JOIN would need DISTINCT.
+  - type: output
+    question: What does this Python program print?
+    code: |
+      import sqlite3
+      db = sqlite3.connect(":memory:")
+      db.execute("CREATE TABLE p (id INTEGER PRIMARY KEY, city TEXT)")
+      db.execute("INSERT INTO p (city) VALUES ('Dhaka'), ('Dhaka'), ('Dhaka'), ('Sylhet')")
+      sql = "SELECT COUNT(*) FROM p a JOIN p b ON b.city = a.city AND a.id < b.id"
+      print(db.execute(sql).fetchone()[0])
+    answer: "3"
+    explanation: a.id < b.id keeps each pair once and never pairs a row with itself. Three Dhaka rows give the pairs (1,2), (1,3) and (2,3); the single Sylhet row has no partner.
+  - type: choice
+    question: "You find products that were never ordered with LEFT JOIN order_items oi ON ... WHERE oi.column IS NULL. Which column is safe to test?"
+    options:
+      - "Any column of order_items, even one that allows NULL"
+      - "oi.product_id, the join column, because a matched row can never have NULL there"
+      - "p.id from the products table"
+      - "An optional note column of order_items"
+    answer: 1
+    explanation: The test must be NULL only when there was no match. A matched row always has a value in the join column. An optional column could be NULL on a matched row, and p.id is never NULL at all.
 ---
 
 ## Why it matters
@@ -99,16 +119,15 @@ cautious, practically useless.
 ## Visual explanation
 
 ```text
- employees (as e)                         employees (as m)
- +----+---------+------------+            +----+---------+
- | id | name    | manager_id |            | id | name    |
- +----+---------+------------+            +----+---------+
- |  1 | Zahid   |   NULL     |  (no match) |  1 | Zahid   |
- |  2 | Rumana  |     1      |----------->|  2 | Rumana  |
- |  4 | Nabila  |     2      |---+        |  4 | Nabila  |
- |  7 | Rakib   |     4      |-+ +------->...            |
- +----+---------+------------+ +--------->|  4 | Nabila  |
-                                          +----+---------+
+ employees (as e)                        employees (as m): the row where m.id = e.manager_id
+ +----+---------+------------+
+ | id | name    | manager_id |
+ +----+---------+------------+
+ |  1 | Zahid   |   NULL     |  --->  (no match)
+ |  2 | Rumana  |     1      |  --->  1  Zahid
+ |  4 | Nabila  |     2      |  --->  2  Rumana
+ |  7 | Rakib   |     4      |  --->  4  Nabila
+ +----+---------+------------+
 
  NOT IN with a NULL:   5 NOT IN (1, 2, NULL)
                     =  5<>1 AND 5<>2 AND 5<>NULL
@@ -166,6 +185,44 @@ WHERE NOT EXISTS (SELECT 1 FROM employees x WHERE x.manager_id = e.id);
    `NOT EXISTS` version correctly returns **9** employees who manage nobody. The quick fix for `NOT IN` is
    `WHERE manager_id IS NOT NULL` inside the subquery - but `NOT EXISTS` never needs remembering.
 
+## Another worked example
+
+Marketing wants two lists from the shop: every **pair** of customers who live in the same city (for a local
+meet-up invitation), and the customers who have **never received a delivery**. The first is a self join on a
+non-key column, the second an anti-join with an extra condition.
+
+```sql dataset=shop
+-- 1) pairs of customers from the same city, each pair only once
+SELECT a.city,
+       a.name AS first_customer,
+       b.name AS second_customer
+FROM customers a
+JOIN customers b ON b.city = a.city
+                AND a.id < b.id
+ORDER BY a.city, a.id, b.id;
+
+-- 2) customers with no DELIVERED order (they may have other orders)
+SELECT c.name
+FROM customers c
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM orders o
+    WHERE o.customer_id = c.id
+      AND o.status = 'DELIVERED'
+)
+ORDER BY c.id;
+```
+
+What is new here:
+
+* A self join does not need a hierarchy. Here the two copies are matched on `city`.
+* `a.id < b.id` does two jobs: nobody is paired with themselves, and "Arif - Chandni" does not come back a second
+  time as "Chandni - Arif". Query 1 returns `7` pairs: one in Chattogram and six among the four Dhaka customers.
+* The condition `o.status = 'DELIVERED'` sits **inside** the subquery. It changes the question from "no order at
+  all" to "no delivered order".
+* Query 2 returns four names: `Chandni Akter`, `Dipu Barua`, `Gulshan Ara` and `Jamil Ahmed`. Only Jamil has no
+  order of any kind.
+
 ## Common mistakes
 
 * **Using the same alias twice** in a self join - the database cannot tell the two copies apart.
@@ -175,6 +232,19 @@ WHERE NOT EXISTS (SELECT 1 FROM employees x WHERE x.manager_id = e.id);
   rows that matched but have that column empty. Test the join column or the primary key.
 * **Writing `<>` to mean "not related"**: `FROM customers c, orders o WHERE c.id <> o.customer_id` pairs every
   customer with every *other* customer's orders - a huge, meaningless result.
+
+## Try it yourself
+
+Three drills, one for each kind of join in this lesson.
+
+1. **Self join.** (`hr`) List the first names of the people who report directly to Rumana. *Expected:* 3 rows -
+   Sajid, Nabila and Imtiaz.
+2. **Anti-join.** (`school`) Find the codes of the courses that have no enrolment in term `2025-T2`.
+   *Expected:* 6 rows - `MATH101`, `MATH301`, `SCI101`, `SCI201`, `SCI202` and `LANG102`.
+3. **Semi-join.** (`hr`) Show the departments that have at least one employee hired in 2025 or later, using
+   `EXISTS`. *Expected:* 1 row - `Support`.
+
+If drill 2 gives too few rows, check where you put the term condition: it belongs inside the `NOT EXISTS`.
 
 ## Mini assignment
 

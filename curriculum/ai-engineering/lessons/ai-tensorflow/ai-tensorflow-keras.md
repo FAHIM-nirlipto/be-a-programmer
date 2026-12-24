@@ -66,6 +66,24 @@ quiz:
       - "Lowers the learning rate when the loss stops improving"
     answer: 1
     explanation: Without it you keep the weights from the final epoch, which are usually a little worse because patience let the model run past its best point.
+  - type: output
+    question: What does this print?
+    code: |
+      history = {"val_loss": [0.9, 0.5, 0.4, 0.45]}
+      losses = history["val_loss"]
+      best = losses.index(min(losses)) + 1
+      print(best, len(losses), losses[-1])
+    answer: "3 4 0.45"
+    explanation: "The lowest validation loss is in epoch 3, although 4 epochs ran and the last value is 0.45. restore_best_weights would bring back epoch 3."
+  - type: choice
+    question: Your data file lists all the cat images first and all the dog images after them. You use shuffle(buffer_size=100) on 20,000 examples. What happens?
+    options:
+      - "The data is perfectly shuffled"
+      - "Batches stay mostly one class for long stretches, because the shuffle only mixes items inside a small window"
+      - "TensorFlow raises an error because the buffer is too small"
+      - "Half of the examples are dropped"
+    answer: 1
+    explanation: "The shuffle buffer holds only 100 items at a time, so a sorted file stays almost sorted. Use a buffer close to the dataset size or shuffle the file list first."
 exercise:
   prompt: >
     Simulate `ModelCheckpoint(..., monitor="val_loss", save_best_only=True)`. Complete `should_save(current, best)`
@@ -283,6 +301,59 @@ model.export("digits_savedmodel")           # TF SavedModel for TF Serving or Li
    format used by TF Serving and by the converter to **LiteRT** (the 2024 new name of TensorFlow Lite) for phones
    and microcontrollers.
 
+## Another worked example
+
+The first example showed the callback side of `fit`. This one shows the **data side**: what a `tf.data` pipeline such as
+`map`, `shuffle` and `batch` does, built from plain generators. It also shows why the order of the steps matters.
+
+```python
+import random
+
+def mapped(items, fn):
+    for item in items:
+        yield fn(item)
+
+def shuffled(items, buffer_size, seed):
+    rng, buffer = random.Random(seed), []
+    for item in items:
+        buffer.append(item)
+        if len(buffer) > buffer_size:
+            yield buffer.pop(rng.randrange(len(buffer)))
+    rng.shuffle(buffer)
+    yield from buffer
+
+def batched(items, size):
+    batch = []
+    for item in items:
+        batch.append(item)
+        if len(batch) == size:
+            yield batch
+            batch = []
+    if batch:
+        yield batch
+
+pixels = [0, 51, 102, 153, 204, 255, 51]
+scaled = list(mapped(pixels, lambda p: round(p / 255, 1)))
+print("scaled:", scaled)
+
+right = batched(shuffled(range(8), buffer_size=4, seed=0), 3)
+print("shuffle then batch:", list(right))
+
+wrong = shuffled(batched(range(8), 3), buffer_size=4, seed=0)
+print("batch then shuffle:", list(wrong))
+```
+
+What is new here:
+
+* Each stage is lazy and passes items on one at a time, so the whole dataset never has to be in memory.
+* `map` is where per-example work such as scaling happens: `scaled: [0.0, 0.2, 0.4, 0.6, 0.8, 1.0, 0.2]`.
+* Shuffling examples and then batching mixes them across batches:
+  `shuffle then batch: [[3, 4, 0], [5, 1, 6], [2, 7]]`. The last batch is partial.
+* Batching first only reorders whole batches: `batch then shuffle: [[0, 1, 2], [6, 7], [3, 4, 5]]`. The neighbours
+  always stay together.
+* The buffer is smaller than the data, so the shuffle is only approximate. `tf.data` works the same way, which is why a
+  large `buffer_size` is advised for sorted data.
+
 ## TensorFlow or PyTorch?
 
 Both are mature, fast and free. In 2026 PyTorch dominates research, most new open models and the Hugging Face
@@ -304,6 +375,20 @@ autodiff, layers, loss, optimiser, callbacks - and switching frameworks becomes 
   `save_weights_only=True`), and `model.save` with no extension is an error. Use `model.export` for SavedModel.
 * **Forgetting that Dropout behaves differently in training and inference.** `fit` enables it; `predict` and
   `evaluate` disable it. Calling `model(x, training=True)` at inference time gives noisy predictions.
+
+## Try it yourself
+
+Three short drills.
+
+1. **Count parameters.** How many parameters do `Dense(32)` on 10 inputs followed by `Dense(1)` have? *Expected:*
+   `385`.
+2. **Steps per epoch.** There are 10,000 examples and you call `batch(128)`. How many steps does one epoch have with
+   and without `drop_remainder=True`? *Expected:* `78` with it, `79` without.
+3. **Early stopping by hand.** `val_loss` is `0.70, 0.55, 0.56, 0.54, 0.57, 0.58, 0.59` and `patience=2`. After which
+   epoch does training stop, and which epoch's weights does `restore_best_weights=True` bring back? *Expected:* stops
+   after epoch 6, restores epoch 4.
+
+Check drill 1 by hand first; `model.summary()` will give the same number.
 
 ## Mini assignment
 

@@ -50,6 +50,23 @@ quiz:
       - "You cannot print inside a while loop"
     answer: 1
     explanation: The loop variable must move towards making the condition false. Add i++ inside the body.
+  - type: output
+    question: What does this print?
+    code: |
+      int n = 100;
+      int steps = 0;
+      while (n > 1) {
+          n /= 2;
+          steps++;
+      }
+      System.out.println(steps);
+    answer: "6"
+    explanation: n goes 50, 25, 12, 6, 3, 1. That is six halvings, and then n > 1 is false.
+  - type: choice
+    question: "How many times does the body run? `for (int i = 5; i > 0; i -= 2) { }`"
+    options: ["2", "3", "5", "Forever"]
+    answer: 1
+    explanation: i takes the values 5, 3 and 1. After that it is -1 and the condition i > 0 is false.
 exercise:
   prompt: >
     Print the multiplication table of 7 from `7 x 1 = 7` up to `7 x 10 = 70`, one line each. The starter stops
@@ -224,6 +241,54 @@ public class Main {
 5. **Digit counting.** Dividing an `int` by 10 removes its last digit (907315 → 90731 → ... → 0). Each removal is
    counted, giving `6`. Note that for `number = 0` this loop reports 0 digits - a classic edge case to think about.
 
+## Another worked example
+
+The first example mostly counted upwards. Here a loan is paid off month by month, so the last round needs special
+care, and two more loops show that the update step can be something other than `+1`.
+
+```java
+public class Main {
+    public static void main(String[] args) {
+        int loan = 10000;
+        int installment = 3000;
+        int month = 0;
+        while (loan > 0) {
+            month++;
+            int payment = installment;
+            if (loan < installment) {
+                payment = loan;              // the last payment is smaller
+            }
+            loan -= payment;
+            System.out.println("Month " + month + ": paid " + payment + ", left " + loan);
+        }
+
+        for (int size = 1; size <= 64; size *= 2) {
+            System.out.print(size + " ");
+        }
+        System.out.println();
+
+        int number = 58213;
+        int largest = 0;
+        while (number > 0) {
+            int digit = number % 10;
+            if (digit > largest) {
+                largest = digit;
+            }
+            number /= 10;
+        }
+        System.out.println("Largest digit: " + largest);
+    }
+}
+```
+
+What is new here:
+
+* **Handling the last round.** Without the `if`, the final payment would push `loan` below zero. The output has
+  four lines, from `Month 1: paid 3000, left 7000` to `Month 4: paid 1000, left 0`.
+* **A multiplying update.** `size *= 2` doubles each time and prints `1 2 4 8 16 32 64`.
+* **Variables declared inside the body** (`payment`, `digit`) are new in every iteration.
+* **Search inside a loop.** `largest` remembers the best digit seen so far: `Largest digit: 8`.
+
 ## Common mistakes
 
 * **Off-by-one errors.** `for (int i = 0; i <= 10; i++)` runs **11** times. Ask: where should it start, and should
@@ -237,6 +302,16 @@ public class Main {
   brace. Declare it before the loop if you need it later.
 * **Changing the counter inside a for body.** Modifying `i` in the body as well as in the update makes the loop
   very hard to follow.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground and compare with the expected result.
+
+1. **Countdown by five.** Print `25 20 15 10 5` with one `for` loop. *Expected:* `25 20 15 10 5`.
+2. **Factorial.** Multiply the numbers 1 to 6 in an accumulator. *Expected:* `720`.
+3. **First big power.** With a `while` loop, find the first power of 3 that is greater than 500. *Expected:* `729`.
+
+Before you press Run, write down the value of the counter in the first and the last round.
 
 ## Mini assignment
 

@@ -52,6 +52,9 @@ stages:
       - { id: dj-filtering, title: ফিল্টারিং }
       - { id: dj-pagination, title: পেজিনেশন }
       - { id: dj-search, title: সার্চ }
+      - id: dj-api-docs-versioning
+        title: "API Documentation ও Versioning"
+        summary: "OpenAPI schema এবং ক্লায়েন্ট না ভেঙে API বদলানো।"
   - id: dj-production
     title: প্রোডাকশন Django
     modules:
@@ -61,6 +64,9 @@ stages:
       - { id: dj-background-jobs, title: ব্যাকগ্রাউন্ড জব }
       - { id: dj-celery, title: Celery-র মৌলিক ধারণা }
       - { id: dj-redis, title: Redis-এর ব্যবহার }
+      - id: dj-channels
+        title: "Django Channels দিয়ে WebSocket"
+        summary: "consumer, group ও real-time update।"
       - { id: dj-testing, title: Django টেস্টিং }
       - { id: dj-security, title: সিকিউরিটি }
       - { id: dj-deployment, title: ডিপ্লয়মেন্ট }

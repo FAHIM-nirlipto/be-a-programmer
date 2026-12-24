@@ -50,6 +50,30 @@ quiz:
       print(m.group("code"), int(m.group("id")) + 1)
     answer: "CS201 43"
     explanation: Named groups play the role of {code} and <int:id>. The framework converts the id text to a number before calling your handler - here int() does that job.
+  - type: output
+    question: A tiny dispatcher separates "unknown path" from "wrong method". What does this print?
+    code: |
+      routes = {("GET", "/api/students"), ("POST", "/api/students")}
+
+      def status(method, path):
+          if (method, path) in routes:
+              return 200
+          if any(p == path for _, p in routes):
+              return 405
+          return 404
+
+      print(status("POST", "/api/students"), status("PUT", "/api/students"), status("GET", "/api/teachers"))
+    answer: "200 405 404"
+    explanation: POST on that path is registered (200). PUT finds the path but not the method (405 Method Not Allowed). Nothing is registered for /api/teachers (404).
+  - type: choice
+    question: A POST body has a blank name and the handler parameter is annotated `@Valid @RequestBody StudentRequest`. When is the service method called?
+    options:
+      - "It is called, and it must check the name itself"
+      - "It is not called; validation fails first and Spring responds with 400"
+      - "It is called with name set to null"
+      - "It is called, and the response status is changed to 400 afterwards"
+    answer: 1
+    explanation: Binding and validation happen before the controller method body runs, so invalid data never reaches your business logic.
 exercise:
   prompt: >
     Backends should never return their internal records directly. Complete `to_response(student)` so it returns a
@@ -262,6 +286,62 @@ for method, path in [("GET", "/api/students/7"), ("GET", "/api/courses/9/student
 6. `dispatch` also distinguishes "no such path" (404) from "path exists, wrong method" (405), which both frameworks do
    for you.
 
+## Another worked example
+
+Routing is only half of the job. Here is the other half: **create a student** from a JSON body. This model shows
+what `@Valid` + `@RestControllerAdvice`, or a DRF serializer + its exception handler, do before and after your code.
+
+```python
+import json
+
+
+class ValidationError(Exception):
+    def __init__(self, errors):
+        self.errors = errors
+
+
+def validate_student(data):
+    errors = {}
+    name = str(data.get("name", "")).strip()
+    email = str(data.get("email", "")).strip()
+    if not name:
+        errors["name"] = "must not be blank"
+    if "@" not in email:
+        errors["email"] = "must be a valid email"
+    if errors:
+        raise ValidationError(errors)
+    return {"name": name, "email": email}
+
+
+def create_student(body):
+    try:
+        data = validate_student(json.loads(body))
+    except json.JSONDecodeError:
+        return 400, {"error": "malformed JSON"}
+    except ValidationError as e:
+        return 400, {"errors": e.errors}
+    return 201, {"id": 8, **data}
+
+
+print(create_student('{"name": " Rafi ", "email": "rafi@example.org", "is_admin": true}'))
+print(create_student('{"name": "", "email": "nope"}'))
+print(create_student('{"name": '))
+```
+
+What is new here:
+
+* The validator returns a **new** dict with only the allowed fields, so the extra `is_admin` is dropped. This is how
+  an explicit field list protects you from "mass assignment" (a client setting fields it should never set).
+* All field errors are collected and returned together, so the client can fix them in one go.
+* Errors are turned into status codes in one place: `400` for bad input, `201 Created` for success.
+* The exact output is:
+
+```text
+(201, {'id': 8, 'name': 'Rafi', 'email': 'rafi@example.org'})
+(400, {'errors': {'name': 'must not be blank', 'email': 'must be a valid email'}})
+(400, {'error': 'malformed JSON'})
+```
+
 ## Common mistakes
 
 * **Returning entities/models straight from the controller.** You leak columns such as `password_hash` and freeze
@@ -273,6 +353,20 @@ for method, path in [("GET", "/api/students/7"), ("GET", "/api/courses/9/student
   without the slash fails. Spring Boot 3 no longer treats `/api/students/` and `/api/students` as the same path.
 * **Thinking the framework replaces understanding.** When a route returns 404 unexpectedly, you still debug it with
   the request-lifecycle knowledge from the fundamentals module.
+
+## Try it yourself
+
+Change the small router from the code example and run it after every step.
+
+1. **A new route.** Add `GET /api/courses/<int:course_id>` that returns `200` and `{"id": course_id}`, then dispatch
+   `GET /api/courses/9`. *Expected:* `(200, {'id': 9})`.
+2. **A second method.** Register a `DELETE` handler for `/api/students/<int:pk>` that returns `(204, None)`.
+   *Expected:* `DELETE /api/students/7` now prints `(204, None)` instead of the 405 result.
+3. **A string converter.** Support `<str:code>` (any characters except `/`), keep `int` conversion only for numeric
+   parts, and add `GET /api/codes/<str:code>` returning `{"code": code}`. *Expected:* `GET /api/codes/CS201` gives
+   `(200, {'code': 'CS201'})`, while `/api/students/abc` is still a 404.
+
+If a route does not match, print `regex.pattern` for every entry in `ROUTES` and compare it with the path.
 
 ## Mini assignment
 

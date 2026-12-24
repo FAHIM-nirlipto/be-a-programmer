@@ -51,6 +51,22 @@ quiz:
       - "It is required only for GET"
     answer: 0
     explanation: The server uses Content-Type to decide how to parse the body. Accept tells it which format you want back.
+  - type: output
+    question: What does this print?
+    code: |
+      from urllib.parse import urlencode
+      print(urlencode({"q": "tea & milk", "page": 2}))
+    answer: "q=tea+%26+milk&page=2"
+    explanation: urlencode turns spaces into + and escapes & as %26, so the value cannot be mistaken for a second parameter.
+  - type: choice
+    question: A client sends POST /v1/orders and the network times out before any response arrives. Why is blindly repeating the request risky?
+    options:
+      - "POST requests can never be sent twice"
+      - "The server may already have created the order, so a retry can create a duplicate"
+      - "The second request will always return 404"
+      - "Timeouts permanently block the client"
+    answer: 1
+    explanation: A timeout does not say whether the server did the work. GET is safe to repeat; for POST, APIs often offer an idempotency key so the server can recognise a repeat.
 exercise:
   prompt: >
     The string `raw` is a typical API response body. Parse it with `json.loads`, print the number of users, then
@@ -223,6 +239,57 @@ print(json.dumps(payload))             # what you would send as the request body
 7. We separate 4xx (fix your request - retrying will not help) from 5xx (server trouble - retry with backoff).
 8. `json.dumps` converts Python to JSON for request bodies: `None` becomes `null`, `True` becomes `true`.
 
+## Another worked example
+
+The first example was the **client** side. Now look from the **server** side: given a method and a path, which status
+code and body should an API return? This tiny in-memory "orders API" uses no network at all, so you can run it and
+see REST conventions as plain Python.
+
+```python
+import json
+
+orders = {1: {"id": 1, "item": "tea"}}
+
+
+def handle(method, path, body=None):
+    parts = path.strip("/").split("/")
+    if parts[0] != "orders":
+        return 404, {"error": "unknown resource"}
+    if len(parts) == 1 and method == "POST":
+        data = json.loads(body or "{}")
+        if "item" not in data:
+            return 422, {"error": "item is required"}
+        new_id = max(orders, default=0) + 1
+        orders[new_id] = {"id": new_id, "item": data["item"]}
+        return 201, orders[new_id]
+    if len(parts) == 2 and method in ("GET", "DELETE"):
+        order_id = int(parts[1])
+        if order_id not in orders:
+            return 404, {"error": "order not found"}
+        if method == "GET":
+            return 200, orders[order_id]
+        del orders[order_id]
+        return 204, None
+    return 405, {"error": "method not allowed"}
+
+
+print(handle("POST", "/orders", '{"item": "rice"}'))
+print(handle("POST", "/orders", "{}"))
+print(handle("GET", "/orders/2"))
+print(handle("DELETE", "/orders/2"))
+print(handle("GET", "/orders/2"))
+print(handle("PUT", "/orders"))
+```
+
+What is new here:
+
+* The **URL picks the resource** (`/orders` or `/orders/2`) and the **method picks the action**.
+* Creating answers `201` with the new object; deleting answers `204` with no body.
+* A well-formed request with a missing field gets `422`; a method that the URL does not support gets `405`.
+* The output is `(201, {'id': 2, 'item': 'rice'})`, `(422, {'error': 'item is required'})`,
+  `(200, {'id': 2, 'item': 'rice'})`, `(204, None)`, `(404, {'error': 'order not found'})` and
+  `(405, {'error': 'method not allowed'})`.
+
 ## Common mistakes
 
 * **Assuming every response is 200** and parsing the body blindly. Check the status first.
@@ -234,6 +301,20 @@ print(json.dumps(payload))             # what you would send as the request body
   create duplicates.
 * **Confusing 401 and 403**: 401 means "who are you?" (missing/invalid credentials), 403 means "I know you, but you
   are not allowed".
+
+## Try it yourself
+
+Three short drills. All of them run in the Playground without internet access.
+
+1. **Name the status.** Use `HTTPStatus(code).phrase` to print the phrases for `201`, `401` and `503`. *Expected:*
+   `Created`, `Unauthorized`, `Service Unavailable`.
+2. **Take a URL apart.** Use `urlsplit` and `parse_qs` from `urllib.parse` on
+   `https://api.example.com/v1/orders?status=paid&page=3` and print the path and the query. *Expected:*
+   `/v1/orders` and `{'status': ['paid'], 'page': ['3']}`.
+3. **Retry or not?** Write `should_retry(method, status)` that returns `True` only for a `GET` with status `429` or
+   any `5xx`. *Expected:* `("GET", 503)` gives `True`, `("GET", 404)` gives `False`, `("POST", 503)` gives `False`.
+
+Read real API documentation with the same three questions: which method, which URL, which status codes?
 
 ## Mini assignment
 

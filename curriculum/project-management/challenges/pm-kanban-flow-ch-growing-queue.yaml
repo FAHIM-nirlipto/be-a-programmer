@@ -1,0 +1,37 @@
+id: pm-kanban-flow-ch-growing-queue
+title: "Only two more per week"
+module: pm-kanban-flow
+type: predict-output
+difficulty: easy
+minutes: 10
+objective: "Follow how waiting time grows when a team starts more than it finishes."
+lessons: [pm-kanban-flow]
+language: python
+instructions: |
+  The IT team of a clinic finishes 4 requests per week. "We do not want to disappoint anyone", says the manager, and so 6 new ones are started each week. The program follows
+  the work in progress and estimates the time for a new request from it, in the manner of Little's Law.
+
+  Work it out on paper: what does the program print exactly? Pay attention to the decimal places.
+code: |
+  started = 6
+  finished = 4
+  wip = 8
+
+  print("now:", wip / finished)
+  for week in [1, 2, 3]:
+      wip = wip + started - finished
+      print(f"week {week}: {wip} open, {wip / finished:.1f} weeks")
+answer: |
+  now: 2.0
+  week 1: 10 open, 2.5 weeks
+  week 2: 12 open, 3.0 weeks
+  week 3: 14 open, 3.5 weeks
+hints:
+  - "How many requests are added in total per week, if 6 are started and 4 finished?"
+  - "A division with / gives a decimal number in Python, even if it comes out even. And .1f always shows one decimal place."
+explanation: |
+  The WIP grows by 6 - 4 = 2 each week: 10, 12, 14. Divided by 4 per week, this is 2.5, 3.0 and 3.5 weeks. After three weeks a new request takes almost twice as long, although nobody works more slowly.
+
+  Strictly speaking, Little's Law applies to averages in a stable system. This system is not stable, and that is precisely the message: as long as more is started than finished, there is no constant
+  waiting time that you could promise. The manager wanted to disappoint nobody and now disappoints everybody a little. More honest would be: start 4, and tell the others today when it will be their turn,
+  or that it will not happen.

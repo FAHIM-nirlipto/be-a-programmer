@@ -41,6 +41,29 @@ quiz:
       System.out.println(env);
     answer: "LIBRARY_LOAN_MAXDAYS"
     explanation: Dots become underscores and dashes disappear - the same form Spring Boot expects for environment variables.
+  - type: output
+    question: "Sources are merged key by key, later ones overriding earlier ones. What does this print?"
+    code: |
+      import java.util.*;
+
+      public class Main {
+          public static void main(String[] args) {
+              Map<String, String> merged = new TreeMap<>(Map.of("server.port", "8080", "logging.level.root", "DEBUG"));
+              merged.putAll(Map.of("logging.level.root", "INFO"));
+              System.out.println(merged);
+          }
+      }
+    answer: "{logging.level.root=INFO, server.port=8080}"
+    explanation: The later source replaces only the keys it mentions. server.port was not mentioned, so it keeps its value.
+  - type: choice
+    question: "Production should use port 9000. Somebody wrote `server.prot: 9000` in application-prod.yml, the app starts without errors but listens on 8080. Why?"
+    options:
+      - "Profile files cannot set the port"
+      - "The misspelt key is just an unused property, so nothing overrides the port"
+      - "YAML files are ignored when a profile is active"
+      - "Port 9000 is reserved"
+    answer: 1
+    explanation: Spring Boot accepts any key. A key nobody reads changes nothing, so the value from the lower source remains. Check the spelling when a setting seems to be ignored.
 exercise:
   prompt: >
     Model Spring Boot's property precedence for a prod run: environment variables beat application-prod.yml,
@@ -300,6 +323,59 @@ curl http://localhost:8080/actuator/health     # {"status":"UP"} (needs spring-b
 6. `SPRING_DATASOURCE_PASSWORD` comes from the environment, so the secret never enters Git.
 7. Actuator's `/actuator/health` gives load balancers and container platforms a cheap "are you alive?" check.
 
+## Another worked example
+
+The exercise-style question was *which value wins*. The next question is what happens to the winning **text**: it
+has to become the right Java type and pass validation, and a bad value must stop the application at startup, not
+during the first loan. This plain-Java model does what a validated properties record does.
+
+```java
+import java.time.Duration;
+import java.util.Map;
+
+public class Main {
+    record LoanProperties(int maxDays, int maxActiveLoans, Duration reminderBefore) {
+        LoanProperties {
+            if (maxDays < 1 || maxDays > 60) throw new IllegalArgumentException("max-days must be 1..60: " + maxDays);
+            if (maxActiveLoans < 1) throw new IllegalArgumentException("max-active-loans must be at least 1");
+        }
+    }
+
+    static Duration duration(String text) {
+        long amount = Long.parseLong(text.substring(0, text.length() - 1));
+        return text.endsWith("d") ? Duration.ofDays(amount) : Duration.ofHours(amount);
+    }
+
+    static void start(Map<String, String> config) {
+        try {
+            LoanProperties p = new LoanProperties(
+                    Integer.parseInt(config.getOrDefault("max-days", "14")),
+                    Integer.parseInt(config.getOrDefault("max-active-loans", "3")),
+                    duration(config.getOrDefault("reminder-before", "2d")));
+            System.out.println("started: days=" + p.maxDays() + " reminderHours=" + p.reminderBefore().toHours());
+        } catch (IllegalArgumentException e) {
+            System.out.println("startup failed: " + e.getMessage());
+        }
+    }
+
+    public static void main(String[] args) {
+        start(Map.of("reminder-before", "36h"));
+        start(Map.of("max-days", "0"));
+        start(Map.of("max-days", "two weeks"));
+    }
+}
+```
+
+What is new here:
+
+* Configuration always arrives as **text**. Something must convert it: Spring turns `36h` or `2d` into a `Duration`,
+  and our small `duration` method imitates that for two units.
+* The record's compact constructor validates once, so no other code ever sees an illegal `LoanProperties`. Spring
+  does the same with `@Validated` and `@Min`/`@Max`.
+* A missing key falls back to the default, so an empty configuration still works.
+* The output is `started: days=14 reminderHours=36`, then `startup failed: max-days must be 1..60: 0`, then
+  `startup failed: For input string: "two weeks"` (`NumberFormatException` is a kind of `IllegalArgumentException`).
+
 ## Common mistakes
 
 * **Committing secrets** to `application.yml`. Anything in Git should be treated as public. Use environment
@@ -312,6 +388,23 @@ curl http://localhost:8080/actuator/health     # {"status":"UP"} (needs spring-b
   log says `The following 1 profile is active: "prod"` or `No active profile set`.
 * **Exposing every Actuator endpoint.** `management.endpoints.web.exposure.include: "*"` on a public server leaks
   environment details. Expose only what you need, and secure it.
+
+## Try it yourself
+
+Three short drills. Predict first, then check against the lesson or run the plain-Java code in the Playground.
+
+1. **Name the variable.** Write the environment variable names for `spring.datasource.username` and
+   `library.loan.max-active-loans`.
+   *Expected:* `SPRING_DATASOURCE_USERNAME` and `LIBRARY_LOAN_MAXACTIVELOANS`.
+2. **Who wins?** `server.port` is `8080` in `application.yml` and `8443` in `application-prod.yml`. `SERVER_PORT=9090`
+   is set and the app is started with `--spring.profiles.active=prod --server.port=7000`. Which port is used, and which
+   one if you remove the `--server.port` argument? *Expected:* `7000`, then `9090`.
+3. **Add a rule.** In the worked example reject a reminder of more than 7 days with the message
+   `reminder too early` and call `start(Map.of("reminder-before", "10d"))`.
+   *Expected:* `startup failed: reminder too early`.
+
+When a setting does not behave as you predicted, look at the startup log for the active profile first, then check the
+key's spelling and indentation.
 
 ## Mini assignment
 

@@ -15,10 +15,10 @@ objectives:
 challenges: [dj-urls-ch-path-converters, dj-urls-ch-noreversematch, dj-urls-ch-route-order-mission]
 quiz:
   - type: choice
-    question: Which pattern captures `jazz-night` from /events/jazz-night/ and passes it to the view as `slug`?
+    question: Which pattern captures `jazz-night` from /events/jazz-night/ as `slug`, but does not match /events/jazz night!/?
     options: ['path("<slug>/", ...)', 'path("<slug:slug>/", ...)', 'path("{slug}/", ...)', 'path(":slug/", ...)']
     answer: 1
-    explanation: The syntax is <converter:name>. Without a converter (<slug>) Django uses str and names the argument slug - it would also work but accepts any characters except /.
+    explanation: The syntax is <converter:name>. Without a converter (<slug>) Django uses str, which accepts any characters except /, so the second URL would match too.
   - type: choice
     question: In events/urls.py, path("<slug:slug>/") is listed BEFORE path("new/"). What happens on GET /events/new/?
     options:
@@ -46,6 +46,24 @@ quiz:
       - "The detail view function has a docstring"
     answer: 3
     explanation: Reversing depends only on the namespace, the route name and arguments that fit the converters. Docstrings are irrelevant.
+  - type: output
+    question: What does this print?
+    code: |
+      path = "events/jazz-night/register/"
+      prefix = "events/"
+      if path.startswith(prefix):
+          print(repr(path[len(prefix):]))
+    answer: "'jazz-night/register/'"
+    explanation: include("events.urls") removes the part that already matched. Only the remainder is compared with the app's own patterns, so those patterns do not repeat "events/".
+  - type: choice
+    question: You rename the prefix in the root URLconf from "events/" to "whats-on/". Every template uses the url tag with route names. What happens to the links?
+    options:
+      - "All links break until the templates are edited"
+      - "Links follow the new prefix automatically"
+      - "Django raises NoReverseMatch for every link"
+      - "Only the admin links change"
+    answer: 1
+    explanation: The url tag builds the path from the route name at render time, so a new prefix appears everywhere. External bookmarks to the old address still need a redirect.
 exercise:
   prompt: >
     Finish the tiny router. `ROUTES` uses Django-style patterns. Write `to_regex(pattern)` that turns
@@ -242,6 +260,62 @@ except LookupError as exc:
    raises **NoReverseMatch**, for example: *Reverse for 'edit' not found. 'edit' is not a valid view function or
    pattern name.*
 
+## Another worked example
+
+The first router kept every route in one list and used built-in converters. This one shows two other things:
+`include()`, where each app owns its own routes, and a **custom converter**, the idea behind
+`register_converter()`. The site needs `/archive/2026/`, but only four-digit years are acceptable.
+
+```python
+import re
+
+class YearConverter:
+    regex = r"[0-9]{4}"
+
+    def to_python(self, value):
+        return int(value)
+
+CONVERTERS = {"year": YearConverter()}
+
+ARCHIVE_URLS = [("", "archive_home"), ("<year:year>/", "archive_year")]
+EVENT_URLS = [("", "event_list"), ("new/", "event_create")]
+ROOT_URLS = [("events/", EVENT_URLS), ("archive/", ARCHIVE_URLS)]
+
+def match(route, path):
+    names = re.findall(r"<year:(\w+)>", route)
+    pattern = re.sub(r"<year:(\w+)>", lambda m: f"(?P<{m[1]}>{CONVERTERS['year'].regex})", route)
+    found = re.fullmatch(pattern, path)
+    if found is None:
+        return None
+    return {name: CONVERTERS["year"].to_python(found[name]) for name in names}
+
+def resolve(path):
+    path = path.lstrip("/")
+    for prefix, app_urls in ROOT_URLS:
+        if not path.startswith(prefix):
+            continue
+        rest = path[len(prefix):]                 # what include() passes on
+        for route, view in app_urls:
+            kwargs = match(route, rest)
+            if kwargs is not None:
+                return f"{view} {kwargs}"
+    return "404"
+
+for url in ["/events/new/", "/archive/", "/archive/2026/", "/archive/26/"]:
+    print(url, "->", resolve(url))
+```
+
+What is new here:
+
+* The root list only knows prefixes. After a prefix matches, the **rest** of the path is compared with that app's
+  list, so `events/` is written in one place only.
+* A converter has two jobs: `regex` decides what is accepted, and `to_python` turns the text into the value the
+  view receives. A real Django converter also has `to_url`, used when reversing.
+* `/archive/26/` is rejected by the pattern itself and prints `/archive/26/ -> 404`; the view never has to check
+  the length of the year.
+* The other lines are `/events/new/ -> event_create {}`, `/archive/ -> archive_home {}` and
+  `/archive/2026/ -> archive_year {'year': 2026}`. The year is an `int`, not a string.
+
 ## Common mistakes
 
 * **General before specific.** `<slug:slug>/` above `new/` means the create page can never be reached. Put fixed
@@ -256,6 +330,20 @@ except LookupError as exc:
   makes `{% url %}` crash the whole page with NoReverseMatch - make slugs required.
 * **Mismatched view arguments.** `<slug:slug>` passes `slug=`; a view defined as `def event_detail(request, id)`
   fails with *TypeError: got an unexpected keyword argument 'slug'*.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, and compare with the expected result.
+
+1. **Resolve one more.** With the router of the code example, print `resolve("/events/career-fair/")`.
+   *Expected:* `('event_detail', {'slug': 'career-fair'})`.
+2. **Reverse with a number.** Print `reverse("venues:detail", pk=12)`. *Expected:* `/venues/12/`.
+3. **Make a slug.** Write `slugify_title(title)` that lowercases a title and joins runs of letters and digits with
+   single hyphens (use `re.findall(r"[a-z0-9]+", ...)`), and print it for `"Jazz Night: 2026 Edition!"`.
+   *Expected:* `jazz-night-2026-edition`.
+
+If a path gives 404 when you did not expect it, print the compiled pattern of each route next to the path - a
+missing or extra `/` is the usual reason.
 
 ## Mini assignment
 

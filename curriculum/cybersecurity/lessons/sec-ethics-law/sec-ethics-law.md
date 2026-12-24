@@ -58,6 +58,23 @@ quiz:
       - "Download the whole database first as proof"
     answer: 1
     explanation: "Coordinated disclosure: private report to the right contact, only the evidence needed, no extortion, no extra data access, and a timeline agreed with the owner."
+  - type: output
+    question: The testing window is 09:00 to 17:00. What does this print?
+    code: |
+      start, end = 9 * 60, 17 * 60
+      for hour, minute in [(9, 0), (17, 0), (17, 1)]:
+          print(start <= hour * 60 + minute <= end)
+    answer: "True\nTrue\nFalse"
+    explanation: The comparison includes both ends, so 09:00 and 17:00 are inside the window and 17:01 is already outside it.
+  - type: choice
+    question: During an authorised test you find that one page shows other customers' records. How much should you collect for the report?
+    options:
+      - "All records, so nobody can deny the problem"
+      - "No evidence at all - just say the site is insecure"
+      - "The least that proves it, ideally from your own test accounts, with personal data masked"
+      - "A screenshot of real customers' details, posted in the team chat"
+    answer: 2
+    explanation: The goal is to let the owner reproduce and fix the flaw. Every extra record you copy is more exposed data that you are now responsible for.
 exercise:
   prompt: >
     A researcher reported a bug on 2026-03-01 and the vendor agreed to a 90-day coordinated disclosure deadline.
@@ -132,8 +149,9 @@ Anything not clearly in scope is **out of scope**. When in doubt, stop and ask.
 
 **The law.** Most countries make unauthorised access to computers a crime - for example the Computer Fraud and Abuse
 Act in the United States and the Computer Misuse Act in the United Kingdom. In Bangladesh, the Cyber Security Act 2023
-was repealed and replaced by the **Cyber Security Ordinance 2025**, gazetted in May 2025; this is the cyber law in force,
-and laws change, so always check the current text (and ask a lawyer for real cases) rather than relying on a summary.
+was replaced by the Cyber Security Ordinance 2025, and Parliament replaced that ordinance with the **Cyber Security Act
+2026** in April 2026 (it has been amended since). Laws change, so always check the current text on
+bdlaws.minlaw.gov.bd (and ask a lawyer for real cases) rather than relying on a summary.
 The rule that keeps you safe everywhere is simple: **test only systems you own or have written permission to test**.
 
 **Responsible (coordinated) disclosure** is what you do when you find a vulnerability:
@@ -203,6 +221,47 @@ for host, when in attempts:
 5. The time window is checked last. A target that is in scope at 10:30 is out of scope at 18:05.
 6. The output gives a reason for each decision, which is what you would write in your testing log.
 
+## Another worked example
+
+The scope checker decides what you may touch. Now suppose a test in your lab found a real weakness and you must write
+it up. This program checks that the report has everything the owner needs, and masks personal data so the report
+carries only the minimum evidence.
+
+```python
+REQUIRED = ["where", "steps", "impact", "evidence", "contact"]
+
+def mask_email(email):
+    name, domain = email.split("@")
+    return name[0] + "***@" + domain
+
+def missing_parts(report):
+    return [field for field in REQUIRED if not report.get(field)]
+
+report = {
+    "where": "https://app.lab.test/orders/{id}",
+    "steps": "Log in as test user A, then open an order of test user B",
+    "impact": "",
+    "evidence": [mask_email("rahima@lab.test"), mask_email("karim@lab.test")],
+}
+
+print("evidence:", report["evidence"])
+print("missing:", missing_parts(report))
+report["impact"] = "Any logged-in user can read other users' orders"
+report["contact"] = "tester@lab.test"
+print("missing:", missing_parts(report))
+print("ready to send" if not missing_parts(report) else "not ready")
+```
+
+What is new here:
+
+* `report.get(field)` treats a missing key and an empty text the same way, so `impact` and `contact` are both reported
+  as missing the first time.
+* `mask_email` keeps just enough to show **what kind** of data was exposed. The owner can reproduce the problem without
+  you mailing them a copy of their users' addresses.
+* The program prints `evidence: ['r***@lab.test', 'k***@lab.test']`, then `missing: ['impact', 'contact']`, then
+  `missing: []` and finally `ready to send`.
+* Both accounts in the steps are test accounts you created. You never need a real person's data to show this flaw.
+
 ## Common mistakes
 
 * **"It is public, so I can test it."** Being reachable on the internet is not permission.
@@ -211,6 +270,20 @@ for host, when in attempts:
 * **Proving too much.** Downloading thousands of records to show impact when one redacted example would do.
 * **Going public first.** Publishing a vulnerability before the owner could fix it puts every user at risk.
 * **Assuming the law is the same everywhere.** It is not, and it changes. Check the current text for your country.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, starting from the code in this lesson.
+
+1. **An unlisted host.** Call `may_test` for `www.lab.test` at 10:00 on 10 January 2026 and print the result.
+   *Expected:* `NO  - not in the written scope`.
+2. **The edge of the window.** Call it for `app.lab.test` at 17:00 and again at 17:01 on the same day.
+   *Expected:* `YES - in scope and inside the window`, then `NO  - outside the agreed time window`.
+3. **Where to report.** Write a function that takes a host such as `APP.lab.test.`, normalises it the same way
+   `may_test` does, and returns the address of its `security.txt` file.
+   *Expected:* `https://app.lab.test/.well-known/security.txt`.
+
+If a result surprises you, read the checks in order and find the first one that returns.
 
 ## Mini assignment
 
@@ -224,6 +297,6 @@ technique not on the allowed list.
 * Written authorisation from the system owner is what makes security testing legal.
 * The scope lists targets, exclusions, time windows, techniques and data rules; everything else is out of scope.
 * Unauthorised access is a crime in most countries (CFAA, Computer Misuse Act; in Bangladesh, the Cyber Security
-  Ordinance 2025 - check the current text).
+  Act 2026 - check the current text).
 * Responsible disclosure: stop, report privately to the right contact, give minimal evidence, agree a timeline.
 * When in doubt, stop and ask.

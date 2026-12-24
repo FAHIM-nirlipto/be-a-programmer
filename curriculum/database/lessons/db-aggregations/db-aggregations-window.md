@@ -50,6 +50,26 @@ quiz:
       - "You can; it works everywhere"
     answer: 1
     explanation: Window functions run after WHERE, GROUP BY and HAVING. Wrap the query in a CTE and filter on the alias outside. (Some databases add a QUALIFY clause, but SQLite, PostgreSQL and Oracle do not.)
+  - type: output
+    question: What does this Python program print?
+    code: |
+      import sqlite3
+      db = sqlite3.connect(":memory:")
+      db.execute("CREATE TABLE s (day INTEGER, amount INTEGER)")
+      db.execute("INSERT INTO s VALUES (1, 10), (2, 20), (2, 30), (3, 40)")
+      rows = db.execute("SELECT SUM(amount) OVER (ORDER BY day) FROM s ORDER BY day").fetchall()
+      print([r[0] for r in rows])
+    answer: "[10, 60, 60, 100]"
+    explanation: With ORDER BY and no explicit frame, rows that have the same ORDER BY value are peers. Both day 2 rows include each other, so both show 60.
+  - type: choice
+    question: "What does AVG(amount) OVER (ORDER BY paid_at ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) return on the very first row?"
+    options:
+      - "NULL, because there are not yet three rows"
+      - "The amount of the first row, because the frame holds only the rows that exist"
+      - "The average of the whole table"
+      - "An error"
+    answer: 1
+    explanation: A frame is cut off at the edge of the partition. The first row has nothing before it, so the average is taken over that one row only.
 ---
 
 ## Why it matters
@@ -168,6 +188,41 @@ ORDER BY paid_at;
    current row", which is exactly a running total. If two rows had the same `paid_at`, they would be *peers* and
    both show the combined total; add a unique column (such as `id`) to the window's `ORDER BY` to avoid that.
 
+## Another worked example
+
+The finance team wants a cash-flow view of the shop: for every payment, who paid, a **moving average** that
+smooths out spikes, the amount that came next, and how large the payment is compared with all money received.
+
+```sql dataset=shop
+-- A small cash-flow report over all payments
+SELECT p.paid_at,
+       c.name AS customer,
+       p.amount,
+       ROUND(AVG(p.amount) OVER (
+           ORDER BY p.paid_at
+           ROWS BETWEEN 2 PRECEDING AND CURRENT ROW
+       ), 1) AS avg_last_3,
+       LEAD(p.amount) OVER (ORDER BY p.paid_at)           AS next_amount,
+       ROUND(100.0 * p.amount / SUM(p.amount) OVER (), 1) AS percent_of_all,
+       COUNT(*) OVER (PARTITION BY c.id)                  AS payments_by_customer
+FROM payments p
+JOIN orders o    ON o.id = p.order_id
+JOIN customers c ON c.id = o.customer_id
+ORDER BY p.paid_at;
+```
+
+What is new here:
+
+* `ROWS BETWEEN 2 PRECEDING AND CURRENT ROW` is an explicit **frame**: the current row and the two before it. The
+  first three `avg_last_3` values are `1340.0`, `1390.0` and `2660.0` - at the start the frame simply holds fewer
+  rows.
+* `LEAD` looks forward where `LAG` looks back. The last payment (`4300.0` by Fuad Hasan) has nothing after it, so
+  its `next_amount` is NULL.
+* `SUM(p.amount) OVER ()` has an empty window: it is the total of the whole result, `41100.0`, on every row. The
+  largest payment, `9500.0`, is `23.1` percent of it.
+* `COUNT(*) OVER (PARTITION BY c.id)` puts a group count next to each row: Arif Chowdhury shows `3` on each of
+  his three payments, and the report still has all `12` rows.
+
 ## Common mistakes
 
 * **Filtering on a window function in WHERE.** Use a CTE or sub-query and filter outside.
@@ -179,6 +234,19 @@ ORDER BY paid_at;
 * **Mixing GROUP BY and windows without thinking.** It works - `SUM(SUM(x)) OVER ()` sums group totals - but the
   window runs *after* grouping, on the grouped rows.
 * **Expecting `LAG` to look at the table order.** It follows the window's `ORDER BY`, nothing else.
+
+## Try it yourself
+
+Three drills on the `school` dataset.
+
+1. **Number the rows.** Number the teachers 1, 2, 3... from the longest serving to the newest (`hired_on`).
+   *Expected:* 8 rows; number 1 is `Arif Hossain`, number 8 is `Farhana Yasmin`.
+2. **Rank inside a group.** Rank the teachers by salary inside each department. *Expected:* 8 rows; in department
+   4 `Imran Kabir` has rank `1` and `Farhana Yasmin` rank `2`.
+3. **Running total.** Show every course ordered by `id` with a running total of `credits`. *Expected:* 12 rows;
+   the last running total is `36`.
+
+Check one partition by hand on paper. If your numbers differ, look first at the `ORDER BY` inside `OVER`.
 
 ## Mini assignment
 

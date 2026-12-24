@@ -51,6 +51,24 @@ quiz:
       print(a)
     answer: "[1, 2, 3]"
     explanation: b = a does not copy the list - both names refer to the same list object.
+  - type: output
+    question: What does this print?
+    code: |
+      items = [1, 2, 3, 4, 5]
+      copy = items[:]
+      copy.pop(0)
+      print(items[-2:], copy[:2])
+    answer: "[4, 5] [2, 3]"
+    explanation: items[:] makes a separate copy, so pop(0) removes 1 only from copy. The last two of items are 4 and 5; the first two of copy are 2 and 3.
+  - type: choice
+    question: You need the numbers in order for one report, but the original order must stay. What should you use?
+    options:
+      - "numbers.sort()"
+      - "sorted(numbers)"
+      - "numbers = numbers.sort()"
+      - "numbers.reverse()"
+    answer: 1
+    explanation: sorted() returns a new sorted list and leaves numbers as it was. sort() and reverse() change the original list.
 exercise:
   prompt: >
     The program reads a line of whole numbers. Print three lines - the smallest number, the largest number and the
@@ -194,6 +212,43 @@ cart.add(0, "eggs");
 System.out.println(cart.get(cart.size() - 1));   // no negative indexes in Java
 ```
 
+## Another worked example
+
+A list can hold other lists. That gives you a **grid**, such as the seats of a small bus or cinema: the outer list
+holds rows and each row holds seats. Here `.` means free and `X` means booked.
+
+```python
+seats = [["."] * 4 for _ in range(3)]      # 3 rows, 4 seats in each
+
+def book(row, col):
+    if seats[row][col] == "X":
+        return False
+    seats[row][col] = "X"
+    return True
+
+print(book(0, 1))
+print(book(2, 3))
+print(book(0, 1))
+
+for number, row in enumerate(seats, start=1):
+    print(number, " ".join(row))
+
+free = 0
+for row in seats:
+    free += row.count(".")
+print("free seats:", free)
+```
+
+What is new here:
+
+* `seats[row][col]` uses two indexes: the first picks a row (a list), the second picks a seat inside that row.
+* `[["."] * 4 for _ in range(3)]` creates **three separate** rows. Writing `[["."] * 4] * 3` would repeat the same row
+  object three times, and booking one seat would seem to book it in every row. `_` is a name for a value you do not
+  use.
+* The three calls print `True`, `True` and `False`, because the last one asks for a seat that is already booked.
+* The grid prints as `1 . X . .`, `2 . . . .` and `3 . . . X`, followed by `free seats: 10`. `" ".join(row)` glues the
+  seats of a row into one text with spaces between them.
+
 ## Common mistakes
 
 * **Off-by-one indexes.** The last index is `len(items) - 1`. `items[len(items)]` raises
@@ -206,6 +261,19 @@ System.out.println(cart.get(cart.size() - 1));   // no negative indexes in Java
   `items = [x for x in items if x >= 0]`.
 * **Calling `max()` or `min()` on an empty list** raises `ValueError`. Check `if items:` first.
 * **`remove` only removes the first match.** To remove every `45`, use a comprehension.
+
+## Try it yourself
+
+Three short drills.
+
+1. **Ends of a list.** For `n = [10, 20, 30, 40, 50]` print the first item, the last item and the middle three.
+   *Expected:* `10`, `50`, `[20, 30, 40]`.
+2. **Only the even ones.** From `[3, 8, 11, 4, 9, 10]` build a new list with the even numbers, sorted.
+   *Expected:* `[4, 8, 10]`.
+3. **Rotate.** Move the first two items of `["a", "b", "c", "d", "e"]` to the end using slices.
+   *Expected:* `['c', 'd', 'e', 'a', 'b']`.
+
+Print the list after every change while you are learning - it shows exactly what each method did.
 
 ## Mini assignment
 

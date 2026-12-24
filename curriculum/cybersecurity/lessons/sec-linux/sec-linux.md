@@ -52,6 +52,22 @@ quiz:
     options: ["/etc/passwd", "/var/log/auth.log (or the systemd journal)", "/home/root/errors.txt", "/tmp"]
     answer: 1
     explanation: Debian and Ubuntu write authentication events to /var/log/auth.log; Red Hat family systems use /var/log/secure. journalctl shows the same events from the systemd journal.
+  - type: output
+    question: The code tests the "others can write" bit of three modes. What does it print?
+    code: |
+      for mode in (0o644, 0o666, 0o1777):
+          print(f"{mode:o}", bool(mode & 0o002))
+    answer: "644 False\n666 True\n1777 True"
+    explanation: 0o002 is the write bit for others. It is off in 644, on in 666, and on in 1777 too - the leading 1 is the sticky bit, which does not remove write permission.
+  - type: choice
+    question: A web application's `.env` file holds the database password. The app runs as the user `webapp`. Which mode and owner fit best?
+    options:
+      - "777, owned by root, so nothing ever fails"
+      - "644, owned by webapp"
+      - "600, owned by webapp"
+      - "666, owned by webapp"
+    answer: 2
+    explanation: Only the service account needs to read the file. With 600, its owner can read and write it, and group members and others get nothing (root can still administer it).
 exercise:
   prompt: >
     New files start with permissions 666 and new directories with 777; the umask removes bits from them. Complete
@@ -200,6 +216,46 @@ shared      drwxrwxr-x  775  directory
    `find / -perm -0002 -type f` (world-writable files) and `find / -perm -4000` (SUID files) - run only on machines you
    own or are authorised to audit.
 
+## Another worked example
+
+Permissions say who **may** do something; logs say who **tried**. Here we read a few made-up lines in the style of
+`auth.log` and look for the pattern a defender fears most: many failed logins followed by a success.
+
+```python
+LOG = [
+    "sshd: Failed password for alice from 203.0.113.7",
+    "sshd: Failed password for invalid user admin from 203.0.113.7",
+    "sshd: Accepted password for bob from 192.168.10.5",
+    "sshd: Failed password for alice from 203.0.113.7",
+    "sshd: Accepted password for alice from 203.0.113.7",
+    "sshd: Failed password for bob from 192.168.10.5",
+]
+
+failures = {}
+alerts = []
+for line in LOG:
+    words = line.split()
+    ip = words[-1]
+    user = words[-3]
+    if "Failed" in words:
+        failures[ip] = failures.get(ip, 0) + 1
+    elif failures.get(ip, 0) >= 3:
+        alerts.append(f"{user} logged in from {ip} after {failures[ip]} failures")
+
+for ip, count in sorted(failures.items()):
+    print(f"{ip}: {count} failed")
+print("ALERT:", alerts)
+```
+
+What is new here:
+
+* The words are counted from the **end** of the line, because `invalid user admin` has more words than `alice`.
+  `words[-1]` is always the address and `words[-3]` the user name.
+* The order of lines matters: a success is suspicious only if the failures came **before** it from the same address.
+* The one failed login from `192.168.10.5` is normal typing trouble and raises no alert.
+* The output is `192.168.10.5: 1 failed`, `203.0.113.7: 3 failed` and then
+  `ALERT: ['alice logged in from 203.0.113.7 after 3 failures']`.
+
 ## Common mistakes
 
 * **`chmod 777` to "fix" an error.** It gives every account full control. Find out which user needs access and grant
@@ -211,6 +267,20 @@ shared      drwxrwxr-x  775  directory
   deleted and replaced by anyone.
 * **Ignoring SUID/SGID changes.** A new SUID binary that no package installed is a strong sign of compromise.
 * **Not knowing which log to read.** Learn your distribution's paths before an incident, not during one.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground. They work on text only, so no real files are touched.
+
+1. **To octal.** Use `to_octal` on `rwxr-xr-x` and print the result.
+   *Expected:* `755`.
+2. **And back.** Write a function that turns the digits `640` into a permission string. For each digit, add `r`, `w`
+   and `x` or a `-` in its place. *Expected:* `rw-r-----`.
+3. **Spot the special bits.** For `rwsr-xr-x passwd`, `rwxr-xr-x ls` and `rwxrwxrwt tmp`, print `name: SUID` when the
+   third character is `s`, and `name: sticky` when the last character is `t`. Print nothing for the others.
+   *Expected:* `passwd: SUID`, then `tmp: sticky`.
+
+Note that `to_octal` above does not understand `s` and `t`: it counts them as "no execute". Real tools handle them.
 
 ## Mini assignment
 

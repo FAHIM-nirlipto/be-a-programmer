@@ -1,0 +1,60 @@
+id: ai-multimodal-ch-read-triage-rule
+title: Who checks the accepted documents?
+module: ai-multimodal
+type: code-reading
+difficulty: medium
+minutes: 12
+objective: Read a routing rule for extracted documents and find out which mistakes it can never discover.
+lessons: [ai-multimodal]
+language: python
+instructions: |
+  An insurance office (invented) scans claim forms. A vision model extracts the fields and also writes a `confidence` between 0
+  and 1. `problems` contains the results of the arithmetic and date checks. This function decides what happens next. "person"
+  means that an employee compares the fields with the scan.
+
+  After one month the team reports: "99% of all documents that a person checked were correct in the end, so the automatic
+  part must be excellent, too."
+code: |
+  def route(doc):
+      if doc["problems"]:
+          return "person"
+      if doc["amount"] > 50000:
+          return "person"
+      if doc["confidence"] < 0.90:
+          return "person"
+      return "accept"
+
+
+  docs = [
+      {"id": 1, "problems": [], "amount": 1200, "confidence": 0.97},
+      {"id": 2, "problems": ["date in the future"], "amount": 900, "confidence": 0.99},
+      {"id": 3, "problems": [], "amount": 72000, "confidence": 0.98},
+      {"id": 4, "problems": [], "amount": 3100, "confidence": 0.93},
+  ]
+  for doc in docs:
+      print(doc["id"], route(doc))
+question: What is the most important weakness of this rule and of the team's conclusion?
+options:
+  - >-
+    Document 2 is accepted because its confidence is 0.99, so the date check has no effect.
+  - >-
+    The function should ask the model for its confidence a second time and accept a document only if both numbers are equal.
+  - >-
+    The limit of 50000 is too low, because large claims are usually filled in more carefully than small ones.
+  - >-
+    Accepted documents are never looked at again, so a wrong but plausible value with high confidence stays invisible; a random
+    sample of them must be checked, too.
+answer: 3
+hints:
+  - Go through the four documents. Which ones does an employee see?
+  - The team's 99% was measured on documents that a person checked. Which documents are not in that group?
+  - Imagine that the name on document 4 was misread. Would any line of the code, or any person, notice it?
+explanation: |
+  Documents 2 and 3 go to a person, 1 and 4 are accepted. The order of the `if` statements makes the date problem of document 2
+  decisive, whatever its confidence says. The team's number describes only the group that people checked. Nothing at all is known
+  about documents 1 and 4: a misread name passes the arithmetic and date checks, and the confidence is a number the model wrote
+  itself.
+
+  The remedy is small. Send a random share of the accepted documents to a person as well, for example one in twenty, and count
+  the errors there. That number tells you how good the automatic part is and whether 0.90 is a sensible limit. The limit for large
+  amounts is a business decision and quite reasonable. Asking the model twice does not give you independent evidence.

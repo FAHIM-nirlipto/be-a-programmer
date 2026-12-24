@@ -55,6 +55,29 @@ quiz:
       - "getBalance() is slow"
     answer: 1
     explanation: Expose meaningful operations, not raw data access. The rules then live in exactly one place.
+  - type: output
+    question: What does this print?
+    code: |
+      class Scores {
+          private final int[] marks = {50, 60};
+          int[] getMarks() { return marks; }
+          int first() { return marks[0]; }
+      }
+      // in main:
+      Scores s = new Scores();
+      s.getMarks()[0] = 99;
+      System.out.println(s.first());
+    answer: "99"
+    explanation: private protects the field name, and final stops it pointing to another array, but the getter hands out the array itself, so outside code can change its contents. Return marks.clone() to prevent this.
+  - type: choice
+    question: A `Meeting` class has `start` and `end` hours, and `end` must always be after `start`. Which design protects this rule best?
+    options:
+      - "Public fields, with a comment describing the rule"
+      - "Separate setStart and setEnd methods without any checks"
+      - "Private fields, a constructor that validates both, and a reschedule(start, end) method that validates both together"
+      - "Private fields with getters only, and no validation in the constructor"
+    answer: 2
+    explanation: The rule involves two values, so they should be changed together by one method that checks them. The constructor must check it too, otherwise an invalid meeting can still be created.
 exercise:
   prompt: >
     The `Temperature` class must never hold a value below absolute zero (-273.15). Make the field private and
@@ -250,6 +273,53 @@ public class Main {
 6. `deposit(-50)` throws `IllegalArgumentException`; the balance is untouched. The commented line shows what the
    compiler stops: direct field access from outside.
 
+## Another worked example
+
+A shop keeps gift card values in an object. Money bugs are expensive, so this class is **immutable**: nothing can
+change a card value after it is created, and "spending" returns a new object.
+
+```java
+final class Money {
+    private final long poisha;                        // store money as whole poisha, not double
+
+    Money(long poisha) {
+        if (poisha < 0) {
+            throw new IllegalArgumentException("money cannot be negative");
+        }
+        this.poisha = poisha;
+    }
+
+    Money minus(Money other) {
+        return new Money(poisha - other.poisha);      // the constructor re-checks the rule
+    }
+
+    String text() {
+        return String.format("%d.%02d taka", poisha / 100, poisha % 100);
+    }
+}
+
+public class Main {
+    public static void main(String[] args) {
+        Money card = new Money(50000);
+        Money afterLunch = card.minus(new Money(12550));
+        System.out.println("Original: " + card.text());
+        System.out.println("Left: " + afterLunch.text());
+        try {
+            afterLunch.minus(new Money(100000));
+        } catch (IllegalArgumentException e) {
+            System.out.println("Refused: " + e.getMessage());
+        }
+    }
+}
+```
+
+What is new here:
+
+* There is no setter and no method that changes `poisha`. `minus` builds and returns a **new** `Money`.
+* Because every new value goes through the constructor, the "never negative" rule is written only once.
+* The internal representation (poisha as `long`) is hidden. Callers only see `text()`, so it can change later.
+* The program prints `Original: 500.00 taka`, `Left: 374.50 taka` and `Refused: money cannot be negative`.
+
 ## Common mistakes
 
 * **Private fields with public setters for everything.** That is just public fields with extra typing. Ask "what
@@ -262,6 +332,19 @@ public class Main {
 * **Making everything public "for testing".** Test through the public behaviour instead.
 * **Mutable objects where immutable would do.** Values like a money amount or a date range are safer as immutable
   classes or records.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, then compare with the expected result.
+
+1. **Private counter.** Write a `Counter` with a `private int count`, a method `increment()` and a getter. Call
+   `increment()` three times and print the count. *Expected:* `3`.
+2. **Validating setter.** Write a `Player` whose private `health` starts at 100 and whose `setHealth` accepts only 0 to
+   100. Call `setHealth(150)`, then `setHealth(40)`, and print the health. *Expected:* `40`.
+3. **Safe copy.** Write a class with a private `int[] scores = {1, 2, 3}` and a getter that returns a copy. Change
+   element 0 of the returned array, then print element 0 of a freshly returned one. *Expected:* `1`.
+
+For each drill, try to access the field directly from `main` and read what the compiler says.
 
 ## Mini assignment
 

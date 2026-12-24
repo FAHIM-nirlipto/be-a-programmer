@@ -73,6 +73,34 @@ quiz:
       LOAD
       end load
     explanation: Code before yield is the enter part, the yielded value is bound by as, code after yield is the exit part.
+  - type: output
+    question: What does this print?
+    code: |
+      class Quiet:
+          def __enter__(self):
+              return "value"
+          def __exit__(self, exc_type, exc, tb):
+              print(exc_type.__name__ if exc_type else "clean")
+              return True
+
+      with Quiet() as v:
+          print(v)
+          raise KeyError("x")
+      print("after")
+    answer: |
+      value
+      KeyError
+      after
+    explanation: __exit__ receives the exception type and returns True, so the KeyError is suppressed and the program continues after the block.
+  - type: choice
+    question: In `with A() as a, B() as b:`, in which order do the exits run?
+    options:
+      - "A first, then B"
+      - "B first, then A"
+      - "At the same time"
+      - "Only A's exit runs"
+    answer: 1
+    explanation: Managers are exited in the reverse of the order they were entered, like nested with blocks.
 exercise:
   prompt: >
     Write a class-based context manager `Timer` with an injectable clock. On enter it records the start time, on exit
@@ -256,6 +284,58 @@ print("all closed:", all(f.closed for f in files))
 8. `ExitStack` lets you enter a variable number of managers and closes all of them, in reverse order, when the
    `with` ends.
 
+## Another worked example
+
+The first example restored a directory and closed files. The same idea gives **all-or-nothing** updates: if anything
+fails halfway, put the data back the way it was. Database transactions work like this.
+
+```python
+from contextlib import contextmanager
+
+
+@contextmanager
+def transaction(accounts):
+    snapshot = dict(accounts)            # copy before anyone changes it
+    try:
+        yield accounts
+    except Exception as error:
+        accounts.clear()
+        accounts.update(snapshot)        # roll back
+        print("rolled back:", error)
+        raise
+    else:
+        print("committed")
+
+
+def transfer(accounts, source, target, amount):
+    with transaction(accounts) as data:
+        data[target] += amount
+        if data[source] < amount:
+            raise ValueError("not enough money")
+        data[source] -= amount
+
+
+bank = {"rina": 500, "tamim": 100}
+transfer(bank, "rina", "tamim", 200)
+print(bank)
+
+try:
+    transfer(bank, "tamim", "rina", 1000)
+except ValueError:
+    print("transfer failed")
+print(bank)
+```
+
+What is new here:
+
+* **`try` / `except` / `else` around `yield`** gives different endings for failure and success, not just cleanup.
+* **The first transfer succeeds**, printing `committed` and then `{'rina': 300, 'tamim': 300}`.
+* **The second one adds to `rina` and only then fails.** The snapshot undoes that half-finished change and prints
+  `rolled back: not enough money`.
+* **A bare `raise` passes the error on**, so the caller prints `transfer failed`. Without it the generator would
+  swallow the exception. The final line shows the unchanged `{'rina': 300, 'tamim': 300}`.
+* `dict(accounts)` is a shallow copy, which is enough here because the values are numbers.
+
 ## Common mistakes
 
 * **Forgetting `try/finally` around `yield`** in a `@contextmanager` function, so cleanup is skipped when the body
@@ -267,6 +347,19 @@ print("all closed:", all(f.closed for f in files))
 * **Yielding twice** in a `@contextmanager` generator: `RuntimeError: generator didn't stop`.
 * **Assuming `sqlite3.Connection` as a context manager closes the connection.** It commits or rolls back the
   transaction but leaves the connection open - you will see this in the SQL lesson.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, and compare with the expected result.
+
+1. **Banner.** Write a class-based manager that prints `start` on enter and `end` on exit, and print `work` inside.
+   *Expected:* `start`, `work`, `end`.
+2. **Generator version.** Rewrite it with `@contextmanager` and `try/finally`, then raise `ValueError` inside and catch
+   it outside. *Expected:* `start`, `end`, `caught`.
+3. **Suppress.** Use `contextlib.suppress(ZeroDivisionError)` around `print(1 / 0)`, then print `still running`.
+   *Expected:* only `still running`.
+
+Test every manager twice: once with a block that succeeds and once with a block that raises.
 
 ## Mini assignment
 

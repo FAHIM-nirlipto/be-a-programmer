@@ -55,6 +55,27 @@ quiz:
       - "They are always larger than 1 MB"
     answer: 1
     explanation: A session can be deleted on the server instantly. A JWT stays valid until exp unless you add a denylist or keep access tokens short-lived with refresh tokens.
+  - type: output
+    question: A server-side session store supports instant logout. What does this print?
+    code: |
+      const sessions = new Map();
+      sessions.set("a8f3", { userId: 7 });
+      const lookup = sid => (sessions.has(sid) ? 200 : 401);
+
+      const before = lookup("a8f3");
+      sessions.delete("a8f3");
+      console.log(before, lookup("a8f3"));
+    answer: "200 401"
+    explanation: After logout the server forgets the session, so the same cookie value is now useless. A stateless JWT has no such switch without extra work.
+  - type: choice
+    question: A logged-in user with role STUDENT calls `DELETE /api/students/4`, which only admins may do. Which status should the server return?
+    options:
+      - "401 Unauthorized"
+      - "403 Forbidden"
+      - "404 Not Found, because the student cannot delete"
+      - "200 OK, but delete nothing"
+    answer: 1
+    explanation: The server knows who the caller is, so it is not 401. The caller is authenticated but not allowed, which is 403.
 exercise:
   prompt: >
     Complete `sessionCookie(id, maxAgeSeconds)` so it returns a safe Set-Cookie header value:
@@ -205,6 +226,57 @@ app.use(cors({
 6. The last call is one second past expiry and fails too. Note the payload was readable all along: anyone can see a
    JWT's claims, so never put passwords or personal data in it.
 
+## Another worked example
+
+The first example was about tokens. This one is about the step *before* them: storing passwords safely, logging in,
+creating a session and locking out a password guesser. It uses `scrypt`, a slow password hashing function built into
+Node.
+
+```javascript
+const crypto = require("crypto");
+
+function hashPassword(password, salt = crypto.randomBytes(16)) {
+  const hash = crypto.scryptSync(password, salt, 32);
+  return salt.toString("hex") + ":" + hash.toString("hex");
+}
+
+function checkPassword(password, stored) {
+  const [saltHex, hashHex] = stored.split(":");
+  const hash = crypto.scryptSync(password, Buffer.from(saltHex, "hex"), 32);
+  return crypto.timingSafeEqual(hash, Buffer.from(hashHex, "hex"));
+}
+
+const users = new Map([["rina", hashPassword("blue-river-42")]]);
+const sessions = new Map();
+const failures = new Map();
+
+function login(name, password) {
+  if ((failures.get(name) ?? 0) >= 3) return 429;
+  const stored = users.get(name);
+  if (!stored || !checkPassword(password, stored)) {
+    failures.set(name, (failures.get(name) ?? 0) + 1);
+    return 401;
+  }
+  failures.delete(name);
+  sessions.set(crypto.randomBytes(32).toString("hex"), name);
+  return 200;
+}
+
+console.log(login("rina", "blue-river-42"), sessions.size);
+console.log(login("rina", "wrong"), login("rina", "wrong"), login("rina", "wrong"));
+console.log(login("rina", "blue-river-42"));
+console.log(hashPassword("same") === hashPassword("same"));
+```
+
+What is new here:
+
+* The database stores `salt:hash`, never the password. Checking means hashing the attempt again with the same salt.
+* A random **salt** makes two hashes of the same password different, so the last line prints `false`.
+* The session id comes from `crypto.randomBytes`, not from a counter, so it cannot be guessed.
+* After three failures the account answers `429 Too Many Requests`, even to the correct password. Real systems
+  expire this counter and also limit by IP address, so an attacker cannot lock out other people forever.
+* The exact output is `200 1`, then `401 401 401`, then `429`, then `false`.
+
 ## Common mistakes
 
 * **Decoding instead of verifying.** `JSON.parse(atob(payload))` tells you what the token *claims*, not whether it is
@@ -218,6 +290,20 @@ app.use(cors({
 * **Authorising in the frontend only.** Hiding the Delete button is UX; the server must still return 403.
 * **Leaking details at login.** "Wrong password" vs "no such user" lets attackers enumerate accounts. Say
   "invalid username or password", and rate-limit attempts.
+
+## Try it yourself
+
+Extend the two examples and run them.
+
+1. **Logout.** Make `login` return the session id on success, add `logout(sid)` that deletes it, and print
+   `sessions.size` before and after. *Expected:* `1`, then `0`.
+2. **A missing claim.** In the JWT example, sign a token without `exp` and verify it. *Expected:*
+   `{ ok: false, reason: 'expired' }`, because a token with no numeric `exp` is rejected.
+3. **Authorisation.** Write `canDelete(token)` that verifies the token and returns `401` for an invalid one, `403`
+   for a valid `USER` token and `204` for a valid `ADMIN` token. *Expected:* for a forged, a user and an admin token
+   it prints `401 403 204`.
+
+Test the failing cases first: security code that only has a happy-path test is not tested.
 
 ## Mini assignment
 

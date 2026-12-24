@@ -1,0 +1,108 @@
+id: ba-use-cases-uml-ch-state-replay
+title: "Replay the history of an application"
+module: ba-use-cases-uml
+type: write-code
+difficulty: medium
+minutes: 25
+objective: "Use a state model as an executable rule: follow a list of events and stop at the first move that is not allowed."
+lessons: [ba-use-cases-uml]
+language: python
+instructions: |
+  The admission office has agreed on a state model. Now you want to check real histories against it: did every application really follow the rules?
+
+  Input:
+
+  * the first line holds the number of allowed moves `n`
+  * each of the next `n` lines holds one move: `FROM event TO`, separated by spaces (names contain no spaces)
+  * the next line holds the state in which the application starts
+  * the last line holds the events in the order in which they happened; it can be empty
+
+  Print the states that the application passed through, joined by ` -> `, starting with the first one. If an event is not allowed in the current state, stop there and print a
+  second line: `not allowed: EVENT in STATE`.
+
+  Example input:
+
+  ```text
+  3
+  DRAFT submit SUBMITTED
+  SUBMITTED accept OFFERED
+  OFFERED pay ADMITTED
+  DRAFT
+  submit pay accept
+  ```
+
+  Output:
+
+  ```text
+  DRAFT -> SUBMITTED
+  not allowed: pay in SUBMITTED
+  ```
+starter: |
+  n = int(input())
+  moves = {}
+  for _ in range(n):
+      source, event, target = input().split()
+      moves[(source, event)] = target      # the state model as a table
+
+  state = input().strip()
+  events = input().split()
+
+  path = [state]
+  for event in events:
+      state = moves[(state, event)]        # TODO: what if this move is not in the table?
+      path.append(state)
+
+  print(" -> ".join(path))
+hints:
+  - "Before you move, ask whether the pair (state, event) is in the table at all."
+  - "When it is not, remember the event and leave the loop with break. The path must be printed before the message."
+  - "Start with problem = None and set problem = f\"not allowed: {event} in {state}\" when the pair is missing. After printing the path, print problem if it is not None."
+tests:
+  - name: example with a forbidden move
+    input: "3\nDRAFT submit SUBMITTED\nSUBMITTED accept OFFERED\nOFFERED pay ADMITTED\nDRAFT\nsubmit pay accept\n"
+    expected: "DRAFT -> SUBMITTED\nnot allowed: pay in SUBMITTED"
+  - name: a clean history
+    input: "3\nDRAFT submit SUBMITTED\nSUBMITTED accept OFFERED\nOFFERED pay ADMITTED\nDRAFT\nsubmit accept pay\n"
+    expected: "DRAFT -> SUBMITTED -> OFFERED -> ADMITTED"
+  - name: first event is already wrong
+    input: "1\nNEW pay PAID\nNEW\nship\n"
+    expected: "NEW\nnot allowed: ship in NEW"
+  - name: nothing has happened yet
+    input: "1\nNEW pay PAID\nNEW\n\n"
+    expected: "NEW"
+    hidden: true
+  - name: a loop through a waiting state
+    input: "3\nOPEN ask WAITING\nWAITING answer OPEN\nOPEN close CLOSED\nOPEN\nask answer ask answer close\n"
+    expected: "OPEN -> WAITING -> OPEN -> WAITING -> OPEN -> CLOSED"
+    hidden: true
+  - name: event after the final state
+    input: "2\nNEW pay PAID\nNEW cancel CANCELLED\nNEW\ncancel pay\n"
+    expected: "NEW -> CANCELLED\nnot allowed: pay in CANCELLED"
+    hidden: true
+explanation: |
+  The table `moves` is the whole model, and the program only asks one question per event: is there a line for this state and this event? The last hidden test shows why that is useful. "Pay" is a
+  perfectly normal event, only not in `CANCELLED`. The same event can be right in one state and wrong in another, and a requirement that says "the customer can pay" without a state misses it.
+
+  When you find forbidden moves in real data, do not call it an error at once. Either somebody broke the rule, or the rule in your model does not describe reality. Both are worth a phone call.
+solution: |
+  n = int(input())
+  moves = {}
+  for _ in range(n):
+      source, event, target = input().split()
+      moves[(source, event)] = target      # the state model as a table
+
+  state = input().strip()
+  events = input().split()
+
+  path = [state]
+  problem = None
+  for event in events:
+      if (state, event) not in moves:
+          problem = f"not allowed: {event} in {state}"
+          break
+      state = moves[(state, event)]
+      path.append(state)
+
+  print(" -> ".join(path))
+  if problem:
+      print(problem)

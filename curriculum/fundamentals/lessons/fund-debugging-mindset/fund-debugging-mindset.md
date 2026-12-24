@@ -56,6 +56,27 @@ quiz:
     options: ["TypeError", "IndexError", "NameError", "ZeroDivisionError"]
     answer: 2
     explanation: NameError means the name was never defined - often a typo such as totl instead of total.
+  - type: output
+    question: What does this print?
+    code: |
+      def last_item(items):
+          return items[len(items)]
+
+      try:
+          print(last_item([4, 5, 6]))
+      except IndexError:
+          print("IndexError")
+    answer: "IndexError"
+    explanation: A list of 3 items has indexes 0, 1, 2. items[len(items)] asks for index 3, which does not exist. The correct expression is items[len(items) - 1] or items[-1].
+  - type: choice
+    question: You changed one line and the original failing input now works. What should you do before saying it is fixed?
+    options:
+      - "Nothing, the job is done"
+      - "Run other inputs, including edge cases, to check that nothing else broke"
+      - "Change a few more lines to be safe"
+      - "Delete the code that was not involved"
+    answer: 1
+    explanation: Verifying means the original reproduction plus other cases. A fix for one input can break another, such as the empty list or a boundary value.
 ---
 
 ## Why it matters
@@ -188,6 +209,48 @@ def average(numbers):
    single item - are where bugs hide.
 7. Finally, remove the `[debug]` prints before committing. They were scaffolding, not part of the program.
 
+## Another worked example
+
+This bug does not crash and the code looks reasonable. A shop gives 10% off for orders of 1000 taka **or more**,
+but a customer who spent exactly 1000 complains. Instead of testing by hand, we write a small table of cases and let
+the program tell us which one fails.
+
+```python
+def final_price_buggy(amount):
+    if amount > 1000:
+        return amount - amount // 10
+    return amount
+
+def final_price_fixed(amount):
+    if amount >= 1000:
+        return amount - amount // 10
+    return amount
+
+cases = [(500, 500), (999, 999), (1000, 900), (2000, 1800)]
+
+def check(func):
+    failures = 0
+    for amount, expected in cases:
+        actual = func(amount)
+        if actual != expected:
+            failures += 1
+            print(f"  FAIL amount={amount} expected={expected} got={actual}")
+    print(f"{func.__name__}: {len(cases) - failures}/{len(cases)} passed")
+
+check(final_price_buggy)
+check(final_price_fixed)
+```
+
+What is new here:
+
+* Each case is a pair: an input and the answer we expect **from the business rule**, not from the code.
+* The cases sit on the **boundary** (999, 1000) on purpose. `>` and `>=` differ only there, so tests with 500 and
+  2000 alone would never find this bug.
+* The output first shows `FAIL amount=1000 expected=900 got=1000` and `final_price_buggy: 3/4 passed`, then
+  `final_price_fixed: 4/4 passed`.
+* `check` receives a function as an argument and `func.__name__` gives its name, so the same cases verify the old
+  and the new version. This is the idea behind automated tests, which you will write properly later.
+
 ## Common mistakes
 
 * **Not reading the message.** "It does not work" is not a description. The traceback usually names the file, the
@@ -201,6 +264,20 @@ def average(numbers):
   Often the bug becomes obvious, and if not, you have a perfect question to ask a colleague.
 * **Never taking a break.** After an hour of staring, a 10-minute walk or explaining the problem out loud to someone
   (or a rubber duck) often reveals the answer.
+
+## Try it yourself
+
+Three short drills. Predict first, then run.
+
+1. **Name the exception.** Run `[1, 2, 3][3]`, then `{"a": 1}["b"]`, one at a time. *Expected:* `IndexError` for the
+   first and `KeyError` for the second.
+2. **Find the logic bug.** This should print the sum of 1 to 5: `total = 0`, then `for i in range(1, 5): total += i`,
+   then `print(total)`. Add a debug print inside the loop, find the cause and fix it. *Expected:* `10` before the
+   fix, `15` after.
+3. **Shrink the failure.** A function that computes `sum(values) / len(values)` crashes somewhere inside a list of
+   100 lists. Write the smallest input that reproduces the crash. *Expected:* `[]`, giving `ZeroDivisionError`.
+
+Write down your hypothesis in one sentence before each fix - it stops you from guessing.
 
 ## Mini assignment
 

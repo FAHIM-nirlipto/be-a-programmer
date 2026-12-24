@@ -48,6 +48,23 @@ quiz:
       print(sum(p for p, d in zip(sprint_points, done) if d))
     answer: "15"
     explanation: Only finished stories count - 5 + 8 + 2 = 15. This sum is the team's velocity for the sprint.
+  - type: output
+    question: What does this print?
+    code: |
+      board = {"To do": 4, "In progress": 3, "Done": 5}
+      limit = 3
+      print("start new work" if board["In progress"] < limit else "finish something first")
+    answer: "finish something first"
+    explanation: There are already 3 items in progress and the limit is 3, so 3 < 3 is False. A work-in-progress limit tells the team to finish before starting.
+  - type: choice
+    question: In the middle of a sprint a customer asks for a large new feature. What is the usual Scrum response?
+    options:
+      - "The developer who heard it starts coding it immediately"
+      - "The product owner adds it to the product backlog and orders it against the other items"
+      - "It is rejected forever"
+      - "The team switches to waterfall"
+    answer: 1
+    explanation: New requests go to the backlog, where the product owner prioritises them. The current sprint goal is protected, and the feature can be planned in a coming sprint.
 ---
 
 ## Why it matters
@@ -180,6 +197,52 @@ print("\nStory points done this sprint:", velocity)
 6. **Velocity** is the sum of story points finished in a sprint. Teams use it to plan how much they can take on
    next time, not to compare people.
 
+## Another worked example
+
+The board above moved tickets one step at a time. Here we look at the moment before that: **sprint planning**. The
+team has a backlog ordered by priority and can finish about 16 story points per sprint, so it must decide what goes
+in and what waits.
+
+```python
+CAPACITY = 16
+
+backlog = [
+    ("Student login", 5, True),
+    ("Online fee payment", 13, True),
+    ("Download marksheet", 8, True),
+    ("Dark mode", 3, False),
+    ("Fix slow search", 3, True),
+]
+
+sprint = []
+waiting = []
+used = 0
+for title, points, ready in backlog:          # already ordered by priority
+    if not ready:
+        waiting.append(f"{title} (requirement unclear)")
+    elif used + points > CAPACITY:
+        waiting.append(f"{title} (no room this sprint)")
+    else:
+        sprint.append(title)
+        used += points
+
+print("Sprint:", ", ".join(sprint))
+print(f"Planned {used} of {CAPACITY} points")
+for item in waiting:
+    print("Later:", item)
+```
+
+What is new here:
+
+* Each backlog item carries a third fact: is it **ready**? Many teams call this the *definition of ready* - an item
+  with an unclear requirement ("Dark mode": which screens?) is not started, however small it is.
+* "Online fee payment" is 13 points. It does not fit after the 5-point login, so it waits. In a real team you would
+  split it into smaller stories such as "show the amount due" and "pay by mobile banking".
+* The loop keeps going after a big item is skipped, so smaller items that still fit are taken: the sprint is
+  `Student login, Download marksheet, Fix slow search` and the program prints `Planned 16 of 16 points`.
+* The three `Later:` lines do not mean "rejected". Those items stay in the backlog and are discussed again at the
+  next planning.
+
 ## Common mistakes
 
 * **Starting to code before the requirement is clear.** Ask questions first. "What should happen if the file is
@@ -191,6 +254,21 @@ print("\nStory points done this sprint:", velocity)
 * **"Works on my machine".** If it was not tested in an environment like production (staging), it was not really
   tested.
 * **Silent blockers.** If you are stuck for hours, say it at stand-up. That is what the meeting is for.
+
+## Try it yourself
+
+Three short thinking and coding tasks.
+
+1. **Name the phase.** For each situation write the SDLC phase: (a) you interview a shopkeeper about how she records
+   sales, (b) you draw the database tables, (c) you restart a crashed server at night. *Expected:* requirements,
+   design, maintenance.
+2. **Write one user story.** A library wants members to renew a borrowed book online. Write the story and two
+   acceptance criteria. *Expected:* a sentence in the form "As a ..., I want ... so that ..." and two checks that can
+   each be answered with yes or no.
+3. **Change the capacity.** In the worked example set `CAPACITY = 24` and predict the sprint before you run it.
+   *Expected:* `Student login, Online fee payment, Fix slow search` with `Planned 21 of 24 points`.
+
+If a criterion cannot be tested ("the page should be nice"), rewrite it until a tester could check it.
 
 ## Mini assignment
 

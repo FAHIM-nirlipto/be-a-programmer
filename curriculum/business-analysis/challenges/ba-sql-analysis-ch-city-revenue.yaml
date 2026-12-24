@@ -1,0 +1,58 @@
+id: ba-sql-analysis-ch-city-revenue
+title: "Where should the first pickup point open?"
+module: ba-sql-analysis
+type: sql
+difficulty: hard
+minutes: 25
+objective: "Answer a business question per city without losing cities that have no revenue and without counting customers twice."
+lessons: [ba-sql-analysis]
+language: sql
+dataset: shop
+ordered: true
+instructions: |
+  The shop wants to open a pickup point and asks: "How strong is each city?" You agreed on this definition with the management:
+
+  | Column | Definition |
+  |---|---|
+  | `city` | city of the customer |
+  | `customers` | number of registered customers in the city, also those who have never paid |
+  | `paid_orders` | number of orders for which a payment exists |
+  | `revenue` | sum of the payments in taka, `0` if there is none |
+
+  **Every** city in which a customer lives must appear in the result. A missing city looks like a mistake, a city with 0 is an answer.
+
+  Sort by `revenue`, largest first, and by `city` in alphabetical order when the revenue is equal.
+starter: |
+  SELECT c.city,
+         COUNT(*) AS customers,
+         COUNT(p.id) AS paid_orders,
+         SUM(p.amount) AS revenue
+  FROM customers AS c
+  JOIN orders AS o ON o.customer_id = c.id
+  JOIN payments AS p ON p.order_id = o.id
+  GROUP BY c.city
+  ORDER BY revenue DESC, c.city;
+hints:
+  - "The starter shows four cities and claims that seven customers live in Dhaka. Which rows are lost, and which are counted several times?"
+  - "LEFT JOIN keeps customers without orders and orders without payments. A customer with four orders still appears in four rows."
+  - "Count each customer once with COUNT(DISTINCT c.id), and turn the empty sum into zero with COALESCE(SUM(p.amount), 0)."
+explanation: |
+  The starter contains two mistakes that do not cause an error message:
+
+  * The normal joins **lose** Barishal and Rajshahi. One customer there never ordered, the other has an order without a payment.
+  * `COUNT(*)` counts rows after the join. Arif has several orders, so he is several customers.
+
+  Adding up `p.amount` is safe here, because each payment appears in exactly one row: one order has at most one payment in this data, and the items are not part of the query. If you joined the items as well, the revenue would grow.
+
+  And the answer to the question? Dhaka leads with 27,260 taka. Before you recommend it, look at the size of the numbers: four customers and seven paid orders. A single order for headphones makes up a third of the revenue. An honest sentence is: "Dhaka is ahead, but eight months with
+  twelve payments are a thin basis for a rental contract."
+solution: |
+  SELECT c.city,
+         COUNT(DISTINCT c.id) AS customers,
+         COUNT(p.id) AS paid_orders,
+         COALESCE(SUM(p.amount), 0) AS revenue
+  FROM customers AS c
+  LEFT JOIN orders AS o ON o.customer_id = c.id
+  LEFT JOIN payments AS p ON p.order_id = o.id
+  GROUP BY c.city
+  ORDER BY revenue DESC, c.city;

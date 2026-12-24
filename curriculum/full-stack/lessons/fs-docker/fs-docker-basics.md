@@ -26,7 +26,7 @@ quiz:
   - type: output
     question: "In this Dockerfile, the developer edits one source file. Counting the changed COPY step, how many steps have to run again?"
     code: |
-      steps = ["FROM node:20-alpine", "WORKDIR /app", "COPY package*.json ./",
+      steps = ["FROM node:24-alpine", "WORKDIR /app", "COPY package*.json ./",
                "RUN npm ci", "COPY . .", "RUN npm run build"]
       first_changed = steps.index("COPY . .")
       print(len(steps) - first_changed)
@@ -59,6 +59,27 @@ quiz:
       - "Docker refuses to build without one"
     answer: 1
     explanation: Everything in the build context is sent to the builder and can be copied by COPY . . - including secrets you never meant to ship.
+  - type: output
+    question: A container reads files from its own writable layer first, then from the image. What does this print?
+    code: |
+      image = {"/app/config": "default"}
+      container_a = {}
+      container_b = {}
+      container_a["/app/config"] = "changed"
+
+      read = lambda layer, path: layer.get(path, image[path])
+      print(read(container_a, "/app/config"), read(container_b, "/app/config"), image["/app/config"])
+    answer: "changed default default"
+    explanation: A change stays in that container's own writable layer. The image is read-only and the second container still sees the original.
+  - type: choice
+    question: A Dockerfile has `RUN rm .env` after `COPY . .`. Is the secret gone from the image?
+    options:
+      - "Yes, rm deletes it completely"
+      - "No, the file is still stored in the earlier COPY layer; it must be kept out with .dockerignore"
+      - "Yes, because layers are merged and deleted files are erased"
+      - "No, because RUN commands are not executed during a build"
+    answer: 1
+    explanation: Layers are added, never edited. A later step only hides the file, and anyone with the image can read the earlier layer.
 exercise:
   prompt: >
     Complete `docker_run(cfg)` so it builds the command for a development PostgreSQL container. Order: `docker run -d
@@ -162,8 +183,8 @@ redoes the steps after it. A volume is the customer's own lunch box - it stays w
 A Dockerfile for a Node.js API, ordered for good caching (configuration, not runnable here):
 
 ```dockerfile norun
-# small official base image with Node 20
-FROM node:20-alpine
+# small official base image with Node 24
+FROM node:24-alpine
 # all following paths are relative to /app
 WORKDIR /app
 # dependencies first: this layer stays cached until the lock file changes
@@ -215,8 +236,8 @@ def build(steps, files, cache):
         parent = layer_id
 
 
-good = ["FROM node:20-alpine", "WORKDIR /app", "COPY package.json", "RUN npm ci", "COPY src", "CMD node src/server.js"]
-bad = ["FROM node:20-alpine", "WORKDIR /app", "COPY .", "RUN npm ci", "CMD node src/server.js"]
+good = ["FROM node:24-alpine", "WORKDIR /app", "COPY package.json", "RUN npm ci", "COPY src", "CMD node src/server.js"]
+bad = ["FROM node:24-alpine", "WORKDIR /app", "COPY .", "RUN npm ci", "CMD node src/server.js"]
 v1 = {"package.json": "deps-v1", "src/server.js": "hello"}
 v2 = {"package.json": "deps-v1", "src/server.js": "hello, world"}    # one source edit
 
@@ -230,7 +251,7 @@ for name, steps in (("good order", good), ("bad order", bad)):
 
 ## Step-by-step walkthrough
 
-1. `FROM` picks the base image. Prefer official, specific tags (`node:20-alpine`, `eclipse-temurin:21-jre`) over
+1. `FROM` picks the base image. Prefer official, specific tags (`node:24-alpine`, `eclipse-temurin:21-jre`) over
    `latest`, so builds are reproducible.
 2. `WORKDIR` creates and enters a directory; later `COPY` and `RUN` paths are relative to it.
 3. Copying only `package.json` and the lock file *before* `npm ci` is the key caching trick: the slow install step
@@ -245,6 +266,66 @@ for name, steps in (("good order", good), ("bad order", bad)):
 7. In `docker run`, `-d` runs in the background, `--name` gives a handy name, `-p` publishes the port, `-e` sets an
    environment variable, and the image name comes last.
 
+## Another worked example
+
+The first model was about building images. This one is about **running** containers: what survives when a container
+is removed. An upload service writes one file into its writable layer and one into a volume.
+
+```python
+class Docker:
+    def __init__(self):
+        self.volumes = {}
+        self.containers = {}
+
+    def run(self, name, mounts=None):
+        if name in self.containers:
+            raise ValueError(f"name {name!r} is already in use")
+        mounts = mounts or {}
+        for volume in mounts.values():
+            self.volumes.setdefault(volume, {})
+        self.containers[name] = {"layer": {}, "mounts": mounts}
+
+    def target(self, name, path):
+        box = self.containers[name]
+        for folder, volume in box["mounts"].items():
+            if path.startswith(folder + "/"):
+                return self.volumes[volume]
+        return box["layer"]
+
+    def write(self, name, path, data):
+        self.target(name, path)[path] = data
+
+    def read(self, name, path):
+        return self.target(name, path).get(path, "(missing)")
+
+    def rm(self, name):
+        del self.containers[name]
+
+
+d = Docker()
+mounts = {"/app/uploads": "uploads-data"}
+d.run("web", mounts)
+d.write("web", "/app/uploads/photo.jpg", "cat picture")
+d.write("web", "/app/cache.txt", "temporary")
+try:
+    d.run("web", mounts)
+except ValueError as e:
+    print("error:", e)
+
+d.rm("web")
+d.run("web", mounts)
+print(d.read("web", "/app/uploads/photo.jpg"))
+print(d.read("web", "/app/cache.txt"))
+```
+
+What is new here:
+
+* A volume is stored **outside** the container, so removing the container leaves it untouched.
+* The mount path decides where a write goes: paths under `/app/uploads` land in the volume, everything else in the
+  writable layer.
+* Container names are unique. A second `docker run --name web` fails until the old one is removed.
+* The output is `error: name 'web' is already in use`, then `cat picture`, then `(missing)`.
+
 ## Common mistakes
 
 * **`COPY . .` before installing dependencies** - every code change reinstalls everything.
@@ -258,6 +339,20 @@ for name, steps in (("good order", good), ("bad order", bad)):
 * **Using `latest` tags** and **running as root** in production images.
 * **Shell-form `CMD node server.js`** - the app runs under `/bin/sh`, may not receive SIGTERM, and is killed after
   the 10-second timeout instead of shutting down cleanly.
+
+## Try it yourself
+
+Work with the two Python models.
+
+1. **A new dependency.** In the build model, change `package.json` in `v2` to `"deps-v2"`. *Expected:* in the good
+   order, everything from `COPY package.json` downwards says `BUILD`, and only the first two steps are `CACHED`.
+2. **No volume.** Call `d.run("web")` without mounts, write the photo, remove the container and run it again.
+   *Expected:* reading the photo prints `(missing)`.
+3. **Two containers, one volume.** Run `worker` with `{"/data": "uploads-data"}`, write `/data/note.txt` from it,
+   remove `worker` and print `d.volumes["uploads-data"]`. *Expected:* the dictionary holds both the photo written by
+   `web` and the note written by `worker`.
+
+Before you remove any real container, ask where its data lives.
 
 ## Mini assignment
 

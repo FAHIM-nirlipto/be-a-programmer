@@ -1,0 +1,97 @@
+id: fund-problem-solving-ch-free-slot
+title: The first free slot at the clinic
+module: fund-problem-solving
+type: write-code
+difficulty: medium
+minutes: 35
+objective: Turn a wordy problem into rules, small cases and a plan, then find the first gap between unsorted appointments.
+lessons: [fund-problem-solving]
+language: python
+instructions: |
+  A clinic wants to offer the next free slot by phone. Times are given as minutes since midnight (540 is 9:00).
+
+  **Input (stdin):**
+
+  * line 1: opening time, closing time and the length that is needed, e.g. `540 1020 30`
+  * line 2: the number of appointments `n` (may be 0)
+  * then `n` lines with start and end of an appointment, e.g. `560 600`
+
+  **Output:** the earliest start time at which a slot of the needed length fits completely between opening and closing
+  time without touching an appointment, or `none` if there is no such slot.
+
+  Rules:
+
+  * The appointments arrive in **any order**, and because there are several doctors' notes in one list, they may
+    **overlap** or lie one inside the other.
+  * A slot may begin exactly when an appointment ends, and may end exactly when the next one begins.
+  * All appointments lie between opening and closing time.
+
+  Write down three small cases with their answers before you start.
+starter: |
+  opening, closing, needed = [int(x) for x in input().split()]
+  n = int(input())
+  appointments = []
+  for _ in range(n):
+      start, end = [int(x) for x in input().split()]
+      appointments.append((start, end))
+
+  # TODO: find the first free slot
+  print("none")
+hints:
+  - Draw the day as a line and mark the appointments. In which order does your finger visit them?
+  - Sort the appointments. Then you need to remember only one number while you walk through them - the time from which everything is free.
+  - "If start - free_from >= needed, you have found the slot. Otherwise free_from becomes the later one of free_from and end. Do not forget the time after the last appointment."
+tests:
+  - name: gap between two appointments
+    input: "540 1020 30\n2\n540 600\n640 700\n"
+    expected: "600"
+  - name: free right after opening
+    input: "540 1020 20\n1\n560 600\n"
+    expected: "540"
+  - name: full day
+    input: "540 660 30\n2\n540 600\n600 660\n"
+    expected: "none"
+  - name: unsorted, first gaps are too small
+    input: "540 1020 40\n3\n700 760\n550 600\n620 690\n"
+    expected: "760"
+    hidden: true
+  - name: one appointment inside a longer one
+    input: "540 1020 30\n3\n540 800\n560 600\n810 900\n"
+    expected: "900"
+    hidden: true
+  - name: no appointments at all
+    input: "540 600 60\n0\n"
+    expected: "540"
+    hidden: true
+  - name: slot ends exactly at closing time
+    input: "540 700 40\n1\n540 660\n"
+    expected: "660"
+    hidden: true
+explanation: |
+  After sorting by start time one number is enough: `free_from`, the time from which nothing is booked as far as we have
+  seen. Before each appointment there is a gap from `free_from` to `start`. If it is long enough, it is the earliest one
+  and we can stop. Otherwise we move on with `max(free_from, end)`. The `max` matters when a short appointment lies inside
+  a longer one: 560-600 inside 540-800 must not move the free time **back** to 600.
+
+  The time after the last appointment is one more gap, which is the "streak at the end" from the lesson again. Sorting
+  costs O(n log n), the walk O(n).
+solution: |
+  opening, closing, needed = [int(x) for x in input().split()]
+  n = int(input())
+  appointments = []
+  for _ in range(n):
+      start, end = [int(x) for x in input().split()]
+      appointments.append((start, end))
+
+  def first_free_slot(appointments, opening, closing, needed):
+      free_from = opening
+      for start, end in sorted(appointments):
+          if start - free_from >= needed:
+              return free_from
+          free_from = max(free_from, end)
+      if closing - free_from >= needed:
+          return free_from
+      return None
+
+  slot = first_free_slot(appointments, opening, closing, needed)
+  print("none" if slot is None else slot)

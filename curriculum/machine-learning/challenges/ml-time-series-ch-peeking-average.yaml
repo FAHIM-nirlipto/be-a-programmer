@@ -1,0 +1,105 @@
+id: ml-time-series-ch-peeking-average
+title: The moving average that knew too much
+module: ml-time-series
+type: find-bug
+difficulty: medium
+minutes: 20
+objective: Find a slice that leaks the value being predicted into its own forecast.
+lessons: [ml-time-series]
+language: python
+instructions: |
+  A bakery forecasts tomorrow's bread sales with a moving average. In the backtest the forecast looked excellent, but in the
+  shop the numbers are always wrong - and the forecast for tomorrow is far too low.
+
+  * Input line 1: the window, the number of days to average.
+  * Input line 2: the daily sales, oldest first.
+
+  The program prints the forecast for every day that has enough history, the MAE of those forecasts and the forecast for
+  tomorrow. Each forecast must be the average of the `window` days **before** the day it is for. With window 3 and sales
+  `10 12 14 13 15 20` the correct output is:
+
+  ```text
+  forecasts 12.0 13.0 14.0
+  MAE 3.00
+  tomorrow 16.0
+  ```
+
+  There is one bug. Find it and fix it. Expect the MAE to get worse: that is the honest number.
+starter: |
+  window = int(input())
+  series = [float(v) for v in input().split()]
+
+
+  def forecast(t):
+      """Forecast for day t: the average of the `window` days before it."""
+      past = series[t - window + 1:t + 1]
+      return sum(past) / window
+
+
+  if len(series) <= window:
+      print("not enough data")
+  else:
+      days = range(window, len(series))
+      errors = [abs(series[t] - forecast(t)) for t in days]
+      print("forecasts", " ".join(f"{forecast(t):.1f}" for t in days))
+      print(f"MAE {sum(errors) / len(errors):.2f}")
+      print(f"tomorrow {forecast(len(series)):.1f}")
+hints:
+  - Set the window to 1. Which value does the program use as the forecast for day t?
+  - Write down the positions in the slice for t = 3 and window = 3. Does position 3 belong there?
+  - A slice stops before its end. The past of day t ends at position t - 1, so the slice must end at t.
+tests:
+  - name: six days, window 3
+    input: "3\n10 12 14 13 15 20\n"
+    expected: |
+      forecasts 12.0 13.0 14.0
+      MAE 3.00
+      tomorrow 16.0
+  - name: falling sales
+    input: "2\n100 80 60 40\n"
+    expected: |
+      forecasts 90.0 70.0
+      MAE 30.00
+      tomorrow 50.0
+  - name: window 1 is the naive forecast
+    input: "1\n5 9 4\n"
+    expected: |
+      forecasts 5.0 9.0
+      MAE 4.50
+      tomorrow 4.0
+    hidden: true
+  - name: one unusual day
+    input: "2\n0 0 90 0 0\n"
+    expected: |
+      forecasts 0.0 45.0 45.0
+      MAE 60.00
+      tomorrow 0.0
+    hidden: true
+  - name: no day left to test
+    input: "4\n1 2 3 4\n"
+    expected: "not enough data"
+    hidden: true
+explanation: |
+  `series[t - window + 1:t + 1]` includes position `t`, the value the forecast is supposed to predict. With window 1 the
+  "forecast" is simply the answer, and the MAE is 0. The correct slice is `series[t - window:t]`. The bug also explains the
+  low number for tomorrow: that day has no value yet, so the slice was one item short but was still divided by `window`.
+  In pandas the same mistake is `s.rolling(3).mean()` without `s.shift(1)` in front of it.
+solution: |
+  window = int(input())
+  series = [float(v) for v in input().split()]
+
+
+  def forecast(t):
+      """Forecast for day t: the average of the `window` days before it."""
+      past = series[t - window:t]
+      return sum(past) / window
+
+
+  if len(series) <= window:
+      print("not enough data")
+  else:
+      days = range(window, len(series))
+      errors = [abs(series[t] - forecast(t)) for t in days]
+      print("forecasts", " ".join(f"{forecast(t):.1f}" for t in days))
+      print(f"MAE {sum(errors) / len(errors):.2f}")
+      print(f"tomorrow {forecast(len(series)):.1f}")

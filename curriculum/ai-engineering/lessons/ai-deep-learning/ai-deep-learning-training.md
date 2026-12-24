@@ -62,6 +62,24 @@ quiz:
       - "It adds L2 regularization"
     answer: 0
     explanation: v tracks the average squared gradient per parameter. Dividing by its square root normalises the update, so each parameter moves roughly lr per step regardless of its gradient scale.
+  - type: output
+    question: What does this print?
+    code: |
+      w = 10.0
+      for _ in range(3):
+          w -= 0.5 * (2 * w)
+      print(w)
+    answer: "0.0"
+    explanation: "With lr = 0.5 the first update is 10 - 0.5 * 20 = 0, the minimum of w^2. The gradient is then 0, so w stays at 0.0."
+  - type: choice
+    question: A new 4-class model prints a first loss of about 9. A model that guesses uniformly would score about 1.39. What does this suggest?
+    options:
+      - "Training has already succeeded"
+      - "The model starts out confidently wrong, so check the initialisation, the labels and the input scale"
+      - "The batch size is too small to compute a loss"
+      - "Cross-entropy cannot be larger than 1, so the number is rounded"
+    answer: 1
+    explanation: "Cross-entropy is -log(probability of the correct class). A value far above ln(4) means the model puts very little probability on the right answers, which usually points to a bug or badly scaled values."
 exercise:
   prompt: >
     Complete `momentum_step` so it applies SGD with momentum: first `v = beta * v + g`, then `w = w - lr * v`.
@@ -229,6 +247,51 @@ for steps in (5, 20, 100):
    valleys of real deep networks, where plain SGD zig-zags. The learning rate matters at least as much as the
    choice of optimizer.
 
+## Another worked example
+
+The first example minimised a toy function of one number. Now a real **mini-batch training loop**: fit a line
+`y = w*x + b` to eight points with the MSE loss, and count steps and epochs.
+
+```python
+import random
+
+data = [(x, 2 * x + 1) for x in [0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5]]
+
+def batches(rows, size):
+    for i in range(0, len(rows), size):
+        yield rows[i:i + size]
+
+def mse(w, b, rows):
+    return sum((w * x + b - y) ** 2 for x, y in rows) / len(rows)
+
+rng = random.Random(1)
+w, b, lr, step = 0.0, 0.0, 0.1, 0
+
+for epoch in range(1, 61):
+    rows = data[:]
+    rng.shuffle(rows)                          # a new order every epoch
+    for batch in batches(rows, 4):
+        dw = sum(2 * (w * x + b - y) * x for x, y in batch) / len(batch)
+        db = sum(2 * (w * x + b - y) for x, y in batch) / len(batch)
+        w -= lr * dw
+        b -= lr * db
+        step += 1
+    if epoch in (1, 10, 60):
+        print(f"epoch {epoch:>2}  steps {step:>3}  loss {mse(w, b, data):.4f}")
+
+print(f"w={w:.2f} b={b:.2f}")
+```
+
+What is new here:
+
+* Each update uses a **mini-batch** of 4, so one epoch over 8 points is 2 steps. The printed step counts are 2, 20 and
+  120.
+* The gradient is the **average** over the batch, so the learning rate keeps the same meaning if the batch size changes.
+* The data is **shuffled** every epoch, so the batches are not always the same pairs. The seeded generator keeps the run
+  repeatable.
+* The loss falls towards zero and the last line is `w=2.00 b=1.00`, the line that produced the data.
+* Real data is noisy, so the loss there levels off above zero instead.
+
 ## Common mistakes
 
 * **Applying softmax twice.** `nn.CrossEntropyLoss` (and `tf.keras` with `from_logits=True`) applies log-softmax
@@ -242,6 +305,19 @@ for steps in (5, 20, 100):
   "1,000 steps" is 10 epochs.
 * **Forgetting Adam's bias correction** when implementing it by hand: without it the first steps are far too small,
   because `m` and `v` start at zero.
+
+## Try it yourself
+
+Three short drills. Predict first, then run.
+
+1. **Count the steps.** There are 5,000 examples and the batch size is 64, keeping the last partial batch. How many
+   steps are in one epoch? *Expected:* `79`.
+2. **One SGD step.** For `loss = (w - 3)^2`, start at `w = 0` with `lr = 0.25`. What is `w` after one step, and after
+   two? *Expected:* `1.5`, then `2.25`.
+3. **Cross-entropy of a guess.** A model gives all 10 classes the same logit. What does `cross_entropy` from the code
+   example return? *Expected:* about `2.303`, which is `ln 10`.
+
+Drill 3 is a useful check in real projects: a new 10-class model should start with a loss near that value.
 
 ## Mini assignment
 

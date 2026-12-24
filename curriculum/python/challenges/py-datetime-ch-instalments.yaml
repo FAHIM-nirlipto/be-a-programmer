@@ -1,0 +1,114 @@
+id: py-datetime-ch-instalments
+title: A payment plan that survives February
+module: py-datetime
+type: write-code
+difficulty: medium
+minutes: 30
+objective: Calculate monthly due dates with a clear rule for short months, year ends and weekends.
+lessons: [py-datetime]
+language: python
+instructions: |
+  A furniture shop sells on monthly instalments. Write the program that prints the due dates.
+
+  **Input (stdin):** one line `<start date> <number of instalments>`, for example `2026-01-31 3`. The date is in ISO
+  format; the number is 1 or more.
+
+  **Rules**
+
+  * Instalment `n` is due `n` months after the start date, on the same day of the month.
+  * If that month is too short, the instalment is due on its last day. The next one goes back to the original day.
+  * The shop is closed on Friday and Saturday. An instalment that falls on one of these days moves to the following
+    Sunday. This does not change the dates of the later instalments.
+
+  **Output:** one line per instalment: `<n> <due date> <weekday>`, with the weekday in three letters (`Sun`). If the date
+  was moved, add ` (moved)`.
+starter: |
+  from datetime import date, timedelta
+
+  text, count = input().split()
+  start = date.fromisoformat(text)
+
+  for n in range(1, int(count) + 1):
+      due = start + timedelta(days=30 * n)
+      print(n, due, due.strftime("%a"))
+hints:
+  - "30 days are not a month. Count the months as one number: year * 12 + month - 1 + n, then split it again with // and %."
+  - "calendar.monthrange(year, month)[1] is the number of days in a month. Take the smaller of that and start.day."
+  - "date.weekday() gives 4 for Friday and 5 for Saturday. Friday needs two extra days, Saturday one. Always start again from the original date for the next instalment."
+tests:
+  - name: starts on the 31st
+    input: "2026-01-31 3\n"
+    expected: |
+      1 2026-03-01 Sun (moved)
+      2 2026-03-31 Tue
+      3 2026-04-30 Thu
+  - name: ordinary day
+    input: "2026-03-10 3\n"
+    expected: |
+      1 2026-04-12 Sun (moved)
+      2 2026-05-10 Sun
+      3 2026-06-10 Wed
+  - name: across the end of the year
+    input: "2026-11-15 3\n"
+    expected: |
+      1 2026-12-15 Tue
+      2 2027-01-17 Sun (moved)
+      3 2027-02-15 Mon
+  - name: leap year
+    input: "2027-12-30 2\n"
+    expected: |
+      1 2028-01-30 Sun
+      2 2028-02-29 Tue
+    hidden: true
+  - name: arrives in December exactly
+    input: "2026-10-05 2\n"
+    expected: |
+      1 2026-11-05 Thu
+      2 2026-12-06 Sun (moved)
+    hidden: true
+  - name: more than a year
+    input: "2026-08-31 13\n"
+    expected: |
+      1 2026-09-30 Wed
+      2 2026-11-01 Sun (moved)
+      3 2026-11-30 Mon
+      4 2026-12-31 Thu
+      5 2027-01-31 Sun
+      6 2027-02-28 Sun
+      7 2027-03-31 Wed
+      8 2027-05-02 Sun (moved)
+      9 2027-05-31 Mon
+      10 2027-06-30 Wed
+      11 2027-08-01 Sun (moved)
+      12 2027-08-31 Tue
+      13 2027-09-30 Thu
+    hidden: true
+explanation: |
+  Three rules meet here, and each one gets its own step.
+
+  1. **Which month?** `year * 12 + month - 1 + n` is a running month number. `// 12` and `% 12` turn it back into year
+     and month, so December needs no special case.
+  2. **Which day?** `min(start.day, last_day)` shortens the date only where the month is short. Because every instalment
+     is calculated from `start`, the 31st comes back in March.
+  3. **Is the shop open?** The move happens at the end and changes only the printed date. If you moved `start` itself,
+     all later dates would drift.
+
+  `timedelta(days=30 * n)` looks almost right for the first months and is five days wrong after a year. That is typical
+  for date bugs: they pass the quick test and fail in production.
+solution: |
+  import calendar
+  from datetime import date, timedelta
+
+  text, count = input().split()
+  start = date.fromisoformat(text)
+
+  for n in range(1, int(count) + 1):
+      index = start.year * 12 + start.month - 1 + n
+      year, month = index // 12, index % 12 + 1
+      last_day = calendar.monthrange(year, month)[1]
+      planned = date(year, month, min(start.day, last_day))
+      due = planned
+      while due.weekday() in (4, 5):
+          due += timedelta(days=1)
+      note = " (moved)" if due != planned else ""
+      print(f"{n} {due} {due.strftime('%a')}{note}")

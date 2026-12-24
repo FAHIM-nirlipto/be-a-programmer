@@ -56,6 +56,36 @@ quiz:
       - "When it is thrown from a constructor"
     answer: 1
     explanation: Modern Java code (and Spring) mostly uses unchecked exceptions; use checked ones when the caller is realistically expected to recover, such as a missing file the user can choose again.
+  - type: output
+    question: What does this print?
+    code: |
+      class AppException extends RuntimeException {
+          AppException(String message, Throwable cause) { super(message, cause); }
+      }
+      // in main:
+      try {
+          try {
+              Integer.parseInt("x");
+          } catch (NumberFormatException e) {
+              throw new AppException("bad config", e);
+          }
+      } catch (AppException e) {
+          System.out.println(e.getMessage());
+          System.out.println(e.getCause().getClass().getSimpleName());
+      }
+    answer: |
+      bad config
+      NumberFormatException
+    explanation: The new exception has its own message and keeps the original exception as its cause, which getCause() returns.
+  - type: choice
+    question: A method throws a checked exception that you declared as `class PaymentFailedException extends Exception`. What must a caller do?
+    options:
+      - "Nothing, custom exceptions are always unchecked"
+      - "Catch it, or declare it with throws"
+      - "Add a finally block"
+      - "Use try-with-resources"
+    answer: 1
+    explanation: Whether an exception is checked depends on its parent class. Extending Exception but not RuntimeException makes it checked, so the compiler enforces handling or declaring.
 exercise:
   prompt: >
     Create a custom unchecked exception `InvalidAgeException` (extending `RuntimeException`, with a constructor that
@@ -291,6 +321,57 @@ public class Main {
    `RuntimeException` with the original as the **cause**, which is how layers translate low-level errors without
    losing information.
 
+## Another worked example
+
+An app reads its server port from a setting. A wrong setting is something the caller can recover from (use a default),
+so this time the custom exception is **checked**.
+
+```java
+class ConfigException extends Exception {             // checked: callers must deal with it
+    ConfigException(String message, Throwable cause) {
+        super(message, cause);
+    }
+}
+
+public class Main {
+
+    static int readPort(String value) throws ConfigException {
+        try {
+            int port = Integer.parseInt(value);
+            if (port < 1 || port > 65535) {
+                throw new ConfigException("port out of range: " + port, null);
+            }
+            return port;
+        } catch (NumberFormatException e) {
+            throw new ConfigException("port is not a number: " + value, e);    // wrap the cause
+        }
+    }
+
+    public static void main(String[] args) {
+        String[] settings = {"8080", "eighty", "70000"};
+        for (String setting : settings) {
+            int port;
+            try {
+                port = readPort(setting);
+            } catch (ConfigException e) {
+                System.out.println("warning: " + e.getMessage() + " (cause: "
+                        + (e.getCause() == null ? "none" : e.getCause().getClass().getSimpleName()) + ")");
+                port = 3000;                          // recover with a default
+            }
+            System.out.println("using port " + port);
+        }
+    }
+}
+```
+
+What is new here:
+
+* `ConfigException` extends `Exception`, so `readPort` must say `throws ConfigException` and `main` must catch it.
+* The low-level `NumberFormatException` is translated into one meaningful type, and kept as the cause.
+* The handler **recovers** by choosing a default. That is the situation where a checked exception earns its place.
+* The output is `using port 8080`; then `warning: port is not a number: eighty (cause: NumberFormatException)` and
+  `using port 3000`; then `warning: port out of range: 70000 (cause: none)` and `using port 3000`.
+
 ## Common mistakes
 
 * **`catch (Exception e) {}` to silence the compiler** about a checked exception. Handle it or declare `throws`.
@@ -302,6 +383,19 @@ public class Main {
 * **Closing resources by hand in `finally`.** Easy to get wrong when `close()` itself throws. Use try-with-resources.
 * **Catching `Throwable` or `Error`.** You cannot fix an `OutOfMemoryError` in a catch block.
 * **Throwing from `finally`.** It replaces the original exception, which is then lost.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, then compare with the expected result.
+
+1. **Your own type.** Create `class EmptyCartException extends RuntimeException` with a message constructor, throw it
+   with `"cart is empty"` and catch it. *Expected:* `cart is empty`.
+2. **Declare it.** Write `static void save(String name) throws Exception` that throws `new Exception("no name")` for a
+   blank name. Call it with `""` and catch it. *Expected:* `no name`.
+3. **Auto close.** Write a class implementing `AutoCloseable` that prints `closed` in `close()`. Use it in
+   try-with-resources, printing `working` inside. *Expected:* `working` then `closed`.
+
+Remove the `catch` from drill 2 and read the compiler message about the unreported exception.
 
 ## Mini assignment
 

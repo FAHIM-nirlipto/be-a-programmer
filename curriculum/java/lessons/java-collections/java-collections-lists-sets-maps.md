@@ -54,6 +54,24 @@ quiz:
       - "for (int i = 0; i < nums.size(); i++) nums.clear();"
     answer: 1
     explanation: removeIf walks the list with its own iterator and removes safely. Removing inside a for-each or forEach changes the list under the iterator's feet.
+  - type: output
+    question: What does this print?
+    code: |
+      List<Integer> nums = new ArrayList<>(List.of(10, 20, 30));
+      nums.remove(1);
+      nums.remove(Integer.valueOf(10));
+      System.out.println(nums);
+    answer: "[30]"
+    explanation: remove(1) removes the element at index 1 (the value 20). remove(Integer.valueOf(10)) removes the value 10.
+  - type: choice
+    question: You want to store, for each department, the names of all its employees. Which type fits best?
+    options:
+      - "List<String>"
+      - "Set<String>"
+      - "Map<String, List<String>>"
+      - "Map<String, String>"
+    answer: 2
+    explanation: The department is the key and each key needs many names, so the value is itself a collection. A Map<String, String> could keep only one name per department.
 exercise:
   prompt: >
     The program reads a line of space-separated tags (for example `java spring java sql spring`). It should print
@@ -209,6 +227,49 @@ public class Main {
 7. The explicit `Iterator` loop shows what `removeIf` does internally: `it.remove()` removes the element the
    iterator just returned, and the iterator stays consistent.
 
+## Another worked example
+
+A coaching centre has two batches. It needs a list of students per batch, and wants to know who attends both and how
+many different students there are.
+
+```java
+import java.util.*;
+
+public class Main {
+    public static void main(String[] args) {
+        String[] rows = {"math:Rina", "math:Karim", "english:Sumi", "english:Rina", "math:Nadia"};
+
+        Map<String, List<String>> batches = new TreeMap<>();    // batch name -> students
+        for (String row : rows) {
+            String[] parts = row.split(":");
+            batches.computeIfAbsent(parts[0], key -> new ArrayList<>()).add(parts[1]);
+        }
+        System.out.println(batches);
+
+        Set<String> both = new TreeSet<>(batches.get("math"));
+        both.retainAll(batches.get("english"));                  // intersection
+        System.out.println("In both: " + both);
+
+        Set<String> all = new TreeSet<>(batches.get("math"));
+        all.addAll(batches.get("english"));                      // union
+        System.out.println("Students: " + all.size() + " " + all);
+
+        Set<String> onlyMath = new TreeSet<>(batches.get("math"));
+        onlyMath.removeAll(batches.get("english"));              // difference
+        System.out.println("Only math: " + onlyMath);
+    }
+}
+```
+
+What is new here:
+
+* A map's value can be a collection. `computeIfAbsent` creates the list the first time a key appears and returns it
+  every time, so you can call `add` right away.
+* `retainAll`, `addAll` and `removeAll` give intersection, union and difference.
+* Each operation works on a fresh copy, so the original lists stay unchanged.
+* The output is `{english=[Sumi, Rina], math=[Rina, Karim, Nadia]}`, `In both: [Rina]`,
+  `Students: 4 [Karim, Nadia, Rina, Sumi]` and `Only math: [Karim, Nadia]`.
+
 ## Common mistakes
 
 * **Removing inside a for-each loop.** `for (String s : list) if (...) list.remove(s);` throws
@@ -223,6 +284,18 @@ public class Main {
   `null` into an `int` throws `NullPointerException`. Use `getOrDefault` or check `containsKey`.
 * **Declaring the implementation type everywhere.** Method parameters and return types should usually be `List`,
   `Set` or `Map`, not `ArrayList`.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, then compare with the expected result.
+
+1. **Grow a list.** Add `"a"`, `"b"`, `"a"` to an `ArrayList` and print its size. *Expected:* `3`.
+2. **Unique letters.** Add every letter of `"banana"` to a `TreeSet<Character>` and print the set.
+   *Expected:* `[a, b, n]`.
+3. **Count words.** Count the words of `"to be or not to be"` in a `TreeMap<String, Integer>` using `merge`, and print
+   the map. *Expected:* `{be=2, not=1, or=1, to=2}`.
+
+Before choosing a class, ask yourself: duplicates, order, or lookup by key?
 
 ## Mini assignment
 

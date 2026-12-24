@@ -10,6 +10,9 @@ import {
   Lock,
   Map as MapIcon,
   ShieldCheck,
+  ClipboardList,
+  Compass,
+  Kanban,
   Sparkles,
   Sprout,
   Server,
@@ -39,19 +42,23 @@ const ICONS: Record<string, LucideIcon> = {
   smartphone: Smartphone,
   cloud: Cloud,
   terminal: Terminal,
+  kanban: Kanban,
+  compass: Compass,
+  "clipboard-list": ClipboardList,
 };
 
 export function trackIcon(name?: string | null): LucideIcon {
   return (name && ICONS[name]) || MapIcon;
 }
 
-export type PathGroup = "all" | "build" | "ai" | "trust";
+export type PathGroup = "all" | "build" | "ai" | "trust" | "lead";
 
 export const PATH_GROUPS: { value: PathGroup; label: string; labelKey: MessageKey }[] = [
   { value: "all", label: "All paths", labelKey: "learn.pathGroup.all" },
   { value: "build", label: "Web and backend", labelKey: "learn.pathGroup.build" },
   { value: "ai", label: "AI and data", labelKey: "learn.pathGroup.ai" },
   { value: "trust", label: "Security, quality and blockchain", labelKey: "learn.pathGroup.trust" },
+  { value: "lead", label: "Projects, products and analysis", labelKey: "learn.pathGroup.lead" },
 ];
 
 const GROUP_OF: Record<string, PathGroup> = {
@@ -66,6 +73,9 @@ const GROUP_OF: Record<string, PathGroup> = {
   "qa-automation": "trust",
   cybersecurity: "trust",
   blockchain: "trust",
+  "project-management": "lead",
+  "product-management": "lead",
+  "business-analysis": "lead",
 };
 
 /** Paths without a group (the foundations, or a track added later) stay visible under "All paths". */
@@ -74,9 +84,11 @@ export function inGroup(trackId: string, group: PathGroup) {
 }
 
 /** Tracks that have a hands-on simulator on the Live Labs page. */
-export const TRACK_LAB: Record<string, { lab: "agent" | "chain"; label: string; labelKey: MessageKey }> = {
+export const TRACK_LAB: Record<string, { lab: "agent" | "chain" | "plan" | "priority"; label: string; labelKey: MessageKey }> = {
   "ai-agent-dev": { lab: "agent", label: "Step through an agent run", labelKey: "learn.trackLab.agent" },
   blockchain: { lab: "chain", label: "Break and repair a blockchain", labelKey: "learn.trackLab.chain" },
+  "project-management": { lab: "plan", label: "Move the finish date of a project", labelKey: "learn.trackLab.plan" },
+  "product-management": { lab: "priority", label: "Choose what to build next", labelKey: "learn.trackLab.priority" },
 };
 
 /** Rounded tile with the track's own colour and icon. */

@@ -52,6 +52,31 @@ quiz:
       - "Offer one tool that returns a user's recent orders with their items"
     answer: 3
     explanation: If calls always happen together, the order is known, and your code can do it in one call. The agent saves two model calls and has fewer chances to make a mistake.
+  - type: output
+    question: A changing tool may receive the same call twice. What does this print?
+    code: |
+      done = set()
+      def cancel(order_id):
+          if order_id in done:
+              return f"{order_id} was already cancelled"
+          done.add(order_id)
+          return f"{order_id} cancelled"
+
+      print(cancel(7))
+      print(cancel(7))
+    answer: |
+      7 cancelled
+      7 was already cancelled
+    explanation: The second call changes nothing and says so. The model learns that the goal is already reached, so it does not try something more drastic.
+  - type: choice
+    question: A tool `get_invoice` takes an invoice id chosen by the model. The logged-in customer is known to your program. Where should the check "does this invoice belong to this customer" happen?
+    options:
+      - "In the system prompt, by asking the model to use only the right ids"
+      - "Inside the tool, using the customer id that your code holds"
+      - "Nowhere, because the schema already says the id is an integer"
+      - "In a parameter customer_id that the model fills in"
+    answer: 1
+    explanation: A schema checks the type, not the ownership. The model may send a valid id of another customer, so the tool itself must check against what your code knows.
 exercise:
   prompt: >
     `list_files` returns every file name, and that can fill the whole context. Return at most `limit` names, followed by one more line
@@ -227,6 +252,41 @@ around it.
 6. In the definition, the last sentences prevent two common mistakes: expecting a price, and being afraid that a search
    changes data.
 
+## Another worked example
+
+The first example only read data. This one **changes** something, so it needs more care. The program knows who is logged
+in; the model supplies only the order id. The tool checks ownership, checks the state, and survives a repeated call.
+
+```python
+ORDERS = {101: {"owner": "rina", "status": "open"},
+          102: {"owner": "rina", "status": "shipped"},
+          103: {"owner": "karim", "status": "open"}}
+
+def cancel_order(order_id, logged_in):      # logged_in comes from your code, never from the model
+    order = ORDERS.get(order_id)
+    if order is None or order["owner"] != logged_in:
+        return f"Error: no order {order_id} for this customer. Use search_orders to find valid ids."
+    if order["status"] == "cancelled":
+        return f"Order {order_id} is already cancelled. Nothing changed."
+    if order["status"] != "open":
+        return (f"Error: order {order_id} is {order['status']} and cannot be cancelled. "
+                "Offer the return process instead.")
+    order["status"] = "cancelled"
+    return f"Order {order_id} cancelled."
+
+for order_id in (101, 101, 102, 103):
+    print(cancel_order(order_id, logged_in="rina"))
+```
+
+What is new here:
+
+* `logged_in` is not a tool parameter. The model cannot choose whose orders it touches.
+* "Does not exist" and "belongs to someone else" give the **same** message, so the tool leaks nothing about other
+  customers.
+* The second call for 101 is safe: it reports that nothing changed. This property is called **idempotency**.
+* The output is, line by line: `Order 101 cancelled.`, then `Order 101 is already cancelled. Nothing changed.`, then the
+  error that order 102 is shipped, and last the error `no order 103 for this customer`.
+
 ## Common mistakes
 
 * **Describing the code instead of the use.** "Calls OrderService.find" helps nobody who cannot open the class.
@@ -239,6 +299,19 @@ around it.
   choose.
 * **Never reading the transcripts.** Look at ten real runs. Every wrong call shows you a sentence that is missing in a
   description.
+
+## Try it yourself
+
+Three short drills.
+
+1. **Ask for a missing status.** Call `search_orders("lost")` from the first example. *Expected:* an error that lists the
+   three allowed statuses and has no "Did you mean" part.
+2. **Cap the limit.** Change `search_orders` so that `limit` is never larger than 5, whatever the model sends. Call it
+   with `limit=100` for `shipped`. *Expected:* five rows and `(showing 5 of 13)`.
+3. **Add a state.** In `cancel_order`, add an order 104 with status `returned` that belongs to Rina and cancel it.
+   *Expected:* an error that says order 104 is returned and cannot be cancelled.
+
+After each change, read the message as if you had never seen the code: does it tell you what to do next?
 
 ## Mini assignment
 

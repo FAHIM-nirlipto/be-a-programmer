@@ -25,6 +25,9 @@ stages:
       - { id: db-sql-basics, title: "SQL-এর মৌলিক বিষয়" }
       - { id: db-joins, title: "Join (টেবিল জোড়া লাগানো)" }
       - { id: db-subqueries, title: "Subquery (কুয়েরির ভেতরে কুয়েরি)" }
+      - id: db-views-ctes
+        title: "View ও Common Table Expression"
+        summary: "কুয়েরির নাম দেওয়া এবং recursion দিয়ে tree পার হওয়া।"
       - { id: db-aggregations, title: "Aggregation (ডেটার সারসংক্ষেপ)" }
       - { id: db-constraints, title: "Constraint (ডেটার নিয়ম)" }
       - { id: db-indexes, title: "Index (দ্রুত খোঁজা)" }
@@ -35,6 +38,9 @@ stages:
     modules:
       - { id: db-query-optimization, title: কুয়েরি optimization }
       - { id: db-execution-plans, title: "Execution plan পড়া" }
+      - id: db-scaling-nosql
+        title: "Scaling ও NoSQL"
+        summary: "replica, partition, sharding ও data model বাছাই।"
   - id: db-oracle
     title: Oracle ও administration
     modules:

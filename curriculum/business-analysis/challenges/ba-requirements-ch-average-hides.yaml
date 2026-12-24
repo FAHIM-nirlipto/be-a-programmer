@@ -1,0 +1,106 @@
+id: ba-requirements-ch-average-hides
+title: "Debugging mission: the report says fast, the users say slow"
+module: ba-requirements
+type: debugging-mission
+difficulty: medium
+minutes: 25
+objective: "Make an acceptance check measure what the requirement says, a share of requests within a limit, instead of an average."
+lessons: [ba-requirements]
+language: python
+scenario: |
+  Tista Library, a fictional university library, accepted a new catalogue search. The requirement is:
+
+  > **NF-4** At least 95% of all searches shall finish within 2.0 seconds.
+
+  The supplier's check reports `PASS` every week. Students complain every week. The librarian sends you one sample from a busy
+  hour: 10 searches, 8 of them instant, two of them painfully slow.
+
+  * Input (stdin): the first line holds the limit in seconds and the required percentage, e.g. `2.0 95`. The second line holds
+    the measured times in seconds, separated by spaces. It is empty when nothing was measured.
+  * Expected output: `PASS` or `FAIL`, followed by how many searches were within the limit, e.g. `FAIL 8/10`. A time exactly at
+    the limit is within the limit. Without any measurement print `NO DATA`.
+errorOutput: |
+  Input:
+  2.0 95
+  0.3 0.4 0.3 0.2 0.5 0.4 0.3 0.4 6.1 7.5
+
+  Expected: FAIL 8/10
+  Actual:   PASS 8/10
+hypotheses:
+  - text: "The limit is read as text, so the comparison with the times goes wrong."
+    correct: false
+    why: "float() converts the limit on the second line. The count 8/10 is right, so the comparison with the limit works."
+  - text: "The verdict is based on the average time, while the requirement speaks about the share of searches."
+    correct: true
+  - text: "The two slow searches are measuring errors and should be removed first."
+    correct: false
+    why: "Nothing supports that, and the students report the same problem. Removing inconvenient values would make the check useless."
+  - text: "The program counts searches exactly at the limit as too slow."
+    correct: false
+    why: "It uses <=, and no value in this sample is exactly 2.0. That could not turn a FAIL into a PASS."
+rootCause: |
+  The average of the ten times is 1.64 seconds, which is below 2.0, so the check says PASS. The requirement never mentions an average.
+  It says that at least 95% of the searches must finish within the limit, and here it is 80%.
+
+  An average lets eight fast searches hide two terrible ones. That is why the requirement was written as a share, and why the check must
+  repeat the requirement word for word. The same mistake happens when a team reads "95% within 2 seconds" and tests one click by hand.
+
+  A second gap was waiting: with no measurements, the program divides by zero. "No data" is not a pass and not a fail, and a requirement
+  for a report should say so.
+instructions: |
+  1. Read NF-4 slowly. Which two numbers does it compare?
+  2. Pick the most likely hypothesis.
+  3. Repair the program so that the verdict follows the requirement, and handle a line without measurements.
+starter: |
+  limit, percent = input().split()
+  limit, percent = float(limit), float(percent)
+  times = [float(t) for t in input().split()]
+
+  within = len([t for t in times if t <= limit])
+  average = sum(times) / len(times)
+  verdict = "PASS" if average <= limit else "FAIL"
+  print(verdict, f"{within}/{len(times)}")
+hints:
+  - "The variable percent is read but never used. What was it meant for?"
+  - "The share of good searches is within * 100 / len(times). Compare it with the required percentage."
+  - "Before you divide, check whether the list is empty and print NO DATA in that case. Then use: PASS if within * 100 >= percent * len(times)."
+tests:
+  - name: the librarian's sample
+    input: "2.0 95\n0.3 0.4 0.3 0.2 0.5 0.4 0.3 0.4 6.1 7.5\n"
+    expected: "FAIL 8/10"
+  - name: all fast
+    input: "2.0 95\n0.3 1.9 0.8 1.2\n"
+    expected: "PASS 4/4"
+  - name: one very slow search in twenty is allowed
+    input: "2.0 95\n1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 90\n"
+    expected: "PASS 19/20"
+  - name: exactly at the limit counts as within
+    input: "1.5 100\n1.5 1.5 0.2\n"
+    expected: "PASS 3/3"
+    hidden: true
+  - name: just below the required share
+    input: "3 90\n1 1 1 1 1 1 1 1 4\n"
+    expected: "FAIL 8/9"
+    hidden: true
+  - name: nothing was measured
+    input: "2.0 95\n\n"
+    expected: "NO DATA"
+    hidden: true
+explanation: |
+  The repaired check compares the share of searches within the limit with the required share, exactly like the sentence in NF-4.
+  Multiplying instead of dividing keeps the comparison simple.
+
+  The third test is the mirror image of the complaint: one search takes 90 seconds and the average is far above the limit, yet the
+  requirement is met. If that is not acceptable, the check is not wrong; the requirement is incomplete. Add a second one: "No search shall
+  take longer than 10 seconds." A failing or surprising test often leads you back to the text.
+solution: |
+  limit, percent = input().split()
+  limit, percent = float(limit), float(percent)
+  times = [float(t) for t in input().split()]
+
+  if not times:
+      print("NO DATA")
+  else:
+      within = len([t for t in times if t <= limit])
+      verdict = "PASS" if within * 100 >= percent * len(times) else "FAIL"
+      print(verdict, f"{within}/{len(times)}")

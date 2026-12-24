@@ -48,6 +48,37 @@ quiz:
     options: ["fix", "changes", "Fix NPE in OrderService when customer has no address", "asdf"]
     answer: 2
     explanation: A good message says what changed and why, in the imperative mood, so the history explains itself.
+  - type: output
+    question: "A `.gitignore` directory pattern such as `build/` matches a folder of that name, not a file name that merely starts with it. What does this matcher print?"
+    code: |
+      import java.util.*;
+
+      public class Main {
+          static boolean inFolder(String path, String folder) {
+              String[] parts = path.split("/");
+              return Arrays.asList(parts).subList(0, parts.length - 1).contains(folder);
+          }
+
+          public static void main(String[] args) {
+              System.out.println(inFolder("app/build/libs/app.jar", "build"));
+              System.out.println(inFolder("app/build.gradle", "build"));
+              System.out.println(inFolder("build", "build"));
+          }
+      }
+    answer: |
+      true
+      false
+      false
+    explanation: Only the parts before the last one are folders. build.gradle is a file, and a path that is just build is treated as a file too, so only the first path is inside a build folder.
+  - type: choice
+    question: A commit that is already pushed to the shared main branch broke the application. What is the safest way to undo it?
+    options:
+      - "git reset --hard to the older commit, then git push --force"
+      - "git revert <commit>, which adds a new commit that undoes the change"
+      - "Delete the repository and clone it again"
+      - "Edit .gitignore so the change is no longer tracked"
+    answer: 1
+    explanation: revert keeps the history that teammates already have and only adds to it. reset with a forced push removes commits others may have built on.
 exercise:
   prompt: >
     Write a tiny `.gitignore` matcher. The ignore patterns are fixed: `target/`, `build/`, `*.class`, `.idea/`,
@@ -237,6 +268,44 @@ Edit it into the version you want, delete the markers, then `git add` the file a
    them again on the PR.
 7. Updating your branch with `main` before merging surfaces conflicts on your machine, where you can run the tests.
 
+## Another worked example
+
+The first workflow went in a straight line. Real days get interrupted: you are halfway through
+`feature/search-by-city` when production breaks, because a commit already on `main` changed the fee calculation.
+You must park your unfinished work, undo the bad commit safely, and come back.
+
+```bash
+# halfway through the feature: StudentService.java is edited but not ready to commit
+git stash push -u -m "search by city, half done"   # park all changes, -u includes new files
+
+git switch main
+git pull
+git log --oneline -5                  # find the bad commit, say 9f3c2a1
+git switch -c hotfix/late-fee
+git revert --no-edit 9f3c2a1          # a NEW commit that undoes 9f3c2a1
+./mvnw test                           # prove the fix before anyone sees it
+git push -u origin hotfix/late-fee    # open a PR, get a review, merge
+
+# back to the feature
+git switch feature/search-by-city
+git stash list                        # stash@{0}: On feature/search-by-city: search by city, half done
+git stash pop                         # your edits return, the stash entry is removed
+
+# once the hotfix is merged, bring it into the feature branch
+git fetch origin
+git merge origin/main
+```
+
+What is new here:
+
+* `git stash` saves uncommitted changes and leaves a clean working folder, so you can switch branches without
+  committing half-finished code.
+* `git revert` does not remove history. It adds a commit named `Revert "..."` with the opposite change, so it is safe
+  on a shared branch and the log shows what happened.
+* The hotfix gets its own branch and pull request. Urgent does not mean untested or unreviewed.
+* `git fetch` downloads the new commits without touching your files; `git merge origin/main` then adds them.
+* Afterwards `git log --oneline` on `main` shows both the bad commit and, above it, the revert.
+
 ## Common mistakes
 
 * **Committing build output or IDE folders.** If they are already tracked, adding them to `.gitignore` is not
@@ -249,6 +318,21 @@ Edit it into the version you want, delete the markers, then `git add` the file a
 * **`git push --force` on shared branches.** It rewrites history others depend on. If you must, use
   `--force-with-lease` and only on your own branch.
 * **Resolving conflicts without re-running tests.** A merge can compile and still be wrong.
+
+## Try it yourself
+
+Three short drills. Try them in a throw-away folder where you have run `git init`.
+
+1. **First snapshot.** Create `notes.txt`, stage it and commit it. *Expected:* `git log --oneline` shows one line and
+   `git status` says `nothing to commit, working tree clean`.
+2. **Unstage without losing.** Edit `notes.txt`, run `git add notes.txt`, then take it out of the staging area.
+   *Expected:* `git restore --staged notes.txt` leaves your edit in the file, and `git status` lists it under
+   `Changes not staged for commit`.
+3. **Make a conflict.** Create a branch, change line 1 of `notes.txt` and commit. Switch back, change the same line
+   differently, commit, and merge the branch. *Expected:* Git reports `CONFLICT (content)` and the file contains
+   the `<<<<<<<`, `=======` and `>>>>>>>` markers. Resolve it, `git add` and `git commit`.
+
+Read `git status` after every command: it tells you the current state and usually the next command too.
 
 ## Mini assignment
 

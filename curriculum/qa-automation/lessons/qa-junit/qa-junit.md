@@ -48,6 +48,33 @@ quiz:
       - "It retries flaky assertions"
     answer: 1
     explanation: assertAll is useful for checking several fields of one object and seeing every mismatch in one run.
+  - type: output
+    question: This imitates how JUnit creates test objects. What does it print?
+    code: |
+      public class Main {
+          static int shared = 0;
+          int own = 0;
+
+          public static void main(String[] args) {
+              for (int i = 0; i < 3; i++) {
+                  Main test = new Main();          // a new object for every test method
+                  test.own++;
+                  shared++;
+                  System.out.println(test.own + " " + shared);
+              }
+          }
+      }
+    answer: "1 1\n1 2\n1 3"
+    explanation: The instance field starts from 0 in every new object, but the static field belongs to the class and keeps growing across tests.
+  - type: choice
+    question: A @ParameterizedTest has five rows and the third row fails. What happens?
+    options:
+      - "Rows four and five are skipped"
+      - "Each row is a separate test, so the other four still run and only the third is reported as failed"
+      - "The whole method is one test and stops at row three"
+      - "JUnit retries the third row until it passes"
+    answer: 1
+    explanation: Every row gets its own invocation and its own fresh fixture, which is the advantage over a loop inside one test.
 exercise:
   prompt: >
     The JUnit-style check for "rounding" fails: VAT (15%) must be rounded half-up to the nearest poisha, but
@@ -273,6 +300,60 @@ public class Main {
 6. `check` mimics `assertEquals` with JUnit's "expected X but was Y" message; the final line is the summary a build tool
    prints. Run it and then break `withdraw` (for example `amount >= balance`) to watch a boundary test fail.
 
+## Another worked example
+
+Why does JUnit create a new test object for every method? This runnable program runs the same three cart tests twice:
+once with a fresh object per test, and once with one shared object.
+
+```java
+import java.util.*;
+import java.util.function.Consumer;
+
+public class Main {
+    static class CartTest {
+        final List<String> cart = new ArrayList<>();
+        void addsOneItem()  { cart.add("pen"); assertSize(1); }
+        void addsTwoItems() { cart.add("pen"); cart.add("khata"); assertSize(2); }
+        void startsEmpty()  { assertSize(0); }
+        void assertSize(int expected) {
+            if (cart.size() != expected)
+                throw new AssertionError("expected: <" + expected + "> but was: <" + cart.size() + ">");
+        }
+    }
+
+    static void run(String title, boolean freshObject) {
+        Map<String, Consumer<CartTest>> tests = new LinkedHashMap<>();
+        tests.put("addsOneItem", CartTest::addsOneItem);
+        tests.put("addsTwoItems", CartTest::addsTwoItems);
+        tests.put("startsEmpty", CartTest::startsEmpty);
+        CartTest shared = new CartTest();
+        System.out.println(title);
+        tests.forEach((name, test) -> {
+            try {
+                test.accept(freshObject ? new CartTest() : shared);
+                System.out.println("  PASS " + name);
+            } catch (AssertionError e) {
+                System.out.println("  FAIL " + name + " - " + e.getMessage());
+            }
+        });
+    }
+
+    public static void main(String[] args) {
+        run("new object per test", true);
+        run("one shared object", false);
+    }
+}
+```
+
+What is new here:
+
+* With a new object per test, all three lines say `PASS`.
+* With one shared object, `addsOneItem` passes, but then you get
+  `FAIL addsTwoItems - expected: <2> but was: <3>` and `FAIL startsEmpty - expected: <0> but was: <3>`.
+* The tests did not change; only the leftover data did. That is how order-dependent failures are born.
+* JUnit can share one object with `@TestInstance(TestInstance.Lifecycle.PER_CLASS)`. If you use it, reset the state
+  in `@BeforeEach`.
+
 ## Going further
 
 **Data that does not fit in a CSV line.** `@CsvSource` is ideal for numbers and short strings. When a row needs
@@ -309,6 +390,19 @@ PostgreSQL in a container, your REST client against a stub server. Both can be w
   `*Tests`, `Test*` and `*TestCase` by default, so the whole class is silently skipped.
 * **Forgetting that `assertThrows` accepts subclasses** - `assertThrows(RuntimeException.class, ...)` also passes
   for an `IllegalStateException`. Assert the most specific type, or use `assertThrowsExactly` (JUnit 5.8+).
+
+## Try it yourself
+
+Three short drills, from easy to harder.
+
+1. **Boundary rows.** An age is valid from 18 to 60. Write the four boundary rows for `@CsvSource`. *Expected:*
+   `17, false`, `18, true`, `60, true`, `61, false`.
+2. **Clean the shared cart.** In the worked example above, call `shared.cart.clear();` before each test runs.
+   *Expected:* all three tests print `PASS` in both runs.
+3. **One more case.** In the runnable program of the code example, add a `check` that withdraws `-5` and name it
+   `negative amount`. *Expected:* `PASS negative amount` and the summary `5 passed, 0 failed`.
+
+Before you trust a new test, make it fail once on purpose.
 
 ## Mini assignment
 

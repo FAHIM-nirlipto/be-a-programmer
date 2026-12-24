@@ -1,0 +1,84 @@
+id: pm-estimation-ch-three-point-range
+title: "From three points to one honest range"
+module: pm-estimation
+type: write-code
+difficulty: medium
+minutes: 25
+objective: "Combine three-point estimates of several packages into an expected value and a cautious value."
+lessons: [pm-estimation]
+language: python
+instructions: |
+  Jonaki Pay collects three estimates per work package. The first line on stdin holds the number of packages `n`. Then come `n`
+  lines with three whole numbers: optimistic, most likely and pessimistic days, separated by spaces.
+
+  Calculate for each package `E = (O + 4M + P) / 6` and `SD = (P - O) / 6`. The packages are independent, so the spread of the
+  project is the square root of the sum of the squared SDs. Print three lines, each number with **one** decimal place:
+
+  ```text
+  expected 30.0
+  spread 5.0
+  cautious 40.0
+  ```
+
+  *Cautious* is the expected value plus two spreads. Round only for printing.
+starter: |
+  import math
+
+  n = int(input())
+  expected_sum = 0
+  spread_sum = 0
+  for _ in range(n):
+      o, m, p = map(int, input().split())
+      expected_sum += m          # not yet correct
+      spread_sum += (p - o) / 6  # not yet correct
+
+  print(f"expected {expected_sum:.1f}")
+  print(f"spread {spread_sum:.1f}")
+  print(f"cautious {expected_sum + 2 * spread_sum:.1f}")
+hints:
+  - "The starter adds the most likely values. Which formula takes all three numbers into account?"
+  - "Spreads must not be added directly. Add their squares inside the loop."
+  - "After the loop, math.sqrt turns the sum of the squares into the spread of the project."
+tests:
+  - name: QR payment
+    input: "4\n3 5 13\n6 10 26\n4 8 24\n1 2 3\n"
+    expected: "expected 30.0\nspread 5.0\ncautious 40.0"
+  - name: two equal packages
+    input: "2\n4 6 20\n4 6 20\n"
+    expected: "expected 16.0\nspread 3.8\ncautious 23.5"
+  - name: one package
+    input: "1\n5 8 23\n"
+    expected: "expected 10.0\nspread 3.0\ncautious 16.0"
+  - name: a package without uncertainty
+    input: "2\n7 7 7\n2 5 14\n"
+    expected: "expected 13.0\nspread 2.0\ncautious 17.0"
+    hidden: true
+  - name: no packages
+    input: "0\n"
+    expected: "expected 0.0\nspread 0.0\ncautious 0.0"
+    hidden: true
+  - name: many similar packages
+    input: "9\n1 2 9\n1 2 9\n1 2 9\n1 2 9\n1 2 9\n1 2 9\n1 2 9\n1 2 9\n1 2 9\n"
+    expected: "expected 27.0\nspread 4.0\ncautious 35.0"
+    hidden: true
+explanation: |
+  Expected values may be added, spreads only through their squares. The last test shows why this matters: nine packages with a spread of
+  1.3 each do not give 12, but only 4.0, because good and bad surprises partly cancel out.
+
+  Remember the condition: the packages must be independent. If all nine wait for the same permit, they are late together, and the true
+  spread is much larger than the calculated one. Such a common cause belongs in the risk register.
+solution: |
+  import math
+
+  n = int(input())
+  expected_sum = 0
+  variance_sum = 0
+  for _ in range(n):
+      o, m, p = map(int, input().split())
+      expected_sum += (o + 4 * m + p) / 6
+      variance_sum += ((p - o) / 6) ** 2
+
+  spread = math.sqrt(variance_sum)
+  print(f"expected {expected_sum:.1f}")
+  print(f"spread {spread:.1f}")
+  print(f"cautious {expected_sum + 2 * spread:.1f}")

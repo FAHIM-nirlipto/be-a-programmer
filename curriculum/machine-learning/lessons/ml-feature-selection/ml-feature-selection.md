@@ -62,6 +62,24 @@ quiz:
       print(kept)
     answer: "['area_m2', 'rooms']"
     explanation: area_sqft is almost a perfect copy of area_m2 (|r| above 0.9), so the correlation filter drops it; rooms is related but not redundant.
+  - type: output
+    question: What does this print?
+    code: |
+      x = [-2, -1, 0, 1, 2]
+      y = [v * v for v in x]
+      mx, my = sum(x) / 5, sum(y) / 5
+      print(sum((a - mx) * (b - my) for a, b in zip(x, y)))
+    answer: "0.0"
+    explanation: The covariance, and so the Pearson correlation, is zero although y depends completely on x. A linear filter cannot see a U-shaped relationship; mutual information or a tree can.
+  - type: choice
+    question: Two columns are near-copies and permutation importance shows both close to zero. What should you do before deleting both?
+    options:
+      - "Delete both, the numbers are clear"
+      - "Shuffle the two together (or remove one and re-check), because each one is covering for the other"
+      - "Add a third copy"
+      - "Switch to accuracy"
+    answer: 1
+    explanation: When one column is shuffled the model still reads the same information from its twin. Only the group shows how much that information is worth.
 exercise:
   prompt: >
     Compute **permutation importance** for an already-trained rule that uses only `hours` and `attendance`. For each
@@ -341,6 +359,60 @@ print(dict(zip(X.columns, perm.importances_mean.round(2))))
 7. `permutation_importance` on the **test** set shuffles each column `n_repeats` times and reports the average
    drop in score - a model-agnostic check of what the final model really uses.
 
+## Another worked example
+
+The walkthrough warned that permutation importance can mislead when columns carry the same information. Watch it
+happen: a flat-price rule uses the area **twice** (in m² and in sqft) plus the floor. We shuffle columns one at a
+time, then shuffle the two area columns **together**.
+
+```python
+import random
+
+rng = random.Random(2)
+rows = []
+for _ in range(200):
+    area = rng.uniform(40, 130)
+    rows.append([area, area * 10.764, rng.randint(1, 10)])   # area_m2, area_sqft, floor
+
+
+def model(row):
+    area_m2, area_sqft, floor = row
+    return 0.5 * (0.25 * area_m2) + 0.5 * (0.25 * area_sqft / 10.764) + 0.4 * floor
+
+
+actual = [model(r) + rng.gauss(0, 1) for r in rows]
+
+
+def mae(data):
+    return sum(abs(model(r) - y) for r, y in zip(data, actual)) / len(actual)
+
+
+def importance(columns, repeats=20):
+    total = 0.0
+    for seed in range(repeats):
+        order = list(range(len(rows)))
+        random.Random(seed).shuffle(order)
+        shuffled = [[rows[order[i]][j] if j in columns else v for j, v in enumerate(r)]
+                    for i, r in enumerate(rows)]
+        total += mae(shuffled) - mae(rows)
+    return total / repeats
+
+
+for label, cols in [("area_m2", {0}), ("area_sqft", {1}), ("floor", {2}), ("both areas", {0, 1})]:
+    print(f"{label:<10} importance {importance(cols):.2f}")
+```
+
+What is new here:
+
+* Here importance is **how much the error grows** (MAE after shuffling minus MAE before), averaged over 20
+  shuffles so one lucky shuffle does not decide.
+* The two area columns each score `2.89` (and `floor` only `0.79`), because shuffling one still leaves the model
+  half of the information in the other.
+* `both areas` scores `6.44`, more than the two single values added together (`5.78`): area matters far more than
+  either column alone suggests.
+* Shuffling the **same row order** for all chosen columns keeps them consistent with each other. That is grouped
+  permutation importance; use it for columns you know are related.
+
 ## Common mistakes
 
 * **Selecting features on the full dataset before splitting or cross-validating.** The classic leak, and it can turn
@@ -352,6 +424,21 @@ print(dict(zip(X.columns, perm.importances_mean.round(2))))
 * **Running Lasso on unscaled features**, so the penalty depends on units rather than usefulness.
 * **Keeping features that will not exist at prediction time** (a "refund issued" flag when predicting fraud at
   checkout). That is leakage, and no selection method will catch it - only domain thinking will.
+
+## Try it yourself
+
+Three short drills. Do them with the plain-Python code from this lesson.
+
+1. **Variance by hand.** A column is `[5, 5, 5, 5, 9]`. Compute its population variance. Does a threshold of 2
+   keep it? *Expected:* `2.56`, and yes, it is kept.
+2. **A perfect correlation that is negative.** Compute the Pearson correlation of `[1, 2, 3, 4]` and
+   `[8, 6, 4, 2]` with `corr`. Would the 0.95 filter treat them as copies? *Expected:* `-1.0`, and yes, because it
+   compares the absolute value.
+3. **Invisible to correlation.** Compute `corr([-2, -1, 0, 1, 2], [4, 1, 0, 1, 4])`. *Expected:* `0.0`, although the
+   second list is exactly the square of the first.
+
+Never drop a column only because one number is small - check it in a model on data that did not take part in the
+choice.
 
 ## Mini assignment
 

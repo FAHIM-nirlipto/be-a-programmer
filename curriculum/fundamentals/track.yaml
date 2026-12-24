@@ -81,6 +81,9 @@ stages:
       - id: fund-debugging-mindset
         title: Debugging mindset
         summary: Read the error, form a hypothesis, test it.
+      - id: fund-ai-coding-tools
+        title: "Working with AI Coding Tools"
+        summary: "Ask well, check everything and keep learning yourself."
   - id: stage-2
     title: "Stage 2 · Programming Fundamentals"
     summary: The building blocks every language shares, taught with Python.
@@ -117,3 +120,9 @@ stages:
         title: Searching and sorting algorithms
       - id: fund-complexity
         title: Complexity analysis (Big-O)
+      - id: fund-problem-solving
+        title: "Solving Problems Step by Step"
+        summary: "Restate, try small cases, plan, code and check."
+      - id: fund-clean-code
+        title: "Clean and Readable Code"
+        summary: "Names, small functions, comments and safe refactoring."

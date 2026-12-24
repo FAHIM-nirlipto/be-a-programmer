@@ -49,6 +49,26 @@ quiz:
       - "Django requires them in DEBUG mode"
     answer: 1
     explanation: The hash depends on the content. Same content, same URL (cached); new content, new URL (downloaded fresh). This is called cache busting.
+  - type: output
+    question: What does this print?
+    code: |
+      sources = [{"a.css": "project"}, {"a.css": "app", "b.js": "app"}]
+      collected = {}
+      for files in sources:
+          for path, origin in files.items():
+              collected.setdefault(path, origin)
+      print(collected["a.css"], collected["b.js"], len(collected))
+    answer: "project app 2"
+    explanation: setdefault only stores a path the first time, so the project file wins over the app file with the same path, just as the first source found wins in collectstatic.
+  - type: choice
+    question: A deployed page has no CSS. DEBUG is False and the server runs, but collectstatic was skipped in this deploy. What is the right fix?
+    options:
+      - "Set DEBUG = True in production"
+      - "Run collectstatic as part of the deploy and let WhiteNoise or nginx serve STATIC_ROOT"
+      - "Move the CSS into MEDIA_ROOT"
+      - "Write /static/... by hand in the templates"
+    answer: 1
+    explanation: With DEBUG False, Django does not serve static files itself. They must be collected into STATIC_ROOT and served by a web server or WhiteNoise. Turning DEBUG on leaks internal details to visitors.
 exercise:
   prompt: >
     Implement `hashed_name(path, content)` like ManifestStaticFilesStorage: take the MD5 hex digest of the content,
@@ -230,6 +250,50 @@ for path, (source, content) in sorted(collected.items()):
 6. In production with `DEBUG = False`, `runserver` no longer serves static files. A common, simple setup is the
    WhiteNoise package (a middleware placed right after `SecurityMiddleware`) or nginx serving `STATIC_ROOT`.
 
+## Another worked example
+
+A teammate added a `events/img/banner.png` to the stylesheet with `url(...)`, but never committed the image. With
+manifest storage the deploy should fail loudly instead of shipping a broken page. This script imitates that check.
+
+```python
+import re
+
+STATIC_FILES = {
+    "events/css/site.css": "body { background: url('../img/banner.png'); } h1 { background: url('../img/star.svg'); }",
+    "events/img/star.svg": "<svg/>",
+}
+
+def resolve(css_path, reference):
+    parts = css_path.split("/")[:-1]
+    for piece in reference.split("/"):
+        if piece == "..":
+            parts.pop()
+        else:
+            parts.append(piece)
+    return "/".join(parts)
+
+missing = []
+for path, content in STATIC_FILES.items():
+    if not path.endswith(".css"):
+        continue
+    for reference in re.findall(r"url\('([^']+)'\)", content):
+        target = resolve(path, reference)
+        status = "ok" if target in STATIC_FILES else "MISSING"
+        print(f"{reference} -> {target}: {status}")
+        if status == "MISSING":
+            missing.append(target)
+
+print("collectstatic fails" if missing else "collectstatic succeeds")
+```
+
+What is new here:
+
+* References inside CSS are relative to the CSS file's folder, so `..` must be resolved before looking the file up.
+* Manifest storage rewrites those `url(...)` references to hashed names, which is why every target must exist.
+* A failed build at deploy time is much cheaper than a broken page seen by users.
+* The output is `../img/banner.png -> events/img/banner.png: MISSING`, then
+  `../img/star.svg -> events/img/star.svg: ok`, then `collectstatic fails`.
+
 ## Common mistakes
 
 * **Running collectstatic without `STATIC_ROOT`.** It stops with *ImproperlyConfigured: You're using the
@@ -242,6 +306,20 @@ for path, (source, content) in sorted(collected.items()):
   and, with `DEBUG = False`, `{% static %}` raises *Missing staticfiles manifest entry*. Run `collectstatic` as
   part of every deploy.
 * **Committing `staticfiles/` to git.** It is build output; add it to `.gitignore`.
+
+## Try it yourself
+
+Do these three drills with a small script or your own Campus Events project.
+
+1. Add `events/img/banner.png` to the `STATIC_FILES` dictionary of the worked example and run it again.
+   *Expected:* both references are `ok` and the last line is `collectstatic succeeds`.
+2. In the runnable `collectstatic` code, give the `events` app a file `img/logo.svg`.
+   *Expected:* one more "Found another file" message, and `img/logo.svg` is still taken from `static`.
+3. With your project, run `python manage.py findstatic --verbosity 2 admin/css/base.css`.
+   *Expected:* it prints the path of the file inside the installed `django.contrib.admin` package and the folders
+   it searched.
+
+Predict each result before you run it; a wrong prediction shows exactly which rule to re-read.
 
 ## Mini assignment
 

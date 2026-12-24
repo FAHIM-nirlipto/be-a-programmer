@@ -1,0 +1,88 @@
+id: pm-charter-stakeholders-ch-grid-bug
+title: "The chairman nobody informed"
+module: pm-charter-stakeholders
+type: find-bug
+difficulty: easy
+minutes: 15
+objective: "Repair a stakeholder grid in which a border and a label are wrong."
+lessons: [pm-charter-stakeholders]
+language: python
+instructions: |
+  A colleague wrote a program that sorts stakeholders into the power and interest grid. After the first month, the chairman of the
+  board complained that nobody had told him anything: the program had put the wrong label next to his name.
+
+  Input: the first line holds the number of stakeholders `n`. Then come `n` lines of the form `name power interest`, with scores
+  from 1 to 5 and a name without spaces. A score of **4 or 5 is high**.
+
+  Print one line per stakeholder, in the order of the input: `name: action`.
+
+  | Power | Interest | Action |
+  |---|---|---|
+  | high | high | `manage closely` |
+  | high | low | `keep satisfied` |
+  | low | high | `keep informed` |
+  | low | low | `monitor` |
+
+  The program contains two mistakes. Find and fix them.
+starter: |
+  n = int(input())
+  for _ in range(n):
+      name, power, interest = input().split()
+      power = int(power)
+      interest = int(interest)
+
+      if power > 4 and interest > 4:
+          action = "manage closely"
+      elif interest >= 4:
+          action = "keep informed"
+      elif power >= 4:
+          action = "monitor"
+      else:
+          action = "monitor"
+      print(f"{name}: {action}")
+hints:
+  - "Take one person per field of the grid and follow the conditions with a pencil. Which fields give the wrong word?"
+  - "Which scores are high according to the task? Compare that with > 4 in the first condition."
+  - "One of the four actions never appears in the program at all."
+tests:
+  - name: one person per field
+    input: "4\nPrincipal 5 5\nChairman 5 2\nParents 2 5\nNeighbour 1 1\n"
+    expected: "Principal: manage closely\nChairman: keep satisfied\nParents: keep informed\nNeighbour: monitor"
+  - name: a four is high
+    input: "2\nAccountant 4 5\nEngineer 5 4\n"
+    expected: "Accountant: manage closely\nEngineer: manage closely"
+  - name: both exactly on the border
+    input: "1\nMinistry 4 4\n"
+    expected: "Ministry: manage closely"
+    hidden: true
+  - name: just below the border
+    input: "3\nGuard 3 3\nBank 4 3\nTeacher 3 4\n"
+    expected: "Guard: monitor\nBank: keep satisfied\nTeacher: keep informed"
+    hidden: true
+  - name: the input order stays, with the lowest and highest scores
+    input: "2\nClerk 1 4\nInspector 5 1\n"
+    expected: "Clerk: keep informed\nInspector: keep satisfied"
+    hidden: true
+explanation: |
+  The first mistake is the border: `> 4` accepts only a 5, although the rule says that 4 is high too. An accountant with 4 and 5
+  therefore slipped down to "keep informed". The second mistake is the label for high power and low interest. The program printed
+  `monitor`, so the chairman was treated like someone without influence.
+
+  In a real project, the second mistake is the expensive one. People with a lot of power and little interest are quiet, and that
+  makes it easy to forget them until something surprises them.
+solution: |
+  n = int(input())
+  for _ in range(n):
+      name, power, interest = input().split()
+      power = int(power)
+      interest = int(interest)
+
+      if power >= 4 and interest >= 4:
+          action = "manage closely"
+      elif interest >= 4:
+          action = "keep informed"
+      elif power >= 4:
+          action = "keep satisfied"
+      else:
+          action = "monitor"
+      print(f"{name}: {action}")

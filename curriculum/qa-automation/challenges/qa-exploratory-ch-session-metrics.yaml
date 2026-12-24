@@ -1,0 +1,105 @@
+id: qa-exploratory-ch-session-metrics
+title: From session sheet to debrief
+module: qa-exploratory
+type: write-code
+difficulty: medium
+minutes: 30
+objective: Read the notes of a test session and calculate the numbers for the debrief.
+lessons: [qa-exploratory]
+language: python
+instructions: |
+  A tester writes one line for each change of activity. Write the program that prepares the debrief.
+
+  **Input:** each line is `HH:MM KIND text`. An activity lasts until the time of the next line.
+
+  * `TEST` - designing and running tests
+  * `BUG` - investigating a bug (each line is one new bug)
+  * `SETUP` - preparing data or the environment
+  * `BREAK` - an interruption; this time does not count at all
+  * `ASK` - an open question. It takes no time and does **not** end the current activity
+  * `END` - the end of the session (always the last line)
+
+  All times are on the same day. Ignore empty lines.
+
+  **Output:**
+
+  * `session <minutes> min` - the sum of test, bug and setup time
+  * `test <p>% bug <p>% setup <p>%` - shares of that sum, rounded **down** to whole numbers
+  * `bugs <n>`
+  * then each question as `? <text>`, in order of appearance
+
+  If the sum is 0, all shares are 0.
+starter: |
+  import sys
+
+  lines = [l.strip() for l in sys.stdin if l.strip()]
+  minutes = {"TEST": 0, "BUG": 0, "SETUP": 0}
+
+  # TODO: go through the lines and add the time of each activity
+
+  total = sum(minutes.values())
+  print(f"session {total} min")
+hints:
+  - "Turn 14:05 into minutes since midnight: hours * 60 + minutes. Then a duration is a simple subtraction."
+  - Remember the current activity and its start. When a new activity begins, add the time to the old one. ASK must not touch these two variables.
+  - "line.split(\" \", 2) gives time, kind and text, but END and BREAK may have no text. And avoid dividing by zero."
+tests:
+  - name: a normal session
+    input: "14:00 SETUP create test user\n14:10 TEST expired coupon\n14:40 BUG double click counts twice\n15:00 TEST remove a course\n15:40 END\n"
+    expected: "session 100 min\ntest 70% bug 20% setup 10%\nbugs 1"
+  - name: questions do not stop the clock
+    input: "09:00 TEST search\n09:20 ASK should spaces be ignored?\n09:50 ASK who may see prices?\n10:00 END\n"
+    expected: "session 60 min\ntest 100% bug 0% setup 0%\nbugs 0\n? should spaces be ignored?\n? who may see prices?"
+  - name: a break does not count
+    input: "11:30 TEST login\n12:00 BREAK lunch\n13:00 TEST login again\n13:30 END\n"
+    expected: "session 60 min\ntest 100% bug 0% setup 0%\nbugs 0"
+  - name: shares are rounded down
+    input: "10:00 TEST a\n10:10 BUG b\n10:20 SETUP c\n10:30 END\n"
+    expected: "session 30 min\ntest 33% bug 33% setup 33%\nbugs 1"
+    hidden: true
+  - name: two bugs in a row, question in between, break without text
+    input: "08:55 BUG first\n09:05 BUG second\n09:10 ASK is this a bug?\n09:15 BREAK\n\n09:45 SETUP reset\n09:50 END\n"
+    expected: "session 25 min\ntest 0% bug 80% setup 20%\nbugs 2\n? is this a bug?"
+    hidden: true
+  - name: only a break
+    input: "10:00 BREAK fire alarm\n10:30 END\n"
+    expected: "session 0 min\ntest 0% bug 0% setup 0%\nbugs 0"
+    hidden: true
+explanation: |
+  The pattern is a small state machine: remember the current activity and when it started, and close it when the next
+  one begins. `ASK` is an event *during* an activity, so it must leave the state alone; closing the activity there is
+  the most common mistake. `BREAK` is a normal activity that is simply not in the sum.
+
+  The numbers are for a conversation. A session with 20 percent testing was not a lazy one. It may have found a very
+  bad bug, or shown that the test environment needs care.
+solution: |
+  import sys
+
+  lines = [l.strip() for l in sys.stdin if l.strip()]
+  minutes = {"TEST": 0, "BUG": 0, "SETUP": 0}
+  bugs = 0
+  questions = []
+  current, start = None, 0
+
+  for line in lines:
+      parts = line.split(" ", 2)
+      kind = parts[1]
+      text = parts[2] if len(parts) > 2 else ""
+      if kind == "ASK":
+          questions.append(text)
+          continue
+      hours, mins = parts[0].split(":")
+      now = int(hours) * 60 + int(mins)
+      if current in minutes:
+          minutes[current] += now - start
+      if kind == "BUG":
+          bugs += 1
+      current, start = kind, now
+
+  total = sum(minutes.values())
+  test, bug, setup = (m * 100 // total if total else 0 for m in minutes.values())
+  print(f"session {total} min")
+  print(f"test {test}% bug {bug}% setup {setup}%")
+  print(f"bugs {bugs}")
+  for question in questions:
+      print("?", question)

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, Blocks, Bot, Bug, Clock, Moon, Sun } from "lucide-react";
+import { ArrowRight, Blocks, Bot, Bug, ClipboardList, Clock, Compass, Kanban, Moon, Sun, type LucideIcon } from "lucide-react";
 import { BugLab } from "@/components/home/BugLab";
 import { AgentLab } from "@/components/labs/AgentLab";
 import { ChainLab } from "@/components/labs/ChainLab";
@@ -21,20 +21,27 @@ const STEPS: { id: string; stepKey: MessageKey; textKey: MessageKey }[] = [
   { id: "Become", stepKey: "account.motto.become", textKey: "account.landing.stepBecomeText" },
 ];
 
-const NEW_PATHS: { id: string; icon: typeof Bot; titleKey: MessageKey; textKey: MessageKey; topicKeys: MessageKey[] }[] = [
+const NEW_PATHS: { id: string; icon: LucideIcon; titleKey: MessageKey; textKey: MessageKey; topicKeys: MessageKey[] }[] = [
   {
-    id: "ai-agent-dev",
-    icon: Bot,
-    titleKey: "account.landing.agentTitle",
-    textKey: "account.landing.agentText",
-    topicKeys: ["account.landing.agentTopic1", "account.landing.agentTopic2", "account.landing.agentTopic3", "account.landing.agentTopic4"],
+    id: "project-management",
+    icon: Kanban,
+    titleKey: "account.landing.projectTitle",
+    textKey: "account.landing.projectText",
+    topicKeys: ["account.landing.projectTopic1", "account.landing.projectTopic2", "account.landing.projectTopic3", "account.landing.projectTopic4"],
   },
   {
-    id: "blockchain",
-    icon: Blocks,
-    titleKey: "account.landing.chainTitle",
-    textKey: "account.landing.chainText",
-    topicKeys: ["account.landing.chainTopic1", "account.landing.chainTopic2", "account.landing.chainTopic3", "account.landing.chainTopic4"],
+    id: "product-management",
+    icon: Compass,
+    titleKey: "account.landing.productTitle",
+    textKey: "account.landing.productText",
+    topicKeys: ["account.landing.productTopic1", "account.landing.productTopic2", "account.landing.productTopic3", "account.landing.productTopic4"],
+  },
+  {
+    id: "business-analysis",
+    icon: ClipboardList,
+    titleKey: "account.landing.analysisTitle",
+    textKey: "account.landing.analysisText",
+    topicKeys: ["account.landing.analysisTopic1", "account.landing.analysisTopic2", "account.landing.analysisTopic3", "account.landing.analysisTopic4"],
   },
 ];
 
@@ -96,7 +103,7 @@ function Paths() {
           foundations: all.find((x) => x.id === "fundamentals")?.title ?? t("account.landing.foundations"),
         })}
       </p>
-      <Segmented label={t("account.landing.filterPaths")} value={group} onChange={setGroup} options={PATH_GROUPS} className="mb-6 mt-6" />
+      <Segmented label={t("account.landing.filterPaths")} value={group} onChange={setGroup} options={PATH_GROUPS.map((g) => ({ value: g.value, label: t(g.labelKey) }))} className="mb-6 mt-6" />
       <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {all
           .filter((tr) => inGroup(tr.id, group))
@@ -212,9 +219,9 @@ export default function LandingPage() {
           <h2 id="new-title" className="max-w-2xl text-3xl font-bold sm:text-4xl">
             {t("account.landing.newTitle")}
           </h2>
-          <div className="mt-10 grid gap-12 md:grid-cols-2 md:gap-0 md:divide-x md:divide-border">
+          <div className="mt-10 grid gap-12 md:grid-cols-3 md:gap-0 md:divide-x md:divide-border">
             {NEW_PATHS.map((p) => (
-              <article key={p.id} className="min-w-0 md:px-10 md:first:pl-0 md:last:pr-0">
+              <article key={p.id} className="min-w-0 md:px-7 md:first:pl-0 md:last:pr-0">
                 <h3 className="flex items-center gap-3 text-2xl font-bold">
                   <p.icon className="size-7 text-accent-strong" aria-hidden /> {tracks.data?.find((x) => x.id === p.id)?.title ?? t(p.titleKey)}
                 </h3>

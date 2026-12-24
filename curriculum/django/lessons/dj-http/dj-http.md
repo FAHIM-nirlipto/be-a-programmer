@@ -111,7 +111,7 @@ POST /events/jazz-night/register/ HTTP/1.1        <- request line: METHOD TARGET
 Host: campus.example.edu                          <- headers: Name: value
 Content-Type: application/x-www-form-urlencoded
 Cookie: sessionid=abc123; csrftoken=xyz789
-Content-Length: 36
+Content-Length: 34
                                                   <- empty line = end of headers
 csrfmiddlewaretoken=xyz789&seats=2                <- body (optional)
 ```

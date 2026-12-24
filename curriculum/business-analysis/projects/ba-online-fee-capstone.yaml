@@ -1,0 +1,235 @@
+id: ba-online-fee-capstone
+title: "Capstone: Online Fee Payment from Business Case to Acceptance"
+track: business-analysis
+level: professional
+hours: 60
+summary: >
+  Prepare a real-sized change completely: a college wants to collect tuition fees through a mobile wallet. Write the
+  business case, the requirements, the rules, the models, the interface specification, the traceability matrix and the
+  acceptance test, handle a change request, and defend the package in front of a review board.
+scenario: |
+  Surma College (fictional) collects monthly fees from 3,000 students. Families deposit cash at a bank branch and bring a
+  slip to the office. Clerks type every slip into the student system. The fictional company Meghna Wallet offers payment by
+  phone. The principal wants to start in January and says: "It is only a payment button."
+
+  You are the analyst. These facts come from two weeks of interviews, observation and old records:
+
+  ```text
+  FACTS                                                              source
+  3,000 slips a month, about 2 minutes of typing each                 observation, 60 slips
+  4% of the slips are booked to the wrong student or month            correction file, last year
+  A correction takes about 15 minutes                                 estimate of two clerks
+  Two temporary clerks in the fee weeks: 240,000 taka a year          accounts
+  Bank charge for counting cash: 240,000 taka a year                  bank statements
+  About one third of the fees arrive after the 10th of the month      student system
+  ```
+
+  ```text
+  RULES AS PEOPLE TELL THEM
+  Accounts    "The fee is due on the 10th. After that there is a late fee of 50 taka."
+  Principal   "Children of staff pay half."
+  Notice      "Brothers and sisters: 25% off for the younger child."
+  Clerk       "If somebody pays for three months at once, we forget the late fee."
+  Wallet      "We tell you at once when a payment is made. Normally."
+  Accounts    "A payment exists when it is on the bank statement. That is the next working day."
+  ```
+
+  ```text
+  OPTIONS, net payments compared with doing nothing, in thousand taka
+  year                              0      1      2      3      4
+  BUY    ready fee system         -450     60    300    300    300
+  BUILD  own link to the wallet   -900    102    390    390    390
+  ```
+
+  The finance department requires a discount rate of 12%. In the third week of your work a new wish arrives: "Families
+  should also be able to pay in two parts." It has to go through a change request like any other change.
+
+  All companies, people and numbers are invented. Do not use documents of a real school, bank or wallet.
+functional:
+  - "A business case with at least four options, payback, NPV, tipping point, risks and a recommendation with a first small step"
+  - A stakeholder analysis with a RACI matrix and an elicitation plan that says which question is answered by which technique
+  - A requirements document with 25 to 40 linked requirements, of which at least eight are non-functional and three are transition requirements
+  - Decision tables for fee, discount and late fee, with every gap and conflict decided and recorded
+  - As-is and to-be process models with exceptions, times and handovers
+  - Two complete use cases with extensions and guarantees, and a state model of a payment without a dead end
+  - A conceptual data model with a data dictionary, which can show partial, double and wrong payments
+  - An interface specification with field mapping, units, error table, behaviour without an answer and daily reconciliation
+  - A traceability matrix from goal to test, checked in both directions
+  - A UAT plan with entry and exit criteria, twelve cases and a decision page, and one change request with impact analysis
+  - A presentation of ten minutes for the review board
+nonFunctional:
+  - A developer and a tester who read a requirement separately describe the same behaviour
+  - "Every document has a version, an owner and a date, and terms are used as defined in one shared glossary"
+  - No money may be lost, booked twice or booked without a trace in any described path, including lost messages
+  - "Personal data is reduced to what the purpose needs, and the package names who may see it and for how long"
+  - Families without a smartphone or a wallet still have a way to pay
+  - Every number is marked as measured, estimated or guessed, with its source
+  - The package stays small enough to be kept up to date by one person
+architecture: |
+  The parties and the messages between them. The specification has to answer what happens when any one of these arrows is
+  missing, late or arrives twice.
+
+  ```text
+   FAMILY                 COLLEGE SYSTEM                MEGHNA WALLET              BANK
+     |  open bill               |                             |                     |
+     |------------------------->|                             |                     |
+     |                          |  request (bill no., paisa)  |                     |
+     |                          |---------------------------->|                     |
+     |  confirm with PIN        |                             |                     |
+     |------------------------------------------------------->|                     |
+     |                          |  webhook: PAID, reference   |                     |
+     |                          |<----------------------------|                     |
+     |  receipt                 |                             |  settlement         |
+     |<-------------------------|                             |-------------------->|
+     |                          |  next working day: statement                      |
+     |                          |<--------------------------------------------------|
+     |                          |  reconcile three lists      |                     |
+  ```
+
+  How the documents depend on each other:
+
+  ```text
+   business case --> goals --> requirements --> stories, rules, use cases --> tests --> UAT decision
+                       ^            |                    |                      |
+                       |            v                    v                      |
+                       |       process model     data model, interface          |
+                       +------------------ traceability matrix <----------------+
+                                                ^
+                                          change request
+  ```
+tasks:
+  - Write the need statement and separate the facts from the claims in the material
+  - Calculate the two options yourself, find the tipping point and add an option without a new system
+  - Plan the elicitation, play at least three interviews with other people and confirm the notes
+  - Find the three contradictions in the rules, put a concrete family beside each one and record the decision
+  - Write the requirements and let a second person review them for clear words, failure cases and hidden design
+  - Draw the to-be process and remove every step that only existed because of the paper slip
+  - Decide which moment counts as "paid", and check that process, state model, data model and interface use the same moment
+  - Write the interface specification from both sides and test it with a normal, a complete and an ugly example
+  - Build the traceability matrix and close or explain every gap
+  - Process the change request for payment in two parts, with impact, options, price and decision
+  - Carry out six of the UAT cases on paper with people who do not know the package, and sort the findings
+  - Present to a review board of two or three people who are asked to disagree
+milestones:
+  - id: m1
+    title: Worth doing?
+    description: The decision is prepared before the solution is described.
+    acceptance:
+      - "Own calculation agrees with the control values: BUY payback 2.3 years and NPV about 247, BUILD payback 3.0 years and NPV about 27 (thousand taka)"
+      - Benefits that are not payments, such as shorter queues, are named with their own measure and not turned into taka
+      - "The page shows how far the benefit may fall before BUY is no longer worth it"
+      - The recommendation contains a pilot that tests the weakest assumption
+  - id: m2
+    title: Needs, requirements and rules
+    description: The what is complete, consistent and free of guesses.
+    acceptance:
+      - Every requirement has ID, level, source, reason, priority and a way to check it
+      - All combinations of staff child, sibling and late payment have exactly one result
+      - "The rule \"three months at once\" is either accepted by the accountable person or dropped, in writing"
+      - Transition requirements cover old debts, training and the time in which slips and wallet run side by side
+  - id: m3
+    title: Models that agree
+    description: Process, behaviour, data and interface tell the same story.
+    acceptance:
+      - The state model has an exit from every state that is not final, also when no answer comes
+      - The data model can show one payment for three months and two payments for one month
+      - A repeated message with the same reference does not create a second payment
+      - The reconciliation names every kind of difference, the person who clears it and the time allowed
+      - Taka and paisa, bill number and student number are defined on both sides of the interface
+  - id: m4
+    title: Traced and accepted
+    description: The college could decide on the start with this package.
+    acceptance:
+      - The matrix has no goal without a requirement, no must requirement without a test and no test without a requirement
+      - "Entry criteria, exit criteria and the person who decides were fixed before the first case was carried out"
+      - Findings are sorted into defect, change request, question or training, each with a reason
+      - The change request shows direct and indirect effects and ends with a decision and a date
+  - id: m5
+    title: Defended
+    description: The package survives questions from people who did not write it.
+    acceptance:
+      - The presentation begins with the decision needed and not with the method
+      - Every question that could not be answered is recorded with an owner
+      - Half a page describes what you would do differently, with two concrete examples
+      - A shortened version without internal remarks is ready for your portfolio
+readme: |
+  # Online Fee Payment, Surma College (fictional)
+
+  Status: draft / reviewed / accepted | Version | Date | Author | Accountable:
+
+  ## 0. Start here (one page)
+  Need, goal with baseline and target, recommendation, cost, biggest risk, decision needed until <date>.
+
+  ## 1. Business case
+  | Option | Start | Per year | Payback | NPV (4 years, 12%) | Risk |
+  |---|---|---|---|---|---|
+  | 0 Do nothing | 0 | 0 | - | 0 | <what continues to cost money> |
+  Tipping point: | Benefits not in taka: | Pilot: | Review one year after the start by:
+
+  ## 2. People
+  | Task or decision | Principal | Accounts | Office | Wallet company | Families | Analyst |
+  |---|---|---|---|---|---|---|
+  (R, A, C, I - exactly one A in each row)
+
+  | Question | Technique | With whom | Result |
+  |---|---|---|---|
+
+  ## 3. Glossary
+  Bill, payment, settlement, due date, late, paid = <the one agreed moment>
+
+  ## 4. Requirements
+  **FR-07 <title>** | must / should / could | Reason: <ID> | Source: <who, date>
+  Text: When <trigger>, the <system or role> shall <action> <object> <limit>.
+  Failure: <what happens if it does not work>
+  Check: <how somebody can say pass or fail>
+
+  ## 5. Rules
+  | Rule | Child of staff? | Younger sibling? | After the due date? | Fee | Late fee |
+  |---|---|---|---|---|---|
+  Hit policy: | Owner: | Valid from: | Decided on: <question, decision, person, date>
+
+  ## 6. Process
+  `models/as-is.png`, `models/to-be.png`
+  | Change | Removes | Expected number |
+  |---|---|---|
+
+  ## 7. Behaviour
+  Use case UC-01: actor, precondition, main scenario, extensions (3a, 3b), success guarantee, minimal guarantee
+  | State | Event | New state | Who or what triggers it? |
+  |---|---|---|---|
+
+  ## 8. Data
+  `models/data.png` | Data dictionary: attribute, meaning, allowed, may be empty?, owner, kept until
+
+  ## 9. Interface
+  | Source field | Target field | Must? | Rule, unit | Open question |
+  |---|---|---|---|---|
+
+  | Situation | Code | What does the sender do? | What does the family see? |
+  |---|---|---|---|
+  | No answer within <n> seconds | - | ask for the status with the same reference | |
+  Reconciliation: time, lists compared, kinds of difference, who clears them until when
+
+  ## 10. Traceability
+  | Goal | Requirement | Rule / model | Test | Result |
+  |---|---|---|---|---|
+
+  ## 11. Acceptance test
+  Entry criteria: | Exit criteria: | Decides:
+  | Case | Starting situation | Task (no click path) | Expected result | Result | Finding |
+  |---|---|---|---|---|---|
+
+  ## 12. Change requests
+  CR-01 <title> | Asked by | Reason | Impact (list) | If we don't | Options | Decision, person, date
+
+  ## 13. What I would do differently
+reviewChecklist:
+  - The first page is enough for the principal to decide
+  - Costs of the college's own people, training and the parallel period are included in the business case
+  - "\"Paid\" means the same thing in every document"
+  - A lost, late or repeated message ends in a defined state, and the family sees an honest text
+  - Each contradiction from the interviews has a recorded decision by the person who may make it
+  - "Several requirements chosen at random can be followed to a goal and to a test in under a minute each"
+  - Families without a smartphone were considered in requirements, process and acceptance test
+  - The change request was compared with the agreed requirement and was neither waved through nor called a defect
+  - Nothing in the package comes from a confidential document

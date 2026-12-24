@@ -21,6 +21,9 @@ stages:
       - { id: qa-test-design, title: Test case ডিজাইন }
       - { id: qa-bug-reporting, title: বাগ রিপোর্টিং }
       - { id: qa-sdlc-stlc, title: SDLC ও STLC }
+      - id: qa-exploratory
+        title: "Exploratory Testing"
+        summary: "charter, session, heuristic ও কাজের নোট।"
   - id: qa-api
     title: API ও ডেটা টেস্টিং
     modules:
@@ -38,4 +41,7 @@ stages:
       - { id: qa-testng, title: "TestNG টেস্টিং" }
       - { id: qa-pytest, title: "Pytest টেস্টিং" }
       - { id: qa-performance, title: Performance টেস্টিংয়ের মৌলিক বিষয় }
+      - id: qa-accessibility-mobile
+        title: "Accessibility ও Mobile Testing"
+        summary: "device, network, gesture, keyboard ও screen reader।"
       - { id: qa-cicd, title: CI/CD টেস্টিং }

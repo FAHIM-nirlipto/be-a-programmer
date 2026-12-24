@@ -1,0 +1,83 @@
+id: product-management
+title: "Product Manager"
+tagline: "Find a problem worth solving, prove it, and lead a team to a solution people keep using."
+icon: compass
+color: "#f43f5e"
+order: 14
+description: "Product managers decide what to build and why, and are judged by results rather than by the number of features. You will practise discovery interviews, strategy, prioritisation, roadmaps, requirements, metrics, experiments, pricing and launches. You will query a real sample database with SQL and compute retention and experiment results in Python, because product decisions need evidence you can check. The examples include products for Bangladeshi users, such as mobile payments, e-commerce and education."
+prerequisites: [fundamentals]
+languages: [python, sql]
+estimatedHours: 140
+outcomes:
+  - "Interview users without leading them and turn what you hear into testable problems."
+  - "Write a product strategy and an outcome roadmap that explain what you will not do."
+  - "Prioritise with RICE and similar methods, and explain where the scores mislead."
+  - "Define metrics, read funnels and cohorts, and judge an A/B test correctly."
+  - "Write clear PRDs and user stories, and launch with a plan to learn."
+readiness:
+  - "You can explain why your team is building something in two sentences, with evidence."
+  - "You can say which number should move after a launch, and what you will do if it does not."
+  - "You can turn down a feature request politely, with a reason the person accepts."
+portfolio:
+  - "A product case study: research notes, problem statement, prioritised options, PRD, prototype and success metrics."
+  - "A metrics analysis with SQL queries, a cohort table and a recommendation."
+interview: product-management
+stages:
+  - id: prod-discovery
+    title: "Find the Problem"
+    summary: "Understand the role, the user and the market before choosing a solution."
+    modules:
+      - id: prod-intro
+        title: "What a Product Manager Does"
+        summary: "Outcomes over output, value, usability, feasibility and viability."
+      - id: prod-user-research
+        title: "User Research and Interviews"
+        summary: "Open questions, bias, sample size and turning notes into insight."
+      - id: prod-personas-jobs
+        title: "Personas, Jobs and Journeys"
+        summary: "Describe users by what they try to achieve."
+      - id: prod-market-competition
+        title: "Market and Competitors"
+        summary: "Market size from the bottom up, alternatives and positioning."
+  - id: prod-direction
+    title: "Choose a Direction"
+    summary: "Strategy, goals and the hard choices."
+    modules:
+      - id: prod-strategy-vision
+        title: "Vision and Strategy"
+        summary: "A clear target, a real choice and a reason to win."
+      - id: prod-okrs
+        title: "Goals and OKRs"
+        summary: "Objectives, measurable key results and guardrails."
+      - id: prod-prioritization
+        title: "Prioritisation"
+        summary: "RICE, value and effort, Kano, cost of delay and their traps."
+      - id: prod-roadmaps
+        title: "Roadmaps"
+        summary: "Now, next, later, outcome themes and talking about dates."
+  - id: prod-build
+    title: "Build and Measure"
+    summary: "Work with design and engineering, then check the result."
+    modules:
+      - id: prod-prd-stories
+        title: "PRDs, Stories and MVPs"
+        summary: "Write the least that lets a team build the right thing."
+      - id: prod-ux-prototyping
+        title: "UX, Prototypes and Usability Tests"
+        summary: "Test an idea before engineering time is spent."
+      - id: prod-metrics-analytics
+        title: "Metrics, Funnels and Cohorts"
+        summary: "North star, activation, retention and event tracking with SQL."
+      - id: prod-experiments
+        title: "Experiments and A/B Tests"
+        summary: "Hypotheses, sample size, significance and peeking."
+  - id: prod-professional
+    title: "Launch and Grow"
+    summary: "Bring it to the market and keep learning."
+    modules:
+      - id: prod-pricing-launch
+        title: "Pricing, Unit Economics and Launch"
+        summary: "Pricing models, CAC, LTV, rollout plans and launch reviews."
+      - id: prod-ai-ethics-careers
+        title: "AI Products, Ethics and Careers"
+        summary: "Products with uncertain output, dark patterns, privacy and your first PM job."

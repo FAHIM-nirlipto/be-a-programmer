@@ -46,6 +46,23 @@ quiz:
       System.out.println(String.join(" | ", "red", "green", "blue"));
     answer: "red | green | blue"
     explanation: String.join puts the separator between the elements, not after the last one.
+  - type: output
+    question: What does this print?
+    code: |
+      StringBuilder sb = new StringBuilder("abcdef");
+      sb.delete(1, 4).reverse();
+      System.out.println(sb + " " + sb.length());
+    answer: "fea 3"
+    explanation: delete(1, 4) removes indexes 1 to 3 (bcd) and leaves "aef"; reverse turns it into "fea".
+  - type: choice
+    question: Two StringBuilder objects both contain "hi". What is the reliable way to check that their text is the same?
+    options:
+      - "a == b"
+      - "a.toString().equals(b.toString())"
+      - "a.equals(b)"
+      - "a.length() == b.length()"
+    answer: 1
+    explanation: StringBuilder does not override equals, so a.equals(b) compares objects, just like ==. Compare the Strings instead.
 exercise:
   prompt: >
     Print the numbers 1 to 5 separated by commas - `1,2,3,4,5` - using a StringBuilder. The starter adds a comma
@@ -218,6 +235,52 @@ public class Main {
 6. The text block keeps line breaks and removes the indentation shared by all its lines. It ends with a newline,
    so we use `print` instead of `println`.
 
+## Another worked example
+
+The first example built a receipt. This one **compresses** repeated letters (`aaaabbb` becomes `a4b3`), a common
+interview exercise, and reuses one builder to check for palindromes.
+
+```java
+public class Main {
+
+    static String compress(String text) {
+        StringBuilder out = new StringBuilder();
+        int count = 1;
+        for (int i = 0; i < text.length(); i++) {
+            boolean lastOfRun = i == text.length() - 1 || text.charAt(i) != text.charAt(i + 1);
+            if (lastOfRun) {
+                out.append(text.charAt(i)).append(count);
+                count = 1;
+            } else {
+                count++;
+            }
+        }
+        return out.toString();
+    }
+
+    public static void main(String[] args) {
+        System.out.println(compress("aaaabccddd"));
+        System.out.println("[" + compress("") + "]");
+
+        StringBuilder sb = new StringBuilder();
+        String[] words = {"madam", "java"};
+        for (String word : words) {
+            sb.setLength(0);                          // empty the builder and reuse it
+            sb.append(word).reverse();
+            System.out.println(word + " palindrome? " + word.equals(sb.toString()));
+        }
+    }
+}
+```
+
+What is new here:
+
+* **Looking one character ahead.** A run ends at the last index or where the next character differs. The `||`
+  short-circuit stops `charAt(i + 1)` from going past the end.
+* **The empty case** works without extra code: the loop runs zero times, so the second line is `[]`.
+* **`setLength(0)`** clears a builder so you do not create a new one for every word.
+* **Output:** `a4b1c2d3`, `[]`, `madam palindrome? true` and `java palindrome? false`.
+
 ## Common mistakes
 
 * **Calling a String method without using the result.** `s.replace("a", "b");` - assign it.
@@ -229,6 +292,18 @@ public class Main {
   empty.
 * **Wrong indentation in text blocks.** The closing `"""` position affects how much indentation is removed. Keep it
   aligned with the content.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground and compare with the expected result.
+
+1. **Initials.** From the array `{"Abul", "Kalam", "Azad"}`, build the initials with a `StringBuilder`.
+   *Expected:* `AKA`.
+2. **Separator.** Join `{"a", "b", "c"}` with ` -> ` using one method call. *Expected:* `a -> b -> c`.
+3. **Dashes.** Insert a `-` after every three digits of `"123456789"`, with no dash at the end. *Expected:*
+   `123-456-789`.
+
+Print the builder inside the loop while you debug - you will see it grow step by step.
 
 ## Mini assignment
 

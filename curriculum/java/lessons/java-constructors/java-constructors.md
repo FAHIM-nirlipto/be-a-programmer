@@ -53,6 +53,27 @@ quiz:
     options: ["Anywhere", "As the very first statement", "As the last statement", "Only inside an if"]
     answer: 1
     explanation: this(...) (and super(...)) must be the first statement of a constructor - the object must be initialised by the other constructor before anything else happens.
+  - type: output
+    question: What does this print?
+    code: |
+      class Counter {
+          int value = 5;
+          Counter() { value += 10; }
+          Counter(int extra) { this(); value += extra; }
+      }
+      // in main:
+      System.out.println(new Counter(2).value);
+    answer: "17"
+    explanation: The field initialiser sets 5, then Counter() adds 10, and finally the rest of Counter(int) adds 2. The initialiser runs only once, not once per constructor in the chain.
+  - type: choice
+    question: A class declares only `User(String email)` and that constructor rejects a blank email. What is the result of `new User()`?
+    options:
+      - "A User with a null email"
+      - "A compile error, because no no-argument constructor exists"
+      - "An IllegalArgumentException at runtime"
+      - "A User with an empty email"
+    answer: 1
+    explanation: Writing any constructor removes the free default one, so the compiler rejects the call before the program can run. That is exactly how a class forces callers to supply the data.
 exercise:
   prompt: >
     Give `Product` a constructor `Product(String name, double price)` that sets both fields, and a second
@@ -250,6 +271,52 @@ public class Main {
 5. `new Account("Sumi", -100)` fails validation and throws. The object is never handed out; the `try/catch`
    (covered in the exceptions module) prints `Rejected: opening balance cannot be negative`.
 
+## Another worked example
+
+A food delivery app lets a customer press "order again": the new order must start with the same items and address as
+an old one, but changing it must not change the old order. A **copy constructor** - a constructor that takes another
+object of the same class - does this cleanly.
+
+```java
+class Order {
+    String address;
+    String[] items;
+    int tip;
+
+    Order(String address, String[] items, int tip) {
+        if (items == null || items.length == 0) {
+            throw new IllegalArgumentException("an order needs at least one item");
+        }
+        this.address = address;
+        this.items = items.clone();                   // keep our own copy of the array
+        this.tip = tip;
+    }
+
+    Order(Order other) {                              // copy constructor
+        this(other.address, other.items, 0);          // same address and items, no tip yet
+    }
+}
+
+public class Main {
+    public static void main(String[] args) {
+        Order first = new Order("Mirpur 10", new String[] {"biryani", "borhani"}, 30);
+        Order again = new Order(first);
+        again.items[0] = "tehari";
+
+        System.out.println(first.items[0] + " tip=" + first.tip);
+        System.out.println(again.items[0] + " tip=" + again.tip + " to " + again.address);
+    }
+}
+```
+
+What is new here:
+
+* A constructor parameter can have the class's own type. `Order(Order other)` reads the fields of an existing object.
+* The copy constructor chains with `this(...)`, so the "at least one item" rule also protects copied orders.
+* `items.clone()` creates a new array. Without it both orders would share one array, and editing `again` would also
+  edit `first`.
+* The program prints `biryani tip=30` and then `tehari tip=0 to Mirpur 10`.
+
 ## Common mistakes
 
 * **Adding a return type.** `void Account(String owner) { ... }` is a *method* named Account, not a constructor.
@@ -261,6 +328,20 @@ public class Main {
 * **Copy-pasted constructor bodies.** If two constructors repeat the same assignments, chain them with `this(...)`.
 * **Doing heavy work in a constructor.** Opening network connections or reading big files in a constructor makes
   objects slow and hard to test. Keep constructors about *initialising state*.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, then compare with the expected result.
+
+1. **Book label.** Write a `Book` class with fields `title` and `pages`, set by a constructor. Create
+   `new Book("Java Basics", 250)` and print both fields on one line. *Expected:* `Java Basics (250 pages)`.
+2. **Chained defaults.** Write a `Coffee` class with a constructor `Coffee(String size, int sugar)` and a no-argument
+   constructor that chains to it with `"medium"` and `1`. Print `new Coffee()`'s fields. *Expected:* `medium 1`.
+3. **Guard the door.** Write a `Person` class whose constructor rejects an age below 0 with an
+   `IllegalArgumentException` saying `bad age: -1`. Create one inside `try/catch` and print the message.
+   *Expected:* `bad age: -1`.
+
+If a field prints as `null` or `0`, check for a missing `this.` first.
 
 ## Mini assignment
 

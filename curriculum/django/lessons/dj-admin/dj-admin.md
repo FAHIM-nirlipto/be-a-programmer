@@ -55,6 +55,27 @@ quiz:
       print(counts)
     answer: "{True: 2, False: 1}"
     explanation: A list_filter sidebar on a BooleanField groups rows by value in the same way - "Yes" and "No" with the matching rows.
+  - type: output
+    question: What does this print?
+    code: |
+      selected = [{"pub": False}, {"pub": True}, {"pub": False}]
+      updated = 0
+      for row in selected:
+          if not row["pub"]:
+              row["pub"] = True
+              updated += 1
+      print(updated, len(selected))
+    answer: "2 3"
+    explanation: Only the two unpublished rows change and are counted. A real queryset.update() would report every matched row, so filter first if you want to count only real changes.
+  - type: choice
+    question: An action must send an email from Event.save() for every published event. Why is queryset.update(is_published=True) not enough?
+    options:
+      - "update() cannot change boolean fields"
+      - "update() runs one SQL UPDATE and does not call save() or send model signals"
+      - "update() works only for superusers"
+      - "update() deletes the rows first"
+    answer: 1
+    explanation: update() works directly in the database. When save() logic or signals must run, loop over the queryset and call save() on each object.
 exercise:
   prompt: >
     Implement `search(rows, fields, query)` with the admin's rules: split the query on whitespace into terms; a row
@@ -243,6 +264,50 @@ sidebar(EVENTS, "is_published")
 7. The `publish` action appears in the "Action" dropdown. `queryset.update()` runs one UPDATE for all selected
    rows (note: it does not call `save()` or send model signals).
 
+## Another worked example
+
+Organisers must not publish an event that has no venue, and they want a CSV list of the selected events. This script
+imitates two admin actions, one that skips bad rows and reports them, and one that builds a file.
+
+```python
+import csv
+import io
+
+events = [
+    {"title": "AI Meetup", "venue": "Main Hall", "is_published": False},
+    {"title": "Robot Race", "venue": None, "is_published": False},
+    {"title": "Chai and Code", "venue": "Cafe", "is_published": False},
+]
+
+def publish(selected):
+    ready = [e for e in selected if e["venue"]]
+    for event in ready:
+        event["is_published"] = True
+    print(f"{len(ready)} event(s) published.")
+    for event in selected:
+        if not event["venue"]:
+            print(f"Skipped (no venue): {event['title']}")
+
+def export_csv(selected):
+    buffer = io.StringIO()
+    writer = csv.writer(buffer, lineterminator="\n")
+    writer.writerow(["title", "venue", "published"])
+    for e in selected:
+        writer.writerow([e["title"], e["venue"] or "-", e["is_published"]])
+    return buffer.getvalue()
+
+publish(events)
+print(export_csv(events), end="")
+```
+
+What is new here:
+
+* An action can validate the selection and tell the admin what was skipped, using `self.message_user` in real code.
+* A real action may return an `HttpResponse` with `content_type="text/csv"`, and the browser downloads the file.
+* The `csv` module handles commas and quotes inside values, so never build CSV by joining strings yourself.
+* The output is `2 event(s) published.`, `Skipped (no venue): Robot Race`, then the header `title,venue,published`
+  and the rows `AI Meetup,Main Hall,True`, `Robot Race,-,False` and `Chai and Code,Cafe,True`.
+
 ## Common mistakes
 
 * **Model does not appear in the admin.** It was not registered, or the logged-in user lacks the `view`/`change`
@@ -255,6 +320,19 @@ sidebar(EVENTS, "is_published")
   the framework.
 * **Weak admin security.** Use strong passwords, give staff only the permissions they need, and consider moving the
   admin away from the predictable `/admin/` path in production.
+
+## Try it yourself
+
+Work with the runnable `changelist` code from this lesson.
+
+1. Set `ordering = "title"` and print the unfiltered list.
+   *Expected:* `AI Meetup`, `Chai and Code`, `Robot Race`.
+2. Call `changelist(EVENTS, {"venue": "Lab 2", "is_published": True})`.
+   *Expected:* one row, `Robot Race`, and `1 event(s)`.
+3. Call `sidebar(EVENTS, "venue")`.
+   *Expected:* three lines in alphabetical order (`Cafe`, `Lab 2`, `Main Hall`), each with `(1)`.
+
+Then make the same changes in your real `EventAdmin` and compare what the admin shows.
 
 ## Mini assignment
 

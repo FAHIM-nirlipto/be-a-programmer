@@ -1,0 +1,61 @@
+id: ba-stakeholders-elicitation-ch-check-the-claim
+title: "\"Every course is complete\""
+module: ba-stakeholders-elicitation
+type: sql
+difficulty: medium
+minutes: 20
+objective: "Check two interview claims against the data and list every exception for a follow-up talk."
+lessons: [ba-stakeholders-elicitation]
+language: sql
+dataset: school
+ordered: true
+instructions: |
+  In your interview the registrar said two things:
+
+  1. "Every course has a teacher."
+  2. "All marks have been entered."
+
+  A result portal will depend on both. List every course that contradicts **at least one** of the claims, so that you can go
+  back with specific questions.
+
+  Return three columns:
+
+  * `code` - the course code
+  * `teacher` - the teacher's `full_name`, or the text `none` if no teacher is assigned
+  * `missing_marks` - the number of enrollments in this course without a score
+
+  Sort by `code`. A course without any enrollment has 0 missing marks.
+starter: |
+  -- This version lists the courses with their teachers.
+  -- Which courses does it silently leave out?
+  SELECT c.code,
+         t.full_name AS teacher,
+         0 AS missing_marks
+  FROM courses c
+  JOIN teachers t ON t.id = c.teacher_id
+  ORDER BY c.code;
+hints:
+  - "An inner JOIN drops courses without a teacher, and those are exactly the ones you are looking for. Which join keeps them?"
+  - "Add a LEFT JOIN to enrollments and group by course. Count rows where a student exists but the score IS NULL."
+  - "SUM(CASE WHEN e.student_id IS NOT NULL AND e.score IS NULL THEN 1 ELSE 0 END) gives missing_marks. Filter the groups with HAVING c.teacher_id IS NULL OR missing_marks > 0, and use COALESCE(t.full_name, 'none')."
+explanation: |
+  Three courses contradict the claims. `CS101` and `CS201` each have one enrollment without a mark. `CS202` has a missing mark
+  **and** no teacher.
+
+  Three details decide whether you see this. The `LEFT JOIN` to `teachers` keeps the course without a teacher; an inner join
+  would hide the very exception you are searching for. `e.student_id IS NOT NULL` prevents a course without enrollments from
+  counting as a missing mark. And `HAVING` filters after the grouping.
+
+  Now go back with a question, not an accusation: "Web Development has no teacher in the system. Is somebody teaching it, or is
+  it not running?" All three missing marks belong to the term 2025-T2. Perhaps the claim was true for the last term, and the
+  registrar was thinking of that.
+solution: |
+  SELECT c.code,
+         COALESCE(t.full_name, 'none') AS teacher,
+         SUM(CASE WHEN e.student_id IS NOT NULL AND e.score IS NULL THEN 1 ELSE 0 END) AS missing_marks
+  FROM courses c
+  LEFT JOIN teachers t ON t.id = c.teacher_id
+  LEFT JOIN enrollments e ON e.course_id = c.id
+  GROUP BY c.id, c.code, t.full_name, c.teacher_id
+  HAVING c.teacher_id IS NULL OR missing_marks > 0
+  ORDER BY c.code;

@@ -46,6 +46,34 @@ quiz:
       System.out.println((a == b) + " " + beans.size());
     answer: "true 1"
     explanation: computeIfAbsent only calls the factory when the key is missing, so the second call returns the cached object.
+  - type: output
+    question: "A prototype is injected once into a singleton, and compared with asking a provider each time. What does this plain-Java model print?"
+    code: |
+      import java.util.function.Supplier;
+
+      public class Main {
+          static int made = 0;
+
+          public static void main(String[] args) {
+              Supplier<Integer> prototype = () -> ++made;
+              int injectedOnce = prototype.get();
+              System.out.println(injectedOnce + " " + injectedOnce);
+              System.out.println(prototype.get() + " " + prototype.get());
+          }
+      }
+    answer: |
+      1 1
+      2 3
+    explanation: The stored value was created once and is reused, like a prototype injected into a singleton's constructor. Asking the provider each time creates a new one, which is what ObjectProvider does.
+  - type: choice
+    question: "A singleton service has a field `private String currentMember;` that each request sets before using. It works when you test alone but shows wrong names in production. Why?"
+    options:
+      - "Spring creates a new service for every request and loses the field"
+      - "All requests share one instance, so one request overwrites the value another is still using"
+      - "Fields are not allowed in Spring beans"
+      - "The field must be marked final to be injected"
+    answer: 1
+    explanation: A singleton is shared by all threads. Request data belongs in method parameters and local variables, not in fields.
 exercise:
   prompt: >
     This tiny container should behave like Spring's default singleton scope: the first getBean call creates the
@@ -297,6 +325,52 @@ public class LibraryApp {
 8. The try-with-resources block closes the context at the end, which destroys the singletons (and would call any
    `@PreDestroy` methods). Prototype beans are **not** tracked after creation - you own them.
 
+## Another worked example
+
+The first example showed wiring. This one shows the two things that surprise people later: a **prototype inside a
+singleton**, and the order of **shutdown**. It is a plain-Java model, so you can run it and see the mechanism.
+
+```java
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.function.Supplier;
+
+public class Main {
+    static int slipCounter = 0;
+
+    record LoanSlip(int number) {}
+
+    public static void main(String[] args) {
+        Deque<String> destroyOrder = new ArrayDeque<>();
+        Supplier<LoanSlip> slipPrototype = () -> new LoanSlip(++slipCounter);
+
+        System.out.println("create pool");
+        destroyOrder.push("pool");
+        System.out.println("create desk (needs pool)");
+        destroyOrder.push("desk");
+
+        LoanSlip injected = slipPrototype.get();      // given to the desk once
+        System.out.println("fixed field: " + injected.number() + ", " + injected.number());
+        System.out.println("provider: " + slipPrototype.get().number() + ", " + slipPrototype.get().number());
+
+        System.out.println("close context");
+        while (!destroyOrder.isEmpty()) {
+            System.out.println("destroy " + destroyOrder.pop());
+        }
+    }
+}
+```
+
+What is new here:
+
+* A singleton receives its dependencies **once**. A prototype stored in a field is therefore the same object for the
+  whole life of the singleton: `fixed field: 1, 1`.
+* Asking a factory each time gives new objects: `provider: 2, 3`. In Spring that factory is
+  `ObjectProvider<LoanSlip>` and the call is `getObject()`.
+* Shutdown runs in the **reverse** order of creation: `destroy desk` comes before `destroy pool`, so the desk can
+  still use the pool while it is closing. Spring destroys dependent beans before the beans they depend on.
+* Prototype slips are not in the destroy list. The container hands them out and forgets them.
+
 ## Common mistakes
 
 * **Calling `new` on a bean class.** `new LibraryGreeter(catalog)` creates an ordinary object the container knows
@@ -310,6 +384,24 @@ public class LibraryApp {
   ignored until something needs it - then startup fails with `NoSuchBeanDefinitionException`.
 * **Using `javax.annotation.PostConstruct`.** Since Spring 6 / Boot 3 the annotations live in the `jakarta.*`
   namespace.
+
+## Try it yourself
+
+Three short drills. Use the exercise's `Container` and the model above in the Playground.
+
+1. **Two singletons.** Register a second class, `ClockService`, in the exercise's container and fetch it twice.
+   *Expected:* `true` when you compare the two references.
+2. **Add a prototype scope.** Give the container a `getNew(type)` method that always calls the factory, and fetch
+   `GreetingService` twice with it (after fixing `getBean`). *Expected:* comparing them prints `false`, and
+   `objects created` grows by 2.
+3. **Wire a dependency.** Register `Desk`, whose constructor takes a `GreetingService`, with the factory
+   `() -> new Desk(context.getBean(GreetingService.class))`. Fetch the desk and the service.
+   *Expected:* the desk's service and the fetched service are the same object (`true`). Note: inside a factory, call
+   `getBean` only after replacing `computeIfAbsent` with a `get` followed by `put`, because a map must not be changed
+   while `computeIfAbsent` is running on it.
+
+If an experiment surprises you, print a line inside each constructor: the order of those lines is the order in which
+the container works.
 
 ## Mini assignment
 

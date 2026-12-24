@@ -51,6 +51,22 @@ quiz:
     options: ["Both loops", "Only the innermost loop that contains it", "Only the outer loop", "The whole method"]
     answer: 1
     explanation: An unlabelled break leaves only the closest enclosing loop (or switch). Use a labelled break or a method with return to leave both.
+  - type: output
+    question: What does this print?
+    code: |
+      for (int i = 1; i <= 3; i++) {
+          for (int j = 1; j <= 3; j++) {
+              if (j == i) continue;
+              System.out.print(i + "" + j + " ");
+          }
+      }
+    answer: "12 13 21 23 31 32"
+    explanation: continue skips only the current turn of the inner loop, so the pairs with equal numbers are left out.
+  - type: choice
+    question: The condition is false before the loop starts. How many times does the body run in a while loop and in a do-while loop?
+    options: ["0 and 0", "0 and 1", "1 and 1", "1 and 0"]
+    answer: 1
+    explanation: while checks before the body, do-while checks after it, so do-while always runs the body once.
 exercise:
   prompt: >
     Print a right-angled triangle of stars with 4 rows: row 1 has one `*`, row 2 has two, and so on. The starter
@@ -234,6 +250,53 @@ public class Main {
 5. **Labelled break.** When `a = 3, b = 4`, the product is 12, we print the pair and `break outer` ends both
    loops. Without the label, the outer loop would continue and also print `4 x 3`.
 
+## Another worked example
+
+The first example showed each tool separately. Here they work on two puzzles: drawing a centred pyramid, and
+finding the first right-angled triangle whose sides add up to 30.
+
+```java
+public class Main {
+    public static void main(String[] args) {
+        int height = 4;
+        for (int row = 1; row <= height; row++) {
+            for (int s = 1; s <= height - row; s++) {
+                System.out.print(" ");
+            }
+            for (int star = 1; star <= 2 * row - 1; star++) {
+                System.out.print("*");
+            }
+            System.out.println();
+        }
+
+        int tried = 0;
+        search:
+        for (int a = 1; a < 30; a++) {
+            for (int b = a; b < 30; b++) {
+                int c = 30 - a - b;
+                if (c <= b) {
+                    continue;                 // c must be the longest side
+                }
+                tried++;
+                if (a * a + b * b == c * c) {
+                    System.out.println("Triangle: " + a + " " + b + " " + c);
+                    break search;
+                }
+            }
+        }
+        System.out.println("Candidates tried: " + tried);
+    }
+}
+```
+
+What is new here:
+
+* **Two inner loops in one row**: the first prints the spaces, the second the stars. Their limits depend on `row`.
+* **Starting the inner loop at `a`** avoids testing the same pair twice (`5, 12` and `12, 5`).
+* **`continue` as a filter** removes impossible candidates before the real test.
+* **Output:** the pyramid lines are `*`, `***`, `*****` and `*******`, centred by 3, 2, 1 and 0 spaces, followed by
+  `Triangle: 5 12 13` and `Candidates tried: 54`.
+
 ## Common mistakes
 
 * **Thinking `break` leaves all loops.** It leaves only the innermost one.
@@ -246,6 +309,18 @@ public class Main {
   iterations before nesting loops over large data.
 * **Using break/continue everywhere.** A loop with five different exits is hard to read. Often a clearer loop
   condition is better.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground and compare with the expected result.
+
+1. **Skip the threes.** Print the numbers 1 to 10 on one line, leaving out multiples of 3. *Expected:*
+   `1 2 4 5 7 8 10`.
+2. **Digits with do-while.** Count the digits of `0` using `do-while`. *Expected:* `1`.
+3. **First pair.** With two nested loops over 1 to 10, print the first pair `a`, `b` with `a < b` and `a + b == 11`,
+   then leave both loops. *Expected:* `1 10`.
+
+If a loop never ends, check whether a `continue` jumps over the line that changes the loop variable.
 
 ## Mini assignment
 

@@ -59,6 +59,27 @@ quiz:
       - "Return the first document anyway"
     answer: 1
     explanation: Allowing "I don't know" is one of the most effective anti-hallucination rules.
+  - type: output
+    question: What does this print?
+    code: |
+      a = ["x", "y"]
+      b = ["y", "z"]
+      scores = {}
+      for ranking in (a, b):
+          for rank, doc in enumerate(ranking, start=1):
+              scores[doc] = scores.get(doc, 0) + 1 / rank
+      print(max(scores, key=scores.get), scores["y"])
+    answer: "y 1.5"
+    explanation: y gets 1/2 from the first ranking and 1/1 from the second, which beats x (1.0) and z (0.5).
+  - type: choice
+    question: Why merge a keyword ranking and a semantic ranking by rank positions instead of adding their raw scores?
+    options:
+      - "Raw scores are always zero"
+      - "The two methods score on different, unrelated scales, but positions can be compared"
+      - "Positions make embeddings unnecessary"
+      - "It is the only way to cite sources"
+    answer: 1
+    explanation: A TF-IDF or BM25 score and a cosine similarity do not mean the same thing, so adding them lets one method dominate by accident.
 exercise:
   prompt: >
     Complete `idf(term)` using `math.log(N / df) + 1`, where N is the number of chunks and df the number of chunks
@@ -234,6 +255,43 @@ print(prompt)
 7. The prompt places context inside delimiters, demands citations and explicitly allows "I don't know". Run it and
    read the prompt the model would receive.
 
+## Another worked example
+
+Production systems often run keyword and semantic search together. **Reciprocal rank fusion (RRF)** merges the two
+result lists using only positions. Here the current user may read the error and VPN documents but not the HR ones.
+
+```python
+keyword = ["err#1", "vpn#2", "vpn#1", "hr#4"]      # ranking from BM25 / TF-IDF
+semantic = ["vpn#1", "vpn#3", "err#1", "vpn#2"]    # ranking from vector search
+
+def fuse(rankings, k=60):
+    scores = {}
+    for ranking in rankings:
+        for rank, chunk_id in enumerate(ranking, start=1):
+            scores[chunk_id] = scores.get(chunk_id, 0) + 1 / (k + rank)
+    return sorted(scores.items(), key=lambda item: (-item[1], item[0]))
+
+allowed_docs = {"err", "vpn"}                      # what this user may read
+
+visible = [
+    [cid for cid in ranking if cid.split("#")[0] in allowed_docs]
+    for ranking in (keyword, semantic)
+]
+for chunk_id, score in fuse(visible)[:3]:
+    print(f"{chunk_id}  {score:.4f}")
+print("hr#4 visible:", any("hr#4" in ranking for ranking in visible))
+```
+
+What is new here:
+
+* Each list gives a chunk `1 / (60 + rank)` points, so a chunk that appears high in **both** lists wins. The
+  constant 60 softens the gap between first and second place.
+* Permissions are applied to both lists **before** fusing, so `hr#4` never reaches the prompt. The last line prints
+  `hr#4 visible: False`.
+* `err#1` and `vpn#1` each hold one first place and one third place, so they tie at `0.0323`; the tie is broken by
+  id. `vpn#2` follows with `0.0318`.
+* No score from BM25 or the embedding model is needed, so you can swap either retriever without retuning.
+
 ## Common mistakes
 
 * **Skipping evaluation.** Most RAG failures are retrieval failures. Log which chunks were retrieved and check them
@@ -245,6 +303,19 @@ print(prompt)
 * **Losing the source.** Without ids and page numbers you cannot cite, debug or delete outdated content.
 * **Stale indexes.** When a document changes, re-chunk and re-embed it; store a content hash to detect changes.
 * **Ignoring permissions.** Retrieval must filter by what the current user is allowed to see.
+
+## Try it yourself
+
+Three short drills on the fusion code.
+
+1. **One list.** Print `fuse([["a", "b"]])`.
+   *Expected:* `a` with about `0.0164`, then `b` with about `0.0161`.
+2. **More access.** Add `"hr"` to `allowed_docs`.
+   *Expected:* the last line becomes `hr#4 visible: True`.
+3. **Sharper ranks.** Pass `k=0` to `fuse` (with the original permissions) and print the top three.
+   *Expected:* `err#1` and `vpn#1` at `1.3333`, then `vpn#2` at `0.7500`.
+
+Change one setting at a time, so you know which change moved the ranking.
 
 ## Mini assignment
 

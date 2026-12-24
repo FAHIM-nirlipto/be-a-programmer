@@ -61,6 +61,26 @@ quiz:
       - "CI cannot run tests otherwise"
     answer: 1
     explanation: Automation makes quality consistent and frees reviewers to focus on design and logic.
+  - type: output
+    question: This script looks for imported names that are never used, like rule F401. What does it print?
+    code: |
+      import ast
+
+      tree = ast.parse("import os\nimport sys\nprint(sys.path)")
+      imported = {alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names}
+      used = {node.id for node in ast.walk(tree) if isinstance(node, ast.Name)}
+      print(sorted(imported - used))
+    answer: "['os']"
+    explanation: sys is used in sys.path, os is never read. The code is parsed but not run, which is what "static" analysis means.
+  - type: choice
+    question: You switch on a strict rule set in a large old project and get 3000 warnings. What is the most sensible plan?
+    options:
+      - "Add # noqa to all 3000 lines"
+      - "Start with a small rule set for real bugs (such as F and B), fix those, then add more rules step by step"
+      - "Remove the linter from the project"
+      - "Fix everything in one giant commit before anyone else may merge"
+    answer: 1
+    explanation: A small set that everyone keeps clean is useful from the first day. A wall of ignored warnings teaches the team to ignore the tool.
 exercise:
   prompt: >
     This code passes a quick glance but ruff would flag three problems: a mutable default argument (B006), a
@@ -165,15 +185,17 @@ What the tools say (abridged):
 
 ```text
 $ ruff check report.py --select F,E,B,UP,I,E741
-report.py:1:1:  I001  Import block is un-sorted or un-formatted
-report.py:1:8:  F401  `os` imported but unused
-report.py:1:12: F401  `sys` imported but unused
-report.py:2:8:  F401  `json` imported but unused
-report.py:5:40: B006  Do not use mutable data structures for argument defaults
-report.py:8:18: E711  Comparison to `None` should be `cond is None`
-report.py:10:5: E741  Ambiguous variable name: `l`
-report.py:13:29: UP045 Use `X | None` for type annotations
-Found 8 errors. [*] 5 fixable with the `--fix` option.
+report.py:1:1:   E401  Multiple imports on one line
+report.py:1:1:   I001  Import block is un-sorted or un-formatted
+report.py:1:8:   F401  `os` imported but unused
+report.py:1:12:  F401  `sys` imported but unused
+report.py:2:8:   F401  `json` imported but unused
+report.py:5:39:  B006  Do not use mutable data structures for parameter defaults
+report.py:8:20:  E711  Comparison to `None` should be `cond is None`
+report.py:10:5:  E741  Ambiguous variable name: `l`
+report.py:13:26: UP045 Use `X | None` for type annotations
+report.py:15:29: E701  Multiple statements on one line (colon)
+Found 10 errors. [*] 6 fixable with the `--fix` option.
 
 $ mypy report.py --strict
 report.py:5: error: Function is missing a type annotation
@@ -183,12 +205,15 @@ report.py:13: error: Missing return statement
 After `ruff check --fix`, `ruff format` and fixing the rest by hand:
 
 ```python
-def total(items: list[dict], discount: float = 0.0) -> float:
-    prices = [item["price"] for item in items]
+from typing import Any
+
+
+def total(items: list[dict[str, Any]], discount: float = 0.0) -> float:
+    prices: list[float] = [item["price"] for item in items]
     return sum(prices) * (1 - discount)
 
 
-def find(items: list[dict], name: str) -> dict | None:
+def find(items: list[dict[str, Any]], name: str) -> dict[str, Any] | None:
     for item in items:
         if item["name"] == name:
             return item
@@ -241,7 +266,8 @@ pre-commit run --all-files
 
 ## Step-by-step walkthrough
 
-1. `F401` unused imports and `I001` import order are pure noise; `--fix` removes and sorts them.
+1. `F401` unused imports, `I001` import order and `E401` (two imports on one line) are pure noise; `--fix` removes and
+   sorts them. `E701` (an `if` and its body on one line) disappears when you run the formatter.
 2. `B006` is a **real bug**: `seen=[]` is shared between calls, so the list grows forever. Bugbear rules are the most
    valuable for beginners.
 3. `E711`: `== None` can be fooled by objects that override `__eq__`; `is None` is always correct.
@@ -254,6 +280,54 @@ pre-commit run --all-files
 8. pre-commit runs the same versions of the tools for everyone. Run the same commands in CI (for example a GitHub
    Actions job) so nothing unchecked is merged.
 
+## Another worked example
+
+A linter is not magic: it reads your code as a tree and looks for suspicious shapes, **without running it**. Python
+exposes that tree through the standard `ast` module, so you can build a two-rule linter yourself and see what ruff
+does on a much larger scale.
+
+```python
+import ast
+
+SOURCE = '''
+def add_tag(tag, tags=[]):
+    if tag == None:
+        return tags
+    tags.append(tag)
+    return tags
+'''
+
+
+def lint(source):
+    findings = []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.FunctionDef):
+            for default in node.args.defaults:
+                if isinstance(default, (ast.List, ast.Dict, ast.Set)):
+                    findings.append((default.lineno, "B006 mutable default argument"))
+        if isinstance(node, ast.Compare):
+            for op, right in zip(node.ops, node.comparators):
+                is_none = isinstance(right, ast.Constant) and right.value is None
+                if isinstance(op, ast.Eq) and is_none:
+                    findings.append((node.lineno, "E711 use 'is None'"))
+    return sorted(findings)
+
+
+for line, message in lint(SOURCE):
+    print(f"line {line}: {message}")
+print("findings:", len(lint(SOURCE)))
+```
+
+What is new here:
+
+* `ast.parse` turns source text into a tree of nodes; `ast.walk` visits every one of them. `SOURCE` is never
+  executed, so a linter can check code that would crash or delete files.
+* Each rule is just a pattern: "a function whose default is a list, dict or set display" and "an `==` whose right
+  side is `None`".
+* Rules work on structure, not text, so a `== None` inside a comment or a string would not be reported.
+* The output is `line 2: B006 mutable default argument`, `line 3: E711 use 'is None'` and `findings: 2`. (Line 1 of
+  `SOURCE` is the empty line after the opening quotes.)
+
 ## Common mistakes
 
 * **Fighting the formatter** - hand-aligning code that the next format run undoes. Accept the formatter's style.
@@ -263,6 +337,20 @@ pre-commit run --all-files
   dependencies.
 * **Running black and ruff format together** with different line lengths - they fight. Pick one formatter.
 * **Treating a clean lint as proof of correctness.** Tools catch classes of mistakes; tests prove behaviour.
+
+## Try it yourself
+
+Three short drills. Do the first in the Playground; the other two need ruff and mypy installed in a venv.
+
+1. **Add a rule.** Extend `lint` to report a bare `except:` (an `ast.ExceptHandler` whose `type` is `None`) and test
+   it on a short `try` block. *Expected:* one extra finding on the line of the `except:`.
+2. **Let ruff fix.** Save a file containing only `import os` and run `ruff check file.py`, then again with `--fix`.
+   *Expected:* first an `F401` finding, then `Found 1 error (1 fixed, 0 remaining).`
+3. **Catch a type error.** Write `def double(n: int) -> int: return n * 2` followed by `double("a")` and run `mypy`.
+   *Expected:* an error about argument 1 having type `str` where `int` is expected - although Python itself would
+   run the line without complaint.
+
+When a tool complains, read the rule code and look up why the rule exists before you change the code.
 
 ## Mini assignment
 

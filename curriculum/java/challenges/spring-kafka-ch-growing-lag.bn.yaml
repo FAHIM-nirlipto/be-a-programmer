@@ -1,0 +1,47 @@
+title: একটি partition পিছিয়ে পড়ছে
+objective: consumer lag ও log-এর একটি অংশ মিলিয়ে বের করা, একটি partition-এ consumer group কেন এগোচ্ছে না।
+instructions: |
+  একটি কাল্পনিক courier কোম্পানি `delivery` group দিয়ে `order-events` পড়ে। topic-এ 3টি partition, service চলে
+  `concurrency = "3"` দিয়ে। 09:40 থেকে কিছু গ্রাহক তাদের tracking number-এর অপেক্ষায় আছেন। 10:00টায় এবং আবার 10:10-এ আপনি
+  `kafka-consumer-groups.sh --describe --group delivery` চালালেন (সংক্ষিপ্ত আকারে):
+
+  ```text
+  10:00  TOPIC         PARTITION  CURRENT-OFFSET  LOG-END-OFFSET  LAG   CONSUMER-ID
+         order-events  0          48210           48212           2     delivery-1
+         order-events  1          47655           49020           1365  delivery-2
+         order-events  2          48004           48004           0     delivery-3
+
+  10:10  order-events  0          48905           48905           0     delivery-1
+         order-events  1          47655           49730           2075  delivery-2
+         order-events  2          48691           48693           2     delivery-3
+  ```
+
+  log-এ প্রতি সেকেন্ডে একই লাইন আসছে:
+
+  ```text
+  ERROR partition=1 offset=47655 UnknownDistrictException: district 'Dhakka' does not exist
+  ERROR partition=1 offset=47655 UnknownDistrictException: district 'Dhakka' does not exist
+  ```
+
+  configuration-এ আছে `new DefaultErrorHandler(new FixedBackOff(1000, FixedBackOff.UNLIMITED_ATTEMPTS))`।
+question: কী ঘটছে, আর সঠিক স্থায়ী সমাধান কোনটি?
+options:
+  - "এই চাপের জন্য তিনটি consumer কম। concurrency বাড়িয়ে 6 করুন, যাতে partition 1 দুটি consumer ভাগ করে নেয়।"
+  - "broker partition 1-এর committed offset হারিয়ে ফেলেছে। group-এর offset সর্বশেষ অবস্থানে reset করুন।"
+  - "কখনো সফল হবে না এমন একটি record অনন্তকাল retry হচ্ছে এবং partition 1-এ তার পেছনের সবকিছু আটকে রাখছে। এই exception-এ retry বাদ দিন, বাকিগুলোর সীমা বেঁধে দিন, আর ব্যর্থ record alarm-সহ dead-letter topic-এ পাঠান।"
+  - "key খারাপভাবে বাছা, তাই প্রায় সব অর্ডার partition 1-এ গিয়ে পড়ছে। চাপ ছড়াতে random key দিন।"
+hints:
+  - প্রতিটি partition-এর 10:00 ও 10:10-এর CURRENT-OFFSET মিলিয়ে দেখুন। কোনটি একটুও নড়েনি?
+  - যে consumer শুধু ধীর, সে-ও সামনে এগোয়। offset 47655 নিয়ে log কী বলছে?
+  - আরেকবার চেষ্টা করলে কি 'Dhakka' নামে কোনো জেলা থাকবে? আর একটি partition একই group-এর কয়টি consumer পড়তে পারে?
+explanation: |
+  দুই সময়েই partition 1-এর committed offset 47655, অথচ log-এর শেষ প্রান্ত বেড়েই চলেছে। অর্থাৎ consumer ধীর নয়, **আটকে আছে**, আর কোন
+  record-এ আটকে আছে log তা বলেই দিচ্ছে: offset 47655, ভুল বানানের একটি জেলা। চেষ্টার কোনো সীমা না থাকায় handler এটি অনন্তকাল আবার করে,
+  আর এই partition-এর পরের সব অর্ডার অপেক্ষায় থাকে - যদিও সেগুলোর কোনো দোষ নেই।
+
+  concurrency বাড়ালে লাভ নেই: একটি group-এ একটি partition একটি consumer-এর, বাড়তি তিনটি বসে থাকত। সর্বশেষ অবস্থানে reset করলে alarm
+  থামত ঠিকই, কিন্তু 2,000-এরও বেশি অর্ডার ফেলে দিয়ে। key-ও ঠিক আছে: দশ মিনিটে তিনটি partition-এরই শেষ প্রান্ত প্রায় 700 করে বেড়েছে,
+  অর্থাৎ চাপ সমানভাবেই ছড়ানো। random key দিলে কেবল ক্রমটাই নষ্ট হতো।
+
+  `UnknownDistrictException`-এর মতো স্থায়ী error-এর জায়গা retry না করার তালিকায়; সাময়িকগুলো পায় সীমিত কয়েকটি চেষ্টা। তারপর
+  record-টি যায় `order-events-dlt`-এ, partition চলতে থাকে, আর একজন মানুষ জেলার নাম ঠিক করে event-টি আবার পাঠাতে পারেন।

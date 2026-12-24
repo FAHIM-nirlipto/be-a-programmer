@@ -50,6 +50,28 @@ quiz:
       print(m.predict([[7], [8]]))
     answer: "[30.0, 30.0]"
     explanation: fit learns one number (the mean of y = 30.0) and stores it in an attribute ending in _. predict returns it for every row - a baseline model.
+  - type: output
+    question: What does this print?
+    code: |
+      class MaxScaler:
+          def fit(self, values):
+              self.max_ = max(values)
+              return self
+          def transform(self, values):
+              return [v / self.max_ for v in values]
+      s = MaxScaler().fit([2, 4, 8])
+      print(s.transform([4, 16]))
+    answer: "[0.5, 2.0]"
+    explanation: fit learned max_ = 8 from the training values. transform reuses it, so 16 becomes 2.0; it is not refitted on the new data.
+  - type: choice
+    question: A new classifier reaches 92% accuracy, and DummyClassifier(strategy="most_frequent") also reaches 92%. What does that tell you?
+    options:
+      - "The classifier is excellent"
+      - "The classifier has not shown any skill beyond always predicting the most common class"
+      - "The dummy model has overfitted"
+      - "The test set must be bigger than the training set"
+    answer: 1
+    explanation: A baseline shows the score available without learning from the features. A model must beat it to prove that it learned something useful.
 exercise:
   prompt: >
     Complete the `NearestCentroid` estimator: `fit` stores the mean point of each class (already done) and
@@ -161,8 +183,8 @@ Everything in scikit-learn is an **estimator** - an object with settings and a `
 * **Hyperparameters** are set when you create the object: `KNeighborsClassifier(n_neighbors=5)`. You choose them.
 * **`fit(X, y)`** learns from data. Learned values are stored in attributes ending with an underscore:
   `coef_`, `mean_`, `classes_`. `fit` returns the estimator itself, so you can chain: `Model().fit(X, y)`.
-* **Predictors** (models) add `predict(X)`; classifiers often add `predict_proba(X)` and every model has
-  `score(X, y)` (accuracy for classifiers, R² for regressors).
+* **Predictors** (models) add `predict(X)`; classifiers often add `predict_proba(X)`, and classifiers and
+  regressors have `score(X, y)` (accuracy for classifiers, R² for regressors).
 * **Transformers** (scalers, encoders, imputers) add `transform(X)`; `fit_transform(X)` is a shortcut for fit
   then transform **on the same data** - use it on training data only.
 
@@ -247,6 +269,50 @@ print(dict(zip(X.columns, model.coef_.round(2))))
    the trailing underscore, as in scikit-learn), and its `predict` picks the closest centroid. That is exactly the
    shape of every real estimator - only the maths inside changes.
 
+## Another worked example
+
+The lesson exercise builds a predictor. Here you build the other kind of estimator, a **transformer**: a small
+version of scikit-learn's `SimpleImputer` that fills missing values with the column mean.
+
+```python
+class MeanImputer:
+    def fit(self, X):
+        columns = list(zip(*X))
+        self.means_ = []
+        for col in columns:
+            known = [v for v in col if v is not None]
+            self.means_.append(sum(known) / len(known))
+        return self
+
+    def transform(self, X):
+        return [[self.means_[i] if v is None else v for i, v in enumerate(row)] for row in X]
+
+    def fit_transform(self, X):
+        return self.fit(X).transform(X)
+
+
+X_train = [[2, 80], [4, None], [None, 90], [6, 70]]
+X_test = [[None, None], [10, 100]]
+
+imputer = MeanImputer()
+filled_train = imputer.fit_transform(X_train)     # learn from train
+filled_test = imputer.transform(X_test)           # only reuse
+
+print("learned means_:", imputer.means_)
+print("train:", filled_train)
+print("test: ", filled_test)
+print("fit returns self:", imputer.fit(X_train) is imputer)
+```
+
+What is new here:
+
+* A transformer has `transform` instead of `predict`, and `fit` needs no `y`.
+* `zip(*X)` turns rows into columns, so one mean is learned per feature: `learned means_: [4.0, 80.0]`.
+* `fit_transform` is nothing more than `fit` followed by `transform` on the same data; it prints
+  `train: [[2, 80], [4, 80.0], [4.0, 90], [6, 70]]`.
+* The test row with two gaps gets the **training** means: `test:  [[4.0, 80.0], [10, 100]]`.
+* Because `fit` returns `self`, the last line prints `fit returns self: True`.
+
 ## Common mistakes
 
 * **Passing a 1-D X**: `model.fit(df["area"], y)` raises "Expected 2D array". Use `df[["area"]]`.
@@ -255,6 +321,19 @@ print(dict(zip(X.columns, model.coef_.round(2))))
 * **No baseline**, so nobody knows whether R² 0.4 is good or bad for this problem.
 * **Forgetting `random_state`** and getting different numbers each run.
 * **Reading `coef_` of unscaled features** as importance - coefficients depend on units.
+
+## Try it yourself
+
+Write each class in plain Python with the same `fit` contract.
+
+1. `MostFrequent`: `fit(X, y)` stores the commonest label in `label_`; `predict(X)` returns it for every row. Fit it
+   with `y = ["a", "b", "b"]` and predict two rows. *Expected:* `['b', 'b']`.
+2. `MinMax`: `fit(values)` stores `min_` and `max_`; `transform` scales with them. Fit on `[10, 20, 30]` and
+   transform `[25, 40]`. *Expected:* `[0.75, 1.5]`.
+3. Add `score(X, y)` to `MostFrequent` that returns the accuracy. Score it on 4 rows with
+   `y = ["b", "a", "b", "b"]`. *Expected:* `0.75`.
+
+Keep every learned value in an attribute that ends with an underscore.
 
 ## Mini assignment
 

@@ -54,6 +54,36 @@ quiz:
       - "DriverManager cannot run SELECT queries"
     answer: 1
     explanation: Creating a TCP connection and authenticating takes milliseconds to seconds. A pool hands out ready connections and limits how many exist.
+  - type: output
+    question: "A DAO needs one ? for every value in an IN (...) list. What does this print?"
+    code: |
+      import java.util.*;
+
+      public class Main {
+          public static void main(String[] args) {
+              List<String> cities = List.of("Dhaka", "Khulna", "Sylhet");
+              String marks = String.join(", ", Collections.nCopies(cities.size(), "?"));
+              System.out.println("WHERE city IN (" + marks + ")");
+              for (int i = 0; i < cities.size(); i++) {
+                  System.out.println((i + 1) + " -> " + cities.get(i));
+              }
+          }
+      }
+    answer: |
+      WHERE city IN (?, ?, ?)
+      1 -> Dhaka
+      2 -> Khulna
+      3 -> Sylhet
+    explanation: Only question marks are joined into the SQL text, never the values. Each value is then bound to its own parameter, and parameter numbers start at 1.
+  - type: choice
+    question: A search screen lets the user pick the column to sort by. Why can you not just write ORDER BY ? and bind the column name, and what should you do instead?
+    options:
+      - "ORDER BY ? is slower, so build the text directly from the user's input"
+      - "A parameter is sent as a value, not as a column name, so map the user's choice to a fixed list of allowed column names"
+      - "JDBC supports it only for numbers, so convert the name to a number"
+      - "Sorting must always be done in Java"
+    answer: 1
+    explanation: Placeholders stand for values only. Identifiers must be part of the SQL text, so they have to come from your own allow-list, never directly from input.
 exercise:
   prompt: >
     Below is a tiny `FakeResultSet` that behaves like JDBC's: call `next()` to move to a row, then read columns
@@ -309,6 +339,53 @@ The concatenated query's `WHERE` clause is now always true - it returns every cu
 7. In production you would not call `DriverManager` per query; a `DataSource` backed by **HikariCP** (Spring Boot's
    default pool) hands out already-open connections.
 
+## Another worked example
+
+The first DAO had one fixed filter. A search screen is harder: the user may give a city, a name fragment, both or
+neither, and may choose the sort column. You have to build the SQL text at run time **without** ever putting user
+input into it.
+
+```java
+import java.util.*;
+
+public class Main {
+    static final Set<String> SORTABLE = Set.of("name", "city", "joined_on");
+
+    static void search(String city, String namePart, String sortBy) {
+        StringBuilder sql = new StringBuilder("SELECT id, name FROM customers WHERE 1 = 1");
+        List<Object> params = new ArrayList<>();
+        if (city != null) {
+            sql.append(" AND city = ?");
+            params.add(city);
+        }
+        if (namePart != null) {
+            sql.append(" AND name LIKE ?");
+            params.add("%" + namePart + "%");
+        }
+        // a column name cannot be a parameter: accept only known names
+        String column = SORTABLE.contains(sortBy) ? sortBy : "name";
+        sql.append(" ORDER BY ").append(column);
+        System.out.println(sql);
+        System.out.println("params = " + params);
+    }
+
+    public static void main(String[] args) {
+        search("Dhaka", null, "joined_on");
+        search(null, "ar", "name; DROP TABLE customers");
+    }
+}
+```
+
+What is new here:
+
+* The SQL text grows only from **your own fixed pieces**. User values go into `params` and are bound later with
+  `ps.setObject(i + 1, params.get(i))`.
+* `WHERE 1 = 1` lets every optional filter start with `AND`, so you do not need to track which one is first.
+* The `%` wildcards belong to the **value**, not to the SQL text: `name LIKE ?` with the parameter `%ar%`.
+* The `ORDER BY` column comes from an allow-list. The hostile second sort value is silently replaced by `name`.
+* The output is the query ending `AND city = ? ORDER BY joined_on` with `params = [Dhaka]`, then the query ending
+  `AND name LIKE ? ORDER BY name` with `params = [%ar%]`.
+
 ## Common mistakes
 
 * **Concatenating input into SQL.** Use `?` parameters for every value. (Table and column names cannot be
@@ -321,6 +398,20 @@ The concatenated query's `WHERE` clause is now always true - it returns every cu
 * **The N+1 problem.** Running one query for a list of orders and then one more query *per order* for its items.
   Use a JOIN or an `IN (...)` query instead.
 * **`getInt` on a NULL column** returns `0`. Call `rs.wasNull()` or use `getObject(col, Integer.class)`.
+
+## Try it yourself
+
+Three short drills. Use the runnable example above in the Playground.
+
+1. **No filters.** Call `search(null, null, "city")`. *Expected:* the query ends with `WHERE 1 = 1 ORDER BY city` and
+   the next line is `params = []`.
+2. **One more filter.** Add an optional `Integer maxId` that appends ` AND id <= ?`. Call it with city `Dhaka` and
+   `maxId` 10. *Expected:* two `?` in the query and `params = [Dhaka, 10]`.
+3. **Refuse instead of replace.** Change the sort check so an unknown column throws `IllegalArgumentException`, catch
+   it in `main` and print `rejected`. *Expected:* the hostile call prints `rejected` and no query.
+
+If your query looks wrong, print it together with the parameters: count the question marks and make sure there is
+exactly one value for each.
 
 ## Mini assignment
 

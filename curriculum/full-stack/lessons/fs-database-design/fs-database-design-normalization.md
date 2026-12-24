@@ -53,6 +53,28 @@ quiz:
       EXPLAIN QUERY PLAN SELECT id, status FROM orders WHERE customer_id = 1;
     answer: "SEARCH orders USING INDEX idx_orders_customer (customer_id=?)"
     explanation: SEARCH ... USING INDEX means SQLite jumps straight to the matching entries. Without the index the plan says SCAN orders - every row is read. (If you selected only id, SQLite would even say COVERING INDEX, because the index alone holds everything the query needs.)
+  - type: output
+    question: A wide export is split with SELECT DISTINCT. What does this print?
+    code: |
+      import sqlite3
+      db = sqlite3.connect(":memory:")
+      db.execute("CREATE TABLE export (receipt INTEGER, phone TEXT, name TEXT)")
+      db.executemany("INSERT INTO export VALUES (?, ?, ?)",
+                     [(1, "0171", "Rafi"), (2, "0181", "Mita"), (3, "0171", "Rafi")])
+      db.execute("CREATE TABLE students AS SELECT DISTINCT phone, name FROM export")
+      print(db.execute("SELECT COUNT(*) FROM export").fetchone()[0],
+            db.execute("SELECT COUNT(*) FROM students").fetchone()[0])
+    answer: "3 2"
+    explanation: There are 3 receipts but only 2 different (phone, name) pairs. DISTINCT stores each student fact once.
+  - type: choice
+    question: You must rename the column `customers.name` to `full_name` while the old version of the app is still running during the deploy. Which approach is safe?
+    options:
+      - "Rename the column in one migration and deploy the new code right after"
+      - "Add full_name, write to both columns and backfill, switch reads, and drop name in a later release"
+      - "Edit the very first migration file so the column was always called full_name"
+      - "Drop name first, then add full_name"
+    answer: 1
+    explanation: Expand and contract keeps both old and new code working at every moment. A direct rename or drop breaks the version that still uses the old column name.
 exercise:
   prompt: >
     The migration runner below re-runs every migration on every start, so the second start crashes. Make it apply
@@ -240,6 +262,59 @@ class Student(models.Model):
    add the new column, write to both, switch reads, then drop the old one - so the old and new app versions can run
    side by side during a deploy.
 
+## Another worked example
+
+The code example only *showed* the repetition. Now let us actually **normalize** a wide table: a tuition centre's
+receipt export becomes two tables, and the data is moved with `INSERT ... SELECT`.
+
+```sql dataset=school
+CREATE TABLE receipt_export (receipt_no INTEGER, student_phone TEXT, student_name TEXT, month TEXT, fee INTEGER);
+INSERT INTO receipt_export VALUES
+ (101, '01711000001', 'Rafi Islam', '2025-01', 1500),
+ (102, '01811000002', 'Mita Das',   '2025-01', 1200),
+ (103, '01711000001', 'Rafi Islam', '2025-02', 1500);
+
+CREATE TABLE pupils (
+    id    INTEGER PRIMARY KEY,
+    phone TEXT NOT NULL UNIQUE,
+    name  TEXT NOT NULL
+);
+CREATE TABLE receipts (
+    receipt_no INTEGER PRIMARY KEY,
+    pupil_id   INTEGER NOT NULL REFERENCES pupils(id),
+    month      TEXT NOT NULL,
+    fee        INTEGER NOT NULL CHECK (fee > 0),
+    UNIQUE (pupil_id, month)
+);
+
+INSERT INTO pupils (phone, name)
+SELECT DISTINCT student_phone, student_name FROM receipt_export ORDER BY student_phone;
+
+INSERT INTO receipts (receipt_no, pupil_id, month, fee)
+SELECT e.receipt_no, p.id, e.month, e.fee
+FROM receipt_export e
+JOIN pupils p ON p.phone = e.student_phone;
+
+UPDATE pupils SET name = 'Rafiul Islam' WHERE phone = '01711000001';
+
+SELECT r.receipt_no, p.name, r.month, r.fee
+FROM receipts r
+JOIN pupils p ON p.id = r.pupil_id
+ORDER BY r.receipt_no;
+```
+
+What is new here:
+
+* `SELECT DISTINCT` builds the parent table first, so each student is stored once; the child rows are then loaded by
+  joining back on the old identifying column (`phone`).
+* A single `UPDATE` corrects the name, and **both** of Rafi's receipts (101 and 103) now show `Rafiul Islam`. That
+  is the update anomaly gone.
+* `UNIQUE (pupil_id, month)` is a business rule in the schema: one receipt per student per month.
+* The result has three rows: `101 | Rafiul Islam | 2025-01 | 1500`, `102 | Mita Das | 2025-01 | 1200` and
+  `103 | Rafiul Islam | 2025-02 | 1500`.
+* Real data is messier: if one phone appeared with two spellings of a name, `pupils.phone UNIQUE` would reject the
+  load, so you clean the data first.
+
 ## Common mistakes
 
 * **Over-normalizing simple values**, such as a separate table for a two-value status. A `CHECK` constraint is
@@ -252,6 +327,20 @@ class Student(models.Model):
   through migrations.
 * **Editing a migration that already ran.** Fix forward with a new one.
 * **Destructive migrations without a plan** - dropping or renaming a column the currently deployed code still reads.
+
+## Try it yourself
+
+Use the `school` dataset in the editor.
+
+1. **Read a plan.** Run `EXPLAIN QUERY PLAN SELECT * FROM enrollments WHERE course_id = 1;`. *Expected:* the detail
+   column says `SCAN enrollments`, because `course_id` is not the first column of the primary key.
+2. **Add the index.** Create `idx_enrollments_course` on `enrollments(course_id)` and run the plan again in the same
+   run. *Expected:* `SEARCH enrollments USING INDEX idx_enrollments_course (course_id=?)`.
+3. **Find the violation.** A table `courses_wide(course_id, title, teacher_id, teacher_email)` has the key
+   `course_id`. Name the normal form it breaks and write the two tables that fix it. *Expected:* 3NF, because
+   `teacher_email` depends on `teacher_id`; the fix is `courses(id, title, teacher_id)` and `teachers(id, email)`.
+
+Before adding any index, write down the query it serves. If you cannot name one, you probably do not need it.
 
 ## Mini assignment
 

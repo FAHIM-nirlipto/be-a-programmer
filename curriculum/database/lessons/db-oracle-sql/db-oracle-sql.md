@@ -45,6 +45,21 @@ quiz:
       SELECT CASE 2 WHEN 1 THEN 'one' WHEN 2 THEN 'two' ELSE 'many' END;
     answer: "two"
     explanation: A simple CASE compares the value with each WHEN. Oracle's DECODE(2, 1, 'one', 2, 'two', 'many') does the same thing.
+  - type: output
+    question: What does this SQLite query return?
+    code: |
+      SELECT CASE WHEN '' IS NULL THEN 'null' ELSE 'text' END;
+    answer: "text"
+    explanation: SQLite follows the standard, where an empty string is a real value and not NULL. The same test on Oracle returns 'null', which is why code moved between the two can behave differently.
+  - type: choice
+    question: A table has rows hired on 2024-06-03 at various times of day. Which Oracle condition finds all of them and can still use an index on hired_on?
+    options:
+      - "WHERE hired_on = DATE '2024-06-03'"
+      - "WHERE TRUNC(hired_on) = DATE '2024-06-03'"
+      - "WHERE hired_on >= DATE '2024-06-03' AND hired_on < DATE '2024-06-04'"
+      - "WHERE TO_CHAR(hired_on, 'YYYY-MM-DD') = '2024-06-03'"
+    answer: 2
+    explanation: The half-open range includes every time of the day and leaves the column bare. The first option finds only midnight, and the other two wrap the column in a function.
 ---
 
 ## Why it matters
@@ -76,7 +91,8 @@ Two Oracle rules surprise everyone. First, **a zero-length string is NULL**: `''
 `WHERE name = ''` never matches anything. Second, Oracle `DATE` always contains a time; `WHERE hire_date =
 DATE '2024-06-03'` misses a row stored as 3 June at 14:00. Use a range or `TRUNC(hire_date)`.
 
-Oracle Database **23ai** (the current long-term release, successor of 19c) added several things SQLite users take
+Oracle Database **23ai** (the successor of 19c; since October 2025 Oracle
+continues it as the long-term release **Oracle AI Database 26ai**, which keeps these features) added several things SQLite users take
 for granted: `SELECT 1;` without `FROM dual`, a real `BOOLEAN` type, `CREATE TABLE IF NOT EXISTS` / `DROP TABLE IF
 EXISTS`, and `GROUP BY` on a column alias. In 19c you still need the old forms.
 
@@ -183,6 +199,38 @@ container.
 8. `FETCH FIRST 5 ROWS ONLY` is applied **after** `ORDER BY`, so it really returns the five highest salaries.
 9. The SQLite version uses `COALESCE`, `CASE`, `||` and `LIMIT` - all of which (except `LIMIT`) also work in Oracle.
 
+## Another worked example
+
+The first report took the top rows of the whole table. A harder and very common question is "the top 2 **in each
+group**". `FETCH FIRST` cannot do that; the window function `ROW_NUMBER()` can, and it is written the same way in
+Oracle and SQLite. Here we want the two most expensive products of each category.
+
+```sql dataset=shop
+SELECT category, product, price
+FROM (
+    SELECT c.name AS category,
+           p.name AS product,
+           p.price,
+           ROW_NUMBER() OVER (PARTITION BY c.id
+                              ORDER BY p.price DESC) AS rn
+    FROM   products p
+    JOIN   categories c ON c.id = p.category_id
+) ranked
+WHERE  rn <= 2
+ORDER BY category, price DESC;
+```
+
+What is new here:
+
+* `PARTITION BY c.id` restarts the numbering at 1 for every category. `ORDER BY p.price DESC` inside `OVER` decides
+  who gets number 1.
+* The number cannot be filtered in the same query block, because window functions run after `WHERE`. So we wrap the
+  query and filter `rn` outside, the same shape as the inline-view fix for `ROWNUM`.
+* `ranked` is written without `AS`: Oracle does not accept `AS` before a table alias (it does allow it before a
+  column alias).
+* The result has 10 rows, two for each of the 5 categories. Electronics, for example, gives
+  `Noise Cancelling Headphones` (9800) and `Mechanical Keyboard` (5400).
+
 ## Common mistakes
 
 * **`WHERE col = ''` in Oracle.** It matches nothing because `''` is NULL. Write `WHERE col IS NULL`.
@@ -194,6 +242,19 @@ container.
 * **Using `VARCHAR`.** Oracle recommends `VARCHAR2`; `VARCHAR` is reserved for possible future semantics.
 * **Assuming 23ai syntax on a 19c server.** Check `SELECT banner_full FROM v$version;` before using `IF NOT EXISTS` or
   `BOOLEAN` columns.
+
+## Try it yourself
+
+Three short drills. Use only portable SQL, so each query would also run on Oracle. Write them in the SQL
+Playground on the `hr` dataset.
+
+1. **NVL the portable way.** Show the first name and department id of the employee with id 17, printing
+   `UNASSIGNED` when there is no department. *Expected:* `Pavel UNASSIGNED`.
+2. **DECODE as CASE.** For the departments, print the name and `HQ` when the location is `Dhaka`, otherwise
+   `Branch`. Count how many are `Branch`. *Expected:* `2`.
+3. **Top per group.** With `ROW_NUMBER()`, show the best paid employee of department 3. *Expected:* `Imtiaz 120000`.
+
+Next to each answer, write how an older Oracle code base would have spelled it (`NVL`, `DECODE`, `ROWNUM`).
 
 ## Mini assignment
 

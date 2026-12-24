@@ -53,6 +53,25 @@ quiz:
     options: ["String::toUpperCase", "s::toUpperCase", "String.toUpperCase()", "this::toUpperCase"]
     answer: 0
     explanation: ClassName::instanceMethod calls the method on the lambda's parameter.
+  - type: output
+    question: What does this print?
+    code: |
+      List<Supplier<String>> suppliers = new ArrayList<>();
+      for (String name : List.of("a", "b")) {
+          suppliers.add(() -> name.toUpperCase());
+      }
+      System.out.println(suppliers.get(0).get() + suppliers.get(1).get());
+    answer: "AB"
+    explanation: The loop variable of a for-each loop is a new variable on every round and is never reassigned, so each lambda captures its own value. The bodies run later, when get() is called.
+  - type: choice
+    question: "What happens right after `Runnable r = () -> System.out.println(\"go\");`, before anyone calls r.run()?"
+    options:
+      - "go is printed once"
+      - "Nothing is printed; the behaviour is only stored in r"
+      - "A new thread starts and prints go"
+      - "It does not compile without parameters"
+    answer: 1
+    explanation: Writing a lambda creates an object that holds behaviour. The body runs only when the interface method is called.
 exercise:
   prompt: >
     The program sorts products with an anonymous inner class. Replace it with a lambda (or Comparator.comparing)
@@ -217,6 +236,57 @@ public class Main {
 6. `Comparator.comparing(String::length)` sorts by length; `thenComparing(Comparator.reverseOrder())` breaks ties
    in reverse alphabetical order: `[Dhaka, Sylhet, Khulna, Bogura]`.
 
+## Another worked example
+
+The first example created lambdas and called them on the spot. Lambdas become really useful when you **store them
+and pass them around**. Here a tiny calculator keeps its operations in a map, so adding a new command means adding
+one line instead of another `else if`.
+
+```java
+import java.util.*;
+import java.util.function.*;
+
+public class Main {
+    static void run(String command, int a, int b, Map<String, BinaryOperator<Integer>> ops) {
+        BinaryOperator<Integer> op = ops.get(command);
+        if (op == null) {
+            System.out.println(command + ": unknown command");
+            return;
+        }
+        System.out.println(command + " " + a + " " + b + " = " + op.apply(a, b));
+    }
+
+    public static void main(String[] args) {
+        Map<String, BinaryOperator<Integer>> ops = new LinkedHashMap<>();
+        ops.put("add", Integer::sum);
+        ops.put("sub", (a, b) -> a - b);
+        ops.put("max", Math::max);
+        ops.put("pow", (base, exp) -> {
+            int result = 1;
+            for (int i = 0; i < exp; i++) result *= base;
+            return result;
+        });
+
+        run("add", 7, 5, ops);
+        run("sub", 7, 5, ops);
+        run("max", 7, 5, ops);
+        run("pow", 2, 10, ops);
+        run("mod", 7, 5, ops);
+        System.out.println("Known: " + ops.keySet());
+    }
+}
+```
+
+What is new here:
+
+* A lambda is stored as a **map value** and chosen at run time. This is the simplest form of the "strategy" idea:
+  the behaviour is data.
+* `Integer::sum` and `Math::max` are static method references that fit `BinaryOperator<Integer>` because they take
+  two numbers and return one.
+* The `pow` entry uses a block body with its own loop and `return`; the other entries are single expressions.
+* The output is `add 7 5 = 12`, `sub 7 5 = 2`, `max 7 5 = 7`, `pow 2 10 = 1024`, `mod: unknown command` and
+  `Known: [add, sub, max, pow]`.
+
 ## Common mistakes
 
 * **Modifying a captured local variable.** Use a stream terminal operation (`count`, `sum`) or an
@@ -229,6 +299,22 @@ public class Main {
   interface that declares the exception.
 * **Comparators by subtraction.** `(a, b) -> a.price() - b.price()` can overflow for large values. Use
   `Integer.compare` or `Comparator.comparingInt`.
+
+## Try it yourself
+
+Three short drills. Put each in a `Main` class and run it.
+
+1. **A predicate.** Write an `IntPredicate` called `isEven` and print `isEven.test(10)` and `isEven.test(7)` on one
+   line. *Expected:* `true false`.
+2. **Sort two ways.** Sort `["banana", "kiwi", "apple", "fig"]` by length, then alphabetically, using
+   `Comparator.comparing(String::length).thenComparing(Comparator.naturalOrder())`.
+   *Expected:* `[fig, kiwi, apple, banana]`.
+3. **Your own functional interface.** Declare `interface Greeter { String greet(String name); }`, write a method
+   `static void greetAll(List<String> names, Greeter g)`, and call it with two different lambdas (English and
+   Banglish) for the list `["Mim"]`. *Expected:* `Hello, Mim` then `Kemon acho, Mim`.
+
+If the compiler says the target type is unclear, write the interface type on the left side - a lambda needs it to
+know which method it is implementing.
 
 ## Mini assignment
 

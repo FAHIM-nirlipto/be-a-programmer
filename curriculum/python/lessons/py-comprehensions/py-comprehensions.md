@@ -48,6 +48,22 @@ quiz:
       - "sum is written in C"
     answer: 1
     explanation: Without square brackets, the expression is a lazy generator. sum consumes the values one by one.
+  - type: output
+    question: What does this print?
+    code: |
+      gen = (n * 2 for n in range(3))
+      print(sum(gen), list(gen))
+    answer: "6 []"
+    explanation: sum consumes the generator completely, so nothing is left for list.
+  - type: choice
+    question: Which line is the best way to print every name in a list?
+    options:
+      - "[print(n) for n in names]"
+      - "for n in names: print(n)"
+      - "(print(n) for n in names)"
+      - "{print(n) for n in names}"
+    answer: 1
+    explanation: "Printing is a side effect, so use a plain loop. The bracket and brace forms build a useless collection of None, and the generator form prints nothing because it is never consumed."
 exercise:
   prompt: >
     Using a single list comprehension, build the list of prices including 15% VAT, rounded to 2 decimals, but only
@@ -172,6 +188,43 @@ print(lengths)
    comprehension inside a comprehension, turning rows into columns: `[[1, 4], [2, 5], [3, 6]]`.
 8. `dict(zip(keys, values))` is a handy alternative when you already have two parallel sequences.
 
+## Another worked example
+
+The first example worked on simple values. A teacher now has **nested** data: every student has a list of marks,
+some marks are missing (`None`), and we need averages, a ranking and the full list of subjects.
+
+```python
+students = [
+    {"name": "Rina", "marks": {"math": 82, "english": 74}},
+    {"name": "Karim", "marks": {"math": 35, "english": None}},
+    {"name": "Mitu", "marks": {"math": 91, "english": 88, "ict": 95}},
+]
+
+# drop missing marks inside every student
+clean = {s["name"]: [m for m in s["marks"].values() if m is not None] for s in students}
+print(clean)
+
+averages = {name: round(sum(ms) / len(ms), 1) for name, ms in clean.items() if ms}
+ranking = sorted(averages, key=averages.get, reverse=True)
+print([f"{pos}. {name} {averages[name]}" for pos, name in enumerate(ranking, start=1)])
+
+subjects = sorted({subject for s in students for subject in s["marks"]})
+print(subjects)
+
+first_fail = next((n for n, ms in clean.items() if any(m < 40 for m in ms)), "nobody")
+print(first_fail)
+```
+
+What is new here:
+
+* **A comprehension inside a dict comprehension** cleans each student's marks. `is not None` keeps a real mark of
+  `0`, which `if m` would wrongly drop. The first line is `{'Rina': [82, 74], 'Karim': [35], 'Mitu': [91, 88, 95]}`.
+* **The filter `if ms` protects against division by zero** for a student with no marks at all.
+* **`enumerate` inside a comprehension** adds positions: `['1. Mitu 91.3', '2. Rina 78.0', '3. Karim 35.0']`.
+* **A set comprehension with two `for` clauses** collects every subject once: `['english', 'ict', 'math']`.
+* **`next(generator, default)`** returns the first match and stops searching, or the default when there is none. The
+  last line is `Karim`.
+
 ## Common mistakes
 
 * **Using a comprehension for side effects.** `[print(x) for x in items]` builds a useless list of `None`s. Use a
@@ -188,6 +241,19 @@ gen = (n for n in range(3))
 print(list(gen))   # [0, 1, 2]
 print(list(gen))   # [] - the generator is already exhausted
 ```
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, and compare with the expected result.
+
+1. **Filter.** From `[3, 10, 7, 22, 5]` build the list of even numbers, each divided by 2 with `//`. *Expected:*
+   `[5, 11]`.
+2. **Choose.** Turn `[-2, 0, 5]` into the labels `neg`, `zero` or `pos` with one comprehension. *Expected:*
+   `['neg', 'zero', 'pos']`.
+3. **Invert.** From `{"a": 1, "b": 2, "c": 1}` build a dict from each value to the sorted list of its keys, using a
+   dict comprehension over a set of the values. *Expected:* `{1: ['a', 'c'], 2: ['b']}`.
+
+If a comprehension takes you more than one breath to read aloud, write the loop first and convert it afterwards.
 
 ## Mini assignment
 

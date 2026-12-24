@@ -47,6 +47,27 @@ quiz:
       - "Nothing; @Transactional only works on controllers"
     answer: 1
     explanation: Spring rolls back on unchecked exceptions (RuntimeException and Error) by default. Checked exceptions commit unless you set rollbackFor.
+  - type: output
+    question: "On the shop dataset (Wireless Mouse has stock 60), what is the final stock after this script?"
+    code: |
+      BEGIN;
+      UPDATE products SET stock = stock - 10 WHERE sku = 'EL-001';
+      SAVEPOINT s1;
+      UPDATE products SET stock = stock - 20 WHERE sku = 'EL-001';
+      ROLLBACK TO s1;
+      COMMIT;
+      SELECT stock FROM products WHERE sku = 'EL-001';
+    answer: "50"
+    explanation: ROLLBACK TO s1 undoes only what happened after the savepoint. The first update stays and is committed, so 60 - 10 = 50.
+  - type: choice
+    question: Two staff members open the same product, both see price 1200 and both save a new price. With a version column checked in the UPDATE, what happens to the second save?
+    options:
+      - "It silently overwrites the first"
+      - "It updates 0 rows, so the application can tell the user the data has changed"
+      - "The database deletes the product"
+      - "Both prices are stored in the same row"
+    answer: 1
+    explanation: The first save increases the version. The second still asks for the old version, matches no row, and the application sees an update count of 0. This is optimistic locking.
 exercise:
   prompt: >
     An in-memory bank transfers money between accounts. `transfer` debits first and credits second, but if the
@@ -283,6 +304,42 @@ public class OrderService {
    auto-commit mode - important when connections are returned to a pool.
 6. Spring's `@Transactional` generates the same begin/commit/rollback around the method through a proxy.
 
+## Another worked example
+
+The earlier examples protected a change from **failing halfway**. There is a second danger: two people editing the
+same row, where the later save silently destroys the earlier one (a **lost update**). A common protection is
+**optimistic locking**: every row carries a version number, and an update succeeds only if the version is still the
+one you read.
+
+```sql dataset=shop
+ALTER TABLE products ADD COLUMN version INTEGER NOT NULL DEFAULT 1;
+
+-- both admins opened the Mouse page and read version 1
+BEGIN;
+UPDATE products SET price = 1300, version = version + 1
+WHERE sku = 'EL-001' AND version = 1;
+SELECT changes() AS rows_by_first_admin;
+COMMIT;
+
+BEGIN;
+UPDATE products SET price = 1100, version = version + 1
+WHERE sku = 'EL-001' AND version = 1;
+SELECT changes() AS rows_by_second_admin;
+COMMIT;
+
+SELECT price, version FROM products WHERE sku = 'EL-001';
+```
+
+What is new here:
+
+* The condition `AND version = 1` turns "save my change" into "save my change **only if nobody else saved first**".
+* `changes()` is SQLite's count of rows changed by the last statement. In JDBC it is the number returned by
+  `executeUpdate()`.
+* The first update changes `1` row. The second changes `0` rows, without any error, so the application **must check
+  the count** and tell the user to reload.
+* The final row has price `1300` and version `2`: the first admin's change survived.
+* No lock is held while a person is looking at the screen. JPA offers the same idea with the `@Version` annotation.
+
 ## Common mistakes
 
 * **Forgetting `setAutoCommit(false)`.** Each statement commits on its own; a later failure cannot undo earlier ones.
@@ -295,6 +352,20 @@ public class OrderService {
   `@Transactional(rollbackFor = Exception.class)` if needed.
 * **Read-modify-write without protection.** `SELECT stock` in Java, subtract, then `UPDATE` can lose updates under
   concurrency. Update atomically in SQL (`stock = stock - ?`) or use locking/optimistic versioning.
+
+## Try it yourself
+
+Three short drills. The first two use the `shop` dataset in the SQL Playground.
+
+1. **Undo a delete.** In one script: `BEGIN`, delete all rows of `payments`, `ROLLBACK`, then count the payments.
+   *Expected:* `12`.
+2. **Half and half.** `BEGIN`, add `5` to the stock of `BK-003`, create a savepoint, add `100` more, roll back to the
+   savepoint and `COMMIT`. *Expected:* the stock of `BK-003` is `5`.
+3. **No overdraft.** In the exercise's `transfer`, also throw when the balance is smaller than the amount. Try to
+   send `900` from `rina` (balance `500`) and catch the error. *Expected:* `rina=500 omar=300 total=800`.
+
+After every experiment, run a `SELECT` to check the data itself rather than trusting that the script did what you
+meant.
 
 ## Mini assignment
 

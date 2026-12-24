@@ -1,0 +1,160 @@
+title: "Capstone: অনলাইনে বেতন, Business Case থেকে Acceptance পর্যন্ত"
+summary: |
+  বাস্তব মাপের একটি পরিবর্তন পুরোটা প্রস্তুত করুন: একটি কলেজ mobile wallet দিয়ে বেতন নিতে চায়। লিখুন business case, requirement, নিয়ম,
+  model, interface specification, traceability matrix আর acceptance test, সামলান একটি change request, আর শেষে একটি review board-এর
+  সামনে পুরো প্যাকেজের পক্ষে দাঁড়ান।
+scenario: |
+  সুরমা কলেজ (কাল্পনিক) প্রতি মাসে 3,000 শিক্ষার্থীর বেতন নেয়। পরিবারগুলো ব্যাংকের শাখায় নগদ জমা দিয়ে স্লিপটা অফিসে আনে। অফিস সহকারীরা
+  প্রতিটি স্লিপ দেখে student system-এ টাইপ করেন। কাল্পনিক কোম্পানি মেঘনা ওয়ালেট ফোনে পেমেন্টের প্রস্তাব দিয়েছে। অধ্যক্ষ জানুয়ারিতে শুরু
+  করতে চান। তাঁর কথা: "একটা পেমেন্ট বোতাম, এই তো।"
+
+  আপনি অ্যানালিস্ট। দুই সপ্তাহের interview, পর্যবেক্ষণ আর পুরোনো কাগজপত্র থেকে এই তথ্যগুলো এসেছে:
+
+  ```text
+  FACTS                                                              source
+  3,000 slips a month, about 2 minutes of typing each                 observation, 60 slips
+  4% of the slips are booked to the wrong student or month            correction file, last year
+  A correction takes about 15 minutes                                 estimate of two clerks
+  Two temporary clerks in the fee weeks: 240,000 taka a year          accounts
+  Bank charge for counting cash: 240,000 taka a year                  bank statements
+  About one third of the fees arrive after the 10th of the month      student system
+  ```
+
+  ```text
+  RULES AS PEOPLE TELL THEM
+  Accounts    "The fee is due on the 10th. After that there is a late fee of 50 taka."
+  Principal   "Children of staff pay half."
+  Notice      "Brothers and sisters: 25% off for the younger child."
+  Clerk       "If somebody pays for three months at once, we forget the late fee."
+  Wallet      "We tell you at once when a payment is made. Normally."
+  Accounts    "A payment exists when it is on the bank statement. That is the next working day."
+  ```
+
+  ```text
+  OPTIONS, net payments compared with doing nothing, in thousand taka
+  year                              0      1      2      3      4
+  BUY    ready fee system         -450     60    300    300    300
+  BUILD  own link to the wallet   -900    102    390    390    390
+  ```
+
+  Finance বিভাগ 12% discount rate ধরতে বলেছে। কাজের তৃতীয় সপ্তাহে নতুন একটা চাওয়া এল: "পরিবারগুলো যেন দুই ভাগেও টাকা দিতে পারে।" অন্য
+  যেকোনো বদলের মতো এটাকেও একটি change request হয়ে আসতে হবে।
+
+  সব কোম্পানি, মানুষ আর সংখ্যা বানানো। আসল কোনো স্কুল, ব্যাংক বা wallet-এর কাগজপত্র ব্যবহার করবেন না।
+functional:
+  - "একটি business case: অন্তত চারটি বিকল্প, payback, NPV, উল্টানোর বিন্দু, ঝুঁকি, আর প্রথম ছোট ধাপসহ একটি সুপারিশ"
+  - "RACI matrix-সহ stakeholder বিশ্লেষণ, আর কোন প্রশ্নের উত্তর কোন পদ্ধতিতে আসবে তা বলে এমন একটি elicitation পরিকল্পনা"
+  - "পরস্পর জড়িত 25 থেকে 40টি requirement-এর একটি নথি, যার অন্তত আটটি non-functional আর তিনটি transition requirement"
+  - "বেতন, ছাড় আর বিলম্ব ফি-র decision table; প্রতিটি ফাঁক ও conflict-এর সিদ্ধান্ত নেওয়া এবং লিখে রাখা"
+  - "ব্যতিক্রম, সময় ও হাতবদলসহ as-is আর to-be process model"
+  - "Extension ও guarantee-সহ দুটি সম্পূর্ণ use case, আর কানাগলি নেই এমন একটি পেমেন্টের state model"
+  - "Data dictionary-সহ একটি conceptual data model, যা আংশিক, দুবার আর ভুল পেমেন্ট দেখাতে পারে"
+  - "একটি interface specification: field mapping, একক, error টেবিল, উত্তর না এলে কী হবে, আর রোজকার reconciliation"
+  - "লক্ষ্য থেকে টেস্ট পর্যন্ত একটি traceability matrix, দুই দিক থেকেই যাচাই করা"
+  - "Entry ও exit criteria, বারোটি case আর সিদ্ধান্তের পাতাসহ একটি UAT পরিকল্পনা, আর impact analysis-সহ একটি change request"
+  - "Review board-এর জন্য দশ মিনিটের একটি উপস্থাপনা"
+nonFunctional:
+  - "একজন ডেভেলপার আর একজন টেস্টার আলাদাভাবে একটি requirement পড়ে একই আচরণের বর্ণনা দেন"
+  - "প্রতিটি নথিতে version, মালিক আর তারিখ আছে, আর শব্দগুলো ব্যবহার হয় সবার জন্য একটিই glossary-র সংজ্ঞা মেনে"
+  - "বর্ণনা করা কোনো পথেই টাকা হারাবে না, দুবার জমা হবে না, চিহ্ন না রেখেও জমা হবে না; বার্তা হারিয়ে গেলেও নয়"
+  - "ব্যক্তিগত ডেটা রাখা হয় কাজের জন্য যতটুকু লাগে শুধু ততটুকু, আর কে কত দিন তা দেখতে পারবেন প্যাকেজে তা লেখা"
+  - "যেসব পরিবারের স্মার্টফোন বা wallet নেই, তাদেরও টাকা দেওয়ার একটা উপায় থাকে"
+  - "প্রতিটি সংখ্যায় উৎসসহ চিহ্ন আছে: মাপা, হিসাব করে আন্দাজ, নাকি অনুমান"
+  - "প্যাকেজটা এত ছোট থাকে যে একজন মানুষই সেটা হালনাগাদ রাখতে পারেন"
+architecture: |
+  কারা আছেন, আর তাঁদের মধ্যে কী কী বার্তা যায়। এই তীরগুলোর যেকোনো একটি না এলে, দেরিতে এলে বা দুবার এলে কী হবে, specification-কে তার
+  উত্তর দিতে হবে।
+
+  ```text
+   FAMILY                 COLLEGE SYSTEM                MEGHNA WALLET              BANK
+     |  open bill               |                             |                     |
+     |------------------------->|                             |                     |
+     |                          |  request (bill no., paisa)  |                     |
+     |                          |---------------------------->|                     |
+     |  confirm with PIN        |                             |                     |
+     |------------------------------------------------------->|                     |
+     |                          |  webhook: PAID, reference   |                     |
+     |                          |<----------------------------|                     |
+     |  receipt                 |                             |  settlement         |
+     |<-------------------------|                             |-------------------->|
+     |                          |  next working day: statement                      |
+     |                          |<--------------------------------------------------|
+     |                          |  reconcile three lists      |                     |
+  ```
+
+  কোন নথি কোনটার ওপর নির্ভর করে:
+
+  ```text
+   business case --> goals --> requirements --> stories, rules, use cases --> tests --> UAT decision
+                       ^            |                    |                      |
+                       |            v                    v                      |
+                       |       process model     data model, interface          |
+                       +------------------ traceability matrix <----------------+
+                                                ^
+                                          change request
+  ```
+tasks:
+  - "Need statement লিখুন, আর হাতে থাকা কাঁচামাল থেকে তথ্য আর দাবি আলাদা করুন"
+  - "দুটি বিকল্পের হিসাব নিজে করুন, উল্টানোর বিন্দু বের করুন, আর নতুন সিস্টেম ছাড়া একটি বিকল্প যোগ করুন"
+  - "Elicitation-এর পরিকল্পনা করুন, অন্য মানুষ নিয়ে অন্তত তিনটি interview অভিনয় করুন, আর নোটগুলো নিশ্চিত করিয়ে নিন"
+  - "নিয়মগুলোর তিনটি বিরোধ খুঁজে বের করুন, প্রতিটির পাশে নির্দিষ্ট একটি পরিবার রাখুন, আর সিদ্ধান্তটা লিখে রাখুন"
+  - "Requirement লিখুন, তারপর দ্বিতীয় একজনকে দিয়ে দেখিয়ে নিন: শব্দ পরিষ্কার কি না, ব্যর্থ হলে কী হবে আছে কি না, ডিজাইন লুকিয়ে আছে কি না"
+  - "To-be process আঁকুন, আর শুধু কাগজের স্লিপের কারণে যেসব ধাপ ছিল সেগুলো বাদ দিন"
+  - "ঠিক কোন মুহূর্তে \"paid\" ধরা হবে ঠিক করুন, আর দেখুন process, state model, data model ও interface একই মুহূর্ত ধরছে কি না"
+  - "দুই দিক থেকেই interface specification লিখুন, আর একটি সাধারণ, একটি সব field-সহ সম্পূর্ণ আর একটি বেয়াড়া উদাহরণ দিয়ে পরীক্ষা করুন"
+  - "Traceability matrix বানান, আর প্রতিটি ফাঁক হয় বন্ধ করুন, নয় ব্যাখ্যা করুন"
+  - "দুই ভাগে টাকা দেওয়ার change request-টা এগিয়ে নিন: impact, বিকল্প, দাম ও সিদ্ধান্তসহ"
+  - "প্যাকেজটা চেনেন না এমন মানুষ দিয়ে কাগজে ছয়টি UAT case চালান, আর যা পেলেন তা ভাগ করুন"
+  - "দুই বা তিনজনের একটি review board-এর সামনে উপস্থাপন করুন, যাঁদের আগেই বলা আছে দ্বিমত করতে"
+milestones:
+  - id: m1
+    title: "আদৌ করা উচিত?"
+    description: "সমাধানের বর্ণনার আগেই সিদ্ধান্তটার প্রস্তুতি শেষ।"
+    acceptance:
+      - "নিজের হিসাব মেলানোর মানগুলোর সাথে মেলে: BUY-এর payback 2.3 বছর আর NPV প্রায় 247, BUILD-এর payback 3.0 বছর আর NPV প্রায় 27 (হাজার টাকায়)"
+      - "যেসব লাভ পেমেন্ট নয়, যেমন ছোট লাইন, সেগুলো নিজের মাপেই বলা হয়েছে, টাকায় বদলানো হয়নি"
+      - "লাভ কতটা কমলে BUY আর পোষাবে না, পাতাটা তা দেখায়"
+      - "সুপারিশে এমন একটি pilot আছে যা সবচেয়ে দুর্বল অনুমানটা পরীক্ষা করে"
+  - id: m2
+    title: "প্রয়োজন, requirement ও নিয়ম"
+    description: "কী লাগবে তা সম্পূর্ণ, সংগতিপূর্ণ, আর অনুমানমুক্ত।"
+    acceptance:
+      - "প্রতিটি requirement-এ ID, স্তর, উৎস, কারণ, অগ্রাধিকার আর যাচাইয়ের উপায় আছে"
+      - "কর্মীর সন্তান, ভাইবোন আর দেরিতে দেওয়া - এই তিনটির প্রতিটি combination-এর ঠিক একটি ফল আছে"
+      - "\"একসাথে তিন মাস\"-এর নিয়মটা accountable ব্যক্তি লিখিতভাবে হয় মেনে নিয়েছেন, নয় বাদ দিয়েছেন"
+      - "Transition requirement-এ আছে পুরোনো বকেয়া, প্রশিক্ষণ, আর যে সময়টা স্লিপ ও wallet পাশাপাশি চলবে"
+  - id: m3
+    title: "যেসব model একমত"
+    description: "Process, আচরণ, ডেটা আর interface একই গল্প বলে।"
+    acceptance:
+      - "শেষ নয় এমন প্রতিটি state থেকে বেরোনোর পথ আছে, উত্তর না এলেও"
+      - "Data model দেখাতে পারে তিন মাসের জন্য একটি পেমেন্ট, আবার এক মাসের জন্য দুটি পেমেন্ট"
+      - "একই reference নিয়ে বার্তা আবার এলে দ্বিতীয় কোনো পেমেন্ট তৈরি হয় না"
+      - "Reconciliation-এ প্রতিটি ধরনের অমিলের নাম, কে মেটাবেন আর কত সময়ের মধ্যে - সব আছে"
+      - "টাকা ও পয়সা, bill number ও student number - interface-এর দুই পাশেই এগুলোর সংজ্ঞা আছে"
+  - id: m4
+    title: "Trace করা ও গৃহীত"
+    description: "এই প্যাকেজ হাতে নিয়ে কলেজ চালু করার সিদ্ধান্ত নিতে পারে।"
+    acceptance:
+      - "Matrix-এ requirement ছাড়া কোনো লক্ষ্য নেই, টেস্ট ছাড়া কোনো must requirement নেই, requirement ছাড়া কোনো টেস্টও নেই"
+      - "প্রথম case চালানোর আগেই entry criteria, exit criteria আর কে সিদ্ধান্ত নেবেন তা ঠিক করা ছিল"
+      - "যা পাওয়া গেছে তা কারণসহ defect, change request, প্রশ্ন বা training-এ ভাগ করা"
+      - "Change request-এ সরাসরি ও পরোক্ষ প্রভাব দেখানো আছে, আর শেষে আছে সিদ্ধান্ত ও তারিখ"
+  - id: m5
+    title: "প্রশ্নের মুখে টেকা"
+    description: "যাঁরা লেখেননি তাঁদের প্রশ্নের মুখেও প্যাকেজটা টিকে থাকে।"
+    acceptance:
+      - "উপস্থাপনা শুরু হয় কোন সিদ্ধান্ত লাগবে তা দিয়ে, পদ্ধতি দিয়ে নয়"
+      - "যে প্রশ্নের উত্তর দেওয়া যায়নি, তার প্রতিটি একজন দায়িত্বশীলের নামসহ লেখা আছে"
+      - "আধা পৃষ্ঠায় লেখা আছে আজ হলে কী অন্যভাবে করতেন, নির্দিষ্ট দুটি উদাহরণসহ"
+      - "ভেতরের মন্তব্য বাদ দিয়ে ছোট একটি সংস্করণ portfolio-র জন্য তৈরি"
+reviewChecklist:
+  - "সিদ্ধান্ত নিতে অধ্যক্ষের জন্য প্রথম পৃষ্ঠাই যথেষ্ট"
+  - "কলেজের নিজের মানুষের সময়, প্রশিক্ষণ আর পাশাপাশি চলার সময়টার খরচ business case-এ ধরা আছে"
+  - "প্রতিটি নথিতে \"paid\"-এর মানে একই"
+  - "হারানো, দেরিতে আসা বা দুবার আসা বার্তা একটি নির্দিষ্ট state-এ গিয়ে শেষ হয়, আর পরিবার সৎ একটি লেখা দেখে"
+  - "Interview থেকে পাওয়া প্রতিটি বিরোধের সিদ্ধান্ত লেখা আছে, আর তা নিয়েছেন যাঁর নেওয়ার কথা তিনিই"
+  - "যেমন খুশি বেছে নেওয়া কয়েকটি requirement-এর প্রতিটি থেকে এক মিনিটের কম সময়ে লক্ষ্য ও টেস্টে পৌঁছানো যায়"
+  - "স্মার্টফোন নেই এমন পরিবারের কথা requirement, process আর acceptance test - তিন জায়গাতেই ভাবা হয়েছে"
+  - "Change request-টা ঠিক হওয়া requirement-এর সাথে মিলিয়ে দেখা হয়েছে; চোখ বুজে মেনে নেওয়া হয়নি, defect-ও বলা হয়নি"
+  - "প্যাকেজের কিছুই কোনো গোপন নথি থেকে আসেনি"

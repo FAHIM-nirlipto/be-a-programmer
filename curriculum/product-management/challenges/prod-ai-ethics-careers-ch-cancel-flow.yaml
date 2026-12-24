@@ -1,0 +1,45 @@
+id: prod-ai-ethics-careers-ch-cancel-flow
+title: "The test says it works"
+module: prod-ai-ethics-careers
+type: multiple-choice
+difficulty: medium
+minutes: 12
+objective: Judge an A/B test whose winner is unfair, and suggest a better way to the same goal.
+lessons: [prod-ai-ethics-careers, prod-experiments]
+instructions: |
+  An invented learning app offers a subscription for 300 taka a month. A colleague tested a new way to cancel:
+
+  | | A (today) | B (new) |
+  |---|---|---|
+  | Way to cancel | "Cancel" in the settings, two taps | Settings show only a phone number, open 10:00-13:00 |
+  | Text of the button to stay | "Keep my subscription" | "Yes, my child's education matters to me" |
+  | Cancelled within 30 days | 8% | **5%** (range of the difference: -4 to -2 points) |
+  | Complaints per 1,000 users | 2 | 11 |
+  | Payments disputed at the bank | 0.1% | 0.9% |
+
+  The test was planned and run correctly. The colleague writes, "Significant! 3 points less churn. That is the best result of the
+  year. Release?"
+question: What do you answer?
+options:
+  - "\"No. People did not decide to stay, they failed to leave. Let us keep A, ask why they cancel, and offer a pause.\""
+  - "\"Yes. The result is significant, the test was correct, and the business needs it. Complaints are normal after a change.\""
+  - "\"Yes, but only with a friendlier text on the button. The phone number can stay, because it brings most of the effect.\""
+  - "\"Not yet. Let us run the test for 90 days, because 30 days are too short to be sure about the size of the effect.\""
+answer: 0
+hints:
+  - Imagine the 3% who are still there because of version B. What are they thinking about the company this evening?
+  - The test answers the question "does it reduce the number of cancellations?" Which question does it not answer?
+explanation: |
+  The statistics are fine, and that is not the point. The lower number consists of people who wanted to leave and could not. The
+  other two lines show it: more than five times as many complaints, and nine times as many disputed payments. This is not
+  retention. It is a debt that is paid later, with angry reviews and lost recommendations.
+
+  Version B combines two known deceptive patterns: *hard to cancel* and *confirmshaming*. In some countries the first one is also
+  a legal problem, so a lawyer should see it.
+
+  * A friendlier button would repair the insult and keep the trap.
+  * More days would measure the same unfair effect more exactly.
+
+  The goal behind the test is legitimate. There are honest ways: ask for the reason with one optional question, offer a pause for the
+  exam month, remind people before the next payment, and above all, repair what makes them leave. Somebody who can go easily also
+  comes back easily.

@@ -75,7 +75,7 @@ tests:
       rebuilt 2 of 6 steps
   - name: COPY . . too early
     input: |
-      FROM node:20-alpine
+      FROM node:24-alpine
       WORKDIR /app
       COPY . .
       RUN npm ci
@@ -102,7 +102,7 @@ tests:
   - name: comments, lower case, globs, flags and several sources
     input: |
       # build the API image
-      from node:20-alpine
+      from node:24-alpine
 
       workdir /app
       copy --chown=node:node package*.json ./

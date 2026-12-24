@@ -60,6 +60,9 @@ stages:
       - { id: dj-filtering, title: Filtering }
       - { id: dj-pagination, title: Pagination }
       - { id: dj-search, title: Search }
+      - id: dj-api-docs-versioning
+        title: "API Documentation and Versioning"
+        summary: "OpenAPI schemas and changing an API without breaking clients."
   - id: dj-production
     title: Production Django
     modules:
@@ -69,6 +72,9 @@ stages:
       - { id: dj-background-jobs, title: Background Jobs }
       - { id: dj-celery, title: Celery Fundamentals }
       - { id: dj-redis, title: Redis }
+      - id: dj-channels
+        title: "WebSockets with Django Channels"
+        summary: "Consumers, groups and real-time updates."
       - { id: dj-testing, title: Testing Django }
       - { id: dj-security, title: Security }
       - { id: dj-deployment, title: Deployment }

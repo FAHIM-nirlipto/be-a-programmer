@@ -1,0 +1,43 @@
+id: pm-schedule-critical-path-ch-which-delay
+title: "Three late tasks, one real problem"
+module: pm-schedule-critical-path
+type: code-reading
+difficulty: medium
+minutes: 10
+objective: "Read a schedule report and separate the delay that moves the end date from those that do not."
+lessons: [pm-schedule-critical-path]
+language: text
+instructions: |
+  It is Sunday, and you receive this report from your assistant. The float was calculated before the delays. "Late" shows how many days longer
+  each task will take than planned. No task has used up its float in any other way.
+code: |
+  RONGIN BAZAR - schedule report, day 10
+
+  Task               Plan           Float   Late   Colour
+  Photos             day  3 to  9     9       5    RED
+  Payment contract   day  0 to 15     6       4    RED
+  Build shop         day  8 to 18     0       2    YELLOW
+  Load products      day 18 to 21     0       -    not started
+  Test orders        day 21 to 25     0       -    not started
+  Launch             day 25 to 26     0       -    not started
+
+  Comment: The photos are our biggest problem, they are 5 days late.
+           I have asked the developer to help the photographer.
+question: "What do you conclude from the report?"
+options:
+  - "The launch moves by 5 days because of the photos, so the help for the photographer is right"
+  - "The launch moves by 11 days, since the three delays add up to 5 + 4 + 2"
+  - "The launch stays on day 26, because photos and contract have more float than delay"
+  - "The launch moves by 2 days because of the shop, and the developer should return to it, since the other two delays fit into their float"
+answer: 3
+hints:
+  - "Subtract the delay from the float for each task. Where is the result below zero?"
+  - "The developer is helping the photographer. Which task is he missing from?"
+explanation: |
+  Photos: 9 - 5 = 4 days of float left. Contract: 6 - 4 = 2 days left. Both are late, but neither moves the launch. "Build shop"
+  has no float, so its two days go straight through to loading, testing and launch: day 28 instead of 26.
+
+  The colours follow the size of the delay and not its effect. That made the dangerous task look harmless, and help was sent in the wrong direction:
+  taking the developer away from the shop makes the real delay larger. A better rule for the colour is: red if the delay is greater than the float.
+
+  Delays on parallel chains do not add up. And watch the contract: with only a little more delay, it will become critical itself.

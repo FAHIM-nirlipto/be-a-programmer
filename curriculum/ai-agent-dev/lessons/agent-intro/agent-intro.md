@@ -54,6 +54,33 @@ quiz:
       - "The workflow"
     answer: 3
     explanation: With equal quality, the simpler design wins. It costs less to run, its behaviour is easier to predict, and it is easier to test.
+  - type: output
+    question: The code limits how many steps the scripted agent may take. What does this program print?
+    code: |
+      plan = ["search", "read", "read", "finish"]
+      max_steps = 3
+      result = "stopped"
+      for action in plan[:max_steps]:
+          if action == "finish":
+              result = "done"
+              break
+          print(action)
+      print(result)
+    answer: |
+      search
+      read
+      read
+      stopped
+    explanation: The finish action is the fourth one, but only three steps are allowed. The loop ends because of the limit, and the result stays "stopped".
+  - type: choice
+    question: A support tool lets the model decide which help article to read, but refunds are made only by fixed code after a person approves. How would you describe this design?
+    options:
+      - "Not an agent at all, because one step is fixed"
+      - "A chatbot, because a person is involved"
+      - "Freedom only where it is needed, with the dangerous step kept under control"
+      - "An unsafe design, because the model must control every step or none"
+    answer: 2
+    explanation: Autonomy is not all or nothing. The model can choose in the harmless part, while code and a person control the step that is hard to repair.
 exercise:
   prompt: >
     `next_action` is a scripted model that chooses a step from the last observation. The program runs only one step, so it stops too early.
@@ -229,6 +256,40 @@ Now look at the cost. The workflow needed no model at all here. The agent needed
 had a courier, you could add one `if` to the workflow and get the same answer without an agent. That is the most common
 result of an honest comparison.
 
+## Another worked example
+
+A team wants help with incoming emails. Before anyone builds anything, they describe each task with the four checks and
+let a small program suggest the design. Writing the rule down this way also shows that the decision needs no model.
+
+```python
+tasks = [
+    {"name": "file an email", "open": False, "worth": False, "noticeable": True, "repairable": True},
+    {"name": "find why a build fails", "open": True, "worth": True, "noticeable": True, "repairable": True},
+    {"name": "send refunds", "open": True, "worth": True, "noticeable": False, "repairable": False},
+]
+
+def suggest(task):
+    if not task["open"]:
+        return "workflow or plain code"
+    failed = [c for c in ("worth", "noticeable", "repairable") if not task[c]]
+    if not failed:
+        return "agent"
+    if "worth" in failed:
+        return "simpler design"
+    return "agent with a person before the risky step (weak: " + ", ".join(failed) + ")"
+
+for task in tasks:
+    print(f"{task['name']}: {suggest(task)}")
+```
+
+What is new here:
+
+* The checks are not equal. If the steps are not open, the other three do not matter, so the function returns early.
+* A task that fails "noticeable" or "repairable" is not simply rejected. It gets a person in front of the dangerous step.
+* The function reports *which* check failed, so the team knows what to improve.
+* The output is `file an email: workflow or plain code`, then `find why a build fails: agent`, then
+  `send refunds: agent with a person before the risky step (weak: noticeable, repairable)`.
+
 ## Common mistakes
 
 * **Calling every model feature an agent.** The label hides the real question, which is who controls the steps.
@@ -240,6 +301,21 @@ result of an honest comparison.
   steps in fixed code.
 * **Forgetting the user's waiting time.** Several model calls one after another are slow. A workflow can often run its
   calls at the same time.
+
+## Try it yourself
+
+Three short drills. Do them in order.
+
+1. **Who chooses?** Label each as chatbot, workflow or agent: (a) a page where you paste text and get a summary,
+   (b) a nightly job that classifies tickets and then emails a report, (c) a tool that reads a failing test and decides
+   which files to open next. *Expected:* (a) single call or chatbot, (b) workflow, (c) agent.
+2. **Change the data.** In the first code example, add order `"19"` with status `"packed"` and no courier, and include
+   it in the last loop. *Expected:* the agent answers `It is packed.` in 2 model calls.
+3. **Remove the need for the agent.** Add one `if` to `workflow` so that it asks the courier when the order has one.
+   *Expected:* for order 17 the workflow now says that the order is with the courier and also that it is delayed and
+   arrives Friday.
+
+When a design discussion gets stuck, draw the flowchart on paper; the place where you cannot draw it tells you the most.
 
 ## Mini assignment
 

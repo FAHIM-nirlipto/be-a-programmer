@@ -51,6 +51,23 @@ quiz:
       print(len(rows), len(unique))
     answer: "4 3"
     explanation: The repeated (1, "a") is skipped the second time, so 3 unique rows remain, in their original order.
+  - type: output
+    question: What does this print?
+    code: |
+      raw = ["1,200", " 950 ", "", "2,050"]
+      values = [int(v.strip().replace(",", "")) for v in raw if v.strip()]
+      print(values, len(raw) - len(values))
+    answer: "[1200, 950, 2050] 1"
+    explanation: The empty string is skipped, the other three are stripped, their thousands separators removed and converted to numbers. One value was missing.
+  - type: choice
+    question: A temperature sensor in Dhaka reports -999 several times a day. What is the best treatment?
+    options:
+      - "Keep it, because a sensor cannot be wrong"
+      - "Treat -999 as a missing-value code before computing any statistics, then decide how to fill it"
+      - "Replace it with 0"
+      - "Delete every row of the whole dataset for those days without checking"
+    answer: 1
+    explanation: Many devices use a special number to mean "no reading". Left in place it would ruin the mean and the minimum. It is not a real temperature.
 exercise:
   prompt: >
     Clean the raw customer lines. For each line: split on commas, strip spaces, turn the city into Title Case,
@@ -185,7 +202,7 @@ for r in raw:
     })
 
 known = sorted(c["rooms"] for c in clean if c["rooms"] is not None)
-fill = known[len(known) // 2]          # median of an odd-length list
+fill = known[len(known) // 2]          # upper median (statistics.median gives 2.5 here)
 for c in clean:
     if c["rooms"] is None:
         c["rooms"] = fill
@@ -218,8 +235,58 @@ df["age_years"] = df["age_years"].fillna(df["age_years"].median())
    trusted.
 4. Text is normalised with `strip().title()`, and `"5,200"` becomes the number `5200` by removing the separator.
 5. `rooms_was_missing` keeps the information that we filled the value.
-6. The median of the known room counts fills the gaps. In a real project you would compute it on the training
+6. The (upper) median of the known room counts fills the gaps. In a real project you would compute it on the training
    split and reuse that number for the test split and for live predictions.
+
+## Another worked example
+
+The first example filled one column with a single number. Here the categories are written in several ways, and one
+price is missing. A flat in one area costs very differently from a flat in another, so we fill the gap with the
+median **of the same area** instead of the overall median.
+
+```python
+import statistics
+
+listings = [
+    ("Gulshan", "25,000"), ("gulshan ", "31,000"), ("GLSN", "28,000"),
+    ("Mirpur", "12,000"), ("Mirpur-10", "14,000"), ("mirpur", "N/A"),
+    ("Gulshan", ""), ("Mirpur", "1,300,000"),
+]
+aliases = {"glsn": "gulshan", "mirpur-10": "mirpur"}
+missing_codes = {"", "n/a", "na", "-"}
+
+rows = []
+for area, rent in listings:
+    key = area.strip().lower()
+    key = aliases.get(key, key)
+    text = rent.strip().lower()
+    value = None if text in missing_codes else int(text.replace(",", ""))
+    if value is not None and not 3000 <= value <= 200000:
+        print("suspicious rent set to missing:", area, value)
+        value = None
+    rows.append({"area": key.title(), "rent": value})
+
+medians = {}
+for area in {r["area"] for r in rows}:
+    medians[area] = statistics.median(r["rent"] for r in rows if r["area"] == area and r["rent"] is not None)
+
+for r in rows:
+    if r["rent"] is None:
+        r["rent"] = medians[r["area"]]
+
+for area in sorted(medians):
+    print(area, [r["rent"] for r in rows if r["area"] == area])
+```
+
+What is new here:
+
+* A small `aliases` dictionary maps known variants to one spelling. `strip` and `lower` run first, so the dictionary
+  stays short.
+* A **range check** catches the impossible monthly rent and prints
+  `suspicious rent set to missing: Mirpur 1300000`. You would ask where it came from - perhaps it is a sale price.
+* The gaps are filled per group. The output lines are `Gulshan [25000, 31000, 28000, 28000]` and
+  `Mirpur [12000, 14000, 13000.0, 13000.0]`.
+* `13000.0` is a float because the median of an even number of values is the average of the middle two.
 
 ## Common mistakes
 
@@ -230,6 +297,19 @@ df["age_years"] = df["age_years"].fillna(df["age_years"].median())
 * **Forgetting to clean the same way at prediction time.** Live inputs need exactly the same steps, which is why
   cleaning should live in reusable functions or a scikit-learn pipeline.
 * **Silent type problems:** `"10" < "9"` is `True` for strings. Convert numbers before comparing or sorting.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, and compare with the expected result.
+
+1. **Tidy the names.** Clean `[" rina", "RINA ", "Tanvir", "tanvir"]` with `strip` and `title`, remove duplicates
+   and print the sorted list. *Expected:* `['Rina', 'Tanvir']`.
+2. **Count the gaps.** In `["23", "", "NA", "31", "?"]` count the values that mean "missing".
+   *Expected:* `3`.
+3. **Fill with the median.** In `[50, None, 70, 90, None]` replace each `None` with the median of the known values
+   and print the list. *Expected:* `[50, 70, 70, 90, 70]`.
+
+After each cleaning step print how many rows changed. A step that changes far more rows than you expected is a bug.
 
 ## Mini assignment
 

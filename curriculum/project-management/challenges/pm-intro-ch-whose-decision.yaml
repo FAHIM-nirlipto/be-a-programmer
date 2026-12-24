@@ -1,0 +1,38 @@
+id: pm-intro-ch-whose-decision
+title: "Five opinions, one open question"
+module: pm-intro
+type: multiple-choice
+difficulty: easy
+minutes: 10
+objective: "Decide what a project manager should do when a request mixes value, rules and delivery."
+lessons: [pm-intro]
+instructions: |
+  Doya Clinic (fictional) is getting an online appointment system. Go-live is in five weeks, and the plan is full. This is
+  a part of the team chat on Sunday morning:
+
+  ```text
+  Head doctor (sponsor):  Patients should be able to cancel by SMS. Please add it.
+  Developer:              Possible. About 6 days if the rules are simple.
+  Receptionist:           What about patients who cancel one hour before? We lose the slot.
+  Business analyst:       I have not written any cancellation rules yet.
+  Product manager:        Most calls we get are about cancelling, so this is useful.
+  ```
+
+  Everyone now looks at the project manager.
+question: "What is the best next step for the project manager?"
+options:
+  - "Ask the developer to start today, since the sponsor asked for it and the product manager agrees, and collect the cancellation rules later"
+  - "Reject the request, because the plan is full and the project manager is responsible for protecting the date"
+  - "Get the rules clarified by the analyst, have the work estimated again, then give the sponsor the effect on the date with options"
+  - "Write the cancellation rules personally today, so that the six days of work can begin without waiting for anyone"
+answer: 2
+hints:
+  - "The developer's estimate contains a condition. Is that condition met?"
+  - "Value, rules and delivery each have an owner here. Which one belongs to the project manager, and who may decide about the date?"
+explanation: |
+  The six days hold only "if the rules are simple", and the receptionist has just shown that they are not. The analyst
+  has to clarify the rules, and then the estimate can be trusted. With that, the project manager shows the sponsor the
+  effect: for example, moving the date, removing something else, or adding SMS cancellation after go-live.
+
+  Starting today looks quick, but it builds on unknown rules. Rejecting takes a decision that belongs to the sponsor.
+  Writing the rules personally skips the analyst and the receptionist, who know how the clinic really works.

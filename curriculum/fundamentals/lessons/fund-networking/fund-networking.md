@@ -53,6 +53,23 @@ quiz:
       - "It cannot - you need two computers"
     answer: 1
     explanation: One IP address, many ports. For example the web server on 443 and PostgreSQL on 5432.
+  - type: output
+    question: What does this print?
+    code: |
+      from urllib.parse import urlparse
+      u = urlparse("http://localhost/api/users")
+      print(u.port, u.port or 80)
+    answer: "None 80"
+    explanation: The URL does not name a port, so u.port is None and the default HTTP port 80 is used instead.
+  - type: choice
+    question: Your app runs on port 8080 and listens only on 127.0.0.1. A friend on the same Wi-Fi types your laptop's address with port 8080. What happens?
+    options:
+      - "It works, because you are on the same Wi-Fi"
+      - "The connection fails, because the app accepts connections only from your own machine"
+      - "DNS changes the address automatically"
+      - "Your friend sees the app on port 80 instead"
+    answer: 1
+    explanation: 127.0.0.1 is the loopback address. A program listening only there cannot be reached from any other device.
 ---
 
 ## Why it matters
@@ -177,6 +194,44 @@ print(socket.gethostbyname("localhost"))     # 127.0.0.1 - no network needed for
    = 256 addresses. This "CIDR" notation appears constantly in cloud and Docker settings.
 6. `in network` checks membership - the same question a firewall rule asks.
 
+## Another worked example
+
+Before starting a project's services on one machine, you want to know two things: will any two of them fight over a
+port, and which of them can be reached from other computers?
+
+```python
+import ipaddress
+
+services = [
+    ("web app", "0.0.0.0", 8080),
+    ("database", "127.0.0.1", 5432),
+    ("old web app", "127.0.0.1", 8080),
+    ("frontend", "127.0.0.1", 5173),
+]
+
+used = {}
+for name, address, port in services:
+    if port in used:
+        print(f"{name}: cannot start, port {port} is taken by {used[port]}")
+        continue
+    used[port] = name
+    if ipaddress.ip_address(address).is_loopback:
+        reach = "only this machine"
+    else:
+        reach = "other machines too"
+    print(f"{name}: port {port}, {reach}")
+```
+
+What is new here:
+
+* A server chooses which address it **listens** on. `127.0.0.1` accepts only local connections, while `0.0.0.0`
+  means "every network interface of this machine".
+* A dictionary remembers which port is taken, imitating the "Address already in use" error. (In this simple model,
+  `0.0.0.0:8080` blocks `127.0.0.1:8080` too.)
+* The database stays on loopback, a safe choice during development.
+* The output is `web app: port 8080, other machines too`, `database: port 5432, only this machine`,
+  `old web app: cannot start, port 8080 is taken by web app` and `frontend: port 5173, only this machine`.
+
 ## Common mistakes
 
 * **"Connection refused".** It usually means nothing is listening on that port: the server is not started, or
@@ -190,6 +245,19 @@ print(socket.gethostbyname("localhost"))     # 127.0.0.1 - no network needed for
   from the whole world.
 * **Blaming the code for a DNS problem.** If `ping example.com` fails but `ping 93.184.215.14` works, the problem is
   name resolution, not your program.
+
+## Try it yourself
+
+Use a terminal and the code above.
+
+1. Run `ping -c 2 localhost` (on Windows: `ping -n 2 localhost`).
+   *Expected:* two replies from `127.0.0.1` or `::1`.
+2. In the worked example, change the old web app's port to `8081`.
+   *Expected:* `old web app: port 8081, only this machine`.
+3. Check whether `172.20.1.5` and `172.40.1.5` are private with `ipaddress`.
+   *Expected:* `True`, then `False`.
+
+When something cannot connect, ask in order: is it running, on which port, on which address?
 
 ## Mini assignment
 

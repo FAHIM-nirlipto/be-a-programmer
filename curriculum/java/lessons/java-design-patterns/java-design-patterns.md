@@ -42,6 +42,26 @@ quiz:
       System.out.println(fees.get("STUDENT").apply(30) + " " + fees.get("STANDARD").apply(3));
     answer: "100 30"
     explanation: A map of functions is a lightweight Strategy registry - the key selects the algorithm.
+  - type: output
+    question: "What does this plain-Java code print?"
+    code: |
+      java.util.function.UnaryOperator<String> trim = String::trim;
+      java.util.function.Function<String, String> pipeline = trim.andThen(String::toUpperCase).andThen(s -> "[" + s + "]");
+      System.out.println(pipeline.apply("  java  "));
+    answer: "[JAVA]"
+    explanation: >
+      Each function wraps the result of the one before it: trim, then upper case, then add brackets. Small steps
+      behind one interface can be combined freely, which is the idea behind Strategy and Decorator.
+  - type: choice
+    question: A team adds a factory, an interface and an abstract class around a discount rule that has had exactly one formula for two years. What is the best comment in code review?
+    options:
+      - "Good, every class needs a factory"
+      - "Keep one plain method for now and introduce Strategy when a second formula really appears"
+      - "Add a Singleton as well"
+      - "Move the rule into the controller"
+    answer: 1
+    explanation: >
+      A pattern pays for itself when there is real variation. Without it, the extra types only add reading cost.
 exercise:
   prompt: >
     Implement the Observer pattern the way Spring's ApplicationEventPublisher works: when a loan is created, the
@@ -285,6 +305,63 @@ class OpenLibraryAdapter implements BookCatalog {
    `doFilterInternal` step in the JWT lesson). Every default bean is a Singleton - managed by the container instead of a
    static field.
 
+## Another worked example
+
+The first example picked one algorithm with Strategy. This one combines two other patterns that the walkthrough
+only named: **Template Method** (the fixed skeleton of an import job) and **Factory** (choosing the right importer
+from a file name).
+
+```java
+import java.util.*;
+
+public class Main {
+    static abstract class Importer {
+        final String run(List<String> lines) {                  // template method: the order never changes
+            int saved = 0, skipped = 0;
+            for (String line : lines) {
+                String title = parseTitle(line);                // the step that varies
+                if (title.isBlank()) skipped++; else saved++;
+            }
+            return "saved=" + saved + " skipped=" + skipped;
+        }
+
+        protected abstract String parseTitle(String line);
+    }
+
+    static class CsvImporter extends Importer {
+        protected String parseTitle(String line) { return line.split(",", -1)[0].trim(); }
+    }
+
+    static class PipeImporter extends Importer {
+        protected String parseTitle(String line) { return line.substring(line.indexOf('|') + 1).trim(); }
+    }
+
+    static Importer importerFor(String fileName) {              // factory: hides the concrete class
+        if (fileName.endsWith(".csv")) return new CsvImporter();
+        if (fileName.endsWith(".txt")) return new PipeImporter();
+        throw new IllegalArgumentException("Unsupported file: " + fileName);
+    }
+
+    public static void main(String[] args) {
+        System.out.println(importerFor("books.csv").run(List.of("Clean Code,2008", ",2001", "Refactoring,2018")));
+        System.out.println(importerFor("books.txt").run(List.of("1|Effective Java", "2|")));
+        try {
+            importerFor("books.xml");
+        } catch (IllegalArgumentException e) {
+            System.out.println(e.getMessage());
+        }
+    }
+}
+```
+
+What is new here:
+
+* `run` is `final`: subclasses cannot change the order of the steps, they only fill in `parseTitle`.
+* The caller never writes `new CsvImporter()`. A new file type means one new subclass and one line in the factory.
+* The output is `saved=2 skipped=1`, then `saved=1 skipped=1`, then `Unsupported file: books.xml`.
+* Template Method uses inheritance, Strategy uses composition. If only one step varies, passing a function
+  (a strategy) is often the lighter choice.
+
 ## Common mistakes
 
 * **Pattern hunting.** A `FeeStrategyFactoryProvider` for one formula is worse than one `if`. Wait until the second
@@ -294,6 +371,19 @@ class OpenLibraryAdapter implements BookCatalog {
   directly. Events suit side effects that may be added, removed or delayed.
 * **Leaking the adaptee.** Returning the external API's DTO from your adapter defeats its purpose.
 * **Mutable builders shared between threads** - a builder is a short-lived local object.
+
+## Try it yourself
+
+Three drills.
+
+1. **Add an importer.** Support `.tsv` files (title is the first tab-separated value). *Expected:*
+   `importerFor("x.tsv").run(List.of("Dune\t1965"))` returns `saved=1 skipped=0`.
+2. **Builder by hand.** Write a `Book.Builder` with `title`, `isbn` and `year`, where `build()` throws if the title is
+   missing. *Expected:* an exception with your message when you skip `title`.
+3. **Name the pattern.** For `JdbcTemplate`, `ResponseEntity.ok()` and `@EventListener`, write which pattern each one
+   shows and why. *Expected:* Template Method, Builder or factory method, and Observer.
+
+Refactor towards a pattern only after you can point to the change it makes cheaper.
 
 ## Mini assignment
 

@@ -71,6 +71,24 @@ quiz:
       - "Only the accuracy number"
     answer: 1
     explanation: A model card is documentation for people who use, approve or audit the model - what it is for, how it was tested and where it should not be trusted.
+  - type: output
+    question: What does this print?
+    code: |
+      old = {"A": 0.80, "B": 0.90}
+      new = {"A": 0.92, "B": 0.82}
+      print(round(sum(new.values()) / 2 - sum(old.values()) / 2, 2),
+            [g for g in old if old[g] - new[g] > 0.05])
+    answer: "0.02 ['B']"
+    explanation: The average rose from 0.85 to 0.87 while group B fell by 0.08. A gate that looks only at the average would miss it.
+  - type: choice
+    question: A run records parameters and metrics but not the data version. What can you no longer do?
+    options:
+      - "See the F1 score"
+      - "Rebuild that model or explain why a new run differs, because you do not know which rows it was trained on"
+      - "Start another run"
+      - "Read the parameters"
+    answer: 1
+    explanation: Reproducing a result needs code, data, environment and randomness. Missing any one breaks the chain.
 exercise:
   prompt: >
     A training pipeline skips work when a configuration was already trained, using a fingerprint of the
@@ -303,6 +321,49 @@ print("rerun identical:", fake_train({"depth": 6, "lr": 0.1}, 42) == fake_train(
 6. Picking the best run is rarely "highest metric". The deepest models win on F1 but break the 30 ms latency
    budget, so run-4 is the best *deployable* run.
 
+## Another worked example
+
+Continuous training is only safe with an **evaluation gate** in front of production. This gate compares a freshly
+trained challenger with the champion on accuracy, latency and every customer group, and writes the reasons into a
+small model card.
+
+```python
+champion = {"version": 4, "f1": 0.81, "latency_ms": 22,
+            "groups": {"Dhaka": 0.82, "Sylhet": 0.79, "Khulna": 0.80}}
+challenger = {"version": 5, "f1": 0.85, "latency_ms": 27,
+              "groups": {"Dhaka": 0.89, "Sylhet": 0.70, "Khulna": 0.82}}
+
+
+def gate(new, old, max_latency=30, max_group_drop=0.03):
+    problems = []
+    if new["f1"] < old["f1"] + 0.01:
+        problems.append("overall f1 did not improve by 0.01")
+    if new["latency_ms"] > max_latency:
+        problems.append(f"latency {new['latency_ms']} ms is over {max_latency} ms")
+    for group, score in old["groups"].items():
+        drop = score - new["groups"].get(group, 0.0)
+        if drop > max_group_drop:
+            problems.append(f"{group} f1 fell by {drop:.2f}")
+    return problems
+
+
+problems = gate(challenger, champion)
+decision = "promote" if not problems else "keep champion"
+card = [f"model: churn v{challenger['version']}",
+        f"compared with: v{champion['version']}",
+        f"overall f1: {champion['f1']} -> {challenger['f1']}",
+        f"decision: {decision}"]
+card += [f"blocker: {p}" for p in problems]
+print("\n".join(card))
+```
+
+What is new here:
+
+* The challenger is better overall (`0.81 -> 0.85`) and fast enough, yet the decision is `keep champion`.
+* The only blocker is `blocker: Sylhet f1 fell by 0.09`: an average can rise while one group gets much worse.
+* A group missing from the new results counts as 0.0, so forgetting to evaluate it cannot slip through.
+* The printed card records what was compared and why, which is what an auditor or a new colleague needs later.
+
 ## Common mistakes
 
 * **Notebook-only training** - cells run out of order, hidden state, nothing to rerun.
@@ -314,6 +375,19 @@ print("rerun identical:", fake_train({"depth": 6, "lr": 0.1}, 42) == fake_train(
 * **Automating retraining without an evaluation gate** - CT must compare the new model with the champion and stop
   if it is worse.
 * **Skipping documentation** - no model card means nobody knows where the model must not be used.
+
+## Try it yourself
+
+Three short drills. Use the toy tracker and the gate above.
+
+1. **A tighter budget.** In the first code example, pick the best run with latency at most 20 ms. *Expected:*
+   `run-2`.
+2. **Loosen the gate.** Call `gate(challenger, champion, max_group_drop=0.10)`. *Expected:* an empty list, so the
+   challenger would be promoted - then write one sentence on whether that is acceptable.
+3. **Stale stages.** A DVC pipeline is `prepare -> train -> evaluate`. You edit only the evaluation script. Which
+   stages does `dvc repro` rerun? *Expected:* `evaluate` only.
+
+Pick any result you produced last month and try to rebuild it; whatever is missing is your next MLOps task.
 
 ## Mini assignment
 

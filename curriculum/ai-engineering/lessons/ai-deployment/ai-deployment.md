@@ -70,6 +70,26 @@ quiz:
       - "It reduces token cost"
     answer: 1
     explanation: Without the version you cannot connect a quality drop or a complaint to the change that caused it.
+  - type: output
+    question: What does this print?
+    code: |
+      failures, open_until = 0, 0
+      for now in (1, 2, 3):
+          failures += 1
+          if failures >= 2:
+              open_until = now + 30
+      print(failures, open_until, 10 >= open_until)
+    answer: "3 33 False"
+    explanation: The third failure moves the reopening time to 3 + 30 = 33, so at time 10 calls are still blocked.
+  - type: choice
+    question: What is the main benefit of a circuit breaker when the primary provider is down?
+    options:
+      - "It repairs the provider"
+      - "Users are not kept waiting for a call that will very likely fail, and the struggling service gets time to recover"
+      - "It makes tokens cheaper"
+      - "It removes the need for a fallback"
+    answer: 1
+    explanation: After repeated failures the breaker skips the primary for a while and goes straight to the fallback.
 exercise:
   prompt: >
     Each user may spend 1000 tokens per day. Complete `check(user, tokens)`: if the user's remaining budget covers
@@ -268,6 +288,49 @@ CMD ["gunicorn", "app.wsgi", "--bind", "0.0.0.0:8000"]
 6. The log line is structured JSON (easy to query) and contains the redacted message: the email and the phone
    number become `[EMAIL]` and `[PHONE]` before anything is written.
 
+## Another worked example
+
+Retrying and then falling back still makes every user wait for the dead provider first. A **circuit breaker**
+remembers recent failures and skips that provider for a while. Time is simulated with plain numbers.
+
+```python
+class Breaker:
+    def __init__(self, threshold=2, cooldown_s=30):
+        self.threshold, self.cooldown_s = threshold, cooldown_s
+        self.failures, self.open_until = 0, 0
+
+    def allow(self, now):
+        return now >= self.open_until
+
+    def record(self, ok, now):
+        if ok:
+            self.failures = 0
+            return
+        self.failures += 1
+        if self.failures >= self.threshold:
+            self.open_until = now + self.cooldown_s
+
+def primary_is_up(now):
+    return not 10 <= now < 50                  # simulated outage
+
+breaker = Breaker()
+for now in (0, 10, 20, 30, 45, 50, 60):
+    if not breaker.allow(now):
+        print(f"t={now:>2}: skip primary, use fallback")
+        continue
+    ok = primary_is_up(now)
+    breaker.record(ok, now)
+    print(f"t={now:>2}: primary {'ok' if ok else 'FAILED, use fallback'}")
+```
+
+What is new here:
+
+* After `threshold` failures in a row the breaker **opens**: `allow` returns `False` until `open_until`.
+* At `t=10` and `t=20` the primary is tried and fails; at `t=30` and `t=45` the output says
+  `skip primary, use fallback`, so no time is wasted.
+* At `t=50` the cooldown is over, one real call is tried, it succeeds and the failure count returns to `0`.
+* The current time is passed in as `now`, so the behaviour can be tested without sleeping.
+
 ## Common mistakes
 
 * **Keys in Git history.** Deleting the file later does not help; the key is in the history. Rotate it immediately.
@@ -279,6 +342,19 @@ CMD ["gunicorn", "app.wsgi", "--bind", "0.0.0.0:8000"]
   through; test with realistic variants.
 * **Retrying non-retryable errors.** Retrying a `400` five times costs five times as much and still fails.
 * **Untested fallbacks.** The backup provider is only useful if its answers pass your evaluation set too.
+
+## Try it yourself
+
+Three short drills on the breaker.
+
+1. **Trip sooner.** Use `Breaker(threshold=1)`.
+   *Expected:* `t=45` tries and fails, and both `t=50` and `t=60` are skipped.
+2. **Short cooldown.** Use `Breaker(cooldown_s=5)`.
+   *Expected:* no `skip` line at all.
+3. **Measure it.** Count the skipped calls in the original run and print the count at the end.
+   *Expected:* `2`.
+
+Choose the threshold and cooldown from real outage data, and log every time the breaker opens.
 
 ## Mini assignment
 

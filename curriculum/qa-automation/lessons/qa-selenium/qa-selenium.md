@@ -68,6 +68,29 @@ quiz:
       - "Implicit waits only work in Firefox"
     answer: 1
     explanation: An explicit wait calls findElement internally; each of those calls may itself block for the implicit timeout, so a 10 s wait can take much longer than 10 s. Pick explicit waits and keep the implicit wait at zero.
+  - type: output
+    question: A review script flags fragile locators. What does it print?
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              String[] locators = {"//div[2]/form/button[1]", "[data-testid='pay']", "#ember1234", "input[name='email']"};
+              int fragile = 0;
+              for (String l : locators)
+                  if (l.startsWith("//div[") || l.startsWith("#ember")) fragile++;
+              System.out.println(fragile + " of " + locators.length + " fragile");
+          }
+      }
+    answer: "2 of 4 fragile"
+    explanation: The positional XPath and the generated ember id break easily; the test attribute and the name attribute are stable.
+  - type: choice
+    question: A test stores a row in a WebElement, sorts the table, then reads the row and gets StaleElementReferenceException. What is the right fix?
+    options:
+      - "Add Thread.sleep(3000) before reading the row"
+      - "Keep the By locator and find the element again after the table has re-rendered"
+      - "Set the implicit wait to 60 seconds"
+      - "Restart the browser after every sort"
+    answer: 1
+    explanation: The old reference points at a node that was removed from the page. Waiting longer never revives it; only finding the element again does.
 exercise:
   prompt: >
     Clicking "Download receipt" opens a new tab. Complete `findNewWindow(before, after)` so it returns the one window
@@ -351,8 +374,65 @@ When the suite grows to hundreds of tests or must cover several browsers, you ru
 that receives sessions and hands them to nodes running browsers. Start everything on one machine with
 `java -jar selenium-server-<version>.jar standalone`, or use the official Docker images (`selenium/standalone-chrome`).
 Your test only changes the driver line: `new RemoteWebDriver(new URL("http://localhost:4444"), new ChromeOptions())`.
-Combine Grid with TestNG's `parallel="methods"` and a 40-minute suite can finish in five. Cloud services
+Combine Grid with TestNG's `parallel="methods"` and a 40-minute suite can finish in five. Each
+thread then needs its own driver, for example in a `ThreadLocal<WebDriver>`: the simple `driver` field of the example
+above would be shared by all threads. Cloud services
 (BrowserStack, Sauce Labs, LambdaTest) are hosted Grids.
+
+## Another worked example
+
+The order page redraws its total while prices are being recalculated, so an element you found a moment ago can go
+stale. This program models a wait that keeps trying through that redraw, and shows what a timeout looks like. It uses
+a fake clock, so it finishes instantly.
+
+```java
+import java.util.function.Supplier;
+
+public class Main {
+    static class StaleElement extends RuntimeException {}
+
+    static int clock;                       // fake time in ms, so the run is instant
+
+    static String waitFor(Supplier<String> condition, int timeoutMs, int pollMs) {
+        int attempts = 0;
+        for (clock = 0; clock <= timeoutMs; clock += pollMs) {
+            attempts++;
+            try {
+                String value = condition.get();
+                if (value != null) {
+                    System.out.println("ok after " + attempts + " attempts at " + clock + " ms");
+                    return value;
+                }
+            } catch (StaleElement e) {
+                System.out.println("stale at " + clock + " ms, finding it again");
+            }
+        }
+        throw new IllegalStateException("timeout after " + attempts + " attempts");
+    }
+
+    public static void main(String[] args) {
+        Supplier<String> total = () -> {
+            if (clock == 500) throw new StaleElement();     // the table is re-rendering
+            return clock >= 1500 ? "1,250 taka" : null;     // null = not there yet
+        };
+        System.out.println("total: " + waitFor(total, 3000, 500));
+        try {
+            waitFor(() -> null, 3000, 500);
+        } catch (IllegalStateException e) {
+            System.out.println(e.getMessage());
+        }
+    }
+}
+```
+
+What is new here:
+
+* The condition is a function that is **called again on every poll**, so it always looks up a fresh element.
+* One kind of exception is caught and treated as "not yet". Real Selenium does this with
+  `wait.ignoring(StaleElementReferenceException.class)`.
+* The output is `stale at 500 ms, finding it again`, then `ok after 4 attempts at 1500 ms`, then
+  `total: 1,250 taka`, and finally `timeout after 7 attempts`.
+* A wait that never succeeds must fail loudly. The timeout message is what you read in a red CI build.
 
 ## Common mistakes
 
@@ -364,6 +444,19 @@ Combine Grid with TestNG's `parallel="methods"` and a 40-minute suite can finish
 * **Forgetting to switch back** after a frame or window - every later `findElement` silently searches the wrong context.
 * **`driver.close()` instead of `driver.quit()`** in teardown - `close` closes one window, `quit` ends the session.
 * **Asserting inside page objects** - keep business assertions in the test so failures explain what was expected.
+
+## Try it yourself
+
+Three short drills, from easy to harder.
+
+1. **Pick the locator.** For `<button id="ember991" data-testid="pay-now" class="btn">Pay now</button>`, write the
+   most stable CSS selector. *Expected:* `[data-testid='pay-now']`.
+2. **Predict the polling.** In the quiz program about polling, change `readyAt` to `2600`. Work it out on paper first,
+   then run it. *Expected:* `3000 ms, 7 checks`.
+3. **Change the interval.** In the worked example above, change both `500` poll intervals to `1000`. *Expected:* no
+   `stale` line, `ok after 3 attempts at 2000 ms`, and `timeout after 4 attempts`.
+
+A longer poll interval can jump over short states and react later, so change it only when you have a reason.
 
 ## Mini assignment
 

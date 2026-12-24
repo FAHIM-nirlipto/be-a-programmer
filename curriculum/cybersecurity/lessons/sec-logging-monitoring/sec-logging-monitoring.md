@@ -57,6 +57,23 @@ quiz:
       - "UTC makes the log encrypted"
     answer: 1
     explanation: During an investigation you merge logs from many machines. Without a shared time reference the order of events becomes guesswork.
+  - type: output
+    question: A server in Dhaka logs a failed login with its local time and offset. What does this print?
+    code: |
+      from datetime import datetime, timezone
+      local = datetime.fromisoformat("2026-12-23T08:14:00+06:00")
+      print(local.astimezone(timezone.utc).strftime("%H:%M"))
+    answer: "02:14"
+    explanation: +06:00 means the local clock is six hours ahead of UTC, so 08:14 in Dhaka is 02:14 UTC.
+  - type: choice
+    question: "Which of these should get the highest priority?"
+    options:
+      - "One failed login for a known user at 09:00"
+      - "Thirty failed logins from one IP, all blocked"
+      - "Thirty failed logins from one IP followed by a successful one for an admin account"
+      - "A successful login by a user from their usual address"
+    answer: 2
+    explanation: Failures alone show an attempt. A success after them suggests the attempt worked, on an account that can do the most damage.
 exercise:
   prompt: >
     Complete `safe_event(event)` so it returns a copy of the event dictionary in which every sensitive field
@@ -226,6 +243,58 @@ CRITICAL: root logged in from 203.0.113.50 after a brute-force alert at 02:14:09
 5. **Correlate.** A success from an IP that just brute-forced is far more important than the failures themselves,
    so it gets a higher severity (`CRITICAL`). Nadia's single typo at 09:02 produces nothing - correct behaviour.
 
+## Another worked example
+
+The detector above watched logins. Attackers who are already logged in leave a different trace: they try to open
+records that belong to other people. This rule reads structured JSON log lines and alerts when one user is refused
+access to **several different** records.
+
+```python
+import json
+from collections import defaultdict
+
+APP_LOG = """\
+{"ts": "2026-12-23T03:00:01Z", "user": "u17", "path": "/orders/501", "status": 200}
+{"ts": "2026-12-23T03:00:05Z", "user": "u17", "path": "/orders/502", "status": 403}
+{"ts": "2026-12-23T03:00:06Z", "user": "u17", "path": "/orders/503", "status": 403}
+{"ts": "2026-12-23T03:00:07Z", "user": "u22", "path": "/orders/777", "status": 403}
+{"ts": "2026-12-23T03:00:08Z", "user": "u22", "path": "/orders/777", "status": 403}
+{"ts": "2026-12-23T03:00:09Z", "user": "u22", "path": "/orders/777", "status": 403}
+not a json line
+{"ts": "2026-12-23T03:00:12Z", "user": "u17", "path": "/orders/504", "status": 403}
+"""
+
+denied = defaultdict(set)      # user -> different paths that were refused
+alerted = set()
+bad_lines = 0
+
+for line in APP_LOG.splitlines():
+    try:
+        event = json.loads(line)
+    except json.JSONDecodeError:
+        bad_lines += 1
+        continue
+    if event["status"] != 403:
+        continue
+    user = event["user"]
+    denied[user].add(event["path"])
+    if len(denied[user]) >= 3 and user not in alerted:
+        alerted.add(user)
+        print(f"ALERT probing: {user} refused on {len(denied[user])} records at {event['ts']}")
+
+print("unreadable lines:", bad_lines)
+```
+
+What is new here:
+
+* With **JSON lines** there is no regular expression to maintain: each field already has a name.
+* The rule counts **distinct** records with a `set`. `u22` is refused three times on the same order, perhaps a page
+  that reloads itself, and stays quiet. `u17` is refused on three different orders, which looks like guessing ids.
+* The only alert is `ALERT probing: u17 refused on 3 records at 2026-12-23T03:00:12Z`.
+* A broken line must not stop the detector, but it is **counted**, not silently dropped. The last line printed is
+  `unreadable lines: 1`, and a sudden rise in that number deserves a look of its own.
+* This small version has no time window. Add one before using the idea on real traffic.
+
 ## Common mistakes
 
 * **Logging secrets.** Request-body logging middleware that dumps `{"password": "..."}` into the log. Redact by key.
@@ -237,6 +306,19 @@ CRITICAL: root logged in from 203.0.113.50 after a brute-force alert at 02:14:09
 * **Logs the attacker can edit.** If logs live only on the compromised server, the attacker deletes them. Ship them
   to a central, append-only store with restricted access.
 * **Not testing the rule.** Feed it known good and known bad sample logs, like the tests in the challenges.
+
+## Try it yourself
+
+Three short drills. Use only your own sample data and compare with the expected result.
+
+1. **Count by source.** With `Counter`, count `["198.51.100.7", "203.0.113.5", "198.51.100.7"]` and print the most
+   common address with its count. *Expected:* `('198.51.100.7', 2)`.
+2. **Mask a card number.** Write `mask(card)` that replaces every character except the last four with `*`, and call
+   it with the made-up number `"4111111111111111"`. *Expected:* `************1111`.
+3. **Find the moment.** A rule needs 4 failures within 60 seconds. The failures arrive at seconds
+   `0, 10, 20, 100, 105, 110, 115`. Print the second at which it first fires. *Expected:* `115`.
+
+For every rule, keep one sample that must fire it and one that must not.
 
 ## Mini assignment
 

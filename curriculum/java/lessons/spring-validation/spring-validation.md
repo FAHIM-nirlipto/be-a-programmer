@@ -10,7 +10,7 @@ prerequisites: [spring-jwt]
 objectives:
   - Add spring-boot-starter-validation and annotate request DTOs with jakarta.validation constraints.
   - Trigger validation with @Valid on @RequestBody and understand MethodArgumentNotValidException.
-  - Validate path and query parameters with @Validated controllers.
+  - Validate path and query parameters with constraints on method parameters, and know what @Validated changes.
   - Separate input validation from business rules that need the database.
 challenges: [spring-validation-ch-read-400-log]
 quiz:
@@ -46,6 +46,25 @@ quiz:
       System.out.println(errors.size() + " " + errors.keySet());
     answer: "2 [isbn, title]"
     explanation: A TreeMap keeps keys sorted, which gives clients a stable order of field errors.
+  - type: output
+    question: "Errors are collected in a TreeMap with putIfAbsent. What does this print?"
+    code: |
+      Map<String, String> errors = new TreeMap<>();
+      errors.putIfAbsent("title", "must not be blank");
+      errors.putIfAbsent("title", "size must be between 0 and 200");
+      errors.putIfAbsent("isbn", "must not be blank");
+      System.out.println(errors);
+    answer: "{isbn=must not be blank, title=must not be blank}"
+    explanation: putIfAbsent keeps the first message for a field, and TreeMap prints the fields in sorted order.
+  - type: choice
+    question: "Two requests with the same new ISBN arrive at the same moment and both pass existsByIsbn. What stops a duplicate row?"
+    options:
+      - "The unique constraint in the database"
+      - "@Valid on the request body"
+      - "The @Pattern annotation"
+      - "Nothing can stop it"
+    answer: 0
+    explanation: A check in the service can race with another request. The database constraint is applied to every insert, one by one.
 exercise:
   prompt: >
     Validate CreateBookRequest by hand, the way Bean Validation would, collecting ALL field errors into a TreeMap
@@ -224,12 +243,10 @@ import jakarta.validation.constraints.Min;
 import java.net.URI;
 import java.util.List;
 import org.springframework.http.ResponseEntity;
-import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/books")
-@Validated                                     // enables constraints on @PathVariable / @RequestParam
 public class BookController {
     private final BookService bookService;
 
@@ -285,10 +302,67 @@ WARN  .w.s.m.s.DefaultHandlerExceptionResolver : Resolved [org.springframework.w
 4. `int publishedYear` cannot be `null`; a missing field becomes `0`, which `@Min(1450)` then rejects. Use `Integer`
    plus `@NotNull` if "missing" should get its own message.
 5. `@Valid @RequestBody` triggers validation of the whole object and reports **all** violations at once.
-6. `@Validated` on the class enables constraints on simple parameters. Since Spring Framework 6.1 violations on
-   those raise `HandlerMethodValidationException`, also answered with 400.
+6. Constraints on simple parameters such as `@PathVariable @Min(1450) int year` need no extra annotation: since
+   Spring Framework 6.1, MVC validates them itself, and violations raise `HandlerMethodValidationException`, also
+   answered with 400. Do **not** put `@Validated` on the controller class. That switches to the older proxy-based
+   validation, which throws `ConstraintViolationException` - a 500 unless you handle it.
 7. The service handles rules that need data: duplicate ISBN (409 Conflict) and unknown author (404). The database's
    unique constraint remains as the final guard against race conditions.
+
+## Another worked example
+
+The exercise collects field errors. A real endpoint then has a **second stage**: rules that need stored data. This
+model validates a loan request in that order and shows which status each failure deserves.
+
+```java
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+
+public class Main {
+    record LoanRequest(Long bookId, String email) {}
+
+    static final Set<Long> BOOKS = Set.of(1L, 2L, 3L, 4L);
+    static final Set<Long> ON_LOAN = Set.of(2L);
+    static final Map<String, Integer> ACTIVE_LOANS = Map.of("mitu@lib.org", 3);
+
+    static Map<String, String> checkInput(LoanRequest r) {
+        Map<String, String> errors = new TreeMap<>();
+        if (r.bookId() == null) errors.put("bookId", "must not be null");
+        if (r.email() == null || r.email().isBlank()) errors.put("email", "must not be blank");
+        else if (!r.email().contains("@")) errors.put("email", "must be a well-formed email address");
+        return errors;
+    }
+
+    static String create(LoanRequest r) {
+        Map<String, String> errors = checkInput(r);            // stage 1: no database needed
+        if (!errors.isEmpty()) return "400 " + errors;
+        if (!BOOKS.contains(r.bookId())) return "404 book not found";      // stage 2: needs data
+        if (ON_LOAN.contains(r.bookId())) return "409 book already on loan";
+        if (ACTIVE_LOANS.getOrDefault(r.email(), 0) >= 3) return "409 loan limit reached";
+        return "201 created";
+    }
+
+    public static void main(String[] args) {
+        LoanRequest[] requests = {
+                new LoanRequest(null, "  "), new LoanRequest(99L, "karim"),
+                new LoanRequest(99L, "karim@lib.org"), new LoanRequest(2L, "karim@lib.org"),
+                new LoanRequest(3L, "mitu@lib.org"), new LoanRequest(3L, "karim@lib.org")};
+        for (LoanRequest r : requests) {
+            System.out.println(r.bookId() + " '" + r.email() + "' -> " + create(r));
+        }
+    }
+}
+```
+
+What is new here:
+
+* **Stage 1** looks only at the request. All its errors are collected together and answered with one 400.
+* **Stage 2** runs only when the input is well formed, and it stops at the first broken rule: an unknown book is
+  404, a book already on loan or a member at the limit of three loans is 409.
+* The request with book `99` and the e-mail `karim` gets 400, not 404 - there is no point asking the database about a
+  request that is not even well formed.
+* The statuses of the six requests are `400`, `400`, `404`, `409`, `409` and `201`.
 
 ## Common mistakes
 
@@ -299,6 +373,19 @@ WARN  .w.s.m.s.DefaultHandlerExceptionResolver : Resolved [org.springframework.w
 * **Putting database lookups in custom constraint validators.** Possible, but it hides queries inside annotations
   and complicates testing. Prefer explicit checks in the service.
 * **Nested objects not validated.** A field of another record type needs its own `@Valid` to cascade.
+
+## Try it yourself
+
+Three short drills on the worked example.
+
+1. **One error only.** Send `new LoanRequest(null, "karim@lib.org")`. *Expected:*
+   `400 {bookId=must not be null}`.
+2. **Order of stages.** Send book `2` (already on loan) with the e-mail `karim`. *Expected:*
+   `400 {email=must be a well-formed email address}`, not 409.
+3. **A new input rule.** Add a field `int days` that must be between 1 and 30, give the existing requests `14`, and
+   send a valid request with `days = 90`. *Expected:* `400 {days=must be between 1 and 30}`.
+
+For every rule ask one question: can I decide it from this request alone? The answer tells you where it belongs.
 
 ## Mini assignment
 
@@ -311,6 +398,6 @@ Which ones are reported by Jackson and which by Bean Validation?
 
 * Describe input rules with `jakarta.validation.constraints` annotations on request DTOs.
 * Trigger them with `@Valid` on `@RequestBody`; violations become `MethodArgumentNotValidException` and 400.
-* Use `@Validated` on the controller to check path variables and request parameters.
+* Put constraints directly on path variables and request parameters; leave `@Validated` off the controller class.
 * Rules that need the database belong in the service; database constraints are the last line of defence.
 * Next: turning exceptions into consistent, helpful JSON error responses.

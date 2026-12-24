@@ -6,7 +6,7 @@ import { MemoryRouter } from "react-router-dom";
 import { MentorDrawer } from "./MentorDrawer";
 import { usePrefs } from "@/stores/prefs";
 import { useMentor } from "@/stores/mentor";
-import { useMentorSession } from "./modes";
+import { suggestedPrompts, useMentorSession } from "./modes";
 
 const status = {
   activeProvider: "rule-based",
@@ -51,6 +51,13 @@ function setup() {
   );
   return calls;
 }
+
+describe("suggested prompts", () => {
+  it("are Bangla in the Bangla interface", () => {
+    expect(suggestedPrompts({ challengeId: "x" }, "bn")[0]).toBe("আমাকে একটি হিন্ট দিন");
+    expect(suggestedPrompts({ challengeId: "x", code: "1" })).toHaveLength(suggestedPrompts({ challengeId: "x", code: "1" }, "bn").length);
+  });
+});
 
 describe("MentorDrawer", () => {
   beforeEach(() => {

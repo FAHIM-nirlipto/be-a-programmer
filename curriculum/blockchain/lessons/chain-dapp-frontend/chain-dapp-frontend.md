@@ -49,6 +49,25 @@ quiz:
       - "Reads are impossible without it, because every node asks for the chain id of the wallet before it answers a question about a contract"
     answer: 0
     explanation: Addresses look the same on every EVM network. Check the chain and offer to switch before you ask for a signature.
+  - type: output
+    question: What does this print?
+    code: |
+      const receipts = [null, { status: "reverted" }, { status: "success" }];
+      const done = receipts.filter((r) => r);
+      const paidGas = done.length;
+      const worked = done.filter((r) => r.status === "success").length;
+      console.log(paidGas, worked);
+    answer: "2 1"
+    explanation: null means no receipt yet. Both real receipts are in a block and spent gas, but only one has the status success.
+  - type: choice
+    question: The wait for a receipt times out after two minutes. What should the page say?
+    options:
+      - "The transaction failed, please try again"
+      - "The payment succeeded"
+      - "The result is not known yet, with the hash and an explorer link"
+      - "Nothing was sent to the network"
+    answer: 2
+    explanation: A timeout only says that the app stopped waiting. The transaction can still be included later, so asking the user to pay again is dangerous.
 exercise:
   prompt: >
     This function shows "Success!" as soon as a receipt exists, even if the transaction reverted. Fix `label` so a
@@ -225,6 +244,47 @@ try {
 * **Account or network change.** Clear old results. They belong to someone else, or to another chain.
 * **Slow nodes.** A timeout means "I do not know", not "failed". Show the hash and a link to an explorer.
 
+## Another worked example
+
+A user pledges, speeds the transaction up in the wallet, and a slow notification about the **old** hash arrives late.
+This model keeps one tracked pledge and decides which news it may believe.
+
+```javascript
+function next(tracked, event) {
+  if (event.type === "sent") return { hash: event.hash, state: "pending" };
+  if (event.hash !== tracked.hash) return tracked;          // old news about another hash
+  if (event.type === "replaced") {
+    if (event.reason === "repriced") return { hash: event.newHash, state: "pending" };
+    return { hash: event.newHash, state: "cancelled or changed" };
+  }
+  if (event.type === "timeout") return { ...tracked, state: "unknown" };
+  return { ...tracked, state: event.status === "success" ? "included" : "failed" };
+}
+
+const events = [
+  { type: "sent", hash: "0xaaa" },
+  { type: "replaced", hash: "0xaaa", reason: "repriced", newHash: "0xbbb" },
+  { type: "receipt", hash: "0xaaa", status: "reverted" },
+  { type: "timeout", hash: "0xbbb" },
+  { type: "receipt", hash: "0xbbb", status: "success" },
+];
+
+let tracked = { hash: null, state: "idle" };
+for (const event of events) {
+  tracked = next(tracked, event);
+  console.log(event.type.padEnd(9), tracked.hash, tracked.state);
+}
+```
+
+What is new here:
+
+* The state is a plain object, and one function produces the next one. You can test it without a wallet or a network.
+* A repriced transaction has a new hash but the same intent, so the app follows the new hash and stays `pending`.
+* News about the old hash `0xaaa` is ignored. Without that line, the page would report a failure that did not happen.
+* A timeout gives `unknown`, not `failed`, and a later receipt can still settle it.
+* The five output lines are `sent      0xaaa pending`, `replaced  0xbbb pending`, `receipt   0xbbb pending`,
+  `timeout   0xbbb unknown` and `receipt   0xbbb included`.
+
 ## Common mistakes
 
 * **Showing success when you receive the hash.** Wait for the receipt and check its status.
@@ -235,6 +295,18 @@ try {
 * **Putting a private key in frontend code.** Everything in the browser is public. Also, never ask for a seed phrase:
   no honest app needs it.
 * **Asking for vague signatures.** Explain in plain words what the user will sign and why.
+
+## Try it yourself
+
+Use `encodeTransfer` and `next` from above. Predict each result before you run it.
+
+1. Encode a transfer of `255n` to any valid address and print the last two characters of the data. *Expected:* `ff`.
+2. In the `next` model, send `0xaaa`, then replace it with reason `"cancelled"` and new hash `0xccc`. Print the state.
+   *Expected:* `cancelled or changed`, never `included`.
+3. Write `toWei(text)` that turns a string such as `"0.25"` into wei using only string methods and BigInt. Print
+   `toWei("0.25")`. *Expected:* `250000000000000000n` when you use `console.log`.
+
+For each state in your interface, ask what the user will do after reading it. A wrong word can cause a second payment.
 
 ## Mini assignment
 

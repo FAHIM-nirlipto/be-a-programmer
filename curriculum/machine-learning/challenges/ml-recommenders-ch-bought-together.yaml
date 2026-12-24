@@ -1,0 +1,102 @@
+id: ml-recommenders-ch-bought-together
+title: Often bought together
+module: ml-recommenders
+type: write-code
+difficulty: medium
+minutes: 25
+objective: Count co-purchases, rank them in a stable order and fall back to popular products when there is no history.
+lessons: [ml-recommenders]
+language: python
+instructions: |
+  An online shop wants the box "often bought together" on its product pages.
+
+  * Input line 1: the product on the page.
+  * Every further line: one order, products separated by commas. There may be spaces around the names, and a product can
+    appear **more than once** in the same order; count it once per order.
+
+  Print the **three** products that appear most often in the same order as the given product, one per line as
+  `name count`. Sort by count, highest first, and by name when counts are equal. Print fewer lines if fewer products exist.
+
+  If the product was never bought together with anything, print `no history, popular products:` first and then the three
+  products that appear in the most orders, in the same format and order. Never list the product itself.
+starter: |
+  import sys
+  from collections import Counter
+
+  lines = sys.stdin.read().splitlines()
+  product = lines[0].strip()
+
+  # TODO: turn every other line into a set of product names
+  # TODO: count the products that share an order with `product`
+  # TODO: print the top three, or the popular products if there are none
+hints:
+  - A set removes repeated products from one order. A Counter adds up a whole set with update().
+  - You can fill two counters in the same loop - one for orders that contain the product and one for all orders.
+  - "Sort the pairs with key=lambda pair: (-pair[1], pair[0]) and take the first three. Remove the product itself from the popular list."
+tests:
+  - name: groceries
+    input: "rice\nrice, lentils, oil\nrice, lentils\ntea, sugar\nrice, oil\nrice, eggs, lentils\n"
+    expected: |
+      lentils 3
+      oil 2
+      eggs 1
+  - name: equal counts are sorted by name
+    input: "phone\nphone, case\ncharger, phone\ncase, phone, charger, glass\ncase, charger\n"
+    expected: |
+      case 2
+      charger 2
+      glass 1
+  - name: a product nobody has bought yet
+    input: "honey\ntea, sugar\ntea, milk\ntea, sugar, milk\nbread\n"
+    expected: |
+      no history, popular products:
+      tea 3
+      milk 2
+      sugar 2
+  - name: repeated product in one order
+    input: "tea\ntea, sugar, sugar, sugar\ntea, milk\nmilk, tea\n"
+    expected: |
+      milk 2
+      sugar 1
+    hidden: true
+  - name: bought, but always alone
+    input: "umbrella\numbrella\ntea, milk\nmilk\n"
+    expected: |
+      no history, popular products:
+      milk 2
+      tea 1
+    hidden: true
+  - name: more than three partners
+    input: "pen\npen, a\npen, b\npen, c\npen, d\n"
+    expected: |
+      a 1
+      b 1
+      c 1
+    hidden: true
+explanation: |
+  Turning each order into a set makes a quantity of three packets count as one purchase decision. The `together` counter
+  adds the rest of every order that contains the product; the `popular` counter adds all orders and is only used for the cold
+  start. Checking `if not together` covers both cold cases, a product nobody bought and one that was always bought alone.
+  Sorting by `(-count, name)` keeps the box stable: the same data always gives the same page.
+solution: |
+  import sys
+  from collections import Counter
+
+  lines = sys.stdin.read().splitlines()
+  product = lines[0].strip()
+  orders = [{p.strip() for p in line.split(",") if p.strip()} for line in lines[1:]]
+
+  together = Counter()
+  popular = Counter()
+  for order in orders:
+      popular.update(order)
+      if product in order:
+          together.update(order - {product})
+
+  ranking = together
+  if not together:
+      print("no history, popular products:")
+      popular.pop(product, None)
+      ranking = popular
+  for name, count in sorted(ranking.items(), key=lambda pair: (-pair[1], pair[0]))[:3]:
+      print(name, count)

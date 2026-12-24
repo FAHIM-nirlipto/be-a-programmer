@@ -58,6 +58,23 @@ quiz:
       - "Makes training data larger"
     answer: 1
     explanation: The penalty makes the model prefer smaller, smoother weights, which generalise better when there are many features or few rows.
+  - type: output
+    question: Validation loss is recorded per round. What does this print?
+    code: |
+      losses = [0.9, 0.6, 0.5, 0.55, 0.45, 0.5, 0.6]
+      best = min(range(len(losses)), key=lambda i: losses[i])
+      print(best + 1, losses[best])
+    answer: "5 0.45"
+    explanation: The lowest validation loss is at round 5. The small rise at round 4 was not the end, which is why early stopping waits a few rounds (patience) before giving up.
+  - type: choice
+    question: A model predicts whether a customer will cancel. One feature is "cancellation_reason_code" and accuracy is 100%. What is going on?
+    options:
+      - "The model is excellent"
+      - "Target leakage - the code only exists after a customer has cancelled, so it will be empty when a real prediction is needed"
+      - "Underfitting"
+      - "The test set is too large"
+    answer: 1
+    explanation: Ask of every feature whether its value is known at the moment of prediction. A consequence of the target is not.
 exercise:
   prompt: >
     Compare a memorising **1-nearest-neighbour** model with a **least-squares line**. Print `name train MAE test X`
@@ -275,6 +292,65 @@ poly_ridge = make_pipeline(PolynomialFeatures(8), StandardScaler(), Ridge(alpha=
    to the level of the degree-2 model, without changing the features.
 7. `validation_curve` in scikit-learn automates the same experiment with cross-validation for any hyperparameter.
 
+## Another worked example
+
+The first example controlled complexity with the polynomial degree. In iterative training the dial is the **number
+of rounds**. This tiny boosting model adds one small correction per round, and **early stopping** watches a
+validation set to decide when to stop.
+
+```python
+import random
+
+rng = random.Random(7)
+
+
+def make(n):
+    xs = [rng.uniform(0, 10) for _ in range(n)]
+    return [(x, (3 if x > 4 else 0) + 0.5 * x + rng.gauss(0, 1.5)) for x in xs]
+
+train, valid = make(30), make(30)
+
+def best_stump(xs, residuals):
+    options = []
+    for cut in sorted(xs)[1:]:
+        left = [r for x, r in zip(xs, residuals) if x < cut]
+        right = [r for x, r in zip(xs, residuals) if x >= cut]
+        a, b = sum(left) / len(left), sum(right) / len(right)
+        sse = sum((r - a) ** 2 for r in left) + sum((r - b) ** 2 for r in right)
+        options.append((sse, cut, a, b))
+    return min(options)[1:]
+
+def mse(pred, data):
+    return sum((p - y) ** 2 for p, (_, y) in zip(pred, data)) / len(data)
+
+xs = [x for x, _ in train]
+fit_pred, val_pred = [0.0] * len(train), [0.0] * len(valid)
+best_mse, best_round, waited = float("inf"), 0, 0
+for i in range(1, 201):
+    cut, a, b = best_stump(xs, [y - p for (_, y), p in zip(train, fit_pred)])
+    fit_pred = [p + 0.3 * (a if x < cut else b) for p, (x, _) in zip(fit_pred, train)]
+    val_pred = [p + 0.3 * (a if x < cut else b) for p, (x, _) in zip(val_pred, valid)]
+    score = mse(val_pred, valid)
+    if score < best_mse:
+        best_mse, best_round, waited = score, i, 0
+    else:
+        waited += 1
+    if waited == 15:                     # patience: 15 rounds without improvement
+        break
+print(f"stopped at round {i}, best round {best_round}")
+print(f"validation MSE at best round {best_mse:.2f}, at stop {score:.2f}")
+print(f"training MSE at stop {mse(fit_pred, train):.2f}")
+```
+
+What is new here:
+
+* Each round fits a **stump** (one split) to what is still unexplained, and adds only 30% of it.
+* `stopped at round 44, best round 29` shows that training went on for 15 more rounds, found nothing better and
+  gave up. You keep the model as it was at round 29.
+* The validation MSE was `2.42` at the best round and `2.49` at the stop, while the training MSE had already fallen
+  to `0.80`: the extra rounds were learning noise.
+* The validation set chose the number of rounds, so report the final quality on a third, untouched test set.
+
 ## Common mistakes
 
 * **Judging a model by its training score.**
@@ -285,6 +361,20 @@ poly_ridge = make_pipeline(PolynomialFeatures(8), StandardScaler(), Ridge(alpha=
   rows, features that encode the target.
 * **Regularising unscaled features** - the penalty then hits features unevenly. Scale before Ridge/Lasso.
 * **Assuming more complex models always win**; with small data, simpler models often generalise better.
+
+## Try it yourself
+
+Three short drills. Think about the diagnosis before you write any code.
+
+1. **Name the problem.** Decide for each pair of (training, test) accuracy: (0.99, 0.71), (0.62, 0.60),
+   (0.86, 0.84). *Expected:* overfitting, underfitting, good fit.
+2. **Early stopping by hand.** Validation errors per round are `[9, 7, 5, 4.5, 4.6, 4.4, 4.8, 4.9, 5.1]` and the
+   patience is 3. At which round does training stop, and which round do you keep? *Expected:* stops at round `9`,
+   keeps round `6`.
+3. **More ridge.** In the first code example, fit degree 8 with `ridge=10` and compare it with `ridge=0.01`.
+   *Expected:* both the training and the test MSE become much worse - too much regularisation underfits.
+
+One change at a time: if you add data, simplify and regularise all at once, you never learn which one helped.
 
 ## Mini assignment
 

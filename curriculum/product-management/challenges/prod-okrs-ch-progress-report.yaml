@@ -1,0 +1,115 @@
+id: prod-okrs-ch-progress-report
+title: "Debugging mission: the quarter that looked almost finished"
+module: prod-okrs
+type: debugging-mission
+difficulty: medium
+minutes: 25
+objective: Find out why an OKR report shows 93% when the team is not even halfway.
+lessons: [prod-okrs]
+language: python
+scenario: |
+  BhortiDesk (an invented admission service) prints an OKR report every Monday. In week 4 it says the objective is at
+  **93%**. The director wants to celebrate and to move two developers to another product. Sumi from support is surprised:
+  "We still get almost as many calls as in January."
+
+  The report reads key results as `name|start|now|target`. Some numbers should rise (forms finished on a phone), others
+  should fall (calls per 100 forms).
+
+  * Input (stdin): the number of key results `n` (at least 1), then `n` lines `name|start|now|target` with whole numbers.
+    Start and target are never equal.
+  * Expected output: for every key result `name: P%`, where P is the part of the way from **start** to **target** that is
+    done. P is rounded down, never below 0 and never above 100. Then `objective: A%`, the average of the P values, rounded
+    down.
+errorOutput: |
+  There is no crash. The program prints numbers that are wrong.
+
+  Input:
+    2
+    finish on phone|52|61|70
+    calls per 100 forms|30|24|12
+
+  Printed by the program:          Calculated by hand:
+    finish on phone: 87%             61 is halfway between 52 and 70      -> 50%
+    calls per 100 forms: 100%        6 of 18 fewer calls are reached      -> 33%
+    objective: 93%                                                        -> 41%
+hypotheses:
+  - text: The average is calculated wrongly - it should not be divided by n.
+    correct: false
+    why: The average of 87 and 100 is 93, so this step is right. The two values that go into it are already wrong.
+  - text: The formula compares now with target and ignores the start value, so it works neither from the real starting point nor for numbers that should fall.
+    correct: true
+  - text: The numbers are read as text, so 61 and 70 are compared letter by letter.
+    correct: false
+    why: The program converts them with int. Text would cause a TypeError in the division and not an 87.
+  - text: The limits of 0 and 100 are the problem - without them the report would be right.
+    correct: false
+    why: "Without the limit the calls would show 200%. That is even more wrong. The limit only hides how strange the value is."
+rootCause: |
+  The line `now * 100 // target` answers the question "how large is now compared with target?". Progress is another
+  question: "how much of the way from start to target is done?"
+
+  * *Finish on phone* began at 52. The formula gives 74% (52 of 70) for a team that has not done anything yet.
+  * *Calls* should fall. While 24 calls are still far above the target of 12, `24 / 12` gives 200%, and the limit cuts that
+    to a perfect-looking 100%.
+
+  The right formula is `(now - start) * 100 // (target - start)`. For a falling number both differences are negative, so the
+  result is positive again. If the number moves the wrong way, the result is negative and the limit turns it into 0.
+
+  Two habits would have caught this earlier. Calculate one line by hand, and ask the people who live with the number. Sumi's
+  sentence was a better test than the whole report.
+instructions: |
+  1. Compare the printed values with the values calculated by hand. Which step is the first wrong one?
+  2. Pick the most likely hypothesis.
+  3. Fix the program so that all tests pass, for rising numbers, for falling numbers and for a number that moves the wrong
+     way.
+starter: |
+  n = int(input())
+  values = []
+  for _ in range(n):
+      name, start, now, target = input().split("|")
+      start, now, target = int(start), int(now), int(target)
+      progress = now * 100 // target
+      progress = max(0, min(100, progress))
+      values.append(progress)
+      print(f"{name}: {progress}%")
+  print(f"objective: {sum(values) // n}%")
+hints:
+  - Which of the four values from the input line is never used after it was read?
+  - "Progress means: the way already gone, divided by the whole way. Both begin at start."
+  - Try (now - start) * 100 // (target - start) with the calls, 30, 24 and 12. What happens to the two minus signs?
+tests:
+  - name: the report from the scenario
+    input: "2\nfinish on phone|52|61|70\ncalls per 100 forms|30|24|12\n"
+    expected: "finish on phone: 50%\ncalls per 100 forms: 33%\nobjective: 41%"
+  - name: nothing has moved yet
+    input: "1\nactive schools|40|40|80\n"
+    expected: "active schools: 0%\nobjective: 0%"
+  - name: moving in the wrong direction gives 0
+    input: "2\nminutes to finish|18|21|10\nactive schools|40|30|80\n"
+    expected: "minutes to finish: 0%\nactive schools: 0%\nobjective: 0%"
+    hidden: true
+  - name: more than reached stays at 100
+    input: "2\ncalls|30|6|12\nforms|100|150|300\n"
+    expected: "calls: 100%\nforms: 25%\nobjective: 62%"
+    hidden: true
+  - name: a target of zero
+    input: "1\nlost forms|40|10|0\n"
+    expected: "lost forms: 75%\nobjective: 75%"
+    hidden: true
+explanation: |
+  With `(now - start) * 100 // (target - start)` the same line serves rising and falling numbers. The hidden test "a target
+  of zero" shows another weakness of the old formula: it divided by the target, so a goal such as "no lost forms" would have
+  crashed the report.
+
+  After the fix the objective is at 41% in week 4. That is a normal, healthy value, and the two developers stay.
+solution: |
+  n = int(input())
+  values = []
+  for _ in range(n):
+      name, start, now, target = input().split("|")
+      start, now, target = int(start), int(now), int(target)
+      progress = (now - start) * 100 // (target - start)
+      progress = max(0, min(100, progress))
+      values.append(progress)
+      print(f"{name}: {progress}%")
+  print(f"objective: {sum(values) // n}%")

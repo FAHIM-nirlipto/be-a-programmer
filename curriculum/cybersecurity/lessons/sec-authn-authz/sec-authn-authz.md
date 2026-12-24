@@ -55,6 +55,23 @@ quiz:
       - "In the database backup script"
     answer: 1
     explanation: Anyone can call an API directly with curl or a script. Hidden buttons are a convenience, not security.
+  - type: output
+    question: A session expires after 900 idle seconds. What does this print?
+    code: |
+      last_seen = 1000
+      for now in (1900, 1901):
+          print("expired" if now - last_seen > 900 else "active")
+    answer: "active\nexpired"
+    explanation: At 1900 the session has been idle exactly 900 seconds, which is not more than the limit. One second later it is.
+  - type: choice
+    question: Why should the server issue a new session id when a user logs in?
+    options:
+      - "So the cookie takes less space"
+      - "So an id that someone else knew before login is useless afterwards"
+      - "So the password does not need to be hashed"
+      - "So the user never has to log out"
+    answer: 1
+    explanation: Without rotation an attacker who planted or saw the earlier id would share the logged-in session. This attack is called session fixation.
 exercise:
   prompt: >
     Complete `can(role, permission)` for the school portal's role-based access control. It must return True only
@@ -219,6 +236,54 @@ print(can_read_invoice("ops", "admin", 1042))
       200 + invoice
 ```
 
+## Another worked example
+
+The first example covered codes and ownership. This one covers what happens **after** login: a small server-side
+session store with a fresh id at every login, an idle timeout and a real logout. The clock is a plain number so the
+result is the same every time you run it.
+
+```python
+import secrets
+
+SESSIONS = {}            # session id -> {"user": ..., "last_seen": ...}
+IDLE_LIMIT = 15 * 60     # seconds
+
+def login(user, now, old_id=None):
+    SESSIONS.pop(old_id, None)               # never reuse an id from before login
+    session_id = secrets.token_urlsafe(32)
+    SESSIONS[session_id] = {"user": user, "last_seen": now}
+    return session_id
+
+def current_user(session_id, now):
+    session = SESSIONS.get(session_id)
+    if session is None:
+        return None
+    if now - session["last_seen"] > IDLE_LIMIT:
+        del SESSIONS[session_id]
+        return None
+    session["last_seen"] = now
+    return session["user"]
+
+first = login("rina", now=0)
+second = login("rina", now=10, old_id=first)
+print("old id:", current_user(first, 20))
+print("new id:", current_user(second, 600))
+print("after 14 more minutes:", current_user(second, 600 + 14 * 60))
+print("after 16 idle minutes:", current_user(second, 600 + 30 * 60))
+SESSIONS.pop(login("karim", now=0))          # logout
+print("sessions left:", len(SESSIONS))
+```
+
+What is new here:
+
+* The browser only holds a random id. Everything the server trusts stays in `SESSIONS`, so deleting the entry ends the
+  session at once.
+* Login throws away the previous id. That defeats **session fixation**, where an attacker plants an id and waits for
+  the victim to log in with it.
+* Every request moves `last_seen`, so only a quiet session expires.
+* The output is `old id: None`, `new id: rina`, `after 14 more minutes: rina`, `after 16 idle minutes: None` and
+  `sessions left: 0`.
+
 ## Common mistakes
 
 * **Checking authorisation only in the UI.** Hiding the "Delete" button does nothing against a direct API call.
@@ -231,6 +296,20 @@ print(can_read_invoice("ops", "admin", 1042))
   `SameSite`.
 * **TOTP without rate limiting or replay protection**, or comparing codes with `==` and dropping leading zeros.
 * **Different error messages** for "no such user" and "wrong password" (account enumeration).
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground.
+
+1. **Which time step?** Print the TOTP counter for Unix time `90`.
+   *Expected:* `3`.
+2. **Ownership.** Call `can_read_invoice` for customer `karim` with invoice `1042`, then with invoice `9999`, and print
+   both results. *Expected:* `True`, then `False`.
+3. **No replay.** Write `accept(counter)` that returns `True` only when the counter is greater than the last accepted
+   one, and remembers it. Call it with 5, 5, 4 and 6 and print each result.
+   *Expected:* `True`, `False`, `False`, `True`.
+
+For each check you write, ask: what happens with a value you did not expect?
 
 ## Mini assignment
 

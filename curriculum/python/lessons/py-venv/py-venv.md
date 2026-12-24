@@ -48,6 +48,23 @@ quiz:
       - "Only the Scripts folder"
     answer: 1
     explanation: A venv contains absolute paths and platform-specific binaries. Recreate it from the dependency list instead.
+  - type: output
+    question: What does this print?
+    code: |
+      line = "requests==2.32.0"
+      name, version = line.split("==")
+      print(name, version.split(".")[0])
+    answer: "requests 2"
+    explanation: Splitting on == separates the package name from the pinned version; the first part of the version is the major number.
+  - type: choice
+    question: You moved your project folder and now the old .venv behaves strangely. What is the right fix?
+    options:
+      - "Edit the paths inside its scripts by hand"
+      - "Delete .venv, create it again and install from requirements.txt"
+      - "Install all packages globally"
+      - "Rename the folder to venv2"
+    answer: 1
+    explanation: A venv stores absolute paths and is meant to be disposable. Recreating it is quick and reliable.
 exercise:
   prompt: >
     Complete `describe_env(prefix, base_prefix)` so it returns `virtual environment` when the two paths differ and
@@ -199,6 +216,55 @@ print("packages go :", sysconfig.get_paths()["purelib"])
 Alternatives you will meet: `virtualenv` (older, more features), `conda` (popular in data science, also manages
 non-Python libraries), and `uv` / `poetry` / `pipenv`, which create and manage venvs for you. The concept is the same.
 
+## Another worked example
+
+A teammate says: "The app fails on my laptop." Before guessing, compare what the project **requires** with what is
+**installed** in their environment. The two lists below have the `name==version` shape that `pip freeze` prints.
+
+```python
+required = """
+django==5.2
+requests==2.32.0
+pillow==11.0.0
+"""
+
+installed = """
+django==4.2
+requests==2.32.0
+colorama==0.4.6
+"""
+
+
+def parse(text):
+    return dict(line.split("==") for line in text.split())
+
+
+want, have = parse(required), parse(installed)
+
+for name in sorted(want):
+    if name not in have:
+        print(f"MISSING  {name} {want[name]}")
+    elif have[name] != want[name]:
+        print(f"WRONG    {name} has {have[name]}, needs {want[name]}")
+    else:
+        print(f"OK       {name}")
+
+print("extra:", sorted(set(have) - set(want)))
+print("healthy:", want.items() <= have.items())
+```
+
+What is new here:
+
+* **A requirements file is plain data** you can read and compare. `split("==")` makes a pair from each line and `dict`
+  collects the pairs.
+* **Three outcomes** are reported: `WRONG    django has 4.2, needs 5.2`, `MISSING  pillow 11.0.0` and
+  `OK       requests`.
+* **Set difference finds extras**: `extra: ['colorama']`. They are often leftovers from using one environment for two
+  projects.
+* **`items() <= items()`** asks "is every required pair installed?" and prints `healthy: False`.
+* The fix is not to repair packages one by one: delete `.venv`, create it again and run
+  `python -m pip install -r requirements.txt`.
+
 ## Common mistakes
 
 * **Installing with one Python and running with another.** `pip install x` works but `python app.py` says
@@ -211,6 +277,21 @@ non-Python libraries), and `uv` / `poetry` / `pipenv`, which create and manage v
   `--break-system-packages`.
 * **PowerShell refusing to run `Activate.ps1`.** Allow local scripts for your user with
   `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, or use `cmd` and `.venv\Scripts\activate.bat`.
+
+## Try it yourself
+
+Three short drills. Do the first two in a terminal on your own computer.
+
+1. **Make one.** Create a folder, run `python -m venv .venv` in it and look inside. *Expected:* a `pyvenv.cfg` file
+   and a `Scripts` (Windows) or `bin` (macOS/Linux) folder.
+2. **Compare.** Run `python -c "import sys; print(sys.prefix != sys.base_prefix)"` before and after activating.
+   *Expected:* `False`, then `True`.
+3. **Think.** A script fails with `ModuleNotFoundError: No module named 'requests'` although you just ran
+   `pip install requests`. Write two commands that show the cause. *Expected:* something like
+   `python -c "import sys; print(sys.executable)"` and `python -m pip --version`, which shows the folder pip
+   installs into.
+
+When in doubt, type `python -m pip` instead of `pip`.
 
 ## Mini assignment
 

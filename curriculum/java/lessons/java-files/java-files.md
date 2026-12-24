@@ -40,6 +40,23 @@ quiz:
       System.out.println(p.getFileName() + " " + p.getParent().getFileName() + " " + p.getNameCount());
     answer: "march.csv 2025 3"
     explanation: getFileName is the last element, the parent is reports/2025 whose last element is 2025, and the path has three name elements.
+  - type: output
+    question: What does this print?
+    code: |
+      Path base = Path.of("uploads");
+      Path wanted = base.resolve("../secret.txt").normalize();
+      System.out.println(wanted.getFileName() + " " + wanted.startsWith(base));
+    answer: "secret.txt false"
+    explanation: normalize() removes the "uploads/.." pair, leaving only secret.txt, which is no longer inside uploads. This is the check that stops path traversal.
+  - type: choice
+    question: "A program calls `Files.writeString(path, \"new\\n\")` on a file that already has ten lines, with no extra options. What is in the file afterwards?"
+    options:
+      - "The ten old lines followed by new"
+      - "Only the line new, because the old content is replaced"
+      - "The line new followed by the ten old lines"
+      - "Nothing changes and an exception is thrown because the file exists"
+    answer: 1
+    explanation: By default writeString creates the file or truncates the existing one. Use StandardOpenOption.APPEND to add to the end.
 exercise:
   prompt: >
     To keep the sandbox safe, this exercise reads "file content" from standard input with a BufferedReader - the
@@ -232,6 +249,59 @@ public class Main {
 8. The specific `NoSuchFileException` is caught before the general `IOException` - catch blocks go from specific
    to general.
 
+## Another worked example
+
+The first example worked with one file that it had created itself. A very common real job is different: **a folder
+receives many files** (one sales CSV per branch), and you must combine them into one report without leaving a
+half-written report behind. This also needs a real file system, so run it in your IDE. It uses a temporary folder,
+so it does not clutter your project.
+
+```java norun
+import java.io.IOException;
+import java.nio.file.*;
+import java.util.*;
+import java.util.stream.Stream;
+
+public class Main {
+    public static void main(String[] args) throws IOException {
+        Path dir = Files.createTempDirectory("sales");
+        Files.writeString(dir.resolve("dhaka.csv"), "rice,5\noil,2\n");
+        Files.writeString(dir.resolve("sylhet.csv"), "rice,3\ndal,4\n");
+        Files.writeString(dir.resolve("notes.txt"), "not a sales file\n");
+
+        List<Path> csvFiles;
+        try (Stream<Path> entries = Files.list(dir)) {              // must be closed, like Files.lines
+            csvFiles = entries.filter(p -> p.toString().endsWith(".csv")).sorted().toList();
+        }
+
+        Map<String, Integer> totals = new TreeMap<>();
+        for (Path csv : csvFiles) {
+            for (String line : Files.readAllLines(csv)) {
+                String[] parts = line.split(",");
+                totals.merge(parts[0], Integer.parseInt(parts[1]), Integer::sum);
+            }
+        }
+
+        Path temp = dir.resolve("report.tmp");
+        Files.write(temp, totals.entrySet().stream().map(e -> e.getKey() + "=" + e.getValue()).toList());
+        Path report = Files.move(temp, dir.resolve("report.txt"), StandardCopyOption.REPLACE_EXISTING);
+
+        System.out.println("Files read: " + csvFiles.size());
+        System.out.println(Files.readAllLines(report));
+        System.out.println("Temp left? " + Files.exists(temp));
+    }
+}
+```
+
+What is new here:
+
+* `Files.list` gives the entries of one folder as a lazy stream. The filter keeps only `.csv` files, so
+  `notes.txt` is ignored, and `sorted()` makes the order predictable.
+* `Map.merge` adds a quantity to a product that is already there, or inserts it if it is new.
+* The report is written to `report.tmp` first and then **renamed**. A reader never sees a half-written
+  `report.txt`, even if the program crashes while writing.
+* The output is `Files read: 2`, then `[dal=4, oil=2, rice=8]`, then `Temp left? false`.
+
 ## Common mistakes
 
 * **Not closing streams/readers.** On Windows an unclosed file cannot be deleted or renamed, and a server that
@@ -245,6 +315,21 @@ public class Main {
   and the path.
 * **Path traversal.** If a user supplies a file name, `base.resolve(userInput)` could escape the folder with
   `../../`. Normalise and check `resolved.startsWith(base)` before using it.
+
+## Try it yourself
+
+Three short drills. The first runs in the Playground; the other two need your IDE because they create files.
+
+1. **Take a path apart.** For `Path.of("home", "mim", "notes", "todo.txt")` print the file name, the parent's file
+   name and `getNameCount()`, each on its own line. *Expected:* `todo.txt`, `notes`, `4`.
+2. **Count lines.** Write `"one\ntwo\n\nfour\n"` to a file, then count the lines that are not blank with
+   `Files.lines` inside try-with-resources. *Expected:* `3`.
+3. **Append twice.** Delete the file if it exists, then add the line `hello` to it twice using
+   `Files.writeString(path, "hello\n", StandardOpenOption.CREATE, StandardOpenOption.APPEND)` and print
+   `Files.readAllLines(path)`. *Expected:* `[hello, hello]`, however many times you run the program.
+
+If a file does not appear where you expect, print `path.toAbsolutePath()` - relative paths start from the folder the
+program was launched in.
 
 ## Mini assignment
 

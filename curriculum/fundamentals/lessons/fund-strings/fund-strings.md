@@ -50,6 +50,23 @@ quiz:
       print("banana".count("a"), "banana".find("n"), "banana".find("z"))
     answer: "3 2 -1"
     explanation: There are three a's, the first n is at index 2, and find returns -1 when the text is not found.
+  - type: output
+    question: What does this print?
+    code: |
+      s = "Dhaka"
+      s.upper()
+      print(s, s.upper())
+    answer: "Dhaka DHAKA"
+    explanation: The first s.upper() creates a new string that is thrown away, so s is unchanged. The second call's result is printed.
+  - type: choice
+    question: A login fails because the user typed "  Rina@Mail.com " with spaces and capitals. What is the right fix?
+    options:
+      - "Ask every user to type more carefully"
+      - "Apply strip() and lower() to the email before storing it and before comparing it"
+      - "Change the characters of the string in place"
+      - "Compare only the first letter"
+    answer: 1
+    explanation: Normalising both the stored and the typed value in the same way makes the comparison reliable. Strings cannot be changed in place, so the methods return new ones.
 exercise:
   prompt: >
     Users type their full name with random spaces and capitals. Read one line and print the name with surrounding
@@ -195,6 +212,43 @@ String joined = String.join("-", "1", "2", "3");
 char first = email.charAt(0);                         // no s[0] syntax in Java
 ```
 
+## Another worked example
+
+Servers write **log lines**, and developers often have to pull facts out of them. Here each line has a date, a level
+and a message, and a phone number inside a message must be hidden before the report is shared.
+
+```python
+logs = [
+    "2024-11-19 INFO  user signed in: 01712345678",
+    "2024-11-19 ERROR payment failed: card declined",
+    "2024-11-20 ERROR sms failed: 01898765432",
+]
+
+def mask(word):
+    if len(word) == 11 and word.isdigit():
+        return word[:3] + "*" * 6 + word[-2:]
+    return word
+
+errors = 0
+for line in logs:
+    date, level, message = line.split(maxsplit=2)
+    if level == "ERROR":
+        errors += 1
+    words = [mask(w) for w in message.split()]
+    print(f"{date[5:]} {level:<5} {' '.join(words)}")
+
+print("errors:", errors)
+```
+
+What is new here:
+
+* `split(maxsplit=2)` cuts only twice, so the whole message stays together as the third piece, however many words it
+  has. Splitting with no separator also copes with the double space after `INFO`.
+* `mask` keeps the first three and last two digits and puts six `*` in between: `01712345678` becomes
+  `017******78`. Hiding personal data in reports and logs is a normal professional duty.
+* `date[5:]` slices off the year, and `{level:<5}` pads the level to 5 characters so the columns line up.
+* The output is three tidy lines such as `11-19 INFO  user signed in: 017******78`, followed by `errors: 2`.
+
 ## Common mistakes
 
 * **Forgetting to store the result.** `name.strip()` alone changes nothing. Write `name = name.strip()`.
@@ -205,6 +259,17 @@ char first = email.charAt(0);                         // no s[0] syntax in Java
   `split()` gives `["a", "b"]`.
 * **Joining non-strings.** `",".join([1, 2])` raises `TypeError`; convert first: `",".join(str(n) for n in nums)`.
 * **Using `index()` when the text may be missing.** `"abc".index("z")` raises `ValueError`; `find` returns `-1`.
+
+## Try it yourself
+
+Three short drills.
+
+1. **Initials.** From `"ada byron lovelace"` print the capital first letters. *Expected:* `ABL`.
+2. **File type.** From `"report.final.PDF"` print the extension in lowercase. *Expected:* `pdf`.
+3. **Reverse the words.** Turn `"code every single day"` into the same words in the opposite order.
+   *Expected:* `day single every code`.
+
+Before you run, say aloud what each method returns: a string, a list, a number or `True`/`False`.
 
 ## Mini assignment
 

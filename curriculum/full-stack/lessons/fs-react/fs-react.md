@@ -54,6 +54,25 @@ quiz:
     options: ["The array index", "Math.random()", "The task's id from the database", "The task title"]
     answer: 2
     explanation: Keys must be stable and unique. Indexes break when items are reordered or deleted; random keys remount everything.
+  - type: output
+    question: This imitates React state updates that are applied one after another. What does it print?
+    code: |
+      let count = 0;
+      const snapshot = count;
+      const direct = [snapshot + 1, snapshot + 1].at(-1);
+      const functional = [c => c + 1, c => c + 1].reduce((c, update) => update(c), count);
+      console.log(direct, functional);
+    answer: "1 2"
+    explanation: Both direct updates were calculated from the same old value, so the last one wins with 1. Functional updates each receive the previous result, giving 2.
+  - type: choice
+    question: You need the full name shown from the firstName and lastName state. What is the best approach?
+    options:
+      - "A third state variable fullName updated in a useEffect"
+      - "Compute it during rendering from the two state values"
+      - "Write it into the DOM with document.querySelector"
+      - "Store it in a global variable"
+    answer: 1
+    explanation: A value that can be calculated from state is derived data. Computing it during render can never go out of sync and needs no extra render.
 exercise:
   prompt: >
     React's golden rule is "never mutate state". Complete `toggleDone(tasks, id)` so it returns a NEW array where
@@ -207,6 +226,58 @@ export default function TaskList() {
 7. `doneCount` is computed during render; storing it in state would risk it getting out of sync.
 8. Early returns render the loading and error states; `key={task.id}` lets React track items across re-renders.
 
+## Another worked example
+
+The first example covered effects and forms. This one looks at the surprise almost every React beginner meets:
+"I called the setter three times, why did the number go up only once?" The small plain JavaScript program below
+imitates how React queues state updates between two renders.
+
+```javascript
+function createState(initial) {
+  let value = initial;
+  let queue = [];
+  return {
+    read: () => value,                       // what this render can see
+    set: update => queue.push(update),       // only queued, nothing changes yet
+    render() {
+      for (const u of queue) value = typeof u === "function" ? u(value) : u;
+      queue = [];
+      return value;
+    },
+  };
+}
+
+const likes = createState(0);
+
+function handleClickDirect() {
+  const current = likes.read();
+  likes.set(current + 1);
+  likes.set(current + 1);
+  likes.set(current + 1);
+  console.log("inside the handler:", likes.read());
+}
+
+function handleClickFunctional() {
+  likes.set(c => c + 1);
+  likes.set(c => c + 1);
+  likes.set(c => c + 1);
+}
+
+handleClickDirect();
+console.log("after first render:", likes.render());
+handleClickFunctional();
+console.log("after second render:", likes.render());
+```
+
+What is new here:
+
+* A render sees a fixed **snapshot** of state. Calling the setter does not change the variable you already hold, so
+  the handler prints `inside the handler: 0`.
+* Three calls with `current + 1` all mean "set it to 1": `after first render: 1`.
+* A function update receives the newest queued value, so the three additions stack:
+  `after second render: 4`.
+* React also **batches** these calls and renders once, not three times.
+
 ## Common mistakes
 
 * **Mutating state** (`tasks.push`, `task.done = true`) - the screen does not update or updates unpredictably.
@@ -216,6 +287,19 @@ export default function TaskList() {
 * **Using array indexes as keys** for lists that can be reordered or filtered - inputs show the wrong values.
 * **Storing derived data in state** - totals, filtered lists and counts should be computed.
 * **Infinite loops**: an effect that sets state on every render with no dependency array re-runs forever.
+
+## Try it yourself
+
+Three short drills. Use your Vite project from the mini assignment, or the online React sandbox.
+
+1. **Counter with a limit.** A button adds 1 but never goes above 5. *Expected:* after ten clicks the screen shows
+   `5`.
+2. **Derived filter.** Keep a list of names and a search text in state, and compute the visible names while
+   rendering. *Expected:* typing `ri` with `Rina, Karim, Mitu` shows `Rina` and `Karim` (ignore letter case).
+3. **Effect with cleanup.** Start a `setInterval` in `useEffect` that counts seconds, and clear it in the cleanup.
+   *Expected:* the number rises by 1 each second, not by 2, even in development Strict Mode.
+
+When the screen does not change, first ask: "did I give React a new value, or did I edit the old one?"
 
 ## Mini assignment
 

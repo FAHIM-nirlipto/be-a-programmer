@@ -53,6 +53,29 @@ quiz:
       - "In the model's __str__"
     answer: 1
     explanation: Rules that compare several fields belong in object-level validate(). The error is reported under non_field_errors (or a field you name).
+  - type: output
+    question: This mimics the order of validation. What does it print?
+    code: |
+      data = {"capacity": "abc"}
+      errors = {}
+      try:
+          capacity = int(data["capacity"])
+      except ValueError:
+          errors["capacity"] = ["A valid integer is required."]
+      if not errors:
+          errors["non_field_errors"] = ["checked together"]
+      print(sorted(errors))
+    answer: "['capacity']"
+    explanation: The field failed to convert, so the object-level step is skipped, just as DRF skips validate() when any field has an error.
+  - type: choice
+    question: An API client sends "organizer" = "admin" in the JSON of a new event. The serializer declares organizer as a ReadOnlyField. What happens?
+    options:
+      - "The event is created with admin as organizer"
+      - "The value is ignored, and the organiser comes from save(organizer=request.user)"
+      - "The server answers 500"
+      - "is_valid() always returns False"
+    answer: 1
+    explanation: Read-only fields are not taken from input. DRF drops the value silently, and the trusted value is passed to save() by the view.
 exercise:
   prompt: >
     This hand-written "serializer" validates event payloads the way DRF does. Field checks already work, but the
@@ -140,8 +163,8 @@ Validation runs in a fixed order:
 
 1. Each field converts and checks its own value (`to_internal_value`, field validators, `max_length`...).
 2. Your `validate_<field_name>(self, value)` methods run for fields that passed step 1.
-3. Only if **all** fields are valid, `validate(self, attrs)` runs for rules that involve several fields.
-4. Serializer-level `validators` such as `UniqueTogetherValidator` run.
+3. Only if **all** fields are valid, serializer-level `validators` such as `UniqueTogetherValidator` run.
+4. Finally `validate(self, attrs)` runs for your rules that involve several fields.
 
 ## Real-world analogy
 
@@ -254,17 +277,66 @@ def event_list(request):
    `serializer.errors`.
 8. `save(organizer=request.user)` merges trusted server-side values into `validated_data` before `create()`.
 
+## Another worked example
+
+Students import events from a spreadsheet, so one request carries a list of rows. A real DRF serializer does this
+with `many=True`, and the errors come back as a list in the same order. This plain-Python version shows the idea,
+including partial updates.
+
+```python
+def validate_row(data, partial=False):
+    errors = {}
+    if not partial or "title" in data:
+        if not str(data.get("title", "")).strip():
+            errors["title"] = ["This field is required."]
+    if not partial or "capacity" in data:
+        try:
+            if int(data.get("capacity", "")) < 1:
+                errors["capacity"] = ["Must be at least 1."]
+        except ValueError:
+            errors["capacity"] = ["A valid integer is required."]
+    return errors
+
+rows = [{"title": "Chess Night", "capacity": "30"}, {"title": " ", "capacity": "many"}, {"capacity": "5"}]
+print([validate_row(row) for row in rows])
+print("PATCH:", validate_row({"capacity": "0"}, partial=True))
+```
+
+What is new here:
+
+* Each row gets its own error dict, and an empty dict means that row is fine.
+* `partial=True` (used for PATCH) checks only the fields that were sent, so a missing `title` is not an error.
+* Input often arrives as text, and converting it is the first validation step.
+* The first line of output is
+  `[{}, {'title': ['This field is required.'], 'capacity': ['A valid integer is required.']}, {'title': ['This field is required.']}]`
+  and the second is `PATCH: {'capacity': ['Must be at least 1.']}`.
+
 ## Common mistakes
 
 * **Calling `save()` before `is_valid()`.** DRF raises `AssertionError: You must call .is_valid() before calling
   .save()`.
-* **Forgetting to `return value` / `return attrs`.** The field silently becomes `None`, or `validated_data`
-  becomes `None` and `save()` crashes.
+* **Forgetting to `return value` / `return attrs`.** A `validate_<field>` that returns nothing silently turns the
+  value into `None`; a `validate()` that returns nothing makes `is_valid()` fail with an `AssertionError`
+  (*.validate() should return the validated data*).
 * **Expecting `validate()` to run when a field failed.** It does not; fix field errors first.
 * **Trusting client-sent ownership fields.** Put `organizer` in read-only fields and pass it to `save()`.
 * **Using `fields = "__all__"`** on models with internal columns such as `is_staff` or `password`.
 * **Writable nested serializers without `create()`.** DRF refuses to guess how to save nested data and raises an
   error telling you to write `create()`/`update()` yourself.
+
+## Try it yourself
+
+Use the plain-Python `validate_row` from the worked example.
+
+1. Call `validate_row({"title": "Quiz", "capacity": "12"})`.
+   *Expected:* `{}`.
+2. Call `validate_row({}, partial=True)`.
+   *Expected:* `{}`, because nothing was sent, so nothing is checked.
+3. Add an object-level rule: when there are no field errors and `capacity` is over 500, add
+   `non_field_errors` with the message `"Too large for any campus hall."`. Then validate `{"title": "Fair", "capacity": "900"}`.
+   *Expected:* `{'non_field_errors': ['Too large for any campus hall.']}`.
+
+For each drill, say which step of the DRF order your code is imitating.
 
 ## Mini assignment
 

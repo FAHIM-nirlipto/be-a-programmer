@@ -1,0 +1,123 @@
+id: prod-ux-prototyping-ch-problem-ranking
+title: "From notes to a decision"
+module: prod-ux-prototyping
+type: complete-code
+difficulty: medium
+minutes: 30
+objective: Turn notes from usability tests into a ranked list that counts people and not notes.
+lessons: [prod-ux-prototyping]
+language: python
+instructions: |
+  Kakoli Clinic (invented) tested a prototype. Several colleagues wrote notes, so the same person can appear several times
+  with the same problem. Complete the program that makes the ranking.
+
+  Input (stdin): the number of notes `n` (0 or more), then `n` lines `person|problem|severity`. The severity is a whole
+  number from 0 (not a problem) to 4 (catastrophe).
+
+  For each problem calculate:
+
+  * **people** - how many *different* persons had it;
+  * **severity** - the highest severity anybody noted.
+
+  Leave out problems whose highest severity is 0. Sort by severity (high to low), then by people (high to low), then by the
+  name of the problem from A to Z. Print `severity | people | problem` for each. Then print one last line:
+
+  * `decision: stop` if at least one problem has severity 4;
+  * `decision: fix first` if the highest severity is 3;
+  * `decision: go on` in all other cases, also when there are no problems.
+
+  Example input:
+
+  ```text
+  5
+  Asha|wrong department|4
+  Asha|wrong department|3
+  Emon|wrong department|3
+  Emon|date unclear|3
+  Dipu|old logo|0
+  ```
+
+  Example output:
+
+  ```text
+  4 | 2 | wrong department
+  3 | 1 | date unclear
+  decision: stop
+  ```
+starter: |
+  n = int(input())
+  people = {}      # problem -> set of persons
+  worst = {}       # problem -> highest severity
+
+  for _ in range(n):
+      person, problem, severity = input().split("|")
+      severity = int(severity)
+      people.setdefault(problem, set()).add(person)
+      # TODO: keep the highest severity of this problem, not the last one
+      worst[problem] = severity
+
+  # TODO: leave out problems with severity 0, and sort by severity, people and name
+  ranking = list(worst)
+
+  for problem in ranking:
+      print(f"{worst[problem]} | {len(people[problem])} | {problem}")
+
+  # TODO: stop, fix first or go on
+  print("decision: go on")
+hints:
+  - The set already counts every person once. What must happen when a second note about the same problem has a lower severity?
+  - "max(worst.get(problem, 0), severity) keeps the larger value and also works for the first note."
+  - "Use the sort key (-worst[p], -len(people[p]), p). For the decision, max(worst.values(), default=0) also works when there are no notes."
+tests:
+  - name: the example
+    input: "5\nAsha|wrong department|4\nAsha|wrong department|3\nEmon|wrong department|3\nEmon|date unclear|3\nDipu|old logo|0\n"
+    expected: "4 | 2 | wrong department\n3 | 1 | date unclear\ndecision: stop"
+  - name: serious but no catastrophe
+    input: "4\nMitu|price missing|2\nRana|price missing|3\nMitu|small letters|2\nRana|small letters|1\n"
+    expected: "3 | 2 | price missing\n2 | 2 | small letters\ndecision: fix first"
+  - name: same severity, more people first, then the name
+    input: "4\nA|zoom|2\nB|menu|2\nC|menu|2\nD|back button|2\n"
+    expected: "2 | 2 | menu\n2 | 1 | back button\n2 | 1 | zoom\ndecision: go on"
+    hidden: true
+  - name: three notes, one person
+    input: "4\nAsha|login|1\nAsha|login|1\nAsha|login|1\nEmon|search|1\n"
+    expected: "1 | 1 | login\n1 | 1 | search\ndecision: go on"
+    hidden: true
+  - name: no notes at all
+    input: "0\n"
+    expected: "decision: go on"
+    hidden: true
+explanation: |
+  Two mistakes are common in test reports. The first is counting notes: a colleague who writes three notes about Asha does
+  not turn her into three patients. The set takes care of that. The second is the last value winning: a 3 after a 4 would
+  hide a catastrophe, so `max` keeps the worst one.
+
+  The sort key puts a minus in front of the two numbers that should go from high to low. The name stays without a minus and
+  goes from A to Z, so the list is the same every time.
+
+  "Go on" with no notes at all is what the rule says. As a human being you should become suspicious: perhaps the tasks were
+  too easy.
+solution: |
+  n = int(input())
+  people = {}      # problem -> set of persons
+  worst = {}       # problem -> highest severity
+
+  for _ in range(n):
+      person, problem, severity = input().split("|")
+      severity = int(severity)
+      people.setdefault(problem, set()).add(person)
+      worst[problem] = max(worst.get(problem, 0), severity)
+
+  ranking = [p for p in worst if worst[p] > 0]
+  ranking.sort(key=lambda p: (-worst[p], -len(people[p]), p))
+
+  for problem in ranking:
+      print(f"{worst[problem]} | {len(people[problem])} | {problem}")
+
+  highest = max(worst.values(), default=0)
+  if highest == 4:
+      print("decision: stop")
+  elif highest == 3:
+      print("decision: fix first")
+  else:
+      print("decision: go on")

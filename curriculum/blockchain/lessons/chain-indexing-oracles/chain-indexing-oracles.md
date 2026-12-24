@@ -53,6 +53,21 @@ quiz:
       - "Refuse to act on it, or switch to a planned safe mode"
     answer: 3
     explanation: An old price can be very wrong. Stopping the action is normally safer than acting on false data.
+  - type: output
+    question: Three reporters answer and one of them is wildly wrong. What does this print?
+    code: |
+      answers = [101, 99, 5000]
+      print(sorted(answers)[len(answers) // 2], sum(answers) // len(answers))
+    answer: "101 1733"
+    explanation: The sorted list is 99, 101, 5000, so the median is 101. The average is 5200 divided by 3, which one false report has pushed far from the truth.
+  - type: choice
+    question: An indexer stores events in a database. It crashes after saving the events of a block but before saving that block as processed. How do you avoid counting the events twice?
+    options:
+      - "Restart from the genesis block every time"
+      - "Save the events and the processed block in one database transaction"
+      - "Mark every event as indexed in the contract"
+    answer: 1
+    explanation: One transaction makes both changes happen together or not at all, so after a restart the indexer sees a consistent position.
 exercise:
   prompt: >
     The feed answers with 8 decimals, but the program treats the answer as if it had 18. Fix `to_18` so it scales by
@@ -227,6 +242,50 @@ You can write a small indexer yourself with a node connection and a database. Th
 describe a **subgraph** with a manifest (which contracts and events), a GraphQL schema (which data) and mappings (how
 events become data).
 
+## Another worked example
+
+A crop insurance contract needs the rainfall of one village. Five reporters send a reading with a time stamp. This
+model throws away old readings, takes the **median** of the rest and refuses when too few are left.
+
+```python
+def median(values):
+    ordered = sorted(values)
+    middle = len(ordered) // 2
+    if len(ordered) % 2:
+        return ordered[middle]
+    return (ordered[middle - 1] + ordered[middle]) // 2
+
+
+def rainfall(reports, now, max_age=3600, minimum=3):
+    fresh = [mm for mm, at in reports.values() if mm >= 0 and now - at <= max_age]
+    if len(fresh) < minimum:
+        return f"no answer: only {len(fresh)} fresh reports"
+    return median(fresh)
+
+
+NOW = 10_000
+reports = {
+    "r1": (40, 9_900),
+    "r2": (42, 9_500),
+    "r3": (41, 5_000),
+    "r4": (900, 9_990),      # a broken or dishonest reporter
+    "r5": (-1, 9_999),
+}
+
+print("fresh median:", rainfall(reports, NOW))
+print("an hour later:", rainfall(reports, NOW + 3600))
+values = [mm for mm, _ in reports.values()]
+print("plain average:", sum(values) // len(values))
+```
+
+What is new here:
+
+* The median ignores how large the wild value is. Changing `900` to `9_000_000` gives the same answer.
+* The plain average is pulled far away by that one reporter, so it is a poor way to combine reports.
+* Age and sign are checked for each report **before** combining them. `r3` is too old and `r5` is impossible.
+* Refusing is a result too. The contract needs a planned path for "no answer".
+* The output is `fresh median: 42`, then `an hour later: no answer: only 0 fresh reports`, then `plain average: 204`.
+
 ## Common mistakes
 
 * **Treating the newest block as final.** Show recent data as "confirming".
@@ -237,6 +296,18 @@ events become data).
 * **Reading a price without checking its age.** This is easy to forget because it works every day until the day it
   matters.
 * **Mixing decimals.** Feeds and tokens often have different values.
+
+## Try it yourself
+
+Use `Indexer` and `rainfall` from above. Predict each result before you run it.
+
+1. After the four `add` calls, call `index.add("C3", "B2", [])`. *Expected:* the line says `undid C2`, and `karim` has
+   `10` again.
+2. Call `rainfall(reports, NOW, max_age=3600, minimum=4)`. *Expected:* `no answer: only 3 fresh reports`.
+3. Write `check(answer, updated_at, now, max_age)` that returns `bad answer`, `stale` or `ok`, in that order of
+   checking. Test a zero price, an old price and a good one. *Expected:* `bad answer`, `stale`, `ok`.
+
+For every number that comes from outside, ask who can change it, how old it may be and what happens if it is missing.
 
 ## Mini assignment
 

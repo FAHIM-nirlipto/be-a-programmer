@@ -56,6 +56,21 @@ quiz:
       - "It hides the data from developers"
     answer: 1
     explanation: Separating data from test logic makes boundary and negative cases easy to add and review, and lets the same rows feed pytest, Postman or a load test.
+  - type: output
+    question: What does this print?
+    code: |
+      print("10" > "9", int("10") > int("9"))
+    answer: "False True"
+    explanation: Strings are compared character by character, and "1" comes before "9". Convert CSV values to numbers before comparing them.
+  - type: choice
+    question: The API returns the right records in a different order, and order is not part of the requirement. How should you compare them?
+    options:
+      - "Compare the two lists with == and report a failure"
+      - "Build a dict keyed by id for each side and compare record by record"
+      - "Compare only the number of records"
+      - "Convert both lists to one long string"
+    answer: 1
+    explanation: Looking records up by id ignores order and still finds missing, unexpected and changed records.
 exercise:
   prompt: >
     Complete `diff_fields(expected, actual)` for two dicts. Return a list of problems: `<key>: missing` for a key only
@@ -223,6 +238,47 @@ except TestDataError as e:
    `from e` keeps the original cause in the traceback. The run prints
    `setup error: test data line 2: invalid literal for int() with base 10: 'ten'`.
 
+## Another worked example
+
+A list endpoint can return rows that each look fine but are wrong **together**: the same id twice, or one email stored
+with different capital letters. This check looks for duplicates and also handles a JSON `null`.
+
+```python
+import json
+from collections import Counter
+
+RESPONSE = """{"content": [
+  {"id": 1, "email": "rina@example.org", "tags": ["new"]},
+  {"id": 2, "email": "Rina@example.org", "tags": []},
+  {"id": 3, "email": "arif@example.org", "tags": null},
+  {"id": 3, "email": "mitu@example.org", "tags": ["new", "paid"]}
+]}"""
+
+rows = json.loads(RESPONSE)["content"]
+
+
+def duplicates(values):
+    return sorted(value for value, count in Counter(values).items() if count > 1)
+
+
+print("duplicate ids:", duplicates(r["id"] for r in rows))
+print("duplicate emails (raw):", duplicates(r["email"] for r in rows))
+print("duplicate emails (ignoring case):", duplicates(r["email"].lower() for r in rows))
+
+tag_count = Counter(tag for r in rows for tag in (r["tags"] or []))
+print("tags:", dict(tag_count))
+print("rows with null tags:", [r["id"] for r in rows if r["tags"] is None])
+```
+
+What is new here:
+
+* `Counter` counts how often each value appears; keeping counts above 1 gives the duplicates.
+* The output starts with `duplicate ids: [3]` and `duplicate emails (raw): []`, but ignoring case finds
+  `['rina@example.org']`. Whether that is a defect depends on the requirement for email addresses.
+* `r["tags"] or []` turns `null` (Python `None`) into an empty list, so the loop does not crash.
+* The last lines are `tags: {'new': 2, 'paid': 1}` and `rows with null tags: [3]`. An empty list and `null` are
+  different answers, so report the `null` if the contract promises a list.
+
 ## Common mistakes
 
 * **Comparing lists when order does not matter.** `[1, 2] == [2, 1]` is `False`. Use sets or sort first - but only
@@ -236,6 +292,19 @@ except TestDataError as e:
   test's leftovers. Return new values instead.
 * **Helper names that hide intent**, like `check1()`. Name helpers after the rule they verify:
   `assert_page_is_consistent(body)`.
+
+## Try it yourself
+
+Three short scripts.
+
+1. **Missing and unexpected.** With `expected = {"a", "b", "c"}` and `actual = {"b", "c", "d"}`, print both
+   differences as sorted lists. *Expected:* `['a']` and `['d']`.
+2. **Read CSV.** From the text `"name,marks\nrina,80\narif,35\nmitu,40\n"` count the rows with marks of at least 40.
+   *Expected:* `2`.
+3. **Fail loudly.** Write `to_int(text, line_no)` that raises `ValueError` with a clear message, and call it with
+   `"ten"` and `3`. *Expected:* the error message is `line 3: 'ten' is not a number`.
+
+Print the value with `repr` when two things look equal but the comparison says they are not.
 
 ## Mini assignment
 

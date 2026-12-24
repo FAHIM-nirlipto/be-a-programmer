@@ -49,6 +49,23 @@ quiz:
       console.log(matrix.node.length * matrix.os.length);
     answer: "6"
     explanation: Every node version is combined with every OS - 3 x 2 = 6 jobs.
+  - type: output
+    question: A deploy job has a condition on the event and the branch. What does this print?
+    code: |
+      const canDeploy = (event, ref) => event === "push" && ref === "refs/heads/main";
+      console.log(canDeploy("pull_request", "refs/heads/main"), canDeploy("push", "refs/heads/dev"),
+                  canDeploy("push", "refs/heads/main"));
+    answer: "false false true"
+    explanation: Both conditions must hold. A pull request never deploys, and neither does a push to another branch.
+  - type: choice
+    question: A job downloads the build artifact and then runs `./deploy.sh`, which is stored in the repository. The job fails with "No such file or directory". Why?
+    options:
+      - "Artifacts delete shell scripts"
+      - "Each job starts on a fresh runner, so this job must check out the repository before it can run the script"
+      - "needs: copies only YAML files"
+      - "Shell scripts cannot run on ubuntu-latest"
+    answer: 1
+    explanation: Jobs do not share a filesystem. Files arrive only through actions/checkout, artifacts or caches.
 exercise:
   prompt: >
     A pipeline's status is "success" only if every job succeeded, "failure" if any job failed, otherwise "running".
@@ -145,7 +162,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci                 # exact install from the lock file
@@ -175,6 +192,7 @@ jobs:
     runs-on: ubuntu-latest
     environment: production
     steps:
+      - uses: actions/checkout@v4   # a fresh runner has no files, and deploy.sh lives in the repository
       - uses: actions/download-artifact@v4
         with:
           name: frontend-dist
@@ -205,10 +223,59 @@ while (done.size < Object.keys(jobs).length) {
 4. `npm ci` installs exactly what `package-lock.json` specifies - reproducible, unlike `npm install`.
 5. Lint, test and build run in order; the first failing step stops the job and marks it red.
 6. The built frontend is uploaded as an **artifact** so a later job can use the exact same files.
-7. `deploy` needs both jobs, and its `if:` restricts it to pushes on `main` - pull requests never deploy.
+7. `deploy` needs both jobs, and its `if:` restricts it to pushes on `main` - pull requests never deploy. It
+   runs on a fresh runner, so it checks out the repository for `deploy.sh` and then downloads the artifact.
 8. `environment: production` can require a manual approval, and the deploy token comes from secrets, never from the
    file.
 9. The JavaScript model shows how `needs` produces "waves": jobs whose dependencies are all done start together.
+
+## Another worked example
+
+The wave model assumed every job succeeds. A real pipeline must also decide what happens **after a failure**: jobs
+that depend on a failed job are skipped, while unrelated jobs still run.
+
+```javascript
+function runPipeline(jobs, failing, event) {
+  const result = {};
+  let progress = true;
+  while (progress) {
+    progress = false;
+    for (const [name, job] of Object.entries(jobs)) {
+      if (result[name] || !job.needs.every(dep => result[dep])) continue;
+      const blocked = job.needs.some(dep => result[dep] !== "success");
+      const excluded = job.onlyOn && job.onlyOn !== event;
+      if (blocked || excluded) result[name] = "skipped";
+      else result[name] = failing.includes(name) ? "failure" : "success";
+      progress = true;
+    }
+  }
+  return result;
+}
+
+const jobs = {
+  lint: { needs: [] },
+  unit: { needs: [] },
+  build: { needs: ["lint", "unit"] },
+  docs: { needs: ["lint"] },
+  deploy: { needs: ["build"], onlyOn: "push" },
+};
+
+const show = result => console.log(Object.entries(result).map(([k, v]) => `${k}=${v}`).join(" "));
+
+show(runPipeline(jobs, [], "push"));
+show(runPipeline(jobs, ["unit"], "push"));
+show(runPipeline(jobs, [], "pull_request"));
+```
+
+What is new here:
+
+* A job waits until everything in `needs` has a **result**, then runs only if every result is `success`.
+* Skipping spreads: when `unit` fails, `build` is skipped, and therefore `deploy` is skipped too.
+* `docs` does not depend on `unit`, so it still succeeds and gives the author more information from one run.
+* `onlyOn` plays the part of `if:`: on a pull request everything is checked but nothing is deployed.
+* The output lines are `lint=success unit=success build=success docs=success deploy=success`, then
+  `lint=success unit=failure build=skipped docs=success deploy=skipped`, then
+  `lint=success unit=success build=success docs=success deploy=skipped`.
 
 ## Common mistakes
 
@@ -220,12 +287,27 @@ while (done.size < Object.keys(jobs).length) {
 * **Deploying from pull requests** or from any branch. Gate deployment on `main` (and preferably a tag or approval).
 * **Floating versions** such as `node-version: latest`; pin versions so builds are reproducible.
 
+## Try it yourself
+
+Use the two pipeline models.
+
+1. **One more job.** In the wave model, add `security: []` and make `deploy` need it too. *Expected:* `security`
+   appears in wave 1 and `deploy` is still in wave 4.
+2. **Fail early.** In the second model, make `lint` fail on a push. *Expected:* `unit` succeeds, while `build`,
+   `docs` and `deploy` are all `skipped`.
+3. **A status line.** Pass each result of the second model to `pipelineStatus` from the exercise, after deciding how
+   `skipped` should count. *Expected:* the run with a failing `unit` gives `failure`, and a pull request with no
+   failures gives `success`.
+
+When a real pipeline is red, open the **first** failed step and read upwards from the error before you change
+anything.
+
 ## Mini assignment
 
 Add `.github/workflows/ci.yml` to one of your repositories. Make it install, lint, test and build on every push and
 pull request. Open a pull request with a deliberately failing test and confirm the check turns red, then fix it. Add
 the workflow status badge to your README and enable branch protection on `main` requiring the check. Bonus: add a
-matrix that tests on Node 20 and 22.
+matrix that tests on Node 22 and 24.
 
 ## Summary
 

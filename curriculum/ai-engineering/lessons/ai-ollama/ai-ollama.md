@@ -51,6 +51,25 @@ quiz:
       - "The model runs in the cloud"
     answer: 1
     explanation: Quantised weights (4-8 bits instead of 16) cut memory use drastically, which is what makes local models practical.
+  - type: output
+    question: What does this print?
+    code: |
+      messages = [{"role": "system", "content": "s"}]
+      for q in ("a", "b"):
+          messages.append({"role": "user", "content": q})
+          messages.append({"role": "assistant", "content": q.upper()})
+      print(len(messages), messages[-1]["content"])
+    answer: "5 B"
+    explanation: Each turn adds a user message and an assistant message to the one system message.
+  - type: choice
+    question: Your second question to /api/chat is "Give an example", but the model does not know an example of what. Why?
+    options:
+      - "Ollama forgets the model after one request"
+      - "Your program did not send the earlier messages again"
+      - "The port changed"
+      - "Streaming was turned on"
+    answer: 1
+    explanation: The API does not remember conversations. The client must keep the history and send it with every request.
 exercise:
   prompt: >
     Ollama's final streamed object includes `eval_count` (generated tokens) and `eval_duration` (nanoseconds).
@@ -206,6 +225,48 @@ for line in recorded:
 5. `/api/embed` returns a list of vectors under `embeddings`, one per input string - the input to your vector store.
 6. The runnable example replays a recorded stream so you can practise the parsing logic without a server.
 
+## Another worked example
+
+A real chat needs memory, and `/api/chat` does not keep any. Your program stores the messages and sends the whole
+list every time. The server is faked here, so you can run it without Ollama.
+
+```python
+import json
+
+history = [{"role": "system", "content": "You are a concise tutor."}]
+
+def fake_ollama(body):
+    # stands in for POST /api/chat with "stream": false
+    turns = sum(1 for m in body["messages"] if m["role"] == "user")
+    text = f"answer {turns}, after reading {len(body['messages'])} messages"
+    return json.dumps({"message": {"role": "assistant", "content": text}, "done": True,
+                       "prompt_eval_count": 20 * len(body["messages"]), "eval_count": 8})
+
+def ask(question):
+    history.append({"role": "user", "content": question})
+    body = {"model": "llama3.2", "messages": history, "stream": False,
+            "options": {"temperature": 0, "num_ctx": 4096}}
+    data = json.loads(fake_ollama(body))
+    history.append(data["message"])                 # remember the reply for the next turn
+    used = data["prompt_eval_count"] + data["eval_count"]
+    print(f"{data['message']['content']} | {used} of {body['options']['num_ctx']} tokens")
+
+ask("What is a token?")
+ask("Give an example.")
+ask("And in Bangla?")
+print(len(history), "messages stored")
+```
+
+What is new here:
+
+* `history` begins with the system message and grows by two entries per turn: your question and the reply.
+* The request body is what you would send to `/api/chat`, with `stream` off and `num_ctx` in `options`.
+* `prompt_eval_count` (input tokens) plus `eval_count` (output tokens) shows how full the context is: `48`, then
+  `88`, then `128` of `4096`. The numbers here are made up by the fake server; a real one counts tokens and may
+  report fewer input tokens when it reuses a cached prompt.
+* After three questions the program prints `7 messages stored`. In a long chat you must trim or summarise before
+  the context fills.
+
 ## Common mistakes
 
 * **"Connection refused" on port 11434.** The server is not running - start the Ollama app or `ollama serve`.
@@ -219,6 +280,19 @@ for line in recorded:
   authenticated proxy in front.
 * **Forgetting the context size.** Long RAG prompts can exceed the default context; set `num_ctx` in `options`
   (larger contexts need more memory).
+
+## Try it yourself
+
+Three short drills on the chat memory.
+
+1. **One more turn.** Ask a fourth question.
+   *Expected:* `answer 4, after reading 8 messages | 168 of 4096 tokens`.
+2. **New chat.** Write `reset()` that keeps only the system message, call it, then ask again.
+   *Expected:* `answer 1, after reading 2 messages`.
+3. **Trim.** Keep the full `history`, but send only the system message plus the last 3 messages.
+   *Expected:* the third question prints `answer 2, after reading 4 messages | 88 of 4096 tokens`.
+
+Once these work, point the same code at a real server and compare the token counts.
 
 ## Mini assignment
 

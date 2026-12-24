@@ -62,6 +62,22 @@ quiz:
       print(2 * (w * x - y) * x)
     answer: "-12.0"
     explanation: "w * x - y is -3.0, so the gradient is 2 * -3.0 * 2.0 = -12.0. A negative gradient means increasing w lowers the loss."
+  - type: output
+    question: What does this print?
+    code: |
+      rows = [[1, 2], [3, 4], [5, 6]]
+      print([sum(c) for c in zip(*rows)], [sum(r) for r in rows])
+    answer: "[9, 12] [3, 7, 11]"
+    explanation: "The first list is what reduce_sum(axis=0) returns (one sum per column), the second is axis=1 (one sum per row)."
+  - type: choice
+    question: Why are model weights stored in tf.Variable and not in tf.constant?
+    options:
+      - "A constant cannot hold float32 values"
+      - "Training must change the values in place, and the tape watches trainable variables automatically"
+      - "A variable runs only on the GPU"
+      - "Constants cannot have more than two dimensions"
+    answer: 1
+    explanation: "Tensors are immutable. A Variable holds state that optimizers update with assign operations, and GradientTape records it without an explicit watch()."
 exercise:
   prompt: >
     This is the calculation `tf.GradientTape` does for you, written by hand. Complete `gradients(w, b, xs, ys)` so it
@@ -260,6 +276,56 @@ def predict(inputs):
 7. `@tf.function` turns `predict` into a graph on its first call. Later calls with the same input shape and dtype
    reuse that graph; a new shape triggers a new trace.
 
+## Another worked example
+
+The gradient tape showed how gradients are found. Most early TensorFlow errors happen before that, in **dtypes,
+shapes and axes**. This small model of a tensor in plain Python behaves like TensorFlow in those three places.
+
+```python
+class Tensor:
+    def __init__(self, rows, dtype):
+        cast = int if dtype == "int32" else float
+        self.rows = [[cast(v) for v in row] for row in rows]
+        self.dtype = dtype
+        self.shape = (len(rows), len(rows[0]))
+
+    def __add__(self, other):
+        if self.dtype != other.dtype:                      # no silent promotion
+            raise TypeError(f"cannot add {self.dtype} and {other.dtype}")
+        pairs = zip(self.rows, other.rows)
+        return Tensor([[a + b for a, b in zip(r, s)] for r, s in pairs], self.dtype)
+
+    def cast(self, dtype):
+        return Tensor(self.rows, dtype)                    # a new tensor, like tf.cast
+
+def reduce_mean(t, axis):
+    lines = zip(*t.rows) if axis == 0 else t.rows
+    return [sum(line) / len(line) for line in lines]
+
+pixels = Tensor([[0, 128, 255], [64, 64, 64]], "int32")
+offset = Tensor([[0.5, 0.5, 0.5], [0.5, 0.5, 0.5]], "float32")
+
+try:
+    pixels + offset
+except TypeError as e:
+    print("error:", e)
+
+total = pixels.cast("float32") + offset
+print(total.shape, total.dtype, pixels.dtype)
+print("axis 0:", reduce_mean(total, axis=0))
+print("axis 1:", reduce_mean(total, axis=1))
+```
+
+What is new here:
+
+* Adding `int32` to `float32` **fails** instead of converting silently. The first line printed is
+  `error: cannot add int32 and float32`.
+* The fix is an explicit cast, the job of `tf.cast`. It returns a **new** tensor, so `pixels` stays `int32`:
+  `(2, 3) float32 int32`.
+* `axis 0: [32.5, 96.5, 160.0]` collapses the 2 rows and keeps 3 values, one per column.
+* `axis 1: [128.16666666666666, 64.5]` collapses the 3 columns and keeps 2 values, one per row.
+* Image pixels often arrive as integers, so casting and scaling them is usually the first line of a vision pipeline.
+
 ## Common mistakes
 
 * **Mixing dtypes.** `tf.constant(1) + tf.constant(1.5)` fails with an `InvalidArgumentError` because `int32` and
@@ -276,10 +342,23 @@ def predict(inputs):
 * **Expecting a GPU on native Windows.** Since TensorFlow 2.11 the GPU build for Windows requires WSL2; native
   Windows installs run on the CPU only.
 
+## Try it yourself
+
+Three short drills.
+
+1. **Rank and shape.** Give the rank and shape of `[[[1, 2], [3, 4]], [[5, 6], [7, 8]], [[9, 0], [1, 2]]]`.
+   *Expected:* rank `3`, shape `(3, 2, 2)`.
+2. **Extend the tape.** With the `Value` class, compute `z = a * a + a` for `a = Value(3.0)` and call
+   `z.backward()`. *Expected:* `a.grad` is `7.0`.
+3. **A second step.** Continue the line example: compute the loss again with `w = 2.21` and `b = 0.57`, using
+   `x = 3` and `y = 10`. *Expected:* about `7.84`, lower than `12.25`.
+
+In drill 2, check the result against the derivative `2 * a + 1`.
+
 ## Mini assignment
 
 Extend the `Value` class with a `__sub__` method and a `relu()` method (output `max(0, x)`; its local slope is 1
-when the input was positive, otherwise 0). Rebuild the example as `loss = relu(w * x + b - y) * ...` for a case
+when the input was positive, otherwise 0). Rebuild the example as `e = (w * x + b - y).relu()`, `loss = e * e` for a case
 where the error is negative and check that both gradients become 0 - this is the "dead ReLU" problem in miniature.
 If you have TensorFlow installed locally, write the same calculation with `tf.GradientTape` and confirm that the
 numbers match your hand-made tape.

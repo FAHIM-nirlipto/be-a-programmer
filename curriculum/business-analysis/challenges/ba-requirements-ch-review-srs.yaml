@@ -1,0 +1,49 @@
+id: ba-requirements-ch-review-srs
+title: "Review the clinic's SRS"
+module: ba-requirements
+type: code-reading
+difficulty: medium
+minutes: 12
+objective: "Read a short specification and find the requirement that will cause a dispute during acceptance."
+lessons: [ba-requirements]
+language: text
+instructions: |
+  Nodi Clinic sends you page 3 of the specification for its booking page. Development starts on Sunday. You have time to send back
+  **one** comment today, so it should be about the statement that carries the biggest risk.
+
+  For each line ask: could two honest people disagree about whether it is done?
+code: |
+  3  Booking
+
+  R-11  When a patient chooses a free slot and enters a name and an 11-digit phone
+        number, the system shall reserve the slot and show a booking number.
+  R-12  If two patients choose the same slot, the first saved booking shall win and
+        the other patient shall see the message "This slot was just taken".
+  R-13  95% of bookings shall be confirmed on screen within 3 seconds, measured from
+        the click to the booking number, with 50 patients online.
+  R-14  A booking can be cancelled in time. Late cancellations are handled
+        appropriately.
+  R-15  Before go-live, the reception staff shall copy all open bookings from the red
+        book into the system.
+question: "Which comment is the most important one?"
+options:
+  - "R-14: say who may cancel, until how many hours before the slot, and what exactly happens to a later cancellation."
+  - "R-13: replace the percentage by \"always within 3 seconds\", because a requirement must not allow any slow booking."
+  - "R-15: delete it, because copying a paper book is a job for people and therefore not a requirement."
+  - "R-12: remove the message text, because an SRS must not describe anything the user can see on the screen."
+answer: 0
+hints:
+  - "Look for words that sound like a decision but contain none."
+  - "Try to write a test case for each line. For which one can you not even write down the first step?"
+explanation: |
+  **R-14** contains two phrases without a decision: "in time" and "handled appropriately". Nobody can build or test it without inventing
+  the rule. It is also passive: we do not know whether the patient, the receptionist or both may cancel. Whatever the developer chooses,
+  somebody will say it is wrong.
+
+  The other comments would make the specification worse:
+
+  * **R-13** is good as it is. It names a share, a limit, the start and end of the measurement and the load. "Always" cannot be
+    guaranteed or proven.
+  * **R-15** is a transition requirement. People do the work, but without it the first day fails, so it belongs in the plan and in the
+    document.
+  * **R-12** describes a visible result, which makes it testable. An SRS may say what the user is told; it leaves open how the page looks.

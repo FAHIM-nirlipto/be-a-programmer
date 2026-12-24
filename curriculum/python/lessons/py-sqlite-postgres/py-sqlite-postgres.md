@@ -47,6 +47,36 @@ quiz:
       - "The Git repository README"
     answer: 1
     explanation: Configuration such as DATABASE_URL belongs in the environment, never in version control.
+  - type: output
+    question: What does this print?
+    code: |
+      import sqlite3
+      con = sqlite3.connect(":memory:")
+      con.execute("CREATE TABLE s (k TEXT PRIMARY KEY, v INTEGER)")
+      sql = "INSERT INTO s VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = s.v + excluded.v"
+      for key, value in [("tea", 2), ("milk", 1), ("tea", 5)]:
+          con.execute(sql, (key, value))
+      print(con.execute("SELECT k, v FROM s ORDER BY k").fetchall())
+    answer: "[('milk', 1), ('tea', 7)]"
+    explanation: The second tea row conflicts with the primary key, so the UPDATE part runs and adds 5 to the stored 2. excluded refers to the row that could not be inserted.
+  - type: choice
+    question: A user chooses the column to sort a product list by. How should the code build ORDER BY?
+    options:
+      - "Pass the column name as a ? or %s parameter"
+      - "Look the choice up in a fixed allow-list of column names and put only that known string into the SQL"
+      - "Concatenate whatever the user typed"
+      - "Sorting by a user's choice is impossible with SQL"
+    answer: 1
+    explanation: Placeholders carry values, not identifiers. An allow-list keeps user text out of the SQL entirely.
+  - type: choice
+    question: Your tests pass on SQLite but the app runs on PostgreSQL. What is the most reliable way to catch dialect problems before release?
+    options:
+      - "Run the data-access tests in CI against a real PostgreSQL, for example in a Docker container"
+      - "Read the code very carefully"
+      - "Replace every query with SELECT *"
+      - "Deploy and wait for bug reports"
+    answer: 0
+    explanation: SQLite accepts things PostgreSQL rejects, so only running against the real database proves the queries work there.
 exercise:
   prompt: >
     Finish the `UserRepository` so `add` inserts with placeholders and returns the new id, and `find_by_email`
@@ -237,6 +267,53 @@ psql postgresql://shop:secret@localhost:5432/shop -c "\dt"
 Bigger projects often use an ORM such as **SQLAlchemy** or the **Django ORM**, which generate the right SQL dialect
 for you - but they are built on exactly these drivers, and you still need to read the SQL they produce.
 
+## Another worked example
+
+The first example only added new products. A real price import meets products that **already exist**, and a list
+page lets the user pick the sort order. Both are solved here in a way that runs on SQLite and, with `%s` instead of
+`?`, on PostgreSQL too.
+
+```python
+import sqlite3
+
+UPSERT = """
+INSERT INTO products (name, price) VALUES (?, ?)
+ON CONFLICT (name) DO UPDATE SET price = excluded.price
+"""
+SORT_COLUMNS = {"name": "name", "price": "price"}
+
+
+def import_prices(con, rows):
+    with con:
+        con.executemany(UPSERT, rows)
+
+
+def list_products(con, sort_by="name"):
+    order = SORT_COLUMNS.get(sort_by, "name")      # only known strings reach the SQL
+    return con.execute(f"SELECT name, price FROM products ORDER BY {order}").fetchall()
+
+
+con = sqlite3.connect(":memory:")
+con.execute("CREATE TABLE products (name TEXT PRIMARY KEY, price INTEGER NOT NULL)")
+import_prices(con, [("Pen", 15), ("Bag", 900)])
+import_prices(con, [("Pen", 20), ("Notebook", 60)])
+print(list_products(con))
+print(list_products(con, "price"))
+print(list_products(con, "price; DROP TABLE products"))
+con.close()
+```
+
+What is new here:
+
+* `ON CONFLICT (name) DO UPDATE` is an **upsert**: insert a new row, or update the one with the same name.
+  `excluded` means the row that was about to be inserted. SQLite and PostgreSQL share this syntax.
+* The whole import runs in one transaction, so a bad row in the middle leaves the old prices untouched.
+* `ORDER BY` cannot take a placeholder, so the user's choice is only a **key** into `SORT_COLUMNS`. The f-string
+  receives text that you wrote, never text the user typed.
+* The output is `[('Bag', 900), ('Notebook', 60), ('Pen', 20)]` (by name), then `[('Pen', 20), ('Notebook', 60),
+  ('Bag', 900)]` (by price, cheapest first). The hostile third call safely falls back to name order and prints the
+  first list again. There are still three products, and `Pen` has its new price `20`.
+
 ## Common mistakes
 
 * **Testing on SQLite, deploying on PostgreSQL** and discovering type or dialect differences in production. Run at
@@ -247,6 +324,19 @@ for you - but they are built on exactly these drivers, and you still need to rea
 * **Opening a new connection per query** in a web app. Use a connection pool (`psycopg_pool`) or the framework's.
 * **Many writers on one SQLite file** - you get `database is locked` errors. That is the signal to move to PostgreSQL
   (or enable WAL mode for moderate workloads).
+
+## Try it yourself
+
+Three short drills. The first two run in the Playground; the third needs Docker or a local PostgreSQL.
+
+1. **Count the rows.** Upsert `("Pen", 15)` three times into a table where `name` is the primary key. *Expected:* the
+   table holds `1` row.
+2. **See flexible types.** Insert the text `"abc"` into an `INTEGER` column of an in-memory SQLite table and select
+   `typeof()` of it. *Expected:* `text` - SQLite stores it anyway.
+3. **Ask PostgreSQL the same.** Create a table with an `INTEGER` column in PostgreSQL and insert `'abc'`.
+   *Expected:* an error that says `invalid input syntax for type integer`.
+
+Write down each difference you meet; that list is your porting checklist.
 
 ## Mini assignment
 

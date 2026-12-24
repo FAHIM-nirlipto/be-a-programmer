@@ -59,6 +59,23 @@ quiz:
       - "It is only safe for numbers"
     answer: 1
     explanation: The statement is parsed first with a placeholder; the value is attached afterwards as plain data. O'Neil stays O'Neil and cannot change the query's structure.
+  - type: output
+    question: The code builds placeholders for a list of three values. What does it print?
+    code: |
+      ids = [7, 9, 12]
+      marks = ",".join("?" for _ in ids)
+      print(f"SELECT * FROM t WHERE id IN ({marks})")
+    answer: "SELECT * FROM t WHERE id IN (?,?,?)"
+    explanation: The SQL text contains only question marks. The three ids are sent separately as parameters, so this f-string adds no user data to the statement.
+  - type: choice
+    question: A reporting page only ever reads data. Besides parameterised queries, what further limits the damage if one query is missed?
+    options:
+      - "Connect with a database account that can only read the tables the page needs"
+      - "Connect as the database administrator so that errors are easier to fix"
+      - "Hide the search box with CSS"
+      - "Use longer table names"
+    answer: 0
+    explanation: Least privilege does not remove the bug, but an injected statement can then neither change data nor reach other tables.
 exercise:
   prompt: >
     `products_in` builds its query with an f-string. Change it to use a `?` placeholder so that the third search
@@ -225,6 +242,47 @@ Here we only *build* the argument list (no process is started). In a real tool i
 6. The command example never lets user text reach a shell. `"disk; rm -rf /"` is not in the allow-list, so it is
    rejected outright instead of being "cleaned".
 
+## Another worked example
+
+Two searches often tempt people back to string building: "any of these classes" and "names containing this text".
+Both can be done with placeholders only. We use our own in-memory table again.
+
+```python
+import sqlite3
+
+db = sqlite3.connect(":memory:")
+db.execute("CREATE TABLE pupils (name TEXT, class TEXT)")
+db.executemany("INSERT INTO pupils VALUES (?, ?)",
+               [("mim", "six"), ("rony", "seven"), ("tuli", "eight"), ("a_100%", "six")])
+
+def in_classes(classes):
+    if not classes:
+        return []
+    marks = ",".join("?" for _ in classes)          # only "?" characters go into the SQL
+    sql = f"SELECT name FROM pupils WHERE class IN ({marks}) ORDER BY name"
+    return [row[0] for row in db.execute(sql, classes)]
+
+def name_contains(text):
+    text = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    sql = "SELECT name FROM pupils WHERE name LIKE ? ESCAPE '\\' ORDER BY name"
+    return [row[0] for row in db.execute(sql, (f"%{text}%",))]
+
+print(in_classes(["six", "eight"]))
+print(in_classes(["six') OR 1=1 --"]))
+print(name_contains("m"))
+print(name_contains("%"))
+print(name_contains("_"))
+```
+
+What is new here:
+
+* The number of values changes, so we build the right number of `?` marks. The f-string holds **only** text that our
+  own code wrote, never user input.
+* An empty list is handled first, because there is nothing to search for.
+* In `LIKE`, `%` and `_` are wildcards. A placeholder stops injection, but it does not stop a lone `%` from matching
+  everyone, so we escape the wildcards. This escaping is about `LIKE` meaning, not about SQL safety.
+* The output is `['a_100%', 'mim', 'tuli']`, `[]`, `['mim']`, `['a_100%']` and `['a_100%']`.
+
 ## Common mistakes
 
 * **Escaping by hand** (`name.replace("'", "''")`). It is easy to miss a case (backslashes, other quote types,
@@ -236,6 +294,20 @@ Here we only *build* the argument list (no process is started). In a real tool i
   injection.
 * **Running the app's database user as an all-powerful admin.** Least privilege limits the damage if a bug slips
   through.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, against the in-memory `users` table from the code example.
+
+1. **Safe lookup.** Print `find_user_safe("nadia")`.
+   *Expected:* `[(1, 'nadia', 'admin')]`.
+2. **Safe update.** With placeholders only, change the role of `o'neil` to `teacher`, then print the safe lookup for
+   that name. *Expected:* `[(3, "o'neil", 'teacher')]`.
+3. **Count by role.** Write `count_role(role)` using `SELECT COUNT(*)` and a placeholder. On the original data (leave
+   out drill 2), print the result for `student`, then for `' OR 1=1 --`.
+   *Expected:* `2`, then `0`.
+
+If you catch yourself typing `f"` in front of a SQL string, stop and ask where each inserted piece came from.
 
 ## Mini assignment
 

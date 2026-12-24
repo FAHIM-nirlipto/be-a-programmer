@@ -61,6 +61,24 @@ quiz:
       - "Use the model's own predictions as labels"
     answer: 1
     explanation: Drift signals are available immediately; true performance needs labels. Keep both, connected by a prediction ID, so delayed labels can be joined to what the model said.
+  - type: output
+    question: What does this print?
+    code: |
+      psi_by_week = [0.04, 0.27, 0.12, 0.26, 0.31]
+      alerts = [i + 1 for i in range(1, len(psi_by_week))
+                if psi_by_week[i] > 0.25 and psi_by_week[i - 1] > 0.25]
+      print(alerts)
+    answer: "[5]"
+    explanation: Only week 5 and the week before it are both above 0.25. The single spike in week 2 is ignored.
+  - type: choice
+    question: The share of positive predictions suddenly doubles the morning after an upstream team released a new version of their service. What do you check first?
+    options:
+      - "Retrain the model immediately"
+      - "The features the model received - units, missing values and renamed fields - compared with the day before"
+      - "Raise the alert threshold"
+      - "Nothing until labels arrive"
+    answer: 1
+    explanation: A sudden jump that coincides with a release points to a broken input. Retraining on corrupted data would teach the model the bug.
 exercise:
   prompt: >
     Fix the service-health check. For each 5-minute window, print `<window> p95=<ms>ms errors=<rate>% -> OK` or
@@ -277,6 +295,44 @@ Turning signals into action:
 * **Log everything needed later**: prediction ID, timestamp, model version, the exact features and the output, so
   delayed labels can be joined and incidents replayed.
 
+## Another worked example
+
+Drift checks are early warnings. When the labels finally arrive you can measure the **real** quality - if you
+logged a prediction ID. This fraud monitor joins late chargeback labels to the logged predictions and reports
+precision and recall week by week.
+
+```python
+predictions = [                      # logged when the model answered: (id, week, flagged)
+    ("p01", 1, 1), ("p02", 1, 0), ("p03", 1, 1), ("p04", 1, 0), ("p05", 1, 0),
+    ("p06", 2, 1), ("p07", 2, 0), ("p08", 2, 0), ("p09", 2, 1), ("p10", 2, 0),
+    ("p11", 3, 0), ("p12", 3, 0), ("p13", 3, 1), ("p14", 3, 0), ("p15", 3, 0),
+]
+labels = {                           # arrive weeks later: id -> really fraud?
+    "p01": 1, "p02": 0, "p03": 1, "p04": 0, "p05": 0,
+    "p06": 1, "p07": 1, "p08": 0, "p09": 0, "p10": 0,
+    "p11": 1, "p12": 1,
+}
+
+for week in (1, 2, 3):
+    rows = [(pid, flag) for pid, w, flag in predictions if w == week]
+    known = [(flag, labels[pid]) for pid, flag in rows if pid in labels]
+    tp = sum(1 for f, y in known if f and y)
+    fp = sum(1 for f, y in known if f and not y)
+    fn = sum(1 for f, y in known if not f and y)
+    precision = f"{tp / (tp + fp):.2f}" if tp + fp else "n/a"
+    recall = f"{tp / (tp + fn):.2f}" if tp + fn else "n/a"
+    print(f"week {week}: labelled {len(known)}/{len(rows)} "
+          f"precision {precision} recall {recall}")
+```
+
+What is new here:
+
+* The join key is the prediction ID; without it a late label cannot be matched to what the model said.
+* Week 1 is perfect (`precision 1.00 recall 1.00`), week 2 falls to `0.50` and `0.50`.
+* Week 3 prints `labelled 2/5 precision n/a recall 0.00`. Always show how many labels have arrived: a number from 2
+  rows out of 5 is provisional.
+* Early labels are often not a random sample (reported fraud comes first), so compare weeks only at the same age.
+
 ## Common mistakes
 
 * **Monitoring only accuracy** - with delayed labels you find out months too late.
@@ -286,6 +342,19 @@ Turning signals into action:
 * **Treating every drift as a reason to retrain** - seasonal change can be expected, and a pipeline bug needs a fix,
   not a new model.
 * **No reference snapshot** - you cannot measure drift if nobody saved the training distribution with the model.
+
+## Try it yourself
+
+Three short drills. Use the `psi` and `ks_statistic` functions from this lesson.
+
+1. **Identical windows.** Call `psi([50, 50], [500, 500])`. *Expected:* `0.0`, because PSI compares shares, not
+   counts.
+2. **No overlap.** Call `ks_statistic([1, 2, 3], [10, 11, 12])`. *Expected:* `1.0`.
+3. **A new alert rule.** Write `should_alert(scores)` that returns True only when two weeks in a row have PSI above
+   0.25, and try `[0.05, 0.31, 0.08, 0.27, 0.29]` and `[0.3, 0.1, 0.3]`. *Expected:* `True` for the first, `False`
+   for the second.
+
+An alert that nobody acts on is noise; for each one, write down who does what when it fires.
 
 ## Mini assignment
 

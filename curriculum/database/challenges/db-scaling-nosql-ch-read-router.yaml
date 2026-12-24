@@ -1,0 +1,157 @@
+id: db-scaling-nosql-ch-read-router
+title: Let users see their own changes
+module: db-scaling-nosql
+type: write-code
+difficulty: medium
+minutes: 30
+objective: Route reads between a primary and replicas so that replication lag never hides a user's own writes.
+lessons: [db-scaling-nosql]
+language: python
+instructions: |
+  A school portal uses one primary database and two replicas, `r1` and `r2`. The replicas are never more than `lag` seconds
+  behind. Parents complained: "I corrected the phone number, and the page still shows the old one." Write the router that
+  decides which server gets each request.
+
+  **Rules**
+
+  * Every `WRITE` goes to `primary`.
+  * A `READ` goes to `primary` if the **same user** wrote less than `lag` seconds ago.
+  * All other reads go to the replicas in turn: `r1`, `r2`, `r1`, ... Reads that went to the primary do not use up a turn.
+
+  **Input (stdin):** the first line is `lag`. Each following line is `<time> <user> <READ or WRITE>`; times are whole seconds and
+  never go down. Blank lines are ignored.
+
+  **Output:** one line per request with the name of the server, then a last line `primary=<n> replicas=<n>` with the number of
+  requests each side received.
+starter: |
+  import sys
+
+  lines = [line for line in sys.stdin.read().splitlines() if line.strip()]
+  lag = int(lines[0])
+
+  for line in lines[1:]:
+      time, user, action = line.split()
+      if action == "WRITE":
+          print("primary")
+      else:
+          print("r1")
+hints:
+  - "What must the router remember about each user? One number is enough."
+  - "A user who has never written can always read from a replica. dict.get returns None in this case."
+  - "The read goes to the primary if user in last_write and time - last_write[user] < lag. Count the replica reads; the counter % 2 tells you whose turn it is."
+tests:
+  - name: read after write
+    input: |
+      5
+      10 rina WRITE
+      12 rina READ
+      20 rina READ
+    expected: |
+      primary
+      primary
+      r1
+      primary=2 replicas=1
+  - name: other users are not affected
+    input: |
+      5
+      10 rina WRITE
+      11 karim READ
+      12 rina READ
+      13 sadia READ
+      14 karim READ
+    expected: |
+      primary
+      r1
+      primary
+      r2
+      r1
+      primary=2 replicas=3
+  - name: only reads
+    input: |
+      3
+      1 a READ
+      1 b READ
+      2 c READ
+    expected: |
+      r1
+      r2
+      r1
+      primary=0 replicas=3
+  - name: exactly at the limit
+    input: |
+      5
+      10 rina WRITE
+      14 rina READ
+      15 rina READ
+    expected: |
+      primary
+      primary
+      r1
+      primary=2 replicas=1
+    hidden: true
+  - name: a second write starts the time again
+    input: |
+      5
+      10 rina WRITE
+      13 rina WRITE
+      16 rina READ
+      18 rina READ
+    expected: |
+      primary
+      primary
+      primary
+      r1
+      primary=3 replicas=1
+    hidden: true
+  - name: write at time zero
+    input: |
+      4
+      0 omar WRITE
+      3 omar READ
+      4 omar READ
+    expected: |
+      primary
+      primary
+      r1
+      primary=2 replicas=1
+    hidden: true
+  - name: no requests
+    input: |
+      5
+    expected: "primary=0 replicas=0"
+    hidden: true
+explanation: |
+  The guarantee is called **read your own writes**. It does not promise that everybody sees the newest data at once. Karim may
+  read an old phone number for some seconds, and nobody is harmed. Rina, who has just typed the new number, would think that
+  the system had lost it.
+
+  The router needs only the time of the last write of each user. The comparison is `< lag`: after exactly `lag` seconds the
+  replicas have caught up by definition. One test writes at time 0, because `if last_write.get(user):` treats 0 as "never
+  wrote"; ask with `in` or compare with `None`.
+
+  In practice nobody knows the lag exactly. Systems measure it, or remember the position of the user's last write in the change
+  log and choose a replica that has already reached it.
+solution: |
+  import sys
+
+  lines = [line for line in sys.stdin.read().splitlines() if line.strip()]
+  lag = int(lines[0])
+
+  last_write = {}
+  primary = 0
+  replica = 0
+
+  for line in lines[1:]:
+      time, user, action = line.split()
+      time = int(time)
+      if action == "WRITE":
+          last_write[user] = time
+      fresh_write = user in last_write and time - last_write[user] < lag
+      if action == "WRITE" or fresh_write:
+          print("primary")
+          primary += 1
+      else:
+          print(["r1", "r2"][replica % 2])
+          replica += 1
+
+  print(f"primary={primary} replicas={replica}")

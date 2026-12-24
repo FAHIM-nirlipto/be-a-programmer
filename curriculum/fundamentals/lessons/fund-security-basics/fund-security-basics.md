@@ -59,6 +59,23 @@ quiz:
       print(h1 == h2)
     answer: "False"
     explanation: Changing a single letter produces a completely different hash.
+  - type: output
+    question: What does this print?
+    code: |
+      import base64
+      secret = base64.b64encode(b"rina123")
+      print(base64.b64decode(secret).decode())
+    answer: rina123
+    explanation: Base64 is only encoding. Anyone can decode it without a key, so it protects nothing.
+  - type: choice
+    question: A student changes the address from /grades/15 to /grades/16 and sees a classmate's grades. What is missing?
+    options:
+      - "A faster hash function"
+      - "An authorization check on the server: may this user see this record?"
+      - "A longer password"
+      - "A DNS record"
+    answer: 1
+    explanation: The student is authenticated, but the server never checked whether the record belongs to them.
 ---
 
 ## Why it matters
@@ -154,7 +171,7 @@ print(hashlib.sha256(b"hello").hexdigest()[:16])
 print(hashlib.sha256(b"hellO").hexdigest()[:16])
 
 # 2. Storing a password properly
-ITERATIONS = 200_000
+ITERATIONS = 600_000
 
 def hash_password(password: str) -> tuple[bytes, bytes]:
     salt = os.urandom(16)                      # new random salt for every user
@@ -188,7 +205,7 @@ db_password = os.environ["DB_PASSWORD"]      # set outside the program, never co
    to `O` makes the third completely different. This "avalanche effect" is what makes hashes good fingerprints.
 2. `os.urandom(16)` produces 16 cryptographically random bytes - the salt. Never use `random.random()` for
    security; it is predictable.
-3. `pbkdf2_hmac("sha256", ..., ITERATIONS)` runs the hash 200,000 times. One login barely notices, but an attacker
+3. `pbkdf2_hmac("sha256", ..., ITERATIONS)` runs the hash 600,000 times. One login barely notices, but an attacker
    guessing billions of passwords is slowed down enormously.
 4. We store **both** the salt and the digest. The salt is not secret; its job is to be unique.
 5. To check a login we hash the typed password again with the *same* salt and compare.
@@ -196,6 +213,44 @@ db_password = os.environ["DB_PASSWORD"]      # set outside the program, never co
    comparison takes.
 6. Hashing the same password a second time with a new salt gives a different result, so the last line prints
    `False`.
+
+## Another worked example
+
+Here is SQL injection happening for real, in a tiny database that lives only in memory. The same login lookup is
+written twice: once by gluing strings, once with a parameter.
+
+```python
+import sqlite3
+
+db = sqlite3.connect(":memory:")
+db.execute("CREATE TABLE users (name TEXT, role TEXT)")
+db.executemany("INSERT INTO users VALUES (?, ?)",
+               [("rina", "student"), ("karim", "teacher"), ("admin", "admin")])
+
+def find_unsafe(name):
+    sql = "SELECT name FROM users WHERE name = '" + name + "'"
+    return [row[0] for row in db.execute(sql)]
+
+def find_safe(name):
+    sql = "SELECT name FROM users WHERE name = ?"
+    return [row[0] for row in db.execute(sql, (name,))]
+
+attack = "x' OR '1'='1"
+
+print("Normal, unsafe:", find_unsafe("rina"))
+print("Attack, unsafe:", find_unsafe(attack))
+print("Normal, safe:  ", find_safe("rina"))
+print("Attack, safe:  ", find_safe(attack))
+```
+
+What is new here:
+
+* `sqlite3` with `":memory:"` creates a throwaway database, so you can experiment without harm.
+* In the unsafe version the quote in the input **ends the string early**, and `OR '1'='1'` becomes part of the
+  query. That condition is always true.
+* With `?` the whole input stays one value: the database looks for a user with that strange name and finds none.
+* The output is `Normal, unsafe: ['rina']`, `Attack, unsafe: ['rina', 'karim', 'admin']`,
+  `Normal, safe:   ['rina']` and `Attack, safe:   []`.
 
 ## Common mistakes
 
@@ -210,6 +265,20 @@ db_password = os.environ["DB_PASSWORD"]      # set outside the program, never co
 * **Running everything as admin/root.** If that process is compromised, the attacker gets admin too.
 * **Detailed error messages to users.** A stack trace in the browser tells attackers your libraries and versions.
   Log the details on the server, show users a short message.
+
+## Try it yourself
+
+Experiment only on your own code. Trying attacks on other people's systems is illegal.
+
+1. Call `find_safe("karim")`.
+   *Expected:* `['karim']`.
+2. Call both functions with the name `O'Brien`.
+   *Expected:* `find_safe` returns `[]`, while `find_unsafe` crashes with a `sqlite3.OperationalError`.
+3. Write `can_view(user, owner, role)` that returns `True` only for the owner or a teacher, and test it with a
+   student looking at another student's grades.
+   *Expected:* `False`.
+
+Treat every value that comes from outside your program as data, never as part of a command.
 
 ## Mini assignment
 

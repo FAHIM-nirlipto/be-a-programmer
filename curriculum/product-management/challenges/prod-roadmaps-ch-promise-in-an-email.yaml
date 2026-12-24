@@ -1,0 +1,51 @@
+id: prod-roadmaps-ch-promise-in-an-email
+title: "The promise in an email"
+module: prod-roadmaps
+type: code-reading
+difficulty: medium
+minutes: 12
+objective: Compare a sales email with the roadmap, find the dangerous promise and choose a correction that keeps the trust.
+lessons: [prod-roadmaps]
+language: text
+instructions: |
+  You are the PM of BhortiDesk, an invented admission service. A colleague from sales has already sent the email below and
+  forwards it to you: "FYI, the school group is really excited!"
+
+  Read the roadmap and the email line by line, and compare the numbers and the columns.
+code: |
+  ROADMAP (updated 3 May)
+  NOW     Parents never lose a half-filled form     forecast: 7 weeks (50%), 8 weeks (85%)
+  NEXT    Photos are accepted the first time        open question: camera help or better tips?
+  LATER   Schools see fees without a bank visit     not studied yet
+  FIXED   Admissions open on 1 November
+  NOT THIS YEAR   Universities
+
+  EMAIL FROM SALES (4 May)
+  Dear Mr Karim,
+  [1] Parents will soon be able to save the form and continue later.
+  [2] The team expects this in about eight weeks.
+  [3] We are also working on fewer rejected photos and are still testing the best way.
+  [4] Online fee reports are planned, so you can end the contract with your bank service in August.
+  [5] Universities are not part of our plan this year.
+question: What should you do first?
+options:
+  - "Correct line 2 today. The forecast says seven weeks, so the email makes the team look slower than it is."
+  - "Call Mr Karim today, together with the colleague, about line 4. Fee reports have not been studied, and he may cancel a contract."
+  - "Move the fee reports to NOW, because a promise has been made to a customer, and the photo theme can wait."
+  - "Write a rule that nobody outside the product team may see the roadmap, and discuss it in the next monthly meeting."
+answer: 1
+hints:
+  - For each line, ask what the reader will do because of it. Which action would be expensive and hard to undo?
+  - Find the theme of that line on the roadmap. In which column is it, and what does that column promise?
+explanation: |
+  Line 4 turns "not studied yet" into "planned", and worse, it gives the customer a reason to act: he may cancel a service
+  he needs. The longer you wait, the more expensive the correction becomes. Calling together with the colleague protects the
+  relationship, and nobody loses face.
+
+  * Line 2 is a good choice. Eight weeks is the 85% value, the right number for somebody outside the team.
+  * Moving the fee reports to NOW lets one email decide the order of work. The photo theme has evidence, the fee reports do
+    not. If the school group is important enough, look at the priority again, but with research and not from fear.
+  * A secret roadmap creates more promises like this one, because sales will then have to guess. A better cure is a short
+    customer view that contains only sentences they may use.
+
+  Line 3 also deserves praise. It names the problem and says openly that the solution is still being tested.

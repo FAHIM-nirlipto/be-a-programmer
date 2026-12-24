@@ -53,6 +53,22 @@ quiz:
       - "It limits the running time, but the code can still read files and use the network with your user's rights"
     answer: 3
     explanation: A child process has the same user rights. Real isolation needs a container, a virtual machine or another operating-system sandbox.
+  - type: output
+    question: What does this print?
+    code: |
+      text = "result = 0\nresult = price\nreturn result\n"
+      print(text.count("result"), text.count("result = price"))
+    answer: "3 1"
+    explanation: The short text matches 3 places, so an exact edit would be refused. The longer text matches only one.
+  - type: choice
+    question: Why does a search tool return only a limited number of matches?
+    options:
+      - "Because files cannot be searched completely"
+      - "So that the result does not fill the context, while a note tells the model that more exist"
+      - "So that the model cannot edit more than three files"
+      - "Because a limit turns the tool into a sandbox"
+    answer: 1
+    explanation: Long tool output costs tokens in every later step. Saying how many hits are hidden lets the model narrow its search.
 exercise:
   prompt: >
     The agent below accepts any final answer. Make it accept only when the tests pass: print `attempt 1: 1 of 2 tests pass`
@@ -233,6 +249,51 @@ For code you did not write, use an operating-system boundary:
 | Uses all memory or CPU | limits set by the container or the virtual machine |
 | Changes the tests so that they pass | test files read-only; a person reviews the difference |
 
+## Another worked example
+
+Before an agent can edit anything, it must find the right place. Here is a **search tool** that returns file names and
+line numbers, and never more lines than the limit. The files are a dictionary, so you can run it anywhere.
+
+```python
+FILES = {
+    "shop/cart.py": "def total(prices):\n    return sum(prices)\n",
+    "shop/invoice.py": "from shop.cart import total\n\ndef invoice(prices):\n    return total(prices) * 1.05\n",
+    "tests/test_cart.py": "from shop.cart import total\nassert total([1, 2]) == 3\n",
+    ".env": "API_KEY=total-secret\n",
+}
+
+def search(text, limit=3):
+    if not text.strip():
+        return "ERROR search text is empty"
+    hits = []
+    for name in sorted(FILES):
+        if name.startswith("."):
+            continue                               # hidden files stay hidden
+        for number, line in enumerate(FILES[name].splitlines(), start=1):
+            if text in line:
+                hits.append(f"{name}:{number}: {line.strip()}")
+    if not hits:
+        return f"no match for {text!r}"
+    shown = hits[:limit]
+    if len(hits) > limit:
+        shown.append(f"... {len(hits) - limit} more, use a longer search text")
+    return "\n".join(shown)
+
+print(search("total"))
+print("---")
+print(search("def total"))
+print(search("API_KEY"))
+```
+
+What is new here:
+
+* The result gives `file:line`, so the next step can read exactly that place.
+* A limit keeps the context small. The last line tells the model **how many** hits are missing and what to do.
+* The tool skips hidden files such as `.env`. A secret that the tool never returns cannot reach the model through it.
+* The first search prints `shop/cart.py:1: def total(prices):`, `shop/invoice.py:1: from shop.cart import total`,
+  `shop/invoice.py:4: return total(prices) * 1.05` and `... 2 more, use a longer search text`.
+* After `---` the output is `shop/cart.py:1: def total(prices):` and then `no match for 'API_KEY'`.
+
 ## Common mistakes
 
 * **Checking the path as text.** `startswith` accepts `/work/app-secrets`, and looking for `..` misses links and absolute
@@ -243,6 +304,18 @@ For code you did not write, use an operating-system boundary:
 * **Accepting "I fixed it".** The agent is finished when your code has run the tests, not when the model says so.
 * **Letting the agent weaken the tests.** Compare the test files before and after, and refuse the change if they differ.
 * **Merging without review.** Passing tests prove only what the tests check. A person should still read the change.
+
+## Try it yourself
+
+Start from the search tool above.
+
+1. Call `search("invoice")`. *Expected:* one line, `shop/invoice.py:3: def invoice(prices):`.
+2. Make the search ignore upper and lower case, then call `search("DEF")`. *Expected:* two lines, one from each file in
+   `shop`.
+3. Add a `folder` argument that searches only names starting with that folder. Call `search("total", folder="tests/")`.
+   *Expected:* two lines, both from `tests/test_cart.py`, and no `more` line.
+
+Give every tool an output limit before you give it to a model.
 
 ## Mini assignment
 

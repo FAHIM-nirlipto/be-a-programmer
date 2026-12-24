@@ -57,6 +57,24 @@ quiz:
       - "Only in a README"
     answer: 1
     explanation: Applications pin exact versions for reproducible deploys; libraries use ranges to avoid conflicts in their users' projects.
+  - type: output
+    question: What does this print?
+    code: |
+      print("2.9" > "2.31")
+      print((2, 9) > (2, 31))
+    answer: |-
+      True
+      False
+    explanation: Strings are compared character by character, so "9" beats "3". Tuples of integers compare number by number, which is how versions must be compared.
+  - type: choice
+    question: After `pip uninstall requests`, what happens to packages such as urllib3 that were installed only because requests needed them?
+    options:
+      - "pip removes them together with requests"
+      - "They stay installed until you remove them or recreate the environment"
+      - "They are downgraded automatically"
+      - "pip refuses to uninstall requests while they exist"
+    answer: 1
+    explanation: pip removes only the package you name. Recreating the venv from your requirements file is the cleanest way to drop leftovers.
 exercise:
   prompt: >
     `pip freeze` output is in the string `frozen`. Print each package as `name -> version` sorted
@@ -206,6 +224,49 @@ Modern projects often declare dependencies in `pyproject.toml` instead (see the 
 **uv**, **pip-tools** (`pip-compile`) and **Poetry** generate lock files automatically. They all build on the same
 ideas: direct dependencies with ranges, a lock file with exact pins.
 
+## Another worked example
+
+Before a release you want to check that the versions in a server's environment still satisfy the ranges your project
+declares. This script does a simplified version of that check with plain Python (real tools use the `packaging`
+library, which also understands pre-releases and `~=`).
+
+```python
+def as_tuple(text):
+    return tuple(int(part) for part in text.split("."))
+
+
+rules = {
+    "requests": ("2.31", "3"),
+    "rich": ("14.0", "15"),
+    "urllib3": ("2.5", "3"),
+}
+installed = {"requests": "2.32.5", "rich": "13.9.4"}
+
+problems = 0
+for name, (minimum, below) in rules.items():
+    found = installed.get(name)
+    if found is None:
+        status = "MISSING"
+    elif as_tuple(minimum) <= as_tuple(found) < as_tuple(below):
+        status = "ok"
+    else:
+        status = f"needs >={minimum},<{below}"
+    if status != "ok":
+        problems += 1
+    print(f"{name:10} {found or '-':8} {status}")
+print("problems:", problems)
+```
+
+What is new here:
+
+* `as_tuple` turns `"2.32.5"` into `(2, 32, 5)`, so versions are compared as numbers. Comparing the raw strings would
+  wrongly put `"2.9"` above `"2.31"`.
+* A range is just two comparisons chained together: at least the minimum and strictly below the upper bound.
+* `installed.get(name)` returns `None` for a package that is not there, which is a different problem from a wrong
+  version.
+* The output is three rows - `requests 2.32.5 ok`, `rich 13.9.4 needs >=14.0,<15` and `urllib3 - MISSING` (padded
+  into columns) - followed by `problems: 2`.
+
 ## Common mistakes
 
 * **`pip install` into the wrong interpreter.** Use `python -m pip` with the same `python` you run.
@@ -218,6 +279,19 @@ ideas: direct dependencies with ranges, a lock file with exact pins.
 * **Typosquatting.** `pip install reqeusts` could install a malicious look-alike package. Double-check names and
   prefer copying them from official docs.
 * **Installing with `--user` or `sudo` instead of using a venv.**
+
+## Try it yourself
+
+Three short drills. Do the first one in a throwaway venv and the other two in the Playground.
+
+1. **Who asked for it?** In a new venv run `python -m pip install requests` and then `python -m pip show urllib3`.
+   *Expected:* the `Required-by:` line names `requests`.
+2. **Sort versions correctly.** Sort `["1.10.0", "1.2.0", "1.9.3"]` from oldest to newest with `sorted` and a `key`
+   function that builds a tuple of integers. *Expected:* `['1.2.0', '1.9.3', '1.10.0']`.
+3. **Split requirement lines.** For `["requests==2.32.3", "rich>=14.0", "ruff"]` print the package name and the
+   specifier of each line, using `-` when there is none. *Expected:* `requests ==2.32.3`, `rich >=14.0`, `ruff -`.
+
+Predict the result before you run each drill - a wrong prediction shows you exactly which rule to reread.
 
 ## Mini assignment
 

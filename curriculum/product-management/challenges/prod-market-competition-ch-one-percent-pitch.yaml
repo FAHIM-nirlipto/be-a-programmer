@@ -1,0 +1,44 @@
+id: prod-market-competition-ch-one-percent-pitch
+title: "Only one percent of the market"
+module: prod-market-competition
+type: multiple-choice
+difficulty: medium
+minutes: 10
+objective: Find the weakest point in a market slide and ask the question that would improve it most.
+lessons: [prod-market-competition]
+instructions: |
+  A founder shows you this slide for an invented product, **KhamarBondhu**, a paid advice app for dairy farmers. All the
+  numbers are the founder's own.
+
+  ```text
+  Dairy market in our region:      500 crore taka a year
+  We need only 1 percent:            5 crore taka a year
+  Price:                           100 taka a month per farmer
+  Competitors:                     none, we are the first
+  Team:                            4 people, no sales staff yet
+  ```
+
+  A quick calculation: one farmer pays 1,200 taka a year, and 5 crore is 50,000,000 taka. So the plan needs about 41,700
+  paying farmers.
+
+  You have time for one comment.
+question: Which comment would improve this plan the most?
+options:
+  - "\"One percent sounds too optimistic for a new team. Put 0.5 percent on the slide, then investors will find it more believable.\""
+  - "\"The 500 crore needs a better source. Pay for a professional market report before you do anything else, so the first line is exact.\""
+  - "\"Milk sales are not advice sales. How do farmers get advice today, and how will four people win the first 200 who pay?\""
+  - "\"Being first is a big advantage. Launch before others copy the idea, and work out the numbers afterwards.\""
+answer: 2
+hints:
+  - What do people buy in the 500 crore market? Is it the thing this app sells?
+  - The slide says "none" next to competitors. What does a farmer do today when a cow is ill?
+explanation: |
+  The 500 crore is money paid for milk, feed and animals. The app sells advice, so a percentage of the milk market says
+  nothing about it. A better source (second option) would give an exact number for the wrong market. Changing 1 percent to
+  0.5 percent only makes a random number smaller.
+
+  The useful comment replaces the slice with two questions that can be answered next week. *What do farmers use today?* A
+  vet, a neighbour, the feed seller, a free video: these are the competitors, so "none" is wrong. *How do you reach the
+  first 200?* This starts the estimate from the bottom, with real people and the real capacity of the team.
+
+  Being first helps only when somebody wants the product. Speed does not repair an unknown value risk.

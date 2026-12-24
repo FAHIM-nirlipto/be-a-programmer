@@ -50,6 +50,30 @@ quiz:
       }
     answer: "HELLO"
     explanation: Pattern matching for instanceof (Java 16+) tests the type and binds the variable s in one step, already cast to String.
+  - type: output
+    question: What does this print?
+    code: |
+      class A {
+          String who() { return "A"; }
+          String hello() { return "I am " + who(); }
+      }
+      class B extends A {
+          @Override String who() { return "B"; }
+      }
+      // in main:
+      A obj = new B();
+      System.out.println(obj.hello());
+    answer: "I am B"
+    explanation: hello() is inherited from A, but the call to who() inside it is dispatched on the actual object, which is a B.
+  - type: choice
+    question: "There are two overloads, `print(Object o)` and `print(String s)`. What runs for `Object x = \"hi\"; print(x);`?"
+    options:
+      - "print(String s), because the object is a String"
+      - "print(Object o), because overloads are chosen from the declared type"
+      - "Both, one after the other"
+      - "Neither - it is a compile error"
+    answer: 1
+    explanation: Overload selection happens at compile time and the compiler only sees the declared type Object. Only overridden instance methods are chosen by the actual object.
 exercise:
   prompt: >
     Write a static method `double totalArea(Shape[] shapes)` that adds up `area()` of every shape without
@@ -283,6 +307,55 @@ public class Main {
    polymorphism).
 7. The last loop uses `instanceof` pattern matching to call a method only bKash payments have.
 
+## Another worked example
+
+An online shop has different customer types with different discounts. This example also shows the trap where
+overloading and overriding meet.
+
+```java
+class Customer {
+    int discount(int total) { return 0; }
+}
+
+class Member extends Customer {
+    @Override
+    int discount(int total) { return total / 20; }    // 5 percent
+}
+
+class Vip extends Member {
+    @Override
+    int discount(int total) { return total / 10; }    // 10 percent
+}
+
+public class Main {
+    static String greet(Customer c) { return "Welcome"; }
+    static String greet(Vip v) { return "Welcome back, VIP"; }
+
+    static int payable(Customer c, int total) {       // works for every customer type
+        return total - c.discount(total);
+    }
+
+    public static void main(String[] args) {
+        Customer someone = new Vip();                 // declared Customer, actually Vip
+        Vip vip = new Vip();
+
+        System.out.println(payable(new Customer(), 2000));
+        System.out.println(payable(new Member(), 2000));
+        System.out.println(payable(someone, 2000));
+        System.out.println(greet(someone));
+        System.out.println(greet(vip));
+    }
+}
+```
+
+What is new here:
+
+* A method **parameter** of the parent type accepts any subclass, so `payable` never needs to change.
+* `someone.discount(total)` is overridden behaviour: the actual object (`Vip`) decides, giving 10 percent.
+* `greet(someone)` is overloading: the compiler sees the declared type `Customer`, so it picks the general greeting
+  even though the object is a `Vip`.
+* The program prints `2000`, `1900`, `1800`, `Welcome` and `Welcome back, VIP`, one per line.
+
 ## Common mistakes
 
 * **Expecting fields to be polymorphic.** Only *methods* are dispatched dynamically. If a subclass declares a field
@@ -295,6 +368,19 @@ public class Main {
   purpose. Move the behaviour into an overridden method.
 * **Confusing overloading and overriding.** Overloading = same name, different parameters, same class, compile time.
   Overriding = same signature, subclass, runtime.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, then compare with the expected result.
+
+1. **Two voices.** Make `Animal` with `sound()` and subclasses `Cat` and `Cow` that return `Meow` and `Moo`. Put both in
+   an `Animal[]` and print each sound. *Expected:* `Meow` then `Moo`.
+2. **Total salary.** Make `Worker` with `pay()` returning 100 and `Lead` overriding it to return 150. Write
+   `static int total(Worker[] team)` and call it with one of each. *Expected:* `250`.
+3. **Safe cast.** Put a `Cat` and a `Cow` in an `Animal[]`. Give only `Cow` a method `milk()` returning `"milk"`, and
+   print it using `instanceof` pattern matching. *Expected:* `milk`, printed once.
+
+Before running, say out loud which version of each method will run - then check.
 
 ## Mini assignment
 

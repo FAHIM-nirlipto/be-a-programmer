@@ -1,0 +1,53 @@
+title: "কোন story-গুলো তৈরি?"
+objective: ছোট একটি checker-কে বাড়ানো, যা অস্পষ্ট role, না-বলা উপকার আর না-থাকা acceptance criteria ধরে ফেলে।
+instructions: |
+  প্রতিটি planning মিটিংয়ের আগে Nouka Pay (একটি কাল্পনিক wallet) টিম জানতে চায় কোন story-গুলো এখনো তৈরি নয়। প্রোগ্রামটি story পড়ে
+  আর প্রতিটি বাক্য ভাগ করে নেয়, এটুকু করাই আছে। বাকি যাচাইগুলো আর শেষ লাইনটি আপনি যোগ করুন।
+
+  ইনপুট (stdin): story-র সংখ্যা `n` (0 বা তার বেশি), তারপর `n`টি লাইন:
+
+  ```text
+  id|As a <role>, I want <goal>, so that <benefit>|number of acceptance criteria
+  ```
+
+  `, so that <benefit>` অংশটি না-ও থাকতে পারে। role শুরু হতে পারে `As an` দিয়েও।
+
+  প্রতিটি story-তে এই তিনটি সমস্যা খুঁজুন, এই ক্রমে:
+
+  1. `vague role` - role বলতে শুধু `user` শব্দটি আছে, বড় বা ছোট হাতের যেমনই হোক;
+  2. `no benefit` - `so that` অংশটি নেই;
+  3. `no acceptance criteria` - সংখ্যাটি 0।
+
+  কোনো সমস্যা না থাকলে প্রিন্ট করুন `id: ready`। নইলে সমস্যাগুলো প্রিন্ট করুন, মাঝে একটি কমা আর একটি স্পেস দিয়ে। সবশেষে প্রিন্ট করুন
+  `ready: X of N`।
+
+  ইনপুটের উদাহরণ:
+
+  ```text
+  3
+  S1|As a mother sending money, I want to see the name, so that I notice mistakes|3
+  S2|As a user, I want a better history|2
+  S3|As an accountant, I want a monthly file, so that I save an evening|0
+  ```
+
+  আউটপুটের উদাহরণ:
+
+  ```text
+  S1: ready
+  S2: vague role, no benefit
+  S3: no acceptance criteria
+  ready: 1 of 3
+  ```
+hints:
+  - একটি story-তে একাধিক সমস্যা থাকতে পারে। তাহলে আলাদা আলাদা if লাগবে, নাকি else if-এর শিকল?
+  - "role.toLowerCase() করলে USER আর User দুটোই user হয়ে যায়। sentence.includes(\", so that \") বলে দেয় উপকারের অংশটি আছে কি না।"
+  - "তৈরি story-র problems.length হয় 0। তখন ready শব্দটি প্রিন্ট করুন, আর লুপের আগে বানানো একটি counter-এ 1 যোগ করুন।"
+explanation: |
+  যাচাইগুলো একে অন্যের ওপর নির্ভর করে না, তাই প্রতিটির নিজের `if`। `else if` দিলে X1 শুধু প্রথম সমস্যাটি জানাত, আর টিমকে তিনবার ফিরে
+  আসতে হতো।
+
+  role-এর তুলনা করা হয় পুরোটা ধরে। শুধু "User" কিছুই বলে না, কিন্তু "user with weak eyesight" শুনলেই টিম অক্ষরের আকার নিয়ে অনেক কিছু
+  বুঝে ফেলে।
+
+  এ রকম checker ধরে কোন অংশ নেই, লেখাটা দুর্বল কি না তা ধরে না। "So that it looks nice" পার পেয়ে যায়, যদিও কারণ হিসেবে সেটা দুর্বল।
+  একঘেয়ে অর্ধেকটা প্রোগ্রাম করুক, মিটিংয়ের সময়টা দিন বাকি অর্ধেকে।

@@ -1,0 +1,51 @@
+id: pm-budget-evm-ch-labour-cost
+title: "What have the running projects cost so far?"
+module: pm-budget-evm
+type: sql
+difficulty: medium
+minutes: 25
+objective: "Calculate labour cost per project from hours and salaries and compare it with the budget."
+lessons: [pm-budget-evm]
+language: sql
+dataset: hr
+ordered: true
+instructions: |
+  The head of department wants to know how much of the budget has gone into working hours. The data is in the dataset `hr`: `projects`
+  holds the budget, `assignments` the hours of each person per project, and `employees` the monthly salary.
+
+  Consider only **running** projects (`end_date` is NULL). The cost of one hour is the monthly salary divided by 160 working hours. Return one row per
+  project with these columns:
+
+  1. `name` - the name of the project
+  2. `hours` - all hours together
+  3. `labour_cost` - the sum of hours x hourly cost, rounded to whole taka with `ROUND`
+  4. `budget_percent` - labour cost as a percentage of the budget, rounded to one decimal place
+
+  Sort by `budget_percent`, highest first.
+starter: |
+  SELECT p.name, SUM(a.hours) AS hours
+  FROM projects p
+  JOIN assignments a ON a.project_id = p.id
+  GROUP BY p.id
+hints:
+  - "The salary is in the table employees. Join it through assignments.employee_id. Test for missing dates with IS NULL, not with = NULL."
+  - "Each person has a different hourly cost, so multiply first and add up afterwards: the multiplication belongs inside SUM."
+  - "Divide by 160.0 and multiply by 100.0, so that SQLite calculates with decimals. The budget is the same for all rows of a project, so it stands outside SUM."
+explanation: |
+  `SUM(a.hours * e.salary / 160.0)` calculates the cost for each person and then adds them up. Total hours times average salary would be wrong, because expensive and
+  cheap hours are not distributed equally.
+
+  Is 25.4 percent for the fraud detection model much? The query cannot tell. It gives you the AC for the working hours, and nothing more: licences, devices and external bills are
+  missing, and so is the most important information, how much of the work is finished. Only with EV does the number become a statement about the project. An hourly
+  cost taken from the salary alone is also too low in reality, since offices, insurance and bonuses are added.
+solution: |
+  SELECT p.name,
+         SUM(a.hours) AS hours,
+         ROUND(SUM(a.hours * e.salary / 160.0)) AS labour_cost,
+         ROUND(100.0 * SUM(a.hours * e.salary / 160.0) / p.budget, 1) AS budget_percent
+  FROM projects p
+  JOIN assignments a ON a.project_id = p.id
+  JOIN employees e ON e.id = a.employee_id
+  WHERE p.end_date IS NULL
+  GROUP BY p.id, p.name, p.budget
+  ORDER BY budget_percent DESC

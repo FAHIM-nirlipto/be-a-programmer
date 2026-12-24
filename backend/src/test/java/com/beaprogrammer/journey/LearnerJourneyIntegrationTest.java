@@ -76,7 +76,7 @@ class LearnerJourneyIntegrationTest extends IntegrationTestBase {
 
         // pass the quiz
         JsonNode quiz = postJson("/api/lessons/java-variables/quiz",
-                Map.of("answers", Map.of("0", 1, "1", "3", "2", 2, "3", 1)), token);
+                Map.of("answers", Map.of("0", 1, "1", "3", "2", 2, "3", 1, "4", "7 7.9", "5", 1)), token);
         assertThat(quiz.get("score").asInt()).isEqualTo(100);
         assertThat(quiz.get("lessonCompleted").asBoolean()).isFalse(); // the exercise is still open
 

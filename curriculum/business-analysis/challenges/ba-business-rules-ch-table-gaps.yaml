@@ -1,0 +1,100 @@
+id: ba-business-rules-ch-table-gaps
+title: "Find the holes in the decision table"
+module: ba-business-rules
+type: write-code
+difficulty: hard
+minutes: 30
+objective: "Check a decision table of any size for missing and conflicting combinations, without reporting harmless overlaps."
+lessons: [ba-business-rules]
+language: python
+instructions: |
+  Your team writes decision tables as text. Before a table goes to the developers, a program should check it.
+
+  Input: the first line holds the number of yes/no conditions `n` (1 to 6) and the number of rules `m`. Each of the next `m` lines holds a pattern of `n`
+  characters and a result (one word). In a pattern `Y` means yes, `N` means no and `-` means "does not matter".
+
+  Go through all combinations in the order `Y` before `N`, so for two conditions `YY`, `YN`, `NY`, `NN`:
+
+  * No rule matches: print `YN missing`
+  * The matching rules give **different** results: print `YN conflict` followed by the different results in alphabetical order, separated by `/`
+  * Several rules match but all give the **same** result: that is harmless, print nothing
+
+  If there was nothing to report, print `table is complete`.
+
+  Example input:
+
+  ```text
+  2 2
+  Y- free
+  -Y half
+  ```
+
+  Output:
+
+  ```text
+  YY conflict free/half
+  NN missing
+  ```
+starter: |
+  from itertools import product
+
+  n, m = map(int, input().split())
+  rules = [input().split() for _ in range(m)]   # each rule: [pattern, result]
+
+  for case in product("YN", repeat=n):
+      name = "".join(case)
+      # TODO: collect the different results of all matching rules, then report
+hints:
+  - "For one combination, collect the results of all matching rules. What do 0, 1 and 2 different results mean?"
+  - "A set keeps each result only once, so harmless overlaps disappear by themselves."
+  - "A pattern matches when all(p in (\"-\", c) for p, c in zip(pattern, case)). Remember in a variable whether you have printed anything."
+tests:
+  - name: example
+    input: "2 2\nY- free\n-Y half\n"
+    expected: "YY conflict free/half\nNN missing"
+  - name: a complete table
+    input: "3 4\nY-- 0\nNY- 50\nNNY 75\nNNN 100\n"
+    expected: "table is complete"
+  - name: one condition, one rule
+    input: "1 1\nY allow\n"
+    expected: "N missing"
+  - name: overlap with the same result is harmless
+    input: "2 3\nY- refuse\n-Y refuse\nNN accept\n"
+    expected: "table is complete"
+    hidden: true
+  - name: three results for one case
+    input: "2 4\n-- pay\nY- half\nYY free\nNN pay\n"
+    expected: "YY conflict free/half/pay\nYN conflict half/pay"
+    hidden: true
+  - name: no rules at all
+    input: "2 0\n"
+    expected: "YY missing\nYN missing\nNY missing\nNN missing"
+    hidden: true
+explanation: |
+  The set of results does all the work. An empty set is a gap, a set with one element is a clear decision, and a larger set is a conflict. Two rules that say the same thing collapse into one
+  element, so the report stays short and every printed line is a real question for the owner of the rules.
+
+  The fifth test contains a table that people often write: a general rule `--` and special cases on top. Readers understand "the special case wins", but the table does not say so. Either write the hit policy
+  *first* and put the special cases at the top, or make the patterns exact.
+solution: |
+  from itertools import product
+
+  n, m = map(int, input().split())
+  rules = [input().split() for _ in range(m)]   # each rule: [pattern, result]
+
+  found = False
+  for case in product("YN", repeat=n):
+      name = "".join(case)
+      results = {
+          result
+          for pattern, result in rules
+          if all(p in ("-", c) for p, c in zip(pattern, case))
+      }
+      if not results:
+          print(name, "missing")
+          found = True
+      elif len(results) > 1:
+          print(name, "conflict", "/".join(sorted(results)))
+          found = True
+  if not found:
+      print("table is complete")

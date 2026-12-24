@@ -70,6 +70,22 @@ quiz:
       - "Fine-tuning on your data"
     answer: 1
     explanation: A pipeline is a convenience wrapper - pre-process, run, post-process. Use the Auto classes when you need control over each step.
+  - type: output
+    question: What does this print?
+    code: |
+      tokens = ["un", "##believ", "##able"]
+      print("".join(t.replace("##", "") for t in tokens), len(tokens))
+    answer: "unbelievable 3"
+    explanation: "Removing the ## continuation marks and joining restores the word. It counts as one word but three tokens."
+  - type: choice
+    question: You send a long contract to an encoder with a 512-token limit using truncation=True, and the answer ignores the last pages. Why?
+    options:
+      - "The model reads only the pages it finds important"
+      - "Everything after the limit was cut off before the model saw it"
+      - "The tokenizer removed the numbers"
+      - "The temperature was too low"
+    answer: 1
+    explanation: "Truncation drops the tokens beyond the limit. Split long documents into chunks, or use a model with a larger context window."
 exercise:
   prompt: >
     BERT uses WordPiece tokenization: repeatedly take the LONGEST piece from the current position that is in the
@@ -252,6 +268,50 @@ print(chat_tok.decode(new_tokens, skip_special_tokens=True))
 7. `apply_chat_template` formats the conversation with the model's own role markers; `generate` loops
    next-token prediction (using the KV cache internally); slicing off the prompt tokens leaves only the reply.
 
+## Another worked example
+
+The first example was about splitting words. A second daily problem is **fitting a long document into the context
+window**. Instead of letting the text be cut off silently, split the token list into overlapping chunks.
+
+```python
+def chunk_tokens(tokens, max_len, overlap, specials=("[CLS]", "[SEP]")):
+    room = max_len - len(specials)                 # special tokens use space too
+    if not 0 <= overlap < room:
+        raise ValueError("overlap must be smaller than the room left for text")
+    start_token, end_token = specials
+    chunks, start = [], 0
+    while True:
+        piece = tokens[start:start + room]
+        chunks.append([start_token] + piece + [end_token])
+        if start + room >= len(tokens):
+            return chunks
+        start += room - overlap                    # step back a little each time
+
+tokens = "our refund policy allows returns within seven days of delivery only".split()
+print("tokens:", len(tokens))
+print("truncated:", " ".join(tokens[:6]))
+
+for i, chunk in enumerate(chunk_tokens(tokens, max_len=8, overlap=2), start=1):
+    print(i, len(chunk), " ".join(chunk))
+
+try:
+    chunk_tokens(tokens, max_len=8, overlap=6)
+except ValueError as e:
+    print("error:", e)
+```
+
+What is new here:
+
+* Plain truncation prints `truncated: our refund policy allows returns within`: the time limit, the important part, is
+  gone and nothing warns you.
+* The limit counts the **special tokens**, so only 6 of the 8 places hold text.
+* The **overlap** repeats 2 tokens, so a fact that crosses a boundary is not cut in half:
+  `1 8 [CLS] our refund policy allows returns within [SEP]`, `2 8 [CLS] returns within seven days of delivery [SEP]`
+  and `3 5 [CLS] of delivery only [SEP]`.
+* An overlap as large as the room would never move forward, so the function refuses it with
+  `error: overlap must be smaller than the room left for text`.
+* Real code counts tokens with the model's own tokenizer; words are used here only to keep the output readable.
+
 ## Common mistakes
 
 * **Mismatched tokenizer and model.** Always load both from the same checkpoint name.
@@ -265,6 +325,19 @@ print(chat_tok.decode(new_tokens, skip_special_tokens=True))
   first; fine-tune for format, style or narrow classification, ideally with LoRA.
 * **Trusting `trust_remote_code=True` blindly.** It runs Python from the model repository on your machine. Read
   the code or use models that do not need it.
+
+## Try it yourself
+
+Three short drills.
+
+1. **Apply merges.** With the `bpe_encode` function and merge list above, what tokens does `"slower"` give?
+   *Expected:* `['s', 'lower']`.
+2. **Greedy matching.** With the exercise's WordPiece vocabulary, what does `"played"` produce, given that no `##ed`
+   piece exists? *Expected:* `[UNK]`.
+3. **Plan the chunks.** A document has 1,000 tokens. Each chunk holds 200 tokens of text and overlaps the previous
+   one by 50. How many chunks are needed? *Expected:* `7`.
+
+For drill 1, write the token list after every merge that changes it.
 
 ## Mini assignment
 

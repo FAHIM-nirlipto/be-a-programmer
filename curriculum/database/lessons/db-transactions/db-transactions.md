@@ -43,6 +43,31 @@ quiz:
     options: ["Dirty read", "Phantom read", "Lost update", "Deadlock"]
     answer: 2
     explanation: The second write overwrote the first. Avoid it with an atomic UPDATE ... SET stock = stock - 1, SELECT ... FOR UPDATE, or optimistic locking with a version column.
+  - type: output
+    question: What does this Python program print?
+    code: |
+      import sqlite3
+      db = sqlite3.connect(":memory:", isolation_level=None)
+      db.execute("CREATE TABLE t (x INTEGER)")
+      db.execute("BEGIN")
+      db.execute("INSERT INTO t VALUES (10)")
+      db.execute("SAVEPOINT s1")
+      db.execute("INSERT INTO t VALUES (20)")
+      db.execute("ROLLBACK TO s1")
+      db.execute("INSERT INTO t VALUES (30)")
+      db.execute("COMMIT")
+      print([r[0] for r in db.execute("SELECT x FROM t ORDER BY x")])
+    answer: "[10, 30]"
+    explanation: ROLLBACK TO undoes only what happened after the savepoint, here the insert of 20. The transaction itself stays open, so 30 is added and COMMIT keeps 10 and 30.
+  - type: choice
+    question: "You run UPDATE stock SET qty = qty - 1 WHERE item = 'pen' AND qty >= 1 and it reports 0 rows changed. What should the program conclude?"
+    options:
+      - "The database crashed"
+      - "There was not enough stock (or no such item), so the sale must not continue"
+      - "The update succeeded and there is nothing more to do"
+      - "The statement must be repeated until it changes a row"
+    answer: 1
+    explanation: The check and the change happen in one atomic statement. Zero changed rows means the condition was false, so the program should cancel or roll back the order.
 exercise:
   prompt: >
     A seat booking for a group must be all-or-nothing: if any seat is already taken, nobody in the group is booked.
@@ -195,6 +220,55 @@ print(transfer(2, 1, 900)); show("after 900 Sami->Rina")
    ends with `COMMIT` or `ROLLBACK`. DDL such as `CREATE TABLE` commits implicitly in Oracle. In PostgreSQL DDL is
    transactional and can be rolled back.
 
+## Another worked example
+
+An online order has two parts: the items the customer must get, and an optional extra (gift wrap with a card).
+If the extra is out of stock, we do not want to lose the whole order - only the extra. A **savepoint** is a
+bookmark inside a transaction that allows exactly this. The example also prevents lost updates by checking the
+stock inside the `UPDATE` itself.
+
+```python
+import sqlite3
+
+db = sqlite3.connect(":memory:", isolation_level=None)
+db.execute("CREATE TABLE stock (item TEXT PRIMARY KEY, qty INTEGER NOT NULL)")
+db.execute("CREATE TABLE order_lines (item TEXT, qty INTEGER)")
+db.execute("INSERT INTO stock VALUES ('mouse', 5), ('keyboard', 1), ('gift wrap', 0)")
+
+def reserve(item, qty):
+    cur = db.execute("UPDATE stock SET qty = qty - ? WHERE item = ? AND qty >= ?", (qty, item, qty))
+    if cur.rowcount == 0:
+        return False
+    db.execute("INSERT INTO order_lines VALUES (?, ?)", (item, qty))
+    return True
+
+db.execute("BEGIN")
+print("mouse:", reserve("mouse", 2))
+print("keyboard:", reserve("keyboard", 1))
+
+db.execute("SAVEPOINT extras")
+db.execute("INSERT INTO order_lines VALUES ('greeting card', 1)")
+if not reserve("gift wrap", 1):
+    db.execute("ROLLBACK TO extras")
+    print("extras dropped")
+db.execute("RELEASE extras")
+db.execute("COMMIT")
+
+print(db.execute("SELECT item, qty FROM order_lines").fetchall())
+print(db.execute("SELECT item, qty FROM stock ORDER BY item").fetchall())
+```
+
+What is new here:
+
+* `SAVEPOINT extras` marks a point; `ROLLBACK TO extras` undoes only the work after it. The greeting card line
+  disappears, while the mouse and the keyboard stay.
+* `RELEASE extras` removes the bookmark. Nothing is permanent until the final `COMMIT`.
+* `WHERE item = ? AND qty >= ?` checks and changes in one statement, and `rowcount` tells the program whether it
+  worked. No other transaction can slip in between a separate read and write.
+* The output is `mouse: True`, `keyboard: True`, `extras dropped`, then `[('mouse', 2), ('keyboard', 1)]` and
+  `[('gift wrap', 0), ('keyboard', 0), ('mouse', 3)]`.
+* Oracle and PostgreSQL also support `SAVEPOINT` and `ROLLBACK TO`.
+
 ## Common mistakes
 
 * **Relying on autocommit for multi-step work.** Each statement commits alone; a failure in the middle leaves
@@ -210,6 +284,21 @@ print(transfer(2, 1, 900)); show("after 900 Sami->Rina")
   implicitly before DML; Python 3.12 adds an `autocommit` attribute. Read your driver's documentation.
 * **Deadlocks.** Two transactions lock rows in opposite order and wait forever. The database kills one; your code
   should retry. Always lock rows in a consistent order.
+
+## Try it yourself
+
+Three drills on the `shop` dataset. Put all the statements of one drill into the playground and run them together.
+
+1. **Undo a disaster.** `BEGIN`, delete every row of `payments`, count them, `ROLLBACK`, and count again.
+   *Expected:* `0` inside the transaction and `12` after the rollback.
+2. **Keep a change.** `BEGIN`, reduce the stock of product 5 by 1, `COMMIT`, then select its stock.
+   *Expected:* `11`.
+3. **Half a rollback.** `BEGIN`, set the stock of product 8 to 0, create a savepoint, set the stock of product 9
+   to 0, roll back to the savepoint, and `COMMIT`. *Expected:* product 8 has stock `0` and product 9 still has
+   `500`.
+
+Before each run, write down the value you expect. If you are wrong, find the statement where the transaction
+really started or ended.
 
 ## Mini assignment
 

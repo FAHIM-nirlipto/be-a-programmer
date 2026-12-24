@@ -48,6 +48,20 @@ quiz:
     options: ["a list of prices", "a dictionary from code to price", "a set of codes", "a string"]
     answer: 1
     explanation: A dictionary maps each key to a value and finds it in constant time on average.
+  - type: output
+    question: What does this print?
+    code: |
+      marks = {}
+      for name, score in [("Mim", 40), ("Raj", 35), ("Mim", 45)]:
+          marks[name] = marks.get(name, 0) + score
+      print(marks)
+    answer: "{'Mim': 85, 'Raj': 35}"
+    explanation: get returns 0 for a new name. Mim appears twice, so 40 and 45 are added. Keys keep the order in which they were first inserted.
+  - type: choice
+    question: You must remember which invoice numbers were already processed and check each new one quickly. What fits best?
+    options: ["A list", "A set", "A string joined with commas", "A separate variable for each number"]
+    answer: 1
+    explanation: Only presence matters, and a set answers "is it there?" in about the same time however large it grows.
 exercise:
   prompt: >
     The program reads one line of words. Print each distinct word with how many times it appears, in the order
@@ -203,6 +217,49 @@ Set<String> visitors = new HashSet<>(List.of("ana", "bo", "ana"));
 System.out.println(visitors.size());                       // 2
 ```
 
+## Another worked example
+
+A small shop processes orders. A dictionary holds the stock, a set remembers which customers bought something, and
+every order is checked **before** the stock changes.
+
+```python
+stock = {"pen": 10, "notebook": 3, "bag": 1}
+orders = [
+    ("Asha", "pen", 4),
+    ("Bimal", "notebook", 5),
+    ("Asha", "bag", 1),
+    ("Chitra", "eraser", 1),
+]
+
+buyers = set()
+rejected = []
+for customer, item, qty in orders:
+    if item not in stock:
+        rejected.append(f"{customer}: no such item {item}")
+    elif stock[item] < qty:
+        rejected.append(f"{customer}: only {stock[item]} {item} left")
+    else:
+        stock[item] -= qty
+        buyers.add(customer)
+
+print(stock)
+print("buyers:", sorted(buyers))
+for reason in rejected:
+    print(reason)
+
+low = [name for name, left in stock.items() if left < 2]
+print("reorder:", low)
+```
+
+What is new here:
+
+* `item not in stock` checks the key first, so an unknown product is reported instead of raising `KeyError`.
+* A value is updated in place with `stock[item] -= qty`, but only after the check, so the stock can never become
+  negative.
+* Asha has one successful order for pens and one for the bag, yet appears once: `buyers: ['Asha']`.
+* The stock prints as `{'pen': 6, 'notebook': 3, 'bag': 0}`, then two rejection lines
+  (`Bimal: only 3 notebook left` and `Chitra: no such item eraser`) and finally `reorder: ['bag']`.
+
 ## Common mistakes
 
 * **`KeyError` when counting.** `counts[word] += 1` fails the first time a word appears, because there is no old
@@ -214,6 +271,19 @@ System.out.println(visitors.size());                       // 2
   `RuntimeError`. Loop over `list(d)` instead.
 * **Searching a list in a loop when a set would do.** `if email in email_list` inside a big loop is slow; build
   `email_set = set(email_list)` once.
+
+## Try it yourself
+
+Three short drills.
+
+1. **Count letters.** Count the letters of `"banana"` in a dictionary and print it.
+   *Expected:* `{'b': 1, 'a': 3, 'n': 2}`.
+2. **Common friends.** For `{"ali", "bela", "chad"}` and `{"bela", "chad", "dina"}` print the shared names, sorted.
+   *Expected:* `['bela', 'chad']`.
+3. **Flip a dictionary.** Turn `{"BD": "Dhaka", "JP": "Tokyo"}` into city → country code and look up `"Tokyo"`.
+   *Expected:* `JP`.
+
+Ask yourself for each drill: do I need order, a key, or only "is it there"? The answer picks the structure.
 
 ## Mini assignment
 

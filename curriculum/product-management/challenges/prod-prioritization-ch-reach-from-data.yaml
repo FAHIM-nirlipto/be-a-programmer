@@ -1,0 +1,59 @@
+id: prod-prioritization-ch-reach-from-data
+title: "Stop guessing the reach"
+module: prod-prioritization
+type: sql
+difficulty: easy
+minutes: 15
+objective: Replace a guessed reach in RICE with a number from the database, counting people and not events.
+lessons: [prod-prioritization]
+language: sql
+dataset: shop
+ordered: true
+instructions: |
+  A small online shop has three ideas, one for each way of paying:
+
+  * `CARD` - save the card for the next order;
+  * `BKASH` - a refund with one tap;
+  * `CASH_ON_DELIVERY` - a confirmation call before delivery.
+
+  In the meeting everybody guessed a different **reach**. You can count it: how many **different customers** paid with each
+  method in the first half of 2025, that is, with `paid_at` before `2025-07-01`?
+
+  Write a query with three columns:
+
+  * `method`;
+  * `customers` - the number of different customers;
+  * `payments` - the number of payments, for comparison.
+
+  Sort by `customers` from high to low.
+
+  Tables: `payments (id, order_id, method, amount, paid_at)`, `orders (id, customer_id, ...)`.
+starter: |
+  SELECT p.method,
+         COUNT(*) AS customers
+  FROM payments p
+  GROUP BY p.method
+  ORDER BY customers DESC;
+hints:
+  - A payment does not know its customer. Which table connects order_id with customer_id?
+  - "One customer can pay several times. COUNT(DISTINCT ...) counts every person once."
+  - Filter with WHERE p.paid_at < '2025-07-01' before the grouping. Dates in this form can be compared as text.
+explanation: |
+  The join to `orders` brings in the customer, and `COUNT(DISTINCT o.customer_id)` counts people. `COUNT(*)` counts payments,
+  so a loyal customer who pays five times would look like five customers.
+
+  The card has a reach of 4 people with 5 payments, bKash 3 people with 4 payments and cash on delivery 2 people. The
+  sample is tiny, so do not draw conclusions from it, but the method is the same with a million rows.
+
+  Two notes for your RICE table. Use the same period for every idea, here six months. And reach is only one of four numbers:
+  cash on delivery touches the fewest people, but if many of those parcels are refused at the door, its impact may be the
+  largest.
+solution: |
+  SELECT p.method,
+         COUNT(DISTINCT o.customer_id) AS customers,
+         COUNT(*) AS payments
+  FROM payments p
+  JOIN orders o ON o.id = p.order_id
+  WHERE p.paid_at < '2025-07-01'
+  GROUP BY p.method
+  ORDER BY customers DESC;

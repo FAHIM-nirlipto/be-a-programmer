@@ -1,6 +1,8 @@
 import "@fontsource-variable/inter";
 import "@fontsource-variable/bricolage-grotesque";
 import "@fontsource-variable/jetbrains-mono";
+import "@fontsource-variable/noto-sans-bengali";
+import "@fontsource-variable/anek-bangla";
 import "./index.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";

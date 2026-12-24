@@ -61,6 +61,24 @@ quiz:
       - "It needs no training"
     answer: 1
     explanation: Weight sharing and locality give far fewer parameters than a dense layer and make detection position-independent. A hidden state passed step to step describes an RNN instead.
+  - type: output
+    question: What does this print?
+    code: |
+      import math
+      g = [6.0, 8.0]
+      norm = math.hypot(*g)
+      print([v * min(1.0, 5.0 / norm) for v in g])
+    answer: "[3.0, 4.0]"
+    explanation: "The norm is 10, above the limit of 5, so every component is multiplied by 0.5. The direction does not change."
+  - type: choice
+    question: Training loss and validation loss are both high and both almost flat. What should you try first?
+    options:
+      - "Add more dropout"
+      - "Increase weight decay"
+      - "Help the model fit the training data: check the learning rate, use a bigger model or train longer"
+      - "Stop training earlier"
+    answer: 2
+    explanation: "This is underfitting. Regularization restricts the model further, so it comes only after the model can fit the training data."
 exercise:
   prompt: >
     Implement early stopping. `should_stop(val_losses, patience)` must return the 1-based epoch at which training
@@ -234,6 +252,49 @@ print()
 7. The RNN state jumps to 0.762 after the single input and then fades by roughly half each step - a small picture of
    why plain RNNs forget long-range information.
 
+## Another worked example
+
+The first example showed *why* gradients explode or vanish. Here is the standard cure for explosions, **gradient
+clipping by global norm**, written out. If the gradient vector is longer than a limit, the whole vector is scaled down,
+so its direction stays the same.
+
+```python
+import math
+
+def global_norm(grads):
+    return math.sqrt(sum(g * g for g in grads))
+
+def clip(grads, max_norm):
+    norm = global_norm(grads)
+    if norm <= max_norm:
+        return list(grads)
+    scale = max_norm / norm
+    return [g * scale for g in grads]
+
+steps = {
+    "normal": [0.3, -0.4],
+    "spike": [30.0, -40.0],
+    "broken": [float("nan"), 1.0],
+}
+
+for name, grads in steps.items():
+    norm = global_norm(grads)
+    if not math.isfinite(norm):
+        print(f"{name}: skip this update, norm is {norm}")
+        continue
+    clipped = clip(grads, max_norm=1.0)
+    print(f"{name}: norm {norm:.1f} -> {global_norm(clipped):.1f}, grads {[round(g, 2) for g in clipped]}")
+```
+
+What is new here:
+
+* A small gradient passes through **unchanged**: `normal: norm 0.5 -> 0.5, grads [0.3, -0.4]`.
+* The spike is 100 times larger, yet comes out as `spike: norm 50.0 -> 1.0, grads [0.6, -0.8]`: the same direction,
+  a safe length.
+* Clipping each value separately to `[-1, 1]` would give `[1, -1]` and **change the direction**.
+* Clipping cannot repair `nan`. The `math.isfinite` check prints `broken: skip this update, norm is nan`; in real
+  training, a `nan` that keeps coming back means you must find its source.
+
 ## Common mistakes
 
 * **Evaluating in training mode.** Dropout stays on and batch norm uses the current batch, so accuracy fluctuates and
@@ -247,6 +308,19 @@ print()
   things worse. First make the model fit, then regularize.
 * **Ignoring `nan`.** An exploding gradient often appears as `loss: nan` a few steps after a spike. Check the learning
   rate, clip gradients, and look for unstable operations such as an unshifted `exp` or `log(0)`.
+
+## Try it yourself
+
+Three short drills.
+
+1. **Shrinking product.** Multiply 1.0 by a slope of `0.5` for 10 layers. *Expected:* `0.0009765625`.
+2. **Dropout scale.** With `p = 0.2`, what value does a kept activation of `4.0` pass on in training, and in
+   evaluation? *Expected:* `5.0` in training and `4.0` in evaluation.
+3. **Early stopping by hand.** Validation losses are `[0.8, 0.6, 0.61, 0.62, 0.5]` and `patience = 2`. At which epoch
+   does training stop, and which epoch is restored? *Expected:* stop at epoch 4, restore epoch 2; the better loss at
+   epoch 5 is never seen.
+
+For each drill, say in one sentence which problem the technique is fighting.
 
 ## Mini assignment
 

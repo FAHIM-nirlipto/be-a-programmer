@@ -52,6 +52,24 @@ quiz:
       - "That the brackets are closed"
     answer: 0
     explanation: A schema controls the shape of the reply. It cannot know whether a value is true. You also still check the stop reason, because a reply can be cut off or refused.
+  - type: output
+    question: The gate looks for the first opening and the last closing brace. What does this print?
+    code: |
+      text = 'Sure! {"priority": 4} Anything else?'
+      start, end = text.find("{"), text.rfind("}")
+      print(text[start:end + 1])
+    answer: |
+      {"priority": 4}
+    explanation: find gives the position of the first {, rfind the position of the last }. The slice needs end + 1 to include the closing brace, so the polite text on both sides is dropped.
+  - type: choice
+    question: A ticket mentions no order number. Which schema design makes an invented number least likely?
+    options:
+      - "Make order_id a required string and write nothing about missing values"
+      - "Allow null for order_id and say in the instructions when to use it"
+      - "Remove the meaning check, so that no error is shown"
+      - "Ask the model to be very careful with numbers"
+    answer: 1
+    explanation: If the model must fill a string field, it will put something there. An allowed way to say "there is none" removes the pressure to guess.
 exercise:
   prompt: >
     Complete `errors_in(data)`. It must return a list of messages. Add `priority must be a whole number from 1 to 5` when `priority` is missing, is not an `int`, is a `bool`, or is outside the range.
@@ -249,6 +267,50 @@ gate behind it.
 6. In the enforced version, shape errors should become rare. The check of the stop reason stays, because a reply can
    still be cut off or refused, and in rare cases the API reports that the output did not match the schema.
 
+## Another worked example
+
+This time the reply is a **list** of objects: the action items from a meeting note. Each item needs its own checks, and
+one check is about meaning, because an owner must be a real member of the team or `null` when nobody was named.
+
+```python
+import json
+
+TEAM = {"rina", "tanvir"}
+
+def check_items(text):
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError:
+        return ["reply is not valid JSON"]
+    items = data.get("items")
+    if not isinstance(items, list):
+        return ["items must be a list"]
+    errors = []
+    for i, item in enumerate(items):
+        if not item.get("task"):
+            errors.append(f"items[{i}].task is missing")
+        owner = item.get("owner")
+        if owner is not None and owner not in TEAM:
+            errors.append(f"items[{i}].owner {owner!r} is not in the team, use null if unknown")
+    return errors
+
+replies = [
+    '{"items": [{"task": "fix login", "owner": "karim"}, {"owner": "rina"}]}',
+    '{"items": [{"task": "fix login", "owner": null}, {"task": "write tests", "owner": "rina"}]}',
+    '{"items": []}',
+]
+for reply in replies:
+    print(check_items(reply) or "ok")
+```
+
+What is new here:
+
+* The error message carries the **path**, such as `items[0].owner`, so the model knows which item to repair.
+* `null` is a legal value. It is how the model says "nobody was named" without inventing a person.
+* An empty list is accepted. A meeting with no action items is a valid result, not a failure.
+* The first reply prints two errors (the unknown owner `karim` and the missing task in `items[1]`); the other two
+  print `ok`.
+
 ## Common mistakes
 
 * **Repairing broken JSON with clever replacements.** You may turn a wrong answer into a valid one. Ask again instead.
@@ -257,6 +319,20 @@ gate behind it.
 * **No way to say "unknown".** Add a value such as `other`, or allow `null`, or the model must guess.
 * **Giving the examples different field names from the schema.** The model has to choose between them.
 * **Logging only the final failure.** Keep each rejected reply. They show you which instruction needs work.
+
+## Try it yourself
+
+Three short drills.
+
+1. **Feel the types.** Call `check('{"category": "bug", "priority": 2.0}')` from the first example. *Expected:* one
+   error that says priority is `2.0` and must be a whole number.
+2. **Add a rule.** In `check_items`, reject a task longer than 40 characters. Test it with a 50-character task.
+   *Expected:* one error that names `items[0].task`.
+3. **Trace the retries.** Run `classify` with a `ScriptedModel` whose first reply is `'{"category": "bug"}'` and whose
+   second is `'{"category": "bug", "priority": 2}'`. *Expected:* one error about priority being `None`, then
+   `attempt 2: accepted`.
+
+Before you improve a prompt, read the rejected replies; they usually tell you which sentence was unclear.
 
 ## Mini assignment
 

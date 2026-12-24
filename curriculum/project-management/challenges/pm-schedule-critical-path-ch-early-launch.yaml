@@ -1,0 +1,119 @@
+id: pm-schedule-critical-path-ch-early-launch
+title: "Debugging mission: the launch that came too early"
+module: pm-schedule-critical-path
+type: debugging-mission
+difficulty: medium
+minutes: 25
+objective: "Find out why a schedule program promises an impossible date, and repair the forward pass."
+lessons: [pm-schedule-critical-path]
+language: python
+scenario: |
+  Rongin Bazar plans its relaunch with a small program. It reads the number of tasks and then one line per task: name, duration in
+  days, and the tasks that must be finished before, separated by commas, or `-` if there are none. Everything a task needs stands above it.
+  The program prints the finish day of each task and the duration of the project.
+
+  On Monday the program said: "Project duration: 20 days". The marketing team printed posters with this date. On Wednesday the developer
+  objects: "I need 18 days until the shop is built, and after that you still load the products and test for days. How can that be 20?"
+errorOutput: |
+  Input:
+    8
+    List 3 -
+    Photos 6 List
+    Design 5 List
+    Build 10 Design
+    Contract 15 -
+    Load 3 Build,Photos
+    Test 4 Load,Contract
+    Launch 1 Test
+
+  Output:                        Expected:
+    List 3                         List 3
+    Photos 9                       Photos 9
+    Design 8                       Design 8
+    Build 18                       Build 18
+    Contract 15                    Contract 15
+    Load 12                        Load 21
+    Test 19                        Test 25
+    Launch 20                      Launch 26
+    Project duration: 20 days      Project duration: 26 days
+hypotheses:
+  - text: The durations are read as text, so the program joins them instead of adding them.
+    correct: false
+    why: "Then 3 and 6 would become 36, or the program would crash. The first five finish days are correct."
+  - text: If a task needs several others, the program uses only the last one in the list instead of the one that finishes last.
+    correct: true
+  - text: The program forgets the duration of the last task.
+    correct: false
+    why: "Launch finishes one day after Test (19 and 20), so its duration is included. The error appears earlier, at Load."
+  - text: The list of tasks is in the wrong order.
+    correct: false
+    why: "Everything a task needs stands above it, exactly as the program requires."
+rootCause: |
+  The inner loop overwrites `start` for each task that is needed. What remains is the value of the **last** one in the list. `Load`
+  needs `Build` (18) and `Photos` (9), and because `Photos` stands last, the program begins loading on day 9, although the shop does
+  not exist yet. From then on all the following days are wrong. The rule of the forward pass is: a task can begin when **all** the tasks before it
+  are finished, so the largest finish day counts.
+
+  Tasks with only one predecessor hide the error. That is why the first five lines are correct and the program seemed to work. If you
+  test a schedule, always include a task that needs two others, with the slower one in the first place.
+instructions: |
+  1. Compare the output and the expected values line by line. At which task does the first difference appear, and what is special about it?
+  2. Choose the most likely hypothesis.
+  3. Repair the program so that all tests pass, no matter in which order the predecessors are written.
+starter: |
+  n = int(input())
+  finish = {}
+  for _ in range(n):
+      name, days, needs = input().split()
+      start = 0
+      if needs != "-":
+          for before in needs.split(","):
+              start = finish[before]
+      finish[name] = start + int(days)
+      print(name, finish[name])
+  print("Project duration:", max(finish.values()), "days")
+hints:
+  - "Load is the first wrong line. It needs Build and Photos. Which of the two did the program use?"
+  - "Follow the variable start through the inner loop with a pencil. What happens to the 18?"
+  - "Keep the larger value in each round: compare the old start with the finish day of the predecessor. Python has a function for the larger of two values."
+tests:
+  - name: the relaunch
+    input: "8\nList 3 -\nPhotos 6 List\nDesign 5 List\nBuild 10 Design\nContract 15 -\nLoad 3 Build,Photos\nTest 4 Load,Contract\nLaunch 1 Test\n"
+    expected: "List 3\nPhotos 9\nDesign 8\nBuild 18\nContract 15\nLoad 21\nTest 25\nLaunch 26\nProject duration: 26 days"
+  - name: one chain
+    input: "3\nA 2 -\nB 3 A\nC 4 B\n"
+    expected: "A 2\nB 5\nC 9\nProject duration: 9 days"
+  - name: the slower task stands last
+    input: "3\nA 2 -\nB 9 -\nC 1 A,B\n"
+    expected: "A 2\nB 9\nC 10\nProject duration: 10 days"
+  - name: three predecessors, the slowest in the middle
+    input: "4\nA 2 -\nB 9 -\nC 4 -\nD 1 A,B,C\n"
+    expected: "A 2\nB 9\nC 4\nD 10\nProject duration: 10 days"
+    hidden: true
+  - name: the longest task has no successor
+    input: "3\nTraining 30 -\nBuild 5 -\nLaunch 1 Build\n"
+    expected: "Training 30\nBuild 5\nLaunch 6\nProject duration: 30 days"
+    hidden: true
+  - name: a milestone without duration
+    input: "4\nA 7 -\nB 3 -\nSigned 0 A,B\nC 2 Signed\n"
+    expected: "A 7\nB 3\nSigned 7\nC 9\nProject duration: 9 days"
+    hidden: true
+explanation: |
+  `start = max(start, finish[before])` keeps the latest finish day of all predecessors. `start` begins at 0, so the line also works for the
+  first predecessor. The duration of the project was already calculated correctly with `max(finish.values())`, because the last task in the list
+  need not be the one that finishes last.
+
+  For your work as a project manager, the second lesson is just as important: the developer found the error by asking whether the number can be true. Check the
+  result of a tool at one point by hand before posters are printed.
+solution: |
+  n = int(input())
+  finish = {}
+  for _ in range(n):
+      name, days, needs = input().split()
+      start = 0
+      if needs != "-":
+          for before in needs.split(","):
+              start = max(start, finish[before])
+      finish[name] = start + int(days)
+      print(name, finish[name])
+  print("Project duration:", max(finish.values()), "days")

@@ -1,0 +1,55 @@
+id: ba-business-case-ch-counted-twice
+title: "A million taka by text message"
+module: ba-business-case
+type: code-reading
+difficulty: medium
+minutes: 12
+objective: "Review the benefits in a business case and find the objection that changes the result most."
+lessons: [ba-business-case]
+language: text
+instructions: |
+  Nodi Clinic, a fictional clinic, loses appointments because patients forget them. A supplier offers reminders by text message and sends a finished business case along with the offer. The director asks you to check it before the meeting tomorrow.
+
+  Find the bill or the payment behind each line of benefits. Which objection do you raise **first**, because it changes the result most?
+code: |
+  BUSINESS CASE   Reminders by text message                        first year, in taka
+
+  Today           6,000 appointments a year, 1,200 of them missed (20%)
+  With reminders  the supplier expects that 600 of the 1,200 patients will come
+
+  BENEFITS
+  B1  More consultations                    600 x 800 taka fee            480,000
+  B2  Better use of the doctors' time       600 free slots x 800 taka     480,000
+  B3  Reception makes fewer calls           1 hour a day x 300 days
+                                            x 120 taka                     36,000
+                                                                         --------
+                                                                          996,000
+  COSTS
+  C1  Set-up                                                              150,000
+  C2  Messages                              6,000 x 2 taka                 12,000
+  C3  Yearly fee                                                          200,000
+                                                                         --------
+                                                                          362,000
+
+  RESULT          996,000 - 362,000 = 634,000 taka gain in the first year
+question: "Which objection is the most important one?"
+options:
+  - "B1 and B2 are the same 600 consultations. The doctors' time is \"better used\" exactly because these patients come and pay, so 480,000 taka are counted twice."
+  - "B3 is not money. Reception staff are paid for the hour in any case, so 36,000 taka must be taken out."
+  - "The payments are not discounted, although some of them arrive only at the end of the year."
+  - "The costs are too low, because patients who change their phone number will not receive a message."
+answer: 0
+hints:
+  - "Ask for each benefit: which payment to the clinic becomes larger, or which bill smaller?"
+  - "All four objections can be discussed. Estimate how many taka each of them moves."
+explanation: |
+  One patient who comes instead of staying away pays 800 taka **once**. B1 counts this fee, and B2 counts it again under another name. Without B2 the gain falls from 634,000 to 154,000.
+
+  The other objections:
+
+  * B3 is a fair point: the hour becomes money only if overtime falls or a position is not filled. But it moves 36,000, not 480,000. Mention it second.
+  * Within one year, discounting changes the amounts by a few percent.
+  * Changed phone numbers reduce the benefit, not the costs, and part of that may already be in the expectation of 600.
+
+  Another question follows directly: "600 of 1,200" is an expectation of the **supplier**. With the corrected benefits (480,000 + 36,000), the project just breaks even at about 410 patients instead of 600. A trial for four weeks with half of the patients would show which number is realistic. That is a better answer for the director than yes or
+  no.

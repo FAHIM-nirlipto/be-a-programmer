@@ -1,0 +1,64 @@
+id: db-views-ctes-ch-team-tree
+title: How big is each branch of the company?
+module: db-views-ctes
+type: sql
+difficulty: hard
+minutes: 30
+objective: Carry the root of a tree through a recursive CTE and summarise every branch.
+lessons: [db-views-ctes]
+language: sql
+dataset: hr
+ordered: true
+instructions: |
+  The CEO (the only employee without a manager) wants to compare the branches of the company. A **branch** is one person
+  who reports directly to the CEO, together with everyone below that person, at any level.
+
+  Return one row per branch:
+
+  * `head` - first name of the person who leads the branch
+  * `people` - number of people in the branch, including the head
+  * `payroll` - sum of their salaries
+
+  Sort by `people`, largest first, and then by `head`. The CEO belongs to no branch. The query must still be right when the
+  company adds another level of managers next year.
+starter: |
+  -- This counts only two levels. Make it work for any depth.
+  SELECT h.first_name AS head,
+         COUNT(e.id) AS people,
+         SUM(e.salary) AS payroll
+  FROM employees h
+  JOIN employees e ON e.manager_id = h.id
+  WHERE h.manager_id = 1
+  GROUP BY h.first_name
+  ORDER BY people DESC, head;
+hints:
+  - "The anchor does not have to be one row. Which rows are the heads of the branches?"
+  - "Each person must remember which branch they belong to. Put the head's name into a column in the anchor and pass it on unchanged in the recursive part."
+  - "WITH RECURSIVE branch AS (SELECT id, first_name AS head, salary FROM employees WHERE manager_id = the CEO's id UNION ALL SELECT e.id, b.head, e.salary ... ON e.manager_id = b.id), then GROUP BY head."
+solution: |
+  WITH RECURSIVE branch AS (
+      SELECT id, first_name AS head, salary
+      FROM employees
+      WHERE manager_id = (SELECT id FROM employees WHERE manager_id IS NULL)
+
+      UNION ALL
+
+      SELECT e.id, b.head, e.salary
+      FROM employees e
+      JOIN branch b ON e.manager_id = b.id
+  )
+  SELECT head, COUNT(*) AS people, SUM(salary) AS payroll
+  FROM branch
+  GROUP BY head
+  ORDER BY people DESC, head;
+explanation: |
+  The anchor returns four rows at once, one for each person under the CEO. The recursion then grows four trees at the
+  same time, and the column `head` is the label that shows which tree a row belongs to: it is copied, not calculated
+  again.
+
+  The starter had two faults. It joined exactly two levels, so the people under Sajid, Nabila and Imtiaz were missing.
+  And it counted only the direct reports, not the head. A self-join needs one more join for each level; a recursive CTE
+  does not care how deep the tree is.
+
+  The CEO is found with `manager_id IS NULL` and not with the number 1, so the query survives a change at the top. In a
+  real system two heads may share a first name; then you would carry the head's `id` and group by that.

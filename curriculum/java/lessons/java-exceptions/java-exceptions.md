@@ -61,6 +61,33 @@ quiz:
       - "Exception can only be caught in finally"
     answer: 1
     explanation: Catch blocks are checked top to bottom. List specific exception types before more general ones.
+  - type: output
+    question: What does this print?
+    code: |
+      static String check(String s) {
+          try {
+              return "length " + s.length();
+          } catch (NullPointerException e) {
+              return "null input";
+          } finally {
+              System.out.println("checked");
+          }
+      }
+      // in main:
+      System.out.println(check(null));
+    answer: |
+      checked
+      null input
+    explanation: finally runs after the return value of the catch block has been prepared but before the method actually returns, so "checked" is printed first.
+  - type: choice
+    question: You import 500 rows from a text file and a few rows contain bad numbers. You want to skip only those rows. Where should the try/catch go?
+    options:
+      - "Around the whole loop"
+      - "Inside the loop, around the work for one row"
+      - "Only in main, around the method call"
+      - "In a finally block after the loop"
+    answer: 1
+    explanation: When an exception leaves the loop body it ends the whole loop. Catching it inside the loop lets the next row be processed.
 exercise:
   prompt: >
     The program reads a quantity from stdin (the test input is `ten`). Instead of crashing, catch the
@@ -241,6 +268,52 @@ public class Main {
    usually hides a bug.
 5. Because every exception was handled, the program reaches `Program finished normally`.
 
+## Another worked example
+
+A teacher imports marks as lines like `Rina:82`. Some lines are broken. One bad line must not stop the import, and at
+the end the teacher wants a summary.
+
+```java
+public class Main {
+
+    static int readMark(String line) {
+        String[] parts = line.split(":");
+        int mark = Integer.parseInt(parts[1].strip());
+        if (mark < 0 || mark > 100) {
+            throw new IllegalArgumentException("out of range: " + mark);
+        }
+        return mark;
+    }
+
+    public static void main(String[] args) {
+        String[] lines = {"Rina:82", "Karim:abc", "Sumi", "Nadia:140", "Tariq:67"};
+        int total = 0;
+        int ok = 0;
+        for (String line : lines) {
+            try {                                       // one try per line
+                total += readMark(line);
+                ok++;
+            } catch (NumberFormatException e) {         // child type first
+                System.out.println(line + " -> not a number");
+            } catch (ArrayIndexOutOfBoundsException e) {
+                System.out.println(line + " -> mark is missing");
+            } catch (IllegalArgumentException e) {
+                System.out.println(line + " -> " + e.getMessage());
+            }
+        }
+        System.out.println("imported " + ok + " of " + lines.length + ", average " + (total / ok));
+    }
+}
+```
+
+What is new here:
+
+* The `try` is **inside** the loop, so after a bad line the loop simply continues with the next one.
+* `NumberFormatException` is a subclass of `IllegalArgumentException`, so it must be caught first.
+* `total += readMark(line)` changes nothing if `readMark` throws, and `ok++` is skipped too.
+* The program prints `Karim:abc -> not a number`, `Sumi -> mark is missing`, `Nadia:140 -> out of range: 140` and
+  `imported 2 of 5, average 74`.
+
 ## Common mistakes
 
 * **Swallowing exceptions.** `catch (Exception e) { }` hides problems forever. At minimum log or print what
@@ -254,6 +327,19 @@ public class Main {
 * **Reading only the last line of a stack trace.** The top line (type + message) and the first frame of *your*
   code are where the answer usually is. Also look for `Caused by:` sections.
 * **Floating-point division by zero.** `5.0 / 0` does not throw; it gives `Infinity`. Only integer division throws.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, then compare with the expected result.
+
+1. **Catch one.** Divide `10 / 0` inside `try`, catch `ArithmeticException` and print `e.getMessage()`.
+   *Expected:* `/ by zero`.
+2. **Order of lines.** Print `try` inside a try block, then access index 3 of a two-element array, print `catch` in the
+   handler and `finally` in `finally`. *Expected:* `try`, `catch`, `finally` on three lines.
+3. **Sum the good ones.** Loop over `{"5", "x", "7"}`, parse each inside its own try and add up the valid numbers.
+   *Expected:* `12`.
+
+When a drill surprises you, call `e.printStackTrace()` and read the trace from the top.
 
 ## Mini assignment
 

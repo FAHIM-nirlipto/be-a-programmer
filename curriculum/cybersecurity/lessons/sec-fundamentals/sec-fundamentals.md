@@ -54,6 +54,25 @@ quiz:
       - "Firewalls only protect availability"
     answer: 1
     explanation: Defence in depth assumes every control will fail sometimes. Phishing, stolen passwords and buggy code all go straight through a firewall.
+  - type: output
+    question: A control lowers the likelihood of a risk but not its impact. What does this print?
+    code: |
+      likelihood, impact = 4, 5
+      before = likelihood * impact
+      likelihood = 1
+      after = likelihood * impact
+      print(before, after, before - after)
+    answer: "20 5 15"
+    explanation: The risk starts at 4 x 5 = 20. With likelihood 1 it is 1 x 5 = 5, so the control removed 15 points and 5 points of residual risk remain.
+  - type: choice
+    question: A school takes a backup every night and keeps it on another disk. Which kind of control is this, and which property does it mainly help?
+    options:
+      - "Preventive control, confidentiality"
+      - "Corrective control, availability (and integrity)"
+      - "Detective control, confidentiality"
+      - "It is not a control, it is an asset only"
+    answer: 1
+    explanation: A backup does not stop the incident and does not announce it. It lets you recover the data afterwards, so it is corrective and brings back access and a correct copy.
 exercise:
   prompt: >
     Each security layer below stops an attacker with the given probability (assume the layers are independent).
@@ -198,6 +217,42 @@ Output:
    cuts the impact on confidentiality dramatically. Controls can lower either factor.
 6. The printer jam is an availability problem, but a low one. Not every CIA issue is a security emergency.
 
+## Another worked example
+
+The first register told the team which risk is the worst. The next question a manager asks is "what should we buy
+first?". Here we re-score each risk **after** a proposed control and compare how many points each control removes for
+the money it costs.
+
+```python
+def score(likelihood, impact):
+    return likelihood * impact
+
+# name, risk today (L, I), risk after the control (L, I), cost in taka
+CONTROLS = [
+    ("MFA on the admin account", (4, 5), (1, 5), 2000),
+    ("Encrypt the office laptop", (3, 5), (3, 2), 1000),
+    ("New printer", (4, 1), (1, 1), 15000),
+]
+
+ranked = []
+for name, before, after, cost in CONTROLS:
+    removed = score(*before) - score(*after)
+    per_thousand = removed / (cost / 1000)
+    ranked.append((per_thousand, name, score(*before), score(*after)))
+
+for per_thousand, name, old, new in sorted(ranked, reverse=True):
+    print(f"{name}: {old} -> {new} ({per_thousand:.1f} points per 1000 taka)")
+```
+
+What is new here:
+
+* The score that is left after a control is called **residual risk**. It is rarely zero.
+* MFA lowers the **likelihood** (4 to 1) but leaves the impact at 5. Encryption lowers the **impact** (5 to 2) but
+  leaves the likelihood at 3.
+* Dividing the points removed by the cost ranks controls by value, not only by the size of the risk.
+* The output is three lines in order of value: `Encrypt the office laptop: 15 -> 6 (9.0 points per 1000 taka)`,
+  `MFA on the admin account: 20 -> 5 (7.5 points per 1000 taka)` and `New printer: 4 -> 1 (0.2 points per 1000 taka)`.
+
 ## Common mistakes
 
 * **Mixing up the words.** "SQL injection" is a vulnerability class; "an attacker reading every customer record" is
@@ -210,6 +265,20 @@ Output:
   injection bug. Layer your controls.
 * **Forgetting the "accept" decision.** Accepting a risk is fine - silently ignoring it is not. Write it down with a
   name and a date.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, starting from the code in this lesson.
+
+1. **One risk.** Score a risk with likelihood 2 and impact 5 and print the score with its level from `level`.
+   *Expected:* `10 HIGH`.
+2. **Extend the register.** Add `("Backup never tested", 3, 4)` to `RISKS` and run the program again.
+   *Expected:* a new third line, `12 HIGH     Backup never tested`.
+3. **Count the layers.** Every layer stops an attacker half the time. Use a `while` loop to add layers until the
+   chance of getting past all of them is below 5%. Print the number of layers and the chance with one decimal.
+   *Expected:* `5 layers, 3.1%`.
+
+For every number you type, be ready to say which fact made you choose it.
 
 ## Mini assignment
 

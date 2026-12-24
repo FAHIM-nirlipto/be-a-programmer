@@ -40,6 +40,23 @@ quiz:
       - "Two sessions update the same row"
     answer: 0
     explanation: During a row-level trigger the table is mid-change, so Oracle refuses reads of it to avoid inconsistent results. A compound trigger or a statement-level trigger is the usual fix.
+  - type: output
+    question: |
+      An AFTER UPDATE OF salary row trigger with WHEN NEW.salary <> OLD.salary writes one log row. How many log rows do these two statements on the hr dataset create in total?
+    code: |
+      UPDATE employees SET salary = salary WHERE department_id = 3;
+      UPDATE employees SET salary = salary + 1 WHERE id = 1;
+    answer: "1"
+    explanation: The first statement touches two rows but changes no value, so the WHEN condition is false for both. Only the second statement logs a row.
+  - type: choice
+    question: "Your rule is: price must never be negative. What is the best way to enforce it?"
+    options:
+      - "A CHECK constraint on the column"
+      - "An AFTER trigger that deletes bad rows"
+      - "A rule in the frontend only"
+      - "A nightly job that fixes negative prices"
+    answer: 0
+    explanation: A constraint is declarative, visible in the schema, cheap, and cannot be forgotten. Use a trigger only for rules a constraint cannot express.
 exercise:
   prompt: >
     Add a BEFORE UPDATE trigger named `trg_no_negative_stock` on `products` that aborts with the message
@@ -248,6 +265,53 @@ Practise the Oracle versions on Oracle Database Free (Docker image `container-re
 6. The update of department 3 touches two rows, so the AFTER trigger fires twice and the final `SELECT` shows two
    log rows.
 
+## Another worked example
+
+The first example logged changes and blocked a bad value by aborting the statement. This one protects rows from
+**deletion**, and it does so quietly: `RAISE(IGNORE)` skips only the protected row and lets the rest of the
+statement continue. It also keeps a price history.
+
+```sql dataset=shop
+CREATE TABLE price_history (product_id INTEGER, old_price REAL, new_price REAL);
+
+CREATE TRIGGER trg_price_history
+AFTER UPDATE OF price ON products
+FOR EACH ROW
+WHEN NEW.price <> OLD.price
+BEGIN
+    INSERT INTO price_history VALUES (OLD.id, OLD.price, NEW.price);
+END;
+
+CREATE TRIGGER trg_keep_delivered
+BEFORE DELETE ON orders
+FOR EACH ROW
+WHEN OLD.status = 'DELIVERED'
+BEGIN
+    SELECT RAISE(IGNORE);
+END;
+
+UPDATE products SET price = price + 50 WHERE category_id = 1;
+
+-- clear the items and payments first, then try to delete customer 1's orders
+DELETE FROM order_items WHERE order_id IN (SELECT id FROM orders WHERE customer_id = 1 AND status <> 'DELIVERED');
+DELETE FROM payments    WHERE order_id IN (SELECT id FROM orders WHERE customer_id = 1 AND status <> 'DELIVERED');
+DELETE FROM orders WHERE customer_id = 1;
+
+SELECT * FROM price_history ORDER BY product_id;
+SELECT id, status FROM orders WHERE customer_id = 1 ORDER BY id;
+```
+
+What is new here:
+
+* A `DELETE` trigger has only `OLD`; there is no new row.
+* `RAISE(IGNORE)` abandons the change for this one row without an error. `RAISE(ABORT, ...)` would have undone the
+  whole statement.
+* The price history gets 3 rows, one per book: `850 -> 900`, `720 -> 770` and `450 -> 500`.
+* Customer 1 had orders 1, 3, 8 and 16. Only order 16 (`NEW`) is deleted; 1, 3 and 8 stay because they were
+  delivered.
+* Silent skipping can surprise the person who ran the `DELETE`. When the caller should know, prefer `ABORT` with a
+  clear message.
+
 ## Common mistakes
 
 * **Business workflows in triggers.** Sending emails, calling other systems or cascading updates across five
@@ -260,6 +324,19 @@ Practise the Oracle versions on Oracle Database Free (Docker image `container-re
 * **Recursion.** A trigger updating its own table can fire itself again. SQLite disables recursive triggers by
   default; Oracle limits the depth but it is still a design smell.
 * **Writing `:NEW` in the WHEN clause in Oracle** - the WHEN clause uses `NEW` without the colon.
+
+## Try it yourself
+
+Three short drills on the `hr` dataset in the SQL Playground.
+
+1. **Log new hires.** Create a table `hire_log(name TEXT)` and an AFTER INSERT trigger on `departments` that stores
+   the new name. Insert the department `(7, 'Legal', 'Dhaka')`. *Expected:* one row, `Legal`.
+2. **Block a delete.** Add a BEFORE DELETE trigger on `employees` that aborts with `CEO cannot be deleted` when
+   `OLD.manager_id IS NULL`. Delete id 1. *Expected:* the error message, and 17 employees remain.
+3. **Count firings.** With an AFTER UPDATE trigger that writes one row per update, raise every salary in
+   department 2 by 1. *Expected:* `7` log rows.
+
+Drop your triggers afterwards; a forgotten trigger is the classic source of "why did that happen?".
 
 ## Mini assignment
 

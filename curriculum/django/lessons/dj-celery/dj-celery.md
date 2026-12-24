@@ -46,6 +46,22 @@ quiz:
       - "It stores results in the database"
     answer: 1
     explanation: With early acks (the default) a crash loses the task. Late acks redeliver it - safe only when the task is idempotent.
+  - type: output
+    question: A retry delay doubles each time and is capped. What does this print?
+    code: |
+      delays = [min(2 ** attempt, 10) for attempt in range(6)]
+      print(delays)
+    answer: "[1, 2, 4, 8, 10, 10]"
+    explanation: This is the shape of exponential backoff with retry_backoff_max, here capped at 10 seconds. Jitter would add randomness on top.
+  - type: choice
+    question: A view creates a Registration inside transaction.atomic() and calls send_confirmation.delay(reg.id) before the block ends. What can go wrong?
+    options:
+      - "Nothing, the worker waits for the transaction"
+      - "The worker may run before the commit and not find the row, or the row may be rolled back after the message was sent"
+      - "delay() raises an error inside a transaction"
+      - "The e-mail is always sent twice"
+    answer: 1
+    explanation: The message goes to the broker at once, but the row is visible to other connections only after the commit. transaction.on_commit delays the send until then.
 exercise:
   prompt: >
     This simulated worker should run tasks in order of their ETA (`countdown` seconds after being sent at t=0), not in
@@ -230,6 +246,50 @@ supported there.
 8. Calls: `send_confirmation.delay(42)`, or `send_confirmation.apply_async(args=[42], countdown=60,
    queue="emails")` for options.
 
+## Another worked example
+
+The nightly report task can fail for two very different reasons. A mail server that is busy will work later, but a
+missing registration never will. This simulation shows a retry loop that treats them differently and gives up in the
+end.
+
+```python
+class TransientError(Exception):
+    pass
+
+def make_flaky(failures):
+    state = {"left": failures}
+    def task(registration_id):
+        if registration_id is None:
+            raise LookupError("no such registration")
+        if state["left"] > 0:
+            state["left"] -= 1
+            raise TransientError("mail server busy")
+        return "sent"
+    return task
+
+def run_with_retries(task, arg, max_retries=3):
+    for attempt in range(max_retries + 1):
+        try:
+            return f"{task(arg)} after {attempt} retries"
+        except TransientError as error:
+            print(f"attempt {attempt} failed: {error}; wait {2 ** attempt}s")
+        except LookupError as error:
+            return f"gave up at once: {error}"
+    return "gave up: retries exhausted"
+
+print(run_with_retries(make_flaky(2), 42))
+print(run_with_retries(make_flaky(0), None))
+print(run_with_retries(make_flaky(9), 7, max_retries=1))
+```
+
+What is new here:
+
+* Only transient errors are retried, which is what a narrow `autoretry_for` tuple does.
+* `max_retries=3` means up to four runs in total: the first attempt plus three retries.
+* A real worker does not sleep in a loop. It puts the message back with a countdown and takes other work.
+* The output is two failed attempts (waits 1s and 2s) and `sent after 2 retries`, then
+  `gave up at once: no such registration`, then two failed attempts and `gave up: retries exhausted`.
+
 ## Going further
 
 **Sending only after the data is saved.** A view usually creates a `Registration` and enqueues the e-mail in the
@@ -283,6 +343,19 @@ together with late acks, so one slow job does not hold other messages hostage wh
   such as network and SMTP failures.
 * **Relying on time limits on Windows.** Hard and soft limits depend on signals that Windows does not provide, so
   with `--pool=solo` a stuck task runs forever. Test time-limit behaviour on Linux or in Docker.
+
+## Try it yourself
+
+Use the simulation from the worked example.
+
+1. Call `run_with_retries(make_flaky(3), 1)`.
+   *Expected:* three failure lines with waits `1s`, `2s`, `4s`, then `sent after 3 retries`.
+2. Call `run_with_retries(make_flaky(1), 1, max_retries=0)`.
+   *Expected:* one failure line, then `gave up: retries exhausted`.
+3. Add a set `already_sent` so that running the task twice with id `42` returns `"already sent"` the second time.
+   *Expected:* `sent after 0 retries`, then `already sent after 0 retries`.
+
+The third drill is idempotency, the property that makes retries safe.
 
 ## Mini assignment
 

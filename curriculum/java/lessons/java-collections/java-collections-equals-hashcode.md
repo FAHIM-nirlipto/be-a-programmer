@@ -55,6 +55,27 @@ quiz:
       System.out.println(m.keySet());
     answer: "[apple, fig, pear]"
     explanation: TreeMap keeps its keys sorted in natural (alphabetical) order.
+  - type: output
+    question: What does this print?
+    code: |
+      Set<String> seen = new HashSet<>();
+      System.out.println(seen.add("a"));
+      System.out.println(seen.add("b"));
+      System.out.println(seen.add("a"));
+    answer: |
+      true
+      true
+      false
+    explanation: add returns true when the element was new and false when an equal element is already in the set.
+  - type: choice
+    question: A class has `hashCode()` returning the constant 1, and a correct `equals`. What happens with a large HashSet of these objects?
+    options:
+      - "It keeps duplicates"
+      - "It gives correct results but becomes much slower, because everything collides in one bucket"
+      - "It does not compile"
+      - "It keeps only one element"
+    answer: 1
+    explanation: The contract is not broken, since equal objects still have equal hash codes. But the hash no longer spreads elements across buckets, so lookups lose their O(1) speed.
 exercise:
   prompt: >
     `Student` objects with the same id should be treated as the same student. The program adds the same student
@@ -245,6 +266,50 @@ public class Main {
 5. `new TreeMap<>(Map.of(...))` copies an unordered map into a sorted one, printing
    `{apple=5, fig=1, pear=3}`.
 
+## Another worked example
+
+A newsletter form receives the same email address typed in different ways. The shop wants each person once, and wants
+to count orders per city and month.
+
+```java
+import java.util.*;
+
+record Email(String address) {
+    Email {                                               // compact constructor: clean the value first
+        address = address.strip().toLowerCase();
+    }
+}
+
+record CityMonth(String city, String month) {}             // a key made of two values
+
+public class Main {
+    public static void main(String[] args) {
+        String[] typed = {"Rina@Mail.com", " rina@mail.com ", "karim@mail.com"};
+        Set<Email> subscribers = new LinkedHashSet<>();
+        for (String text : typed) {
+            if (!subscribers.add(new Email(text))) {
+                System.out.println("duplicate: '" + text + "'");
+            }
+        }
+        System.out.println(subscribers.size() + " subscribers");
+
+        Map<CityMonth, Integer> orders = new LinkedHashMap<>();
+        orders.merge(new CityMonth("Dhaka", "May"), 1, Integer::sum);
+        orders.merge(new CityMonth("Sylhet", "May"), 1, Integer::sum);
+        orders.merge(new CityMonth("Dhaka", "May"), 1, Integer::sum);
+        System.out.println("Dhaka in May: " + orders.get(new CityMonth("Dhaka", "May")));
+        System.out.println("keys: " + orders.size());
+    }
+}
+```
+
+What is new here:
+
+* A record's **compact constructor** can normalise the data, so `equals` and `hashCode` compare the cleaned values.
+* `add` returns `false` for an element that is already present - a cheap duplicate detector.
+* A record with two components makes a safe composite key. No string gluing like `city + "-" + month` is needed.
+* The program prints `duplicate: ' rina@mail.com '`, `2 subscribers`, `Dhaka in May: 2` and `keys: 2`.
+
 ## Common mistakes
 
 * **Overriding equals without hashCode** (or the other way round). IntelliJ's *Generate -> equals() and
@@ -259,6 +324,19 @@ public class Main {
   string pool.
 * **TreeSet with a Comparator that disagrees with equals.** A `TreeSet` uses `compareTo`/`compare` (not
   `equals`) to detect duplicates, so two different objects comparing as 0 are treated as one.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, then compare with the expected result.
+
+1. **Equal or same.** Create `new String("hi")` twice and print the result of `==` and of `equals`.
+   *Expected:* `false` then `true`.
+2. **Record keys.** Declare `record Id(int value) {}`, add `new Id(1)`, `new Id(1)` and `new Id(2)` to a `HashSet` and
+   print its size. *Expected:* `2`.
+3. **Plain class.** Replace the record in drill 2 with an ordinary class that has no `equals` or `hashCode`, and print
+   the size again. *Expected:* `3`. Then add both methods and get back to `2`.
+
+Whenever a set or map "cannot find" an object, check `equals`, `hashCode` and whether the key changed.
 
 ## Mini assignment
 

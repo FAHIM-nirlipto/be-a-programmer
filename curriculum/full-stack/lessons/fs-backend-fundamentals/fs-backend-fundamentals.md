@@ -51,6 +51,30 @@ quiz:
       - "It renders HTML templates"
     answer: 1
     explanation: The repository hides storage details (SQL, an ORM, a Map in a test). Swap the database and only the repository changes.
+  - type: output
+    question: What does this print?
+    code: |
+      const orders = new Map([[1, { owner: "rina", status: "NEW" }]]);
+      function cancel(id, user) {
+        const order = orders.get(id);
+        if (!order) return 404;
+        if (order.owner !== user) return 403;
+        if (order.status !== "NEW") return 409;
+        order.status = "CANCELLED";
+        return 200;
+      }
+      console.log(cancel(1, "karim"), cancel(1, "rina"), cancel(1, "rina"));
+    answer: "403 200 409"
+    explanation: Karim is not the owner. Rina cancels successfully, and her second attempt conflicts with the new state of the order.
+  - type: choice
+    question: You run three copies of a server behind a load balancer and keep shopping carts in a variable in memory. What will users see?
+    options:
+      - "Nothing unusual, the copies share memory"
+      - "Carts that seem to disappear and reappear, depending on which copy answers"
+      - "Every request fails with a 500"
+      - "The load balancer merges the carts automatically"
+    answer: 1
+    explanation: Each process has its own memory. Shared state must be in a database or cache that all copies can read.
 exercise:
   prompt: >
     This handler remembers the logged-in user in a global variable, so the second request - which sends no token -
@@ -109,7 +133,7 @@ Its jobs are:
 
 Every interaction is one **request** and one **response**. A request carries a method (`GET`, `POST`...), a path
 (`/api/orders/42`), headers (who you are, what format you send) and optionally a body (JSON). The response carries a
-status code, headers and usually a JSON body. You met these in the REST lesson; here we look *inside* the server.
+status code, headers and usually a JSON body. The REST APIs lesson covers these in detail; here we look *inside* the server.
 
 ### Stateless means "no memory between requests"
 
@@ -229,6 +253,59 @@ for (const req of requests) {
 6. Notice what is *not* in memory between requests: no "current user", no "last task viewed". Only data that belongs
    in the database (`rows`) survives.
 
+## Another worked example
+
+The first example read and created tasks. This one has a use case where the **rules** are the interesting part:
+cancelling an order. Watch how the service answers "may this happen?" and the controller only translates the answer
+into a status code.
+
+```javascript
+const orderRepository = {
+  rows: new Map([
+    [10, { id: 10, owner: "rina", status: "NEW" }],
+    [11, { id: 11, owner: "rina", status: "SHIPPED" }],
+  ]),
+  findById(id) { return this.rows.get(id) ?? null; },
+  update(order) { this.rows.set(order.id, order); return order; },
+};
+
+class AppError extends Error {
+  constructor(status, message) { super(message); this.status = status; }
+}
+
+function cancelOrder(orderId, user) {                     // service
+  const order = orderRepository.findById(orderId);
+  if (!order) throw new AppError(404, "order not found");
+  if (order.owner !== user) throw new AppError(403, "not your order");
+  if (order.status !== "NEW") throw new AppError(409, `cannot cancel a ${order.status} order`);
+  return orderRepository.update({ ...order, status: "CANCELLED" });
+}
+
+function handleCancel(orderId, user) {                    // controller
+  if (!user) return "401 login required";
+  try {
+    return `200 order ${cancelOrder(orderId, user).id} cancelled`;
+  } catch (e) {
+    return e instanceof AppError ? `${e.status} ${e.message}` : "500 internal error";
+  }
+}
+
+console.log(handleCancel(10, null));
+console.log(handleCancel(10, "karim"));
+console.log(handleCancel(11, "rina"));
+console.log(handleCancel(10, "rina"));
+console.log(handleCancel(10, "rina"));
+```
+
+What is new here:
+
+* One error class carries a status and a message, so the controller needs a single `catch` branch for all expected
+  failures. (In a stricter design the service throws names like `NotOwnerError` and the controller picks the number.)
+* The order of the checks matters: does it exist, is it yours, is the change allowed now?
+* The identity arrives **with every call**; nothing about the user is remembered between requests.
+* The five lines are `401 login required`, `403 not your order`, `409 cannot cancel a SHIPPED order`,
+  `200 order 10 cancelled` and `409 cannot cancel a CANCELLED order`.
+
 ## Common mistakes
 
 * **Fat controllers.** Putting SQL and business rules straight into the route handler works for a demo, then becomes
@@ -240,6 +317,20 @@ for (const req of requests) {
 * **Letting one bad request crash the process.** Always have a last-resort handler that turns unexpected errors into
   a 500 response and a log entry.
 * **Trusting the frontend.** Hiding a "Delete" button is not security. The server must check every rule again.
+
+## Try it yourself
+
+Three short drills. Extend the first code example.
+
+1. **Count the tasks.** Add `GET /api/tasks` that returns all tasks, using a new `findAll` in the repository.
+   *Expected:* status `200` and an array with `1` task before any POST.
+2. **A unit test without HTTP.** Call `taskService.getTask(99)` directly inside `try`.
+   *Expected:* the message `task 99 not found`.
+3. **Place the rule.** Say which layer holds each: "title is at most 100 characters", "SQL `ORDER BY`", "reply with
+   201", "a user may have at most 50 open tasks". *Expected:* controller (input validation), repository,
+   controller, service.
+
+If a piece of code needs both `req` and SQL, it is probably doing two layers' jobs.
 
 ## Mini assignment
 

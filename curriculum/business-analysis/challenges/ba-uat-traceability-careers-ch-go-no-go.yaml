@@ -1,0 +1,126 @@
+id: ba-uat-traceability-careers-ch-go-no-go
+title: "Go or no go?"
+module: ba-uat-traceability-careers
+type: write-code
+difficulty: medium
+minutes: 25
+objective: "Turn requirements and test results into a status per requirement and a decision that follows agreed exit criteria."
+lessons: [ba-uat-traceability-careers]
+language: python
+instructions: |
+  The UAT is over. The principal asks: "May we start on Monday?" The exit criteria were agreed three weeks ago, so a program can prepare the answer.
+
+  Input:
+
+  * the number of requirements `n`, then `n` lines `ID PRIORITY`; the priority is `MUST` or `SHOULD`
+  * the number of tests `m`, then `m` lines `TEST ID RESULT`; the result is `passed`, `failed` or `blocked` (could not be carried out)
+
+  Tests for a requirement that is not in the list are ignored.
+
+  Print for each requirement, in the order of the input, `ID PRIORITY STATUS`. The first rule that fits decides the status:
+
+  1. no test at all: `untested`
+  2. at least one test failed: `failed`
+  3. at least one test blocked: `blocked`
+  4. otherwise: `passed`
+
+  The last line is the decision:
+
+  * a `MUST` requirement is not `passed`: `decision: NO GO`
+  * all `MUST` are passed, but a `SHOULD` is not: `decision: GO WITH OPEN POINTS`
+  * everything is passed: `decision: GO`
+
+  Example input:
+
+  ```text
+  3
+  R1 MUST
+  R2 MUST
+  R3 SHOULD
+  3
+  T1 R1 passed
+  T2 R2 passed
+  T3 R3 failed
+  ```
+
+  Output:
+
+  ```text
+  R1 MUST passed
+  R2 MUST passed
+  R3 SHOULD failed
+  decision: GO WITH OPEN POINTS
+  ```
+starter: |
+  n = int(input())
+  requirements = [input().split() for _ in range(n)]     # [[id, priority], ...]
+  m = int(input())
+  tests = [input().split() for _ in range(m)]            # [[test, requirement id, result], ...]
+
+  for requirement, priority in requirements:
+      results = [result for _, target, result in tests if target == requirement]
+      status = "passed"        # TODO: apply the four rules in the right order
+      print(requirement, priority, status)
+
+  # TODO: remember which priorities are not passed, then decide
+  print("decision: GO")
+hints:
+  - "results is a list. When is it empty, and what does that mean for the requirement?"
+  - "An if / elif / else chain follows the order of the four rules. \"failed\" in results is a condition that you can use directly."
+  - "Collect the priority of each requirement that is not passed in a set called open_points. Then ask first whether \"MUST\" is in it, and after that whether it contains anything at all."
+tests:
+  - name: example with an open SHOULD
+    input: "3\nR1 MUST\nR2 MUST\nR3 SHOULD\n3\nT1 R1 passed\nT2 R2 passed\nT3 R3 failed\n"
+    expected: "R1 MUST passed\nR2 MUST passed\nR3 SHOULD failed\ndecision: GO WITH OPEN POINTS"
+  - name: a MUST was never tested
+    input: "2\nR1 MUST\nR2 MUST\n2\nT1 R1 passed\nT2 R1 passed\n"
+    expected: "R1 MUST passed\nR2 MUST untested\ndecision: NO GO"
+  - name: everything passed
+    input: "2\nR1 MUST\nR2 SHOULD\n2\nT1 R1 passed\nT2 R2 passed\n"
+    expected: "R1 MUST passed\nR2 SHOULD passed\ndecision: GO"
+  - name: failed is stronger than blocked and passed
+    input: "2\nR1 SHOULD\nR2 MUST\n5\nT1 R1 blocked\nT2 R1 failed\nT3 R1 passed\nT4 R2 passed\nT5 R2 blocked\n"
+    expected: "R1 SHOULD failed\nR2 MUST blocked\ndecision: NO GO"
+    hidden: true
+  - name: test for an unknown requirement
+    input: "1\nR1 MUST\n2\nT1 R1 passed\nT2 R9 failed\n"
+    expected: "R1 MUST passed\ndecision: GO"
+    hidden: true
+  - name: no tests were carried out
+    input: "2\nR1 SHOULD\nR2 SHOULD\n0\n"
+    expected: "R1 SHOULD untested\nR2 SHOULD untested\ndecision: GO WITH OPEN POINTS"
+    hidden: true
+explanation: |
+  The order of the rules is the actual requirement. If you ask for `failed` first and forget the empty list, a requirement without any test slips through as `passed`, because nothing has failed. "Nobody has looked" and "it works" must never look the same in a report.
+
+  Look at the last hidden test again. All requirements are `SHOULD`, nothing was tested, and the program says `GO WITH OPEN POINTS`. This follows the rules exactly, and yet no sensible principal would start. So a rule is missing in the exit criteria, for example "at least all requirements must have been tested once". You often find
+  such gaps only when somebody carries out the rules literally, and a program does exactly that.
+
+  The decision remains with a person. The program prepares it and makes sure that nobody has to argue about the facts.
+solution: |
+  n = int(input())
+  requirements = [input().split() for _ in range(n)]     # [[id, priority], ...]
+  m = int(input())
+  tests = [input().split() for _ in range(m)]            # [[test, requirement id, result], ...]
+
+  open_points = set()                                    # priorities that are not passed
+  for requirement, priority in requirements:
+      results = [result for _, target, result in tests if target == requirement]
+      if not results:
+          status = "untested"
+      elif "failed" in results:
+          status = "failed"
+      elif "blocked" in results:
+          status = "blocked"
+      else:
+          status = "passed"
+      if status != "passed":
+          open_points.add(priority)
+      print(requirement, priority, status)
+
+  if "MUST" in open_points:
+      print("decision: NO GO")
+  elif open_points:
+      print("decision: GO WITH OPEN POINTS")
+  else:
+      print("decision: GO")

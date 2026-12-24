@@ -1,0 +1,207 @@
+id: prod-metrics-launch-review
+title: "Metrics Review, Experiment and Launch Decision"
+track: product-management
+level: professional
+hours: 32
+summary: >
+  Analyse a shop database with SQL, find the step that loses customers, judge an A/B test whose main metric won while its
+  guardrail broke, calculate the unit economics, and write the decision memo that a director would sign.
+scenario: |
+  BoiKagoj is an invented online shop for books and stationery. The director says: "We need a nicer registration page, and
+  the reminder test has won, so switch it on for everybody today." You are the product manager, and on Thursday you must
+  present a recommendation.
+
+  You have three sources:
+
+  1. The practice database `shop` in this app. It is small (ten customers), so you use it to build and check the queries.
+     Its last order is from 12 August 2025. Treat that day as "today".
+  2. The result of a finished A/B test, in the table under "schema". Group A received nothing. Group B received two SMS
+     reminders after the first order. The plan was written before the start: main metric "second order within 60 days",
+     smallest effect 3 points from a base of 20%, planned size 2,845 people per group, guardrail "people who switch off
+     all messages stay under 3%", and the rule "guardrail broken: do not release, whatever the metric says". The groups
+     by kind of first order were not in the plan. Somebody added them afterwards.
+  3. Assumptions from finance: contribution margin 180 taka per order, 0.4 orders per active customer per month, churn 8%
+     per month, CAC 320 taka, and 0.60 taka per SMS.
+
+  The numbers are invented. The situation, a winner with a broken promise, is an ordinary one.
+functional:
+  - A metric definition sheet with a north star, three to five input metrics, one guardrail and the exact rule for each
+  - SQL queries for a funnel of customers and for a cohort table with a 90-day return rate, with the queries in the repository
+  - A tracking plan for the reminder with events, properties and a list of what is never recorded
+  - A readout of the A/B test with group sizes, rates, difference, 95% range, p-value and guardrail
+  - A paragraph about the subgroups that says what they can and cannot prove
+  - Unit economics with margin, LTV, CAC and payback, in a base case and a worse case
+  - A design for the next test, with hypothesis, size, duration and decision rule
+  - A launch plan for the version that would pass, with stages, conditions, an off switch and a responsible person
+  - A decision memo of one page and a presentation of ten minutes
+nonFunctional:
+  - Every number in the memo can be reproduced by one query or one script in the repository
+  - Each percentage stands next to the size of its group
+  - Values that are not known yet are marked as unknown and never shown as zero
+  - Assumptions from finance are listed once, in one place, and named as assumptions
+  - Charts start at zero for bars, have units, and make sense in black and white
+architecture: |
+  ```text
+   shop database --> funnel.sql -----+
+                 --> cohort.sql -----+--> where do we lose people? ---+
+                                                                      |
+   test table ----> readout.py ------> metric, range, guardrail ------+--> decision memo
+                                       subgroups = new questions      |        |
+                                                                      |        +--> next test
+   finance -------> economics.py ----> LTV, CAC, payback, worse case -+        +--> launch plan
+                                                                                    (ready, not started)
+  ```
+
+  The order of reading a test:
+
+  ```text
+   1  groups as planned?    no  -> stop, look for the error
+   2  guardrail held?       no  -> do not release this version
+   3  range of the effect   -> above 0, contains 0, or below 0
+   4  worth the money?      -> use the low end of the range, too
+   5  only then: subgroups  -> ideas for the next test
+  ```
+schema: |
+  -- Result of the finished test. The shop tables are described in the SQL playground, dataset "shop".
+  CREATE TABLE reminder_test (
+      group_name    TEXT    NOT NULL,     -- A = no reminder, B = two SMS reminders
+      first_order   TEXT    NOT NULL,     -- kind of the first order, added after the test
+      people        INTEGER NOT NULL,
+      second_orders INTEGER NOT NULL,     -- people with a second order within 60 days
+      opted_out     INTEGER NOT NULL,     -- people who switched off all messages
+      PRIMARY KEY (group_name, first_order)
+  );
+
+  INSERT INTO reminder_test VALUES
+      ('A', 'books', 1450, 290, 14),
+      ('A', 'other', 1450, 290, 15),
+      ('B', 'books', 1440, 360, 36),
+      ('B', 'other', 1444, 303, 66);
+tasks:
+  - Write the definitions first, for example whether a cancelled order counts and which date starts the 90 days
+  - Write the funnel query for registered, ordered, paid and paid twice, and count people and not orders
+  - Write the cohort query by month of the first paid order, and separate customers whose 90 days are not complete
+  - Answer the director's first sentence with the funnel, in two sentences
+  - Check the group sizes of the test against the plan before you look at any result
+  - Calculate the rates, the difference, the range, the p-value and the guardrail, and compare them with the written rule
+  - Calculate the subgroups, and write down why they are a new hypothesis and not a result
+  - Calculate the profit per 1,000 reminded customers with the measured effect and with the low end of the range
+  - Calculate LTV, CAC and payback, then repeat it with a churn of 12%
+  - Design the next test, and calculate how many people and how many weeks it needs
+  - Write the launch plan for a version that passes, and practise going back once
+  - Write the memo last, with the recommendation in the first sentence, and give it to a reader who disagrees with you
+milestones:
+  - id: m1
+    title: Definitions and queries
+    description: The numbers have one meaning and can be reproduced.
+    acceptance:
+      - The definition sheet says what counts as an order, as active and as returned
+      - The funnel of the practice database gives 10 registered, 9 ordered, 8 paid and 3 paid twice
+      - The cohort table shows that 1 of 6 customers with a complete 90-day window came back, and that 2 are not known yet
+      - The answer about the registration page is written, with the base next to every percentage
+  - id: m2
+    title: Test readout
+    description: The test is judged by the plan and not by the mood.
+    acceptance:
+      - "The rates are 20.0% (580 of 2,900) and 23.0% (663 of 2,884), a difference of about 3.0 points"
+      - The 95% range of about 0.9 to 5.1 points and the p-value of about 0.006 come from your own script
+      - The guardrail is reported as 3.5% against a limit of 3%, in the first three lines of the readout
+      - The conclusion follows the rule that was written before the start
+      - The subgroup paragraph names the danger of searching afterwards
+  - id: m3
+    title: Money
+    description: The effect is translated into taka, also for a bad case.
+    acceptance:
+      - The gain per 1,000 reminded customers is about 4,200 taka with the measured effect and under 400 taka at the low end
+      - "The base case gives an LTV of 900 taka, 2.8 times the CAC, and a payback of about 4.4 months"
+      - "The worse case with 12% churn gives an LTV of 600 taka, 1.9 times the CAC"
+      - One sentence explains what people who switched off all messages cost the shop later
+  - id: m4
+    title: Next test and launch plan
+    description: A no to this version comes with a way forward.
+    acceptance:
+      - The next test changes one thing, for example one reminder and not two, and states a reason
+      - Size, whole weeks, the time until the last window is complete and a decision rule are written before the start
+      - The launch plan has stages with a condition for going on and one for going back
+      - Two named people may switch it off without asking, and the switch was tried once
+      - Support has the answers to the five most likely questions
+  - id: m5
+    title: Memo and presentation
+    description: A director can decide in five minutes.
+    acceptance:
+      - The recommendation stands in the first sentence, and the memo fits on one page
+      - The memo names the strongest argument against the recommendation and answers it
+      - It says what is known, what is assumed and what is not known
+      - It ends with a decision, a responsible person and the date of the next look
+readme: |
+  # BoiKagoj: reminder after the first order
+
+  ## Decision memo
+  - **Recommendation:** ...
+  - **Why, in three numbers:** ...
+  - **The strongest argument against it:** ...
+  - **Known / assumed / not known:** ...
+  - **Decision needed from:** ... **by:** ...
+  - **Next look:** ...
+
+  ## 1. Definitions
+  | Metric | Exact rule | Source | Why we look at it |
+  |---|---|---|---|
+  | North star | | | |
+  | Input 1 | | | |
+  | Guardrail | | | |
+
+  ## 2. Funnel and cohorts
+  | Step | Customers | From the step before |
+  |---|---|---|
+  | Registered | | |
+
+  | Month of first paid order | People | 90 days complete | Came back |
+  |---|---|---|---|
+
+  What we see: ... What we think: ... What we do: ...
+
+  ## 3. Test readout
+  | | A | B |
+  |---|---|---|
+  | People (planned 2,845) | | |
+  | Second order within 60 days | | |
+  | Switched off all messages (limit 3%) | | |
+
+  Difference ... points, 95% range ... to ..., p-value ...
+  Rule written before the start: ...
+  Subgroups (not planned): ...
+
+  ## 4. Money
+  | | Base case | Worse case |
+  |---|---|---|
+  | Margin per customer per month | | |
+  | Churn per month | | |
+  | LTV | | |
+  | LTV / CAC | | |
+  | Payback in months | | |
+
+  ## 5. Next test
+  - Hypothesis: we believe that ... leads to ..., because ...
+  - Metric and guardrail:
+  - Smallest effect, size, duration:
+  - Decision rule: better ..., worse ..., unclear ...
+
+  ## 6. Launch plan (starts only if the test passes)
+  | Stage | Go on if | Go back if | Who watches |
+  |---|---|---|---|
+  | 5% | | | |
+  | 20% | | | |
+  | 50% | | | |
+  | 100% | | | |
+
+  ## 7. Run it yourself
+  Which file gives which number, with the command.
+reviewChecklist:
+  - A stranger can run the queries and scripts and gets the numbers of the memo
+  - The broken guardrail is not hidden in an appendix
+  - The memo does not recommend a release for one subgroup because of this test
+  - The practice database is never used as proof for a business claim
+  - Every formula, for example for LTV, is written next to its result
+  - The recommendation would be the same if the director had asked for the opposite
+  - The next test treats people fairly, and you could explain it openly to the customers in it

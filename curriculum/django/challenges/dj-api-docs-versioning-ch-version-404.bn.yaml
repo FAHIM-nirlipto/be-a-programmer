@@ -1,0 +1,22 @@
+title: v2 URL চলে, কিন্তু উত্তর আসে সেই v1-এর
+objective: DRF কীভাবে request.version পূরণ করে এবং একটি setting না থাকলে কেন সব client একই আকৃতি পায়, তা অনুসরণ করা।
+instructions: |
+  টিম ইভেন্ট endpoint-এর v2 প্রকাশ করেছে। মোবাইল ডেভেলপার জানালেন: `/api/v2/events/` **200** দেয়, কিন্তু `venue` এখনো সাধারণ
+  একটি string, হুবহু v1-এর মতো। এমনকি `/api/v9/events/`-ও 200 দেয়। log-এ কোনো error নেই। তিনটি ফাইল পড়ে দেখুন।
+question: কারণটি কী?
+options:
+  - "router path-এর version অংশটি উপেক্ষা করে, তাই প্রতিটি version-এর জন্য include(router.urls) আলাদা করে লিখতে হবে"
+  - "কোনো versioning class ঠিক করা নেই, তাই DRF URL থেকে version পড়েই না এবং request.version হয় None"
+  - "ALLOWED_VERSIONS-এ 1 ও 2-এর মতো সংখ্যা থাকতে হবে, কারণ URL থেকে v অক্ষরটি বাদ দেওয়া হয়"
+  - "URL parse হওয়ার আগেই get_serializer_class চলে, তাই version পড়তে হবে list()-এর ভেতরে"
+hints:
+  - "দুটি ঘটনার একটিই ব্যাখ্যা দরকার: v2 আচরণ করছে v1-এর মতো, আবার v9-ও প্রত্যাখ্যাত হচ্ছে না।"
+  - URL-এর keyword argument-কে request.version-এ পরিণত করে কোন অংশটি? settings-এ সেটি খুঁজুন।
+  - DEFAULT_VERSION ও ALLOWED_VERSIONS হলো একটি versioning class-এর option। DEFAULT_VERSIONING_CLASS-এর default মান কী?
+explanation: |
+  `DEFAULT_VERSIONING_CLASS`-এর default মান `None`। versioning class না থাকলে DRF কোনো version-ই নির্ধারণ করে না:
+  `request.version` থাকে `None`, `DEFAULT_VERSION` ও `ALLOWED_VERSIONS` কখনো কাজে লাগে না, আর `"v2"`-এর সাথে তুলনা সবসময়
+  মিথ্যা হয়। URL pattern তবু মেলে, কারণ `<str:version>` যেকোনো লেখা মেনে নেয়; এ জন্যই v9-ও 200 দেয়। সমাধান এক লাইনের:
+  `"DEFAULT_VERSIONING_CLASS": "rest_framework.versioning.URLPathVersioning"`। এরপর v2 নতুন আকৃতি দেয় আর v9 দেয় 404।
+  বাগটি চুপচাপ ছিল, কারণ পুরোনো version-টিই ছিল fallback শাখা; প্রতিটি version কল করে উত্তরের *আকৃতি* যাচাই করে এমন একটি টেস্ট
+  থাকলে এক সেকেন্ডেই ধরা পড়ত।

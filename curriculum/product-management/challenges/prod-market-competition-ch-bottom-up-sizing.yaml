@@ -1,0 +1,90 @@
+id: prod-market-competition-ch-bottom-up-sizing
+title: "The market estimate that is far too big"
+module: prod-market-competition
+type: find-bug
+difficulty: medium
+minutes: 20
+objective: Find the calculation error and the unit error in a bottom-up market estimate.
+lessons: [prod-market-competition]
+language: python
+instructions: |
+  An intern wrote a program for bottom-up market estimates. The director looked at the result and said, "This cannot be
+  right, there are not that many tailoring shops." The program has **two mistakes**: one in how the filters are applied, and
+  one in the money.
+
+  Input (stdin):
+
+  * first line: the number of possible customers and the price **per month** in taka, separated by a space;
+  * second line: the number of filters `n` (it can be 0);
+  * then `n` lines `label|percent`, for example `have a smartphone|60`.
+
+  Each filter keeps the given percent of the customers who are **still left** after the filter before it. Round down to
+  whole customers after every filter.
+
+  Output: one line `label: customers left` for every filter, and at the end `yearly market: X taka`.
+
+  Example input:
+
+  ```text
+  1000 200
+  2
+  take orders by phone|50
+  would pay|20
+  ```
+
+  Example output:
+
+  ```text
+  take orders by phone: 500
+  would pay: 100
+  yearly market: 240000 taka
+  ```
+starter: |
+  start, price = map(int, input().split())
+  n = int(input())
+  left = start
+  for _ in range(n):
+      label, percent = input().split("|")
+      left = start * int(percent) // 100
+      print(f"{label}: {left}")
+  print(f"yearly market: {left * price} taka")
+hints:
+  - Run the example by hand. The first filter is right. What does the second one start from?
+  - A filter must work on `left`, the customers who survived so far, and not on `start`.
+  - The price in the input is per month, but the last line promises a yearly amount.
+tests:
+  - name: two filters
+    input: "1000 200\n2\ntake orders by phone|50\nwould pay|20\n"
+    expected: "take orders by phone: 500\nwould pay: 100\nyearly market: 240000 taka"
+  - name: one filter
+    input: "300 50\n1\nopen on Friday|10\n"
+    expected: "open on Friday: 30\nyearly market: 18000 taka"
+  - name: no filter at all
+    input: "40 100\n0\n"
+    expected: "yearly market: 48000 taka"
+    hidden: true
+  - name: round down after every filter
+    input: "999 10\n3\na|50\nb|50\nc|50\n"
+    expected: "a: 499\nb: 249\nc: 124\nyearly market: 14880 taka"
+    hidden: true
+  - name: a filter that nobody passes
+    input: "5000 1500\n2\nhave a fax machine|0\nwould pay|80\n"
+    expected: "have a fax machine: 0\nwould pay: 0\nyearly market: 0 taka"
+    hidden: true
+explanation: |
+  The first mistake: every filter started again from `start`, so only the last filter counted. In the example "20 percent
+  would pay" gave 200 shops instead of 100. Filters in a market estimate are a chain, and each one works on what the last
+  one left over.
+
+  The second mistake: the price is per month and the output says "yearly". Without `* 12` the result is twelve times too
+  small. Notice how the two errors work against each other. Two wrong steps can produce a number that looks possible, and
+  that is why you check a calculation with a tiny example by hand instead of asking whether the result "feels right".
+solution: |
+  start, price = map(int, input().split())
+  n = int(input())
+  left = start
+  for _ in range(n):
+      label, percent = input().split("|")
+      left = left * int(percent) // 100
+      print(f"{label}: {left}")
+  print(f"yearly market: {left * price * 12} taka")

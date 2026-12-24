@@ -57,6 +57,23 @@ quiz:
       print(by_event)
     answer: "{1: ['rina', 'tania'], 2: ['karim']}"
     explanation: This grouping step is what prefetch_related does in Python after its single IN query.
+  - type: output
+    question: A JOIN across a "many" relation repeats rows. What does this print?
+    code: |
+      registrations = [(1, "rina"), (1, "rafi"), (2, "rina")]
+      event_ids = [event_id for event_id, user in registrations if user.startswith("r")]
+      print(event_ids, sorted(set(event_ids)))
+    answer: "[1, 1, 2] [1, 2]"
+    explanation: Event 1 matches twice because two of its registrations match. In the ORM, .distinct() removes the repeated event.
+  - type: choice
+    question: A list page prints only event titles and venue ids. Which statement is right?
+    options:
+      - "select_related(\"venue\") is required"
+      - "event.venue_id is already on the event row, so no extra query or JOIN is needed"
+      - "prefetch_related(\"venue_id\") is required"
+      - "Reading event.venue_id costs one query per event"
+    answer: 1
+    explanation: The foreign key column is part of the event table. Only reading a field of the related object, such as event.venue.name, needs the venue row.
 exercise:
   prompt: >
     The report below loads registrations once per event - an N+1 pattern - and prints `queries: 4`. Rewrite
@@ -257,6 +274,52 @@ print("prefetch:", count, "queries", [(t, venues[v]) for _, t, v in events][:2])
 5. Prefetched data is used by `.all()`. Calling `.filter()` on a prefetched relation starts a **new** query, so
    filter in the `Prefetch()` object instead (a topic for the Database Optimization module).
 
+## Another worked example
+
+The first program counted queries. This one is about getting the **right rows** across a relation: which events
+have a registration from someone whose name starts with "r", and how many people are registered for every event,
+including events with nobody.
+
+```python
+import sqlite3
+
+db = sqlite3.connect(":memory:")
+db.executescript("""
+CREATE TABLE event (id INTEGER PRIMARY KEY, title TEXT);
+CREATE TABLE registration (event_id INTEGER, username TEXT);
+INSERT INTO event VALUES (1, 'AI Meetup'), (2, 'Robot Race'), (3, 'Chess Night');
+INSERT INTO registration VALUES (1, 'rina'), (1, 'rafi'), (1, 'omar'), (2, 'rina');
+""")
+
+def titles(sql):
+    return [row[0] for row in db.execute(sql)]
+
+join = ("FROM event JOIN registration r ON r.event_id = event.id "
+        "WHERE r.username LIKE 'r%' ORDER BY event.title")
+print(titles("SELECT event.title " + join))
+print(titles("SELECT DISTINCT event.title " + join))
+
+COUNTS = """
+SELECT event.title, COUNT(r.username)
+FROM event LEFT JOIN registration r ON r.event_id = event.id
+GROUP BY event.id ORDER BY event.id
+"""
+for title, total in db.execute(COUNTS):
+    print(title, total)
+print(len(db.execute(COUNTS.replace("LEFT JOIN", "JOIN")).fetchall()), "events with an inner join")
+```
+
+What is new here:
+
+* Joining a "many" side repeats the event once per matching registration. The first line is
+  `['AI Meetup', 'AI Meetup', 'Robot Race']`. With `DISTINCT` (the ORM's `.distinct()`) each title appears once:
+  `['AI Meetup', 'Robot Race']`.
+* `LEFT JOIN` with `GROUP BY` and `COUNT` is what `annotate(Count("registrations"))` produces. The next lines are
+  `AI Meetup 3`, `Robot Race 1` and `Chess Night 0`.
+* `COUNT(r.username)` counts only real registrations; `COUNT(*)` would report 1 for the empty Chess Night.
+* An inner `JOIN` silently drops events with no registrations, so the last line is `2 events with an inner join`.
+  When a row is mysteriously missing from a report, check the join type.
+
 ## Common mistakes
 
 * **N+1 hidden in templates.** `{{ event.venue.name }}` inside `{% for %}` is the same lazy access as in Python.
@@ -267,6 +330,20 @@ print("prefetch:", count, "queries", [(t, venues[v]) for _, t, v in events][:2])
 * **Duplicates from multi-valued joins.** `filter(registrations__user__username__startswith="r")` can return the
   same event several times; add `.distinct()`.
 * **Over-fetching.** Joining five relations you never display makes the query slower. Fetch what the page shows.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, and compare with the expected result.
+
+1. **Raise the count.** In the first program, add a fifth event held in `Lab 2` and run the lazy loop again.
+   *Expected:* `lazy loading: 6 queries`.
+2. **Group by venue.** Using the same tables, write one SQL query that prints each venue name with its number of
+   events. *Expected:* `Main Hall 2` and `Lab 2 2` (with the original four events).
+3. **Prefetch by hand.** From a list of `(event_id, username)` pairs, build a dictionary of event id to number of
+   users, using a single loop, for `[(1, "a"), (2, "b"), (1, "c")]`. *Expected:* `{1: 2, 2: 1}`.
+
+If a page feels slow, count its queries before changing anything - the number usually tells you which relation
+you forgot.
 
 ## Mini assignment
 

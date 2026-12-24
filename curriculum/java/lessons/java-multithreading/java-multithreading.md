@@ -57,6 +57,25 @@ quiz:
       System.out.println(t.getState());
     answer: "NEW TERMINATED"
     explanation: A thread object that has not been started is NEW. After join() returns it is TERMINATED.
+  - type: output
+    question: What does this print?
+    code: |
+      Thread t = new Thread(() -> System.out.print(Thread.currentThread().getName() + " "), "worker");
+      t.run();
+      t.start();
+      t.join();
+      System.out.println("end");
+    answer: "main worker end"
+    explanation: run() is a normal call on the main thread, start() runs the same task on the new thread named worker, and join() makes sure it has printed before end.
+  - type: choice
+    question: A worker thread throws a RuntimeException that nobody catches. What happens to the main thread, which only calls join() on it?
+    options:
+      - "join() rethrows the same exception in main"
+      - "The whole JVM stops immediately"
+      - "The worker dies, its stack trace is printed, and main continues after join()"
+      - "join() waits forever"
+    answer: 2
+    explanation: An exception stays on the thread that threw it. join() only waits for the thread to end, however it ended. To receive the failure, use an ExecutorService and Future.get().
 exercise:
   prompt: >
     Two worker threads each count the words in half of a text, storing their result in an array slot. The main
@@ -230,6 +249,59 @@ public class Main {
 7. `ExecutorService` is `AutoCloseable` since Java 19, so try-with-resources shuts it down and waits for running
    tasks.
 
+## Another worked example
+
+The first example started short tasks and waited for them. Real background threads often run **until somebody asks
+them to stop** (a queue consumer, a health checker), and real tasks sometimes **fail**. This example shows both:
+stopping a worker politely with `interrupt()`, and finding out that a thread crashed.
+
+```java
+public class Main {
+    public static void main(String[] args) throws InterruptedException {
+        // 1) A worker that runs until it is asked to stop
+        int[] beats = new int[1];
+        Thread heartbeat = new Thread(() -> {
+            while (!Thread.currentThread().isInterrupted()) {
+                beats[0]++;
+                try {
+                    Thread.sleep(10);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();    // sleep cleared the flag: set it again
+                }
+            }
+            System.out.println("heartbeat: cleaning up");
+        });
+        heartbeat.start();
+        Thread.sleep(200);
+        heartbeat.interrupt();                             // a polite request, not a forced kill
+        heartbeat.join();
+        System.out.println("beats > 1? " + (beats[0] > 1) + ", state " + heartbeat.getState());
+
+        // 2) A worker that fails: the exception does not travel to main
+        String[] failure = new String[1];
+        Thread importer = new Thread(() -> Integer.parseInt("12a"), "importer");
+        importer.setUncaughtExceptionHandler((t, e) ->
+                failure[0] = t.getName() + " failed with " + e.getClass().getSimpleName());
+        importer.start();
+        importer.join();
+        System.out.println(failure[0]);
+        System.out.println("main is still running");
+    }
+}
+```
+
+What is new here:
+
+* `interrupt()` does not kill anything. It sets a flag, and wakes a sleeping thread with `InterruptedException`.
+  The worker decides how to finish, so it can close files first.
+* Catching `InterruptedException` **clears** the flag. Setting it again is what lets the `while` condition see it
+  and end the loop.
+* An uncaught exception ends only its own thread. A `try`/`catch` around `importer.start()` would catch nothing;
+  the `UncaughtExceptionHandler` is where you can record the failure.
+* The output is `heartbeat: cleaning up`, `beats > 1? true, state TERMINATED`,
+  `importer failed with NumberFormatException` and `main is still running`. The exact number of beats differs
+  between runs, so we print only whether it is above 1.
+
 ## Common mistakes
 
 * **Calling `run()` instead of `start()`.** The code works but nothing runs in parallel.
@@ -242,6 +314,20 @@ public class Main {
   `Thread.currentThread().interrupt()` so callers know the thread was asked to stop.
 * **Sharing mutable data without coordination.** Two threads doing `count++` on the same variable lose updates.
   That is the topic of the next lesson.
+
+## Try it yourself
+
+Three short drills. Run each one several times - a correct program gives the same result every time.
+
+1. **Two workers, two slots.** One thread stores the sum of 1 to 50 in `sums[0]`, another the sum of 51 to 100 in
+   `sums[1]`. Join both and print the total. *Expected:* `5050`.
+2. **Name your threads.** Start three threads named `dhaka`, `sylhet` and `khulna`, each writing its name's length
+   into its own array slot. After joining, print the array. *Expected:* `[5, 6, 6]`.
+3. **Virtual threads in bulk.** With `Executors.newVirtualThreadPerTaskExecutor()`, submit 100 tasks that each
+   sleep 100 ms and return `1`, then add up the futures. *Expected:* `100`, printed in well under a second
+   (not 10 seconds).
+
+If a result changes between runs, look for a missing `join()` or two threads writing the same variable.
 
 ## Mini assignment
 

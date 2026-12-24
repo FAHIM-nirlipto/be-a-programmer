@@ -43,6 +43,25 @@ quiz:
       - "To make the table bigger"
     answer: 1
     explanation: This is a deliberate historical fact. Order 3 paid 5200 for a keyboard that now costs 5400. Copying the price is not duplication, it is a different fact.
+  - type: output
+    question: What does this Python program print?
+    code: |
+      import sqlite3
+      db = sqlite3.connect(":memory:")
+      db.execute("CREATE TABLE e (student INTEGER, course INTEGER, PRIMARY KEY (student, course))")
+      db.execute("INSERT OR IGNORE INTO e VALUES (1, 1), (1, 2), (1, 1), (2, 1)")
+      print(db.execute("SELECT COUNT(*) FROM e").fetchone()[0])
+    answer: "3"
+    explanation: The composite primary key makes each (student, course) pair unique. The repeated pair (1, 1) is skipped by OR IGNORE, while (1, 2) and (2, 1) are different pairs, so three rows remain.
+  - type: choice
+    question: "Each user may have at most one profile. How does the database itself enforce this one-to-one rule?"
+    options:
+      - "A user_id foreign key in profiles that is also declared UNIQUE"
+      - "A user_id foreign key in profiles with no other constraint"
+      - "A comma-separated profile list in users"
+      - "A junction table with a composite key over user_id and profile_id only"
+    answer: 0
+    explanation: A plain foreign key allows many profiles to point at the same user. UNIQUE removes that possibility. A junction table keyed on the pair would still let one user be paired with several profiles.
 exercise:
   prompt: >
     The program models authors and books, but a book can have several authors and an author several books.
@@ -189,6 +208,55 @@ ORDER BY margin DESC;
 5. `cost_price` describes the *pair*, not the product or the supplier alone, so it belongs in the junction table.
 6. `p.price - ps.cost_price AS margin` computes a value at query time. Do not store values you can calculate.
 
+## Another worked example
+
+The first example used a many-to-many relationship. A small library needs the other two kinds: every member has
+exactly one library card (**one-to-one**), and a member borrows many times (**one-to-many**). This program builds
+those tables and then tries to break the rules, to show that the schema itself refuses bad data.
+
+```python
+import sqlite3
+
+db = sqlite3.connect(":memory:")
+db.execute("PRAGMA foreign_keys = ON")
+db.execute("CREATE TABLE members (id INTEGER PRIMARY KEY, name TEXT NOT NULL)")
+db.execute("""CREATE TABLE cards (
+    card_no   TEXT PRIMARY KEY,
+    member_id INTEGER NOT NULL UNIQUE REFERENCES members(id))""")
+db.execute("""CREATE TABLE loans (
+    id          INTEGER PRIMARY KEY,
+    member_id   INTEGER NOT NULL REFERENCES members(id),
+    copy_code   TEXT NOT NULL,
+    returned_on TEXT)""")
+
+db.execute("INSERT INTO members VALUES (1, 'Rina'), (2, 'Sumon')")
+db.execute("INSERT INTO cards VALUES ('C-100', 1)")
+db.execute("INSERT INTO loans (member_id, copy_code) VALUES (1, 'BK7-1'), (1, 'BK9-2')")
+
+attempts = [
+    ("second card for Rina", "INSERT INTO cards VALUES ('C-101', 1)"),
+    ("loan for member 9", "INSERT INTO loans (member_id, copy_code) VALUES (9, 'BK1-1')"),
+    ("delete Rina", "DELETE FROM members WHERE id = 1"),
+    ("delete Sumon", "DELETE FROM members WHERE id = 2"),
+]
+for label, sql in attempts:
+    try:
+        db.execute(sql)
+        print(label, "-> allowed")
+    except sqlite3.IntegrityError as e:
+        print(label, "-> refused:", e)
+```
+
+What is new here:
+
+* `UNIQUE` on `cards.member_id` turns an ordinary foreign key into one-to-one. The first line printed is
+  `second card for Rina -> refused: UNIQUE constraint failed: cards.member_id`.
+* A foreign key protects both directions. A loan for a member who does not exist is refused, and Rina cannot be
+  deleted while her card and loans still point to her. Both print `refused: FOREIGN KEY constraint failed`.
+* Sumon has no card and no loans, so nothing depends on him: the last line is `delete Sumon -> allowed`.
+* `returned_on` has no `NOT NULL`: NULL means "the book is still out". The column is optional on purpose.
+* SQLite checks foreign keys only after `PRAGMA foreign_keys = ON`. Most other database systems always check them.
+
 ## Common mistakes
 
 * **Comma-separated lists in a column** (`tags = 'red,blue'`). You cannot join, index or constrain them. Use a
@@ -202,6 +270,22 @@ ORDER BY margin DESC;
   with its items.
 * **Wrong types**: prices as `TEXT`, dates in mixed formats. In SQLite store dates as ISO-8601 text
   (`2025-03-01`) so they sort correctly.
+
+## Try it yourself
+
+Three drills, from reading a relationship to designing one.
+
+1. **Read a junction table.** Using the `shop` dataset, select all rows of `order_items` for order 8.
+   *Expected:* `3` rows, for products 2, 3 and 9.
+2. **Build one.** In the `shop` dataset, create `tags` and `product_tags` with a composite primary key, add two tags,
+   give both to product 8, then insert one of the same pairs again. *Expected:* the last statement fails with a
+   `UNIQUE constraint failed` error.
+3. **Design on paper.** A cinema shows movies in halls at certain times, and sells tickets for numbered seats.
+   *Expected:* four tables (`movies`, `halls`, `shows`, `tickets`); `shows` holds two foreign keys, and `tickets`
+   has `UNIQUE (show_id, seat_no)` so that a seat cannot be sold twice.
+
+For every relationship, say it aloud in both directions ("one hall has many shows, one show is in one hall"). The
+sentence tells you where the foreign key goes.
 
 ## Mini assignment
 

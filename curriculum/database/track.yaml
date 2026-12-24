@@ -32,6 +32,9 @@ stages:
       - { id: db-sql-basics, title: SQL }
       - { id: db-joins, title: Joins }
       - { id: db-subqueries, title: Subqueries }
+      - id: db-views-ctes
+        title: "Views and Common Table Expressions"
+        summary: "Name your queries, and walk a tree with recursion."
       - { id: db-aggregations, title: Aggregations }
       - { id: db-constraints, title: Constraints }
       - { id: db-indexes, title: Indexes }
@@ -42,6 +45,9 @@ stages:
     modules:
       - { id: db-query-optimization, title: Query Optimization }
       - { id: db-execution-plans, title: Execution Plans }
+      - id: db-scaling-nosql
+        title: "Scaling and NoSQL"
+        summary: "Replicas, partitions, sharding and choosing a data model."
   - id: db-oracle
     title: Oracle and Administration
     modules:

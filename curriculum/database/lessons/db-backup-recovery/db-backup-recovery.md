@@ -51,6 +51,28 @@ quiz:
       print(bak.execute("SELECT COUNT(*) FROM t").fetchone()[0])
     answer: "3"
     explanation: The backup is an independent copy taken before the DELETE, so it still has all three rows.
+  - type: output
+    question: What does this Python model of point-in-time recovery print?
+    code: |
+      backup = 100
+      log = [("10:00", 50), ("10:20", -30), ("10:42", -120), ("10:50", 10)]
+      balance = backup
+      for time, change in log:
+          if time >= "10:42":
+              break
+          balance += change
+      print(balance)
+    answer: "120"
+    explanation: Start from the backup (100) and replay only the changes made before 10:42, giving 100 + 50 - 30 = 120.
+  - type: choice
+    question: A full backup runs every night at 01:00, and the database is in NOARCHIVELOG mode. The disk dies at 17:00. What happens to today's work?
+    options:
+      - "It is recovered from the redo logs automatically"
+      - "About 16 hours of changes are lost, because there is no archived redo to replay on top of the 01:00 backup"
+      - "Nothing is lost if the backup was validated"
+      - "Only uncommitted transactions are lost"
+    answer: 1
+    explanation: Without archived redo, the best you can do is return to the last backup. The real RPO is then up to a whole day.
 exercise:
   prompt: >
     Someone ran `DELETE FROM orders` without a WHERE clause. A backup was taken earlier. Restore the live
@@ -245,6 +267,60 @@ print("logical restore:", [r[0] for r in test.execute("SELECT name FROM customer
 7. In the Python demo, `backup()` copies every page; `iterdump()` writes `CREATE` and `INSERT` statements. Both are
    **restored and checked** - a backup you have never restored is only a hope.
 
+## Another worked example
+
+The first demo restored a copy and lost nothing, because nothing happened between the backup and the accident. In
+real life work continues after the backup. Here we rebuild the database the way `RECOVER ... UNTIL` does: restore
+the backup, replay the logged changes, and stop just before the bad one.
+
+```python
+import sqlite3
+
+live = sqlite3.connect(":memory:")
+live.execute("CREATE TABLE orders (id INTEGER PRIMARY KEY, total INTEGER)")
+live.execute("INSERT INTO orders VALUES (1, 500)")
+live.commit()
+
+backup = sqlite3.connect(":memory:")
+live.backup(backup)                        # the nightly full backup
+
+redo_log = []                              # every later change, in order
+
+
+def change(time, sql):
+    live.execute(sql)
+    live.commit()
+    redo_log.append((time, sql))
+
+
+change("09:10", "INSERT INTO orders VALUES (2, 900)")
+change("10:05", "UPDATE orders SET total = 550 WHERE id = 1")
+change("10:42", "DELETE FROM orders")      # the accident
+change("10:50", "INSERT INTO orders VALUES (3, 120)")
+
+recovered = sqlite3.connect(":memory:")
+backup.backup(recovered)                   # RESTORE
+for time, sql in redo_log:                 # RECOVER ... UNTIL 10:42
+    if time >= "10:42":
+        break
+    recovered.execute(sql)
+recovered.commit()
+
+print("damaged  :", live.execute("SELECT * FROM orders ORDER BY id").fetchall())
+print("recovered:", recovered.execute("SELECT * FROM orders ORDER BY id").fetchall())
+print("to re-enter by hand:", [sql for t, sql in redo_log if t > "10:42"])
+```
+
+What is new here:
+
+* The redo log is what turns "last night's data" into "data as of 10:41".
+* Recovery stops **before** the harmful change, because replaying everything would repeat the delete.
+* Point-in-time recovery also throws away good changes made after that point (order 3). Someone has to find and
+  re-enter them, which is one reason to prefer Flashback or a single-table import for small accidents.
+* We restore into a **separate** database, so the damaged one is still there for investigation.
+* The output is `damaged  : [(3, 120)]`, `recovered: [(1, 550), (2, 900)]` and the list with the one `INSERT` of
+  order 3.
+
 ## Common mistakes
 
 * **Never testing restores.** Most "we had backups" disasters are backups that turned out to be incomplete,
@@ -259,6 +335,19 @@ print("logical restore:", [r[0] for r in test.execute("SELECT name FROM customer
   `pg_basebackup` (PostgreSQL) or the backup API / `VACUUM INTO` (SQLite).
 * **Restoring the whole database for a small mistake** - Flashback Query, Flashback Table or a single-table import
   loses far less work.
+
+## Try it yourself
+
+Three short drills: two on paper, one in code.
+
+1. **Read the requirement.** "We can lose at most 1 hour of data and must be back within 30 minutes." Write the RPO
+   and RTO. *Expected:* RPO = 1 hour, RTO = 30 minutes.
+2. **Calculate the loss.** Backups run only at 00:00 and 12:00, with no archived redo. The disk fails at 17:30. How
+   much work is lost? *Expected:* 5 hours 30 minutes.
+3. **Move the recovery point.** In the worked example, stop recovery before `10:05` instead. *Expected:*
+   `recovered: [(1, 500), (2, 900)]`.
+
+For each plan you write, say how you would prove that the restore really works.
 
 ## Mini assignment
 

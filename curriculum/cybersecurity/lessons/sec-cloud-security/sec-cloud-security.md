@@ -58,6 +58,21 @@ quiz:
       - "Share the root account password with the job"
     answer: 2
     explanation: Grant only the actions and resources the job needs, through a role, so a compromise of the job exposes as little as possible.
+  - type: output
+    question: A policy field can be a string or a list. What does this print?
+    code: |
+      print("*" in "s3:*", "*" in ["s3:*"])
+    answer: "True False"
+    explanation: On a string, `in` looks for a piece of text; on a list, it looks for an equal item. That is why a linter turns every value into a list before comparing.
+  - type: choice
+    question: Your school uses a hosted email service (SaaS), and a former teacher can still sign in. Whose job was it to prevent that?
+    options:
+      - "The provider's, because it runs the service"
+      - "The school's, because accounts and access to its data are the customer's responsibility in every model"
+      - "Nobody's, because SaaS has no accounts"
+      - "The former teacher's internet provider"
+    answer: 1
+    explanation: The provider secures the service itself. Who has an account, and when it is removed, is decided by the customer.
 exercise:
   prompt: >
     Write a tiny secret scanner for configuration files. Complete `scan(text)`: report every AWS-style access key ID
@@ -237,6 +252,51 @@ for statement in POLICY["Statement"]:
 6. The output marks `ReadReports` and `NoDeletes` as OK and warns about `Oops` and `AllOfDynamo`. Real tools such as
    IAM Access Analyzer and cloud security posture management (CSPM) products run hundreds of checks like these.
 
+## Another worked example
+
+The linter checks a policy **before** it causes trouble. Audit logs show what actually happened afterwards. This
+program reads a few events shaped like a simplified cloud audit trail and raises an alert for the dangerous ones.
+
+```python
+EVENTS = [
+    {"time": "09:00", "user": "ci-deploy", "action": "PutObject", "mfa": False, "error": None},
+    {"time": "09:12", "user": "rina", "action": "CreateAccessKey", "mfa": True, "error": None},
+    {"time": "02:41", "user": "intern", "action": "PutBucketPolicy", "mfa": False, "error": None},
+    {"time": "02:43", "user": "intern", "action": "StopLogging", "mfa": False, "error": "AccessDenied"},
+]
+
+SENSITIVE = {
+    "CreateAccessKey": "a new long-lived key exists",
+    "PutBucketPolicy": "who can read a bucket may have changed",
+    "StopLogging": "someone tried to switch off the audit trail",
+}
+
+def review(event):
+    reason = SENSITIVE.get(event["action"])
+    if reason is None:
+        return None
+    if event["error"]:
+        return f"BLOCKED  {reason}"
+    if not event["mfa"]:
+        return f"HIGH     {reason}, without MFA"
+    return f"CHECK    {reason}"
+
+for event in sorted(EVENTS, key=lambda e: e["time"]):
+    verdict = review(event)
+    if verdict:
+        print(event["time"], f"{event['user']:<7}", verdict)
+```
+
+What is new here:
+
+* This is **detection**, not prevention: it assumes that some permission is already too wide and asks who used it.
+* The first line printed is `02:41 intern  HIGH     who can read a bucket may have changed, without MFA`.
+* A refused attempt is still reported: `02:43 intern  BLOCKED  someone tried to switch off the audit trail`. Least
+  privilege stopped it, and the attempt itself is worth a question.
+* The last line is `09:12 rina    CHECK    a new long-lived key exists`. It may be planned work, which a person can
+  confirm quickly.
+* The ordinary `PutObject` produces nothing, so the few lines that appear get read.
+
 ## Common mistakes
 
 * **Thinking the provider secures everything.** Configuration, identities and data are yours.
@@ -246,6 +306,20 @@ for statement in POLICY["Statement"]:
 * **Secrets in code, Dockerfiles or `.env` files committed to Git.** Deleting the commit does not un-leak them.
 * **No audit logs**, or logs stored in the same account an attacker can wipe.
 * **Using the root account** for daily work or without MFA.
+
+## Try it yourself
+
+Three short drills. No cloud account is needed.
+
+1. **Wildcards.** With `fnmatchcase`, test `s3:GetObject` and `s3:ListBucket` against the pattern `s3:*Object`.
+   *Expected:* `True`, then `False`.
+2. **Who is responsible?** Answer "you" or "provider" for each: patching the OS under a managed database (PaaS);
+   deciding who may read documents in an office app (SaaS); the physical servers behind your VMs (IaaS).
+   *Expected:* provider, you, provider.
+3. **Write a narrow statement.** Write one Allow statement that only reads objects from one bucket of your invention,
+   add it to the linter's policy and run it. *Expected:* your statement is marked `OK`.
+
+When a permission error appears, add exactly the action it names, on exactly that resource.
 
 ## Mini assignment
 

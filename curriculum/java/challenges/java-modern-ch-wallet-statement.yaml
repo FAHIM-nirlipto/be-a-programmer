@@ -1,0 +1,145 @@
+id: java-modern-ch-wallet-statement
+title: The mobile wallet statement
+module: java-modern
+type: complete-code
+difficulty: medium
+minutes: 35
+objective: Handle a closed set of transactions with record patterns, a guard and an exhaustive switch.
+lessons: [java-modern]
+language: java
+instructions: |
+  A fictional mobile wallet, *TakaPouch*, stores three kinds of transactions. The sealed interface, the records and the
+  parser are ready. Write the method `cost(Transaction t)`, which returns the change of the balance in taka.
+
+  * `CashIn(int taka)`: the balance grows by the amount.
+  * `SendMoney(String phone, int taka)`: the balance falls by the amount. Above 1000 taka there is an additional fee of
+    10 taka. Exactly 1000 is still free of charge.
+  * `PayBill(String company, int taka)`: the balance falls by the amount, never a fee.
+
+  Then complete the loop in `main`: a transaction that would make the balance **negative** is rejected and changes nothing.
+
+  **Input (stdin):** the number of transactions `n`, then `n` lines such as `IN 500`, `SEND 01700000000 200` or
+  `BILL Desh-Power 850`. The balance starts at 0.
+  **Output:** after each transaction `balance N`, or `rejected, balance N` with the unchanged balance.
+
+  Use a `switch` with patterns and **no** `default` in `cost`.
+starter: |
+  import java.util.Scanner;
+
+  public class Main {
+      sealed interface Transaction permits CashIn, SendMoney, PayBill {}
+      record CashIn(int taka) implements Transaction {}
+      record SendMoney(String phone, int taka) implements Transaction {}
+      record PayBill(String company, int taka) implements Transaction {}
+
+      static Transaction parse(String line) {
+          String[] p = line.trim().split("\\s+");
+          return switch (p[0]) {
+              case "IN" -> new CashIn(Integer.parseInt(p[1]));
+              case "SEND" -> new SendMoney(p[1], Integer.parseInt(p[2]));
+              case "BILL" -> new PayBill(p[1], Integer.parseInt(p[2]));
+              default -> throw new IllegalArgumentException("unknown transaction: " + line);
+          };
+      }
+
+      static int cost(Transaction t) {
+          // TODO: return the change of the balance (negative when money leaves the wallet)
+          return 0;
+      }
+
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          int n = Integer.parseInt(in.nextLine().trim());
+          int balance = 0;
+          for (int i = 0; i < n; i++) {
+              int change = cost(parse(in.nextLine()));
+              // TODO: reject a transaction that would make the balance negative
+              balance += change;
+              System.out.println("balance " + balance);
+          }
+      }
+  }
+hints:
+  - "Write return switch (t) { ... } and start with one case for each record. The compiler tells you when one is missing."
+  - "SendMoney needs two cases. The one with the guard, when taka > 1000, must stand above the one without."
+  - "In main, calculate balance + change first. Only if that is not negative may balance be replaced."
+tests:
+  - name: normal day
+    input: "3\nIN 5000\nSEND 01700000000 200\nBILL Desh-Power 850\n"
+    expected: "balance 5000\nbalance 4800\nbalance 3950"
+  - name: fee above 1000
+    input: "3\nIN 3000\nSEND 01700000000 1000\nSEND 01700000000 1001\n"
+    expected: "balance 3000\nbalance 2000\nbalance 989"
+  - name: rejected at the start
+    input: "2\nBILL City-Water 100\nIN 100\n"
+    expected: "rejected, balance 0\nbalance 100"
+  - name: the fee makes it too expensive
+    input: "3\nIN 1505\nSEND 01700000000 1500\nBILL Desh-Power 1500\n"
+    expected: "balance 1505\nrejected, balance 1505\nbalance 5"
+    hidden: true
+  - name: balance may reach exactly zero
+    input: "4\nIN 2010\nSEND 01700000000 2000\nBILL City-Water 1\nIN 7\n"
+    expected: "balance 2010\nbalance 0\nrejected, balance 0\nbalance 7"
+    hidden: true
+  - name: several rejections in a row
+    input: "5\nIN 1\nSEND 01700000000 2\nBILL City-Water 2\nSEND 01700000000 1\nBILL City-Water 1\n"
+    expected: "balance 1\nrejected, balance 1\nrejected, balance 1\nbalance 0\nrejected, balance 0"
+    hidden: true
+checks:
+  mustContain: ["case\\s+SendMoney\\s*[\\s(]", "\\bwhen\\b"]
+  mustNotContain: ["\\binstanceof\\b"]
+explanation: |
+  Each transaction type is one line in the `switch`. `SendMoney` needs two lines: first the guarded one (`taka > 1000`), then
+  the general one. The other order does not compile, because the general case would dominate the guarded one.
+
+  `cost` only calculates and knows nothing about the balance; `main` decides about rejection. Because the fee is already part
+  of `change`, the test `balance + change < 0` covers the unpleasant case in which the amount fits but the fee does not.
+
+  When TakaPouch introduces a fourth transaction, `cost` stops compiling until you decide what it does to the balance. The
+  parser with its text labels does need a `default`: text from outside is not a closed set.
+solution: |
+  import java.util.Scanner;
+
+  public class Main {
+      sealed interface Transaction permits CashIn, SendMoney, PayBill {}
+      record CashIn(int taka) implements Transaction {}
+      record SendMoney(String phone, int taka) implements Transaction {}
+      record PayBill(String company, int taka) implements Transaction {}
+
+      static final int FREE_LIMIT = 1000;
+      static final int SEND_FEE = 10;
+
+      static Transaction parse(String line) {
+          String[] p = line.trim().split("\\s+");
+          return switch (p[0]) {
+              case "IN" -> new CashIn(Integer.parseInt(p[1]));
+              case "SEND" -> new SendMoney(p[1], Integer.parseInt(p[2]));
+              case "BILL" -> new PayBill(p[1], Integer.parseInt(p[2]));
+              default -> throw new IllegalArgumentException("unknown transaction: " + line);
+          };
+      }
+
+      static int cost(Transaction t) {
+          return switch (t) {
+              case CashIn(int taka) -> taka;
+              case SendMoney(String phone, int taka) when taka > FREE_LIMIT -> -(taka + SEND_FEE);
+              case SendMoney(String phone, int taka) -> -taka;
+              case PayBill(String company, int taka) -> -taka;
+          };
+      }
+
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          int n = Integer.parseInt(in.nextLine().trim());
+          int balance = 0;
+          for (int i = 0; i < n; i++) {
+              int change = cost(parse(in.nextLine()));
+              if (balance + change < 0) {
+                  System.out.println("rejected, balance " + balance);
+              } else {
+                  balance += change;
+                  System.out.println("balance " + balance);
+              }
+          }
+      }
+  }

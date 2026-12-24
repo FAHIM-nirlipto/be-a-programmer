@@ -1,0 +1,48 @@
+id: pm-risk-ch-silent-register
+title: "The register that stayed silent"
+module: pm-risk
+type: code-reading
+difficulty: medium
+minutes: 12
+objective: "Read a risk register critically and find the entry that needs action today."
+lessons: [pm-risk]
+language: text
+instructions: |
+  It is 27 October. You take over the online admission project of Shapla Model School (fictional) from a colleague who is changing jobs. She sends
+  you this register and writes: "All risks are under control." Admission opens on 24 November. The payment test takes three weeks and can start
+  only after the contract with the bank has been signed.
+code: |
+  RISK REGISTER - online admission          last change: 2 October
+
+  ID    Risk                                 P  I  PxI  Response         Owner    Status
+  R-01  All classes open at once, so the     2  5  10   Load test, done  Farid    open
+        server may fail in the first hour               by 10 Nov
+  R-02  Bank has promised the contract for   3  4  12   Monitor          Team     open
+        10 October and may be late
+  R-03  Old student data has errors, so      4  2   8   Clean up class   Salma    open
+        some parents may see wrong names                by class
+  R-04  Only Farid knows the form; if he     1  5   5   Second person    Farid    open
+        leaves, nobody can repair it                    learns the form
+
+  P = probability, I = impact, each from 1 to 5
+question: "What do you do first?"
+options:
+  - "Work on R-01, because an impact of 5 on opening day is worse than anything else in the list"
+  - "Raise the probability of R-02 to 5 and look at it again at the next monthly risk meeting"
+  - "Work on R-04, since the owner of the risk is also the person who might leave"
+  - "Treat R-02 as an issue: find out today who has the contract, name one owner and prepare a start without online payment"
+answer: 3
+hints:
+  - "Compare the dates in the register with today's date. Which event is no longer uncertain?"
+  - "Count back three weeks from 24 November. How many days are left for the contract?"
+explanation: |
+  The promised date was 10 October, and it is now 27 October. The contract **is** late, so R-02 is an issue and no longer a risk. Three weeks of testing before 24
+  November means a start on 3 November at the latest. One week is left, and the entry says "Monitor" and "Team": nobody is doing anything. You need a name, a call
+  today and a plan B, for example admission online but payment at the school's counter.
+
+  A probability of 5 would only make the table more honest. It would not start any action, and the monthly meeting comes too late.
+
+  R-01 is serious, but it has an owner, a response and a date that is still ahead. R-04 has a real weakness: Farid should not own the risk of
+  his own departure, and the response has no date. Both belong on this week's list, after the contract.
+
+  And the most important line stands at the top: last change 2 October. A register that nobody opens will never tell you that a date has passed.

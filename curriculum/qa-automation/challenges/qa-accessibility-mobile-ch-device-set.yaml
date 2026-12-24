@@ -1,0 +1,92 @@
+id: qa-accessibility-mobile-ch-device-set
+title: Three phones instead of thirty
+module: qa-accessibility-mobile
+type: write-code
+difficulty: medium
+minutes: 30
+objective: Choose a small set of devices that covers all required properties, with a greedy algorithm.
+lessons: [qa-accessibility-mobile]
+language: python
+instructions: |
+  The test team of a ticket site may borrow phones from a cupboard. It wants to cover all important properties with
+  few devices.
+
+  **Input:** the first line is `need:` followed by the required properties, separated by spaces. Each further line is a
+  device: `<name>: <properties>`. A device can have properties that nobody needs.
+
+  **Procedure (greedy):** repeat the following until nothing is missing. Choose the device that covers the **most still
+  missing** properties. If there is a tie, take the one that comes first in the list. Stop if no device helps any more.
+
+  **Output:** for each chosen device `<name> +<number of newly covered properties>`, in the order chosen. The last line
+  is `all covered` or `missing: <properties>`, in the order of the `need:` line. Ignore empty lines.
+starter: |
+  import sys
+
+  lines = [l.strip() for l in sys.stdin if l.strip()]
+  need = lines[0].split(":")[1].split()
+  devices = []
+  for line in lines[1:]:
+      name, props = line.split(":")
+      devices.append((name, props.split()))
+
+  missing = list(need)
+  # TODO: choose devices until nothing is missing
+
+  print("all covered")
+hints:
+  - Write a function gain(props) that counts how many of the missing properties a device has.
+  - "max(devices, key=...) returns the first of several equally good devices, which is exactly the tie rule."
+  - Compute the gain again in every round, because it shrinks. If the best gain is 0, leave the loop.
+tests:
+  - name: two phones are enough
+    input: "need: android ios small large old\nPixel: android large\nGalaxy: android small old\niPhone: ios large\n"
+    expected: "Galaxy +3\niPhone +2\nall covered"
+  - name: something stays missing
+    input: "need: android tablet ios\nA1: android\nB2: ios small\n"
+    expected: "A1 +1\nB2 +1\nmissing: tablet"
+  - name: a tie goes to the first in the list
+    input: "need: small large\nOne: large\nTwo: small\nThree: large\n"
+    expected: "One +1\nTwo +1\nall covered"
+  - name: unneeded properties do not count
+    input: "need: ios notch\nBig: android large foldable old\nMini: ios notch\n"
+    expected: "Mini +2\nall covered"
+    hidden: true
+  - name: the gain is counted again in each round
+    input: "need: a b c d e f\nX: a b c d\nY: c d e\nZ: e f\n"
+    expected: "X +4\nZ +2\nall covered"
+    hidden: true
+  - name: no device helps
+    input: "need: ios tablet\n\nOld: android\n"
+    expected: "missing: ios tablet"
+    hidden: true
+explanation: |
+  Greedy means taking the best step now, without looking ahead. The important detail is that "best" changes: after the
+  first phone, others lose value because their properties are already covered. A program that sorts the devices once at
+  the beginning would choose too many.
+
+  Greedy is not always perfect. There are lists in which a clever combination needs one device fewer. For a cupboard of
+  phones the result is good enough, and everybody in the team can follow it. In real life, also weigh the properties
+  by the number of users.
+solution: |
+  import sys
+
+  lines = [l.strip() for l in sys.stdin if l.strip()]
+  need = lines[0].split(":")[1].split()
+  devices = []
+  for line in lines[1:]:
+      name, props = line.split(":")
+      devices.append((name, props.split()))
+
+  missing = list(need)
+
+  def gain(device):
+      return sum(1 for prop in missing if prop in device[1])
+
+  while missing and devices:
+      best = max(devices, key=gain)
+      if gain(best) == 0:
+          break
+      print(f"{best[0]} +{gain(best)}")
+      missing = [prop for prop in missing if prop not in best[1]]
+
+  print("missing: " + " ".join(missing) if missing else "all covered")

@@ -51,6 +51,27 @@ quiz:
     options: ["10 seconds", "5 seconds", "3.3 seconds", "2 seconds"]
     answer: 1
     explanation: Parallel work takes about as long as its slowest part. The cost is unchanged, because you still pay for all three calls.
+  - type: output
+    question: What does this print?
+    code: |
+      votes = ["spam", None, "ok"]
+      for label in ("spam", "ok"):
+          if votes.count(label) >= 2:
+              print(label)
+              break
+      else:
+          print("ask a person")
+    answer: "ask a person"
+    explanation: No label has 2 votes, so the loop ends without break and the else part runs.
+  - type: choice
+    question: A chain has an outline step and then a writing step. Why put a code check between them?
+    options:
+      - "It makes the writing model faster"
+      - "It lets the two steps run at the same time, because the check connects them"
+      - "A bad outline stops the chain before you pay for writing from it"
+      - "It turns the workflow into an agent"
+    answer: 2
+    explanation: A gate is cheap code that catches bad output early, so later steps do not build on it.
 exercise:
   prompt: >
     The chain below writes a summary from an outline even when the outline is bad. Add a gate: if the outline has fewer
@@ -223,6 +244,55 @@ for ticket in ["help", "I was charged twice for one order"]:
 Read the table from the top and stop at the first line that fits. More structure means more calls, more delay and more
 places to fail, so each added step must earn its place in a measurement.
 
+## Another worked example
+
+A shop wants to hide spam reviews. One model answer is too easy to get wrong, so three calls judge the same review and
+code counts the votes. This is the *voting* form of parallelisation, and one of the calls can fail.
+
+```python
+from concurrent.futures import ThreadPoolExecutor
+
+# Scripted voters. A real system sends the same question to a model three times.
+def voter_a(review):
+    return "spam" if "http" in review else "ok"
+
+def voter_b(review):
+    return "spam" if "free" in review.lower() else "ok"
+
+def voter_c(review):
+    if len(review) > 45:
+        raise TimeoutError("no reply")
+    return "spam" if "!!!" in review else "ok"
+
+def safe_vote(voter, review):
+    try:
+        return voter(review)
+    except TimeoutError:
+        return None                               # a missing vote, not an "ok"
+
+def moderate(review, needed=2):
+    voters = [voter_a, voter_b, voter_c]
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        votes = list(pool.map(lambda v: safe_vote(v, review), voters))
+    for label in ("spam", "ok"):
+        if votes.count(label) >= needed:
+            return label, votes
+    return "ask a person", votes
+
+for review in ["Good rice cooker, works well.",
+               "FREE phone!!! click http://win.example",
+               "Free delivery was nice, the box arrived on time."]:
+    print(moderate(review))
+```
+
+What is new here:
+
+* All three calls do the **same** job. In the first example, each parallel check did a different job.
+* A failed call becomes `None`. It is not counted as `ok`, so a timeout can never approve a review.
+* Code decides with a fixed rule: at least 2 equal votes. If no label has them, a person decides.
+* The output is `('ok', ['ok', 'ok', 'ok'])`, then `('spam', ['spam', 'spam', 'spam'])`, then
+  `('ask a person', ['ok', 'spam', None])`.
+
 ## Common mistakes
 
 * **Starting with an autonomous agent.** If you can draw the steps on paper, write them in code first.
@@ -233,6 +303,19 @@ places to fail, so each added step must earn its place in a measurement.
 * **Running dependent steps in parallel.** If step B needs the result of step A, they are a chain.
 * **Forgetting partial failure.** When one of three parallel calls fails, decide in advance: retry it, continue without
   it, or stop.
+
+## Try it yourself
+
+Change the two examples above and check each result.
+
+1. In `handle`, call it with the ticket `"The app shows an error on login"`. *Expected:* the result starts with
+   `general queue | accepted`.
+2. In `moderate`, pass `needed=3` for all three reviews. *Expected:* the first two results keep their labels, and the
+   third is still `ask a person`.
+3. Add a second gate to `handle`: a ticket longer than 500 characters returns `stopped: ticket is too long` before any
+   model call. Test it with `"refund " * 100`. *Expected:* that message, and no `round` lines.
+
+Before you run a change, say which path you expect the input to take.
 
 ## Mini assignment
 

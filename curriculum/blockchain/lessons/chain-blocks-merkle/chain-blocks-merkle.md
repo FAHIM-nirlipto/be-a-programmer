@@ -51,6 +51,27 @@ quiz:
       - "It makes the tree shorter"
     answer: 2
     explanation: Without this domain separation, the two joined child hashes could be shown as the "data" of a leaf, which gives a false proof.
+  - type: output
+    question: What does this print? (Strings are joined instead of hashed, and a lonely node is copied.)
+    code: |
+      def root(level):
+          while len(level) > 1:
+              if len(level) % 2:
+                  level = level + [level[-1]]
+              level = [level[i] + level[i + 1] for i in range(0, len(level), 2)]
+          return level[0]
+
+      print(root(["a", "b", "c"]), root(["a", "b", "c", "c"]))
+    answer: "abcc abcc"
+    explanation: With three items the code copies c, so it builds exactly the same tree as for the four-item list. This is the duplicate trap.
+  - type: choice
+    question: A server swaps the order of two transactions in a block body. What happens to the Merkle root that is calculated from the body?
+    options:
+      - "It stays the same, because the set of transactions is the same"
+      - "It becomes different, so it no longer matches the header"
+      - "Only the block's time changes"
+    answer: 1
+    explanation: Leaves are paired by position and H(left + right) differs from H(right + left), so the root covers the order too.
 exercise:
   prompt: >
     Complete `merkle_root` for a toy tree that joins strings instead of hashing them, so you can see the shape. Join
@@ -204,6 +225,49 @@ print("proof size of last :", len(make_proof(levels, 4)))
 If the root comes from the same server as the proof, the check is worthless: the server can invent both. The root
 must come from a header that you accepted through consensus.
 
+## Another worked example
+
+The duplicate trap is easier to believe when you see it. This program calculates a Merkle root with two different
+rules for a lonely node: Bitcoin's "copy the last one", and our "move it up". Then it compares an honest list with a
+list that repeats the last payment.
+
+```python
+import hashlib
+
+
+def sha(data: bytes) -> bytes:
+    return hashlib.sha256(data).digest()
+
+
+def root(items, duplicate_last):
+    level = [sha(b"\x00" + x.encode()) for x in items]
+    while len(level) > 1:
+        if len(level) % 2 == 1 and duplicate_last:
+            level = level + [level[-1]]
+        nxt = []
+        for i in range(0, len(level), 2):
+            pair = level[i:i + 2]
+            nxt.append(sha(b"\x01" + pair[0] + pair[1]) if len(pair) == 2 else pair[0])
+        level = nxt
+    return level[0]
+
+
+honest = ["pay rina 5", "pay omar 7", "pay sadia 9"]
+padded = honest + ["pay sadia 9"]                 # the last payment appears twice
+
+for name, rule in (("duplicate last", True), ("move up", False)):
+    print(f"{name:14} same root: {root(honest, rule) == root(padded, rule)}")
+```
+
+What is new here:
+
+* The two lists are different: the second one pays Sadia twice. With the duplicate rule they still have one root,
+  because the program makes that same copy by itself.
+* A header with that root therefore does not tell you which list is in the body. A node must reject the repeated
+  transaction with a separate check.
+* The move-up rule never invents data, so the two roots differ.
+* The output is `duplicate last same root: True` and then `move up        same root: False`.
+
 ## Odd levels and the duplicate trap
 
 Bitcoin handles an odd level in another way: it joins the last hash with a copy of itself. This has a side effect. The
@@ -220,6 +284,20 @@ The lesson for your own designs: write down how you handle odd counts, empty lis
 * **Believing "included" means "settled".** The block can still be replaced before it is final.
 * **Thinking absence is easy to prove.** A plain Merkle proof shows that something *is* there. Showing that something
   is *not* there needs a sorted tree or a key-based trie.
+
+## Try it yourself
+
+Three short drills. Use `build_levels`, `make_proof` and `verify` from the code example.
+
+1. **The smallest tree.** Build the tree for `["a"]`. Print the level sizes, the proof length for index 0 and the
+   result of `verify`. *Expected:* `[1]`, `0` and `True`.
+2. **A full tree.** Build a tree for eight transactions `"t0"` to `"t7"`. Print the level sizes and the set of proof
+   lengths for all eight indexes. *Expected:* `[8, 4, 2, 1]` and `{3}`.
+3. **Lie about the side.** Take the proof for index 2 of the five transactions, change the side of its first step
+   from `"R"` to `"L"`, and verify the real transaction. *Expected:* `False`.
+
+If a proof fails, print each `current` value inside `verify` and compare it with the values in `levels`. The first
+difference shows the wrong step.
 
 ## Mini assignment
 

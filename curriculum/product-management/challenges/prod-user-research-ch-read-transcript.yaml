@@ -1,0 +1,47 @@
+id: prod-user-research-ch-read-transcript
+title: "Read the interview transcript"
+module: prod-user-research
+type: code-reading
+difficulty: medium
+minutes: 12
+objective: Tell reliable evidence apart from polite answers in a real-looking interview.
+lessons: [prod-user-research]
+language: text
+instructions: |
+  A new product manager interviewed Mrs Salma, who runs a small tailoring shop in Mymensingh. He came back happy and wrote:
+  "Validated! She wants our order-tracking app and will pay 300 taka a month."
+
+  Read the transcript. The lines are numbered. Decide what the team has really learned.
+code: |
+  01 PM:    We are building an app that tracks your orders. It saves a lot of time. Sounds good, right?
+  02 Salma: Yes, yes, very good.
+  03 PM:    Would you use it every day?
+  04 Salma: Of course. Why not.
+  05 PM:    How do you handle orders today?
+  06 Salma: In this notebook. Last week I gave the wrong blouse to a customer.
+  07        Two customers with the same name. I sewed a new one for free.
+  08 PM:    The app would solve that! Would you pay 300 taka a month?
+  09 Salma: Hmm. Yes, 300 is not much.
+  10 PM:    Great, thank you. That is all.
+question: What is the strongest evidence in this interview, and what should the PM have done with it?
+options:
+  - "Line 9: she accepted a price, so the next step is to agree on a start date before she changes her mind."
+  - "Line 4: she promised to use it every day. He should repeat the question with more shops to get a percentage."
+  - "Lines 6 and 7: a recent mix-up that cost her a free blouse. He should have asked how it happened, how often, and what she has tried since."
+  - "There is no evidence in it at all, because one interview with one person cannot teach a team anything."
+answer: 2
+hints:
+  - Which lines describe something that already happened, and which lines only describe the future?
+  - Look at what the PM says just before each "yes". Who brought the idea into the conversation?
+explanation: |
+  Only lines 6 and 7 describe a real event with a real cost. That is the moment to slow down: "Tell me more. How did you
+  notice? Has it happened before? What do you do now when two customers have the same name?" Instead, in line 8 the PM
+  jumped back to his app.
+
+  * Lines 2, 4 and 9 are polite answers to leading questions about the future. She was told that the app saves time, and
+    she has not paid anything. A repeated leading question gives you more polite answers, not a percentage.
+  * One interview cannot tell you how common a problem is, but it can show you a problem you did not know. "No evidence at
+    all" throws away the best part of the conversation.
+
+  Also notice that the event does not prove a need for an *app*. Perhaps the notebook only needs a phone number next to
+  each name.

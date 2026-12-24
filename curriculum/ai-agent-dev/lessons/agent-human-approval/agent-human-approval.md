@@ -50,6 +50,22 @@ quiz:
       - "The reviewer needs a faster computer"
     answer: 0
     explanation: Too many requests teach people to click yes. Reserve approval for risky actions and make each request easy to judge.
+  - type: output
+    question: What does this print?
+    code: |
+      approved = {"abc": "nadia"}
+      print(approved.pop("abc", None), approved.pop("abc", None))
+    answer: "nadia None"
+    explanation: The first pop removes the approval and returns the name. The second finds nothing, so one approval works only once.
+  - type: choice
+    question: Which action fits "act first, then notify with undo" best?
+    options:
+      - "Sending an email to all customers"
+      - "Deleting a database backup"
+      - "Adding a label to a support ticket"
+      - "Paying a supplier 2 lakh taka"
+    answer: 2
+    explanation: A label is small and easy to remove. The other actions cause damage that cannot be taken back or is very large.
 exercise:
   prompt: >
     Print `auto`, `ask` or `never` for each action. Rules - read actions are `auto`; actions in `NEVER` are `never`; every
@@ -238,6 +254,50 @@ Move **one action type** up one level when the numbers support it, for example a
 or corrected. Write the rule down in advance. Also decide what moves it down again: one serious mistake, or a new model
 version that has not passed the evaluation.
 
+## Another worked example
+
+Not every action needs a yes before it runs. For small changes that can be reversed, the agent acts, tells a person and
+keeps a way to **undo**. This is level 2 on the autonomy ladder above.
+
+```python
+tickets = {17: "open", 18: "open", 19: "closed"}
+journal = []                                    # what was done, and how to reverse it
+notices = []
+
+def close_ticket(ticket_id):
+    before = tickets[ticket_id]
+    if before == "closed":
+        return "nothing to do"
+    tickets[ticket_id] = "closed"
+    journal.append((len(journal) + 1, ticket_id, before))
+    notices.append(f"action {len(journal)}: ticket {ticket_id} closed, undo possible")
+    return "closed"
+
+def undo(action_no, person):
+    for no, ticket_id, before in journal:
+        if no == action_no:
+            if tickets[ticket_id] != "closed":
+                return "cannot undo: the ticket has changed since"
+            tickets[ticket_id] = before
+            return f"reopened {ticket_id} by {person}"
+    return "no such action"
+
+for ticket_id in (17, 18, 19):
+    print(ticket_id, close_ticket(ticket_id))
+print(*notices, sep="\n")
+print(undo(2, "nadia"))
+print(undo(2, "nadia"))
+print(tickets)
+```
+
+What is new here:
+
+* There is no pause. The person is informed **after** the action and can reverse it.
+* The journal stores the old value before the change, because without it there is nothing to go back to.
+* `undo` checks the current state first. Undoing twice, or after someone else changed the ticket, is refused.
+* The output is `17 closed`, `18 closed`, `19 nothing to do`, two notice lines for actions 1 and 2,
+  `reopened 18 by nadia`, `cannot undo: the ticket has changed since` and `{17: 'closed', 18: 'open', 19: 'closed'}`.
+
 ## Common mistakes
 
 * **Asking for everything.** People stop reading and click yes. A gate that nobody reads protects nothing.
@@ -246,6 +306,19 @@ version that has not passed the evaluation.
   again before you run the action.
 * **Rejecting without a reason.** The model will often ask again in other words. Return the reason and count rejections.
 * **No plan for undo.** Prefer actions that can be reversed: a draft, a scheduled send with a delay, or a soft delete.
+
+## Try it yourself
+
+Use the two programs above.
+
+1. In the gate, set `REFUND_AUTO` to `1000`. *Expected:* the call for 900 returns `refunded 900 for order 17` at once,
+   and `gate.pending` is empty at that moment. Delete the later approval lines, because no request is waiting.
+2. After the three first calls, run the gate's `refund` with amount `-5`. *Expected:* `refused`, with a line `by policy`
+   in the audit log.
+3. In the undo program, record who undid each action in a new list and print it. *Expected:* one entry, for action 2 by
+   `nadia`; the refused second attempt adds nothing.
+
+Decide the level of an action before you write its tool.
 
 ## Mini assignment
 

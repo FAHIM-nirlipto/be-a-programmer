@@ -57,6 +57,43 @@ quiz:
       - "It depends on the order in which tests run"
     answer: 1
     explanation: "Unit tests should be FIRST - Fast, Isolated, Repeatable, Self-validating and Timely."
+  - type: output
+    question: "Each test must start from a fresh object. This imitates what goes wrong without @BeforeEach - what does it print?"
+    code: |
+      import java.util.*;
+
+      public class Main {
+          static List<String> cart = new ArrayList<>();
+
+          static void testAddOne() {
+              cart.add("pen");
+              System.out.println(cart.size() == 1 ? "PASS addOne" : "FAIL addOne");
+          }
+
+          static void testAddTwo() {
+              cart.add("book");
+              cart.add("bag");
+              System.out.println(cart.size() == 2 ? "PASS addTwo" : "FAIL addTwo");
+          }
+
+          public static void main(String[] args) {
+              testAddOne();
+              testAddTwo();
+          }
+      }
+    answer: |
+      PASS addOne
+      FAIL addTwo
+    explanation: Both tests share one static list, so the second test finds 3 items instead of 2. The code under test is fine; the tests depend on each other. Creating a new list in @BeforeEach fixes it.
+  - type: choice
+    question: A shipping rule says orders of 1000 taka or more ship free, and cheaper orders pay 60. Which set of inputs is most likely to catch a bug in the rule?
+    options:
+      - "100, 200 and 300"
+      - "999, 1000 and 1001"
+      - "5000 only"
+      - "The same value, 1500, run three times"
+    answer: 1
+    explanation: Mistakes such as writing > instead of >= show up only at the boundary, so test just below, exactly on and just above it.
 exercise:
   prompt: >
     Build a tiny test runner in plain Java (the sandbox has no JUnit). Implement `assertEquals(String name,
@@ -301,6 +338,54 @@ public class Main {
 6. The runnable version shows the core mechanism: compare with `Objects.equals`, count results, catch the expected
    exception. `99 * 50 / 100` is `49` in integer arithmetic, so `99 - 49 = 50`.
 
+## Another worked example
+
+The first example checked one method with a few separate assertions. Now test a rule with a **boundary**: orders of
+1000 taka or more ship free, cheaper orders pay 60, and a negative amount is rejected. One table of rows covers the
+normal and edge cases, and one extra check covers the error, including its message.
+
+```java
+public class Main {
+    static int shippingFee(int orderTotal) {
+        if (orderTotal < 0) throw new IllegalArgumentException("negative total");
+        return orderTotal >= 1000 ? 0 : 60;
+    }
+
+    public static void main(String[] args) {
+        // each row is {input, expected}
+        int[][] rows = { {0, 60}, {999, 60}, {1000, 0}, {1001, 0} };
+        int failed = 0;
+        for (int[] row : rows) {
+            int actual = shippingFee(row[0]);
+            boolean ok = actual == row[1];
+            if (!ok) failed++;
+            System.out.println((ok ? "PASS " : "FAIL ") + row[0] + " -> " + actual);
+        }
+        try {
+            shippingFee(-1);
+            failed++;
+            System.out.println("FAIL -1 (nothing thrown)");
+        } catch (IllegalArgumentException e) {
+            boolean ok = e.getMessage().equals("negative total");
+            if (!ok) failed++;
+            System.out.println((ok ? "PASS " : "FAIL ") + "-1 -> " + e.getMessage());
+        }
+        System.out.println(failed + " failed");
+    }
+}
+```
+
+What is new here:
+
+* The rows are **data**, separate from the checking code. This is what `@ParameterizedTest` with `@CsvSource` does
+  for you in JUnit; adding a case is adding one row.
+* The rows sit around the boundary: `999`, `1000`, `1001`. If somebody changes `>=` to `>`, only the `1000` row
+  fails, and it tells you exactly where the bug is.
+* The `try`/`catch` shows what `assertThrows` does. The line after `shippingFee(-1)` is reached only when nothing was
+  thrown, which is itself a failure.
+* The output is `PASS 0 -> 60`, `PASS 999 -> 60`, `PASS 1000 -> 0`, `PASS 1001 -> 0`, `PASS -1 -> negative total`
+  and finally `0 failed`.
+
 ## Common mistakes
 
 * **Swapping expected and actual.** The test still fails when it should, but the message lies to you.
@@ -313,6 +398,20 @@ public class Main {
   `@BeforeEach` are JUnit 5. A test with the wrong import may silently not run.
 * **Testing private methods directly.** Test through the public behaviour; if a private method needs its own test,
   it may deserve its own class.
+
+## Try it yourself
+
+Three short drills. Use plain Java in the Playground, as in the runnable examples above.
+
+1. **First check.** Write `static int square(int n)` and one check that compares `square(4)` with `16`, printing
+   `PASS square` or `FAIL square`. *Expected:* `PASS square`.
+2. **Break it on purpose.** In the shipping example change `>=` to `>` and run it again. *Expected:* the line
+   `FAIL 1000 -> 60` and, at the end, `1 failed`.
+3. **Table with an error case.** Write `static boolean isAdult(int age)` (18 or more) that throws
+   `IllegalArgumentException` for a negative age. Check `17`, `18`, `19` and `-1`, and print the number of failures.
+   *Expected:* four `PASS` lines and then `0 failed`.
+
+Get into the habit of seeing a test fail once: a test that has never failed may not be checking anything.
 
 ## Mini assignment
 

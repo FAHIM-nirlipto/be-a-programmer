@@ -60,6 +60,25 @@ quiz:
       - "The number of layers needed"
     answer: 1
     explanation: Backprop applies the chain rule to get the gradient of the loss for every weight; an optimiser then updates them.
+  - type: output
+    question: What does this print?
+    code: |
+      def relu(z):
+          return max(0, z)
+
+      h = [relu(2 - 1), relu(-3), relu(0.5 + 0.5)]
+      print(h)
+    answer: "[1, 0, 1.0]"
+    explanation: "ReLU keeps positive values and turns negative ones into 0. 2 - 1 is the int 1, max(0, -3) is 0, and 0.5 + 0.5 is the float 1.0."
+  - type: choice
+    question: You stack five layers but use no activation function between them. What can the network learn?
+    options:
+      - "Any curved boundary, because it has five layers"
+      - "Only what a single linear layer can learn, because a chain of linear steps is still linear"
+      - "XOR, but nothing harder"
+      - "Nothing at all, not even AND"
+    answer: 1
+    explanation: "Composing weighted sums gives another weighted sum. The non-linear activation between layers is what lets depth add expressive power."
 exercise:
   prompt: >
     Complete `neuron(x1, x2)` so it returns the sigmoid of the weighted sum `0.8*x1 - 0.4*x2 + 0.1`.
@@ -201,6 +220,46 @@ for i in range(3):
    (the chain rule). That multiplication, repeated through many layers, *is* backpropagation.
 9. Each step subtracts the gradient. Run it and watch the output climb towards 1 and the loss shrink.
 
+## Another worked example
+
+The first example showed that one neuron can learn AND. Now the problem one neuron cannot solve: **XOR**. A tiny
+network with two hidden neurons solves it. The weights here are chosen by hand, so you can see *what* each neuron does
+without any training.
+
+```python
+def relu(z):
+    return max(0.0, z)
+
+def neuron(inputs, weights, bias, activation):
+    return activation(sum(w * x for w, x in zip(weights, inputs)) + bias)
+
+def step(z):
+    return 1 if z > 0 else 0
+
+def xor_net(x1, x2):
+    # hidden layer: two neurons look at the same inputs
+    h1 = neuron([x1, x2], [1.0, 1.0], 0.0, relu)     # how many inputs are on
+    h2 = neuron([x1, x2], [1.0, 1.0], -1.0, relu)    # fires only when both are on
+    # output neuron combines the two hidden values
+    out = neuron([h1, h2], [1.0, -2.0], -0.5, step)
+    return h1, h2, out
+
+for x1 in (0, 1):
+    for x2 in (0, 1):
+        h1, h2, out = xor_net(x1, x2)
+        print((x1, x2), "hidden:", (h1, h2), "output:", out)
+```
+
+What is new here:
+
+* A **layer** is several neurons reading the same inputs; the next layer reads their outputs. This left-to-right
+  calculation is the **forward pass**.
+* `h1` counts the active inputs and `h2` detects "both". The output says "at least one, but not both".
+* The printed lines are `(0, 0) hidden: (0.0, 0.0) output: 0`, `(0, 1) hidden: (1.0, 0.0) output: 1`,
+  `(1, 0) hidden: (1.0, 0.0) output: 1` and `(1, 1) hidden: (2.0, 1.0) output: 0`.
+* In a real network nobody picks these numbers: backpropagation and gradient descent find weights that play the same
+  roles. A `step` output cannot be trained that way (its slope is zero almost everywhere), so training uses a sigmoid.
+
 ## Common mistakes
 
 * **Thinking one neuron can learn anything.** A single neuron draws one straight line through the input space.
@@ -214,6 +273,19 @@ for i in range(3):
   only runs the forward pass with fixed weights. When you call an LLM API you are doing inference.
 * **Assuming "more layers" always helps.** Deeper networks need more data, careful initialisation and tricks such as
   normalisation; otherwise gradients vanish or explode as they flow backwards.
+
+## Try it yourself
+
+Three short drills. Do the arithmetic by hand before you run anything.
+
+1. **One forward pass.** A neuron has weights `[2.0, -1.0]`, bias `0.5` and ReLU. The inputs are `[1.0, 3.0]`. What
+   does it output? *Expected:* `0.0`, because `z = -0.5`.
+2. **One perceptron update.** With `w = [0.2, 0.2]`, `b = -0.1`, `lr = 0.1`, the input `(1, 0)` has target `0` but the
+   step neuron predicts `1`. Apply the learning rule. *Expected:* `w = [0.1, 0.2]`, `b = -0.2`.
+3. **Change the gate.** Change only the second weight of the output neuron in `xor_net` (the `-2.0`) so that the
+   network computes OR. *Expected:* with `0.0` in that place the outputs for the four inputs are `0, 1, 1, 1`.
+
+If a number surprises you, print `z` before the activation and check it term by term.
 
 ## Mini assignment
 

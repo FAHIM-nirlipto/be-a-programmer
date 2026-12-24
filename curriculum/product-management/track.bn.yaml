@@ -1,0 +1,75 @@
+title: "প্রোডাক্ট ম্যানেজার"
+tagline: "সমাধানযোগ্য একটি সমস্যা খুঁজুন, প্রমাণ করুন, আর টিমকে এমন সমাধানের দিকে নিয়ে যান যা মানুষ ব্যবহার করতেই থাকে।"
+description: "প্রোডাক্ট ম্যানেজার ঠিক করেন কী বানানো হবে এবং কেন, আর তাঁর বিচার হয় ফলাফল দিয়ে, ফিচারের সংখ্যা দিয়ে নয়। আপনি discovery interview, strategy, prioritisation, roadmap, requirement, metric, experiment, pricing ও launch অনুশীলন করবেন। একটি নমুনা ডেটাবেসে SQL দিয়ে কুয়েরি করবেন এবং পাইথনে retention ও experiment-এর ফল হিসাব করবেন, কারণ প্রোডাক্টের সিদ্ধান্তে যাচাই করা যায় এমন প্রমাণ লাগে। উদাহরণে আছে বাংলাদেশি ব্যবহারকারীর প্রোডাক্ট, যেমন মোবাইল পেমেন্ট, ই-কমার্স ও শিক্ষা।"
+outcomes:
+  - "ব্যবহারকারীকে প্রভাবিত না করে interview নিতে এবং যা শুনলেন তা যাচাইযোগ্য সমস্যায় রূপ দিতে পারবেন।"
+  - "এমন product strategy ও outcome roadmap লিখতে পারবেন যা কী করবেন না তা-ও ব্যাখ্যা করে।"
+  - "RICE ও এ ধরনের পদ্ধতিতে prioritise করতে এবং স্কোর কোথায় ভুল পথে নেয় তা বলতে পারবেন।"
+  - "metric ঠিক করতে, funnel ও cohort পড়তে এবং A/B test সঠিকভাবে বিচার করতে পারবেন।"
+  - "পরিষ্কার PRD ও user story লিখতে এবং শেখার পরিকল্পনাসহ launch করতে পারবেন।"
+readiness:
+  - "আপনার টিম কোনো কিছু কেন বানাচ্ছে তা প্রমাণসহ দুই বাক্যে বলতে পারেন।"
+  - "launch-এর পর কোন সংখ্যা বদলানো উচিত এবং না বদলালে কী করবেন তা বলতে পারেন।"
+  - "ভদ্রভাবে এবং গ্রহণযোগ্য কারণ দেখিয়ে কোনো feature request ফিরিয়ে দিতে পারেন।"
+portfolio:
+  - "একটি product case study: research note, problem statement, prioritised বিকল্প, PRD, prototype ও success metric।"
+  - "SQL কুয়েরি, cohort টেবিল ও সুপারিশসহ একটি metric বিশ্লেষণ।"
+stages:
+  - id: prod-discovery
+    title: "সমস্যা খোঁজা"
+    summary: "সমাধান বাছার আগে ভূমিকা, ব্যবহারকারী ও বাজার বোঝা।"
+    modules:
+      - id: prod-intro
+        title: "প্রোডাক্ট ম্যানেজার কী করেন"
+        summary: "output নয় outcome, আর value, usability, feasibility ও viability।"
+      - id: prod-user-research
+        title: "User Research ও Interview"
+        summary: "খোলা প্রশ্ন, bias, sample size এবং নোট থেকে insight।"
+      - id: prod-personas-jobs
+        title: "Persona, Job ও Journey"
+        summary: "ব্যবহারকারীরা কী অর্জন করতে চান তা দিয়ে তাঁদের বর্ণনা।"
+      - id: prod-market-competition
+        title: "বাজার ও প্রতিযোগী"
+        summary: "নিচ থেকে ওপরে বাজারের আকার, বিকল্প ও positioning।"
+  - id: prod-direction
+    title: "দিক ঠিক করা"
+    summary: "strategy, লক্ষ্য ও কঠিন সিদ্ধান্ত।"
+    modules:
+      - id: prod-strategy-vision
+        title: "Vision ও Strategy"
+        summary: "স্পষ্ট লক্ষ্য, সত্যিকারের বাছাই ও জেতার কারণ।"
+      - id: prod-okrs
+        title: "লক্ষ্য ও OKR"
+        summary: "objective, পরিমাপযোগ্য key result ও guardrail।"
+      - id: prod-prioritization
+        title: "Prioritisation"
+        summary: "RICE, value ও effort, Kano, cost of delay এবং এদের ফাঁদ।"
+      - id: prod-roadmaps
+        title: "Roadmap"
+        summary: "now, next, later, outcome theme এবং তারিখ নিয়ে কথা বলা।"
+  - id: prod-build
+    title: "বানানো ও মাপা"
+    summary: "design ও engineering-এর সাথে কাজ, তারপর ফল যাচাই।"
+    modules:
+      - id: prod-prd-stories
+        title: "PRD, Story ও MVP"
+        summary: "টিম যেন সঠিক জিনিস বানাতে পারে তার জন্য ন্যূনতম লেখা।"
+      - id: prod-ux-prototyping
+        title: "UX, Prototype ও Usability Test"
+        summary: "engineering-এর সময় খরচের আগে ধারণা যাচাই।"
+      - id: prod-metrics-analytics
+        title: "Metric, Funnel ও Cohort"
+        summary: "north star, activation, retention এবং SQL দিয়ে event tracking।"
+      - id: prod-experiments
+        title: "Experiment ও A/B Test"
+        summary: "hypothesis, sample size, significance ও peeking।"
+  - id: prod-professional
+    title: "Launch ও বৃদ্ধি"
+    summary: "বাজারে আনা এবং শিখতে থাকা।"
+    modules:
+      - id: prod-pricing-launch
+        title: "Pricing, Unit Economics ও Launch"
+        summary: "pricing model, CAC, LTV, rollout plan ও launch review।"
+      - id: prod-ai-ethics-careers
+        title: "AI প্রোডাক্ট, নৈতিকতা ও ক্যারিয়ার"
+        summary: "অনিশ্চিত output-এর প্রোডাক্ট, dark pattern, privacy এবং প্রথম PM চাকরি।"

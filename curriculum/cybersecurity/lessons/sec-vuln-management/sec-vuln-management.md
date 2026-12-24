@@ -63,6 +63,23 @@ quiz:
       - "It replaced severity with a yes/no exploit flag"
     answer: 0
     explanation: v4.0 (FIRST, 2023) drops Scope, adds AT, and splits impact into the vulnerable system and subsequent systems. Its scores come from a lookup of metric groups, not the v3.1 equation.
+  - type: output
+    question: What does this print?
+    code: |
+      before = {"VULN-1", "VULN-2", "VULN-3"}
+      after = {"VULN-2", "VULN-4"}
+      print(sorted(before - after), sorted(after - before))
+    answer: "['VULN-1', 'VULN-3'] ['VULN-4']"
+    explanation: The first difference holds findings that were reported before and are gone now. The second holds findings that are new in the later scan.
+  - type: choice
+    question: A finding is missing from the rescan because the server was switched off while the scanner ran. What is its status?
+    options:
+      - "Fixed, because the scanner no longer reports it"
+      - "Not verified - the server must be scanned again while it is running"
+      - "A false positive"
+      - "Accepted risk"
+    answer: 1
+    explanation: Silence from a machine that was never checked proves nothing. Closure needs evidence that the check ran and the weakness is gone.
 exercise:
   prompt: >
     Complete `rating(score)` so it returns the CVSS qualitative severity for a score: 0.0 is NONE, 0.1-3.9 LOW,
@@ -238,6 +255,51 @@ for name, cvss, epss, in_kev, exposed in sorted(findings, key=risk_key):
 6. The output puts VULN-2 (only 7.5, but exploited and public) at the top and the 9.8 internal finding below the
    exposed upload bug. That is the whole point: **context changes the order**.
 
+## Another worked example
+
+The first program chose what to fix first. This one does the last step of the loop, **verify**: it compares the scan
+taken before the work with the scan taken after it. It also remembers which machines the second scan really reached.
+
+```python
+before = {
+    ("web-1", "VULN-2"),
+    ("web-1", "VULN-3"),
+    ("files-1", "VULN-1"),
+    ("db-1", "VULN-4"),
+}
+after = {
+    ("web-1", "VULN-3"),
+    ("web-1", "VULN-7"),
+}
+scanned_after = {"web-1", "files-1"}                 # db-1 was not reachable
+
+def status(finding):
+    host, _ = finding
+    if host not in scanned_after:
+        return "NOT VERIFIED"
+    if finding not in before:
+        return "NEW"
+    return "STILL OPEN" if finding in after else "FIXED"
+
+results = {finding: status(finding) for finding in before | after}
+
+for (host, vuln), state in sorted(results.items()):
+    print(f"{host:<8} {vuln}  {state}")
+
+fixed = sum(state == "FIXED" for state in results.values())
+print(f"verified as fixed: {fixed} of {len(before)}")
+```
+
+What is new here:
+
+* A finding is a **pair** of host and weakness. The same weakness on two servers is two pieces of work.
+* `before | after` joins the two sets, so new findings are not lost.
+* The check for an unscanned host comes **first**. Without it, `db-1  VULN-4` would be reported as fixed only
+  because nobody looked; the program prints `NOT VERIFIED` for it.
+* The other rows are `files-1  VULN-1  FIXED`, `web-1    VULN-2  FIXED`, `web-1    VULN-3  STILL OPEN` and
+  `web-1    VULN-7  NEW`.
+* The last line is `verified as fixed: 2 of 4`, the honest number to report.
+
 ## Common mistakes
 
 * **Treating the CVSS base score as the priority.** It ignores exploitation, exposure and business value.
@@ -247,6 +309,19 @@ for name, cvss, epss, in_kev, exposed in sorted(findings, key=risk_key):
 * **Accepting risk forever.** An exception needs an owner, a reason and an expiry date.
 * **Hand-rounding scores** with normal rounding: CVSS always rounds **up** to one decimal.
 * **Scanning without permission.** Only scan systems you own or are authorised in writing to test.
+
+## Try it yourself
+
+Three short drills. Run them on your own computer and compare with the expected result.
+
+1. **Read a vector.** Split `AV:N/AC:L/PR:L/UI:R` into a dictionary and print the values of `PR` and `UI`.
+   *Expected:* `L R`.
+2. **Order by probability.** Sort `[("A", 0.02), ("B", 0.91), ("C", 0.15)]` by EPSS from highest to lowest and print
+   the letters. *Expected:* `B C A`.
+3. **Count by severity.** Use `rating` and `Counter` on the scores `9.8, 7.5, 6.1, 8.8`. *Expected:* one
+   `CRITICAL`, two `HIGH` and one `MEDIUM`.
+
+A number on its own is not a plan, so give every finding an owner and a date.
 
 ## Mini assignment
 

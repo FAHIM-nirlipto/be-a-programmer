@@ -45,6 +45,27 @@ quiz:
       - "They only work with 0/1 features"
     answer: 1
     explanation: Whether area is in sqft or m², the same rows fall on each side of the matching threshold.
+  - type: output
+    question: What does this print?
+    code: |
+      tree = ("age", 30, "no", ("income", 50, "no", "yes"))
+      def predict(node, row):
+          while isinstance(node, tuple):
+              feature, t, left, right = node
+              node = left if row[feature] <= t else right
+          return node
+      print(predict(tree, {"age": 45, "income": 70}), predict(tree, {"age": 25, "income": 90}))
+    answer: "yes no"
+    explanation: The first row goes right at age and right again at income. The second stops at the left leaf of the root, so income is never asked.
+  - type: choice
+    question: A regression tree was trained on areas between 500 and 2000 sqft. What does it predict for 5000 sqft?
+    options:
+      - "A price about 2.5 times the price at 2000 sqft"
+      - "The value of the leaf that holds the largest areas"
+      - "An error"
+      - "0"
+    answer: 1
+    explanation: A tree only returns leaf values learned from training rows. Every area above the last threshold lands in the same leaf.
 exercise:
   prompt: >
     Find the best split for one feature, like a tree does. Print `root gini G` for all labels, then try every
@@ -249,9 +270,52 @@ print(dict(zip(features, tree.feature_importances_.round(3))))
    class as a leaf. Otherwise it stores `(feature, threshold, left_subtree, right_subtree)` and recurses.
 5. `predict` walks from the root, going left or right at each question until it reaches a leaf.
 6. `show` prints the tree as nested if/else rules - the model *is* readable code.
-7. In scikit-learn, comparing train and test scores for several depths shows overfitting directly: the unlimited
-   tree scores best on training data but not on test data. `export_text` prints the rules and
-   `feature_importances_` shows how much total impurity reduction each feature produced.
+7. In scikit-learn, compare train and test scores for several depths. With scikit-learn 1.x, depth 2 gives 0.932 / 0.9,
+   while depth 4 and the unlimited tree both give 0.932 / 0.84: the extra questions only hurt the test result.
+   `min_samples_leaf=5` stops the tree early; without it, the unlimited tree memorises the training data (train 1.0).
+   The test set is small, so do not trust a difference of a few points: use cross-validation. `export_text` prints the
+   rules and `feature_importances_` shows how much total impurity reduction each feature produced.
+
+## Another worked example
+
+Trees can predict numbers too. Here one split of a **regression tree** estimates delivery time from distance. A
+leaf predicts the mean of its rows, and a split is scored by squared error instead of Gini.
+
+```python
+km = [1, 2, 3, 4, 8, 9, 10]
+minutes = [12, 14, 13, 17, 40, 44, 42]
+
+
+def sse(values):
+    mean = sum(values) / len(values)
+    return sum((v - mean) ** 2 for v in values)
+
+
+best = None
+for a, b in zip(km, km[1:]):
+    t = (a + b) / 2
+    left = [m for d, m in zip(km, minutes) if d <= t]
+    right = [m for d, m in zip(km, minutes) if d > t]
+    score = sse(left) + sse(right)
+    if best is None or score < best[0]:
+        best = (score, t, sum(left) / len(left), sum(right) / len(right))
+
+score, t, low, high = best
+print(f"root error: {sse(minutes):.1f}")
+print(f"split at km <= {t}: error {score:.1f}")
+print(f"leaves: {low} and {high}")
+for d in (2.5, 7, 50):
+    print(d, "km ->", low if d <= t else high)
+```
+
+What is new here:
+
+* **Squared error** plays the role that Gini played: it measures how far the rows in a node are from the node's
+  own prediction.
+* The output starts with `root error: 1366.0`, then `split at km <= 6.0: error 22.0`: one question removes almost
+  all of the error.
+* The leaves are means: `leaves: 14.0 and 42.0`.
+* `2.5 km -> 14.0`, `7 km -> 42.0`, and `50 km -> 42.0` as well: a tree cannot extrapolate.
 
 ## Common mistakes
 
@@ -262,6 +326,15 @@ print(dict(zip(features, tree.feature_importances_.round(3))))
   the training range.
 * **Instability:** a few changed rows can produce a very different tree. Forests fix this by averaging many trees.
 * **Scaling features for a tree** - harmless but wasted effort.
+
+## Try it yourself
+
+1. Compute the Gini impurity of `[0, 0, 1]`. *Expected:* `0.444`.
+2. Compute the Gini impurity of the three-class node `["a", "a", "b", "c"]`. *Expected:* `0.625`.
+3. A parent `[1, 1, 1, 0, 0, 0]` is split into `[1, 1, 1, 0]` and `[0, 0]`. Compute the weighted Gini and the
+   gain. *Expected:* `0.25` and `0.25`.
+
+Always weight each child by its number of rows.
 
 ## Mini assignment
 

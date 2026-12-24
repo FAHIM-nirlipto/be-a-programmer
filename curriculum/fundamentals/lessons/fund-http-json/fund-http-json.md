@@ -53,6 +53,19 @@ quiz:
       - "Nothing, it is just a newer name"
     answer: 1
     explanation: HTTPS wraps HTTP in TLS, which encrypts the traffic and uses a certificate to prove the server's identity.
+  - type: output
+    question: What does this print?
+    code: |
+      import json
+      data = json.loads('{"items": [{"price": 20}, {"price": 35}], "coupon": null}')
+      print(len(data["items"]), data["items"][1]["price"], data["coupon"])
+    answer: "2 35 None"
+    explanation: The array becomes a list with two dicts, index 1 is the second item, and JSON null becomes Python None.
+  - type: choice
+    question: A client sends a POST request whose body is broken JSON. Which status code should a good API return?
+    options: ["200 OK", "400 Bad Request", "404 Not Found", "301 Moved Permanently"]
+    answer: 1
+    explanation: The mistake is in what the client sent, so it is a 4xx error, and 400 means the request itself is bad.
 ---
 
 ## Why it matters
@@ -198,6 +211,53 @@ with urllib.request.urlopen("https://api.example.com/students/42") as resp:
 7. In the `norun` example, `urlopen` sends a real `GET` request. `resp.status` is the status code and
    `resp.read()` returns the body as bytes, which we decode to text and then parse.
 
+## Another worked example
+
+You are writing the server side of a small to-do API. It must choose the right status code for good requests and for
+bad ones, including a body that is not valid JSON.
+
+```python
+import json
+
+todos = {1: "Buy milk"}
+
+def handle(method, path, body=""):
+    if path == "/api/todos" and method == "POST":
+        try:
+            data = json.loads(body)
+        except json.JSONDecodeError:
+            return 400, {"error": "body is not valid JSON"}
+        if "title" not in data:
+            return 400, {"error": "title is required"}
+        new_id = max(todos, default=0) + 1
+        todos[new_id] = data["title"]
+        return 201, {"id": new_id, "title": data["title"]}
+    if path == "/api/todos/1" and method == "DELETE":
+        if todos.pop(1, None) is None:
+            return 404, {"error": "not found"}
+        return 204, None
+    return 404, {"error": "not found"}
+
+requests = [
+    ("POST", "/api/todos", '{"title": "Call mum"}'),
+    ("POST", "/api/todos", "{title: oops}"),
+    ("DELETE", "/api/todos/1", ""),
+    ("DELETE", "/api/todos/1", ""),
+]
+for method, path, body in requests:
+    status, answer = handle(method, path, body)
+    print(method, status, json.dumps(answer))
+```
+
+What is new here:
+
+* `try` / `except json.JSONDecodeError` catches bad input, so the server answers with `400` instead of crashing.
+* `201 Created` reports that something new now exists, and the body returns its id.
+* `204 No Content` means "done, and there is nothing to send back".
+* Deleting the same thing twice gives `404` the second time, because it is already gone.
+* The output is `POST 201 {"id": 2, "title": "Call mum"}`, `POST 400 {"error": "body is not valid JSON"}`,
+  `DELETE 204 null` and `DELETE 404 {"error": "not found"}`.
+
 ## Common mistakes
 
 * **Single quotes in JSON.** `{'name': 'Rina'}` is valid Python but **invalid JSON**. JSON strings and keys always
@@ -217,6 +277,19 @@ with urllib.request.urlopen("https://api.example.com/students/42") as resp:
 import json
 json.loads("{'name': 'Rina'}")   # json.decoder.JSONDecodeError: Expecting property name enclosed in double quotes
 ```
+
+## Try it yourself
+
+Extend the worked example and check the status codes.
+
+1. Send a `POST` with the body `{"name": "x"}`.
+   *Expected:* `400` with `title is required`.
+2. Send `GET /api/todos`, before adding any code for it.
+   *Expected:* `404`.
+3. Add a branch so that `GET /api/todos` returns `200` and all the to-dos, then send that request first.
+   *Expected:* `GET 200 {"1": "Buy milk"}` (JSON keys are always strings).
+
+Decide the status code first, then write the code that produces it.
 
 ## Mini assignment
 

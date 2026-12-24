@@ -68,6 +68,28 @@ quiz:
       - "It removes the need for an API key"
     answer: 1
     explanation: API calls spend almost all their time waiting on the network. Overlapping those waits is what makes async useful for I/O-bound work.
+  - type: output
+    question: What does this print?
+    code: |
+      def numbers():
+          yield from [1, 2, 3]
+
+      g = numbers()
+      print(sum(g))
+      print(sum(g))
+    answer: |
+      6
+      0
+    explanation: "The first sum consumes the generator. The second one receives no items and returns 0, with no error."
+  - type: choice
+    question: A dataclass declares `confidence` as `float`. What happens when you pass the string "high"?
+    options:
+      - "Python raises TypeError when the object is created"
+      - "The string is converted to a float automatically"
+      - "The object is created and holds the string, because type hints are not checked at run time"
+      - "The field is left empty"
+    answer: 2
+    explanation: "A standard dataclass does not validate types. Validate where the data enters your program, with explicit checks or a library such as pydantic."
 exercise:
   prompt: >
     An LLM labelled some support tickets. Complete the two comprehensions: `confident` must keep only the
@@ -250,6 +272,65 @@ pip freeze > requirements.txt   # exact versions, so teammates get the same envi
 7. Invalid replies are reported, not crashed on. In production you would log them and perhaps retry with a stricter
    prompt.
 
+## Another worked example
+
+The first example classified texts one batch at a time. Before any of that, raw data usually needs cleaning. Here a
+pipeline of **generators** reads JSON Lines (one JSON object per line), drops broken and duplicate records, and
+reports what it threw away.
+
+```python
+import json
+from collections import Counter
+
+RAW = [
+    '{"id": 1, "text": "Refund please"}',
+    '{"id": 2, "text": "App crashes"}',
+    'not json',
+    '{"id": 3, "text": "refund please "}',
+    '{"id": 4}',
+    '{"id": 5, "text": "Cannot log in"}',
+]
+
+def parse(lines, stats):
+    for line in lines:
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError:
+            stats["bad_json"] += 1
+            continue
+        if isinstance(row.get("text"), str):
+            yield row
+        else:
+            stats["no_text"] += 1
+
+def dedupe(rows, stats):
+    seen = set()
+    for row in rows:
+        key = row["text"].strip().lower()
+        if key in seen:
+            stats["duplicate"] += 1
+            continue
+        seen.add(key)
+        yield row
+
+stats = Counter()
+clean = dedupe(parse(RAW, stats), stats)
+print("before reading:", dict(stats))
+print([row["id"] for row in clean])
+print(dict(stats))
+print(list(clean))
+```
+
+What is new here:
+
+* Generators are **chained**: `dedupe` pulls from `parse`, one record at a time, so no stage builds a full list. With a
+  real file you would pass the open file object instead of `RAW`.
+* `before reading: {}` is printed first: creating the pipeline runs nothing until something consumes it.
+* Then come `[1, 2, 5]` and `{'bad_json': 1, 'duplicate': 1, 'no_text': 1}`. Record 3 is a duplicate only after
+  `strip().lower()` normalises it.
+* The last line prints `[]`, because the generator is already used up.
+* Counting rejects matters: a silent filter can throw away half a dataset without anyone noticing.
+
 ## Common mistakes
 
 * **Building a list where a generator would do.** `all_rows = list(read_rows())` on a 20 GB file ends with a
@@ -265,6 +346,19 @@ pip freeze > requirements.txt   # exact versions, so teammates get the same envi
 * **Installing into the global Python.** Two projects needing different `torch` versions cannot share one
   interpreter. One `.venv` per project, and pin versions (`requirements.txt`, or a lock file from a tool such as
   `uv` or `poetry`).
+
+## Try it yourself
+
+Three short drills, each only a few lines long.
+
+1. **Build a vocabulary.** From `["red", "green", "red", "blue"]`, make a word-to-id dict over the sorted unique words.
+   *Expected:* `{'blue': 0, 'green': 1, 'red': 2}`.
+2. **Batch it.** Pass `range(7)` to the `batched` function above with size 3 and print every batch. *Expected:*
+   `[0, 1, 2]`, `[3, 4, 5]`, `[6]`.
+3. **Reject a trap.** Call `parse_reply("hi", '{"label": "praise", "confidence": true}')`. *Expected:* `None`. Then
+   remove the `bool` check, run it again and explain the new result.
+
+Try each drill from memory before you scroll back to the examples.
 
 ## Mini assignment
 

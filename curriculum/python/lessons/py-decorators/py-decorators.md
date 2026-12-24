@@ -84,6 +84,33 @@ quiz:
       - "The order is random"
     answer: 0
     explanation: Decorators apply bottom-up. When called, a's wrapper runs first and calls b's wrapper.
+  - type: output
+    question: What does this print?
+    code: |
+      def loud(func):
+          print("decorating", func.__name__)
+          return func
+
+      @loud
+      def ping():
+          print("ping")
+
+      print("ready")
+      ping()
+    answer: |
+      decorating ping
+      ready
+      ping
+    explanation: The decorator body runs once, when the def statement is executed, not each time the function is called.
+  - type: choice
+    question: What happens if a wrapper calls the original function but has no return statement?
+    options:
+      - "The original return value is passed through automatically"
+      - "Every call of the decorated function returns None"
+      - "Python raises SyntaxError"
+      - "The function runs twice"
+    answer: 1
+    explanation: The caller gets the wrapper's return value. Without return that is None, whatever the original computed.
 exercise:
   prompt: >
     Write a decorator `log_calls` that prints `calling <name> with <args>` before running the function and
@@ -276,6 +303,61 @@ print(fib.cache_info())
 7. `@functools.cache` (Python 3.9+) stores results by arguments, turning the exponential naive Fibonacci into a
    linear one. `functools.lru_cache(maxsize=128)` is the bounded version. Both require hashable arguments.
 
+## Another worked example
+
+The first example added timing, retrying and caching. Decorators can also **register** functions and **guard** them.
+This is how web frameworks connect a URL or a command name to your code.
+
+```python
+import functools
+
+COMMANDS = {}
+
+
+def command(name):
+    def decorator(func):
+        COMMANDS[name] = func          # remember it
+        return func                    # and give it back unchanged
+    return decorator
+
+
+def admin_only(func):
+    @functools.wraps(func)
+    def wrapper(user, *args):
+        if user != "admin":
+            return f"{user}: not allowed to {func.__name__}"
+        return func(user, *args)
+    return wrapper
+
+
+@command("hello")
+def greet(user):
+    return f"hello {user}"
+
+
+@command("wipe")
+@admin_only
+def wipe(user, table):
+    return f"{user} wiped {table}"
+
+
+print(sorted(COMMANDS))
+print(COMMANDS["hello"]("rina"))
+print(COMMANDS["wipe"]("rina", "orders"))
+print(COMMANDS["wipe"]("admin", "logs"))
+print(wipe.__name__, greet.__name__)
+```
+
+What is new here:
+
+* **A decorator does not have to wrap.** `command` only stores the function in a dict and returns it, so `greet`
+  behaves exactly as before. The first two lines are `['hello', 'wipe']` and `hello rina`.
+* **A guard may skip the original function.** `admin_only` returns early, so `rina: not allowed to wipe` is printed
+  and `wipe` never runs. The admin call prints `admin wiped logs`.
+* **Order matters.** `admin_only` is applied first, so the dict stores the guarded version. With the two lines swapped,
+  `COMMANDS` would hold the unprotected function - a real security bug.
+* `functools.wraps` keeps the names, so the last line is `wipe greet`.
+
 ## Common mistakes
 
 * **Not returning the result** from the wrapper.
@@ -287,6 +369,19 @@ print(fib.cache_info())
 * **Skipping `functools.wraps`**, which breaks introspection, documentation and some frameworks.
 * **Caching functions with side effects or mutable arguments.** `@cache` on a function that reads the clock or takes
   a list either returns stale data or raises `TypeError: unhashable type: 'list'`.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, and compare with the expected result.
+
+1. **Shout.** Write `shout` that upper-cases the text returned by any function, and use it on a function returning
+   `"hi there"`. *Expected:* `HI THERE`.
+2. **Count calls.** Write `counted` that stores the number of calls in `wrapper.calls`. Call the decorated function
+   three times and print the attribute. *Expected:* `3`.
+3. **With an argument.** Write `repeat(n)` so that `@repeat(3)` calls the function three times and returns a list of
+   the results. Use it on a function that returns `"ok"`. *Expected:* `['ok', 'ok', 'ok']`.
+
+If a decorated function suddenly returns `None`, check the `return` in your wrapper first.
 
 ## Mini assignment
 

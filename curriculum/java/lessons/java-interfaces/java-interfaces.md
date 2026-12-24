@@ -304,6 +304,69 @@ public class Main {
 6. Only the card is `Refundable`; pattern matching with `instanceof` calls `refund` safely, and the cash payment
    reports `false`.
 
+## Another worked example
+
+An invoice in an accounting app must be both printable and exportable. Both interfaces offer a default method with the
+same name, so the class has to settle the conflict itself.
+
+```java
+interface Printable {
+    String title();
+
+    default String describe() { return "Printable " + title(); }
+}
+
+interface Exportable {
+    String toCsv();
+
+    default String describe() { return "CSV " + toCsv(); }
+}
+
+interface Document extends Printable, Exportable {    // an interface can extend many interfaces
+    String COMPANY = "Acme Ltd";                      // implicitly public static final
+
+    @Override
+    default String describe() {                       // resolve the clash once
+        return Printable.super.describe() + " | " + Exportable.super.describe();
+    }
+}
+
+class Invoice implements Document {
+    private final int number;
+    private final int amount;
+
+    Invoice(int number, int amount) {
+        this.number = number;
+        this.amount = amount;
+    }
+
+    @Override
+    public String title() { return "Invoice #" + number; }
+
+    @Override
+    public String toCsv() { return number + "," + amount; }
+}
+
+public class Main {
+    public static void main(String[] args) {
+        Document doc = new Invoice(7, 4500);
+        System.out.println(Document.COMPANY);
+        System.out.println(doc.describe());
+        Exportable export = doc;
+        System.out.println(export.toCsv());
+    }
+}
+```
+
+What is new here:
+
+* `Document extends Printable, Exportable` combines two contracts into one. `Invoice` implements only `Document` but
+  must still provide `title()` and `toCsv()`.
+* Two inherited defaults with the same signature are a compile error until one type overrides the method.
+  `Printable.super.describe()` picks a specific parent's version.
+* `COMPANY` is a constant, used through the interface name.
+* The program prints `Acme Ltd`, `Printable Invoice #7 | CSV 7,4500` and `7,4500`.
+
 ## Common mistakes
 
 * **Forgetting `public` on the implementation** → `attempting to assign weaker access privileges; was public`.
@@ -316,6 +379,19 @@ public class Main {
   String describe()`, it must override `describe()` and can pick one with `Payable.super.describe()`.
 * **Interfaces for everything.** An interface with exactly one implementation and no realistic second one (or no
   test double) can be unnecessary ceremony.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, then compare with the expected result.
+
+1. **First contract.** Declare `interface Speaker { String speak(); }`, implement it in `Robot` returning `"beep"`, and
+   call it through a `Speaker` variable. *Expected:* `beep`.
+2. **Default method.** Add `default String shout() { return speak().toUpperCase() + "!"; }` to `Speaker` and print
+   `shout()` for the robot without changing `Robot`. *Expected:* `BEEP!`.
+3. **Two contracts.** Make `Phone` implement both `Speaker` and a new `interface Chargeable { int battery(); }`. Return
+   `"ring"` and `80` and print them on one line. *Expected:* `ring 80`.
+
+If the compiler mentions "weaker access privileges", you forgot `public`.
 
 ## Mini assignment
 

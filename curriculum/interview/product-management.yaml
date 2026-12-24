@@ -1,0 +1,403 @@
+id: product-management
+title: Product Manager Interview
+track: product-management
+questions:
+  - id: prod-iq-1
+    type: concept
+    difficulty: easy
+    question: What is the difference between output and outcome? Give an example.
+    keyPoints: ["output is what the team ships", "outcome is what changes for users or the business", "target and review date before the start", "a change after a release is not automatically caused by it"]
+    answer: |
+      **Output** is what the team produces, such as a new form or a release. **Outcome** is what changes because of it.
+
+      Example: a school admission service releases a confirmation page with a form number. The page is output. The outcome
+      is that calls asking "Did you receive my form?" fall from 62 to under 20 a week at the same two schools.
+
+      I report both, but I agree on the target and on the review date before the work starts. If the number does not move,
+      we change the solution or remove it. I am also careful with the word "because": a number can move after a release
+      for another reason, such as a festival, so for important decisions I prefer an experiment.
+  - id: prod-iq-2
+    type: concept
+    difficulty: easy
+    question: How does the work of a product manager differ from that of a project manager and a business analyst?
+    keyPoints: ["PM: right thing and did it help", "project manager: time, budget, scope", "business analyst: needs and rules", "one person may do several jobs, the questions stay different"]
+    answer: |
+      They answer different questions.
+
+      * **Product manager**: is this the right thing to build, and did it help? Typical artifacts are the strategy, the
+        roadmap and the success metrics.
+      * **Project manager**: will this piece of work finish in time, in budget and in scope? Typical artifacts are the
+        plan and the risk register.
+      * **Business analyst**: what exactly does the organisation need, and which rules apply? Typical artifacts are
+        requirements, process models and decision tables.
+
+      Take a clinic that wants online booking. The product manager asks whether patients will book at night, and whether
+      that reduces the morning calls. The business analyst finds out what happens if a doctor is on leave. The project
+      manager makes sure that it is ready before the old phone contract ends. In a small company one person may do all
+      three, and then it helps to know which question you are answering at the moment.
+  - id: prod-iq-3
+    type: technical
+    difficulty: easy
+    question: You have 40 minutes with a shopkeeper who sells on credit. How do you run the interview?
+    keyPoints: ["consent first", "last real event instead of the future", "no idea of your own on the table", "silence and small follow-up questions", "count people, not mentions"]
+    answer: |
+      First I explain the purpose, ask for permission to take notes, and say that there are no wrong answers. I start with
+      an easy question: "What did you do in the shop yesterday?"
+
+      The main part is about the **last real event**: "Tell me about the last time somebody paid later. What happened
+      first? And then? Can you show me the notebook?" I avoid "Would you use an app for this?", because people are polite
+      and guess about the future. After an answer I wait a moment, or ask "Why was that a problem?" At the end I ask what I
+      forgot, and whom else I should talk to.
+
+      I keep our idea out of the conversation. On the same day I write clean notes with P1 instead of the name. After five
+      to eight people from the same group I tag the notes and count people. I would report "4 of 6 people" and never "67% of
+      shopkeepers".
+    challenge: prod-user-research-ch-read-transcript
+  - id: prod-iq-4
+    type: concept
+    difficulty: medium
+    question: What makes a product strategy good? How do you test one that you are shown?
+    keyPoints: ["diagnosis, choice, coherent actions", "reason to win", "opposite test", "no test", "names the fact that would prove it wrong"]
+    answer: |
+      A good strategy has an honest **diagnosis**, a **choice** with a price, and a few **actions** that support each other.
+      It also says why we can win where others cannot, for example depots in the right streets.
+
+      I use two quick tests. The **opposite test**: "We focus on quality" has no sensible opposite, so it says nothing. "We
+      serve small shops near our depots, not households" has one. The **no test**: I ask for three good ideas that the
+      strategy rejects. If nobody can name one, the team has a wish list.
+
+      Then I look for a line such as "We are wrong if, after three months, fewer than 4 in 10 shops order every week." It
+      shows that the authors are ready to learn. "Grow 40%" is a goal and not a strategy, because it does not tell anybody
+      what to do differently tomorrow.
+    challenge: prod-strategy-vision-ch-read-strategy-page
+  - id: prod-iq-5
+    type: technical
+    difficulty: medium
+    question: Estimate the market for a fee collection tool for coaching centres in one city. Talk me through it.
+    keyPoints: ["bottom-up from countable customers", "each filter is an assumption", "yearly price with units", "own capacity in year one", "research the assumption with the largest swing"]
+    answer: |
+      I build it from the **bottom up**, and I say clearly that these inputs are assumptions. Suppose we can count 800
+      centres in a directory. 60% have more than 100 students, which leaves 480. Half of those collect fees by hand: 240.
+      If 25% would pay, we have 60 customers. At 1,000 taka a month, or 12,000 a year, that is **720,000 taka a year**.
+
+      Then I check our own capacity. If one salesperson can win two centres a month, the first year brings at most 24
+      customers, whatever the market size is.
+
+      Next I change one assumption at a time. The number of centres may be wrong by 10%, but "would pay" could be 5% or 35%.
+      So I would not spend a week on the directory. I would offer ten centres a small paid trial. I also mention the
+      competitors that are easy to forget: a notebook, a spreadsheet, and doing nothing.
+    challenge: prod-market-competition-ch-bottom-up-sizing
+  - id: prod-iq-6
+    type: technical
+    difficulty: medium
+    question: A team shows you this key result - "Launch the new mobile app by June". What is wrong with it, and how would you rewrite it?
+    keyPoints: ["it is a task", "start, target and date", "could we do it and still help nobody", "progress = (now - start) / (target - start)", "guardrail"]
+    answer: |
+      It is a **task**. We could launch the app and still help nobody. I would ask what should become better for whom, and
+      which number would show it.
+
+      For example: *Objective: every parent can finish the admission form on a phone, alone.* Key result: "Parents who
+      finish on a phone rise from 52% to 70% by the end of the quarter." The launch moves into the weekly plan. I add a
+      **guardrail**, such as "incomplete forms stay under 5%", so that nobody reaches the target by removing important
+      questions.
+
+      I measure progress as (now - start) / (target - start). At 61% we are halfway, (61 - 52) / (70 - 52) = 50%, and not at
+      61 / 70 = 87%. The formula also works for numbers that should fall. If we do not know the start value, measuring it is
+      the first job.
+    challenge: prod-okrs-ch-progress-report
+  - id: prod-iq-7
+    type: technical
+    difficulty: medium
+    question: How do you calculate RICE, and when would you not follow the ranking?
+    keyPoints: ["reach x impact x confidence / effort", "same period for every reach", "must-do items are not scored", "close scores are equal", "bets that serve the strategy"]
+    answer: |
+      Score = reach × impact × confidence / effort. An SMS with the form number reaches 5,000 parents a month, impact 0.5,
+      confidence 100%, effort 0.5 person-months: 5,000 × 0.5 × 1.0 / 0.5 = **5,000**. "Save and continue" with 4,000, 1, 80%
+      and 2 gets **1,600**. So the SMS comes first.
+
+      I do not follow the ranking blindly in four cases:
+
+      * Laws, security holes and signed contracts are planned first and not scored.
+      * 1,600 and 1,500 are the same number for people who estimate. A cheap test decides.
+      * RICE prefers small, safe improvements. A new customer group has little reach today, so that question belongs to
+        the strategy.
+      * The order in time can depend on the cost of delay or on a fixed date.
+
+      I also change the weakest estimate and look whether the first place survives. Finally, everyone who suggested an idea
+      gets the decision, the reason and the date when we look again.
+    challenge: prod-prioritization-ch-rice-ranking
+  - id: prod-iq-8
+    type: technical
+    difficulty: easy
+    question: Write a user story with acceptance criteria for showing the receiver's name before a money transfer.
+    keyPoints: ["a real role, not 'user'", "benefit is included", "Given, When, Then", "error and abuse cases", "nothing about the code"]
+    answer: |
+      > As a person sending money, I want to see whose number it is before I enter my PIN, so that I notice a typing mistake
+      > while nothing has happened yet.
+
+      * **Given** the number belongs to Rahima Khatun, **when** I enter it and tap "Next", **then** I see "Rahima K." above
+        the PIN field.
+      * **Given** the number has no wallet, **when** I tap "Next", **then** I see "No wallet for this number", and the PIN
+        field does not appear.
+      * **Given** the name cannot be loaded within 5 seconds, **then** I am told so, and I can go back or continue.
+      * **Given** I have checked 10 numbers within an hour, **when** I enter another one, **then** I see no name.
+
+      The first case is the sunny day. The others need the conversation with design, engineering and testing. The last one
+      protects people from strangers who collect names. The story says what a person can do, and leaves the technical
+      solution to the engineers.
+    challenge: prod-prd-stories-ch-story-check
+  - id: prod-iq-9
+    type: sql
+    difficulty: medium
+    question: Using the shop database (customers, orders, payments), list the customers who paid for two or more orders, with the number of orders and the date of the last one.
+    keyPoints: ["join orders and payments", "COUNT(DISTINCT o.id)", "HAVING filters groups", "an unpaid order is only a wish"]
+    answer: |
+      ```sql
+      SELECT c.name, COUNT(DISTINCT o.id) AS paid_orders, MAX(date(o.ordered_at)) AS last_order
+      FROM customers c
+      JOIN orders o ON o.customer_id = c.id
+      JOIN payments p ON p.order_id = o.id
+      GROUP BY c.id, c.name
+      HAVING COUNT(DISTINCT o.id) >= 2
+      ORDER BY paid_orders DESC, c.name;
+      ```
+
+      In the sample data this returns three people: Arif Chowdhury with 3 orders, Bristy Saha with 2 and Fuad Hasan with 2.
+
+      The join with `payments` removes orders without a payment. `COUNT(DISTINCT o.id)` counts an order once, even if it was
+      paid in two parts. `HAVING` works on the finished groups, and `WHERE` would work on single rows.
+
+      As a product manager I would not stop at the list. I would ask these people what they were doing when they ordered
+      again, because the data shows who came back but not why.
+    challenge: prod-metrics-analytics-ch-second-order
+  - id: prod-iq-10
+    type: sql
+    difficulty: hard
+    question: Build a cohort table by month of the first paid order. How many customers bought again within 90 days? The data ends on 2025-08-12.
+    keyPoints: ["first date per customer", "window counted from the customer's own start", "incomplete windows are unknown, not zero", "denominator is the cohort with a complete window"]
+    answer: |
+      The trap is the end of the data. A customer who started in June has not had 90 days yet, so the result is **unknown**
+      and not "did not come back".
+
+      ```sql
+      WITH paid AS (
+          SELECT o.customer_id, date(o.ordered_at) AS day
+          FROM orders o
+          JOIN payments p ON p.order_id = o.id
+      ), first_order AS (
+          SELECT customer_id, MIN(day) AS first_day
+          FROM paid
+          GROUP BY customer_id
+      ), flags AS (
+          SELECT f.first_day,
+                 date(f.first_day, '+90 days') <= '2025-08-12' AS complete,
+                 EXISTS (SELECT 1 FROM paid p
+                         WHERE p.customer_id = f.customer_id
+                           AND p.day > f.first_day
+                           AND p.day <= date(f.first_day, '+90 days')) AS came_back
+          FROM first_order f
+      )
+      SELECT strftime('%Y-%m', first_day) AS cohort,
+             COUNT(*) AS people,
+             SUM(complete) AS window_complete,
+             SUM(CASE WHEN complete THEN came_back END) AS came_back_90d
+      FROM flags
+      GROUP BY cohort
+      ORDER BY cohort;
+      ```
+
+      | cohort | people | window_complete | came_back_90d |
+      |---|---|---|---|
+      | 2025-01 | 2 | 2 | 1 |
+      | 2025-03 | 3 | 3 | 0 |
+      | 2025-05 | 1 | 1 | 0 |
+      | 2025-06 | 2 | 0 | NULL |
+
+      So 1 of 6 customers with a complete window came back, and 2 are not known yet. With six people this is a check of the
+      query and not a finding. The code uses the date functions of SQLite, and other databases write them differently.
+    challenge: prod-metrics-analytics-ch-second-order
+  - id: prod-iq-11
+    type: technical
+    difficulty: hard
+    question: An A/B test ends with A 1,200 of 8,000 (15.0%) and B 1,264 of 8,000 (15.8%), p-value 0.16. A colleague says "84% sure, let us release". What do you say?
+    keyPoints: ["p-value is not the chance that B is better", "range contains zero", "check group sizes and guardrails", "sample too small for a 1-point effect", "follow the rule written before the start"]
+    answer: |
+      First I correct the reading. A p-value of 0.16 means: if both versions were the same, a difference at least this large
+      would appear in about 16 of 100 tests. It does **not** mean that B is better with a chance of 84%.
+
+      Then I look at the difference and its 95% range: +0.8 points, from about -0.3 to +1.9. It contains zero, so we have
+      not shown an effect. We have also not shown that there is none.
+
+      I check the size. If 1 point was the smallest effect that matters, the rule of thumb asks for 16 × 0.15 × 0.85 / 0.01² =
+      **20,400 people per group**. We had 8,000, so the test was too small for this question.
+
+      What we do depends on the decision rule from the plan. If it says "range contains zero: do not release", we do not. I
+      would not simply extend the test until it looks good, because that is **peeking**. Good options are a new test with
+      the right size, or a bolder change that can have a larger effect. If B is cheaper to run, we may still choose it, but
+      then we say that cost was the reason.
+    challenge: prod-experiments-ch-uneven-groups
+  - id: prod-iq-12
+    type: coding
+    difficulty: medium
+    question: Write a small function that says how many people an A/B test needs and how many days it must run.
+    keyPoints: ["16 x p x (1 - p) / d squared", "round up", "two groups", "whole weeks", "half the effect needs four times as many"]
+    answer: |
+      ```python
+      from math import ceil
+
+      def plan(rate, effect, users_per_day):
+          """rate in percent, effect in percentage points"""
+          per_group = ceil(16 * rate * (100 - rate) / effect ** 2)
+          days = ceil(2 * per_group / users_per_day)
+          weeks = ceil(days / 7)
+          return per_group, weeks * 7
+
+      print(plan(40, 4, 345))
+      print(plan(40, 2, 345))
+      ```
+
+      ```text
+      (2400, 14)
+      (9600, 56)
+      ```
+
+      The 16 stands for the usual settings, 5% false alarms and 80% power. I round up everywhere and take whole weeks,
+      because people behave differently on a Friday.
+
+      The second line is the message for the team: **half the effect needs four times as many people**, here 56 days and not
+      14. If that is too long, I test a bolder change, choose a metric earlier in the funnel, or use interviews instead.
+      If the metric is "active in week 1", we also wait until the last person's week is complete.
+    challenge: prod-experiments-ch-how-long
+  - id: prod-iq-13
+    type: debugging
+    difficulty: medium
+    question: Week 4 retention fell from 50% to 20% in one week. How do you investigate?
+    keyPoints: ["measurement before behaviour", "did the denominator change", "unfinished cohorts", "segments: channel, version, phone", "then ask users"]
+    answer: |
+      I check the **measurement** first, because a jump like this in one week is often not a change in behaviour.
+
+      1. Did the definition of "active", the event or the app version change? Is data missing for a day?
+      2. What is in the **denominator**? If marketing won many users last week, and the report counts them although they have
+         not reached week 4, the percentage falls without a single person leaving. Those cohorts are unknown, not zero.
+      3. I look at cohorts, one row per week of joining. Do all rows fall, or only one?
+      4. I split by channel, app version and type of phone. If only one version falls, I look for an error in that release.
+      5. I check the calendar: Eid, exams, salary days, a competitor's offer, an interruption at a bank.
+
+      If the fall is real, I talk to five to eight people who stopped. Until then I tell the director: "We see the number, we do
+      not know the reason yet, and I will have an answer by Wednesday." Stopping a campaign because of a wrong denominator
+      would be an expensive mistake.
+    challenge: prod-metrics-analytics-ch-falling-retention
+  - id: prod-iq-14
+    type: technical
+    difficulty: hard
+    question: A subscription costs 3,000 taka a month, with variable costs of 600, CAC of 24,000 and monthly churn of 4%. Sales wants to halve the price. What do you calculate, and what do you recommend?
+    keyPoints: ["margin, LTV, payback", "variable costs stay", "churn needed to break even", "CAC and price belong together", "test with a real offer"]
+    answer: |
+      | | Today | Half price |
+      |---|---|---|
+      | Price | 3,000 | 1,500 |
+      | Margin per month | 2,400 | 900 |
+      | LTV at 4% churn | 60,000 | 22,500 |
+      | LTV / CAC | 2.5 | 0.9 |
+      | Payback | 10 months | 27 months |
+
+      Half the price is **not** half the margin. The variable costs stay, so the margin falls by more than 60%. With the same
+      CAC and churn we lose money on each customer, and more customers would make it worse.
+
+      To reach today's LTV, churn would have to fall to 900 / 60,000 = 1.5%. To reach today's monthly margin we would need
+      2.7 times as many customers.
+
+      So I would not change the price for everybody. I would first ask why sales loses deals. Perhaps the value is not clear,
+      or small customers need less. Then a smaller plan that people buy **without a sales visit** could work, because the CAC
+      falls too. I would test it with a real offer to a limited group, and leave the price of existing customers alone. All
+      these numbers are estimates, so I would also show a worse case.
+    challenge: prod-pricing-launch-ch-lifetime-value
+  - id: prod-iq-15
+    type: system-design
+    difficulty: hard
+    question: Design an AI assistant that answers parents' questions about school admission. How do you decide when it may answer alone?
+    keyPoints: ["is AI needed at all", "evaluation set with real anonymous questions", "cost of a mistake against cost of a person", "minimum for each group", "way to a person, weekly sample, off switch"]
+    answer: |
+      First I ask if we need it. If 60% of the questions are "Did you receive my form?", a confirmation page solves them.
+
+      For the rest I collect an **evaluation set** of 100 to 300 real questions with names removed and with approved answers.
+      It includes difficult ones, and Bangla, English and Banglish.
+
+      Next come the wrong answers. Suppose that a wrong deadline costs 300 taka on average and an answer from a person 15. Then
+      I try several confidence limits on the set and choose the one with the lowest total cost. The limit is a product
+      decision, not a technical one. I also set a minimum for **each group** before I see the numbers: 90% on average can hide
+      68% for Banglish.
+
+      The flow: forbidden topics such as refunds, complaints and health go to a person. Low confidence goes to a person.
+      Otherwise the assistant answers with the source, says that a program wrote it, and offers "Ask a person".
+
+      Every week somebody checks a sample of 20 answers, and corrected ones go into the set. One named colleague may switch it
+      off. My success metric is "questions solved without a second contact", and the guardrail is the number of wrong answers
+      found in the sample.
+    challenge: prod-ai-ethics-careers-ch-threshold
+  - id: prod-iq-16
+    type: behavioral
+    difficulty: medium
+    question: Tell me about a time when you said no to a powerful person. (Model answer with an invented case - use your own story.)
+    keyPoints: ["find the problem behind the request", "evidence and strategy, not taste", "an alternative with a date", "say what was right in the request", "result, including what was not perfect"]
+    answer: |
+      **Situation.** Our sales director wanted a loan calculator in our wallet app before Eid. Engineering said two weeks. We had
+      no loans and no lending partner.
+
+      **Task.** I had to protect the team's goal, and also find out what the director had really heard.
+
+      **Action.** I did not answer in the meeting. I asked her who had said it and when. Three shopkeepers had asked about loans at
+      a fair. In our support log, 11 of 40 conversations were about customers who pay late, so the need for cash was real. I
+      told her: "You are right about the pain. A calculator without a loan will disappoint them. Give me a week, and I will talk
+      to eight shopkeepers." I wrote down the decision, the reason and the date.
+
+      **Result.** Six of the eight wanted help with collecting money from their customers. We tested a simple payment reminder
+      first. The director presented it herself. What I would do better: I told the engineers too late, and they had already
+      started a draft.
+
+      I want to show that a no has a reason, an alternative and a date.
+    challenge: prod-intro-ch-loan-calculator-request
+  - id: prod-iq-17
+    type: behavioral
+    difficulty: medium
+    question: Describe a product decision of yours that failed. What did you change afterwards? (Model answer with an invented case - use your own story.)
+    keyPoints: ["own decision, not somebody else's fault", "target before the launch", "real numbers", "decision after the review", "a changed habit"]
+    answer: |
+      **Situation.** I was responsible for a sharing link that let garment factories show the state of an order to their buyers. Our
+      goal was that 40% of the factories would share a link within four weeks.
+
+      **What happened.** We reached 31%. Support got 212 calls, and 140 of them had the same question: "Can the buyer see my
+      prices?"
+
+      **My mistake.** I had tested the page with buyers, but not with factory owners, although they had something to lose. I had
+      improved the pull and overlooked the anxiety.
+
+      **What we did.** The review was already in the calendar, so nobody had to ask for it. We added the sentence "prices are
+      hidden", stopped further work for very small factories, because they know their buyers personally, and set a date and a
+      limit for giving up.
+
+      **What I changed.** Every test plan of mine now has the line "Who could lose something here?", and I invite one person from
+      support to the usability tests. I tell this story with the real numbers, because a failure without numbers sounds like an
+      excuse.
+  - id: prod-iq-18
+    type: behavioral
+    difficulty: medium
+    question: A sales colleague has promised a customer a feature "by the end of March". Your forecast says April or May. What do you do?
+    keyPoints: ["contact quickly", "find out what depends on the date", "range with a confidence level", "correct the customer's information together", "prevent the next promise"]
+    answer: |
+      I call the colleague on the same day, without blame, because every day makes the wrong date stronger. I ask what exactly was
+      promised, in which words, and what the customer has planned with it. Is it a **fixed date**, such as an admission day or a
+      contract, or a wish?
+
+      Then I check the forecast with the team. I give a range from our own data, for example "50% by mid-April, 85% by the first
+      week of May", and I say what could change it.
+
+      If the date is fixed, we look for a thin slice that solves the main problem by then, perhaps with some work done by hand. I do
+      not promise overtime in the name of the team.
+
+      We correct the message to the customer **together**: what they get by when, how sure we are, and when they will hear from us
+      again. A clear correction in January is less expensive than a surprise on 31 March.
+
+      Afterwards I fix the cause. Sales gets a customer version of the roadmap, with problems under now and next, and without dates
+      that have no confidence level. And I offer to answer date questions within a day.
+    challenge: prod-roadmaps-ch-promise-in-an-email

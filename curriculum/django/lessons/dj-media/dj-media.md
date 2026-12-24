@@ -47,6 +47,23 @@ quiz:
       print(re.sub(r"(?u)[^-\w.]", "", name))
     answer: "my_poster_final.png"
     explanation: This is what Django's get_valid_filename does - spaces become underscores and anything other than letters, digits, -, _ and . is removed.
+  - type: output
+    question: What does this print?
+    code: |
+      name = "Report.FINAL.PDF"
+      ext = name.rsplit(".", 1)[1].lower() if "." in name else ""
+      print(ext, ext in {"jpg", "png"})
+    answer: "pdf False"
+    explanation: Only the text after the last dot is the extension, and lower() makes the comparison case-insensitive. pdf is not in the allowed set.
+  - type: choice
+    question: An organiser replaces an event's poster with a new one. What happens to the old file by default?
+    options:
+      - "Django deletes it at once"
+      - "It stays in storage until your own code or a cleanup job removes it"
+      - "It is moved into STATIC_ROOT"
+      - "It is overwritten even if the new file has another name"
+    answer: 1
+    explanation: Django does not delete old files when a FileField changes or a row is deleted. You clean up deliberately, so that a file another row still uses is not lost.
 exercise:
   prompt: >
     Write `validate_upload(name, size)`. Check the extension first: it is the text after the last dot, compared
@@ -240,6 +257,43 @@ print("MEDIA_URL + name =", "/media/" + sorted(stored)[0])
 6. `clean_poster` and `FileExtensionValidator` reject bad files before anything is saved. The exercise writes the
    same checks in plain Python.
 
+## Another worked example
+
+Campus Events also lets organisers attach a PDF schedule. A file called `schedule.pdf` may really be anything, so
+besides the extension and the size we check the first bytes of the file, called its **magic number**.
+
+```python
+MAX_BYTES = 1024 * 1024
+SIGNATURES = {"pdf": b"%PDF-", "png": b"\x89PNG"}
+
+def check_attachment(name, content):
+    ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
+    if ext not in SIGNATURES:
+        return "rejected: type"
+    if len(content) > MAX_BYTES:
+        return "rejected: size"
+    if not content.startswith(SIGNATURES[ext]):
+        return "rejected: content does not match extension"
+    return "ok"
+
+uploads = [
+    ("schedule.pdf", b"%PDF-1.7 ..."),
+    ("schedule.pdf", b"<script>alert(1)</script>"),
+    ("notes.txt", b"hello"),
+    ("big.pdf", b"%PDF-" + b"0" * MAX_BYTES),
+]
+for name, content in uploads:
+    print(f"{name}: {check_attachment(name, content)}")
+```
+
+What is new here:
+
+* The check looks at the file's content, which a simple rename cannot fake.
+* The order is cheap first: extension, then size, then content.
+* A matching signature does not prove a file is safe. It is one more layer, not the only one.
+* The output is `schedule.pdf: ok`, then `schedule.pdf: rejected: content does not match extension`, then
+  `notes.txt: rejected: type`, then `big.pdf: rejected: size`.
+
 ## Common mistakes
 
 * **Missing `enctype="multipart/form-data"`.** The form validates as if no file was chosen.
@@ -252,6 +306,20 @@ print("MEDIA_URL + name =", "/media/" + sorted(stored)[0])
   disk. Clean up deliberately (a periodic job or explicit `poster.delete(save=False)`).
 * **Using `{{ event.poster.url }}` when there is no file** - it raises *The 'poster' attribute has no file
   associated with it*. Wrap it in `{% if event.poster %}`.
+
+## Try it yourself
+
+Use the functions from this lesson in a plain Python file.
+
+1. Call `get_valid_filename("  my  CV (v2).pdf ")`.
+   *Expected:* `my__CV_v2.pdf` (two underscores, because there were two spaces).
+2. Add `"jpg": b"\xff\xd8\xff"` to `SIGNATURES` and check `("a.JPG", b"\xff\xd8\xff\xe0")`.
+   *Expected:* `a.JPG: ok`.
+3. Write `poster_path(slug, filename)` that returns `posters/<slug>/<cleaned filename>` and call it with
+   `("ai-meetup", "final poster.png")`.
+   *Expected:* `posters/ai-meetup/final_poster.png`.
+
+Try to break your own validator with strange names before an attacker does.
 
 ## Mini assignment
 

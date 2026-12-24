@@ -68,6 +68,32 @@ quiz:
       - "SyntaxError"
     answer: 1
     explanation: Equal objects must have equal hashes, so Python removes the default hash. Define __hash__ too (or use a frozen dataclass).
+  - type: output
+    question: What does this print?
+    code: |
+      class A:
+          def who(self):
+              return "A"
+
+      class B(A):
+          def who(self):
+              return "B+" + super().who()
+
+      class C(B):
+          pass
+
+      print(C().who())
+    answer: "B+A"
+    explanation: C has no who, so Python finds B.who on the MRO. Inside it, super() continues to A.who.
+  - type: choice
+    question: Which design fits "a Library has many Books"?
+    options:
+      - "class Library(Book)"
+      - "class Book(Library)"
+      - "A Library object that keeps a list of Book objects"
+      - "One class with both names"
+    answer: 2
+    explanation: "\"Has a\" is composition. Inheritance is for \"is a\" relationships, and a library is not a kind of book."
 exercise:
   prompt: >
     `Rectangle.area` should be a read-only **property**, and setting `width` to a negative number should raise
@@ -250,6 +276,67 @@ except AttributeError as e:
 8. `isinstance(s, Account)` is `True`: a savings account *is an* account. Prefer `isinstance` over comparing
    `type(x) == ...`, because it respects inheritance.
 
+## Another worked example
+
+The first example extended a concrete class. Another common design is a base class that fixes the **steps** of a job
+and lets each subclass fill in one of them. It also needs objects that can be compared and sorted.
+
+```python
+class Notifier:
+    def __init__(self, user: str):
+        self.user = user
+
+    def send(self, text: str) -> str:          # the shared steps
+        return f"{self.channel()} to {self.user}: {self.format(text)}"
+
+    def channel(self) -> str:
+        raise NotImplementedError("subclasses must name a channel")
+
+    def format(self, text: str) -> str:
+        return text
+
+    def __eq__(self, other):
+        if not isinstance(other, Notifier):
+            return NotImplemented
+        return (type(self), self.user) == (type(other), other.user)
+
+    def __hash__(self):
+        return hash((type(self), self.user))
+
+    def __lt__(self, other):
+        return self.user < other.user
+
+
+class Email(Notifier):
+    def channel(self) -> str:
+        return "email"
+
+
+class Sms(Notifier):
+    def channel(self) -> str:
+        return "sms"
+
+    def format(self, text: str) -> str:
+        return super().format(text)[:10]       # reuse, then shorten
+
+
+queue = [Sms("tamim"), Email("rina"), Email("rina")]
+for n in sorted(set(queue)):
+    print(n.send("Your order has shipped"))
+print(Email("rina") == Sms("rina"), Email("rina") == "rina")
+```
+
+What is new here:
+
+* **One method in the parent calls methods the children override.** `send` is written once. `Sms` changes only
+  `channel` and `format`.
+* **`NotImplementedError` marks a step a subclass must supply.** Creating a plain `Notifier` works, but calling
+  `send` on it fails with that message.
+* **`__eq__` with `__hash__`** lets `set` remove the duplicate `Email("rina")`, and **`__lt__`** lets `sorted` order
+  the rest by user: `email to rina: Your order has shipped`, then `sms to tamim: Your order`.
+* **Different classes are not equal here**, and comparing with a string gives `False` because both sides answer
+  "not implemented". The last line is `False False`.
+
 ## Common mistakes
 
 * **Inheritance for code reuse only.** If "B is a kind of A" sounds wrong, use **composition** instead (B *has an*
@@ -263,6 +350,19 @@ except AttributeError as e:
   with a verb name such as `load_report()` instead.
 * **Deep inheritance trees.** More than two or three levels make code hard to follow. Python favours small classes,
   composition and duck typing.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, and compare with the expected result.
+
+1. **Override.** Write `Bird` with `move()` returning `flies`, and `Penguin(Bird)` returning `swims`. Loop over one of
+   each and print the results. *Expected:* `flies` and `swims`.
+2. **Dunder.** Write `Playlist` that keeps a list of titles and supports `len(p)` and `"Intro" in p`. *Expected:* for
+   `["Intro", "Outro"]` the output is `2 True`.
+3. **Property.** Write `Person(first, last)` with a read-only property `full_name`. Change `first` from `"Ana"` to
+   `"Mina"` and print `full_name` again. *Expected:* `Ana Roy` and then `Mina Roy`.
+
+Before you inherit, say the sentence "a child is a parent" aloud. If it sounds wrong, use an attribute instead.
 
 ## Mini assignment
 

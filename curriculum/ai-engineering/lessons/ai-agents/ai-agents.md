@@ -55,6 +55,27 @@ quiz:
       - "Nothing - this cannot be automated"
     answer: 1
     explanation: When the steps are known in advance, a deterministic workflow is cheaper, faster, easier to test and safer.
+  - type: output
+    question: What does this print?
+    code: |
+      spent, limit, step = 0, 10, 0
+      for cost in [3, 4, 5, 1]:
+          if spent + cost > limit:
+              break
+          spent += cost
+          step += 1
+      print(step, spent)
+    answer: "2 7"
+    explanation: The third action would bring the total to 12, so the loop stops before running it.
+  - type: choice
+    question: Why does each step of a long agent run usually cost more than the step before it?
+    options:
+      - "Providers raise the price during the day"
+      - "The model is called with a history that keeps growing, so there are more input tokens each time"
+      - "Tools become slower with use"
+      - "The temperature increases automatically"
+    answer: 1
+    explanation: Every action and observation is re-sent on the next call. A step limit alone does not show this growth; a budget does.
 exercise:
   prompt: >
     The scripted "model" below never says FINAL. Add a step limit so the loop stops after `MAX_STEPS` actions and
@@ -159,7 +180,7 @@ import json
 
 def calculator(expression):
     allowed = set("0123456789+-*/(). ")
-    if not set(expression) <= allowed:
+    if not set(expression) <= allowed or "**" in expression:   # "**" could freeze the program
         return {"error": "only arithmetic is allowed"}
     return {"value": eval(expression, {"__builtins__": {}})}   # safe only because of the whitelist above
 
@@ -206,8 +227,9 @@ print("trace length:", len(trace))
 
 ## Step-by-step walkthrough
 
-1. Two tools are registered. `calculator` whitelists characters before evaluating - never pass model text to
-   `eval` without such a strict check (or, better, use a proper expression parser).
+1. Two tools are registered. `calculator` whitelists characters and refuses `**` (a huge power such as `9**9**9`
+   would freeze the program) before evaluating - never pass model text to `eval` without such a strict check (or,
+   better, use a proper expression parser).
 2. `model_decide` stands in for the LLM. In production it would send the goal, tool schemas and history, and parse
    the tool call from the reply.
 3. `run_agent` loops at most `max_steps` times - the `for ... range` makes the limit impossible to forget.
@@ -217,6 +239,51 @@ print("trace length:", len(trace))
    too, giving the model a chance to recover.
 7. The function always returns a stop reason. Try `max_steps=2` and see the agent stop honestly instead of
    pretending it finished.
+
+## Another worked example
+
+A step limit says nothing about money. This agent keeps searching without success, and each call costs more because
+the history grows. A **budget guard** checks the price before the step runs. The price is hypothetical.
+
+```python
+import json
+
+PRICE_PER_1K = 0.002          # hypothetical dollars per 1000 tokens
+MAX_COST = 0.02
+
+def fake_model(history):
+    # each call re-reads the whole history, so it gets more expensive every step
+    tokens = 800 + 1500 * len(history)
+    return {"tool": "search", "args": {"page": len(history) + 1}}, tokens
+
+def search(page):
+    return f"page {page}: nothing useful"
+
+def run_agent(max_steps=10):
+    history, spent = [], 0.0
+    for step in range(1, max_steps + 1):
+        decision, tokens = fake_model(history)
+        cost = tokens / 1000 * PRICE_PER_1K
+        if spent + cost > MAX_COST:
+            return f"budget limit before step {step}", spent, history
+        spent += cost
+        observation = search(**decision["args"])
+        history.append({"call": decision, "observation": observation})
+        print(f"step {step}: tokens={tokens} spent=${spent:.4f}")
+    return f"step limit {max_steps} reached", spent, history
+
+reason, spent, history = run_agent()
+print("stop reason:", reason)
+print(f"total ${spent:.4f} after {len(history)} actions")
+```
+
+What is new here:
+
+* The guard is `spent + cost > MAX_COST`, checked **before** the money is spent, so the budget is never exceeded.
+* Real APIs report tokens after a call, so in production you estimate the next call from the size of the history.
+* The three steps cost more and more: 800, 2300 and 3800 tokens. The output ends with
+  `budget limit before step 4` and `total $0.0138 after 3 actions`.
+* The step limit of 10 is still there as a second safety net. An agent should have several independent limits.
 
 ## Common mistakes
 
@@ -229,6 +296,19 @@ print("trace length:", len(trace))
   add agentic freedom only where it is needed.
 * **Irreversible actions without confirmation.** Draft the email; let the human press Send.
 * **Unbounded history.** Long runs overflow the context window; summarise older observations.
+
+## Try it yourself
+
+Three short drills on the budget guard.
+
+1. **A bigger budget.** Set `MAX_COST = 0.1`.
+   *Expected:* `budget limit before step 9`, after 8 actions.
+2. **The other limit.** Set `MAX_COST = 1`.
+   *Expected:* `step limit 10 reached`, after 10 actions.
+3. **Trim the history.** Keep `MAX_COST = 0.1`, but count only the last 2 history items in the token formula.
+   *Expected:* `step limit 10 reached`, because the cost per step stops growing.
+
+Read the trace after every run; it tells you which guard fired and why.
 
 ## Mini assignment
 

@@ -71,6 +71,31 @@ quiz:
           print(e)
     answer: "age cannot be negative: -3"
     explanation: raise creates the exception with a message; `as e` binds it, and printing it shows the message.
+  - type: output
+    question: What does this print?
+    code: |
+      def f():
+          try:
+              print("try")
+              return "from try"
+          finally:
+              print("finally")
+
+      print(f())
+    answer: |
+      try
+      finally
+      from try
+    explanation: finally runs after the return value is chosen but before the function actually hands it back.
+  - type: choice
+    question: "`except Exception` is written above `except ValueError` in the same try statement. What happens when a ValueError is raised?"
+    options:
+      - "Both blocks run"
+      - "The except Exception block runs, and the ValueError block can never be reached"
+      - "Python picks the most specific block, so ValueError runs"
+      - "It is a SyntaxError"
+    answer: 1
+    explanation: "The clauses are checked from top to bottom and the first match wins. ValueError is a subclass of Exception, so put the specific clause first."
 exercise:
   prompt: >
     The list contains some invalid entries. Convert each item to an int, skip the bad ones, and print the sum of
@@ -245,6 +270,57 @@ Output:
 unknown product: 'coffee'
 ```
 
+## Another worked example
+
+The first example handled errors right where they happened. In larger programs a low-level error is often
+**translated** into an error that makes sense to the caller, and a failed batch item is reported without stopping
+the others.
+
+```python
+class ConfigError(Exception):
+    """A problem in the settings, explained in the application's own words."""
+
+
+def read_port(settings):
+    try:
+        port = int(settings["port"])
+    except KeyError as err:
+        raise ConfigError("port is missing") from err
+    except ValueError as err:
+        raise ConfigError(f"port is not a number: {settings['port']!r}") from err
+    if not 0 < port < 65536:
+        raise ConfigError(f"port out of range: {port}")
+    return port
+
+
+servers = {
+    "web": {"port": "8080"},
+    "db": {},
+    "cache": {"port": "six"},
+    "mail": {"port": "70000"},
+}
+
+for name, settings in servers.items():
+    try:
+        port = read_port(settings)
+    except ConfigError as error:
+        cause = type(error.__cause__).__name__
+        print(f"{name}: {error} (cause: {cause})")
+    else:
+        print(f"{name}: listening on {port}")
+```
+
+What is new here:
+
+* **Translating exceptions.** Callers of `read_port` need to know only `ConfigError`, not whether a `KeyError` or a
+  `ValueError` happened inside.
+* **`raise ... from err` keeps the original** in `__cause__`, and a traceback would show both.
+* **Your own checks raise the same type.** The range test has no original error, so `__cause__` is `None` and its
+  type name prints as `NoneType`.
+* **One bad entry does not stop the loop.** The output is `web: listening on 8080`,
+  `db: port is missing (cause: KeyError)`, `cache: port is not a number: 'six' (cause: ValueError)` and
+  `mail: port out of range: 70000 (cause: NoneType)`.
+
 ## Common mistakes
 
 * **Bare `except:` or `except Exception: pass`.** Silent failure. Catch what you expect; at least log the rest.
@@ -255,6 +331,19 @@ unknown product: 'coffee'
   an obviously possible empty list.
 * **Losing the original error.** When translating exceptions, chain them: `raise ConfigError("bad file") from err`.
 * **Returning from `finally`.** A `return` in `finally` swallows any exception - avoid it.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, and compare with the expected result.
+
+1. **Safe lookup.** Write `price_of(prices, name)` that returns the price, or `0` after catching `KeyError`. Print
+   the result for `"tea"` and `"milk"` with `prices = {"tea": 20}`. *Expected:* `20` and `0`.
+2. **Two exception types.** Write `half(value)` that returns `int(value) / 2`, or the text `bad input` for both
+   `ValueError` and `TypeError`. Call it with `"10"`, `"x"` and `None`. *Expected:* `5.0`, `bad input`, `bad input`.
+3. **Raise your own.** Define `TooYoungError(Exception)`, raise it from `register(age)` when `age < 13`, and print
+   the message for `register(9)`. *Expected:* a message of your choice that contains `9`.
+
+Write down which exception you expect **before** you run the code; guessing and checking teaches you the common types.
 
 ## Mini assignment
 

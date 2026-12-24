@@ -60,6 +60,22 @@ quiz:
       - "When the cache is stored in memory"
     answer: 1
     explanation: Similar is not the same. Use a strict threshold, include user or tenant in the key, and skip caching for personal data.
+  - type: output
+    question: What does this print?
+    code: |
+      base = 0.5
+      print([base * 2 ** (attempt - 1) for attempt in (1, 2, 3, 4)])
+    answer: "[0.5, 1.0, 2.0, 4.0]"
+    explanation: Exponential backoff doubles the waiting time after every failed attempt.
+  - type: choice
+    question: Why add random jitter to retry delays?
+    options:
+      - "To make logs harder to read"
+      - "So that many clients that failed together do not all retry at the same moment"
+      - "To make retries faster than the first request"
+      - "Because servers reject whole numbers"
+    answer: 1
+    explanation: Synchronised retries arrive as a new spike and can keep an overloaded server down.
 exercise:
   prompt: >
     Complete `lookup(model, prompt, temperature)` for an exact-match response cache. Only cache when temperature is 0
@@ -216,7 +232,7 @@ for size in (1, 4, 8):
     print(f"batch={size}: each request {latency} ms, all 8 done in {total} ms, {tps:.0f} tokens/s")
 ```
 
-Second, the API layer's guard rails, also runnable: a semaphore limits concurrency and `wait_for` enforces a deadline.
+Second, the API layer's guard rails, also runnable: a semaphore limits concurrency and `asyncio.timeout` enforces a deadline.
 
 ```python
 import asyncio
@@ -275,6 +291,54 @@ for chunk in stream:
 6. `delta.content` can be missing or `None` in some chunks (the first chunk often carries only the role), so the
    client checks it before printing.
 
+## Another worked example
+
+The first examples protected the server. This one is about being a polite **client** of it: retry only what can
+succeed later, wait longer each time and give up before the user stops caring. No real waiting happens here.
+
+```python
+import random
+
+class TransientError(Exception):
+    pass
+
+def call_with_retry(send, max_attempts=4, deadline_s=10.0, base_s=0.5):
+    waited = 0.0
+    for attempt in range(1, max_attempts + 1):
+        status = send()
+        if status == 200:
+            return f"ok on attempt {attempt}"
+        if status not in (429, 503):
+            return f"gave up: {status} is not retryable"
+        if attempt == max_attempts:
+            break
+        delay = base_s * 2 ** (attempt - 1)
+        delay += random.uniform(0, delay / 2)          # jitter
+        if waited + delay > deadline_s:
+            return "gave up: deadline"
+        waited += delay
+        print(f"  attempt {attempt} got {status}, waiting")
+    return f"gave up after {max_attempts} attempts"
+
+def server(*statuses):
+    replies = iter(statuses)
+    return lambda: next(replies)
+
+random.seed(1)
+print(call_with_retry(server(503, 429, 200)))
+print(call_with_retry(server(400)))
+print(call_with_retry(server(503, 503, 503, 503)))
+print(call_with_retry(server(503, 503, 200), deadline_s=1.0))
+```
+
+What is new here:
+
+* Only `429` and `503` are retried. A `400` returns at once with `gave up: 400 is not retryable`.
+* The delay doubles each time and gets random **jitter** added. `random.seed(1)` makes this run repeatable.
+* There are two separate limits: attempts and total waiting time. The third case ends with
+  `gave up after 4 attempts`; the last one, with a 1-second deadline, prints `gave up: deadline`.
+* The first case recovers: two waiting lines and then `ok on attempt 3`.
+
 ## Common mistakes
 
 * **Unbounded queues.** Accepting every request means latency grows without limit; reject early instead.
@@ -290,6 +354,19 @@ for chunk in stream:
   length.
 * **Exposing the inference server directly.** Keep it on a private network behind the API layer that handles
   authentication.
+
+## Try it yourself
+
+Three short drills on the retry function.
+
+1. **No trouble.** Call it with `server(200)`.
+   *Expected:* `ok on attempt 1` and no waiting line.
+2. **Less patience.** Use `max_attempts=2` with `server(503, 503, 200)`.
+   *Expected:* `gave up after 2 attempts`.
+3. **One more status.** Make `502` retryable and call it with `server(502, 200)`.
+   *Expected:* one waiting line, then `ok on attempt 2`.
+
+A retry policy is part of the server's capacity plan, so write down why each status is in the list.
 
 ## Mini assignment
 

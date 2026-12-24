@@ -52,6 +52,21 @@ quiz:
       console.log(0.1 + 0.2 === 0.3, typeof null);
     answer: "false object"
     explanation: Floating-point numbers are approximate (0.30000000000000004), and typeof null is "object" - a historical bug kept for compatibility.
+  - type: output
+    question: What does this print?
+    code: |
+      const a = { name: "Rina", tags: ["new"] };
+      const b = { ...a };
+      b.name = "Karim";
+      b.tags.push("vip");
+      console.log(a.name, a.tags.length);
+    answer: "Rina 2"
+    explanation: Spread copies only the first level. name is a separate value in the copy, but both objects still point to the same tags array.
+  - type: choice
+    question: A delivery charge of 0 is valid. Which expression keeps it and uses 60 only when the charge is null or undefined?
+    options: ["charge || 60", "charge ?? 60", "charge && 60", "charge == 60"]
+    answer: 1
+    explanation: "?? falls back only for null and undefined. || also replaces 0, an empty string and false."
 exercise:
   prompt: >
     Complete `summary(orders)` so it returns an object with the number of PAID orders (`paidCount`) and their total
@@ -184,16 +199,75 @@ console.log(products.find(p => p.id === 4)?.name, products.some(p => p.stock ===
 6. `find` returns the first matching item or `undefined`; optional chaining `?.` avoids a crash if nothing matches.
    `some` answers "is there at least one?".
 
+## Another worked example
+
+The first example read and reshaped a list of products. This one **changes** data that is nested two levels deep -
+an order with a customer and a list of lines - without touching the original. It also shows the trap that a single
+spread does not protect you from.
+
+```javascript
+const order = {
+  id: 501,
+  customer: { name: "Mitu", city: "Khulna" },
+  lines: [
+    { sku: "RICE", qty: 2, price: 90 },
+    { sku: "OIL", qty: 1, price: 180 },
+  ],
+};
+
+const shallow = { ...order };
+shallow.customer.city = "Dhaka";                       // also changes order!
+console.log("after shallow copy:", order.customer.city);
+
+const moved = { ...order, customer: { ...order.customer, city: "Sylhet" } };
+console.log(order.customer.city, "->", moved.customer.city);
+
+const more = {
+  ...order,
+  lines: order.lines.map(l => (l.sku === "OIL" ? { ...l, qty: l.qty + 1 } : l)),
+};
+const total = o => o.lines.reduce((sum, l) => sum + l.qty * l.price, 0);
+console.log("totals:", total(order), total(more));
+console.log("unchanged line reused:", more.lines[0] === order.lines[0]);
+
+const backup = structuredClone(order);
+backup.lines[0].qty = 99;
+console.log("original qty:", order.lines[0].qty);
+```
+
+What is new here:
+
+* `{ ...order }` is a **shallow** copy: `shallow.customer` is the very same object as `order.customer`, so the
+  first line printed is `after shallow copy: Dhaka`.
+* To change a nested value, spread **every level on the path** to it. The next line is `Dhaka -> Sylhet`.
+* `map` plus spread updates one line of an array; the other line is reused, not copied. The output is
+  `totals: 360 540` and `unchanged line reused: true`.
+* `structuredClone` makes a deep copy, so editing the backup leaves the order alone: `original qty: 2`.
+
 ## Common mistakes
 
 * **Using `==`.** `"0" == false` is `true`. Use `===`.
 * **Mutating shared data.** `const copy = original;` copies the *reference*, not the object. Changing `copy`
-  changes `original`. Use spread or `structuredClone` for deep copies.
+  changes `original`. Use spread for a shallow copy, or `structuredClone` for a deep copy.
 * **Forgetting `return` in a block-bodied arrow.** `arr.map(x => { x * 2 })` returns `undefined` for every item;
   write `x => x * 2` or `x => { return x * 2; }`.
 * **`reduce` without an initial value** on an empty array throws a `TypeError`.
 * **Floating-point money.** `0.1 + 0.2` is `0.30000000000000004`. Store money as integer poisha/cents.
 * **`const` confusion.** `const list = []; list.push(1);` is allowed - `const` stops reassignment, not mutation.
+
+## Try it yourself
+
+Three short drills. Run each one with `node` or in the Playground.
+
+1. **Squares of the even numbers.** From `[1, 2, 3, 4, 5, 6]`, use `filter` and `map`, then print the result joined
+   with commas. *Expected:* `4,16,36`.
+2. **Longest name.** Use `reduce` on `["Rina", "Ayesha", "Karim"]` to find the longest string.
+   *Expected:* `Ayesha`.
+3. **Count by city.** For `["Dhaka", "Sylhet", "Dhaka", "Dhaka"]`, build an object of counts with `reduce` and print
+   it with `JSON.stringify`. *Expected:* `{"Dhaka":3,"Sylhet":1}`.
+
+If a chain gives a strange result, print the array after each step - one `console.log` per stage finds the guilty
+one quickly.
 
 ## Mini assignment
 

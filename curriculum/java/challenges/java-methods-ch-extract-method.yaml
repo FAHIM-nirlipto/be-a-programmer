@@ -85,7 +85,7 @@ explanation: |
   Duplicated logic drifts apart: the third copy used `>` instead of `>=`, so a line of exactly 5000 got no discount.
   Extracting `finalPrice` puts the rule in exactly one place - fixing or changing it (a new VAT rate, a new
   threshold) now happens once. A loop in `main` removes the remaining repetition, and naming the constants
-  (`DISCOUNT_THRESHOLD`, `VAT_RATE`) makes the business rules readable. This is the "Extract Method" refactoring,
+  (`DISCOUNT_THRESHOLD`, `VAT_FACTOR`) makes the business rules readable. This is the "Extract Method" refactoring,
   probably the most common one in day-to-day work.
 solution: |
   import java.util.Scanner;

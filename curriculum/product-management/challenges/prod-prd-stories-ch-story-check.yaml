@@ -1,0 +1,130 @@
+id: prod-prd-stories-ch-story-check
+title: "Which stories are ready?"
+module: prod-prd-stories
+type: build-feature
+difficulty: medium
+minutes: 30
+objective: Extend a small checker that finds vague roles, missing benefits and missing acceptance criteria.
+lessons: [prod-prd-stories]
+language: javascript
+instructions: |
+  Before each planning meeting the Nouka Pay team (an invented wallet) wants a list of stories that are not ready yet. The
+  program already reads the stories and takes each sentence apart. Add the missing checks and the last line.
+
+  Input (stdin): the number of stories `n` (0 or more), then `n` lines:
+
+  ```text
+  id|As a <role>, I want <goal>, so that <benefit>|number of acceptance criteria
+  ```
+
+  The part `, so that <benefit>` can be missing. A role can also begin with `As an`.
+
+  Check every story for these three problems, in this order:
+
+  1. `vague role` - the role is only the word `user`, in capital or small letters;
+  2. `no benefit` - the part with `so that` is missing;
+  3. `no acceptance criteria` - the number is 0.
+
+  Print `id: ready` if there is no problem. Otherwise print the problems, separated by a comma and a space. At the end print
+  `ready: X of N`.
+
+  Example input:
+
+  ```text
+  3
+  S1|As a mother sending money, I want to see the name, so that I notice mistakes|3
+  S2|As a user, I want a better history|2
+  S3|As an accountant, I want a monthly file, so that I save an evening|0
+  ```
+
+  Example output:
+
+  ```text
+  S1: ready
+  S2: vague role, no benefit
+  S3: no acceptance criteria
+  ready: 1 of 3
+  ```
+starter: |
+  const lines = require("fs").readFileSync(0, "utf8").split("\n").map((line) => line.trim());
+  const n = Number(lines[0]);
+
+  for (let i = 1; i <= n; i++) {
+    const [id, sentence, criteriaText] = lines[i].split("|");
+    const criteria = Number(criteriaText);
+
+    // "As a mother sending money, I want ..." -> "mother sending money"
+    const role = sentence.split(", I want")[0].replace(/^As an? /, "");
+
+    const problems = [];
+    if (role === "user") {
+      problems.push("vague role");
+    }
+    // TODO: capital letters in the role, the missing benefit, the missing criteria
+
+    console.log(`${id}: ${problems.join(", ")}`);
+  }
+  // TODO: count the ready stories and print the last line
+hints:
+  - A story can have several problems. Do you need separate if statements or a chain of else if?
+  - "role.toLowerCase() makes USER and User equal to user. sentence.includes(\", so that \") tells you whether the benefit is there."
+  - "problems.length is 0 for a ready story. Print the word ready in that case, and add 1 to a counter that you created before the loop."
+tests:
+  - name: the example
+    input: "3\nS1|As a mother sending money, I want to see the name, so that I notice mistakes|3\nS2|As a user, I want a better history|2\nS3|As an accountant, I want a monthly file, so that I save an evening|0\n"
+    expected: "S1: ready\nS2: vague role, no benefit\nS3: no acceptance criteria\nready: 1 of 3"
+  - name: two good stories
+    input: "2\nA|As a shop owner, I want the sum of today, so that I can close my book|4\nB|As a driver, I want the address on a map, so that I find the shop|2\n"
+    expected: "A: ready\nB: ready\nready: 2 of 2"
+  - name: all three problems, and a role in capital letters
+    input: "2\nX1|As a USER, I want a database table|0\nX2|As a User, I want colours, so that it looks nice|1\n"
+    expected: "X1: vague role, no benefit, no acceptance criteria\nX2: vague role\nready: 0 of 2"
+    hidden: true
+  - name: the word user inside a longer role is fine
+    input: "1\nR|As a user with weak eyesight, I want larger letters, so that I can read my balance|5\n"
+    expected: "R: ready\nready: 1 of 1"
+    hidden: true
+  - name: an empty list
+    input: "0\n"
+    expected: "ready: 0 of 0"
+    hidden: true
+explanation: |
+  The checks are independent, so each gets its own `if`. With `else if`, story X1 would report only its first problem, and
+  the team would come back three times.
+
+  The role is compared as a whole. "User" alone says nothing, but "user with weak eyesight" tells the team a lot about the
+  size of the letters.
+
+  A checker like this one finds missing parts and not bad content. "So that it looks nice" passes, although it is a weak
+  reason. Let the program do the boring half, and use the meeting for the other half.
+solution: |
+  const lines = require("fs").readFileSync(0, "utf8").split("\n").map((line) => line.trim());
+  const n = Number(lines[0]);
+
+  let ready = 0;
+  for (let i = 1; i <= n; i++) {
+    const [id, sentence, criteriaText] = lines[i].split("|");
+    const criteria = Number(criteriaText);
+
+    // "As a mother sending money, I want ..." -> "mother sending money"
+    const role = sentence.split(", I want")[0].replace(/^As an? /, "");
+
+    const problems = [];
+    if (role.toLowerCase() === "user") {
+      problems.push("vague role");
+    }
+    if (!sentence.includes(", so that ")) {
+      problems.push("no benefit");
+    }
+    if (criteria === 0) {
+      problems.push("no acceptance criteria");
+    }
+
+    if (problems.length === 0) {
+      ready += 1;
+      console.log(`${id}: ready`);
+    } else {
+      console.log(`${id}: ${problems.join(", ")}`);
+    }
+  }
+  console.log(`ready: ${ready} of ${n}`);

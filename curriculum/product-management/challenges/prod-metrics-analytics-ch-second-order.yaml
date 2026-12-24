@@ -1,0 +1,64 @@
+id: prod-metrics-analytics-ch-second-order
+title: "Who comes back for a second order?"
+module: prod-metrics-analytics
+type: sql
+difficulty: hard
+minutes: 30
+objective: Build a cohort table in SQL that groups customers by the month of their first real order.
+lessons: [prod-metrics-analytics]
+language: sql
+dataset: shop
+ordered: true
+instructions: |
+  The online shop wants to know whether new customers come back. Put every customer into the **month of the first order**
+  and count how many of them ordered again.
+
+  Orders with the status `CANCELLED` do not count at all, neither as a first order nor as a second one.
+
+  Write a query with three columns:
+
+  * `cohort` - the month of the first valid order, for example `2025-01`;
+  * `customers` - how many customers belong to this cohort;
+  * `returned` - how many of them have **two or more** valid orders.
+
+  Sort by `cohort` from old to new. Months without a first order do not appear.
+
+  Table: `orders (id, customer_id, ordered_at, status)`. `ordered_at` is a text such as `2025-01-05 10:15:00`.
+starter: |
+  -- Step 1 (ready): one row per customer.
+  -- Step 2 (your part): use these rows to build one row per cohort.
+  SELECT customer_id,
+         MIN(ordered_at) AS first_order,
+         COUNT(*)        AS orders
+  FROM orders
+  GROUP BY customer_id;
+hints:
+  - The starter counts cancelled orders too. Where must the filter stand, so that a cancelled order cannot become somebody's first order?
+  - "Put the first query into WITH per_customer AS ( ... ) and select from per_customer. substr(first_order, 1, 7) gives the month."
+  - "SUM(CASE WHEN orders >= 2 THEN 1 ELSE 0 END) counts the customers who came back."
+explanation: |
+  The work has two levels. The first query makes one row per **customer**, with the first order and the number of orders. The
+  second one makes one row per **cohort**. Trying both at once usually ends with a query that counts orders instead of people.
+
+  Customer 3 is the reason for the rule about cancelled orders. The first order in February was cancelled, so the customer
+  really starts in June. Without the filter there would be a cohort `2025-02` with a customer who "came back", and the
+  table would look better than the truth.
+
+  Read the result with care. The January cohort had more than half a year to come back, and the June cohort only a few weeks.
+  "0 of 2 returned" in June does not mean that June was bad. It means that it is too early to say. In a real report you would
+  compare only orders within, for example, the first 60 days, and leave out cohorts that are younger than that.
+solution: |
+  WITH per_customer AS (
+      SELECT customer_id,
+             MIN(ordered_at) AS first_order,
+             COUNT(*)        AS orders
+      FROM orders
+      WHERE status <> 'CANCELLED'
+      GROUP BY customer_id
+  )
+  SELECT substr(first_order, 1, 7) AS cohort,
+         COUNT(*) AS customers,
+         SUM(CASE WHEN orders >= 2 THEN 1 ELSE 0 END) AS returned
+  FROM per_customer
+  GROUP BY cohort
+  ORDER BY cohort;

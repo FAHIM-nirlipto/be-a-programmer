@@ -1,0 +1,46 @@
+id: ba-uat-traceability-careers-ch-defect-or-change
+title: "Four findings, one real defect"
+module: ba-uat-traceability-careers
+type: multiple-choice
+difficulty: medium
+minutes: 12
+objective: "Compare UAT findings with the agreed requirements and separate defects from changes, questions and gaps."
+lessons: [ba-uat-traceability-careers]
+instructions: |
+  Surma College, a fictional college, tests its online admission. The team may repair **defects** at once, without asking anybody. Everything else needs a decision. These requirements were agreed:
+
+  ```text
+  R3  When an application is submitted, the system shall show a receipt number.
+  R6  A photo may be at most 2 MB. For larger photos the system shall say so and name the limit.
+  R8  The office shall be able to change the phone number of an application until the offer is sent.
+  R9  When the fee has been paid, the family shall receive an SMS within 10 minutes.
+  ```
+
+  The testers report:
+
+  ```text
+  F1  "My photo has 3 MB. The system says: 'Photo too large, at most 2 MB.' My phone does not make smaller ones."
+  F2  "I paid at 10:02. The SMS came at 10:09. A colleague at the bank gets hers in a few seconds."
+  F3  "The offer has not been sent yet. I changed the phone number, the page said 'Saved', but the old number is still there."
+  F4  "I submitted twice by accident. Now there are two applications with two receipt numbers for the same child."
+  ```
+question: "Which finding is a defect that the team may repair at once?"
+options:
+  - "F1, because a family with an ordinary phone cannot finish the application."
+  - "F2, because the message arrives far later than users are used to from other systems."
+  - "F4, because one child must obviously not have two applications."
+  - "F3, because the system does not do what R8 demands, although it claims to."
+answer: 3
+hints:
+  - "Look for the requirement behind each finding. Does the system break it, or does it follow it?"
+  - "For one of the findings there is no requirement at all. What do you call that?"
+explanation: |
+  F3 breaks R8. The offer has not been sent, so the change must be possible. The page even reports "Saved", which is worse than an error message, because the office relies on it.
+
+  The others need a decision:
+
+  * **F1 is a change request.** The system behaves exactly as R6 says, including the message. The limit itself may be wrong, and the finding is valuable. Ask how many phones it concerns, then decide.
+  * **F2 follows R9.** Seven minutes are within ten. Whether ten minutes were a good idea is another question.
+  * **F4 is a gap in the requirements.** R3 was fulfilled twice. Nobody had written down what should happen when the same child is submitted twice, and the answer is not as obvious as it sounds: refuse the second one, or replace the first? What about twins? Somebody has to decide that.
+
+  F4 is probably the most *important* of the four, although it is not a defect in the sense of the agreement. The type says who may decide. The priority says how soon. Keep these two apart in your list.

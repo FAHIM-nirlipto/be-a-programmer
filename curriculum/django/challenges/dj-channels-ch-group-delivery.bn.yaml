@@ -1,0 +1,21 @@
+title: একটি ক্ষুদে channel layer বানান
+objective: সঠিক data structure দিয়ে group_add, group_discard, group_send ও connection বন্ধ হওয়ার মডেল তৈরি করা।
+instructions: |
+  channel layer-এর group অংশের একটি ছোট মডেল লিখুন। প্রতিটি ইনপুট লাইন একটি কমান্ড:
+
+  * `add <group> <channel>` - connection-টি group-এ যোগ দেয়। দুবার যোগ দিলে কিছু বদলায় না।
+  * `discard <group> <channel>` - group থেকে বের হয়। যে group-এ নেই সেখান থেকে বের হওয়া error নয়।
+  * `close <channel>` - ব্রাউজারটি চলে গেছে: **প্রতিটি** group থেকে একে সরান।
+  * `send <group> <text...>` - লেখাটি group-এর সব সদস্যের কাছে পৌঁছে দিন।
+
+  প্রতিটি `send`-এর জন্য প্রতি সদস্যে এক লাইন প্রিন্ট করুন, channel-এর নাম অনুযায়ী সাজিয়ে: `<channel> <- <text>`। group-এ কোনো
+  সদস্য না থাকলে প্রিন্ট করুন `nobody in <group>`। লেখায় স্পেস থাকতে পারে। ফাঁকা লাইন উপেক্ষা করুন।
+hints:
+  - দুবার যোগ দিলেও বার্তা দুবার যাওয়া চলবে না। পাইথনের কোন কালেকশন duplicate উপেক্ষা করে?
+  - set.discard(x) x থাকলে সরিয়ে দেয়, না থাকলে চুপ থাকে।
+  - "close-এর জন্য groups.values()-এর উপর লুপ চালিয়ে প্রতিটি set থেকে channel-টি discard করুন। send-এর জন্য sorted(groups.get(name, ())) ব্যবহার করুন।"
+explanation: |
+  group হলো channel-এর নামের একটি **set**: দুবার যোগ দিলে প্রভাব নেই, আর সদস্য না থাকলেও `discard` নিরাপদ। `close` দেখায়
+  consumer-কে কেন `disconnect`-এ group ছাড়তে হয়: নাহলে layer এমন ব্রাউজারে বার্তা পাঠাতেই থাকে যার আর অস্তিত্ব নেই। আসল Redis
+  layer-ও একইভাবে কাজ করে, প্রতি group-এ একটি sorted set, যেখানে score হলো যোগ দেওয়ার সময়; এভাবেই ভুলে থেকে যাওয়া সদস্যের মেয়াদ
+  শেষ হতে পারে।

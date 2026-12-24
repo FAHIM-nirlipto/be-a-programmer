@@ -53,6 +53,24 @@ quiz:
       - "It only works in English"
     answer: 1
     explanation: LLM judges are useful at scale but need calibration against a human-labelled sample and clear rubrics.
+  - type: output
+    question: What does this print?
+    code: |
+      old = {"q1": True, "q2": False, "q3": True}
+      new = {"q1": False, "q2": True, "q3": True}
+      broken = [q for q in old if old[q] and not new[q]]
+      print(sum(old.values()), sum(new.values()), broken)
+    answer: "2 2 ['q1']"
+    explanation: The totals are equal, yet one question that used to work is now broken. Compare case by case.
+  - type: choice
+    question: A new prompt raises the overall score but all your "should refuse" cases get worse. What should you do?
+    options:
+      - "Ship it, the average went up"
+      - "Treat it as a regression, inspect the failing cases and fix them before release"
+      - "Delete the refusal cases from the eval set"
+      - "Raise the temperature and run again"
+    answer: 1
+    explanation: An average can hide a serious loss in one category. Refusal failures often mean the system now invents answers.
 exercise:
   prompt: >
     Complete `normalize(text)` - lowercase, replace every character that is not a letter, digit or space with a space,
@@ -190,6 +208,49 @@ print(f"MEAN EM={em_total / n:.2f} F1={f1_total / n:.2f} hit@2={hits / n:.2f}")
    fixing the prompt would not help - fix the search.
 7. Case 3 gets EM 0 but a high F1: the answer is correct but wordier. That is why you look at more than one metric.
 
+## Another worked example
+
+A new prompt scores higher than the old one. Should you release it? This gate compares two runs category by
+category and lists exactly which questions changed.
+
+```python
+baseline = {
+    "q01": ("factual", True), "q02": ("factual", False), "q03": ("factual", True),
+    "q04": ("factual", False), "q05": ("refusal", True), "q06": ("refusal", True),
+}
+candidate = {
+    "q01": ("factual", True), "q02": ("factual", True), "q03": ("factual", True),
+    "q04": ("factual", True), "q05": ("refusal", False), "q06": ("refusal", True),
+}
+
+def rate(run, category=None):
+    results = [ok for cat, ok in run.values() if category in (None, cat)]
+    return sum(results) / len(results)
+
+print(f"overall: {rate(baseline):.2f} -> {rate(candidate):.2f}")
+blocked = False
+for category in ("factual", "refusal"):
+    before, after = rate(baseline, category), rate(candidate, category)
+    print(f"{category}: {before:.2f} -> {after:.2f}")
+    if after < before:
+        blocked = True
+
+broken = [qid for qid in baseline if baseline[qid][1] and not candidate[qid][1]]
+fixed = [qid for qid in baseline if not baseline[qid][1] and candidate[qid][1]]
+print("fixed:", fixed)
+print("broken:", broken)
+print("release:", "BLOCKED" if blocked else "OK")
+```
+
+What is new here:
+
+* Results are stored per question id with a **category**, so the same run can be summarised in different ways.
+* The overall score rises (`0.67 -> 0.83`) and factual answers go from `0.50` to `1.00`.
+* The refusal category falls from `1.00` to `0.50`, so the program prints `release: BLOCKED` even though the
+  average improved.
+* The `fixed` and `broken` lists (`['q02', 'q04']` and `['q05']`) tell you which outputs to read next.
+* With only two refusal cases one failure is a 50-point drop; a real eval set needs more cases per category.
+
 ## Common mistakes
 
 * **Evaluating on the examples you used to write the prompt.** Keep some cases aside, or you only measure memory.
@@ -199,6 +260,19 @@ print(f"MEAN EM={em_total / n:.2f} F1={f1_total / n:.2f} hit@2={hits / n:.2f}")
 * **Not storing outputs.** Save every run's outputs with the prompt and model version so you can diff regressions.
 * **Ignoring non-determinism.** With temperature above 0, run each case several times or evaluate at temperature 0.
 * **Trusting an LLM judge blindly.** Validate it against human labels on a sample first.
+
+## Try it yourself
+
+Three short drills on the release gate.
+
+1. **Repair it.** Set `q05` to `True` in `candidate`.
+   *Expected:* overall `0.67 -> 1.00`, an empty `broken` list and `release: OK`.
+2. **A minimum bar.** With the original data, also block when the candidate's overall score is below `0.9`.
+   *Expected:* `release: BLOCKED` for two separate reasons.
+3. **Show the sizes.** Print how many cases each category has.
+   *Expected:* `factual` 4 and `refusal` 2.
+
+Always look at the number of cases behind a percentage before you trust it.
 
 ## Mini assignment
 

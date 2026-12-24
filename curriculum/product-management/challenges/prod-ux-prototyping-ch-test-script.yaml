@@ -1,0 +1,42 @@
+id: prod-ux-prototyping-ch-test-script
+title: "A test that everybody passes"
+module: prod-ux-prototyping
+type: multiple-choice
+difficulty: easy
+minutes: 12
+objective: Recognise why a usability test produced good news that is not true.
+lessons: [prod-ux-prototyping]
+instructions: |
+  Jhuri is an invented wholesale app for small shops. Before the release, a colleague tested the new screen for returning
+  damaged goods and reports: "**Five of five successful!** We can build it."
+
+  You ask for the notes of the test:
+
+  | | |
+  |---|---|
+  | **Participants** | Five shop owners who have never used the app |
+  | **Prototype** | Grey clickable screens on a phone. The menu contains the entry "Returns" |
+  | **Task** | "Two bottles of oil arrived broken. Please open the menu, tap *Returns* and choose the oil." |
+  | **Help** | None was necessary |
+  | **Last question** | "What was difficult?" - "Nothing." |
+
+  In the current app, four of ten shops phone the support team when goods arrive broken.
+question: What should you change first before you repeat the test?
+options:
+  - "The number of participants. Five are too few for a success rate, so invite at least fifty shops."
+  - "The prototype. Grey screens are not realistic, so the designer should first add colours and photos."
+  - "The last question. Ask \"Did you like the new screen?\" to find out whether people are satisfied."
+  - "The task. It names the menu and the button, so nobody had to find the way alone."
+answer: 3
+hints:
+  - Imagine the shop owner at the shelf with two broken bottles. Which words from the task does nobody tell him there?
+  - What exactly did the five people prove? That they understand the screen, or that they can follow an instruction?
+explanation: |
+  The task is an instruction for use. The participants showed that they can read "Returns" and tap on it. The open question
+  is another one: does a shop owner with broken bottles look in the menu at all, and does he recognise the word "Returns"?
+  A better task: "Your delivery has just arrived. Two bottles of oil are broken. What do you do now?" Perhaps he reaches for
+  the phone, and that would be the most important result of the day.
+
+  * Five participants are enough to find problems. With fifty people and the same task you would get fifty useless successes.
+  * Grey screens fit this question very well, because it is about finding the way and about words.
+  * "What was difficult?" is the better question. "Did you like it?" collects politeness.

@@ -49,6 +49,24 @@ quiz:
       System.out.println(authorities.contains("ROLE_" + role) + " " + authorities.contains("ROLE_USER"));
     answer: "false true"
     explanation: hasRole-style checks prepend ROLE_ before comparing with the granted authorities.
+  - type: output
+    question: "A plain-Java model of roles(...) versus authorities(...). What does it print?"
+    code: |
+      Set<String> fromRoles = Set.of("ROLE_" + "ADMIN");
+      Set<String> fromAuthorities = Set.of("ADMIN");
+      String needed = "ROLE_ADMIN";
+      System.out.println(fromRoles.contains(needed) + " " + fromAuthorities.contains(needed));
+    answer: "true false"
+    explanation: roles("ADMIN") stores ROLE_ADMIN, which hasRole("ADMIN") looks for; authorities("ADMIN") stores the bare word.
+  - type: choice
+    question: "findById has @PreAuthorize, and another method in the same service calls it with this.findById(id). What happens to the check?"
+    options:
+      - "It runs as usual"
+      - "It is skipped, because the call does not pass through the Spring proxy"
+      - "It runs twice"
+      - "The application fails to start"
+    answer: 1
+    explanation: Method security is applied by a proxy around the bean. A call inside the same object never reaches the proxy.
 exercise:
   prompt: >
     Members may view their own loans; admins may view every loan. The starter's canView only lets admins through,
@@ -285,6 +303,66 @@ In this example a member's username is their e-mail address, so `authentication.
 7. Because the proxy intercepts calls **from outside** the bean, calling `findById` from another method of the
    same `LoanService` (self-invocation) skips the check - the same proxy rule as `@Transactional`.
 
+## Another worked example
+
+Real systems quickly outgrow "admin or not". A common design keeps **permissions** such as `book:write` as
+authorities and lets each role bring a set of them. This model builds the authorities of four users and prints which
+operations each may perform.
+
+```java
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+public class Main {
+    static final Map<String, Set<String>> PERMISSIONS = Map.of(
+            "MEMBER", Set.of("book:read", "loan:create"),
+            "LIBRARIAN", Set.of("book:read", "book:write", "loan:create"),
+            "AUDITOR", Set.of("book:read", "loan:read-all"));
+
+    // what a UserDetailsService would hand to Spring: the role AND its permissions
+    static Set<String> authoritiesOf(List<String> roles) {
+        Set<String> result = new LinkedHashSet<>();
+        for (String role : roles) {
+            result.add("ROLE_" + role);
+            result.addAll(PERMISSIONS.getOrDefault(role, Set.of()));
+        }
+        return result;
+    }
+
+    public static void main(String[] args) {
+        Map<String, List<String>> users = Map.of(
+                "karim", List.of("MEMBER"),
+                "lima", List.of("LIBRARIAN"),
+                "omar", List.of("MEMBER", "AUDITOR"),
+                "guest", List.of("VISITOR"));
+        List<String> operations = List.of("book:read", "book:write", "loan:read-all");
+
+        for (String user : List.of("karim", "lima", "omar", "guest")) {
+            Set<String> granted = authoritiesOf(users.get(user));
+            StringBuilder row = new StringBuilder(user);
+            for (String op : operations) {
+                row.append("  ").append(op).append('=').append(granted.contains(op) ? 200 : 403);
+            }
+            System.out.println(row);
+        }
+    }
+}
+```
+
+What is new here:
+
+* One user may have **several roles**; the authorities are the union of all of them. `omar` can read the catalogue
+  and also read all loans.
+* The checks ask for a **permission** (`hasAuthority("book:write")`), not for a role. Giving librarians a new ability
+  means changing one table, not every annotation.
+* A role that is not in the table (`VISITOR`) grants only `ROLE_VISITOR`, so everything is 403. Unknown means denied.
+* The four rows are: `karim  book:read=200  book:write=403  loan:read-all=403`, then
+  `lima  book:read=200  book:write=200  loan:read-all=403`,
+  `omar  book:read=200  book:write=403  loan:read-all=200` and
+  `guest  book:read=403  book:write=403  loan:read-all=403`.
+
 ## Common mistakes
 
 * **Prefix mismatch.** Stored `ADMIN` + `hasRole("ADMIN")` = 403. Pick one convention: `ROLE_` authorities with
@@ -295,6 +373,19 @@ In this example a member's username is their e-mail address, so `authentication.
   direct object reference). Never rely on the frontend hiding a button.
 * **Forgetting `@EnableMethodSecurity`.** Without it every `@PreAuthorize` is silently ignored.
 * **No tests per role.** Write one test for each role on each protected operation - allowed and denied.
+
+## Try it yourself
+
+Three short drills on the worked example.
+
+1. **One more column.** Add `loan:create` to `operations`. *Expected:* `loan:create=200` for `karim`, `lima` and
+   `omar`, and `loan:create=403` for `guest`.
+2. **A new role.** Add a role `ADMIN` with `book:read`, `book:write` and `loan:read-all`, and a user `nusrat` who has
+   it. *Expected:* `nusrat  book:read=200  book:write=200  loan:read-all=200`.
+3. **Role check.** Write `static boolean hasRole(Set<String> granted, String role)` and print the result of
+   `hasRole(..., "MEMBER")` for `karim` and for `lima`. *Expected:* `true`, then `false`.
+
+Write the table of who may do what before you write the annotations - it becomes your list of tests.
 
 ## Mini assignment
 

@@ -51,6 +51,33 @@ quiz:
     options: ["On every request", "Once, when the server starts and builds the chain", "Only on POST requests", "After every response"]
     answer: 1
     explanation: Django builds the chain once at start-up. Per-request work belongs in the inner function or __call__.
+  - type: output
+    question: What does this print?
+    code: |
+      def outer(get_response):
+          def middleware(request):
+              response = get_response(request)
+              response.append("outer")
+              return response
+          return middleware
+
+      def inner(get_response):
+          def middleware(request):
+              return ["blocked"]
+          return middleware
+
+      print(outer(inner(lambda r: ["view"]))({}))
+    answer: "['blocked', 'outer']"
+    explanation: inner answers without calling the view, so "view" never appears. outer is above it, so its code after get_response still runs on the short-circuit response.
+  - type: choice
+    question: You want to store how many requests each IP address made in the last minute. Where is a bad place to keep it in a production Django middleware?
+    options:
+      - "A shared cache such as Redis"
+      - "An attribute on the middleware instance"
+      - "The database"
+      - "Django's cache framework with a shared backend"
+    answer: 1
+    explanation: Production runs several worker processes, and each has its own middleware instance, so a counter on self is different in each one and is lost on restart. Shared state belongs in a shared store.
 exercise:
   prompt: >
     Finish `block_ip_middleware`. If `request["ip"]` is in `BLOCKED`, return
@@ -253,17 +280,90 @@ handler({"path": "/events/new/"})
 6. Class-based middleware may also define hooks: `process_view(request, view_func, view_args, view_kwargs)` runs just
    before the view is called, and `process_exception(request, exception)` runs if the view raises.
 
+## Another worked example
+
+The first program showed the order of the layers. This one shows a layer that keeps its own state, and a second
+layer that turns an **exception** in the view into a clean response, so that outer layers still see a normal result.
+
+```python
+def view(request):
+    if request["path"] == "/broken/":
+        raise ValueError("no such column")
+    return {"status": 200, "headers": {}}
+
+def request_id_middleware(get_response):
+    counter = 0                                  # lives as long as the server process
+    def middleware(request):
+        nonlocal counter
+        counter += 1
+        request["id"] = f"req-{counter}"
+        response = get_response(request)
+        response["headers"]["X-Request-ID"] = request["id"]
+        print(request["id"], request["path"], response["status"])
+        return response
+    return middleware
+
+def rate_limit_middleware(get_response, limit=2):
+    seen = {}
+    def middleware(request):
+        ip = request["ip"]
+        seen[ip] = seen.get(ip, 0) + 1
+        if seen[ip] > limit:
+            return {"status": 429, "headers": {}}
+        return get_response(request)
+    return middleware
+
+def errors_to_500(get_response):
+    def middleware(request):
+        try:
+            return get_response(request)
+        except Exception as exc:
+            print("logged:", type(exc).__name__, exc)
+            return {"status": 500, "headers": {}}
+    return middleware
+
+handler = request_id_middleware(rate_limit_middleware(errors_to_500(view)))
+for ip, path in [("a", "/events/"), ("a", "/broken/"), ("a", "/events/"), ("b", "/events/")]:
+    handler({"ip": ip, "path": path})
+```
+
+What is new here:
+
+* `request_id_middleware` is the outermost layer, so it stamps **every** response, including the 429 and the 500.
+  The first line is `req-1 /events/ 200`.
+* The broken view raises. The innermost layer logs `logged: ValueError no such column` and returns 500, and then
+  `req-2 /broken/ 500` is printed. Django does this conversion for you between the layers.
+* The third request from address `a` is over the limit: `req-3 /events/ 429`, and the view is not called.
+  Address `b` has its own count, so it gets `req-4 /events/ 200`.
+* The counter and the `seen` dictionary are fine in this single-process demo. In production each worker process
+  would have its own copy, so shared limits belong in a shared cache.
+
 ## Common mistakes
 
 * **Wrong position.** A middleware that reads `request.user` placed above `AuthenticationMiddleware` fails with
   *'WSGIRequest' object has no attribute 'user'*.
-* **Forgetting to return the response.** If `__call__` ends without `return response`, Django complains that the
-  middleware returned `None` instead of an `HttpResponse`.
+* **Forgetting to return the response.** If `__call__` ends without `return response`, the layers outside receive
+  `None` and the request fails with an `AttributeError` such as *'NoneType' object has no attribute 'status_code'*.
 * **Storing request data on `self`.** One middleware instance is shared; saving `self.user = request.user` leaks
   data between concurrent requests.
 * **Doing heavy work for every request.** Middleware runs even for requests that do not need it. Database queries
   here multiply your traffic - filter by `request.path` first or move the logic into the views that need it.
 * **Using middleware for one view's needs.** If only the event pages need a check, a decorator or mixin is clearer.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, and compare with the expected result.
+
+1. **Swap the order.** In the first program use `[auth_middleware, logging_middleware]` and request `/events/new/`
+   without a cookie. *Expected:* no `logging: request in` line, because the short-circuit happens above it.
+2. **Add a header.** Write a middleware that sets `response["headers"]["X-Frame-Options"] = "DENY"` around the
+   view of the first program and print the headers. *Expected:* `{'X-Frame-Options': 'DENY'}`.
+3. **Skip some paths.** Change `rate_limit_middleware` so that paths starting with `/static/` are never counted,
+   then send three such requests and one `/events/` request with limit 2 and print each status (let the view answer
+   them). *Expected:* `200 200 200 200`.
+
+If your middleware seems to be ignored, print one line in the factory: if it never appears, the middleware is not in
+the list that builds the chain.
 
 ## Mini assignment
 

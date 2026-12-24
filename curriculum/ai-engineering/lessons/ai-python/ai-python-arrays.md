@@ -52,6 +52,33 @@ quiz:
       - "Python loops are not allowed on floats"
     answer: 1
     explanation: Vectorized operations push the loop into optimised C, often with SIMD instructions, instead of interpreting one Python bytecode sequence per element.
+  - type: output
+    question: What does this print?
+    code: |
+      m = [[1, 2], [3, 4], [5, 6]]
+      v = [10, 100]
+      out = [[a * b for a, b in zip(row, v)] for row in m]
+      print(out[2], [sum(col) for col in zip(*out)])
+    answer: "[50, 600] [90, 1200]"
+    explanation: "The vector of shape (2,) is applied to every row of the (3, 2) matrix. The last row becomes [50, 600], and summing over axis 0 gives 10+30+50 = 90 and 200+400+600 = 1200."
+  - type: choice
+    question: "`pred` has shape (32, 1) and `target` has shape (32,). What is the shape of `pred - target`?"
+    options:
+      - "(32,)"
+      - "(32, 1)"
+      - "(32, 32)"
+      - "It raises a shape error"
+    answer: 2
+    explanation: "Right-aligned, the last sizes are 1 and 32, so the 1 stretches to 32; the missing axis of target counts as 1 and stretches too. The result is (32, 32), with no error at all."
+  - type: choice
+    question: A matrix has shape (32, 10). What is the shape of `x.sum(axis=1, keepdims=True)`?
+    options:
+      - "(32,)"
+      - "(32, 1)"
+      - "(1, 10)"
+      - "(10,)"
+    answer: 1
+    explanation: "Axis 1 is reduced, and keepdims=True keeps it with size 1, so the result can broadcast back against (32, 10)."
 exercise:
   prompt: >
     Feature scaling, written the way NumPy thinks. Complete `column_means` (the mean of each column, like
@@ -209,6 +236,44 @@ The plain-Python loops are for understanding only. NumPy runs the same work in c
 typically 10-100 times faster, and a GPU parallelises it further. **Vectorization** means expressing the whole
 computation as array operations so no Python loop touches individual numbers.
 
+## Another worked example
+
+The first example was about combining two shapes. Now a problem that every text model has: sentences in one batch have
+different lengths, so the short ones are **padded** with filler rows. The average of the token vectors (mean pooling)
+must ignore that padding, and a mask of zeros and ones does it.
+
+```python
+# two sentences, 3 token slots each, 2 features per token: shape (2, 3, 2)
+batch = [[[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]],
+         [[2.0, 8.0], [4.0, 0.0], [9.0, 9.0]]]     # last row is padding
+mask = [[1, 1, 1],
+        [1, 1, 0]]                                  # shape (2, 3): 1 = real token
+
+def masked_mean(tokens, keep):
+    count = sum(keep)                               # reduce the token axis
+    if count == 0:
+        return [0.0] * len(tokens[0])
+    totals = [0.0] * len(tokens[0])
+    for row, k in zip(tokens, keep):                # k stretches over the whole row
+        totals = [t + v * k for t, v in zip(totals, row)]
+    return [t / count for t in totals]
+
+plain = [[sum(col) / len(col) for col in zip(*s)] for s in batch]
+pooled = [masked_mean(s, m) for s, m in zip(batch, mask)]
+print("plain :", plain)
+print("masked:", pooled)
+```
+
+What is new here:
+
+* A **3-axis** shape, `(batch, tokens, features)`. Reducing over the token axis leaves `(2, 2)`: one vector per sentence.
+* The mask has shape `(2, 3)`. To multiply it with `(2, 3, 2)` in NumPy you add a size-1 axis, `mask[:, :, None]`,
+  giving `(2, 3, 1)`, which broadcasts over the features.
+* The divisor is the number of **real** tokens, not the number of slots. The plain mean of the second sentence includes
+  the padding row `[9.0, 9.0]` and is wrong, yet nothing fails.
+* The `count == 0` check protects an empty sentence from division by zero.
+* The output is `plain : [[3.0, 4.0], [5.0, 5.666666666666667]]` and then `masked: [[3.0, 4.0], [3.0, 4.0]]`.
+
 ## Common mistakes
 
 * **Silent broadcasting.** `(32,) - (32, 1)` does not fail - it produces a `(32, 32)` matrix. A loss computed from
@@ -220,6 +285,18 @@ computation as array operations so no Python loop touches individual numbers.
   in PyTorch can raise an error such as "expected scalar type Float but found Double".
 * **Looping over elements.** A Python `for` over a million-element array is the slowest possible way. Reach for
   whole-array operations first.
+
+## Try it yourself
+
+Three short drills. Work out each answer on paper first, then check it with code.
+
+1. **Read a shape.** A batch holds 16 grayscale images, each 28 by 28 pixels, with one channel. Write its shape in
+   `(batch, channels, height, width)` order and count the numbers in it. *Expected:* `(16, 1, 28, 28)` and `12544`.
+2. **Predict a broadcast.** Call `broadcast_shape((5, 1, 4), (3, 1))` using the function above. *Expected:* `(5, 3, 4)`.
+3. **Centre the rows.** Subtract each row's mean from `[[1, 2, 3], [10, 20, 30]]`, the per-row version of the column
+   exercise. *Expected:* `[[-1.0, 0.0, 1.0], [-10.0, 0.0, 10.0]]`.
+
+If a result differs, write the shape of every intermediate value next to the line that creates it.
 
 ## Mini assignment
 

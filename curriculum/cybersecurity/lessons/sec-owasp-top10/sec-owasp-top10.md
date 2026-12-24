@@ -47,6 +47,23 @@ quiz:
       print(min(ranks, key=ranks.get))
     answer: "Broken Access Control"
     explanation: min with key=ranks.get compares the values (5, 1, 4) and returns the key with the smallest one - position 1, Broken Access Control, the top risk in 2025.
+  - type: output
+    question: The server has its own price list. What does this print?
+    code: |
+      prices = {"pen": 20}
+      request = {"item": "pen", "price": 0, "qty": 3}
+      print(request["price"] * request["qty"], prices[request["item"]] * request["qty"])
+    answer: "0 60"
+    explanation: Trusting the price from the request gives 0 taka for three pens. Reading the price from the server's own list gives 60.
+  - type: choice
+    question: Someone tried 5,000 passwords on one account last night. The login rejected them all, but nobody knows it happened. Which category describes the missing piece?
+    options:
+      - "A04 Cryptographic Failures"
+      - "A09 Security Logging and Alerting Failures"
+      - "A05 Injection"
+      - "A03 Software Supply Chain Failures"
+    answer: 1
+    explanation: The failed attempts should be logged and should raise an alert. A missing rate limit would also belong to A07, but not noticing the attack is A09.
 exercise:
   prompt: >
     `is_admin` reads a token (here just a JSON string) and decides whether the caller is an admin. It "fails open":
@@ -98,8 +115,8 @@ The current edition is **OWASP Top 10:2025**. This module gives you the map; the
 categories developers fix most often in code.
 
 A reminder that applies to the whole track: only test systems you own or have **written** permission to test.
-Unauthorised access is a crime in Bangladesh (under the cyber law in force - check the current text of the Cyber
-Security Ordinance 2025) and in most countries (for example the US CFAA and the UK Computer Misuse Act).
+Unauthorised access is a crime in Bangladesh (under the Cyber Security Act 2026 - check the current text) and in
+most countries (for example the US CFAA and the UK Computer Misuse Act).
 
 ## The simple explanation
 
@@ -202,6 +219,45 @@ not found by any rule: get_invoice never checks the invoice owner (A01)
    +------------------------------+  +------------------------------+
 ```
 
+## Another worked example
+
+No scanner rule finds a trusted price, so here is that flaw in a model shop of our own, next to its fix. The request
+is just a dictionary, standing in for what a browser would send.
+
+```python
+CATALOGUE = {"pen": 20, "bag": 900}
+events = []
+
+def checkout_flawed(request):                 # A06: believes the client
+    return request["price"] * request["qty"]
+
+def checkout_fixed(user, request):
+    item = request.get("item")
+    qty = request.get("qty")
+    if item not in CATALOGUE or type(qty) is not int or not 1 <= qty <= 10:
+        events.append(f"rejected order from {user}: item={item!r} qty={qty!r}")
+        return "order rejected"
+    return CATALOGUE[item] * qty              # the price comes from the server
+
+honest = {"item": "bag", "price": 900, "qty": 1}
+edited = {"item": "bag", "price": 1, "qty": 1}
+negative = {"item": "pen", "price": 20, "qty": -5}
+
+for label, request in [("honest", honest), ("edited", edited), ("negative", negative)]:
+    print(f"{label:<8} flawed={checkout_flawed(request)} fixed={checkout_fixed('rafi', request)}")
+print(events)
+```
+
+What is new here:
+
+* The flawed function has no bug that a tool can point to. Its **design** lets the buyer choose the price (A06).
+* The fix ignores `request["price"]` completely. The server already knows what a bag costs.
+* The quantity is checked for type, lower limit and upper limit: a negative quantity would otherwise create a refund.
+* Rejected orders are recorded, so someone can notice repeated attempts (A09).
+* The output is `honest   flawed=900 fixed=900`, `edited   flawed=1 fixed=900`,
+  `negative flawed=-100 fixed=order rejected` and
+  `["rejected order from rafi: item='pen' qty=-5"]`.
+
 ## Common mistakes
 
 * **Treating the list as a complete checklist.** It is an awareness document of the most common risks, not a
@@ -211,6 +267,21 @@ not found by any rule: get_invoice never checks the invoice owner (A01)
 * **Quoting old numbers.** In 2021 Injection was A03 and Cryptographic Failures was A02. Always name the edition:
   "A05:2025 Injection".
 * **Believing a clean scanner report means secure code.** As the example shows, the scariest bug produced no warning.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, on your own practice code only.
+
+1. **Close the door.** Change `can_delete` from the quiz so that a `KeyError` returns `False`, then call it with the
+   same arguments and print the result. *Expected:* `False`.
+2. **Limits.** Call `checkout_fixed("rafi", {"item": "pen", "qty": 11})` and print the result.
+   *Expected:* `order rejected`.
+3. **One more rule.** Add a rule to the scanner for the text `pickle.loads(` with the category
+   `A08 Software or Data Integrity Failures` and the reason `unsafe deserialisation`. Scan a `SNIPPET` whose only line
+   is `data = pickle.loads(body)`. The scanner only reads this text; it never runs it.
+   *Expected:* the first line of output is `line 1: A08 Software or Data Integrity Failures - unsafe deserialisation`.
+
+After each drill, say the category number out loud and why it fits.
 
 ## Mini assignment
 

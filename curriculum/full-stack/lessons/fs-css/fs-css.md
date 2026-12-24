@@ -37,6 +37,23 @@ quiz:
     options: ["The first one in the stylesheet", "The one that appears later", "Neither - the browser picks black", "The shorter selector"]
     answer: 1
     explanation: When specificity ties, source order decides - the later declaration wins.
+  - type: output
+    question: A flex container is 600px wide with two items of flex-basis 100px. The first has flex-grow 1, the second flex-grow 3. What does this print?
+    code: |
+      const container = 600, basis = 100;
+      const free = container - 2 * basis;
+      console.log(basis + free * 1 / 4, basis + free * 3 / 4);
+    answer: "200 400"
+    explanation: The free space is 400px. It is shared in the ratio 1 to 3, so the items receive 100px and 300px on top of their basis. flex-grow shares the leftover space, not the total width.
+  - type: choice
+    question: "`.sidebar .title { color: blue; }` comes first and `.title { color: red; }` comes later. An h2 with class title sits inside .sidebar. What colour is it?"
+    options:
+      - "Red, because the later rule always wins"
+      - "Blue, because (0,2,0) beats (0,1,0) and source order only matters on a tie"
+      - "Purple, because the two colours are mixed"
+      - "Black, because the rules conflict"
+    answer: 1
+    explanation: Specificity is compared before source order. The first rule has two classes, so it wins even though it was written earlier.
 exercise:
   prompt: >
     Complete `renderedWidth(width, padding, border, boxSizing)` so it returns the element's total rendered width.
@@ -187,6 +204,46 @@ console.log(compare([0, 1, 0], [0, 1, 0]));   // .title       vs  .heading
 7. The JavaScript compares specificity tuples left to right: one id beats five classes, and a tie falls back to
    source order.
 
+## Another worked example
+
+The first example compared two selectors. This one answers the other question CSS developers ask every week: "why is
+this column wider than that one?" It copies, in a few lines, how Flexbox shares the free space of a row using
+`flex-basis` and `flex-grow`.
+
+```javascript
+// a simplified version of how flexbox shares free space
+function layoutRow(containerWidth, gap, items) {
+  const totalGap = gap * (items.length - 1);
+  const totalBasis = items.reduce((sum, item) => sum + item.basis, 0);
+  const free = containerWidth - totalGap - totalBasis;
+  const totalGrow = items.reduce((sum, item) => sum + item.grow, 0);
+  return items.map(item => {
+    const extra = free > 0 && totalGrow > 0 ? (free * item.grow) / totalGrow : 0;
+    return `${item.name}: ${item.basis + extra}px`;
+  });
+}
+
+const row = [
+  { name: "sidebar", basis: 200, grow: 0 },
+  { name: "content", basis: 300, grow: 3 },
+  { name: "ads", basis: 100, grow: 1 },
+];
+
+console.log(layoutRow(1032, 16, row).join(" | "));
+console.log(layoutRow(632, 16, row).join(" | "));
+```
+
+What is new here:
+
+* The two gaps and the three `flex-basis` values are subtracted first. Only what is **left over** is shared out.
+* `flex-grow: 0` keeps the sidebar at its basis. `content` gets three parts of the free space and `ads` one part.
+* In the second call the row has no free space, so every item stays at its basis. (A real browser would then use
+  `flex-shrink` to squeeze items when the space is negative.)
+* The output is `sidebar: 200px | content: 600px | ads: 200px` followed by
+  `sidebar: 200px | content: 300px | ads: 100px`.
+* In CSS the same row is `flex: 0 0 200px`, `flex: 3 1 300px` and `flex: 1 1 100px` - the shorthand order is grow,
+  shrink, basis.
+
 ## Common mistakes
 
 * **Fighting specificity with `!important`.** It starts an arms race. Lower the specificity of the rule you want to
@@ -198,6 +255,21 @@ console.log(compare([0, 1, 0], [0, 1, 0]));   // .title       vs  .heading
 * **Deep selectors like `.page .main .list ul li a span`.** They are slow to read and break when markup changes.
   Prefer one or two class names per selector.
 * **Colour contrast.** Light grey text on white fails accessibility guidelines; check contrast ratios.
+
+## Try it yourself
+
+Three short drills. Work each one out on paper first, then check it in DevTools or the Playground.
+
+1. **Score the selectors.** Write the specificity of `nav ul li a`, `.menu a:hover` and `#top .menu a`.
+   *Expected:* `(0,0,4)`, `(0,2,1)` and `(1,1,1)`.
+2. **Box arithmetic.** An element has `width: 250px`, `padding: 20px`, `border: 5px solid` and `margin: 10px`. How
+   much horizontal space does it take, margins included, with `content-box` and with `border-box`?
+   *Expected:* `320px` and `270px`.
+3. **Grid columns.** A container is 1000px wide with `repeat(auto-fill, minmax(240px, 1fr))` and `gap: 16px`. How
+   many columns appear, and how wide is each? *Expected:* `3` columns of `322.67px` (rounded).
+
+When a layout surprises you, open the *Computed* tab in DevTools and read the box model diagram before you change
+any code.
 
 ## Mini assignment
 

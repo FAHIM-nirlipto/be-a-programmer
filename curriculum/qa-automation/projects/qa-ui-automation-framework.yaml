@@ -82,7 +82,7 @@ milestones:
       - Smoke runs on pull requests, regression nightly, reports uploaded as artifacts
       - A CONTRIBUTING section explains how to add a page object and a test
 implementations:
-  - stack: Playwright Test + TypeScript (Node 20)
+  - stack: Playwright Test + TypeScript (Node 20+)
     run: |
       npm ci
       npx playwright install

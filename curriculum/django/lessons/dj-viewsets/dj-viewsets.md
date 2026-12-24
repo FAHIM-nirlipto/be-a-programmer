@@ -42,6 +42,23 @@ quiz:
       - "perform_create skips validation"
     answer: 1
     explanation: The mixins split the work. Overriding the small hook keeps DRF's validation, status code and headers intact.
+  - type: output
+    question: This mimics how router URL names are built. What does it print?
+    code: |
+      basename = "venue"
+      names = [f"{basename}-{suffix}" for suffix in ["list", "detail"]]
+      print(" ".join(names))
+    answer: "venue-list venue-detail"
+    explanation: The router joins the basename and the route suffix with a hyphen. The URL prefix "venues" does not appear in the names.
+  - type: choice
+    question: A public API should let everyone read venues but nobody change them over HTTP. Which is the simplest correct choice?
+    options:
+      - "ModelViewSet, and hope clients do not send DELETE"
+      - "ReadOnlyModelViewSet"
+      - "A ModelViewSet without a serializer"
+      - "An APIView that accepts every method"
+    answer: 1
+    explanation: ReadOnlyModelViewSet provides only list and retrieve, so POST, PUT, PATCH and DELETE answer 405 without extra code.
 exercise:
   prompt: >
     This dispatcher mimics how a router binds a ModelViewSet. Each stdin line is `METHOD PATH`; it should print the
@@ -212,6 +229,44 @@ urlpatterns = [
 7. `DefaultRouter` adds an API root view at `/api/` listing every registered resource, and optional format suffixes
    such as `.json`. `SimpleRouter` produces the same routes without those extras.
 
+## Another worked example
+
+The venue catalogue is read-only, and it needs one extra endpoint, `/venues/big/`. This script builds a tiny router
+that reads which actions a class really has and prints the resulting route table.
+
+```python
+class VenueViewSet:
+    def list(self): ...
+    def retrieve(self): ...
+
+    def big(self): ...
+    big.extra = {"detail": False, "method": "get"}
+
+def routes(prefix, basename, viewset):
+    table = []
+    if hasattr(viewset, "list"):
+        table.append(("GET", f"/{prefix}/", "list", f"{basename}-list"))
+    for name, func in vars(viewset).items():
+        extra = getattr(func, "extra", None)
+        if extra:
+            middle = "{pk}/" if extra["detail"] else ""
+            table.append((extra["method"].upper(), f"/{prefix}/{middle}{name}/", name, f"{basename}-{name}"))
+    if hasattr(viewset, "retrieve"):
+        table.append(("GET", "/%s/{pk}/" % prefix, "retrieve", f"{basename}-detail"))
+    return table
+
+for method, url, action, name in routes("venues", "venue", VenueViewSet):
+    print(f"{method:<4} {url:<14} {action:<9} {name}")
+```
+
+What is new here:
+
+* A router creates routes only for the actions the class has, so a missing `destroy` means no `DELETE` route.
+* A function can carry its own metadata, which is how `@action` marks a method for the router.
+* Extra list routes come before the `{pk}` route. Otherwise `big` could be read as a primary key.
+* The output is three rows: `GET /venues/ list venue-list`, `GET /venues/big/ big venue-big` and
+  `GET /venues/{pk}/ retrieve venue-detail` (with padding between the columns).
+
 ## Common mistakes
 
 * **Missing `basename`** when the ViewSet only has `get_queryset()`: `AssertionError: basename argument not
@@ -223,6 +278,19 @@ urlpatterns = [
   the prefix.
 * **Heavy logic inside actions.** Keep ViewSets thin; put business rules (capacity checks, emails) in a service
   function or model method so they are testable without HTTP.
+
+## Try it yourself
+
+Change the small router from the worked example.
+
+1. Add a `def create(self): ...` method and make `routes` add a `POST` row for the list URL.
+   *Expected:* a new row `POST /venues/ create venue-list`.
+2. Add an extra action `schedule` with `{"detail": True, "method": "get"}`.
+   *Expected:* a row with the URL `/venues/{pk}/schedule/` and the name `venue-schedule`.
+3. Call `routes("halls", "venue", VenueViewSet)`.
+   *Expected:* every URL starts with `/halls/`, but every name still starts with `venue-`.
+
+The third drill shows why `reverse()` uses the basename and not the prefix.
 
 ## Mini assignment
 

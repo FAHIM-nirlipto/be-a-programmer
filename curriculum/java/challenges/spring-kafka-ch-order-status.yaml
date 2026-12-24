@@ -1,0 +1,122 @@
+id: spring-kafka-ch-order-status
+title: A consumer that survives duplicates and late events
+module: spring-kafka
+type: write-code
+difficulty: hard
+minutes: 45
+objective: Write an idempotent consumer that also recognises outdated events and sorts out unreadable ones.
+lessons: [spring-kafka]
+language: java
+instructions: |
+  The tracking page of a garments exporter shows the current status of each order. The events arrive over a topic with
+  at-least-once delivery. Because failed events are sent again later from a retry topic, old events may also arrive
+  **after** newer ones.
+
+  **Input (stdin):** the number of events `n`, then `n` lines `eventId orderId version status`, for example
+  `e1 G-100 1 CUTTING`. The version grows by one with every change of an order.
+
+  Print one word for each event, checking the rules in this order:
+
+  1. `dead-letter` if the version is not a whole number. Such an event leaves no trace: its id is **not** remembered.
+  2. `duplicate` if an event with this `eventId` was already handled (applied or stale).
+  3. `stale` if the version is not higher than the version already shown for this order. The status stays as it is.
+  4. `applied` otherwise. The order now has this version and status.
+
+  A gap in the versions is fine: version 4 may directly follow version 2.
+
+  After the last event print the orders sorted by order id, one line each: `orderId status vVersion`.
+starter: |
+  import java.util.*;
+
+  public class Main {
+      record State(int version, String status) {}
+
+      static final Set<String> handled = new HashSet<>();
+      static final Map<String, State> orders = new TreeMap<>();
+
+      static String consume(String eventId, String orderId, String version, String status) {
+          // TODO: dead-letter, duplicate, stale or applied
+          return "applied";
+      }
+
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          int n = in.nextInt();
+          for (int i = 0; i < n; i++) {
+              System.out.println(consume(in.next(), in.next(), in.next(), in.next()));
+          }
+          orders.forEach((id, state) ->
+                  System.out.println(id + " " + state.status() + " v" + state.version()));
+      }
+  }
+hints:
+  - "Convert the version first, inside try/catch. NumberFormatException means dead-letter, and nothing has been remembered yet."
+  - "handled.add(eventId) returns false for a known id. Which two results count as handled?"
+  - "Read State current = orders.get(orderId). The event is stale when current is not null and the version is <= current.version()."
+tests:
+  - name: normal course
+    input: "3\ne1 G-100 1 CUTTING\ne2 G-100 2 SEWING\ne3 G-200 1 CUTTING\n"
+    expected: "applied\napplied\napplied\nG-100 SEWING v2\nG-200 CUTTING v1"
+  - name: duplicate delivery
+    input: "4\ne1 G-100 1 CUTTING\ne2 G-100 2 SEWING\ne1 G-100 1 CUTTING\ne2 G-100 2 SEWING\n"
+    expected: "applied\napplied\nduplicate\nduplicate\nG-100 SEWING v2"
+  - name: late event from the retry topic
+    input: "3\ne1 G-100 1 CUTTING\ne3 G-100 3 PACKED\ne2 G-100 2 SEWING\n"
+    expected: "applied\napplied\nstale\nG-100 PACKED v3"
+  - name: unreadable event, repaired and sent again with the same id
+    input: "3\ne1 G-100 one CUTTING\ne1 G-100 1 CUTTING\ne1 G-100 1 CUTTING\n"
+    expected: "dead-letter\napplied\nduplicate\nG-100 CUTTING v1"
+    hidden: true
+  - name: a stale event that arrives twice, and an equal version
+    input: "5\ne5 G-9 5 SHIPPED\ne4 G-9 4 PACKED\ne4 G-9 4 PACKED\ne6 G-9 5 RETURNED\ne7 G-10 2 SEWING\n"
+    expected: "applied\nstale\nduplicate\nstale\napplied\nG-10 SEWING v2\nG-9 SHIPPED v5"
+    hidden: true
+  - name: only an unreadable event
+    input: "1\nx1 G-1 2.5 CUTTING\n"
+    expected: "dead-letter"
+    hidden: true
+explanation: |
+  Three different protections work together. The set of handled ids recognises **the same event** again. The version recognises
+  an **older** event that has its own, new id - the set alone would let it through and turn a packed order back into "SEWING".
+  The conversion at the very beginning sorts out records that can never succeed.
+
+  The order of the checks matters. If the id were remembered before the version is checked, the repaired event in the hidden
+  test would be ignored as a duplicate. In a real service, the row in `processed_event`, the new status and the version are
+  saved in **one** database transaction, and `where version < ?` in the update does the work of the stale check.
+solution: |
+  import java.util.*;
+
+  public class Main {
+      record State(int version, String status) {}
+
+      static final Set<String> handled = new HashSet<>();
+      static final Map<String, State> orders = new TreeMap<>();
+
+      static String consume(String eventId, String orderId, String versionText, String status) {
+          int version;
+          try {
+              version = Integer.parseInt(versionText);
+          } catch (NumberFormatException e) {
+              return "dead-letter";
+          }
+          if (!handled.add(eventId)) {
+              return "duplicate";
+          }
+          State current = orders.get(orderId);
+          if (current != null && version <= current.version()) {
+              return "stale";
+          }
+          orders.put(orderId, new State(version, status));
+          return "applied";
+      }
+
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          int n = in.nextInt();
+          for (int i = 0; i < n; i++) {
+              System.out.println(consume(in.next(), in.next(), in.next(), in.next()));
+          }
+          orders.forEach((id, state) ->
+                  System.out.println(id + " " + state.status() + " v" + state.version()));
+      }
+  }

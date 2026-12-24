@@ -1,0 +1,50 @@
+id: ba-sql-analysis-ch-average-order
+title: "The average that is too small"
+module: ba-sql-analysis
+type: code-reading
+difficulty: medium
+minutes: 12
+objective: "Recognise that a query answers a different question than its column name promises."
+lessons: [ba-sql-analysis]
+language: sql
+instructions: |
+  Marketing plans free delivery from a certain order value and asks: "How much is an average order worth?" A colleague sends this query. It runs on the shop data without an error and returns `1866.67`.
+
+  You check it with a rough calculation: the 14 orders that were not cancelled are worth 44,800 taka together, so the average should be 3,200. Which part of the query explains the difference?
+code: |
+  SELECT ROUND(AVG(i.quantity * i.unit_price), 2) AS average_order_value
+  FROM orders AS o
+  JOIN order_items AS i ON i.order_id = o.id
+  WHERE o.status <> 'CANCELLED';
+question: "Why is the result 1866.67 and not 3200?"
+options:
+  - "The JOIN drops orders without items, so the most expensive orders are missing from the average."
+  - "ROUND is applied before AVG, so every single value loses its decimal places."
+  - "The WHERE clause removes the cancelled orders from the sum, but AVG still divides by all 16 orders."
+  - "After the join one row is one order item. AVG divides by the number of items, so it returns the average value of an item line."
+answer: 3
+hints:
+  - "Say it in one sentence: one row of the joined result is one ... what?"
+  - "44,800 / 1,866.67 is about 24. What are there 24 of?"
+explanation: |
+  The 14 orders have 24 item lines. 44,800 / 24 = 1,866.67 is the average value of a **line**, and the name `average_order_value` hides that. The repaired version first builds one row per order:
+
+  ```sql
+  WITH order_value AS (
+      SELECT o.id, SUM(i.quantity * i.unit_price) AS taka
+      FROM orders AS o
+      JOIN order_items AS i ON i.order_id = o.id
+      WHERE o.status <> 'CANCELLED'
+      GROUP BY o.id
+  )
+  SELECT ROUND(AVG(taka), 2) AS average_order_value
+  FROM order_value;
+  ```
+
+  The other options:
+
+  * A join does drop orders without items, but this data has none, and such orders would have the value 0 and not a high one.
+  * `ROUND(AVG(...))` is worked out from the inside to the outside: first the average, then the rounding.
+  * `WHERE` works before `AVG`. Cancelled orders are gone from the sum *and* from the count.
+
+  The mistake would have been expensive. With free delivery "a little above the average", marketing would have chosen 2,000 taka, a limit that many orders reach anyway. The rough calculation on paper took one minute.

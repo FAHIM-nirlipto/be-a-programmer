@@ -1,0 +1,31 @@
+title: যে consumer duplicate ও দেরিতে আসা event সামলে নেয়
+objective: এমন একটি idempotent consumer লেখা, যা পুরোনো হয়ে যাওয়া event-ও চিনতে পারে এবং পড়া যায় না এমনগুলো আলাদা করে।
+instructions: |
+  একটি garments রপ্তানিকারকের tracking পেজে প্রতিটি অর্ডারের বর্তমান অবস্থা দেখা যায়। event আসে at-least-once delivery-র একটি
+  topic থেকে। ব্যর্থ event পরে একটি retry topic থেকে আবার পাঠানো হয় বলে পুরোনো event নতুনটির **পরেও** আসতে পারে।
+
+  **ইনপুট (stdin):** event-এর সংখ্যা `n`, তারপর `n` টি লাইনে `eventId orderId version status`, যেমন `e1 G-100 1 CUTTING`।
+  অর্ডারের প্রতিটি পরিবর্তনে version এক করে বাড়ে।
+
+  প্রতিটি event-এর জন্য একটি শব্দ প্রিন্ট করুন। নিয়মগুলো এই ক্রমে যাচাই করবেন:
+
+  1. version পূর্ণসংখ্যা না হলে `dead-letter`। এমন event কোনো চিহ্ন রাখে না: তার id মনে রাখা হয় **না**।
+  2. এই `eventId`-র একটি event আগেই সামলানো হয়ে থাকলে (applied বা stale) `duplicate`।
+  3. এই অর্ডারের জন্য এখন যে version দেখানো হচ্ছে, event-এর version তার চেয়ে বেশি না হলে `stale`। অবস্থা আগেরটিই থাকে।
+  4. নইলে `applied`। অর্ডারটির এখন এই version ও status।
+
+  version-এ ফাঁক থাকলে সমস্যা নেই: version 2-এর পরে সরাসরি 4 আসতে পারে।
+
+  শেষ event-এর পর order id অনুযায়ী সাজিয়ে অর্ডারগুলো প্রিন্ট করুন, প্রতি লাইনে একটি: `orderId status vVersion`।
+hints:
+  - "আগে try/catch-এর ভেতরে version রূপান্তর করুন। NumberFormatException মানে dead-letter, আর তখনো কিছুই মনে রাখা হয়নি।"
+  - "জানা id হলে handled.add(eventId) false ফেরত দেয়। কোন দুটি ফলাফলকে সামলানো হয়েছে বলে ধরা হয়?"
+  - "State current = orders.get(orderId) পড়ুন। current null না হলে এবং version <= current.version() হলে event-টি stale।"
+explanation: |
+  তিনটি আলাদা সুরক্ষা একসাথে কাজ করছে। সামলানো id-র set চেনে **একই event** আবার এসেছে কি না। version চেনে **পুরোনো** একটি event-কে,
+  যার নিজস্ব নতুন id আছে - শুধু set থাকলে এটি পার পেয়ে যেত, আর প্যাক হয়ে যাওয়া অর্ডার আবার "SEWING" হয়ে যেত। আর একেবারে শুরুর
+  রূপান্তরটি সেই record-গুলো আলাদা করে, যেগুলো কখনো সফল হবে না।
+
+  যাচাইয়ের ক্রম গুরুত্বপূর্ণ। version যাচাইয়ের আগেই id মনে রাখলে, hidden টেস্টে ঠিক করে আবার পাঠানো event-টি duplicate হিসেবে বাদ
+  পড়ত। আসল service-এ `processed_event`-এর সারি, নতুন status ও version **একটি** database transaction-এ রাখা হয়, আর stale যাচাইয়ের
+  কাজটি করে update-এর `where version < ?`।

@@ -1,0 +1,47 @@
+id: prod-prd-stories-ch-read-the-prd
+title: "Find the line that will hurt"
+module: prod-prd-stories
+type: code-reading
+difficulty: medium
+minutes: 15
+objective: Read a PRD like an engineer and find the two lines that cannot both be true.
+lessons: [prod-prd-stories]
+language: text
+instructions: |
+  ClinicQ is an invented service for booking a doctor's appointment. The team starts to build on Sunday. This is the PRD you
+  received for a last look. It is short, friendly and well written, and one contradiction in it would cost weeks.
+
+  Read it line by line. For each line, ask which other line it touches.
+code: |
+  PRD  Fewer empty chairs                         Status: ready to build
+
+  [1] PROBLEM    20 of 100 patients do not come. The doctor waits, others get no place.
+  [2] EVIDENCE   In 7 of 10 calls the patients said, "I forgot," or "I could not reach you."
+  [3] GOAL       Missed appointments fall from 20% to 10% by the end of September.
+  [4] SOLUTION   A reminder the evening before, with the buttons "I will come" and "Cancel".
+  [5] RULE       If somebody cancels, the place is offered to the next person on the list.
+  [6] CUSTOMERS  About half of the patients book by phone and have a simple phone without internet.
+  [7] CHANNEL    The reminder is a message inside our smartphone app.
+  [8] NON-GOAL   We do not charge money for missed appointments.
+  [9] OPEN       How long does the next person have to accept the free place?
+question: Which problem must be solved before the team starts?
+options:
+  - "Lines 1 and 3: an improvement from 20% to 10% is impossible, because some patients will always forget."
+  - "Line 9: a PRD with an open question is not finished, so the team cannot begin with any part of it."
+  - "Lines 6 and 7: half of the patients cannot receive a reminder that exists only inside a smartphone app."
+  - "Lines 1 and 8: without a fee, patients have no reason to cancel, so the non-goal contradicts the problem."
+answer: 2
+hints:
+  - Take one real patient from the text and walk through the solution with her. At which line does she get stuck?
+  - Compare who the patients are with how the message reaches them.
+explanation: |
+  Line 6 says that about half of the patients have a simple phone. Line 7 sends the reminder only to an app. Half of the
+  problem would stay untouched, and the goal in line 3 would hardly be reachable, however well the app works. An SMS or an
+  automatic call would reach everybody. Then the two buttons need a new form, for example "reply 1 to come, 2 to cancel".
+
+  * Halving the rate is ambitious but not impossible, and line 2 gives a reason: many people simply forgot.
+  * An open question is honest. Reminders can be built while somebody finds the answer. It only needs a name and a date.
+  * A fee might work, but leaving it out is a decision and not a contradiction. "I forgot" is not cured by a punishment.
+
+  Contradictions like this survive because every single line sounds right. Reading with one concrete person in mind is the
+  fastest way to find them.

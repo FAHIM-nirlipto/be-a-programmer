@@ -52,6 +52,19 @@ quiz:
       - "Type parameters are erased when you call toString"
     answer: 0
     explanation: After compilation List<String> and List<Integer> are both just List at runtime, which is why you cannot write new T() or instanceof List<String>.
+  - type: output
+    question: What does this print?
+    code: |
+      List<Integer> a = new ArrayList<>();
+      List<String> b = new ArrayList<>();
+      System.out.println(a.getClass() == b.getClass());
+    answer: "true"
+    explanation: Because of type erasure, both objects are plain ArrayList at runtime. The type arguments exist for the compiler only.
+  - type: choice
+    question: A method must put new Integer values into a list passed by the caller. Which parameter type is the most flexible correct one?
+    options: ["List<? extends Integer>", "List<? super Integer>", "List<?>", "List<Integer[]>"]
+    answer: 1
+    explanation: The list consumes values, so use super (PECS). It accepts List<Integer>, List<Number> and List<Object>. With ? extends or ? the compiler cannot allow add.
 exercise:
   prompt: >
     Make the `Box` class generic so that it can hold any type. The program should print `Box[42] Box[hello]`.
@@ -209,6 +222,64 @@ public class Main {
    `List<Number>` would *not* accept a `List<Integer>` - generics are **invariant**.
 6. The output is `(Ayesha, 95) -> AYESHA`, `9`, `zucchini`, `6.0 4.0`.
 
+## Another worked example
+
+A small app stores users and products in memory. Both need "save" and "find by id", so one generic repository serves
+both. A second generic method copies items from one list into a more general one.
+
+```java
+import java.util.*;
+
+interface Identifiable {
+    int id();
+}
+
+record User(int id, String name) implements Identifiable {}
+record Product(int id, String title) implements Identifiable {}
+
+class Repository<T extends Identifiable> {                // T must have an id()
+    private final Map<Integer, T> rows = new LinkedHashMap<>();
+
+    void save(T item) { rows.put(item.id(), item); }
+
+    T find(int id) { return rows.get(id); }
+
+    List<T> all() { return new ArrayList<>(rows.values()); }
+}
+
+public class Main {
+    static <T> void copyInto(List<? extends T> source, List<? super T> target) {
+        for (T item : source) {
+            target.add(item);
+        }
+    }
+
+    public static void main(String[] args) {
+        Repository<User> users = new Repository<>();
+        users.save(new User(1, "Rina"));
+        users.save(new User(1, "Rina Akter"));            // same id: replaces
+        Repository<Product> products = new Repository<>();
+        products.save(new Product(7, "Keyboard"));
+
+        System.out.println(users.find(1).name());
+        System.out.println(products.find(7).title());
+
+        List<Object> report = new ArrayList<>();
+        copyInto(users.all(), report);
+        copyInto(products.all(), report);
+        System.out.println(report.size() + " rows");
+    }
+}
+```
+
+What is new here:
+
+* The bound can be your own interface. Inside `Repository`, `item.id()` compiles because of
+  `T extends Identifiable`.
+* `find` returns `User` from a user repository and `Product` from a product repository, with no casts.
+* `copyInto` uses both wildcards: the source **produces** (`extends`), the target **consumes** (`super`).
+* The program prints `Rina Akter`, `Keyboard` and `2 rows`.
+
 ## Common mistakes
 
 * **Raw types.** `List list = new ArrayList();` compiles with a warning and throws away all the safety. Always
@@ -221,6 +292,18 @@ public class Main {
   `T` was. Pass a `Supplier<T>` or a `Class<T>` instead.
 * **Over-generic code.** `<T, U, V, W>` everywhere makes code unreadable. Add a type parameter only when the code
   really works for many types.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, then compare with the expected result.
+
+1. **Generic box.** Write `class Holder<T>` with a constructor and `get()`. Put `"java"` in it and print the length of
+   the value without a cast. *Expected:* `4`.
+2. **Generic method.** Write `static <T> T last(List<T> list)` and call it on `List.of(1, 2, 3)`. *Expected:* `3`.
+3. **Bounded minimum.** Write `static <T extends Comparable<T>> T min(T a, T b)` and print `min("pear", "apple")` and
+   `min(8, 3)`. *Expected:* `apple` then `3`.
+
+Try passing the wrong type on purpose and notice that the compiler stops you before the program runs.
 
 ## Mini assignment
 

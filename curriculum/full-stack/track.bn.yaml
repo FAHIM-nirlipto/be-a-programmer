@@ -26,6 +26,12 @@ stages:
       - { id: fs-react, title: "React দিয়ে UI" }
       - { id: fs-state, title: "State ব্যবস্থাপনা" }
       - { id: fs-responsive, title: "Responsive ডিজাইন" }
+      - id: fs-accessibility
+        title: "Web Accessibility"
+        summary: "semantic HTML, keyboard ব্যবহার, contrast ও screen reader।"
+      - id: fs-nextjs
+        title: "Next.js ও Rendering পদ্ধতি"
+        summary: "client, server ও static rendering, routing ও caching।"
   - id: fs-backend
     title: Backend
     modules:
@@ -34,6 +40,9 @@ stages:
       - { id: fs-backend-framework, title: "জাভা Spring Boot অথবা পাইথন Django" }
       - { id: fs-database-design, title: ডেটাবেস ডিজাইন }
       - { id: fs-auth, title: "Authentication (পরিচয় যাচাই)" }
+      - id: fs-realtime
+        title: "Real-Time ফিচার"
+        summary: "polling, server-sent event, WebSocket ও পুনঃসংযোগ।"
   - id: fs-shipping
     title: Shipping
     modules:

@@ -56,6 +56,25 @@ quiz:
       - "It belongs to the 10.0.0.0/8 network"
     answer: 1
     explanation: Binding an admin service to 127.0.0.1 instead of 0.0.0.0 (all interfaces) is a simple way to keep it off the network.
+  - type: output
+    question: What does this print?
+    code: |
+      import ipaddress
+      office = ipaddress.ip_network("10.20.0.0/22")
+      small = ipaddress.ip_network("10.20.2.0/24")
+      wide = ipaddress.ip_network("10.20.0.0/16")
+      print(small.subnet_of(office), wide.subnet_of(office))
+    answer: "True False"
+    explanation: 10.20.0.0/22 covers 10.20.0.0 to 10.20.3.255, so the whole /24 at 10.20.2.0 fits inside. The /16 is bigger than the /22, so it cannot fit.
+  - type: choice
+    question: A test database must be used only by programs on the same machine. Which setup is safest?
+    options:
+      - "Listen on 0.0.0.0 and choose an unusual port number"
+      - "Listen on 127.0.0.1 only, so no other machine can connect to it"
+      - "Listen on the public address and give the address to nobody"
+      - "Allow 0.0.0.0/0 in the firewall only during office hours"
+    answer: 1
+    explanation: A loopback listener cannot be reached from the network at all. An unusual port or a secret address only hides the service, and scanners find it anyway.
 exercise:
   prompt: >
     A firewall rule allows the subnet 10.20.0.0/22. Complete the program so it prints the network, the broadcast
@@ -204,6 +223,44 @@ rejected: '192.168.10.300' does not appear to be an IPv4 or IPv6 address
    a home-made regular expression, avoids a whole class of parsing bugs (it also rejects leading zeros such as
    `010.0.0.1`, which different tools used to interpret differently).
 
+## Another worked example
+
+The first example asked where one address is. A common review task asks the opposite: given the firewall rules of
+your lab, which rules let too many machines reach a sensitive port? We judge each rule by its source network and port.
+
+```python
+import ipaddress
+
+SENSITIVE = {22: "SSH", 3389: "Remote Desktop", 5432: "PostgreSQL"}
+OFFICE = ipaddress.ip_network("192.168.10.0/24")
+
+rules = [
+    ("0.0.0.0/0", 443),
+    ("0.0.0.0/0", 5432),
+    ("192.168.10.0/26", 22),
+    ("192.168.0.0/16", 3389),
+]
+
+for source, port in rules:
+    net = ipaddress.ip_network(source)
+    if port not in SENSITIVE:
+        verdict = "ok (public service)"
+    elif net.subnet_of(OFFICE):
+        verdict = "ok (office only)"
+    else:
+        verdict = f"REVIEW: {net.num_addresses:,} addresses can reach {SENSITIVE[port]}"
+    print(f"{source:<16} {port:<5} {verdict}")
+```
+
+What is new here:
+
+* `subnet_of` asks whether one whole network fits inside another. `in` tests a single address.
+* `num_addresses` turns a prefix length into a number a manager understands. `{:,}` adds the thousands separators.
+* A private range can still be too wide: `192.168.0.0/16` is 65,536 addresses, far more than the office.
+* The first and third rules print `ok (public service)` and `ok (office only)`. The second prints
+  `REVIEW: 4,294,967,296 addresses can reach PostgreSQL` and the fourth
+  `REVIEW: 65,536 addresses can reach Remote Desktop`.
+
 ## Common mistakes
 
 * **Guessing ranges.** "172.x is private" is wrong: only 172.16.0.0 to 172.31.255.255 is.
@@ -214,6 +271,19 @@ rejected: '192.168.10.300' does not appear to be an IPv4 or IPv6 address
 * **Confusing 401 and 403.** 401 means "who are you?"; 403 means "I know who you are, and the answer is no".
 * **Trusting the source address blindly.** Behind a proxy or load balancer, the address in your log may be the proxy's,
   and headers such as `X-Forwarded-For` can be forged by the client unless your proxy sets them.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground with the `ipaddress` module.
+
+1. **A tiny network.** Print the number of addresses in `10.0.0.0/30`.
+   *Expected:* `4`.
+2. **Find the network.** A host is configured as `192.168.10.77/26`. Use `ip_network(..., strict=False)` to print its
+   network, then its broadcast address. *Expected:* `192.168.10.64/26`, then `192.168.10.127`.
+3. **Which quarter?** Split `192.168.10.0/24` with `.subnets(new_prefix=26)` and print the one subnet that contains
+   `192.168.10.200`. *Expected:* `192.168.10.192/26`.
+
+Before you run each drill, work out the answer on paper with `2 ** (32 - prefix)`.
 
 ## Mini assignment
 

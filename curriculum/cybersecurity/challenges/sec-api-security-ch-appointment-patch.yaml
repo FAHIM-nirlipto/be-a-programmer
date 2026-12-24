@@ -1,0 +1,150 @@
+id: sec-api-security-ch-appointment-patch
+title: Repair the appointment API of a clinic
+module: sec-api-security
+type: find-bug
+difficulty: hard
+minutes: 35
+objective: Close a missing ownership check, a mass assignment and an excessive data exposure in one handler.
+lessons: [sec-api-security]
+language: python
+instructions: |
+  Your team runs the booking service of the (invented) "Shanti Clinic". In a review of your own code you find that
+  `patch_appointment` accepts far too much. Repair the function; the data and the main program may stay as they are.
+
+  Each input line is one request that has already passed the login: `<user> <role> <id> <JSON body>`.
+
+  **Rules, in this order**
+
+  1. The appointment does not exist, **or** the user is a `patient` and it belongs to someone else: `404 not found`. A role other
+     than `patient` or `staff` gets the same answer.
+  2. The body contains fields that this role may not change: `400 cannot change <fields>`, sorted by name and joined with `,`.
+     A patient may change `phone` and `time`. Staff may change `phone`, `time` and `status`.
+  3. Otherwise save the changes and print `200 <JSON>` with sorted keys. Patients see `id`, `phone`, `status`, `time`. Staff see
+     `note` and `owner` as well.
+
+  A refused request must not change anything. The body is always a JSON object; its values need no check in this exercise.
+starter: |
+  import json
+  import sys
+
+  APPOINTMENTS = {
+      1: {"id": 1, "owner": "rina", "phone": "01711", "time": "10:00", "status": "booked", "note": "allergy test"},
+      2: {"id": 2, "owner": "karim", "phone": "01822", "time": "10:30", "status": "booked", "note": "owes 500 taka"},
+  }
+
+
+  def patch_appointment(user, role, appointment_id, body):
+      appointment = APPOINTMENTS.get(appointment_id)
+      if appointment is None:
+          return "404 not found"
+      appointment.update(body)
+      return "200 " + json.dumps(appointment, sort_keys=True)
+
+
+  for line in sys.stdin.read().splitlines():
+      if line.strip():
+          user, role, appointment_id, body = line.split(maxsplit=3)
+          print(patch_appointment(user, role, int(appointment_id), json.loads(body)))
+hints:
+  - "Go through the three questions: may this role do this, is this object theirs, which fields may go in and out? The starter asks none of them."
+  - "Two dictionaries, EDITABLE and VISIBLE, with the role as key, describe all rules about fields. A role that is missing there gets nothing."
+  - "Do all checks before the first change: not allowed -> 404, then sorted(set(body) - EDITABLE[role]) -> 400, then update, then build the answer from VISIBLE[role]."
+tests:
+  - name: a patient changes the own phone number
+    input: |
+      rina patient 1 {"phone": "01799"}
+    expected: |
+      200 {"id": 1, "phone": "01799", "status": "booked", "time": "10:00"}
+  - name: somebody else's appointment
+    input: |
+      rina patient 2 {"phone": "01799"}
+      rina patient 9 {"phone": "01799"}
+    expected: |
+      404 not found
+      404 not found
+  - name: a field that patients may not change
+    input: |
+      rina patient 1 {"status": "done", "phone": "01799"}
+      rina patient 1 {}
+    expected: |
+      400 cannot change status
+      200 {"id": 1, "phone": "01711", "status": "booked", "time": "10:00"}
+  - name: staff
+    input: |
+      nadia staff 2 {"status": "arrived"}
+    expected: |
+      200 {"id": 2, "note": "owes 500 taka", "owner": "karim", "phone": "01822", "status": "arrived", "time": "10:30"}
+  - name: changing the owner
+    input: |
+      rina patient 1 {"owner": "karim", "note": "x", "id": 2}
+      nadia staff 1 {"owner": "nadia"}
+      rina patient 1 {"time": "11:00"}
+    expected: |
+      400 cannot change id,note,owner
+      400 cannot change owner
+      200 {"id": 1, "phone": "01711", "status": "booked", "time": "11:00"}
+    hidden: true
+  - name: unknown role
+    input: |
+      rina guest 1 {"phone": "01799"}
+      rina Staff 2 {"status": "done"}
+      karim patient 2 {}
+    expected: |
+      404 not found
+      404 not found
+      200 {"id": 2, "phone": "01822", "status": "booked", "time": "10:30"}
+    hidden: true
+  - name: a stranger with a forbidden field learns nothing
+    input: |
+      rina patient 2 {"status": "done"}
+      nadia staff 9 {"owner": "x"}
+    expected: |
+      404 not found
+      404 not found
+    hidden: true
+explanation: |
+  The starter made three mistakes in one short function.
+
+  * **Object level (API1):** it only asked whether the appointment exists. Now a patient reaches only the own one, and a foreign
+    number gets the same answer as a number that does not exist.
+  * **Property level, way in (API3):** `appointment.update(body)` is mass assignment. A patient could even set `owner` and hand
+    over the appointment, or take one. `EDITABLE` lists what each role may change.
+  * **Property level, way out (API3):** the complete record went out, with the internal note. `VISIBLE` lists what each role sees.
+
+  The order matters. If the fields were checked before the ownership, the answer `400` would confirm to a stranger that
+  appointment 2 exists. And because nothing is saved before all checks have passed, a refused request leaves no half-made change.
+
+  The rules now stand in two small tables. An unknown role is not in them and therefore gets nothing: deny by default.
+solution: |
+  import json
+  import sys
+
+  APPOINTMENTS = {
+      1: {"id": 1, "owner": "rina", "phone": "01711", "time": "10:00", "status": "booked", "note": "allergy test"},
+      2: {"id": 2, "owner": "karim", "phone": "01822", "time": "10:30", "status": "booked", "note": "owes 500 taka"},
+  }
+  EDITABLE = {"patient": {"phone", "time"}, "staff": {"phone", "time", "status"}}
+  VISIBLE = {
+      "patient": ("id", "phone", "status", "time"),
+      "staff": ("id", "note", "owner", "phone", "status", "time"),
+  }
+
+
+  def patch_appointment(user, role, appointment_id, body):
+      appointment = APPOINTMENTS.get(appointment_id)
+      if appointment is None or role not in EDITABLE:
+          return "404 not found"
+      if role == "patient" and appointment["owner"] != user:
+          return "404 not found"
+      forbidden = sorted(set(body) - EDITABLE[role])
+      if forbidden:
+          return "400 cannot change " + ",".join(forbidden)
+      appointment.update(body)
+      answer = {field: appointment[field] for field in VISIBLE[role]}
+      return "200 " + json.dumps(answer, sort_keys=True)
+
+
+  for line in sys.stdin.read().splitlines():
+      if line.strip():
+          user, role, appointment_id, body = line.split(maxsplit=3)
+          print(patch_appointment(user, role, int(appointment_id), json.loads(body)))

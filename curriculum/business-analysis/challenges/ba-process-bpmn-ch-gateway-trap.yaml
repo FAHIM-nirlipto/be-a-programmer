@@ -1,0 +1,49 @@
+id: ba-process-bpmn-ch-gateway-trap
+title: "The process that never ends"
+module: ba-process-bpmn
+type: code-reading
+difficulty: medium
+minutes: 12
+objective: "Read a process model in text form and predict where a case gets stuck because of a wrong gateway."
+lessons: [ba-process-bpmn]
+language: text
+instructions: |
+  Titas Courier, a fictional company, modelled how it handles a damaged parcel. The new workflow software follows the model exactly. After one week **no** case has reached the end event, although all
+  employees say that they finished their tasks.
+
+  Take one parcel with a damage of 800 taka and move it through the model with your finger. At every gateway ask: which branches start, and what is needed to continue?
+code: |
+  1  (start) Damage reported
+  2  [Support: record the damage]
+  3  <X> Damage above 1,000 taka?          exclusive gateway, split
+        yes -> 4a [Manager: approve compensation]
+        no  -> 4b [Support: approve compensation]
+  5  <+>                                   parallel gateway, merge of 4a and 4b
+  6  <+>                                   parallel gateway, split
+        -> 7a [Finance: pay the customer]
+        -> 7b [Support: send an apology]
+  8  <+>                                   parallel gateway, merge of 7a and 7b
+  9  (end) Case closed
+question: "Why does no case reach the end?"
+options:
+  - "Step 8 must be an exclusive gateway, because paying the customer and sending an apology are done by two different departments."
+  - "Step 3 has no answer for a damage of exactly 1,000 taka, so every case stops at the question."
+  - "Step 5 waits for both 4a and 4b, but step 3 starts only one of them. Step 5 must be an exclusive merge."
+  - "The process has two gateways directly after each other, which BPMN does not allow, so the software stops at step 6."
+answer: 2
+hints:
+  - "With 800 taka, which of the tasks 4a and 4b is ever started?"
+  - "A parallel merge continues only when all incoming branches have arrived. An exclusive merge lets each arriving case pass."
+explanation: |
+  The parcel with 800 taka takes the path "no" and reaches step 5 through 4b. The parallel merge now also waits for 4a. That task was never started, so it can never arrive. The case is stuck there, and the
+  same happens with 1,500 taka the other way round.
+
+  The rule of thumb: **merge with the same type of gateway that you split with.** An exclusive split needs an exclusive merge, a parallel split needs a parallel merge.
+
+  The other answers:
+
+  * Step 8 is right. Both 7a and 7b were started in step 6, so waiting for both makes sense, whichever departments do them.
+  * "Above 1,000: yes or no" covers exactly 1,000, the answer is no. It is good to ask what the business wants there, but no case stops because of it.
+  * Two gateways after each other are allowed. Here the first one merges and the second one splits.
+
+  People working with the paper version would never have noticed, because they simply carry on. Software waits. So follow at least one case per path through every model before it is automated.

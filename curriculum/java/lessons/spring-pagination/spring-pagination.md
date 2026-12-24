@@ -46,6 +46,30 @@ quiz:
       System.out.println(totalPages + " " + (total - 2L * size));
     answer: "3 17"
     explanation: Ceiling division gives 3 pages, and the last page (page 2) holds the remaining 17 rows.
+  - type: output
+    question: "What does this plain-Java code print?"
+    code: |
+      var names = java.util.List.of("a", "b", "c", "d", "e", "f", "g");
+      int size = 3;
+      var fetched = names.stream().skip(3).limit(size + 1).toList();
+      System.out.println((fetched.size() > size) + " " + fetched.subList(0, size));
+    answer: "true [d, e, f]"
+    explanation: >
+      This is how a Slice works: it asks for size + 1 rows. Four rows came back (d, e, f, g), so there is a next
+      slice, and only the first three are returned to the client.
+  - type: choice
+    question: >
+      You show the newest posts first with page numbers. A user reads page 0, then someone adds a new post, then
+      the user opens page 1. What happens with OFFSET paging?
+    options:
+      - "Nothing changes, each page is frozen at the first request"
+      - "The last item of the old page 0 appears again at the top of page 1"
+      - "The database returns an error"
+      - "Page 1 is always empty"
+    answer: 1
+    explanation: >
+      The new row is at the front, so every existing row moves one position down. OFFSET counts positions, not
+      rows you have already seen. Keyset pagination ("older than the last one I saw") does not have this problem.
 exercise:
   prompt: >
     Model what PageRequest.of(page, size, Sort.by(direction, property)) does on a list: sort by the given
@@ -288,6 +312,52 @@ curl "localhost:8080/api/books?page=0&size=2&sort=publishedYear,desc&sort=title,
 7. Spring Data 3.3+ warns when a `PageImpl` is serialised directly. If you really want that, opt in with
    `@EnableSpringDataWebSupport(pageSerializationMode = VIA_DTO)`, which gives a stable `PagedModel` format.
 
+## Another worked example
+
+The first example used page numbers. This one solves the **deep page** and **moving data** problems with keyset
+pagination, the technique behind "Load more" feeds: instead of saying "skip 40 rows", the client says "give me the
+rows older than the last id I saw". Here a list stands in for the table, newest first.
+
+```java
+import java.util.*;
+
+public class Main {
+    record Slice(List<Integer> content, boolean hasNext, Integer nextCursor) {}
+
+    // SQL: where id < :cursor order by id desc fetch first :size + 1 rows only
+    static Slice after(List<Integer> ids, Integer cursor, int size) {
+        List<Integer> rows = ids.stream()
+                .sorted(Comparator.reverseOrder())
+                .filter(id -> cursor == null || id < cursor)
+                .limit(size + 1)
+                .toList();
+        boolean hasNext = rows.size() > size;
+        List<Integer> content = hasNext ? rows.subList(0, size) : rows;
+        return new Slice(content, hasNext, hasNext ? content.get(content.size() - 1) : null);
+    }
+
+    public static void main(String[] args) {
+        List<Integer> loans = new ArrayList<>(List.of(1, 2, 3, 4, 5, 6, 7));
+        Slice first = after(loans, null, 3);
+        System.out.println(first);
+        loans.add(8); // a new loan arrives while the user is reading
+        Slice second = after(loans, first.nextCursor(), 3);
+        System.out.println(second);
+        System.out.println(after(loans, second.nextCursor(), 3));
+    }
+}
+```
+
+What is new here:
+
+* There is no page number at all. The **cursor** is the id of the last row the client received, and `null` means
+  "start from the newest".
+* Loan `8` arrives between the two requests, yet nothing is repeated: the second call still starts below id `5`.
+* Fetching `size + 1` rows answers "is there more?" without a count query. The output is
+  `Slice[content=[7, 6, 5], hasNext=true, nextCursor=5]`, then `Slice[content=[4, 3, 2], hasNext=true,
+  nextCursor=2]`, then `Slice[content=[1], hasNext=false, nextCursor=null]`.
+* The price: the user cannot jump straight to "page 500", and the cursor column must be unique and indexed.
+
 ## Common mistakes
 
 * **One-based thinking.** Spring's `page=1` is the **second** page. Document it, or configure
@@ -299,6 +369,20 @@ curl "localhost:8080/api/books?page=0&size=2&sort=publishedYear,desc&sort=title,
   children.
 * **Deep pages on huge tables.** `OFFSET 5000000` still reads five million rows. For very large data use keyset
   pagination (`where id > :lastSeenId order by id limit 20`).
+
+## Try it yourself
+
+Three drills. Do the first two with `jshell` or a `Main` class, the third on your Library API.
+
+1. **Page maths.** Write `static long offset(int page, int size)` and `static long totalPages(long total, int size)`
+   and print both for page 4, size 25 and total 101. *Expected:* `100` and `5`.
+2. **Sort parser.** Turn the text `"publishedYear,desc"` into a property and a direction, and use `asc` when the
+   direction is missing. Test with `"publishedYear,desc"` and `"title"`. *Expected:* `publishedYear DESC` and
+   `title ASC`.
+3. **Watch the SQL.** Set `logging.level.org.hibernate.SQL=debug` and call a `Page` endpoint, then a `Slice`
+   endpoint. *Expected:* two statements for the page (content and count), one for the slice.
+
+Read the generated SQL every time you add a list endpoint - that is where paging mistakes become visible.
 
 ## Mini assignment
 

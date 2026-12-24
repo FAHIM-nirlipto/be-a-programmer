@@ -1,0 +1,35 @@
+id: ba-reporting-dashboards-ch-cut-axis
+title: "What the bar tells the eye"
+module: ba-reporting-dashboards
+type: predict-output
+difficulty: easy
+minutes: 10
+objective: "Calculate how strongly a cut axis exaggerates a difference."
+lessons: [ba-reporting-dashboards]
+language: python
+instructions: |
+  An advertisement shows two bars: customer satisfaction 72% last year, 78% this year. The axis of the chart starts at 70, and this is written there in tiny digits. The length of a bar is the value minus the start of the axis.
+
+  The program calculates the lengths of both bars, once for an honest axis from 0 and once for the cut axis, and then how many times as long the second bar looks. What does it print? Write all lines exactly.
+code: |
+  last_year, this_year = 72, 78
+
+  for start in (0, 70):
+      first = last_year - start
+      second = this_year - start
+      print(start, first, second, round(second / first, 2))
+
+  print(this_year - last_year, "points")
+answer: |
+  0 72 78 1.08
+  70 2 8 4.0
+  6 points
+hints:
+  - "The loop runs twice: once with start = 0 and once with start = 70. Write down first and second for each round."
+  - "round(8 / 2, 2) stays a decimal number in Python, so it is printed with .0 at the end."
+explanation: |
+  With the honest axis the second bar is 1.08 times as long, which is what the numbers say. With the axis from 70 it is **four times** as long. The reader remembers "satisfaction has quadrupled", although it rose by 6 points.
+
+  Note the last line, too. From 72% to 78% is an increase of 6 **percentage points**, or of about 8 **percent** (6 / 72). Both are correct, and mixing them up is a popular trick. Write "points" when you subtract two percentages.
+
+  When you find such a chart in a colleague's report, do not assume bad intentions. Many tools cut the axis automatically. Set the start to 0 for bars, or use a line or simply the two numbers.

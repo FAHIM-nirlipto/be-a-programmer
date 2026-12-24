@@ -53,6 +53,24 @@ quiz:
       - "Your wallet shows a green tick"
     answer: 0
     explanation: Finality needs votes from two thirds of the stake. Two conflicting finalized chains would need at least one third to vote for both, which is provable and punished.
+  - type: output
+    question: Each number is the work of one block. What does this print?
+    code: |
+      a = [3, 3, 3, 3]
+      b = [8, 8]
+      best = max((a, b), key=sum)
+      print(len(best), sum(best))
+    answer: "2 16"
+    explanation: Chain b is shorter but has 16 units of work against 12, so the fork-choice rule follows it.
+  - type: choice
+    question: Your shop marked an order as paid when the payment appeared in a block. A reorganisation removes that block. What should a well-built application do?
+    options:
+      - "Nothing, because a transaction that was in a block can never disappear"
+      - "Set the order back to waiting and check whether the payment is included again"
+      - "Send the payment again from the customer's account"
+      - "Delete the order and the customer"
+    answer: 1
+    explanation: Inclusion is reversible until finality. The application must be able to undo its own state. It cannot sign for the customer.
 exercise:
   prompt: >
     Complete the toy miner. Find the smallest nonce (starting from 0) for which the SHA-256 hash of
@@ -194,6 +212,49 @@ process([["ada", "ben", "chi"], ["ada", "ben"], ["ada", "chi"], ["ada", "ben"], 
 In real Ethereum, if finality stops for more than four epochs, an **inactivity leak** slowly reduces the stake of
 validators that do not vote, until the active ones have two thirds again.
 
+## Another worked example
+
+A shop saw Rina's payment in a block and showed "paid". Then a heavier branch appeared. This program chooses the
+branch by total weight and calculates which transactions the application must treat as unpaid again. The number after
+`#` is the sender's nonce.
+
+```python
+# each block: (name, work, transactions)
+branch_b = [("B2", 10, ["rina->shop 30 #7", "omar->sadia 5 #2"]),
+            ("B3", 10, []),
+            ("B4", 10, ["sadia->tareq 2 #0"])]
+branch_c = [("C2", 20, ["omar->sadia 5 #2"]),
+            ("C3", 20, ["rina->rina2 30 #7"])]
+
+
+def total_work(branch):
+    return sum(work for _, work, _ in branch)
+
+
+def transactions(branch):
+    return [tx for _, _, txs in branch for tx in txs]
+
+
+best = max((branch_b, branch_c), key=total_work)
+print("work B:", total_work(branch_b), "C:", total_work(branch_c), "-> follow", best[-1][0])
+
+used = {(tx.split("->")[0], tx.split("#")[1]) for tx in transactions(best)}
+for tx in transactions(branch_b):
+    if tx not in transactions(best):
+        key = (tx.split("->")[0], tx.split("#")[1])
+        print(f"{tx}: {'replaced, never valid again' if key in used else 'back to pending'}")
+```
+
+What is new here:
+
+* Branch B has more blocks (3 against 2) but less work (30 against 40), so nodes follow C.
+* A transaction that is in both branches, such as Omar's, stays included. Nothing changes for the app.
+* Sadia's payment only dropped out. It can be put in a later block.
+* Rina used nonce 7 again for a payment to her own second account. This is a **double spend**: the shop's payment can
+  never be included on this chain.
+* The output is `work B: 30 C: 40 -> follow C3`, then `rina->shop 30 #7: replaced, never valid again` and
+  `sadia->tareq 2 #0: back to pending`.
+
 ## When is a transaction settled?
 
 | Status | Meaning | Sensible use |
@@ -217,6 +278,21 @@ write the rule down.
 * **Assuming finality is always on time.** Write software that handles a delay.
 * **"PoS means the rich own the chain."** Stake gives weight in choosing blocks, but every node still checks the
   rules. Concentrated stake is a real risk for censorship, so discuss it honestly instead of ignoring it.
+
+## Try it yourself
+
+Three short drills. Use the functions from the two programs in the code example.
+
+1. **Count the stake.** Print `supermajority(["ben", "chi"])` and `supermajority(["ada", "ben"])`. Work both out on
+   paper first. *Expected:* `False`, then `True`.
+2. **Two good epochs.** Call `process([["ada", "ben"], ["ada", "ben"]])`. *Expected:* after epoch 2,
+   `justified=2 finalized=1`.
+3. **Measure the average.** For `i` in `range(50)`, mine `("genesis", f"tx {i}", 2)` and count `nonce + 1` hashes.
+   Print the average, the smallest and the largest count. *Expected:* `224.0 5 653`; the theory says 256 on average,
+   but single searches differ a lot.
+
+For each drill, say in one sentence what a real network would do with the result. That connects the toy to the
+protocol.
 
 ## Mini assignment
 

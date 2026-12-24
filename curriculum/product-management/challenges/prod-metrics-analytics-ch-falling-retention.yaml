@@ -1,0 +1,117 @@
+id: prod-metrics-analytics-ch-falling-retention
+title: "Debugging mission: retention falls after a good week"
+module: prod-metrics-analytics
+type: debugging-mission
+difficulty: medium
+minutes: 25
+objective: Find out why a retention report punishes a team for winning new users, and correct the denominator.
+lessons: [prod-metrics-analytics]
+language: python
+scenario: |
+  Nouka Pay is an invented wallet. Every Sunday a program reports the **week 4 retention**: how many percent of the users are
+  active in the fourth week after they joined. Last week marketing won many new users. On Sunday the number fell from 50% to
+  20%, and the director wants to stop the campaign, because "it brings the wrong people".
+
+  An analyst checks the new users one by one and cannot find a single one who left. She asks you to look at the program.
+
+  * Input (stdin): first the number of the last complete week, then the number of users `n`, then `n` lines
+    `joined|active weeks`, for example `1|1,2,5`. This person joined in week 1 and was active in the weeks 1, 2 and 5.
+  * A user who joined in week 1 counts as retained if week 5 (1 + 4) is among the active weeks.
+errorOutput: |
+  Input:                         Report of the program:
+  5                              users: 5
+  5                              week 4 retention: 20%
+  1|1,2,5
+  1|1
+  4|4,5                          Expected by the analyst:
+  5|5                            users: 2
+  5|5                            week 4 retention: 50%
+hypotheses:
+  - text: The program compares the wrong week, joined + 3 instead of joined + 4.
+    correct: false
+    why: The first user joined in week 1, was active in week 5 and is counted correctly. The number of retained users is right.
+  - text: The percentage is rounded down, and small groups lose a lot through rounding.
+    correct: false
+    why: Rounding down costs less than one percentage point. It cannot turn 50% into 20%.
+  - text: Users who joined less than four weeks ago are part of the group, although their fourth week has not happened yet.
+    correct: true
+  - text: Marketing really won the wrong people, and they left at once.
+    correct: false
+    why: Look at the last three users. They were active in every week since they joined. Nobody left.
+rootCause: |
+  The program divided the retained users by **all** users. Three of the five joined in week 4 or 5, so their "week 4" lies in
+  the future. They cannot be counted as retained, but they made the denominator larger. Every successful campaign would
+  therefore push the retention down for four weeks.
+
+  Only users with `joined + 4 <= last complete week` may be in the calculation. This group is called the *mature* cohort. The
+  general rule: a user belongs in the denominator only if he had the full chance to get into the numerator.
+instructions: |
+  1. Compare the report with the expected result. Which of the two numbers behind the percentage is wrong?
+  2. Choose the most likely hypothesis.
+  3. Correct the program. `users` is the number of users whose fourth week is complete. The percentage is rounded down to a
+     whole number. If there is no such user, the second line must be `week 4 retention: not known yet`.
+starter: |
+  last_week = int(input())
+  n = int(input())
+  users = 0
+  retained = 0
+  for _ in range(n):
+      joined, weeks = input().split("|")
+      joined = int(joined)
+      active = [int(w) for w in weeks.split(",")]
+      users += 1
+      if joined + 4 in active:
+          retained += 1
+  print("users:", users)
+  print(f"week 4 retention: {100 * retained // users}%")
+hints:
+  - Go through the five users of the example. For whom can the program already know the answer to "active in the fourth week?"
+  - "A user's fourth week is complete when joined + 4 <= last_week. Skip all others with continue."
+  - What happens in the last line when users is 0? Check this case before you divide.
+tests:
+  - name: the report from Sunday
+    input: "5\n5\n1|1,2,5\n1|1\n4|4,5\n5|5\n5|5\n"
+    expected: "users: 2\nweek 4 retention: 50%"
+  - name: all users are old enough
+    input: "8\n3\n1|1,5\n2|2,3,6\n3|3,4\n"
+    expected: "users: 3\nweek 4 retention: 66%"
+  - name: everybody is new
+    input: "3\n2\n2|2,3\n3|3\n"
+    expected: "users: 0\nweek 4 retention: not known yet"
+    hidden: true
+  - name: the fourth week is exactly the last complete one
+    input: "6\n3\n2|2,6\n2|2,6\n3|3,4,5,6\n"
+    expected: "users: 2\nweek 4 retention: 100%"
+    hidden: true
+  - name: no users at all
+    input: "4\n0\n"
+    expected: "users: 0\nweek 4 retention: not known yet"
+    hidden: true
+explanation: |
+  One additional condition is enough: `if joined + 4 > last_week: continue`. The new users are not lost. They appear in the
+  report as soon as their fourth week is over.
+
+  The case without mature users needs its own answer. "0%" would be a lie, and dividing by zero would crash the program.
+  "Not known yet" is a proper result, and a good report says it aloud.
+
+  And the campaign? It may be good or bad. The honest answer to the director is: "We will know in four weeks. Until then we
+  can compare week 1 retention with earlier groups."
+solution: |
+  last_week = int(input())
+  n = int(input())
+  users = 0
+  retained = 0
+  for _ in range(n):
+      joined, weeks = input().split("|")
+      joined = int(joined)
+      active = [int(w) for w in weeks.split(",")]
+      if joined + 4 > last_week:
+          continue                 # the fourth week is not over yet
+      users += 1
+      if joined + 4 in active:
+          retained += 1
+  print("users:", users)
+  if users == 0:
+      print("week 4 retention: not known yet")
+  else:
+      print(f"week 4 retention: {100 * retained // users}%")

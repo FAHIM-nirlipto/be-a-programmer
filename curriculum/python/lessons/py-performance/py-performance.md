@@ -57,6 +57,26 @@ quiz:
     options: ["timeit", "cProfile", "pdb", "logging"]
     answer: 1
     explanation: cProfile records calls and cumulative times per function; pstats sorts and prints the report.
+  - type: output
+    question: What does this print?
+    code: |
+      from collections import deque
+
+      recent = deque(maxlen=3)
+      for n in [1, 2, 3, 4, 5]:
+          recent.append(n)
+      print(list(recent), sum(recent))
+    answer: "[3, 4, 5] 12"
+    explanation: A deque with maxlen drops the oldest item automatically, so memory stays fixed however long the input is.
+  - type: choice
+    question: A function takes 0.1 s for 1,000 items and about 10 s for 10,000 items. What does that suggest?
+    options:
+      - "The algorithm is O(1)"
+      - "The algorithm is roughly O(n^2), because 10 times the input takes about 100 times as long"
+      - "The computer is too slow"
+      - "The algorithm is O(log n)"
+    answer: 1
+    explanation: Comparing run time at two input sizes is a quick check of growth. Linear code would take about 1 s for the larger input.
 exercise:
   prompt: >
     `common_ids` is called with large lists in production. Rewrite it with sets so it runs in linear time. It must
@@ -220,7 +240,51 @@ python -c "import pstats; pstats.Stats('profile.out').sort_stats('tottime').prin
    `sum` loop runs in C.
 7. When pure-Python improvements are not enough, the next tools are vectorised libraries (NumPy, pandas, Polars),
    `multiprocessing` / `concurrent.futures.ProcessPoolExecutor` for CPU-bound work, asyncio for I/O-bound waiting,
-   or compiled extensions (Cython, Rust via PyO3). Python 3.13+ also has an experimental free-threaded build and JIT.
+   or compiled extensions (Cython, Rust via PyO3). Python 3.13+ also offers a free-threaded build
+   (officially supported since 3.14) and an experimental JIT.
+
+## Another worked example
+
+The first example compared lookups. Server logs raise two other classic needs: "who are the busiest users?" and
+"warn me when the last few requests contain too many errors". The right data structures solve both in **one pass**,
+without keeping the whole log in memory.
+
+```python
+import heapq
+from collections import Counter, deque
+
+
+def log_lines(n):
+    for i in range(n):
+        user = f"user{(i * i) % 7}"
+        status = 500 if 40 <= i < 44 or i % 25 == 0 else 200
+        yield user, status          # a generator: one line at a time
+
+
+hits = Counter()
+window = deque(maxlen=5)            # only the last 5 statuses
+first_alert = None
+
+for number, (user, status) in enumerate(log_lines(1000)):
+    hits[user] += 1
+    window.append(status)
+    if first_alert is None and window.count(500) >= 3:
+        first_alert = number
+
+top = heapq.nlargest(2, hits.items(), key=lambda pair: pair[1])
+print("total:", sum(hits.values()))
+print("top:", top)
+print("first alert at line", first_alert)
+```
+
+What is new here:
+
+* `log_lines` is a generator, so a thousand or a billion lines use the same small amount of memory.
+* `Counter` is a dict made for counting: each update is O(1), and there is no `if key in dict` to write.
+* `deque(maxlen=5)` is a **sliding window**. The oldest status falls out automatically; counting inside five items is
+  a constant cost per line.
+* `heapq.nlargest(2, ...)` finds the two biggest without sorting everything. The output is `total: 1000`,
+  `top: [('user4', 286), ('user2', 286)]` and `first alert at line 42`.
 
 ## Common mistakes
 
@@ -231,6 +295,19 @@ python -c "import pstats; pstats.Stats('profile.out').sort_stats('tottime').prin
   re-reading a file or re-compiling a regex every iteration.
 * **Caching impure functions** or unbounded caches that grow forever in a long-running server.
 * **Micro-tricks that hurt readability** for 2% gains. Prefer algorithmic improvements.
+
+## Try it yourself
+
+Three short drills. All of them run in the Playground; your timings will differ from other machines.
+
+1. **Count once.** Use `Counter` to find the two most common words in `"tea rice tea dal tea rice"`. *Expected:*
+   `[('tea', 3), ('rice', 2)]`.
+2. **See the growth.** Time `slow_unique_emails` from the example with 2,000 and then 4,000 different e-mail
+   addresses. *Expected:* doubling the input makes it take roughly four times as long.
+3. **Cache a recursion.** Write `fib(n)` recursively, call `fib(80)` with `@lru_cache(maxsize=None)` and print
+   `cache_info()`. *Expected:* `23416728348467685`, returned instantly, with `misses=81`.
+
+Write your prediction of the time before you measure - that is how intuition about cost gets trained.
 
 ## Mini assignment
 

@@ -52,6 +52,31 @@ quiz:
       System.out.println(p.x() + p.y() + " " + p);
     answer: "7 Point[x=3, y=4]"
     explanation: A record generates accessor methods x() and y() and a readable toString. 3 + 4 = 7 is computed before the String is joined.
+  - type: output
+    question: What does this print?
+    code: |
+      class Box { int value; }
+
+      public class Main {
+          static void change(Box box) {
+              box.value = 10;
+              box = new Box();
+              box.value = 99;
+          }
+
+          public static void main(String[] args) {
+              Box b = new Box();
+              change(b);
+              System.out.println(b.value);
+          }
+      }
+    answer: "10"
+    explanation: The method receives a copy of the reference. It can change the shared object, but pointing its own parameter at a new Box does not affect b.
+  - type: choice
+    question: A class has the field `String city;` and you never assign it. What does a new object hold there?
+    options: ['An empty String ""', "null", '"city"', "The code does not compile"]
+    answer: 1
+    explanation: Fields of reference types start as null. Calling a method on it, such as city.length(), throws NullPointerException.
 exercise:
   prompt: >
     Add an instance method `double average()` to the `Student` class that returns the average of its three
@@ -273,6 +298,65 @@ public class Main {
 7. The record `Point` gets `x()`, `y()`, `toString()` and `equals()` for free, and may still declare its own
    methods. Two records with the same values are `equals`.
 
+## Another worked example
+
+The first example had separate accounts. A shop's stock list shows something new: many objects inside an array,
+methods that receive objects, and the keyword `this`.
+
+```java
+class Product {
+    String name;
+    int stock;
+    int price;
+
+    void setUp(String name, int stock, int price) {
+        this.name = name;            // this.name is the field, name is the parameter
+        this.stock = stock;
+        this.price = price;
+    }
+
+    int value() {
+        return stock * price;
+    }
+}
+
+public class Main {
+    static Product mostValuable(Product[] products) {
+        Product best = products[0];
+        for (Product p : products) {
+            if (p.value() > best.value()) {
+                best = p;
+            }
+        }
+        return best;
+    }
+
+    public static void main(String[] args) {
+        Product[] shelf = new Product[3];      // three empty slots, all null
+        System.out.println(shelf[0]);
+        String[] names = {"Pen", "Bag", "Book"};
+        int[] stocks = {100, 4, 15};
+        int[] prices = {10, 900, 200};
+        for (int i = 0; i < shelf.length; i++) {
+            shelf[i] = new Product();
+            shelf[i].setUp(names[i], stocks[i], prices[i]);
+        }
+        Product top = mostValuable(shelf);
+        top.stock--;                           // changes the object inside the array
+        System.out.println(top.name + " " + shelf[1].stock + " " + shelf[1].value());
+    }
+}
+```
+
+What is new here:
+
+* **An array of objects starts full of `null`.** `new Product[3]` creates slots, not products, so the first line is
+  `null`. Each slot needs its own `new Product()`.
+* **`this`** separates a field from a parameter with the same name.
+* **Objects as parameters and return values.** `mostValuable` returns a reference to one of the existing objects,
+  not a copy. The values are 1000, 3600 and 3000, so the winner is the bag.
+* **Changing through the returned reference** also changes `shelf[1]`: the second line is `Bag 3 2700`.
+
 ## Common mistakes
 
 * **Forgetting `new`.** `BankAccount acc; acc.deposit(5);` does not compile for a local variable, and a field left
@@ -285,6 +369,19 @@ public class Main {
   `null`. Check, or design so that the links are never null.
 * **Public fields everywhere.** Anyone can set `balance = -1000`. The encapsulation lesson fixes this with
   `private` fields.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground and compare with the expected result.
+
+1. **Circle.** Write a class `Circle` with a field `radius` and a method `area()`. Print the area for radius `2`
+   with two decimals. *Expected:* `12.57`.
+2. **Counter.** Write a class `Counter` with `increment()` and a field `count`. Make two counters, call the first
+   one three times and the second once, and print both counts. *Expected:* `3 1`.
+3. **Record.** Declare `record City(String name, int population) {}` and print `new City("Sylhet", 500000)`.
+   *Expected:* `City[name=Sylhet, population=500000]`.
+
+For drill 1, `Math.PI` and `printf` will help.
 
 ## Mini assignment
 

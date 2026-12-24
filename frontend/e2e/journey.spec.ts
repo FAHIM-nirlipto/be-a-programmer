@@ -74,6 +74,8 @@ test("a new learner goes from registration to a solved Java challenge", async ({
   await page.getByLabel(/Type the exact output/).first().fill("3");
   await page.getByLabel("boolean ready = \"true\";").check();
   await page.getByLabel(/Declaring creates the named box/).check();
+  await page.getByLabel(/Type the exact output/).nth(1).fill("7 7.9");
+  await page.getByLabel("long", { exact: true }).check();
   await page.getByRole("button", { name: /Submit answers/ }).click();
   await expect(page.getByTestId("quiz-summary")).toContainText("100");
 

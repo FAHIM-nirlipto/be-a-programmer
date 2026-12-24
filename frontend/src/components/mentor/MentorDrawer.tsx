@@ -61,10 +61,11 @@ export function MentorDrawer() {
   const chat = useMentorChat();
   const [draft, setDraft] = useState("");
   const [includeCode, setIncludeCode] = useState(true);
+  const lang = usePrefs((s) => s.lang);
   const input = useRef<HTMLTextAreaElement>(null);
 
   const mode: MentorMode = sessionMode ?? me.data?.profile.mentorMode ?? "BEGINNER_TEACHER";
-  const prompts = useMemo(() => suggestedPrompts(context), [context]);
+  const prompts = useMemo(() => suggestedPrompts(context, lang), [context, lang]);
 
   const sendText = (text: string) => {
     const ctx: MentorContext = { ...context };

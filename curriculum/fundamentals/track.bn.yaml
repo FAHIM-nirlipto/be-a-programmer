@@ -73,6 +73,9 @@ stages:
       - id: fund-debugging-mindset
         title: ডিবাগিং মানসিকতা
         summary: error পড়ুন, একটি hypothesis দাঁড় করান, তারপর যাচাই করুন।
+      - id: fund-ai-coding-tools
+        title: "AI কোডিং টুল নিয়ে কাজ"
+        summary: "ভালোভাবে জিজ্ঞেস করা, সব যাচাই করা এবং নিজে শিখতে থাকা।"
   - id: stage-2
     title: "Stage 2 · প্রোগ্রামিংয়ের মৌলিক বিষয়"
     summary: সব ভাষাতেই থাকা মূল building block গুলো, পাইথন দিয়ে শেখানো।
@@ -109,3 +112,9 @@ stages:
         title: Searching ও sorting অ্যালগরিদম
       - id: fund-complexity
         title: Complexity বিশ্লেষণ (Big-O)
+      - id: fund-problem-solving
+        title: "ধাপে ধাপে সমস্যা সমাধান"
+        summary: "নিজের ভাষায় বলা, ছোট কেস, পরিকল্পনা, কোড ও যাচাই।"
+      - id: fund-clean-code
+        title: "পরিষ্কার ও পাঠযোগ্য কোড"
+        summary: "নাম, ছোট ফাংশন, comment ও নিরাপদ refactoring।"

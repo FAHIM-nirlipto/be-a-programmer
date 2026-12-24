@@ -44,6 +44,33 @@ quiz:
     options: ["Bubble sort, O(n^2)", "Timsort, O(n log n)", "Quicksort, O(n^2)", "Binary sort, O(log n)"]
     answer: 1
     explanation: Python uses Timsort (Python 3.11+ uses its Powersort merge policy), a stable O(n log n) merge/insertion hybrid.
+  - type: output
+    question: What does this print?
+    code: |
+      items = [1, 3, 5, 7, 9, 11, 13]
+      low, high = 0, len(items) - 1
+      steps = 0
+      while low <= high:
+          mid = (low + high) // 2
+          steps += 1
+          if items[mid] == 11:
+              break
+          if items[mid] < 11:
+              low = mid + 1
+          else:
+              high = mid - 1
+      print(steps)
+    answer: "2"
+    explanation: The first mid is index 3 (value 7), which is too small, so low becomes 4. The next mid is index 5 (value 11), found in the second step.
+  - type: choice
+    question: A list of orders is already in date order. You sort it by customer name with sorted(). What order do one customer's orders have afterwards?
+    options:
+      - "Random"
+      - "Still date order, because Python's sort is stable"
+      - "Reverse date order"
+      - "Ordered by amount"
+    answer: 1
+    explanation: A stable sort keeps the original relative order of items with equal keys, so each customer's orders stay oldest to newest.
 exercise:
   prompt: >
     Complete `linear_search(items, target)` so it returns the index of the first occurrence of target, or -1 if it
@@ -218,6 +245,46 @@ Collections.sort(names);                              // stable merge sort (TimS
 names.sort(Comparator.comparing(String::length).reversed());
 ```
 
+## Another worked example
+
+Plain binary search returns *some* position of the target. Real questions are often different: "where does the group
+of 50s **start**, and how many are there?" A small change to the loop answers both, even when there are many
+duplicates.
+
+```python
+def first_at_least(items, target):
+    low, high = 0, len(items)            # high is one past the end here
+    while low < high:
+        mid = (low + high) // 2
+        if items[mid] < target:
+            low = mid + 1
+        else:
+            high = mid                   # mid may be the answer, keep it
+    return low
+
+def count_of(items, target):
+    start = first_at_least(items, target)
+    end = first_at_least(items, target + 1)
+    return end - start
+
+marks = [35, 40, 50, 50, 50, 62, 78]
+print("first 50 at index:", first_at_least(marks, 50))
+print("number of 50s:", count_of(marks, 50))
+print("number of 55s:", count_of(marks, 55))
+print("students with 60 or more:", len(marks) - first_at_least(marks, 60))
+```
+
+What is new here:
+
+* The loop does not stop at a match. It narrows until `low` is the first position whose value is **not smaller** than
+  the target.
+* This version uses a different, equally valid convention: `high = len(items)`, `while low < high` and `high = mid`.
+  It is safe because all three belong together - do not mix them with the earlier version.
+* Counting is two searches: the start of `50` and the start of `51`. It takes O(log n) even if there are a million
+  50s. The `+ 1` trick assumes whole numbers.
+* The output is `first 50 at index: 2`, `number of 50s: 3`, `number of 55s: 0` and `students with 60 or more: 2`.
+  Python's `bisect.bisect_left` does the same job as `first_at_least`.
+
 ## Common mistakes
 
 * **Binary search on unsorted data.** It returns wrong answers without any error. Sort first, or use linear search.
@@ -228,6 +295,18 @@ names.sort(Comparator.comparing(String::length).reversed());
 * **Writing your own sort for production code.** Built-in sorts are faster, stable and tested. Write them yourself
   to learn, then use `sorted()`.
 * **Sorting repeatedly inside a loop.** Sort once, then search many times.
+
+## Try it yourself
+
+Three short drills.
+
+1. **Trace by hand.** Binary search for `72` in `[2, 5, 8, 12, 16, 23, 38, 56, 72, 91]` and list the `mid` indexes
+   you visit. *Expected:* `4`, `7`, `8`.
+2. **Sort by two keys.** Sort `["pear", "fig", "apple", "date"]` by length, and alphabetically when lengths are equal.
+   *Expected:* `['fig', 'date', 'pear', 'apple']`.
+3. **Count the swaps.** Bubble sort `[3, 2, 1]` and count how many swaps happen. *Expected:* `3`.
+
+When a search misbehaves, test it on lists of size 0, 1 and 2 first - boundary bugs show up there.
 
 ## Mini assignment
 

@@ -1,0 +1,116 @@
+id: py-regex-ch-payment-sms
+title: Read the payment messages
+module: py-regex
+type: write-code
+difficulty: medium
+minutes: 25
+objective: Extract several fields from semi-structured messages with one regular expression and ignore the rest.
+lessons: [py-regex]
+language: python
+instructions: |
+  A small online shop receives its payments through the (invented) mobile wallet **TakaPocket**. Every evening the
+  owner copies all messages of the day into a file and types the payments into a sheet by hand. Automate it.
+
+  A payment message looks like this:
+
+  ```text
+  You have received Tk 1,250.00 from 01712345678. TrxID AB12CD34EF at 05/11/2026 21:14
+  ```
+
+  * The amount may contain commas, and the two decimals may be missing (`Tk 500`).
+  * The sender is a number of 11 digits.
+  * The TrxID is exactly 10 characters, capital letters and digits.
+
+  The input (stdin) has one message per line. Money that was **sent**, offers and blank lines are not payments; ignore
+  every line that does not contain the complete payment text.
+
+  For each payment print `<TrxID> <sender> <amount>`, with the amount without commas and with two decimals. The last
+  line is always `total <sum>`, also with two decimals.
+starter: |
+  import re
+  import sys
+
+  PAYMENT = re.compile(r"received Tk (\d+)")
+
+  total = 0.0
+  for line in sys.stdin:
+      m = PAYMENT.search(line)
+      if m:
+          print(m.group(1))
+          total += float(m.group(1))
+  print("total", total)
+hints:
+  - "Build the pattern from left to right and test it after each piece: first the amount, then ' from ' and the sender, then the TrxID."
+  - "Digits and commas together are the class [\\d,]+. The decimals are optional: a group followed by a question mark."
+  - "Use groups for amount, sender and id. The dot after the sender needs a backslash, the id is [A-Z0-9]{10}\\b, and float() needs the amount without commas."
+tests:
+  - name: two payments
+    input: |
+      You have received Tk 1,250.00 from 01712345678. TrxID AB12CD34EF at 05/11/2026 21:14
+      You have received Tk 80.50 from 01898765432. TrxID ZX98YW76VU at 05/11/2026 21:40
+    expected: |
+      AB12CD34EF 01712345678 1250.00
+      ZX98YW76VU 01898765432 80.50
+      total 1330.50
+  - name: sent money and offers are ignored
+    input: |
+      You have sent Tk 300.00 to 01712345678. TrxID QQ11WW22EE at 05/11/2026 10:02
+      Get Tk 100 cashback this Friday! Offer from TakaPocket
+
+      You have received Tk 45.00 from 01511112222. TrxID PO09IU87YT at 05/11/2026 11:30
+    expected: |
+      PO09IU87YT 01511112222 45.00
+      total 45.00
+  - name: amount without decimals
+    input: |
+      You have received Tk 500 from 01612345678. TrxID AA11BB22CC at 05/11/2026 12:00
+    expected: |
+      AA11BB22CC 01612345678 500.00
+      total 500.00
+  - name: large amount with several commas
+    input: |
+      You have received Tk 1,02,500.75 from 01399998888. TrxID LK55JH44GF at 06/11/2026 09:00
+    expected: |
+      LK55JH44GF 01399998888 102500.75
+      total 102500.75
+    hidden: true
+  - name: broken messages
+    input: |
+      You have received Tk 700.00 from 0171234567. TrxID AB12CD34EF at 05/11/2026 21:14
+      You have received Tk 700.00 from 01712345678. TrxID AB12CD34 at 05/11/2026 21:14
+      You have received Tk 700.00 from 01712345678. TrxID ab12cd34ef at 05/11/2026 21:14
+      You have received Tk 700.00 from 01712345678. TrxID AB12CD34EFGH at 05/11/2026 21:14
+    expected: "total 0.00"
+    hidden: true
+  - name: no input
+    input: ""
+    expected: "total 0.00"
+    hidden: true
+explanation: |
+  The pattern describes the whole sentence, not just the interesting parts. The fixed words `received Tk` and
+  `TrxID` are what separates a payment from an outgoing transfer or an advertisement.
+
+  * `([\d,]+(?:\.\d{2})?)` takes digits and commas in any grouping, so `1,02,500` works as well as `102,500`. The
+    decimals are an optional group that does not capture.
+  * `(\d{11})\.` demands exactly 11 digits followed by a real dot. A number with 10 digits cannot match.
+  * `([A-Z0-9]{10})\b` ends with a word boundary. Without it, the first ten characters of a longer code would be
+    accepted.
+
+  Extraction and conversion are two steps: the regex returns text, then `replace(",", "")` and `float` make a number.
+  For real accounting use `decimal.Decimal`, because floats cannot store every amount exactly.
+solution: |
+  import re
+  import sys
+
+  PAYMENT = re.compile(
+      r"received Tk ([\d,]+(?:\.\d{2})?) from (\d{11})\. TrxID ([A-Z0-9]{10})\b"
+  )
+
+  total = 0.0
+  for line in sys.stdin:
+      m = PAYMENT.search(line)
+      if m:
+          amount = float(m.group(1).replace(",", ""))
+          print(f"{m.group(3)} {m.group(2)} {amount:.2f}")
+          total += amount
+  print(f"total {total:.2f}")

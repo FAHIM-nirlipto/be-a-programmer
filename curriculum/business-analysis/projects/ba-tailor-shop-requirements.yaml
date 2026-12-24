@@ -1,0 +1,200 @@
+id: ba-tailor-shop-requirements
+title: "Requirements Package for a Tailor Shop"
+track: business-analysis
+level: beginner
+hours: 18
+summary: >
+  A tailor asks for "a mobile app". Find the need behind the wish, prove it with the shop's own notebook, and hand over
+  a small package that a developer and a tester understand in the same way: need statement, stakeholders, interview
+  notes, cause analysis, requirements, stories and one decision table.
+scenario: |
+  Nokshi Tailors is a fictional shop in Cumilla with five workers. The owner, Mr. Kamal, tells you: "Everybody has an app
+  now. Customers call all day and we cannot sew. Please write down what the app must do, so that I can give it to a
+  programmer." He has saved 80,000 taka for it.
+
+  You are allowed to sit in the shop for one day and to copy the notebook. This is your raw material:
+
+  ```text
+  NOTEBOOK, 4 weeks before Eid shopping starts
+  Orders accepted            160
+  Handed over after the promised day   40
+  Main cause of the 40 late orders (cutting master's memory + notebook)
+     measurement or design unclear, customer had to be called   18
+     fabric, lining or matching thread missing                  11
+     machine broken                                              6
+     worker absent                                               5
+  Phone calls counted for the same 4 weeks: 95
+     "Is my order ready?"  57      price questions  20      other  18
+  ```
+
+  ```text
+  THINGS PEOPLE SAID AND THINGS YOU SAW
+  Owner           "Most customers have smartphones." (nobody has counted)
+  Cutting master  "I write the sleeve length on the cloth. The notebook is too slow."
+  Seen            two orders with the same customer name on one hanger rail; slips had fallen off
+  Counter boy     "If I do not know, I say: come tomorrow."
+  Customer        "I took a day off work to collect it, and it was not ready."
+  Price board     "Express orders cost 30% more. Regular customers get 10% off.
+                   No discount in the two weeks before Eid."
+  ```
+
+  If you know a real small shop, a coaching centre or a clinic desk that will let you watch, use it instead of Nokshi
+  Tailors, with invented names. The method and the deliverables stay the same.
+functional:
+  - A one-page need statement with problem, people affected, evidence, goal with baseline and target, limits and at least four options including "do nothing" and one option without software
+  - A stakeholder list with power, interest, what each one fears to lose, and how you will involve them
+  - "Two interview or observation notes in which every line is marked as fact, opinion or idea"
+  - A Pareto table of the late orders and one five-whys chain with evidence beside every step
+  - "Twelve to eighteen requirements on linked levels: business, stakeholder, functional, non-functional and transition, each with ID, source, reason and priority"
+  - Five user stories with rules and at least four Given-When-Then scenarios each
+  - A complete decision table for the price board, without gaps and conflicts
+  - A list of open questions, each with a person who can answer it and a date
+nonFunctional:
+  - Every requirement is one testable sentence with a named actor and a defined limit
+  - "Every number is marked as measured (M), estimated (E) or guessed (G)"
+  - The whole package has at most eight pages, and the owner can understand the first page without your help
+  - No requirement prescribes a screen, a colour or a technology without a real constraint
+  - Real people and shops appear only with invented names and with their consent
+architecture: |
+  The documents build on each other. Every arrow means "is the reason for".
+
+  ```text
+   notebook + interviews + observation
+                 |
+                 v
+        need statement (goal, baseline, target)
+          |                     |
+          v                     v
+   Pareto + five whys     stakeholder list
+          |                     |
+          +----------+----------+
+                     v
+     BR (business) -> ST (stakeholder) -> FR / NF / TR
+                                             |
+                          +------------------+------------------+
+                          v                                     v
+              user stories + scenarios              decision table (price)
+                          |                                     |
+                          +------------------+------------------+
+                                             v
+                                review with two readers
+  ```
+
+  A box without an arrow into it is a guess. A goal without an arrow out of it will not be reached.
+tasks:
+  - Read the raw material twice and write down every number with its source and period
+  - Write the interview guide with open questions about the last real case, not about the app
+  - Carry out two conversations (with a friend who plays the cutting master and a customer, if you have no real shop) and mark the notes F, O or I
+  - Calculate the cumulative share of the causes, and decide which cause deserves the five whys
+  - Write the need statement and let someone read it who has never heard of the shop
+  - Compare the options with the need, and explain in two sentences why the wish for an app may or may not survive
+  - Write the requirements level by level and draw the links between them
+  - Split the largest need into five stories, and walk through boundary, empty, twice, too late, not allowed and broken for each
+  - Turn the price board into a table with all eight combinations, mark gaps and conflicts, and decide them as the owner
+  - Give the package to two readers separately, ask "What would you test?", and rewrite every sentence that got two answers
+milestones:
+  - id: m1
+    title: The need, not the wish
+    description: The problem is described with evidence and without a solution in it.
+    acceptance:
+      - The problem statement contains no cause, no guilty person and no app
+      - "The goal has a measure, a baseline from the notebook, a target and a period"
+      - "The Pareto table shows 45% for the first cause and 72.5% for the first two together"
+      - At least one thing that people said is marked as a claim that still has to be checked
+  - id: m2
+    title: Linked requirements
+    description: Every requirement can be followed up to the goal and down to a check.
+    acceptance:
+      - Every functional requirement names what happens when it does not work
+      - Every non-functional requirement has a number, a way to measure it and a reason for the number
+      - No requirement is without a link to a stakeholder need, and no stakeholder need is without a requirement
+      - At most half of the requirements have the priority "must"
+  - id: m3
+    title: Stories and rules with examples
+    description: Concrete values have replaced words such as "normally" and "regular".
+    acceptance:
+      - Each story has a real role, a reason and scenarios with values at a boundary
+      - The decision table covers all eight combinations of express, regular customer and Eid period exactly once
+      - "\"Regular customer\" is defined with a number, a period and the way the shop can prove it"
+      - Each decision made for a gap is written down with owner and date
+  - id: m4
+    title: Tested by readers
+    description: Two people have understood the package without your explanation.
+    acceptance:
+      - The differences between the two readers are listed, with the sentence that was changed
+      - The open questions name a person and a date
+      - The first page ends with a recommendation and the next small step
+readme: |
+  # Requirements Package: <name of the shop>
+
+  Version 0.1 | <date> | Author: <you> | Decides: <owner>
+  M = measured, E = estimated, G = guessed
+
+  ## 1. Need statement
+  | Part | Content |
+  |---|---|
+  | Problem | What happens, where, since when, how often? No cause, no solution. |
+  | Affected | <who, how many> |
+  | Evidence | <number, source, period, M/E/G> |
+  | Goal | <measure> from <baseline> to <target> within <period> |
+  | Not included | <what we do not touch> |
+  | Options | A) ... B) ... C) without software: ... D) do nothing: what does that cost? |
+  | Unknown | <the one fact that could change the decision> |
+
+  ## 2. Stakeholders
+  | Person or group | Power 1-5 | Interest 1-5 | Fears to lose | How we involve them |
+  |---|---|---|---|---|
+  | Owner | | | | |
+
+  ## 3. Notes
+  Conversation with <role>, <date>, <minutes>. Goal: <question to be answered>
+  - F  <fact, seen or proven>
+  - O  <opinion> -> how to check it
+  - I  <idea>
+  - Open: <question> -> <person>
+  Repeated back and confirmed: yes / no
+
+  ## 4. Causes
+  | Cause | Cases | Share | Cumulative |
+  |---|---|---|---|
+
+  | Why? | Answer | How do we know? |
+  |---|---|---|
+
+  ## 5. Requirements
+  | ID | Level | When ... the ... shall ... | On failure | Source | Reason (ID above) | Priority |
+  |---|---|---|---|---|---|---|
+  | BR-1 | business | | | | - | must |
+  | ST-1 | stakeholder | | | | BR-1 | must |
+  | FR-1 | functional | | | | ST-1 | |
+  | NF-1 | non-functional | | | | ST-1 | |
+  | TR-1 | transition | | | | FR-1 | |
+
+  ## 6. Stories
+  **S-1 <title>** (covers FR-..)
+  As a <real role> I want <goal> so that <reason>.
+  Rules: R1 ...
+  Scenario <title>: Given <values> / When <one action> / Then <visible result>
+  Checked: [ ] boundary [ ] empty [ ] twice [ ] too late [ ] not allowed [ ] broken
+
+  ## 7. Decision table: price
+  Owner: | Valid from: | Hit policy: U (unique)
+  Defined words: regular customer = ... ; express = ... ; Eid period = ...
+  | Rule | Express? | Regular customer? | Eid period? | Price |
+  |---|---|---|---|---|
+
+  ## 8. Open questions
+  | Question | Who knows? | Until | Answer |
+  |---|---|---|---|
+
+  ## 9. What the readers misunderstood
+  | Sentence | Reader A | Reader B | New version |
+  |---|---|---|---|
+reviewChecklist:
+  - The recommendation follows from the numbers and not from the wish for an app
+  - Someone who reads only the first page knows the problem, the goal and the next step
+  - No sentence contains fast, easy, modern, normally or etc. without a number or a definition
+  - Every "shall send" and "shall save" has an answer to "and if that fails?"
+  - The price table gives exactly one result for every possible order
+  - Opinions are not presented as facts, and guessed numbers are marked
+  - The remaining questions are honest, and nobody has quietly answered them on the owner's behalf

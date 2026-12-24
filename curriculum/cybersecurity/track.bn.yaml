@@ -72,6 +72,9 @@ stages:
       - id: sec-secure-coding
         title: নিরাপদ কোডিং ও ইনপুট যাচাই
         summary: allow-list, path traversal, নিরাপদ ফাইল হ্যান্ডলিং, secret এবং error message।
+      - id: sec-api-security
+        title: "API Security"
+        summary: "object access-এর ত্রুটি, mass assignment, rate limit ও নিরাপদ error।"
       - id: sec-dependencies
         title: Dependency ও Supply-Chain সিকিউরিটি
         summary: CVE, version range, lock file, SBOM এবং third-party কোড নিরাপদ রাখা।

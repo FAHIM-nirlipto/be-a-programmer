@@ -50,6 +50,24 @@ quiz:
       - "ERC-721, with one contract deployed for every player"
     answer: 1
     explanation: ERC-1155 was designed for many token types in one contract and includes batch operations.
+  - type: output
+    question: What does this print?
+    code: |
+      allowance = {("rina", "shop"): 50}
+      allowance[("rina", "shop")] = 20
+      allowance[("rina", "shop")] -= 15
+      print(allowance[("rina", "shop")], allowance.get(("shop", "rina"), 0))
+    answer: "5 0"
+    explanation: A new approval replaces the old value, so it is 20 and then 5 after spending 15. The key is an ordered pair, so Rina approving the shop gives the shop nothing in the other direction.
+  - type: choice
+    question: Your contract accepts deposits of a token that charges a fee on every transfer. A user sends 100. How should the contract decide how much to credit?
+    options:
+      - "Credit 100, because that is the amount in the function call"
+      - "Read its own balance before and after the transfer and credit the difference"
+      - "Credit 100 and ask the user to send the fee later"
+      - "Call decimals() and divide the amount by it"
+    answer: 1
+    explanation: The requested amount and the received amount can differ. Only the change in the contract's balance shows what really arrived.
 exercise:
   prompt: >
     `to_base_units` uses floating point, so it loses a base unit for some amounts. Rewrite it to work on the text
@@ -232,6 +250,57 @@ If your contract accepts tokens you do not control, use OpenZeppelin's `SafeERC2
 `safeTransferFrom`, `forceApprove`), and measure the balance before and after when the received amount matters. The
 safest choice is a short list of tokens you have checked.
 
+## Another worked example
+
+A library hands out numbered reading-room seats as ERC-721 style tokens. A member wants a friend to be able to move
+**one** seat for her, not all of them. This model shows ownership per id and an approval for a single token.
+
+```python
+owner_of = {}      # token id -> owner
+approved = {}      # token id -> the one address that may move it
+
+
+def mint(to, token_id):
+    if token_id in owner_of:
+        raise ValueError(f"token {token_id} already exists")
+    owner_of[token_id] = to
+
+
+def approve(caller, spender, token_id):
+    if owner_of.get(token_id) != caller:
+        raise ValueError("only the owner may approve")
+    approved[token_id] = spender
+
+
+def transfer_from(caller, sender, to, token_id):
+    if owner_of.get(token_id) != sender:
+        raise ValueError(f"{sender} does not own token {token_id}")
+    if caller != sender and approved.get(token_id) != caller:
+        raise ValueError(f"{caller} is not allowed")
+    approved.pop(token_id, None)      # an approval never follows the token
+    owner_of[token_id] = to
+
+
+mint("rina", 7)
+mint("rina", 8)
+approve("rina", "omar", 7)
+transfer_from("omar", "rina", "sadia", 7)
+for call in [("omar", "rina", "omar", 8), ("omar", "sadia", "omar", 7)]:
+    try:
+        transfer_from(*call)
+    except ValueError as error:
+        print("reverted:", error)
+print(owner_of)
+```
+
+What is new here:
+
+* There are no amounts. The question is "who owns id 7?", so the table maps each id to one owner.
+* The approval belongs to one token id. Omar may move seat 7, but the same approval says nothing about seat 8.
+* A transfer deletes the approval. After Sadia receives seat 7, Omar cannot take it back with the old permission.
+* Minting an id that already exists is refused, because each id must have only one owner.
+* The output is `reverted: omar is not allowed`, then `reverted: omar is not allowed`, then `{7: 'sadia', 8: 'rina'}`.
+
 ## Common mistakes
 
 * **Writing the ledger yourself.** Use a pinned release of an audited library and write only your own rules.
@@ -242,6 +311,19 @@ safest choice is a short list of tokens you have checked.
 * **Minting an ERC-721 with `_mint` to a contract.** `_safeMint` checks that a receiving contract implements
   `onERC721Received`. It is also an external call, so update your own state first.
 * **Sending tokens to the token contract's address.** Most contracts have no way to give them back.
+
+## Try it yourself
+
+Use the Python models above. Predict each result before you run it.
+
+1. A token has 6 decimals. Print `12_345_678` base units as a human amount using `//`, `%` and `zfill`, without floats.
+   *Expected:* `12.345678`.
+2. With the `Token` model, mint 50 to `rina`, approve `shop` for 20, then approve `shop` for 5. Print the allowance.
+   *Expected:* `5`, because `approve` replaces the old value and does not add to it.
+3. With the `Token` model, mint 10 to `rina`, approve `shop` for `MAX`, and call `transfer_from` once for 4. Print
+   `rina`'s balance and whether the allowance is still `MAX`. *Expected:* `6 True`.
+
+For every call, say out loud who the caller is and whose balance changes. Most token bugs come from mixing these up.
 
 ## Mini assignment
 

@@ -1,0 +1,47 @@
+id: prod-intro-ch-loan-calculator-request
+title: "The director wants a loan calculator"
+module: prod-intro
+type: multiple-choice
+difficulty: medium
+minutes: 12
+objective: Respond to a powerful feature request with a step that reduces the biggest unknown risk first.
+lessons: [prod-intro]
+instructions: |
+  Nouka Pay is an invented mobile wallet for small shopkeepers. On Sunday the sales director writes to you, the product
+  manager:
+
+  > "Three shopkeepers at the Bogura fair asked about loans. Let us put a loan calculator in the app before Eid. Tech says
+  > it is easy, about two weeks. Our main rival has one."
+
+  What you know today:
+
+  | Fact | Source |
+  |---|---|
+  | Nouka Pay does not offer loans, and there is no lending partner | Business team |
+  | A calculator can be built in about two weeks | Tech lead |
+  | In last month's calls, "my customers pay late, so I cannot restock" came up in 11 of 40 support conversations | Support log |
+  | Nobody has asked shopkeepers what they would do with a calculator | - |
+
+  Choose the best next step.
+question: What should the product manager do first?
+options:
+  - "Build the calculator now. It takes only two weeks, the rival has one, and real shopkeepers asked for it."
+  - "Decline. Three people at a fair are not enough evidence, and the topic can return in next year's planning."
+  - "Spend this week talking to about eight shopkeepers about the last time they could not restock, and ask the business team whether lending is possible at all. Then decide with the director."
+  - "Ask the tech lead for a detailed technical design and an exact estimate, so that the director can decide with solid numbers."
+answer: 2
+hints:
+  - Go through the four risks. Which of them is already answered, and which two are still open?
+  - A calculator is a solution. Which sentence in the table describes a problem in the shopkeepers' own words?
+explanation: |
+  Feasibility is the one risk that is already answered: two weeks. The open risks are **value** (would a calculator change
+  anything for a shopkeeper who has no money to restock?) and **viability** (there is no loan to calculate). A week of
+  conversations and one question to the business team are cheap, and they test exactly those two.
+
+  * Building now confuses "easy" with "useful". A calculator without a loan may even disappoint people.
+  * A flat "no" ignores a good clue: 11 of 40 support conversations describe a real cash problem. The answer may be a
+    payment reminder for late customers instead of a loan.
+  * A detailed design makes the known risk even better known and leaves the unknown ones untouched.
+
+  Notice the last words of the right answer: *decide with the director*. She brought a real signal, and she should see the
+  evidence and take part in the decision.

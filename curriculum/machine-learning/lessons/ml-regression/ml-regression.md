@@ -51,6 +51,24 @@ quiz:
       - "The model is 350% accurate"
     answer: 1
     explanation: A coefficient is the change in the prediction for a one-unit increase of that feature, holding the other features fixed.
+  - type: output
+    question: What does this print?
+    code: |
+      errors = [3, -4]
+      mae = sum(abs(e) for e in errors) / len(errors)
+      rmse = (sum(e * e for e in errors) / len(errors)) ** 0.5
+      print(mae, round(rmse, 2))
+    answer: "3.5 3.54"
+    explanation: The MAE is (3 + 4) / 2. The RMSE is the square root of (9 + 16) / 2 = 12.5, so the larger miss counts a little more.
+  - type: choice
+    question: Residuals from a straight line are positive for small and large x, and negative in the middle. What does this pattern tell you?
+    options:
+      - "The model is perfect"
+      - "The relationship is curved, so a straight line in x is the wrong shape"
+      - "The target column contains text"
+      - "You need fewer rows"
+    answer: 1
+    explanation: Good residuals scatter around 0 with no shape. A U shape means there is structure left that a new feature such as x² could capture.
 exercise:
   prompt: >
     Fit a simple linear regression `price = intercept + slope * area` with the **least-squares formulas** and print
@@ -207,6 +225,46 @@ print(pd.Series(model.coef_, index=X.columns).round(1))
    code used `mean_squared_error(..., squared=False)`, which was later removed.
 8. Each coefficient reads as "change in predicted price per unit of this feature, others held fixed".
 
+## Another worked example
+
+The area of a square plot grows with the square of its side, and so does its price. This example fits a straight
+line twice, first on the side length and then on a new feature, `side²`, and reads the residuals to judge both.
+
+```python
+def fit(xs, ys):
+    mx, my = sum(xs) / len(xs), sum(ys) / len(ys)
+    slope = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / sum((x - mx) ** 2 for x in xs)
+    return my - slope * mx, slope
+
+
+def report(name, xs, ys):
+    b, w = fit(xs, ys)
+    residuals = [y - (b + w * x) for x, y in zip(xs, ys)]
+    rmse = (sum(r * r for r in residuals) / len(residuals)) ** 0.5
+    signs = "".join("+" if r > 0 else "-" for r in residuals)
+    print(f"{name}: b={b:.1f} w={w:.1f} RMSE={rmse:.1f} signs={signs}")
+    return b, w
+
+
+side = [2, 3, 4, 5, 6, 7]                    # plot side, in units of 10 feet
+price = [130, 190, 270, 350, 470, 590]       # thousand taka
+
+report("side   ", side, price)
+b, w = report("side^2 ", [s * s for s in side], price)
+print("predicted price for side 8:", round(b + w * 8 ** 2, 1))
+```
+
+What is new here:
+
+* The model is still linear regression. It is "linear" in the weights, so a squared **feature** lets it follow a
+  curve.
+* The first line prints `b=-80.7 w=92.0 RMSE=20.9 signs=+----+`: positive at both ends and negative in the middle,
+  the classic sign of a curve.
+* With `side²` it prints `b=97.7 w=10.2 RMSE=6.3 signs=-++-+-`: the error is more than three times smaller and the signs
+  are mixed.
+* The last line, `predicted price for side 8: 748.6`, goes outside the training range, so trust it less than
+  predictions for sides 2 to 7.
+
 ## Common mistakes
 
 * **Judging by training error.** Report MAE/RMSE/R² on the test set.
@@ -217,6 +275,17 @@ print(pd.Series(model.coef_, index=X.columns).round(1))
 * **Outliers dominating.** Squared errors let a few extreme rows pull the line; inspect them, or try a robust model
   such as `HuberRegressor`.
 * **Highly correlated features** (area in sqft and in m²) - unstable, meaningless coefficients.
+
+## Try it yourself
+
+Use the formulas from this lesson in plain Python.
+
+1. Fit a line to `x = [1, 2, 3]`, `y = [3, 5, 7]`. *Expected:* slope `2.0`, intercept `1.0`.
+2. For the residuals `[1, -1, 4]` compute MAE and RMSE. *Expected:* `2.0` and `2.449` (3 decimals).
+3. For `y_true = [2, 4, 6]` and `y_pred = [6, 4, 2]` compute R². *Expected:* `-3.0`, far worse than predicting
+   the mean.
+
+After every fit, look at the residuals before you look at R².
 
 ## Mini assignment
 

@@ -1,0 +1,44 @@
+id: pm-quality-change-vendors-ch-dangerous-offer
+title: "The friendly offer"
+module: pm-quality-change-vendors
+type: code-reading
+difficulty: medium
+minutes: 12
+objective: "Recognise which terms of an offer work together to take away the customer's influence."
+lessons: [pm-quality-change-vendors]
+language: text
+instructions: |
+  Karnaphuli Diagnostics (fictional) wants to show laboratory reports online. The vendor made a good impression in the meeting, and the director would like to sign today. You have ten minutes for the
+  offer. Consider which points you could still correct after signing if something goes wrong.
+code: |
+  OFFER - online laboratory reports                 Shurjo Digital
+
+  1. Price: 18,00,000 taka, fixed. 80% on signing, 20% at launch.
+  2. Launch: 30 September. If there are delays, both sides will
+     look for a solution in a friendly way.
+  3. A delivery counts as accepted if the customer does not object
+     in writing within 3 days.
+  4. The source code remains with Shurjo Digital. The customer may
+     use the system as long as the support contract is running.
+  5. Support by email, answers as soon as possible.
+  6. The scope is described in Annex A (12 pages, with screens).
+question: "Which judgement gives the director the best basis for a decision?"
+options:
+  - "Points 1, 3 and 4 together are the main problem: most of the money is gone at the start, silence counts as acceptance, and without the code the laboratory cannot change the vendor"
+  - "Point 2 is the main problem: without a penalty for each day of delay, no vendor will ever deliver on time, so a high penalty must be added and the rest can stay"
+  - "Point 1 is the main problem because of the fixed price: software should always be paid by the hour, so that changes remain possible"
+  - "Point 5 is the main problem: support by email is too slow for a laboratory, so a telephone number has to be added before signing"
+answer: 0
+hints:
+  - "Imagine that the delivery in September is unusable. What could you still withhold, refuse or take elsewhere?"
+  - "Look for several points that make each other worse, not for the one with the least friendly wording."
+explanation: |
+  Suppose the first version has serious errors. 80% has been paid, so you can hardly withhold anything. If the person responsible is on leave for three days, the delivery is accepted automatically. And if you want to finish the work with
+  someone else, the code is missing. Each point alone could be negotiated, but together they leave you only the hope that the vendor stays friendly.
+
+  A workable counter-proposal: 15% on signing, then payments for accepted parts, and the last 15% after 30 days without a serious error. Acceptance happens in writing against the criteria in Annex A, within ten working days. The code and all access data are handed over with each
+  payment.
+
+  Points 2 and 5 are weak too, and belong on the list: agree on response times for serious errors, and on what happens when there is a delay. But a penalty is of little use if the money has already been paid. The fixed price itself fits, because the scope is described on 12 pages.
+
+  The good impression in the meeting may be right. A contract is written for the day when those people have left the company. Have a lawyer read the final version.

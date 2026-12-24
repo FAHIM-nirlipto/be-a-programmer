@@ -1,0 +1,101 @@
+id: py-regex-ch-phone-check
+title: The form that accepted wrong numbers
+module: py-regex
+type: find-bug
+difficulty: easy
+minutes: 15
+objective: Repair a validation pattern that checks only the beginning of the text and groups its alternatives wrongly.
+lessons: [py-regex]
+language: python
+instructions: |
+  The registration form of a coaching centre checks mobile numbers before it sends an SMS. Parents complain that they
+  get no message, and the office found numbers with 13 digits in the list. At the same time correct numbers with the
+  country code are refused.
+
+  Each input line is one number. Print `valid` or `invalid` for each line. A number is valid when the **whole** line is
+
+  * optionally `+88`, then
+  * `01`, one digit from `3` to `9`, and exactly 8 more digits.
+
+  Spaces, letters or extra digits make it invalid. The loop already works; repair the pattern and the way it is used.
+starter: |
+  import re
+  import sys
+
+  MOBILE = re.compile(r"(\+88|01[3-9])\d{8}")
+
+  for line in sys.stdin.read().splitlines():
+      if MOBILE.match(line):
+          print("valid")
+      else:
+          print("invalid")
+hints:
+  - "Try 0171234567899 on paper. At which character does match() stop looking?"
+  - "Read the alternatives aloud: +88 OR 01x, and then 8 digits. Is the country code really a replacement for the operator code?"
+  - "Make the country code an optional group, (?:\\+88)?, keep 01[3-9] outside of it, and use the function that compares the whole string."
+tests:
+  - name: normal numbers
+    input: |
+      01712345678
+      +8801912345678
+    expected: |
+      valid
+      valid
+  - name: too long and too short
+    input: |
+      0171234567899
+      0171234567
+    expected: |
+      invalid
+      invalid
+  - name: wrong operator code
+    input: |
+      01212345678
+      01312345678
+    expected: |
+      invalid
+      valid
+  - name: text around the number
+    input: |
+      01712345678 (home)
+      call 01712345678
+      01712 345678
+    expected: |
+      invalid
+      invalid
+      invalid
+    hidden: true
+  - name: half a country code
+    input: |
+      8801712345678
+      +8812345678
+      +88+8801712345678
+    expected: |
+      invalid
+      invalid
+      invalid
+    hidden: true
+explanation: |
+  There were two separate mistakes.
+
+  **The alternatives.** `(\+88|01[3-9])\d{8}` means "`+88` followed by 8 digits" or "`01x` followed by 8 digits". The
+  country code replaced the operator code instead of standing in front of it. An optional part is written with `?`:
+  `(?:\+88)?01[3-9]\d{8}`.
+
+  **The function.** `match` starts at the beginning but does not care what follows, so 13 digits were fine. `fullmatch`
+  accepts only a text that fits from the first to the last character. (Putting `$` at the end almost does the same,
+  but `$` also accepts a newline at the very end.)
+
+  Write the test list for a validation pattern before the pattern itself: something correct, one character too short,
+  one too long, something before it and something after it.
+solution: |
+  import re
+  import sys
+
+  MOBILE = re.compile(r"(?:\+88)?01[3-9]\d{8}")
+
+  for line in sys.stdin.read().splitlines():
+      if MOBILE.fullmatch(line):
+          print("valid")
+      else:
+          print("invalid")

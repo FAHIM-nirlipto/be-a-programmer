@@ -43,10 +43,19 @@ stages:
       - { id: py-exceptions, title: এক্সেপশন হ্যান্ডলিং }
       - { id: py-files, title: ফাইল নিয়ে কাজ }
       - { id: py-json-csv, title: JSON ও CSV ফাইল }
+      - id: py-regex
+        title: "Regular Expression"
+        summary: "নিরাপদে টেক্সট মেলানো, বের করা ও বদলানো।"
+      - id: py-datetime
+        title: "তারিখ, সময় ও Time Zone"
+        summary: "ঝামেলা ছাড়া সময় parse, হিসাব ও সংরক্ষণ।"
   - id: py-intermediate
     title: মাঝারি স্তরের পাইথন
     modules:
       - { id: py-oop, title: অবজেক্ট-ওরিয়েন্টেড প্রোগ্রামিং }
+      - id: py-dataclasses-enums
+        title: "Dataclass ও Enum"
+        summary: "অল্প কোডে পরিষ্কার data object।"
       - { id: py-iterators-generators, title: ইটারেটর ও জেনারেটর }
       - { id: py-decorators, title: ডেকোরেটর }
       - { id: py-context-managers, title: কনটেক্সট ম্যানেজার }

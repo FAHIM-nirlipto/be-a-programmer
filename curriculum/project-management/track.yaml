@@ -1,0 +1,83 @@
+id: project-management
+title: "Project Manager"
+tagline: "Turn a vague request into a delivered project, on terms everyone understood from the start."
+icon: kanban
+color: "#0ea5e9"
+order: 13
+description: "Project managers make sure the right people do the right work in the right order, and that nobody is surprised at the end. You will learn to start, plan, run and close software projects with predictive, agile and hybrid methods. The calculations behind the job - critical path, estimates, earned value, flow metrics - are done in small programs you can run, so you understand the numbers instead of trusting a tool. The examples come from software teams, with cases from Bangladesh."
+prerequisites: [fundamentals]
+languages: [python, sql]
+estimatedHours: 140
+outcomes:
+  - "Write a charter, a scope statement and a work breakdown structure that a team can really use."
+  - "Build a schedule, find its critical path and explain what a delay will do."
+  - "Run Scrum or Kanban and choose between predictive, agile and hybrid delivery with reasons."
+  - "Track cost and progress with earned value and flow metrics, and report bad news early."
+  - "Manage risks, changes, vendors and stakeholders without hiding problems."
+readiness:
+  - "You can plan a three-month software project on paper and defend every estimate as a range."
+  - "You can look at a status report and say what is wrong before the deadline says it."
+  - "You can say no to a scope change, or accept it with its real cost written down."
+portfolio:
+  - "A complete plan for one realistic project: charter, WBS, schedule, budget, risk register and communication plan."
+  - "A closing report with honest lessons learned from a project you took part in."
+interview: project-management
+stages:
+  - id: pm-foundations
+    title: "Start the Right Way"
+    summary: "What the job is, how projects are chosen and how they officially begin."
+    modules:
+      - id: pm-intro
+        title: "What a Project Manager Does"
+        summary: "Projects, operations, constraints and the difference from product managers and business analysts."
+      - id: pm-lifecycles
+        title: "Predictive, Agile and Hybrid"
+        summary: "Choosing a way of working from uncertainty, contract and risk."
+      - id: pm-charter-stakeholders
+        title: "Charter and Stakeholders"
+        summary: "Goals, sponsor, authority, and a map of who cares and who decides."
+  - id: pm-planning
+    title: "Plan the Work"
+    summary: "Break it down, estimate it, order it and pay for it."
+    modules:
+      - id: pm-scope-wbs
+        title: "Scope and Work Breakdown"
+        summary: "Deliverables, exclusions, acceptance and the WBS."
+      - id: pm-estimation
+        title: "Estimation That Survives Reality"
+        summary: "Ranges, three-point estimates, story points and common biases."
+      - id: pm-schedule-critical-path
+        title: "Schedule and Critical Path"
+        summary: "Dependencies, float, Gantt charts and what really delays a project."
+      - id: pm-budget-evm
+        title: "Budget and Earned Value"
+        summary: "Cost baselines, PV, EV, AC, CPI, SPI and forecasts."
+      - id: pm-risk
+        title: "Risk Management"
+        summary: "Risk register, probability and impact, responses, reserves and issues."
+  - id: pm-delivery
+    title: "Deliver with a Team"
+    summary: "Run the work week by week and keep it honest."
+    modules:
+      - id: pm-scrum
+        title: "Scrum in Practice"
+        summary: "Accountabilities, events, artifacts, sprint goals and common misuse."
+      - id: pm-kanban-flow
+        title: "Kanban and Flow Metrics"
+        summary: "WIP limits, cycle time, throughput, Little's Law and forecasting."
+      - id: pm-communication-reporting
+        title: "Communication and Status Reports"
+        summary: "Meetings with a purpose, RAG status, escalation and remote teams."
+      - id: pm-people-conflict
+        title: "Leading People Without Authority"
+        summary: "Motivation, delegation, RACI, feedback and conflict."
+  - id: pm-professional
+    title: "Control, Close and Grow"
+    summary: "Quality, change, vendors, closing and your career."
+    modules:
+      - id: pm-quality-change-vendors
+        title: "Quality, Change and Vendors"
+        summary: "Definition of done, change control, contracts and procurement."
+      - id: pm-closing-careers
+        title: "Closing, Lessons and Careers"
+        summary: "Handover, retrospectives, certifications and getting the first PM job."

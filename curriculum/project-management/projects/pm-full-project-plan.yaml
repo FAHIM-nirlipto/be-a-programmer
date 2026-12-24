@@ -1,0 +1,183 @@
+id: pm-full-project-plan
+title: "Plan a Three-Month Project and Defend It"
+track: project-management
+level: intermediate
+hours: 24
+summary: >
+  Build the complete plan for a parcel tracking project - estimates as ranges, a schedule with its critical path, a budget
+  with visible reserves, a risk register and a communication plan - and defend it when the date does not fit.
+scenario: |
+  **Titas Courier** (fictional) delivers parcels between 14 branches. Customers call to ask where their parcel is, and the
+  branches call each other to find out. The charter has been signed: receivers can follow a parcel by themselves, and the
+  60 riders report each step by phone. All branches must be live after **50 working days**, because then the weeks before
+  Eid begin. The budget limit is **17 lakh taka**.
+
+  The team has estimated the work packages. Durations are in working days (optimistic, most likely, pessimistic); effort
+  is in person-days.
+
+  | Id | Work package | O | M | P | Effort | Needs | Done by |
+  |---|---|---|---|---|---|---|---|
+  | A | Tracking rules agreed with the branches | 3 | 5 | 13 | 8 | - | Analyst |
+  | B | Contract with the SMS company | 5 | 10 | 21 | 3 | - | Project manager |
+  | C | Rider app screens | 8 | 12 | 22 | 26 | A | Mitu, designer |
+  | D | Tracking page for customers | 4 | 7 | 10 | 9 | A | Rafi |
+  | E | Server and parcel database | 8 | 10 | 18 | 11 | A | Rafi |
+  | F | Rider app connected to the database | 4 | 6 | 14 | 14 | C, E | Mitu |
+  | G | SMS to the receiver | 2 | 3 | 10 | 4 | B, E | Rafi |
+  | H | Data of 14 branches moved | 3 | 5 | 13 | 8 | E | Rafi, office |
+  | I | Pilot in two branches | 8 | 10 | 12 | 20 | D, F, G, H | Everybody |
+  | J | Repairs after the pilot | 3 | 6 | 15 | 14 | I | Mitu, Rafi |
+  | K | Training of 60 riders | 4 | 5 | 6 | 10 | I | Analyst, office |
+  | L | Launch in all branches | 2 | 3 | 4 | 9 | J, K | Everybody |
+
+  Project management takes another 25 person-days. One person-day costs 7,000 taka on average. The server and the SMS
+  package cost 1,40,000 taka, and the 14 branches need one label printer each for 18,000 taka.
+
+  The director's first question will be: "So, does it work before Eid, yes or no?"
+functional:
+  - "An estimate sheet with the expected value and the spread for each package, and the main assumption behind it"
+  - "A schedule with earliest and latest dates, float and critical path, once by dependencies only and once with Rafi doing one package at a time"
+  - "A Gantt chart with milestones, drawn by hand, with characters or with a tool"
+  - "A budget from the work packages up to the project budget, with contingency and management reserve shown separately"
+  - "A risk register with at least eight risks written as cause, event and effect; the top four with percent, taka, response, owner, date and warning sign"
+  - "A RACI table for at least eight tasks, and a communication plan with RAG limits"
+  - "A one-page decision paper for the director, with a range, two or three options and a recommendation"
+nonFunctional:
+  - "Every number can be traced back to the table, a stated assumption or a named source"
+  - "Dates and costs are given as ranges, with the date on which the next, better estimate follows"
+  - "A changed duration changes the whole schedule: the calculation is a spreadsheet with formulas or a small program, not typed results"
+  - "Reserves are visible in one place and not hidden inside the packages"
+  - "The decision paper can be understood without knowing the words float, PERT or contingency"
+architecture: |
+  The plan is a chain. If one link changes, everything to its right has to be checked again:
+
+  ```text
+   O, M, P  -->  expected days  -->  network  -->  people check  -->  dates
+                       |                |                               |
+                       |                +--> critical path, float       |
+                       v                                                v
+                 effort x rate  -->  base cost  +  contingency  -->  decision paper
+                                                        ^               ^
+   risk workshop  -->  register  -->  exposure ---------+               |
+                           +----------> responses become new work ------+
+  ```
+
+  Formulas:
+
+  ```text
+   E  = (O + 4 x M + P) / 6          SD = (P - O) / 6
+   SD of a chain = square root of the sum of the squares of its SDs
+   float = latest finish - earliest finish
+   exposure = probability x impact
+  ```
+tasks:
+  - "Calculate the expected value and the spread for all twelve packages, and check three of them by hand"
+  - "Calculate the network forward and backward, and mark the critical path"
+  - "Add the spreads along the critical path through their squares, and state a usual range and a cautious value"
+  - "Look at the column with the names: put Rafi's packages in an order he can really work through, and calculate again"
+  - "Find at least three ways to get below 50 days, for example another person, an overlap, a smaller pilot or less scope, and note the price and the new risk of each"
+  - "Build the budget from the bottom, and compare it with the limit before you add reserves"
+  - "Hold a pre-mortem with two people: the launch has failed, what happened? Turn the answers into risks"
+  - "Put the chosen risk responses back into the schedule and the budget as work packages"
+  - "Write the RACI table and the communication plan, and agree on RAG limits with the person who plays the director"
+  - "Write the decision paper, and present it in ten minutes to somebody who may ask unpleasant questions"
+milestones:
+  - id: m1
+    title: "Estimates and network"
+    description: "The arithmetic is right before anybody argues about it."
+    acceptance:
+      - "The network without a look at the people gives 46 working days, with A - C - F - I - J - L as the critical path"
+      - "The spread of this chain is about 3.9 days, so the cautious value (two spreads) is about 54 days"
+      - "The float of B is 11 days and of H 3 days, and you can explain in one sentence what this means"
+      - "It is written down that the most likely values alone would have given 42 days, and why this number is too friendly"
+  - id: m2
+    title: "The people check"
+    description: "The plan respects that a person can only do one thing at a time."
+    acceptance:
+      - "With Rafi working on E, D, H and G one after the other, the plan takes 54 days, and the new critical path is named"
+      - "At least three measures are compared, with days saved, extra cost and new risk"
+      - "The chosen plan states whether 50 days are reached with the expected values, and how much reserve is left"
+  - id: m3
+    title: "Money and risks"
+    description: "The budget and the risk register belong together."
+    acceptance:
+      - "The base cost is 15,19,000 taka: 161 person-days, server and SMS, and 14 printers"
+      - "The contingency reserve is derived from the risk register, and the management reserve is shown separately"
+      - "Each of the top four risks has a response that appears in the schedule or the budget"
+      - "It is stated how far the total is from the limit of 17 lakh taka, including the cost of the measures from m2"
+  - id: m4
+    title: "Defend the plan"
+    description: "The director can decide, and the plan survives the first bad news."
+    acceptance:
+      - "The decision paper answers the question about Eid in its first two sentences, with a range and not only with yes or no"
+      - "It contains two or three options with days, taka and risk, and one recommendation"
+      - "The news that the SMS contract will take 28 days instead of 11 is worked through: 52 days without the people check, and a proposal for what to do"
+      - "A second person has recalculated one branch of the network and reached the same result"
+readme: |
+  # Titas Courier parcel tracking: project plan
+
+  > In two sentences: when are all branches live, what does it cost, and how sure are we?
+
+  ## 1. Decision paper (one page)
+  - **Decision needed, from whom, by when:**
+  - **Forecast:** ... to ... working days, ... to ... lakh taka
+  - **Options**
+
+  | Option | Working days | Cost | New risk | What the customer notices |
+  |---|---|---|---|---|
+
+  - **Recommendation and reason:**
+
+  ## 2. Estimates
+  | Id | O | M | P | E | SD | Main assumption |
+  |---|---|---|---|---|---|---|
+
+  ## 3. Schedule
+  | Id | Days | Earliest start | Earliest finish | Latest finish | Float | Critical? |
+  |---|---|---|---|---|---|---|
+
+  Critical path:
+  Milestones:
+  Gantt chart: `plan/gantt.png` or a text drawing
+
+  ### People check
+  | Person | Packages in order | Busy on days | Overlap? |
+  |---|---|---|---|
+
+  ## 4. Budget
+  ```text
+     work packages (person-days x rate)
+   + purchases
+   = base cost
+   + contingency reserve      (see risk register)
+   = COST BASELINE
+   + management reserve       (released by the sponsor)
+   = PROJECT BUDGET           limit: 17,00,000
+  ```
+
+  ## 5. Risk register
+  | Id | Cause - event - effect | % | Impact | Exposure | Response | Owner | Due | Warning sign | Status |
+  |---|---|---|---|---|---|---|---|---|---|
+
+  ## 6. RACI
+  | Task | Director | PM | Analyst | Mitu | Rafi | Branch heads |
+  |---|---|---|---|---|---|---|
+
+  ## 7. Communication plan and RAG limits
+  | Who | Needs | How | When |
+  |---|---|---|---|
+
+  Green: ... Amber: ... Red: ...
+
+  ## 8. Assumptions and change history
+  | Date | What changed | Effect on days and taka | Decided by |
+  |---|---|---|---|
+reviewChecklist:
+  - "The formulas give the same result when a second person recalculates them"
+  - "Nobody is booked for two packages on the same day without a note"
+  - "No estimate was shortened without a change in scope, people or method"
+  - "Crashing or fast tracking is used only where it moves the end date"
+  - "The reserves are labelled, and it is clear who may release them"
+  - "Every risk has a cause and an effect, and every response has a name and a date"
+  - "The director could decide after reading one page"
+  - "Limits of the plan are stated, for example that the network treats the packages as independent"

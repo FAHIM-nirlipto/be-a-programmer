@@ -54,6 +54,26 @@ quiz:
       - "You forgot to save the file as .txt"
     answer: 1
     explanation: A NameError means Python met a name it has never seen. A typo in a variable name is the most common reason.
+  - type: output
+    question: What does this print?
+    code: |
+      typed = "8"
+      cups = int(typed)
+      print(cups * 2)
+      print(typed * 2)
+    answer: |
+      16
+      88
+    explanation: cups is a number, so * 2 doubles it. typed is still text, and text * 2 repeats the text.
+  - type: choice
+    question: You change the value of a variable on line 1, but the screen still shows the old result. What is the most likely reason?
+    options:
+      - "Python remembers old values forever"
+      - "You did not save the file or did not run the program again"
+      - "Variables can never be changed"
+      - "print() only works once"
+    answer: 1
+    explanation: Python runs the saved file as it is at the moment you run it. Save, then run again.
 exercise:
   prompt: >
     Change the program so it greets **Mina** instead of Rafi, and add one more line that calculates and prints the
@@ -180,6 +200,45 @@ To run Python on your own computer, install it (see the *Install Python* setup g
 called `hello.py`, open a terminal in that folder and type `python hello.py` (on Linux and macOS often
 `python3 hello.py`).
 
+## Another worked example
+
+A tea stall wants a small program that makes the bill and counts the change. The customer's answers are written as
+text in the code, exactly as `input()` would give them, so you can press **Run** without typing.
+
+```python
+# What the customer "typed" (input() would give text like this)
+cups_text = "7"
+paid_text = "200"
+
+price_per_cup = 12
+cups = int(cups_text)
+paid = int(paid_text)
+
+bill = cups * price_per_cup
+change = paid - bill
+
+fifties = change // 50           # how many whole 50 taka notes
+rest = change % 50               # what is left after those notes
+tens = rest // 10
+coins = rest % 10
+
+print("Bill:", bill, "taka")
+print("Change:", change, "taka")
+print("50 taka notes:", fifties)
+print("10 taka notes:", tens)
+print("1 taka coins:", coins)
+print("Thank you for buying " + str(cups) + " cups!")
+```
+
+What is new here:
+
+* `//` divides and keeps only the whole part: `116 // 50` is `2`.
+* `%` gives the **remainder**: `116 % 50` is `16`, the money still to be given.
+* `str(cups)` turns a number back into text so that `+` can join it.
+* One result (`rest`) is stored and reused by the next calculation.
+* The output is `Bill: 84 taka`, `Change: 116 taka`, `50 taka notes: 2`, `10 taka notes: 1`, `1 taka coins: 6` and
+  `Thank you for buying 7 cups!`.
+
 ## Common mistakes
 
 * **Missing quotes around text.** `print(Hello)` makes Python look for a variable called `Hello` and report
@@ -197,6 +256,19 @@ called `hello.py`, open a terminal in that folder and type `python hello.py` (on
 ```python norun
 print("Total: " + 5)   # TypeError: can only concatenate str (not "int") to str
 ```
+
+## Try it yourself
+
+Start from the programs above and change one thing at a time.
+
+1. In the tea stall program, set `cups_text` to `"5"`.
+   *Expected:* the bill is `60` taka and the change is `140` taka (two 50 notes, four 10 notes, no coins).
+2. Store `total_minutes = 135` and print it as hours and minutes using `//` and `%`.
+   *Expected:* `2 hours 15 minutes`.
+3. Store `first = "12"` and `second = "30"`. Print their sum as numbers, then the two texts glued together.
+   *Expected:* `42`, then `1230`.
+
+Predict the output before you run it; a wrong prediction shows you exactly what to study.
 
 ## Mini assignment
 

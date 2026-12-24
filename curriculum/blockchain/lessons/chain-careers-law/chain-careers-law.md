@@ -52,6 +52,22 @@ quiz:
       - "Transactions to obtain them, and services that help exchange, transfer or trade them, are not permitted, and the restriction remains in force"
     answer: 3
     explanation: The 2022 circular set the restriction and the October 2026 circular says it remains in force. Always read the current text.
+  - type: output
+    question: What does this print?
+    code: |
+      facts = ["run our repository", "asks for seed phrase"]
+      stops = [f for f in facts if "seed" in f]
+      print("STOP" if stops else "CHECK FIRST", len(facts) - len(stops))
+    answer: "STOP 1"
+    explanation: One stop fact is enough to end the conversation, however harmless the other facts look.
+  - type: choice
+    question: A client says, "The law does not mention test networks, so a real trading service with real money is fine too." What is the sound reply?
+    options:
+      - "Agree, because whatever is not mentioned is allowed"
+      - "Silence about one thing is not a permission for another; the circulars restrict transactions and help with exchange or trading, so legal advice is needed first"
+      - "Agree, if the service is described as decentralised"
+    answer: 1
+    explanation: The published texts cover obtaining virtual assets and helping to exchange, transfer or trade them. A real-money service is exactly what they address.
 exercise:
   prompt: >
     This checklist marks a repository as ready as soon as one item is present. Change it so that every required item
@@ -220,6 +236,50 @@ valuable things you can do.
 4. Explain one bug publicly, in simple words, without attacking anyone's live contract.
 5. Apply for normal software roles too, and show the same projects.
 
+## Another worked example
+
+A client writes: "Build a certificate registry for our training centre. We pay by bank." Instead of a list of red
+flags, this model walks through the four questions **in order** and stops at the first answer that is not a clear yes.
+
+```python
+QUESTIONS = [
+    ("honest", "refuse"),
+    ("real", "stop and verify"),
+    ("lawful", "ask a lawyer"),
+    ("safe", "say so in writing"),
+]
+
+
+def decide(answers):
+    for key, action in QUESTIONS:
+        answer = answers.get(key, "unsure")
+        if answer != "yes":
+            return f"{action} (question '{key}' is {answer})"
+    return "go ahead"
+
+
+offer = {"honest": "yes", "real": "unsure", "lawful": "yes", "safe": "no"}
+print(decide(offer))
+
+offer["real"] = "yes"                      # company and contact verified
+print(decide(offer))
+
+offer["safe"] = "yes"                      # tests, review and no personal data on chain
+print(decide(offer))
+
+print(decide({"honest": "no", "real": "yes", "lawful": "yes", "safe": "yes"}))
+print(decide({"honest": "yes", "real": "yes"}))
+```
+
+What is new here:
+
+* The order matters. A dishonest offer is refused even when everything else looks fine.
+* A missing answer counts as `unsure`, not as yes. Silence about the law is not a permission.
+* The result names the question that blocked the offer, so you know what to do next.
+* The same offer changes from blocked to accepted only when you have done real work, such as verifying the company.
+* The output is `stop and verify (question 'real' is unsure)`, `say so in writing (question 'safe' is no)`,
+  `go ahead`, `refuse (question 'honest' is no)` and `ask a lawyer (question 'lawful' is unsure)`, one per line.
+
 ## Common mistakes
 
 * **Asking social media for legal advice.** Read the regulator's document, note its date, then ask a professional.
@@ -227,6 +287,19 @@ valuable things you can do.
 * **Accepting a share of a token in place of a salary** without written terms and legal advice.
 * **Working anonymously for anonymous people** and thinking that this protects you. You may still be responsible.
 * **Claiming skills you do not have.** In security work, a false "looks fine" can hurt many people.
+
+## Try it yourself
+
+Use `screen` and `decide` from above. Predict each result before you run it.
+
+1. Call `screen("Audit helper", ["no written contract"])`. *Expected:* `Audit helper: CHECK FIRST`, then one line
+   that asks for scope, price and ownership in writing.
+2. Call `decide({})`. *Expected:* `refuse (question 'honest' is unsure)`, because nothing has been checked yet.
+3. A client asks you to build a token exchange for users in Bangladesh and offers payment in crypto. Write three
+   sentences of reply. *Expected:* a reply that does not start the work, refers to the current Bangladesh Bank
+   circular and asks for legal advice before any further step.
+
+Keep your refusals short and polite. You do not have to win an argument to say no.
 
 ## Mini assignment
 

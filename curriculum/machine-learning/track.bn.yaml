@@ -45,6 +45,15 @@ stages:
       - { id: ml-decision-trees, title: Decision Tree (সিদ্ধান্তের গাছ) }
       - { id: ml-random-forest, title: Random Forest (অনেক গাছের বন) }
       - { id: ml-gradient-boosting, title: Gradient Boosting (ধাপে ধাপে উন্নতি) }
+      - id: ml-dimensionality-reduction
+        title: "Dimensionality Reduction"
+        summary: "ধারণা থেকে কাজের ছবি পর্যন্ত PCA।"
+      - id: ml-time-series
+        title: "Time Series Forecasting"
+        summary: "baseline, trend, seasonality ও সৎ backtesting।"
+      - id: ml-recommenders
+        title: "Recommender System"
+        summary: "similarity, collaborative filtering ও cold start।"
   - id: ml-evaluation
     title: Evaluation ও Tuning
     modules:

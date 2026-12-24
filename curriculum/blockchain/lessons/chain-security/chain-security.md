@@ -60,6 +60,22 @@ quiz:
       - "Post the exploit publicly so that everybody knows"
     answer: 1
     explanation: Good intentions do not give you permission. Report privately, follow the published rules, and get advice if no safe channel exists.
+  - type: output
+    question: The fee is computed with integer division. What does it print?
+    code: |
+      amount, rate = 199, 1
+      print(amount // 100 * rate, amount * rate // 100, 33 * 3 // 100)
+    answer: "1 1 0"
+    explanation: Integer division drops the remainder, so 199 pays a fee of 1 either way, and 33 at 3 percent pays nothing. A reviewer checks who gains from the rounding.
+  - type: choice
+    question: A contract has nonReentrant on withdraw, but another contract reads its balances while withdraw is sending money, before the books are updated. What is true?
+    options:
+      - "The guard blocks every reader automatically"
+      - "Reading during a call is impossible on the EVM"
+      - "The guard does not help the other contract; update the state before the external call"
+      - "Solidity 0.8 reverts on any read during a call"
+    answer: 2
+    explanation: The guard only stops entry into guarded functions of the same contract. A view function can still return half-updated numbers, which another contract may trust.
 exercise:
   prompt: >
     `set_price` in this model has no access control, so the stranger's call succeeds. Add a check so only the owner can
@@ -257,6 +273,62 @@ contract SafeVault is ReentrancyGuard {
 A finding needs these parts: title, severity (from **impact** and **likelihood**), place in the code, explanation, a
 small test that proves it, and a recommended fix.
 
+## Another worked example
+
+A prize contract must pay three winners. The first version pays everyone in one loop. One winner is a contract that
+always refuses money. This model compares paying by push with letting each winner pull.
+
+```python
+class Revert(Exception):
+    pass
+
+
+def receive(name, amount, paid):
+    if name == "grumpy":
+        raise Revert(f"{name} refuses the money")
+    paid[name] = paid.get(name, 0) + amount
+
+
+def push_all(prizes):
+    paid = {}
+    try:
+        for name, amount in prizes.items():
+            receive(name, amount, paid)
+    except Revert as error:
+        return {}, str(error)        # a revert undoes every earlier payment too
+    return paid, "ok"
+
+
+def claim(prizes, name, paid):
+    amount = prizes.get(name, 0)
+    if amount == 0:
+        return "nothing to claim"
+    prizes[name] = 0                 # effect first
+    try:
+        receive(name, amount, paid)
+    except Revert as error:
+        prizes[name] = amount        # the revert restores this winner only
+        return str(error)
+    return "ok"
+
+
+prizes = {"ana": 50, "grumpy": 30, "bob": 20}
+print("push:", push_all(prizes))
+paid = {}
+for name in ["ana", "grumpy", "bob", "ana"]:
+    print(name, "->", claim(prizes, name, paid))
+print(paid, prizes)
+```
+
+What is new here:
+
+* The attack here steals nothing. It blocks. This is called **denial of service**.
+* In the push loop, one bad receiver makes the whole payment fail, even for people who did nothing wrong.
+* With pull payments, each winner has a separate transaction, so a failure stays with the person who caused it.
+* The second claim by `ana` gets `nothing to claim`, because her amount was set to 0 before the money moved.
+* The output is `push: ({}, 'grumpy refuses the money')`, then `ana -> ok`, `grumpy -> grumpy refuses the money`,
+  `bob -> ok` and `ana -> nothing to claim`, and last `{'ana': 50, 'bob': 20} {'ana': 0, 'grumpy': 30, 'bob': 0}`.
+
 ## Common mistakes
 
 * **Authorising with `tx.origin`.** It is the account that started the transaction, not the direct caller. Use
@@ -267,6 +339,20 @@ small test that proves it, and a recommended fix.
 * **Depending on `address(this).balance`.** Others can force ETH into a contract. Keep your own record.
 * **Using block data as a random number.** Block producers can influence it, and everyone can predict or read it.
 * **Believing that one audit makes code safe.** An audit is a review of one version, for a limited time.
+
+## Try it yourself
+
+Use your own copy of the models above. Predict each result before you run it.
+
+1. In `simulate`, let the honest user deposit `40` instead of `90`. *Expected:* the unsafe vault pays Mallory `50` and
+   keeps `0`, while the safe vault pays `10` and keeps `40`.
+2. A fee is `amount * 3 // 100`. Print the fee for `33` and for `34`. *Expected:* `0` and `1`. Then write one sentence
+   about how a user could abuse this.
+3. Add `pause(caller)` to a small class with an `owner`, and make `withdraw` raise `Revert("paused")` afterwards. A
+   stranger must not be able to pause. *Expected:* the stranger gets `not owner`, and after the owner pauses, a
+   withdrawal gets `paused`.
+
+Write down what you expected the code to forbid. A review finds the gap between that sentence and what the code allows.
 
 ## Mini assignment
 

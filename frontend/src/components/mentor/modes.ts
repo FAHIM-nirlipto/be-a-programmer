@@ -92,27 +92,38 @@ export function prettyId(id: string) {
   return id.replace(/[-_]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
+const PROMPTS = {
+  en: {
+    interview: ["Start the mock interview", "Ask me a harder question"],
+    next: "What should I learn next?",
+    hint: "Give me a hint",
+    fails: "Why does this code fail?",
+    explain: "Explain this concept simply",
+    review: "Review my code",
+    another: "Give me another exercise",
+  },
+  bn: {
+    interview: ["মক ইন্টারভিউ শুরু করুন", "আরও কঠিন একটি প্রশ্ন করুন"],
+    next: "এরপর কী শিখব?",
+    hint: "আমাকে একটি হিন্ট দিন",
+    fails: "এই কোড কাজ করছে না কেন?",
+    explain: "এই ধারণাটি সহজ করে বুঝিয়ে দিন",
+    review: "আমার কোড রিভিউ করুন",
+    another: "আরেকটি এক্সারসাইজ দিন",
+  },
+};
+
 /**
- * Suggested prompts that fit what the learner is looking at. They stay in English in every UI language: the text is
- * sent as the learner's message and the offline mentor (RuleBasedMentor) recognises the intent by English keywords.
+ * Suggested prompts that fit what the learner is looking at, in the interface language. The text is sent as the
+ * learner's message, so it must contain a trigger word that the offline mentor knows (RuleBasedMentor on the backend).
  */
-export function suggestedPrompts(ctx: MentorContext): string[] {
-  if (ctx.interviewBank) return ["Start the mock interview", "Ask me a harder question", "What should I learn next?"];
-  if (ctx.challengeId) {
-    const list = ["Give me a hint", "Why does this code fail?", "Explain this concept simply"];
-    if (ctx.code) list.push("Review my code");
-    list.push("Give me another exercise");
-    return list;
-  }
-  if (ctx.lessonId) {
-    const list = ["Explain this concept simply", "Give me another exercise"];
-    if (ctx.error) list.unshift("Why does this code fail?");
-    if (ctx.code) list.push("Review my code");
-    list.push("What should I learn next?");
-    return list;
-  }
-  if (ctx.code) return ["Why does this code fail?", "Review my code", "Explain this concept simply", "What should I learn next?"];
-  return ["What should I learn next?", "Explain this concept simply", "Give me another exercise", "Give me a hint"];
+export function suggestedPrompts(ctx: MentorContext, lang: "en" | "bn" = "en"): string[] {
+  const p = PROMPTS[lang];
+  if (ctx.interviewBank) return [...p.interview, p.next];
+  if (ctx.challengeId) return [p.hint, p.fails, p.explain, ...(ctx.code ? [p.review] : []), p.another];
+  if (ctx.lessonId) return [...(ctx.error ? [p.fails] : []), p.explain, p.another, ...(ctx.code ? [p.review] : []), p.next];
+  if (ctx.code) return [p.fails, p.review, p.explain, p.next];
+  return [p.next, p.explain, p.another, p.hint];
 }
 
 /** Opens the floating mentor drawer, optionally in a given mode, with extra context and a question to send. */

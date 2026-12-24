@@ -1,0 +1,89 @@
+id: dj-channels-ch-group-delivery
+title: Build a tiny channel layer
+module: dj-channels
+type: write-code
+difficulty: medium
+minutes: 30
+objective: Model group_add, group_discard, group_send and closing connections with the right data structure.
+lessons: [dj-channels]
+language: python
+instructions: |
+  Write a small model of the group part of a channel layer. Each input line is one command:
+
+  * `add <group> <channel>` - the connection joins the group. Joining twice changes nothing.
+  * `discard <group> <channel>` - it leaves the group. Leaving a group it is not in is not an error.
+  * `close <channel>` - the browser is gone: remove it from **every** group.
+  * `send <group> <text...>` - deliver the text to all members of the group.
+
+  For every `send` print one line per member, sorted by channel name: `<channel> <- <text>`. If the group has no
+  members, print `nobody in <group>`. The text may contain spaces. Ignore empty lines.
+starter: |
+  import sys
+
+  groups = {}
+
+  for line in sys.stdin:
+      parts = line.split(maxsplit=2)
+      if not parts:
+          continue
+      if parts[0] == "add":
+          groups.setdefault(parts[1], []).append(parts[2].strip())
+      elif parts[0] == "send":
+          for channel in groups.get(parts[1], []):
+              print(f"{channel} <- {parts[2].strip()}")
+      # TODO: discard, close, empty groups, no duplicates, sorted output
+hints:
+  - Joining twice must not deliver twice. Which Python collection ignores duplicates?
+  - set.discard(x) removes x if it is there and stays silent if it is not.
+  - "For close, loop over groups.values() and discard the channel from each set. For send, use sorted(groups.get(name, ()))."
+tests:
+  - name: two pages, one group
+    input: "add event.7 tom\nadd event.7 rina\nadd event.9 mita\nsend event.7 39 left\n"
+    expected: "rina <- 39 left\ntom <- 39 left"
+  - name: leaving a group
+    input: "add event.7 tom\nadd event.7 rina\ndiscard event.7 tom\nsend event.7 38 left\n"
+    expected: "rina <- 38 left"
+  - name: nobody listens
+    input: "send event.1 hello\n"
+    expected: "nobody in event.1"
+  - name: close removes a channel from all groups
+    input: "add event.7 tom\nadd event.9 tom\nadd event.9 mita\nclose tom\nsend event.7 a\nsend event.9 b\n"
+    expected: "nobody in event.7\nmita <- b"
+    hidden: true
+  - name: joining twice delivers once
+    input: "add event.7 rina\nadd event.7 rina\nsend event.7 one\ndiscard event.7 rina\nsend event.7 two\n"
+    expected: "rina <- one\nnobody in event.7"
+    hidden: true
+  - name: leaving without joining, closing an unknown channel
+    input: "discard event.5 rina\nclose ghost\n\nadd event.5 mita\nsend event.5 room changed to Main Hall\n"
+    expected: "mita <- room changed to Main Hall"
+    hidden: true
+explanation: |
+  A group is a **set** of channel names: joining twice has no effect, and `discard` is safe when the member is
+  missing. `close` shows why a consumer must leave its groups in `disconnect`: otherwise the layer keeps sending to a
+  browser that no longer exists. The real Redis layer works in the same way, with one sorted set per group in which
+  the score is the time of joining; that is how forgotten members can expire.
+solution: |
+  import sys
+
+  groups = {}
+
+  for line in sys.stdin:
+      parts = line.split(maxsplit=2)
+      if not parts:
+          continue
+      command, name = parts[0], parts[1]
+      rest = parts[2].strip() if len(parts) > 2 else ""
+      if command == "add":
+          groups.setdefault(name, set()).add(rest)
+      elif command == "discard":
+          groups.get(name, set()).discard(rest)
+      elif command == "close":
+          for members in groups.values():
+              members.discard(name)
+      elif command == "send":
+          members = sorted(groups.get(name, ()))
+          if not members:
+              print(f"nobody in {name}")
+          for channel in members:
+              print(f"{channel} <- {rest}")

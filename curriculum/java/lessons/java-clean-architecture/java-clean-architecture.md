@@ -50,6 +50,28 @@ quiz:
       System.out.println(fixed.day() > due ? "OVERDUE by " + (fixed.day() - due) : "on time");
     answer: "OVERDUE by 5"
     explanation: Depending on a small Clock port instead of the system clock makes time-based rules testable.
+  - type: output
+    question: "What does this plain-Java code print?"
+    code: |
+      interface Greeting { String text(); }
+      Greeting real = () -> "Hello from SMTP";
+      Greeting fake = () -> "recorded";
+      java.util.function.Function<Greeting, String> useCase = g -> "sent: " + g.text();
+      System.out.println(useCase.apply(fake));
+    answer: "sent: recorded"
+    explanation: >
+      The use case only knows the interface (the port). Whichever adapter you pass in is used, so a test can pass a
+      fake and never touch a real mail server.
+  - type: choice
+    question: The product team now wants loans to be created from a CSV upload as well as from the REST API. In a ports-and-adapters design, what do you add?
+    options:
+      - "A second copy of the borrowing rules inside the CSV reader"
+      - "A new inbound adapter that reads the CSV and calls the same BorrowBookUseCase"
+      - "A CSV column in the domain classes"
+      - "A new database"
+    answer: 1
+    explanation: >
+      The rules stay in one place. Only the way of getting into the application is new, so only an adapter is added.
 exercise:
   prompt: >
     The OverdueReportUseCase reads the system clock directly, so its result changes every day and cannot be
@@ -338,6 +360,63 @@ class ArchitectureTest {
 7. For a CRUD-heavy module like "authors", a simple layered `controller -> service -> repository` package is fine.
    Architecture can differ per feature: invest where the business rules are.
 
+## Another worked example
+
+The first example moved the rules into a use case. This one shows the payoff: the **same use case** is driven by two
+inbound adapters - a command-line one and a CSV import - while the loan limit is written only once.
+
+```java
+import java.util.*;
+
+public class Main {
+    // ----- domain -----
+    static final int MAX_LOANS = 2;
+
+    // ----- application: port and use case -----
+    interface Loans { int count(String member); void add(String member, String book); }
+
+    static class BorrowUseCase {
+        private final Loans loans;
+        BorrowUseCase(Loans loans) { this.loans = loans; }
+
+        String borrow(String member, String book) {
+            if (loans.count(member) >= MAX_LOANS) return "REJECTED " + member + " " + book;
+            loans.add(member, book);
+            return "OK " + member + " " + book;
+        }
+    }
+
+    // ----- outbound adapter -----
+    static class MemoryLoans implements Loans {
+        private final Map<String, List<String>> data = new HashMap<>();
+        public int count(String member) { return data.getOrDefault(member, List.of()).size(); }
+        public void add(String member, String book) { data.computeIfAbsent(member, m -> new ArrayList<>()).add(book); }
+    }
+
+    public static void main(String[] args) {
+        BorrowUseCase useCase = new BorrowUseCase(new MemoryLoans());
+
+        String command = "borrow rafi Dune";                        // inbound adapter 1: a command line
+        String[] p = command.split(" ");
+        System.out.println(useCase.borrow(p[1], p[2]));
+
+        for (String row : "rafi,Emma\nrafi,Ulysses\nnila,Dune".split("\n")) {   // inbound adapter 2: CSV
+            String[] c = row.split(",");
+            System.out.println(useCase.borrow(c[0], c[1]));
+        }
+    }
+}
+```
+
+What is new here:
+
+* Both inbound adapters only **translate text into a method call**. Neither knows what the limit is.
+* The limit counts across both entry points, because they share one use case and one repository. The output is
+  `OK rafi Dune`, `OK rafi Emma`, `REJECTED rafi Ulysses`, `OK nila Dune`.
+* The example keeps no track of which books are already out, so `Dune` can be borrowed twice. Adding that rule
+  means changing only the use case and the port, not either adapter.
+* Swapping `MemoryLoans` for a database adapter changes one line in `main`, which plays the role of Spring's wiring.
+
 ## Common mistakes
 
 * **Domain classes that are JPA entities and also API DTOs.** One class serving three masters changes for three reasons.
@@ -348,6 +427,18 @@ class ArchitectureTest {
 * **Business rules in controllers or adapters** - the rule "max three loans" belongs in the core.
 * **Applying the full structure to a two-week prototype.** Start layered and package-by-feature; extract ports when
   the domain grows.
+
+## Try it yourself
+
+Three drills.
+
+1. **Change the rule once.** Set `MAX_LOANS` to `3` and run again. *Expected:* all four lines start with `OK`.
+2. **Add the missing rule.** Give `Loans` a method `boolean isOut(String book)` and reject a book that is already on
+   loan. *Expected:* `REJECTED nila Dune` as the last line.
+3. **Check your imports.** Open the domain package of your own project and list every import. *Expected:* only `java.`
+   packages and your own domain classes.
+
+If a business rule appears in two adapters, move it inward - that duplication is the signal.
 
 ## Mini assignment
 

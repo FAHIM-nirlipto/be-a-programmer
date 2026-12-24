@@ -41,6 +41,23 @@ quiz:
       - "It is required by scikit-learn"
     answer: 1
     explanation: Rows from one patient are very similar. If some are in training and some in testing, the model partly recognises the patient instead of generalising.
+  - type: output
+    question: What does this print?
+    code: |
+      n, k = 14, 4
+      sizes = [n // k + (1 if i < n % k else 0) for i in range(k)]
+      print(sizes, sum(sizes))
+    answer: "[4, 4, 3, 3] 14"
+    explanation: 14 // 4 is 3 and the remainder is 2, so the first two folds get one extra row. Every row belongs to exactly one test fold.
+  - type: choice
+    question: Model A scores 0.81 +/- 0.06 and model B scores 0.82 +/- 0.07 in 5-fold CV. What is the sensible conclusion?
+    options:
+      - "B is clearly better"
+      - "The difference is much smaller than the fold-to-fold spread, so these results do not separate the two; prefer the simpler or cheaper one, or gather more evidence"
+      - "A is clearly better because its spread is smaller"
+      - "Cross-validation failed"
+    answer: 1
+    explanation: A gap of 0.01 with a spread of about 0.06 can easily be noise. The standard deviation is reported exactly so that you do not over-read small differences.
 exercise:
   prompt: >
     Run 3-fold cross-validation **without shuffling** for a baseline model that predicts the **mean of the training
@@ -217,6 +234,55 @@ for name, model in models.items():
 5. `scoring="f1"` matches the imbalanced target; the mean and std across folds are reported together.
 6. The test set is not touched during the comparison. It is used once at the end, for the chosen model.
 
+## Another worked example
+
+The first example chose rows one by one. Here every patient has **three** rows that look almost the same, and the
+"model" simply copies the label of the most similar training row. We score it twice: once splitting by row, once
+keeping each patient together - the job `GroupKFold` does.
+
+```python
+import random
+
+rng = random.Random(5)
+rows = []                                   # (patient, measurement, label)
+for patient in range(12):
+    base = rng.uniform(0, 100)              # each patient has their own typical value
+    label = rng.randint(0, 1)               # the label has nothing to do with the value
+    for _ in range(3):
+        rows.append((patient, base + rng.uniform(-0.01, 0.01), label))
+
+
+def accuracy(train, test):
+    hits = 0
+    for _, x, label in test:
+        nearest = min(train, key=lambda r: abs(r[1] - x))
+        hits += nearest[2] == label
+    return hits / len(test)
+
+
+def cross_validate(fold_of, k=3):
+    scores = []
+    for f in range(k):
+        test = [r for i, r in enumerate(rows) if fold_of(i, r) == f]
+        train = [r for i, r in enumerate(rows) if fold_of(i, r) != f]
+        scores.append(accuracy(train, test))
+    return round(sum(scores) / k, 2)
+
+
+print("split by row:    ", cross_validate(lambda i, r: i % 3))
+print("split by patient:", cross_validate(lambda i, r: r[0] % 3))
+```
+
+What is new here:
+
+* The labels are pure chance, so an honest score should be nowhere near perfect.
+* `split by row:     1.0` - `i % 3` puts the three rows of one patient into three different folds, so the model
+  always finds a twin of the test row in training.
+* `split by patient: 0.5` - `r[0] % 3` sends all rows of a patient into the same fold. Now the model must handle
+  someone it has never seen, and it can do no better than a coin flip - which is the truth about this data.
+* The data and the model are identical in both runs; only the splitter changed. The splitter is part of the
+  experiment, not a detail.
+
 ## Common mistakes
 
 * **Preprocessing the whole dataset before CV** (scaling, imputing, selecting features) - leaks information
@@ -227,6 +293,18 @@ for name, model in models.items():
 * **Using CV scores from tuning as the final result**; after picking the best of many settings, the CV score is
   slightly optimistic. Confirm on the untouched test set.
 * **Too many folds on big data** - 5 folds are usually enough; leave-one-out is expensive and noisy.
+
+## Try it yourself
+
+Three short drills. Use `kfold_indices` from the code example where it helps.
+
+1. **Fold sizes.** How large are the test folds when 23 rows are split into 5 folds? *Expected:* `5 5 5 4 4`.
+2. **Time-series splits.** For 6 months, always train on all months before the test month and start testing at
+   month 4. Print each train/test pair. *Expected:* `[1, 2, 3] [4]`, `[1, 2, 3, 4] [5]`, `[1, 2, 3, 4, 5] [6]`.
+3. **Mean and spread.** For the fold scores `[0.90, 0.70, 0.80, 0.60, 1.00]` print the mean and the population
+   standard deviation, rounded to 3 decimals. *Expected:* `0.8` and `0.141`.
+
+Before you trust any score, ask one question: could something in the training folds give away the test fold?
 
 ## Mini assignment
 

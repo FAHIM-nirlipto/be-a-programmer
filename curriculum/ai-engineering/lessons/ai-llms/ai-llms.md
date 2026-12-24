@@ -58,6 +58,22 @@ quiz:
       - "Use a longer system prompt with the word IMPORTANT"
     answer: 2
     explanation: Grounding the answer in supplied documents, plus permission to say "I don't know", reduces invented facts.
+  - type: output
+    question: What does this print?
+    code: |
+      history = [250, 250, 250, 250, 250]
+      print(sum(history), sum(history[-2:]))
+    answer: "1250 500"
+    explanation: The slice history[-2:] keeps only the last two turns, so far fewer tokens are re-sent with the next request.
+  - type: choice
+    question: A chat app re-sends the full history on every turn. How does the total input cost grow as the chat gets longer?
+    options:
+      - "It stays the same for every turn"
+      - "Much faster than the number of turns, because every new turn pays again for all earlier ones"
+      - "It goes down, because the model remembers old turns"
+      - "Only the output cost grows"
+    answer: 1
+    explanation: The model has no memory between calls, so turn 40 pays for turns 1 to 39 again.
 exercise:
   prompt: >
     Complete `softmax_t(logits, t)` so it returns softmax probabilities after dividing every logit by the temperature
@@ -183,10 +199,46 @@ print("10 samples at T=1.5:", [s.strip() for s in samples])
    `math.exp` - production code does the same.
 3. With `T=0` the function returns a one-hot distribution: the answer is always " Dhaka".
 4. At `T=0.5` " Dhaka" is even more dominant than at `T=1.0`; at `T=1.5` the alternatives gain probability.
-5. `random.choices` samples ten tokens at `T=1.5`. Run it: most picks are still " Dhaka", but wrong continuations
-   appear. That is why creative writing uses higher temperatures and factual tasks use low ones.
+5. `random.choices` samples ten tokens at `T=1.5`. With seed `7` all ten happen to be " Dhaka", yet the table shows
+   that a wrong continuation has about a 25 % chance on each draw - change the seed or raise `k` and you will see
+   some. That is why creative writing uses higher temperatures and factual tasks use low ones.
 6. Note that even at `T=0` the model is only as right as its highest-scoring token. Low temperature makes answers
    *consistent*, not *true*.
+
+## Another worked example
+
+Your product manager asks why long chats are so expensive. This program counts the tokens of a chat that re-sends
+its history, and compares it with keeping only the last 4 turns. The prices are hypothetical.
+
+```python
+PRICE_IN, PRICE_OUT = 1.00, 4.00        # hypothetical dollars per million tokens
+SYSTEM, PER_QUESTION, PER_ANSWER = 300, 50, 200
+
+def chat_cost(turns, keep=None):
+    total_in = total_out = 0
+    history = []                        # tokens of each finished turn
+    for _ in range(turns):
+        kept = history if keep is None else history[-keep:]
+        total_in += SYSTEM + sum(kept) + PER_QUESTION
+        total_out += PER_ANSWER
+        history.append(PER_QUESTION + PER_ANSWER)
+    cost = (total_in * PRICE_IN + total_out * PRICE_OUT) / 1_000_000
+    return total_in, total_out, cost
+
+for turns in (5, 20, 40):
+    for label, keep in (("full history", None), ("last 4 turns", 4)):
+        tin, tout, cost = chat_cost(turns, keep)
+        print(f"{turns:>2} turns, {label}: in={tin} out={tout} cost=${cost:.4f}")
+```
+
+What is new here:
+
+* Input tokens are paid **again on every turn**: the system prompt, the kept history and the new question.
+* At 5 turns both strategies cost the same (`in=4250`, `$0.0083`), because nothing has been trimmed yet.
+* At 40 turns the full history costs `in=209000` and `$0.2410`, while the last-4-turns version costs `in=51500`
+  and `$0.0835`. Eight times more turns cost about 29 times more with the full history.
+* Output tokens are identical in both cases. Trimming only saves input, and the price is that the model no longer
+  sees the older turns, so real apps add a running summary.
 
 ## Common mistakes
 
@@ -200,6 +252,19 @@ print("10 samples at T=1.5:", [s.strip() for s in samples])
   let the model call them.
 * **Assuming the model knows recent events.** Models have a training cut-off date. Anything newer must be supplied
   in the prompt.
+
+## Try it yourself
+
+Three short drills. Run each one and check the result.
+
+1. **Estimate.** Print `rough_tokens("a" * 100)` and `rough_tokens("")`.
+   *Expected:* `25` and `1`.
+2. **A tie.** Print `softmax([2.0, 2.0], 0.5)`.
+   *Expected:* `[0.5, 0.5]`; temperature cannot break a tie.
+3. **A very short memory.** In the cost example, run `chat_cost(20, keep=1)` and print the first two values.
+   *Expected:* `11750` input tokens and `4000` output tokens.
+
+Before you run a drill, write down your guess; the surprise is where you learn.
 
 ## Mini assignment
 

@@ -51,6 +51,23 @@ quiz:
       - "It treats NaN as 0"
     answer: 2
     explanation: pandas aggregations use skipna=True by default. Check df["age"].isna().sum() so you know how many values were skipped.
+  - type: output
+    question: This plain-Python code imitates a left merge of orders with a customer table. What does it print?
+    code: |
+      city = {1: "Dhaka", 2: "Sylhet"}
+      orders = [(1, 500), (3, 200), (2, 300)]
+      print([(amount, city.get(cid)) for cid, amount in orders])
+    answer: "[(500, 'Dhaka'), (200, None), (300, 'Sylhet')]"
+    explanation: A left merge keeps every row of the left table. Customer 3 is not in the lookup, so its city is missing (NaN in pandas, None here).
+  - type: choice
+    question: Which line safely sets the column "vip" to True for rows with spent above 1000?
+    options:
+      - 'df[df["spent"] > 1000]["vip"] = True'
+      - 'df.loc[df["spent"] > 1000, "vip"] = True'
+      - 'df.iloc["spent" > 1000, "vip"] = True'
+      - 'df["spent" > 1000].vip = True'
+    answer: 1
+    explanation: One loc call selects the rows and the column together, so the change is made on the original table. The first option writes to a temporary copy.
 exercise:
   prompt: >
     Re-create `df.groupby("region")["amount"].agg(["count", "mean"]).sort_values("mean", ascending=False)` with plain
@@ -93,7 +110,7 @@ Python):
 pip install "pandas>=2.2" "numpy>=2.0,<3"
 ```
 
-Version note: pandas 2.x is current in most projects and pandas 3.0 is arriving with Copy-on-Write always on and
+Version note: many projects still run pandas 2.x, while pandas 3.0 (released in 2026) has Copy-on-Write always on and
 a dedicated string dtype. The code in this lesson works the same way on both.
 
 ## The simple explanation
@@ -183,7 +200,7 @@ for city in sorted(groups):
 
 ## Step-by-step walkthrough
 
-1. `read_csv` guesses column types: numbers become `int64`/`float64`, text becomes `object` (or `string` in
+1. `read_csv` guesses column types: numbers become `int64`/`float64`, text becomes `object` (or `str` in
    pandas 3). Empty cells become `NaN`, which forces `age_years` to `float64`.
 2. `info()` tells you about missing values before they surprise you; `describe()` gives the statistics from the
    previous lessons for every numeric column at once.
@@ -196,6 +213,49 @@ for city in sorted(groups):
    is for display.
 7. `idxmax()` returns the index label of the most expensive home, and `loc` fetches chosen columns of that row.
 
+## Another worked example
+
+Data often lives in **two tables**: orders in one file, customers in another. pandas joins them with
+`orders.merge(customers, on="customer_id", how="left")`. Here is the same left join followed by a group-by, written
+in plain Python so you can see where missing values come from.
+
+```python
+customers = [
+    {"customer_id": 1, "city": "Dhaka"},
+    {"customer_id": 2, "city": "Sylhet"},
+    {"customer_id": 3, "city": "Dhaka"},
+]
+orders = [(101, 1, 500), (102, 2, 1200), (103, 1, 700), (104, 9, 300), (105, 3, 900)]
+
+# 1) left merge: keep every order, look up its city
+city_of = {c["customer_id"]: c["city"] for c in customers}
+merged = [{"order": o, "city": city_of.get(cid), "amount": amt} for o, cid, amt in orders]
+unmatched = [m["order"] for m in merged if m["city"] is None]
+print("orders without a customer:", unmatched)
+
+# 2) groupby("city", dropna=False)["amount"].agg(["count", "sum"])
+summary = {}
+for m in merged:
+    key = m["city"] or "(missing)"
+    count, total = summary.get(key, (0, 0))
+    summary[key] = (count + 1, total + m["amount"])
+
+grand = sum(m["amount"] for m in merged)
+for city, (count, total) in sorted(summary.items(), key=lambda kv: kv[1][1], reverse=True):
+    print(f"{city:<9} orders={count} total={total} share={total / grand:.1%}")
+```
+
+What is new here:
+
+* A **left join** keeps all rows of the left table even when nothing matches. Order 104 belongs to unknown customer
+  9, so the program prints `orders without a customer: [104]`.
+* The missing city gets its own group, as `dropna=False` would do. With the pandas default that order would silently
+  disappear from the summary.
+* The result is sorted by total: Dhaka has 3 orders worth 2100 (`58.3%`), Sylhet 1 worth 1200 (`33.3%`) and
+  `(missing)` 1 worth 300 (`8.3%`).
+* Always check that the row count after a merge is what you expect. A duplicated customer id in the right table
+  would duplicate orders.
+
 ## Common mistakes
 
 * **`and` / `or` instead of `&` / `|`** in filters - raises "The truth value of a Series is ambiguous".
@@ -206,6 +266,19 @@ for city in sorted(groups):
 * **Forgetting that `groupby` drops NaN keys** by default - rows with a missing city vanish from the summary
   unless you pass `dropna=False`.
 * **Assuming `.std()` matches NumPy** - pandas divides by `n - 1`.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground with plain Python, run it, and compare with the expected result.
+
+1. **Filter.** From `[("Dhaka", 3), ("Sylhet", 1), ("Dhaka", 1)]` (city, bedrooms) count the Dhaka rows with at
+   least 2 bedrooms. *Expected:* `1`.
+2. **New column.** For areas `[500, 1000]` and prices in thousands `[2500, 6000]` print the price per square foot in
+   taka. *Expected:* `[5000.0, 6000.0]`.
+3. **Group and sum.** For `[("a", 5), ("b", 7), ("a", 9)]` print the sum per key as a dictionary.
+   *Expected:* `{'a': 14, 'b': 7}`.
+
+If pandas is installed, redo the drills with a DataFrame and check that both ways agree.
 
 ## Mini assignment
 

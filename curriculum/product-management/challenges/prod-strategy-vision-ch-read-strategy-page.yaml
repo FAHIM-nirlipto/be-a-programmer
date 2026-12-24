@@ -1,0 +1,52 @@
+id: prod-strategy-vision-ch-read-strategy-page
+title: "Find the contradiction in the strategy page"
+module: prod-strategy-vision
+type: code-reading
+difficulty: medium
+minutes: 12
+objective: Read a one-page strategy and notice when an action works against the choice.
+lessons: [prod-strategy-vision]
+language: text
+instructions: |
+  An invented company, SutaTrack, sells order tracking to garment factories. The strategy page below will be presented
+  tomorrow. Your manager asks you to read it as a friendly critic.
+
+  Three of the four planned actions fit the choice. One works against it. Find it and give the right reason.
+code: |
+  SUTATRACK - STRATEGY FOR THE YEAR
+
+  DIAGNOSIS   Small factories (under 300 workers) lose buyers because nobody knows
+              the real status of an order. They have no IT staff. Eleven of the 14 we
+              visited gave up on earlier software because the set-up took weeks.
+
+  CHOICE      Small factories. "Running on the first day, without a consultant."
+  NOT         Large groups with their own IT department.
+
+  ACTIONS
+    A  A phone screen where the floor supervisor taps the finished pieces
+    B  Ready-made templates for shirts, trousers and knitwear
+    C  A set-up workshop: our consultant designs each factory's process in 3 weeks
+    D  A public status link that the factory can send to its buyer
+
+  WE ARE WRONG IF   by June fewer than 6 of 10 new factories enter data in week one
+question: Which action works against this strategy, and why?
+options:
+  - "Action A, because supervisors in small factories have no time to tap numbers into a phone."
+  - "Action B, because templates copy the competitors and do not show what makes SutaTrack special."
+  - "Action C, because it brings back the weeks of set-up that the diagnosis names as the obstacle."
+  - "Action D, because buyers are not the customer, so nothing should be built that they can see."
+answer: 2
+hints:
+  - Read the diagnosis again. What made earlier software fail in these factories?
+  - Compare each action with the sentence in quotation marks under CHOICE.
+explanation: |
+  The obstacle is a long set-up in factories without IT staff, and the promise is "running on the first day, without a
+  consultant". Action C is a consultant and three weeks. It might even earn money, which is why such actions slip into
+  strategies. But it pulls the team towards larger customers who can pay for consulting, the group the page excludes.
+
+  * A makes the status real, because the numbers come from the floor. Whether supervisors will tap is a fair question for a
+    test, and it is not a contradiction.
+  * B shortens the set-up, so it supports the choice directly. An action does not have to be unique by itself.
+  * D serves the factory's own goal: keeping its buyers. A customer's customer often explains the real job.
+
+  The last line of the page is a strength. It names the fact that would prove the strategy wrong, and a date.

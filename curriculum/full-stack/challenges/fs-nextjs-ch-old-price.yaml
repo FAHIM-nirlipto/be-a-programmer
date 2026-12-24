@@ -1,0 +1,57 @@
+id: fs-nextjs-ch-old-price
+title: The price is saved, but the page shows the old one
+module: fs-nextjs
+type: code-reading
+difficulty: medium
+minutes: 12
+objective: Trace a cached value from its tag to the action that should refresh it.
+lessons: [fs-nextjs]
+language: javascript
+instructions: |
+  A teacher of "Shikhi Coding House" changes the price of `python-basics` from 1500 to 1800 taka. The database shows
+  1800. The course page still shows 1500, even after a reload in another browser. "After lunch it was suddenly right",
+  the teacher writes. The project uses Next.js 16 with Cache Components. Nothing appears in the log.
+code: |
+  // app/lib/courses.ts
+  export async function getCourse(slug) {
+    "use cache";
+    cacheLife("hours");
+    cacheTag(`course-${slug}`);
+    const res = await fetch(`${process.env.API_URL}/courses/${slug}`);
+    return res.ok ? res.json() : null;
+  }
+
+  // app/lib/actions.ts
+  "use server";
+  export async function changePrice(slug, formData) {
+    await requireTeacher();
+    await savePrice(slug, Number(formData.get("price")));
+    updateTag("courses");
+  }
+
+  // app/courses/[slug]/page.tsx
+  async function CourseDetails({ params }) {
+    const { slug } = await params;
+    const course = await getCourse(slug);
+    return <p>{course.price} taka</p>;
+  }
+question: Why does the page keep the old price for so long?
+options:
+  - "updateTag works only in Client Components, so on the server the call is silently ignored"
+  - "The browser keeps the page in its own cache, so the teacher must press Ctrl+F5 to see the new price"
+  - "The action refreshes the tag courses, but the entry carries the tag course-python-basics, so it lives on until its hourly renewal"
+  - "fetch caches every response for one day by default, so the option no-store is missing in getCourse"
+answer: 2
+hints:
+  - "The value became right by itself after some time. Which line in the code mentions a time?"
+  - A tag is only a text. Write down the text that is attached, and the text that is refreshed.
+  - Another browser shows the old price too. What does that say about the place where the old value is stored?
+explanation: |
+  The cached entry has the tag `course-python-basics`; the action refreshes `courses`, a tag that no entry has.
+  Refreshing an unknown tag is not an error, so nothing is logged. The entry stays until the `hours` profile renews it,
+  which explains "after lunch". The fix is `` updateTag(`course-${slug}`) ``. If a list page also shows prices, attach a
+  second tag `courses` to the list function and refresh both.
+
+  The other options do not fit the facts: `updateTag` is made for Server Actions; a different browser has no copy of
+  the teacher's cache; and in Next.js 16 a plain `fetch` is not cached unless you ask for it. To avoid the mistake, build
+  tags in one small helper, for example `courseTag(slug)`, and use it on both sides.

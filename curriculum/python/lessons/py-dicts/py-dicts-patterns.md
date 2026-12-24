@@ -50,6 +50,24 @@ quiz:
       - "sorted(d.values(), reverse=True)"
     answer: 1
     explanation: "Iterating a dict gives keys; key=d.get makes sorted compare them by their values. Dicts have no sort() method, and sorting values loses the keys."
+  - type: output
+    question: What does this print?
+    code: |
+      from collections import Counter
+      stock = Counter({"tea": 2})
+      stock.update(["tea", "milk"])
+      print(stock["tea"], stock["milk"], stock["salt"])
+    answer: "3 1 0"
+    explanation: Counter.update adds to the existing counts, and a missing key reads as 0 without raising KeyError.
+  - type: choice
+    question: "`groups = defaultdict(list)` and then `if len(groups[\"x\"]) == 0: pass` runs. What is in groups?"
+    options:
+      - "Nothing - reading never changes a dictionary"
+      - "The key \"x\" with an empty list, because indexing a missing key creates it"
+      - "A KeyError was raised"
+      - "The key \"x\" with the value None"
+    answer: 1
+    explanation: "Indexing a defaultdict calls the factory and stores the result. Use `\"x\" in groups` or groups.get(\"x\") when you only want to look."
 exercise:
   prompt: >
     Count how many orders came from each city and print the dict:
@@ -189,6 +207,48 @@ print(names_to_codes["India"])
 6. `by_email` is a dict comprehension that indexes users by email. Inverting `codes` swaps keys and values; this
    only works safely when the values are unique.
 
+## Another worked example
+
+The first example counted words and grouped employees. A shop owner asks a harder question: "For each city, how much
+money did each product bring in, and what is the best seller there?" That needs a dictionary **inside** a
+dictionary, and several counters that can be added together.
+
+```python
+from collections import Counter, defaultdict
+
+sales = [
+    ("Dhaka", "Tea", 120), ("Sylhet", "Tea", 80), ("Dhaka", "Coffee", 300),
+    ("Dhaka", "Tea", 60), ("Sylhet", "Coffee", 80), ("Khulna", "Tea", 50),
+]
+
+revenue = defaultdict(Counter)          # city -> Counter(product -> taka)
+for city, product, amount in sales:
+    revenue[city][product] += amount
+
+for city, products in sorted(revenue.items()):
+    best, taka = products.most_common(1)[0]
+    print(f"{city}: best={best} ({taka}) total={sum(products.values())}")
+
+overall = Counter()
+for products in revenue.values():
+    overall.update(products)            # update ADDS counts, it does not replace
+print(overall.most_common())
+
+print("Barishal" in revenue, revenue.get("Barishal"), len(revenue))
+```
+
+What is new here:
+
+* **`defaultdict(Counter)` nests two dictionaries.** The first time a city appears, an empty `Counter` is created,
+  so `revenue[city][product] += amount` needs no `if` at all.
+* **A `Counter` can sum amounts, not only occurrences.** `+= amount` adds taka. The city lines are
+  `Dhaka: best=Coffee (300) total=480`, `Khulna: best=Tea (50) total=50` and `Sylhet: best=Tea (80) total=160`.
+* **Ties keep first-seen order.** Sylhet sold 80 of both products; `most_common(1)` returns `Tea` only because it was
+  inserted first. If that matters, sort with a second key.
+* **`update` on a `Counter` adds**, while `update` on a plain dict replaces. The overall line is
+  `[('Coffee', 380), ('Tea', 310)]`.
+* **`in` and `get` do not create keys** in a `defaultdict`, so the last line is `False None 3`.
+
 ## Common mistakes
 
 * **`counts[key] += 1` on a plain dict** raises `KeyError` the first time. Use `get`, `defaultdict(int)` or
@@ -199,6 +259,20 @@ print(names_to_codes["India"])
 * **Non-deterministic ties.** Sorting only by count leaves ties in insertion order, which may differ between
   inputs. Add a secondary key.
 * **Inverting a dict with duplicate values** silently loses entries - the last one wins.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, and compare with the expected result.
+
+1. **Count letters.** Count the letters of `"mississippi"` with a plain dict and `get`. *Expected:*
+   `{'m': 1, 'i': 4, 's': 4, 'p': 2}`.
+2. **Group by length.** Group `["to", "be", "or", "not", "to", "see"]` into a dict from word length to the list of
+   words. *Expected:* `{2: ['to', 'be', 'or', 'to'], 3: ['not', 'see']}`.
+3. **Top two.** For `["b", "a", "c", "a", "b", "d"]`, print the two most frequent letters with their counts, breaking
+   ties alphabetically (use a sort key, not `most_common`). *Expected:* `[('a', 2), ('b', 2)]`.
+
+Before writing a loop, say out loud what the key is and what the value is - that one sentence usually decides which
+pattern you need.
 
 ## Mini assignment
 

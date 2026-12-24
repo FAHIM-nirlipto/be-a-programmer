@@ -63,6 +63,25 @@ quiz:
     options: ["LM Studio", "vLLM", "A Jupyter notebook", "The model's README"]
     answer: 1
     explanation: vLLM targets high-throughput GPU serving with continuous batching. LM Studio and Ollama shine on a single desktop.
+  - type: output
+    question: What does this print?
+    code: |
+      budget_gb = 10
+      for name, size in [("FP16", 17.0), ("Q8", 9.5), ("Q4", 5.8)]:
+          if size <= budget_gb:
+              print(name)
+              break
+    answer: "Q8"
+    explanation: The list is ordered from best quality down, so the first size that fits is the best one you can load.
+  - type: choice
+    question: A 16 GB laptop can run an 8B model either at 8-bit with a 4K context or at 4-bit with a 32K context. How should you choose?
+    options:
+      - "Always take more bits"
+      - "Always take the longer context"
+      - "By the task - long documents need the context, otherwise the extra precision may matter more - and test both"
+      - "It makes no difference"
+    answer: 2
+    explanation: Memory is one budget shared by weights and KV cache. Your own evaluation set decides which spending gives better answers.
 exercise:
   prompt: >
     Complete `kv_cache_gb(context)` for a model with 32 layers, 8 key/value heads and a head dimension of 128,
@@ -228,6 +247,47 @@ for name, params, layers, kv_heads, head_dim in MODELS:
    does not, and the 70B model does not fit at any quantisation shown. Notice the speed column too: the 3B model at
    Q4_K_M has a ceiling about eight times higher than the 8B model at FP16.
 
+## Another worked example
+
+Instead of printing a whole table, turn the question around: "this much RAM is free, what is the best setup I can
+load?" The planner keeps 6 GB for the operating system and tries longer context first, then more precise weights.
+
+```python
+GB = 1_000_000_000
+QUANTS = [("FP16", 16), ("Q8_0", 8.5), ("Q4_K_M", 4.8)]      # best quality first
+
+def total_gb(params_billion, bits, layers, context):
+    weights = params_billion * 1e9 * bits / 8
+    kv = 2 * layers * 8 * 128 * context * 2                   # 8 KV heads, head dim 128, 16-bit
+    return (weights + kv) / GB + 0.5                          # 0.5 GB runtime overhead
+
+def best_setup(ram_gb, params_billion, layers):
+    budget = ram_gb - 6                                       # keep room for the OS and your tools
+    for context in (32768, 8192, 4096):
+        for name, bits in QUANTS:
+            need = total_gb(params_billion, bits, layers, context)
+            if need <= budget:
+                return name, context, need
+    return None
+
+for ram in (8, 16, 32):
+    choice = best_setup(ram, 8.0, 32)
+    if choice is None:
+        print(f"{ram} GB RAM: an 8B model does not fit")
+    else:
+        name, context, need = choice
+        print(f"{ram} GB RAM: {name} with context {context} needs {need:.1f} GB")
+```
+
+What is new here:
+
+* The budget is RAM **minus** what other programs need, not the number on the laptop's sticker.
+* With 8 GB only 2 GB remain, so the answer is `an 8B model does not fit`.
+* With 16 GB the result is `Q4_K_M with context 32768 needs 9.6 GB`: because context is the outer loop, the planner
+  gives up precision to keep a long context.
+* With 32 GB even `FP16 with context 32768` fits, at `20.8 GB`.
+* The order of the two loops is a product decision written as code.
+
 ## Common mistakes
 
 * **Mixing bits and bytes.** `params x bits` is bits, not bytes. Divide by 8.
@@ -243,6 +303,19 @@ for name, params, layers, kv_heads, head_dim in MODELS:
   model and version.
 * **Choosing the biggest model that loads.** A smaller model at 25 tokens per second often gives a better product
   than a bigger one at 3 tokens per second. Test both on your own evaluation set.
+
+## Try it yourself
+
+Three short drills on the planner.
+
+1. **12 GB.** Print `best_setup(12, 8.0, 32)`.
+   *Expected:* `Q4_K_M` with context `4096`, about `5.8` GB.
+2. **Precision first.** Swap the two loops and run the 16 GB case.
+   *Expected:* `Q8_0` with context `4096`, about `9.5` GB.
+3. **A big model.** With the original loop order, run `best_setup(64, 70.0, 80)`.
+   *Expected:* `Q4_K_M` with context `32768`, about `53.2` GB.
+
+An estimate tells you what to try; only a real load on your machine confirms it.
 
 ## Mini assignment
 

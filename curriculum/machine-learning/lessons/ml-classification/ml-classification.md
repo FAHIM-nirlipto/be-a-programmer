@@ -47,6 +47,24 @@ quiz:
     options: ["5%", "50%", "95%", "100%"]
     answer: 2
     explanation: It is right on every legitimate transaction (95%) and catches zero fraud. That is why imbalanced problems need precision, recall and F1.
+  - type: output
+    question: What does this print?
+    code: |
+      y_true = [1, 0, 1, 0, 1]
+      y_pred = [1, 1, 0, 0, 1]
+      pairs = list(zip(y_true, y_pred))
+      print(pairs.count((1, 1)), pairs.count((0, 1)), pairs.count((1, 0)), pairs.count((0, 0)))
+    answer: "2 1 1 1"
+    explanation: Each pair is (actual, predicted). The counts are TP=2, FP=1, FN=1 and TN=1.
+  - type: choice
+    question: The true label is 1. Which predicted probability does log loss punish most?
+    options:
+      - "0.95"
+      - "0.60"
+      - "0.50"
+      - "0.02"
+    answer: 3
+    explanation: Log loss grows very quickly when the model is confident and wrong. 0.02 says "almost certainly class 0" for a row that is class 1.
 exercise:
   prompt: >
     A logistic regression model for "will the student pass?" has weight `1.2` per study hour and bias `-4`. For each
@@ -231,6 +249,42 @@ print(classification_report(y_test, pred, digits=3))
 6. `predict_proba(X)[:, 1]` gives the probability of class 1; applying your own threshold makes the business rule
    explicit. `classification_report` prints precision, recall and F1 per class.
 
+## Another worked example
+
+A bank scores transactions for fraud. A blocked honest payment costs about 100 taka in support time, but a missed
+fraud costs about 2000 taka. The model already gives probabilities; your job is to choose the threshold.
+
+```python
+proba = [0.02, 0.05, 0.10, 0.15, 0.22, 0.30, 0.35, 0.45, 0.60, 0.70, 0.85, 0.95]
+fraud = [0,    0,    0,    0,    1,    0,    0,    1,    0,    1,    1,    1]
+
+COST_FP, COST_FN = 100, 2000
+
+
+def evaluate(threshold):
+    fp = sum(1 for p, y in zip(proba, fraud) if p >= threshold and y == 0)
+    fn = sum(1 for p, y in zip(proba, fraud) if p < threshold and y == 1)
+    correct = len(fraud) - fp - fn
+    return fp, fn, correct / len(fraud), fp * COST_FP + fn * COST_FN
+
+
+results = {}
+for t in (0.8, 0.5, 0.4, 0.2, 0.05):
+    fp, fn, acc, cost = evaluate(t)
+    results[t] = cost
+    print(f"t={t:<4} FP={fp} FN={fn} accuracy={acc:.2f} cost={cost}")
+
+print("cheapest threshold:", min(results, key=results.get))
+```
+
+What is new here:
+
+* Each kind of mistake now has a **price**, so thresholds are compared by cost, not by accuracy.
+* At `t=0.8` the accuracy is `0.75`, but three missed frauds make the cost `6000`.
+* At `t=0.2` there are `FP=3 FN=0` and the cost is only `300`; the output ends with `cheapest threshold: 0.2`.
+* `t=0.4` has a higher accuracy (`0.83`) than `t=0.2` (`0.75`) and still costs `2100`, seven times more.
+* On a real project you choose the threshold on validation data, never on the final test set.
+
 ## Common mistakes
 
 * **Using regression for a category** (predicting 0.63 "spam") without a threshold, or classification for a real
@@ -240,6 +294,16 @@ print(classification_report(y_test, pred, digits=3))
 * **Leaking the answer** - e.g. using `final_score` to predict `passed`.
 * **Forgetting `stratify=y`** when one class is rare; the test set might get almost no positives.
 * **Ignoring the convergence warning**; scale the features or raise `max_iter`.
+
+## Try it yourself
+
+1. Compute `sigmoid(2)` and `sigmoid(-2)` and add them. *Expected:* `0.881`, `0.119`, and a sum of `1.0`.
+2. For `actual = [1, 1, 0, 0, 0, 1]` and `predicted = [1, 0, 0, 1, 0, 1]` count TP, FP, FN, TN.
+   *Expected:* `2 1 1 2`.
+3. For probabilities `[0.9, 0.6, 0.4, 0.2]` with true labels `[1, 0, 1, 0]`, compute the accuracy at thresholds
+   `0.5` and `0.3`. *Expected:* `0.5` and `0.75`.
+
+Before choosing a threshold, write down what each kind of mistake costs.
 
 ## Mini assignment
 

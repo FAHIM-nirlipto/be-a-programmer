@@ -46,6 +46,24 @@ quiz:
       - "302 redirect to the home page"
     answer: 1
     explanation: 201 signals creation; returning the created resource saves the client another request.
+  - type: output
+    question: What does this print?
+    code: |
+      const total = 45, size = 20;
+      const totalPages = Math.ceil(total / size);
+      const items = Array.from({ length: total }, (_, i) => i + 1);
+      console.log(totalPages, items.slice(2 * size, 3 * size).length);
+    answer: "3 5"
+    explanation: 45 items in pages of 20 need 3 pages. Page number 2 (counting from 0) holds only the last 5 items.
+  - type: choice
+    question: A client sends `GET /api/students?size=1000000`. What is the best server behaviour?
+    options:
+      - "Return a million rows because the client asked"
+      - "Limit size to a maximum such as 100"
+      - "Return 401"
+      - "Delete the parameter and return every row"
+    answer: 1
+    explanation: A client must not be able to make one request load the whole table. The server sets a maximum page size (rejecting with 400 is also reasonable).
 exercise:
   prompt: >
     Complete `buildQuery(filters)` so it returns a query string for the students endpoint, skipping filters that are
@@ -187,6 +205,51 @@ console.log(createStudentStatus({ email: "new@example.org" }, "ADMIN"));
    validation (400), then conflicts with existing data (409), then success (201). Checking permissions first avoids
    leaking information to users who should not even learn whether an email exists.
 
+## Another worked example
+
+The first example decided the status of a create request. This one builds the **list** endpoint, where most real
+API work happens: filtering, safe sorting, pagination and the page metadata a UI needs.
+
+```javascript
+const students = [
+  { id: 1, name: "Ayesha", grade: 9 },
+  { id: 2, name: "Karim", grade: 10 },
+  { id: 3, name: "Mitu", grade: 9 },
+  { id: 4, name: "Rafi", grade: 9 },
+];
+const SORTABLE = ["id", "name"];
+
+function listStudents(query) {
+  const params = new URLSearchParams(query);
+  const page = Math.max(0, Number(params.get("page") ?? 0) || 0);
+  const size = Math.min(100, Math.max(1, Number(params.get("size") ?? 20) || 20));
+  const [field, direction = "asc"] = (params.get("sort") ?? "id,asc").split(",");
+  if (!SORTABLE.includes(field)) return { status: 400, body: { message: `cannot sort by ${field}` } };
+
+  const grade = params.get("grade");
+  const matches = students.filter(s => !grade || s.grade === Number(grade));
+  const sign = direction === "desc" ? -1 : 1;
+  const sorted = [...matches].sort((a, b) => (a[field] > b[field] ? sign : -sign));
+  const content = sorted.slice(page * size, (page + 1) * size).map(s => s.name);
+  const totalPages = Math.ceil(matches.length / size);
+  return { status: 200, body: { content, page, size, totalElements: matches.length, totalPages } };
+}
+
+console.log(JSON.stringify(listStudents("grade=9&sort=name,desc&size=2")));
+console.log(JSON.stringify(listStudents("grade=9&sort=name,desc&size=2&page=1").body.content));
+console.log(JSON.stringify(listStudents("sort=password")));
+```
+
+What is new here:
+
+* Query values are untrusted text: they are converted, given defaults and limited to a sensible range.
+* Only fields in `SORTABLE` may be used for sorting - a **whitelist**. Passing a client's text straight into SQL
+  `ORDER BY` would be a security hole.
+* Filter first, then sort, then cut the page; `totalElements` counts the matches, not only this page.
+* The first line is
+  `{"status":200,"body":{"content":["Rafi","Mitu"],"page":0,"size":2,"totalElements":3,"totalPages":2}}`, the second
+  `["Ayesha"]` and the third `{"status":400,"body":{"message":"cannot sort by password"}}`.
+
 ## Common mistakes
 
 * **Verbs in URLs and everything as POST** (`POST /api/deleteStudent`). Use methods for actions.
@@ -197,6 +260,19 @@ console.log(createStudentStatus({ email: "new@example.org" }, "ADMIN"));
 * **Ignoring `res.ok` in the client** and trying to render an error object as data.
 * **Breaking changes without versioning.** Renaming a field breaks deployed apps; add fields, deprecate, or version
   (`/api/v2/...`).
+
+## Try it yourself
+
+Three short drills.
+
+1. **Design URLs.** Write the method and URL for: list the courses of student 7, remove student 7 from course 3.
+   *Expected:* `GET /api/students/7/courses` and `DELETE /api/students/7/courses/3`.
+2. **Pick the status.** A duplicate email on create; an expired token; a successful delete; a database crash.
+   *Expected:* `409`, `401`, `204`, `500`.
+3. **Search filter.** Add a `search` parameter to `listStudents` that matches part of a name, ignoring case.
+   *Expected:* `search=a` with the default sort returns `Ayesha, Karim, Rafi`.
+
+Before you invent a new endpoint, check whether a query parameter on an existing resource already says it.
 
 ## Mini assignment
 

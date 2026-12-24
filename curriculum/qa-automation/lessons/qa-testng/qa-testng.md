@@ -71,6 +71,31 @@ quiz:
       - "Order does not matter in TestNG"
     answer: 1
     explanation: TestNG puts actual first. When you migrate tests between JUnit and TestNG, swapped arguments are a classic source of confusing "expected [700] but found [0]" messages.
+  - type: output
+    question: This models what a soft assertion collects. What does it print?
+    code: |
+      import java.util.*;
+
+      public class Main {
+          public static void main(String[] args) {
+              String[][] checks = {{"name", "Rina", "Rina"}, {"city", "Dhaka", "Khulna"}, {"plan", "pro", "free"}};
+              List<String> errors = new ArrayList<>();
+              for (String[] c : checks)
+                  if (!c[1].equals(c[2])) errors.add(c[0]);
+              System.out.println(errors.size() + " failures: " + String.join(", ", errors));
+          }
+      }
+    answer: "2 failures: city, plan"
+    explanation: A soft assertion keeps going after a mismatch, so both wrong fields are reported together. A hard assertion would have stopped at city.
+  - type: choice
+    question: With parallel="methods", UI tests sometimes type into each other's browser windows. What is the right fix?
+    options:
+      - "Raise thread-count"
+      - "Give every thread its own driver with ThreadLocal<WebDriver>, and quit and remove it after each test"
+      - "Add priority to every test"
+      - "Add Thread.sleep between the steps"
+    answer: 1
+    explanation: The threads share one driver object. Only separating the drivers removes the problem; priorities and sleeps merely change how often it shows.
 exercise:
   prompt: >
     A TestNG @DataProvider returns Object[][] - one row per test invocation. Complete `main` so it runs
@@ -293,6 +318,54 @@ Run it with Maven (Surefire picks up the file through `<suiteXmlFiles>`): `mvn t
 Both are mature. TestNG shines for large UI and API suites driven by XML configuration; JUnit 5 is the default for
 developer unit tests and Spring Boot projects. Many companies use both.
 
+## Another worked example
+
+Two UI tests run in parallel. This runnable program uses real Java threads and a fake browser to compare one shared
+driver with a `ThreadLocal` driver.
+
+```java
+import java.util.*;
+import java.util.concurrent.*;
+
+public class Main {
+    static final class Browser { final List<String> typed = new ArrayList<>(); }
+    static final ThreadLocal<Browser> DRIVER = ThreadLocal.withInitial(Browser::new);
+
+    static String test(String user, Browser shared, CyclicBarrier barrier, boolean isolated) throws Exception {
+        Browser browser = isolated ? DRIVER.get() : shared;
+        barrier.await();                    // both tests are now running at the same time
+        synchronized (browser) { browser.typed.add(user); }
+        barrier.await();                    // both have typed before either one checks
+        DRIVER.remove();                    // what @AfterMethod(alwaysRun = true) should do
+        String result = browser.typed.size() == 1 ? "PASS" : "FAIL";
+        return user + " " + result + " (entries in my browser: " + browser.typed.size() + ")";
+    }
+
+    public static void main(String[] args) throws Exception {
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        for (boolean isolated : new boolean[] {false, true}) {
+            Browser shared = new Browser();
+            CyclicBarrier barrier = new CyclicBarrier(2);
+            Future<String> a = pool.submit(() -> test("rina", shared, barrier, isolated));
+            Future<String> b = pool.submit(() -> test("karim", shared, barrier, isolated));
+            System.out.println(isolated ? "ThreadLocal driver:" : "one static driver:");
+            System.out.println("  " + a.get());
+            System.out.println("  " + b.get());
+        }
+        pool.shutdown();
+    }
+}
+```
+
+What is new here:
+
+* `ThreadLocal` gives every thread its own object, although the code reads one static field.
+* Under `one static driver:` both `rina` and `karim` print `FAIL (entries in my browser: 2)`.
+* Under `ThreadLocal driver:` both print `PASS (entries in my browser: 1)`.
+* The barrier forces the two tests to overlap, so the failure happens every time. In a real suite it happens only
+  sometimes, which is what makes it hard to find.
+* `DRIVER.remove()` matters because TestNG reuses threads; with WebDriver you call `quit()` first.
+
 ## Common mistakes
 
 * **Relying on method order** without priorities or dependencies - TestNG sorts by name, not by position in the file.
@@ -304,6 +377,19 @@ developer unit tests and Spring Boot projects. Many companies use both.
 * **Swapping actual and expected** when moving tests between JUnit and TestNG.
 * **No `alwaysRun = true` on `@AfterMethod` cleanup** - after a failed configuration method, cleanup is skipped and
   browsers stay open.
+
+## Try it yourself
+
+Three short drills, from easy to harder.
+
+1. **Write the annotation.** A test belongs to the `smoke` and `regression` groups and takes its rows from the data
+   provider `fees`. *Expected:* `@Test(groups = {"smoke", "regression"}, dataProvider = "fees")`.
+2. **Fix the boundary.** After solving the exercise, change `total > 1000` to `total >= 1000` and run it again.
+   *Expected:* `Total tests run: 5, Passes: 5, Failures: 0, Skips: 0`.
+3. **Three users.** In the worked example above, add a third user with a pool and a barrier of size 3. *Expected:*
+   with one static driver all three fail with 3 entries; with `ThreadLocal` all three pass with 1.
+
+Make tests independent first, and only then switch parallel execution on.
 
 ## Mini assignment
 

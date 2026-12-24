@@ -53,6 +53,28 @@ quiz:
       - "Assistant messages cost more after ten turns"
     answer: 0
     explanation: Turn 20 carries the text of the 19 turns before it. Trimming, compaction and prompt caching exist because of this.
+  - type: output
+    question: A program waits longer after each failed call. What does it print?
+    code: |
+      delay, total = 1, 0
+      for status in [429, 429, 200]:
+          if status == 200:
+              break
+          total += delay
+          delay *= 2
+      print(total, delay)
+    answer: |
+      3 4
+    explanation: The first failure adds 1 second and doubles the delay to 2. The second adds 2 and doubles it to 4. The third status is 200, so the loop ends.
+  - type: choice
+    question: Your program receives a reply with HTTP 200 and the stop reason `refusal`. What is the sensible next step?
+    options:
+      - "Send exactly the same request again until it works"
+      - "Treat it like a 500 error and retry with a longer wait"
+      - "Show the partial text as if it were a complete answer"
+      - "Do not repeat the same request; tell the user or change the approach"
+    answer: 3
+    explanation: A refusal is a successful response in which the model declined. Sending the identical request again is not a fix.
 exercise:
   prompt: >
     `reply_text` takes `content[0]["text"]`. That crashes when the first block is not text, and it loses text when there are several text blocks.
@@ -226,6 +248,53 @@ limit, and a reason for stopping. The field names differ, so put the call behind
 6. In the SDK version, `response.content` is stored as it is. Later you will send tool calls back, and the API expects
    the original blocks.
 
+## Another worked example
+
+Real calls fail now and then. This program wraps a flaky model in one function of your own that does two separate jobs:
+it retries *errors*, where there is no reply at all, and it inspects the *stop reason*, where there is a reply that may
+not be usable. The waiting is only recorded, not slept, so the program runs instantly.
+
+```python
+class RateLimit(Exception):
+    pass
+
+def make_model(outcomes):
+    """A scripted API: each call takes the next outcome."""
+    remaining = list(outcomes)
+    def create():
+        outcome = remaining.pop(0)
+        if outcome == "429":
+            raise RateLimit()
+        return {"stop_reason": outcome, "text": "Dhaka is warm."}
+    return create
+
+def ask(create, attempts=3):
+    wait = 1
+    for attempt in range(1, attempts + 1):
+        try:
+            reply = create()
+        except RateLimit:
+            print(f"attempt {attempt}: rate limited, wait {wait}s")
+            wait *= 2
+            continue
+        if reply["stop_reason"] == "end_turn":
+            return reply["text"]
+        return f"unusable reply: {reply['stop_reason']}"
+    return "gave up"
+
+print(ask(make_model(["429", "429", "end_turn"])))
+print(ask(make_model(["max_tokens"])))
+print(ask(make_model(["429", "429", "429"])))
+```
+
+What is new here:
+
+* An error and a stop reason are handled in different places. Only the error is retried.
+* The wait doubles after each failure (1, 2, 4 seconds). This is called **exponential backoff**.
+* The number of attempts is limited, so a broken service cannot keep your program looping for ever.
+* The first call prints two "rate limited" lines and then `Dhaka is warm.`. The second prints
+  `unusable reply: max_tokens`. The third prints three "rate limited" lines and then `gave up`.
+
 ## Streaming
 
 A long answer can take many seconds. With **streaming** the server sends small events while the model writes, so the user
@@ -244,6 +313,20 @@ write it once yourself.
 * **Repeating a request in a tight loop after a 429.** Wait longer after each failure. The SDK already retries a few
   times by default, so check that before you write your own loop.
 * **Writing the API key in the source code.** Read it from the environment and keep it out of Git.
+
+## Try it yourself
+
+Three short drills with the code from this lesson.
+
+1. **See the memory.** After `chat.send("Who am I?")`, print `len(chat.messages)` and the role of the last item.
+   *Expected:* `4 assistant`.
+2. **Cut it shorter.** Send `"Explain tokens"` with `max_tokens=3` in a new `Chat`. *Expected:* the answer is
+   `Here is a`, followed by `[max_tokens]`.
+3. **Another stop reason.** Change `ask` in the second example so that it also treats `tool_use` separately and returns
+   `run the tool`. Test it with `make_model(["429", "tool_use"])`. *Expected:* one "rate limited" line, then
+   `run the tool`.
+
+When a reply surprises you, print the whole request first; most surprises are already visible there.
 
 ## Mini assignment
 

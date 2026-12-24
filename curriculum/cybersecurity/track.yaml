@@ -77,6 +77,9 @@ stages:
       - id: sec-secure-coding
         title: Secure Coding and Input Validation
         summary: Allow-lists, path traversal, safe file handling, secrets and error messages.
+      - id: sec-api-security
+        title: "API Security"
+        summary: "Broken object access, mass assignment, rate limits and safe errors."
       - id: sec-dependencies
         title: Dependency and Supply-Chain Security
         summary: CVEs, version ranges, lock files, SBOMs and keeping third-party code safe.

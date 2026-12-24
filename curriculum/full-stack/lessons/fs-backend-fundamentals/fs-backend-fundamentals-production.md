@@ -59,6 +59,24 @@ quiz:
       - "In the frontend .env file"
     answer: 2
     explanation: Code is shared and versioned forever; secrets must be injected at runtime. Anything in a frontend bundle is public.
+  - type: output
+    question: What does this print?
+    code: |
+      SECRET_KEYS = {"password", "token"}
+      data = {"email": "rina@example.org", "password": "abc123"}
+      safe = {k: ("***" if k in SECRET_KEYS else v) for k, v in data.items()}
+      print(safe["password"], data["password"])
+    answer: "*** abc123"
+    explanation: The comprehension builds a new dictionary with the secret hidden. The original data is not changed, so the program can still use it while logging only the safe copy.
+  - type: choice
+    question: A required environment variable is missing on the production server. What should the application do?
+    options:
+      - "Start anyway and fail on the first request that needs it"
+      - "Refuse to start and print which variable is missing"
+      - "Use the developer's local value"
+      - "Generate a random value"
+    answer: 1
+    explanation: Failing at startup is noticed immediately by whoever deploys. A server that starts half-configured fails later, in front of users.
 exercise:
   prompt: >
     Complete `load_config(env)`. Read `PORT` as an int (default 8000), `DEBUG` as True only for "true", "1" or "yes"
@@ -234,6 +252,68 @@ print(handle("r-04", "POST", "{not json"))
    logs the full traceback (`log.exception`) and returns a generic 500 with the request id. A good follow-up fix is to
    catch `json.JSONDecodeError` and return 400 - malformed input is the client's fault, not the server's.
 
+## Another worked example
+
+The first example mapped errors inside one `handle` function. This one builds two reusable tools that real services
+have: a **family of exceptions** that carry their own status code, and a **redaction** step so that secrets never
+reach the log.
+
+```python
+SECRET_KEYS = {"password", "token", "authorization", "card_number"}
+
+
+class ApiError(Exception):
+    status = 500
+
+
+class BadRequest(ApiError):
+    status = 400
+
+
+class Conflict(ApiError):
+    status = 409
+
+
+def redact(data):
+    return {k: ("***" if k.lower() in SECRET_KEYS else v) for k, v in data.items()}
+
+
+EMAILS = {"rina@example.org"}
+
+
+def register(body):
+    missing = [f for f in ("email", "password") if not body.get(f)]
+    if missing:
+        raise BadRequest("missing: " + ", ".join(missing))
+    if body["email"] in EMAILS:
+        raise Conflict("email already registered")
+    EMAILS.add(body["email"])
+    return 201
+
+
+def run(body):
+    print("LOG request", redact(body))
+    try:
+        return register(body), "created"
+    except ApiError as e:
+        return e.status, str(e)
+
+
+print(run({"email": "karim@example.org", "password": "s3cret"}))
+print(run({"email": "rina@example.org", "password": "x"}))
+print(run({"email": "mitu@example.org"}))
+```
+
+What is new here:
+
+* Each exception class knows its status, so **one** `except ApiError` handles all of them. A new error type needs
+  only a new small class.
+* `redact` builds a safe copy for the log. The first request is logged as
+  `LOG request {'email': 'karim@example.org', 'password': '***'}` and returns `(201, 'created')`.
+* The second returns `(409, 'email already registered')` and the third `(400, 'missing: password')`, each after its
+  own `LOG request` line.
+* Email addresses are personal data too. In a real system you would usually log a user id instead.
+
 ## Common mistakes
 
 * **Validating only in the frontend.** Any HTTP client can skip your form.
@@ -245,6 +325,20 @@ print(handle("r-04", "POST", "{not json"))
 * **Forgetting that env values are strings.** `bool("false")` is `True` in Python and `"false"` is truthy in
   JavaScript. Parse explicitly.
 * **Secrets in Git.** Commit a `.env.example` with placeholder values and keep the real `.env` in `.gitignore`.
+
+## Try it yourself
+
+Three short drills. Build on the code examples.
+
+1. **All missing settings.** Write `check(env, names)` that returns every missing or blank name, not just the first.
+   *Expected:* `['DATABASE_URL', 'SECRET_KEY']` for an empty dictionary and those two names.
+2. **A new error type.** Add `Forbidden` with status 403 and raise it when the email ends with `@blocked.test`.
+   *Expected:* the status `403` without any change to the `except` block.
+3. **Better JSON errors.** In the first example, catch `json.JSONDecodeError` before the general `except`.
+   *Expected:* request `r-04` now returns `400` instead of `500`.
+
+After each change, read the log output as if you were on call at 2 a.m.: does it say what happened and to which
+request?
 
 ## Mini assignment
 

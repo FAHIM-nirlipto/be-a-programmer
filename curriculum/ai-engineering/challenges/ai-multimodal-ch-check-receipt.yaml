@@ -1,0 +1,159 @@
+id: ai-multimodal-ch-check-receipt
+title: Can we trust this receipt?
+module: ai-multimodal
+type: build-feature
+difficulty: medium
+minutes: 30
+objective: Add a validation step that accepts consistent extractions and gives a clear reason for every other one.
+lessons: [ai-multimodal]
+language: python
+instructions: |
+  An expense app reads receipts with a vision model. The reading part works. The missing feature is `find_problems`, which
+  decides whether a receipt may be accepted without a person.
+
+  Each input line is one extraction as JSON with the keys `shop`, `lines` (a list of amounts), `subtotal`, `vat` and `total`.
+  Amounts can be numbers or text, with thousands commas or Bangla digits. Return a list of problems, using these rules in order:
+
+  1. For every required key that is absent, `null`, an empty text or an empty list: `missing <key>`, in the order of `REQUIRED`.
+     If something is missing, return only these problems.
+  2. If any amount is not a number: return only `unreadable amount`.
+  3. If the sum of `lines` differs from `subtotal` by **more than** 0.05: `lines do not match subtotal`.
+  4. If `subtotal + vat` differs from `total` by **more than** 0.05: `total does not match`.
+
+  The small tolerance exists because shops round. A `vat` of `0` is a valid value, not a missing one. The rest of the program
+  prints `accepted` or `review: ...` for each receipt, and a final count.
+starter: |
+  import json
+  import sys
+  from decimal import Decimal, InvalidOperation
+
+  REQUIRED = ("shop", "lines", "subtotal", "vat", "total")
+  TOLERANCE = Decimal("0.05")
+
+
+  def money(value):
+      """'1,250.50' or '১২০' -> Decimal, anything unreadable -> None"""
+      try:
+          return Decimal(str(value).replace(",", "").strip())
+      except InvalidOperation:
+          return None
+
+
+  def find_problems(receipt):
+      # TODO: apply the four rules and return a list of problems
+      return []
+
+
+  accepted = count = 0
+  for text in sys.stdin.read().splitlines():
+      if not text.strip():
+          continue
+      count += 1
+      problems = find_problems(json.loads(text))
+      if problems:
+          print("review:", "; ".join(problems))
+      else:
+          accepted += 1
+          print("accepted")
+  print(f"{accepted} of {count} accepted")
+hints:
+  - Work through the rules from top to bottom and return early after rule 1 and rule 2.
+  - "`if not receipt.get(key)` would treat a vat of 0 as missing. Compare with the values that really mean missing: None, an empty text and an empty list."
+  - "Convert everything with money() first. Then compare abs(sum(lines) - subtotal) > TOLERANCE and abs(subtotal + vat - total) > TOLERANCE."
+tests:
+  - name: one good receipt, one wrong total
+    input: |
+      {"shop": "Shefa Pharmacy", "lines": ["25.00", "180.00"], "subtotal": "205.00", "vat": "0", "total": "205.00"}
+      {"shop": "Mishti Ghor", "lines": ["320.00", "150.00"], "subtotal": "470.00", "vat": "35.25", "total": "550.25"}
+    expected: |
+      accepted
+      review: total does not match
+      1 of 2 accepted
+  - name: missing fields and thousands commas
+    input: |
+      {"shop": "", "lines": [], "subtotal": "90", "vat": "0", "total": "90"}
+      {"shop": "Rahim Store", "lines": ["1,250.50", "49.50"], "subtotal": "1,300.00", "vat": "65.00", "total": "1,365.00"}
+    expected: |
+      review: missing shop; missing lines
+      accepted
+      1 of 2 accepted
+  - name: Bangla digits
+    input: |
+      {"shop": "Rahim Store", "lines": ["১২০", "৮০"], "subtotal": "২০০", "vat": "0", "total": "200"}
+    expected: |
+      accepted
+      1 of 1 accepted
+  - name: rounding inside and outside the tolerance
+    input: |
+      {"shop": "Tea Corner", "lines": ["33.33", "33.33", "33.33"], "subtotal": "100.00", "vat": "5.00", "total": "104.97"}
+      {"shop": "Tea Corner", "lines": ["33.33", "33.33", "33.33"], "subtotal": "100.05", "vat": "5.00", "total": "105.05"}
+    expected: |
+      accepted
+      review: lines do not match subtotal
+      1 of 2 accepted
+    hidden: true
+  - name: a letter O, two problems at once, numeric values and null
+    input: |
+      {"shop": "Book Nook", "lines": ["250", "3O0"], "subtotal": "550", "vat": "0", "total": "550"}
+      {"shop": "Book Nook", "lines": ["250", "300"], "subtotal": "500", "vat": 0, "total": 600}
+      {"shop": "Book Nook", "lines": ["250"], "subtotal": "250", "vat": null, "total": "250"}
+    expected: |
+      review: unreadable amount
+      review: lines do not match subtotal; total does not match
+      review: missing vat
+      0 of 3 accepted
+    hidden: true
+  - name: no receipts today
+    input: ""
+    expected: "0 of 0 accepted"
+    hidden: true
+explanation: |
+  The rules are ordered so that each one can rely on the one before: calculating makes sense only when all amounts exist and are
+  numbers. `Decimal` avoids floating-point surprises exactly at the tolerance. The classic trap is `if not value`, because 0 is a
+  perfectly good VAT amount. The function does not repair anything. It cannot know whether the subtotal or a line was misread,
+  so it names the contradiction and leaves the decision to somebody who can see the original.
+solution: |
+  import json
+  import sys
+  from decimal import Decimal, InvalidOperation
+
+  REQUIRED = ("shop", "lines", "subtotal", "vat", "total")
+  TOLERANCE = Decimal("0.05")
+
+
+  def money(value):
+      """'1,250.50' or '১২০' -> Decimal, anything unreadable -> None"""
+      try:
+          return Decimal(str(value).replace(",", "").strip())
+      except InvalidOperation:
+          return None
+
+
+  def find_problems(receipt):
+      missing = [f"missing {key}" for key in REQUIRED if receipt.get(key) in (None, "", [])]
+      if missing:
+          return missing
+      lines = [money(line) for line in receipt["lines"]]
+      subtotal, vat, total = (money(receipt[key]) for key in ("subtotal", "vat", "total"))
+      if None in lines or None in (subtotal, vat, total):
+          return ["unreadable amount"]
+      problems = []
+      if abs(sum(lines) - subtotal) > TOLERANCE:
+          problems.append("lines do not match subtotal")
+      if abs(subtotal + vat - total) > TOLERANCE:
+          problems.append("total does not match")
+      return problems
+
+
+  accepted = count = 0
+  for text in sys.stdin.read().splitlines():
+      if not text.strip():
+          continue
+      count += 1
+      problems = find_problems(json.loads(text))
+      if problems:
+          print("review:", "; ".join(problems))
+      else:
+          accepted += 1
+          print("accepted")
+  print(f"{accepted} of {count} accepted")

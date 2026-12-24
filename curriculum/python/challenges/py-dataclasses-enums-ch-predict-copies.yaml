@@ -1,0 +1,63 @@
+id: py-dataclasses-enums-ch-predict-copies
+title: "Predict the output: how deep is frozen?"
+module: py-dataclasses-enums
+type: predict-output
+difficulty: medium
+minutes: 10
+objective: Predict what replace, frozen, equality and enum lookups really do, including a shared list.
+lessons: [py-dataclasses-enums]
+language: python
+instructions: |
+  A colleague says: "The class is frozen, so our menu can never change." Read the program **without running it** and type
+  exactly what it prints.
+code: |
+  from dataclasses import dataclass, field, replace
+  from enum import Enum
+
+  class Spice(Enum):
+      MILD = 1
+      HOT = 2
+
+  @dataclass(frozen=True)
+  class Dish:
+      name: str
+      spice: Spice = Spice.MILD
+      extras: list = field(default_factory=list)
+
+  a = Dish("Tehari")
+  b = replace(a, spice=Spice(2))
+  c = Dish("Tehari")
+
+  b.extras.append("egg")
+
+  print(a.spice.name, b.spice.name)
+  print(a.extras, c.extras)
+  print(a == c, a is b)
+
+  try:
+      a.name = "Biryani"
+  except AttributeError as e:
+      print(type(e).__name__)
+
+  print(Spice.HOT == 2, Spice["HOT"] is b.spice)
+answer: |
+  MILD HOT
+  ['egg'] []
+  False False
+  FrozenInstanceError
+  False True
+hints:
+  - "replace copies every field that you do not name. For a list, does that copy the contents or only the reference?"
+  - "a and b share one list object, c got a new one from default_factory. What does that mean for a == c?"
+  - "FrozenInstanceError is a subclass of AttributeError, so the except block catches it. A plain Enum member is never equal to its number."
+explanation: |
+  `replace(a, spice=...)` creates a new `Dish` and passes on the other fields as they are. So `a.extras` and `b.extras`
+  are the **same list**, and "egg" appears in both. `c` was created separately, and `default_factory` gave it its own
+  empty list. That is why `a == c` is `False`: the names are equal, the extras are not.
+
+  `frozen=True` forbids assigning to a field. It does not freeze the object that the field points to. For a menu that
+  really cannot change, store a tuple: `extras: tuple = ()`, and create a copy with
+  `replace(b, extras=b.extras + ("egg",))`.
+
+  `Spice(2)` is a lookup by value and returns the existing member, therefore `is` works. `Spice.HOT == 2` is `False`,
+  because only `IntEnum` members behave like numbers.

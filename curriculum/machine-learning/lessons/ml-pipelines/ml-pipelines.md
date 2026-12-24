@@ -48,6 +48,24 @@ quiz:
     options: ['{"C": [0.1, 1, 10]}', '{"model__C": [0.1, 1, 10]}', '{"model.C": [0.1, 1, 10]}', '{"pipeline_C": [0.1, 1, 10]}']
     answer: 1
     explanation: Pipeline parameters are addressed as <step name>__<parameter>, with two underscores.
+  - type: output
+    question: What does this print?
+    code: |
+      categories = sorted({"Dhaka", "Sylhet", "Dhaka", "Khulna"})
+      row = [1 if "Sylhet" == c else 0 for c in categories]
+      unknown = [1 if "Bogura" == c else 0 for c in categories]
+      print(row, unknown)
+    answer: "[0, 0, 1] [0, 0, 0]"
+    explanation: The learned categories are Dhaka, Khulna, Sylhet in that order. A category that was not learned matches none of them, so every column is 0.
+  - type: choice
+    question: Your training set has no missing values in "age", but the live system sometimes sends none. What should the pipeline do?
+    options:
+      - "Nothing, training had no gaps"
+      - "Still include an imputer fitted on training data, so live gaps are filled with a training statistic instead of crashing"
+      - "Fit the imputer on each live request"
+      - "Drop live rows silently"
+    answer: 1
+    explanation: A pipeline is designed for prediction-time data, not only for the file you trained on. An imputer costs almost nothing and uses only training statistics.
 exercise:
   prompt: >
     Finish the tiny pipeline. `MedianImputer` and `MinMaxScaler` each have `fit(values)` and `transform(values)`;
@@ -309,6 +327,54 @@ print(pipe.predict([[5, 80], [2, 92], [9, 55]]))
 6. In the plain-Python version, `Pipeline.fit` fits each transformer and passes its output on; `predict` only
    transforms. That is the whole trick.
 
+## Another worked example
+
+The first example scaled two numeric columns. Real rows mix numbers, **missing values and categories**, and live
+data contains categories that training never saw. This mini version of `ColumnTransformer` handles all three.
+
+```python
+class RowPreparer:
+    """Median-impute and scale 'area', one-hot encode 'city'."""
+
+    def fit(self, rows):
+        known = sorted(r["area"] for r in rows if r["area"] is not None)
+        n = len(known)
+        self.median_ = (known[(n - 1) // 2] + known[n // 2]) / 2
+        filled = [r["area"] if r["area"] is not None else self.median_ for r in rows]
+        self.low_, self.high_ = min(filled), max(filled)
+        self.cities_ = sorted({r["city"] for r in rows})
+        return self
+
+    def transform(self, rows):
+        out = []
+        for r in rows:
+            area = r["area"] if r["area"] is not None else self.median_
+            scaled = round((area - self.low_) / (self.high_ - self.low_), 2)
+            out.append([scaled] + [1 if r["city"] == c else 0 for c in self.cities_])
+        return out
+
+
+train = [{"area": 600, "city": "Dhaka"}, {"area": None, "city": "Sylhet"},
+         {"area": 1000, "city": "Khulna"}, {"area": 1400, "city": "Dhaka"}]
+live = [{"area": None, "city": "Khulna"}, {"area": 1800, "city": "Barishal"}]
+
+prep = RowPreparer().fit(train)
+print("median:", prep.median_, "range:", prep.low_, prep.high_)
+print("columns:", ["area"] + prep.cities_)
+for row in prep.transform(live):
+    print(row)
+```
+
+What is new here:
+
+* Each column type has its own treatment, and `fit` stores everything `transform` needs: median, range and the
+  list of cities. The output is `median: 1000.0 range: 600 1400` and `columns: ['area', 'Dhaka', 'Khulna', 'Sylhet']`.
+* The live row with a missing area gets the **training** median: `[0.5, 0, 1, 0]`.
+* Barishal was never seen, so all city columns are 0: `[1.5, 0, 0, 0]` - the behaviour of
+  `handle_unknown="ignore"`.
+* 1800 is outside the training range and scales to 1.5. A transformer does not clip by itself; checking ranges is
+  the job of input validation.
+
 ## Common mistakes
 
 * **Preprocessing outside the pipeline** and then cross-validating only the model - leakage across folds.
@@ -318,6 +384,20 @@ print(pipe.predict([[5, 80], [2, 92], [9, 55]]))
 * **`OneHotEncoder` without `handle_unknown="ignore"`** crashing in production when a new category appears (or
   deliberately leaving the default to fail loudly - decide consciously).
 * **Loading a pickled pipeline with a different scikit-learn version** - pin versions in `requirements.txt`.
+
+## Try it yourself
+
+Three short drills. Change one of the plain-Python pipelines above and run it.
+
+1. **Scale with training numbers.** A scaler learned mean 50 and standard deviation 10. Transform `[70, 45]`.
+   *Expected:* `[2.0, -0.5]`.
+2. **An unknown bucket.** Add an `other` column to `RowPreparer` that is 1 when the city was not seen in training.
+   *Expected:* the Barishal row becomes `[1.5, 0, 0, 0, 1]`.
+3. **A third step.** Write a transformer that squares every value and put it **before** `Standardise` in the first
+   example. *Expected:* the pipeline still runs without any change to the `Pipeline` class, and the learned means
+   become the means of the squared values, about `[27.167, 6179.167]`.
+
+If a new step forces you to edit `Pipeline` itself, the step does not follow the `fit`/`transform` contract.
 
 ## Mini assignment
 

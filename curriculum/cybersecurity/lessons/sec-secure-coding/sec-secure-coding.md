@@ -52,6 +52,22 @@ quiz:
       - "Username exists but password is wrong"
     answer: 1
     explanation: A generic message avoids telling attackers which usernames exist and never reveals internals. Details go to the server log, not to the user.
+  - type: output
+    question: What does this print?
+    code: |
+      import re
+      print(bool(re.match(r"[a-z]+$", "bob\n")), bool(re.fullmatch(r"[a-z]+", "bob\n")))
+    answer: "True False"
+    explanation: "$ also matches just before a newline at the very end of a string, so the first check lets a trailing newline through. fullmatch requires the pattern to cover every character."
+  - type: choice
+    question: You notice that an API key was committed to the repository last month. You have just deleted the line in a new commit. What else must you do?
+    options:
+      - "Nothing - the line is gone from the code"
+      - "Rotate the key: create a new one, revoke the old one, and keep the new one outside the code"
+      - "Rename the variable so nobody recognises it"
+      - "Add the source file to .gitignore"
+    answer: 1
+    explanation: The old commit still contains the key, and anyone with a copy of the repository may already have it. Only revoking it makes the leaked value useless.
 exercise:
   prompt: >
     `parse_quantity` accepts an order quantity from a form. Business rule - whole number from 1 to 100, plain ASCII
@@ -206,6 +222,57 @@ print("payment key configured:", api_key is not None)
 On a real server you would also resolve symbolic links (`os.path.realpath` on the final path) before the check,
 because a link inside the upload folder could point elsewhere.
 
+## Another worked example
+
+The first example validated one value at a time. A real endpoint receives a whole set of parameters, such as a
+product search with a sort field, a direction and a page size. This validator checks the complete set: unknown names
+are refused, each known name has its own rule, and missing ones get a safe default.
+
+```python
+import re
+
+SORT_FIELDS = {"name", "price", "created_at"}
+ORDERS = {"asc", "desc"}
+ALLOWED = {"sort", "order", "size"}
+
+def parse_search(params):
+    unknown = set(params) - ALLOWED
+    if unknown:
+        return None, "unknown parameter: " + ", ".join(sorted(unknown))
+    sort = params.get("sort", "name")
+    if sort not in SORT_FIELDS:
+        return None, "invalid sort"
+    order = params.get("order", "asc")
+    if order not in ORDERS:
+        return None, "invalid order"
+    size = params.get("size", "20")
+    if not re.fullmatch(r"[0-9]{1,3}", size) or not 1 <= int(size) <= 100:
+        return None, "invalid size"
+    return {"sort": sort, "order": order, "size": int(size)}, None
+
+requests = [
+    {},
+    {"sort": "price", "order": "desc", "size": "50"},
+    {"sort": "price; DROP TABLE products"},
+    {"size": "100000"},
+    {"sort": "name", "is_admin": "true"},
+]
+for params in requests:
+    value, error = parse_search(params)
+    print(value if error is None else "400 " + error)
+```
+
+What is new here:
+
+* A **sort field** cannot be sent to a database as a query parameter, so developers are tempted to paste it into the
+  SQL text. A fixed set closes that hole: only three known words can ever get through.
+* **Unknown parameters are refused**, not ignored. An extra `is_admin` can never reach code that copies every
+  parameter into an object.
+* **Defaults are safe values**, so an empty request still has a limit. The first line printed is
+  `{'sort': 'name', 'order': 'asc', 'size': 20}`, followed by `{'sort': 'price', 'order': 'desc', 'size': 50}`.
+* The three bad requests print `400 invalid sort`, `400 invalid size` and `400 unknown parameter: is_admin`. Each
+  message says what was wrong without showing any SQL, path or stack trace.
+
 ## Common mistakes
 
 * **Validating with `re.match` or `re.search`** without anchoring the whole string.
@@ -214,6 +281,20 @@ because a link inside the upload folder could point elsewhere.
 * **Trusting `str.isdigit()`** for numbers - it accepts superscripts and non-ASCII digits.
 * **"Temporary" secrets in code or `.env` files committed to Git.** Add them to `.gitignore` and use a secret scanner.
 * **Returning `str(exception)` to the client.** It can contain SQL, file paths, hostnames or secrets.
+
+## Try it yourself
+
+Three short drills. Run each one on your own computer and compare with the expected result.
+
+1. **Fixed set.** Write `valid_order(text)` that accepts only `asc` and `desc`. Print the result for `"asc"`,
+   `"ASC"` and `"desc; drop"` on one line. *Expected:* `True False False`.
+2. **Probe your own path check.** Copy `safe_join` from the code example and call it with the base
+   `/srv/app/uploads` and the paths `a/./b/../c.txt` and `.`. *Expected:* `/srv/app/uploads/a/c.txt`, then `None`.
+3. **Strict age.** Write `valid_age(text)` for a whole number from 13 to 120 in ASCII digits only. Print the results
+   for `"13"`, `"120"`, `"121"`, `"١٣"` (Arabic-Indic digits) and `"13\n"`. *Expected:*
+   `True True False False False`.
+
+For every rule you write, test one value just inside the limit and one just outside it.
 
 ## Mini assignment
 

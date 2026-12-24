@@ -60,6 +60,39 @@ quiz:
       hey Rina
       18
     explanation: welcome() depends on the Greeter interface, not on a specific class, so the caller decides which implementation to inject. "Good morning, Rina" has 18 characters.
+  - type: output
+    question: What does this Java program print?
+    code: |
+      import java.util.List;
+
+      interface Rule { int apply(int price); }
+
+      public class Main {
+          static int checkout(List<Rule> rules, int price) {
+              for (Rule r : rules) price = r.apply(price);
+              return price;
+          }
+
+          public static void main(String[] args) {
+              Rule discount = p -> p - 100;
+              Rule vat = p -> p + p / 10;
+              System.out.println(checkout(List.of(discount, vat), 1000));
+              System.out.println(checkout(List.of(vat, discount), 1000));
+          }
+      }
+    answer: |
+      990
+      1000
+    explanation: Discount first gives 900, then 10 percent VAT makes 990. VAT first gives 1100, then the discount makes 1000. The order of injected list elements can matter.
+  - type: choice
+    question: A service calls LocalDate.now() inside a discount rule. How do you make it testable?
+    options:
+      - "Run the test only on the right day"
+      - "Inject a java.time.Clock and pass a fixed clock in the test"
+      - "Change the computer's date before the test"
+      - "Make the date a static field"
+    answer: 1
+    explanation: The current time is a hidden dependency. Injecting a Clock lets production use the system clock and tests choose any moment.
 exercise:
   prompt: >
     OrderService creates its own SystemTimeSource, so its output changes every second and cannot be tested.
@@ -310,19 +343,93 @@ def register_student(name, email):
    so changing one setting swaps the implementation, and Django's test runner automatically switches to an in-memory
    email backend.
 
+## Another worked example
+
+The first example injected one repository and one notifier. This one injects a **list** of implementations plus a
+**clock**: a fee calculator that applies every rule it is given. Adding a rule needs no change in the calculator,
+and time-dependent behaviour can be tested on any day.
+
+```java
+import java.time.Clock;
+import java.time.DayOfWeek;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.List;
+
+interface FeeRule {
+    int apply(int fee);
+}
+
+class FeeCalculator {
+    private final List<FeeRule> rules;
+
+    FeeCalculator(List<FeeRule> rules) { this.rules = rules; }
+
+    int total(int base) {
+        int fee = base;
+        for (FeeRule rule : rules) fee = rule.apply(fee);
+        return fee;
+    }
+}
+
+public class Main {
+    static FeeRule fridayOffer(Clock clock) {
+        return fee -> LocalDate.now(clock).getDayOfWeek() == DayOfWeek.FRIDAY ? fee - 50 : fee;
+    }
+
+    static Clock at(String instant) {
+        return Clock.fixed(Instant.parse(instant), ZoneOffset.UTC);
+    }
+
+    public static void main(String[] args) {
+        FeeRule serviceCharge = fee -> fee + 30;
+
+        var friday = new FeeCalculator(List.of(serviceCharge, fridayOffer(at("2025-01-03T10:00:00Z"))));
+        var sunday = new FeeCalculator(List.of(serviceCharge, fridayOffer(at("2025-01-05T10:00:00Z"))));
+        System.out.println("friday: " + friday.total(500));
+        System.out.println("sunday: " + sunday.total(500));
+        System.out.println("no rules: " + new FeeCalculator(List.of()).total(500));
+    }
+}
+```
+
+What is new here:
+
+* `FeeCalculator` depends on `List<FeeRule>`. Spring can inject such a list: ask for `List<FeeRule>` in a
+  constructor and you receive every bean of that type (use `@Order` when the sequence matters).
+* The `Clock` is a dependency of the Friday rule. Production would pass `Clock.systemDefaultZone()`; here a fixed
+  clock makes the result the same on every run.
+* The output is `friday: 480`, `sunday: 530` and `no rules: 500`.
+* This is the **open/closed** idea in practice: new behaviour is added with a new class, not by editing old code.
+
 ## Common mistakes
 
 * **Field injection** (`@Autowired private Repo repo;`). It hides dependencies, prevents `final` fields and makes
   plain unit tests awkward. Prefer constructor injection.
 * **Per-request state in a singleton bean.** One `@Service` instance serves all concurrent requests.
-* **Constructor cycles.** `A` needs `B` and `B` needs `A`: Spring Boot refuses to start (circular references are
-  disallowed by default since Boot 2.6). It is a design smell - extract the shared part into a third bean.
+* **Constructor cycles.** `A` needs `B` and `B` needs `A`: neither can be created first, so Spring refuses to start.
+  (Since Boot 2.6 other circular references are also disallowed by default.) It is a design smell - extract the
+  shared part into a third bean.
 * **Two beans of the same type** with no `@Primary` or `@Qualifier`: startup fails with
   `NoUniqueBeanDefinitionException`.
 * **Calling `new` on a Spring bean yourself.** The object you create is not managed: nothing gets injected into it,
   and `@Transactional` will not apply.
 * **In Django: importing settings values at module import time** in a way tests cannot override. Read
   `settings.X` when you need it.
+
+## Try it yourself
+
+Three short drills. Use the first code example.
+
+1. **A second fake.** Write a `Notifier` that only counts messages and register two students.
+   *Expected:* the count is `2`.
+2. **Test the guard.** Call `service.register("  ")` inside `try` and print the exception message.
+   *Expected:* `name is required`.
+3. **A decorator.** Write `LoggingNotifier implements Notifier` that receives another `Notifier`, prints `[log]` and
+   then delegates. Inject it around `ConsoleNotifier`. *Expected:* two lines per registration, `[log]` first.
+
+If a class is hard to test, look for the object it creates or the static call it makes, and inject that instead.
 
 ## Mini assignment
 

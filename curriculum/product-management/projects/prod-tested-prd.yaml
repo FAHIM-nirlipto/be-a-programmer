@@ -1,0 +1,203 @@
+id: prod-tested-prd
+title: "From Strategy to a Tested PRD"
+track: product-management
+level: intermediate
+hours: 26
+summary: >
+  Choose a direction for a small clinic booking product, rank the ideas, write a PRD with user stories, and test a cheap
+  prototype with real people in two rounds before anybody writes code.
+scenario: |
+  ClinicQ is an invented booking tool for clinics with two to five doctors. Patients call every morning for a serial
+  number, the line is busy, and the assistant writes names in a register. The founders have ten ideas on a wall and a team
+  of four people: one designer, two engineers and one tester. You have six weeks until the team starts to build.
+
+  The ideas on the wall: booking at night, SMS with the serial number, live queue position, online payment, video visits,
+  a patient record, a reminder one day before, a list of doctors with ratings, Bangla voice booking, and a dashboard for
+  the owner. In addition, the clinic must ask for consent before it stores a phone number.
+
+  Your job is to say what comes first and what does not, to describe it so that a team can build it, and to find the
+  worst mistakes while they are still free. All patient data in the prototype is made up.
+functional:
+  - "A strategy on one page: diagnosis, choice, way to win, reason to win, what we will not do, and \"we are wrong if\""
+  - One objective with two to four key results, each with a start, a target and a date, plus one guardrail
+  - A ranking of the ten ideas with RICE, a source for every estimate, and a check of how stable the order is
+  - A roadmap with now, next, later and "not this year", with a capacity check for "now"
+  - A decision note that gives a reason and a next date to everyone who suggested an idea
+  - "A PRD of at most two pages: problem with evidence, goals, non-goals, solution, risks and open questions"
+  - Five to eight user stories with acceptance criteria, and an MVP marked as a thin slice
+  - A flow diagram and a clickable or paper prototype with the error cases
+  - A test script and two rounds of usability tests with five people each
+  - A PRD in version 2, with a log of what the tests changed
+nonFunctional:
+  - The consent question is planned first and is not part of the scoring
+  - A person who joins the team can explain the goal after five minutes of reading
+  - Every story serves a goal of the PRD, and every goal has at least one story
+  - Text in the prototype has a contrast of at least 4.5 to 1 and can be used on a small, shared phone
+  - Test participants gave consent, and recordings are deleted at the date that you promised
+architecture: |
+  The arrow back is the important one. Without it, the prototype is only a picture.
+
+  ```text
+   strategy page --> objective + key results --> ideas scored (RICE) --> roadmap: now
+                                                       |                    |
+                                             decision note                  v
+                                             to everybody            PRD v1 + stories
+                                                                            |
+                                                                            v
+                                              flow --> prototype --> 5 people --> ranked
+                                                          ^                       problems
+                                                          |                          |
+                                                          +------ change ------------+
+                                                                 (round 2, new people)
+                                                                            |
+                                                                            v
+                                                            PRD v2: build / change / stop
+  ```
+
+  Severity for usability problems:
+
+  ```text
+   4  catastrophe   the person cannot finish, or books for the wrong person or day
+   3  major         finishes only after a long search or with help
+   2  minor         hesitates, then finds the way
+   1  cosmetic      notices it, nothing happens
+  ```
+tasks:
+  - Visit or call at least two clinics or patients, or use your notes from the discovery project, and list facts and guesses separately
+  - Write the strategy page, then do the opposite test and the no test on it
+  - Write the objective, the key results and the guardrail, and mark each start value that still has to be measured
+  - Take out what must be done anyway, then estimate reach, impact and confidence yourself and ask an engineer for the effort
+  - Calculate the ranking in a spreadsheet or in Python, change the weakest estimate and write down if the order changes
+  - "Check that \"now\" fits: people x weeks x 0.75"
+  - Write the PRD together with one designer and one developer, or with two friends who play these roles
+  - Write the stories with Given, When, Then, and ask for each one what happens if it is empty, wrong, slow, done twice or not allowed
+  - Draw the flow with the error cases, and build the cheapest prototype that can answer your question
+  - Test with five people, rank the problems, change the prototype and test with five new people
+  - Update the PRD on the same day, and present the decision in ten minutes
+milestones:
+  - id: m1
+    title: Direction
+    description: The choice and its price are written down.
+    acceptance:
+      - The strategy names a customer group and at least three good ideas that it rejects
+      - The last row says which fact would prove you wrong
+      - Every key result has a start and a target, and none of them is a task
+      - The guardrail describes a harm that the key results could cause
+  - id: m2
+    title: Ranking and roadmap
+    description: Ten ideas became an order with reasons.
+    acceptance:
+      - All reach values use the same period, and each estimate has a source or the word "guess"
+      - The consent question stands outside the ranking
+      - The check shows whether the first place survives a change of the weakest estimate
+      - '"Now" needs no more than 75% of the time, and "later" has no dates'
+      - Each idea that is not done has a reason and a date for the next look
+  - id: m3
+    title: PRD and stories
+    description: A team could start a conversation about building it.
+    acceptance:
+      - The problem field contains no feature, and the evidence has numbers or quotes with a source
+      - There are at least two non-goals, each with a reason
+      - Every story has at least three acceptance criteria, and at most one of them is the sunny day
+      - The MVP lets a patient go the whole way from the wish to the visit, even if some steps are done by hand
+      - Each open question has a name and a date
+  - id: m4
+    title: Two rounds of tests
+    description: People showed you what the documents did not know.
+    acceptance:
+      - The tasks describe a situation and a goal, and do not use words from the screen
+      - Problems are ranked by severity first and by number of people second
+      - Round 2 was done with five new people, and the tables of both rounds stand next to each other
+      - Success is counted only without help, and written as "4 of 5"
+  - id: m5
+    title: Decision
+    description: The PRD says what the team does next.
+    acceptance:
+      - The change log connects each important change with a problem from the tests
+      - The decision is build, change and test again, or stop, with the evidence for it
+      - The section for engineering lists the events that must be recorded, and what must never be recorded
+readme: |
+  # ClinicQ: <theme of the feature>
+
+  ## 1. Strategy on one page
+  | Part | Filled in |
+  |---|---|
+  | Diagnosis | |
+  | Choice | |
+  | Way to win | |
+  | Reason to win | |
+  | We will not do | |
+  | Actions | |
+  | We are wrong if | |
+
+  ## 2. Objective
+  **Objective:** ...
+
+  | Key result | Start | Target | Date |
+  |---|---|---|---|
+  | | | | |
+
+  **Guardrail:** ... stays under ...
+
+  ## 3. Ranking
+  score = reach x impact x confidence / effort. Reach = patients per month.
+
+  | Idea | Reach | Impact | Confidence | Effort (person-months) | Score | Source |
+  |---|---|---|---|---|---|---|
+
+  If <weakest estimate> changes from ... to ..., the order ...
+
+  ## 4. Roadmap
+  | Now | Next | Later |
+  |---|---|---|
+  | outcome, measure, effort | outcome, measure, open question | one sentence |
+
+  Not this year: ..., because ...
+  Capacity: ... people x ... weeks x 0.75 = ... person-weeks, "now" needs ...
+
+  ## 5. Decision note
+  | Idea | Decision | Reason | When we look again |
+  |---|---|---|---|
+
+  ## 6. PRD
+  Owner: ... Status: ... Version: ...
+
+  - **Problem** (with evidence):
+  - **Goals**: G1 ..., G2 ...
+  - **Non-goals**:
+  - **Solution** in five sentences:
+  - **Risks**:
+  - **Events to record / never record**:
+
+  | Open question | Who | Until |
+  |---|---|---|
+
+  ## 7. Stories
+  **S1** (serves G1, MVP: yes)
+  As a ..., I want ..., so that ...
+
+  Given ...
+  When ...
+  Then ...
+
+  ## 8. Usability tests
+  | Severity | People, round 1 | Problem | Change | People, round 2 |
+  |---|---|---|---|---|
+  | | _ of 5 | | | _ of 5 |
+
+  | Task | Finished alone, round 1 | Finished alone, round 2 |
+  |---|---|---|
+  | | _ of 5 | _ of 5 |
+
+  ## 9. Decision and change log
+  Decision: ...
+  | Date | What changed in the PRD | Because of |
+  |---|---|---|
+reviewChecklist:
+  - The strategy, the key results, the ranking and the PRD talk about the same customer and the same problem
+  - A reader can recalculate every RICE score from the table
+  - The PRD has non-goals, risks and open questions, and not only the solution
+  - The stories cover empty, wrong, slow, repeated and forbidden cases
+  - The prototype was tested with people who had not seen it before
+  - At least one of your own ideas was changed or dropped because of a test
+  - The files contain no real patient data

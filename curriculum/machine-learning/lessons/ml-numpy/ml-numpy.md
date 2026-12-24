@@ -36,6 +36,21 @@ quiz:
       print([p * 2 for p in prices if p > 100])
     answer: "[240, 600]"
     explanation: The mask keeps 120 and 300, then each kept value is doubled.
+  - type: output
+    question: This plain-Python code imitates `X.sum(axis=0)` and `X.sum(axis=1)`. What does it print?
+    code: |
+      X = [[1, 2, 3], [4, 5, 6]]
+      print([sum(c) for c in zip(*X)])
+      print([sum(r) for r in X])
+    answer: |
+      [5, 7, 9]
+      [6, 15]
+    explanation: axis=0 adds down the rows and gives one total per column (3 values). axis=1 adds across the columns and gives one total per row (2 values).
+  - type: choice
+    question: "a has shape (3, 1) and b has shape (4,). What is the shape of a + b?"
+    options: ["(3, 4)", "(4, 3)", "(3,)", "It raises an error"]
+    answer: 0
+    explanation: b is treated as (1, 4). Each size-1 dimension is stretched, so the result is a 3 x 4 table.
 exercise:
   prompt: >
     Imitate NumPy's `X.shape`, `X.mean(axis=0)` and broadcasting `X - X.mean(axis=0)` with plain lists. Print the
@@ -174,6 +189,48 @@ print(mask, [p for p, keep in zip(prices, mask) if keep])
 6. `np.random.default_rng(42)` is the recommended random API in NumPy 2; the old `np.random.seed` still works but
    new code should use a `Generator`.
 
+## Another worked example
+
+The first example centred the columns of a tiny table. Here we take exam marks and use the other direction too:
+a **weighted total per student** (an `axis=1` style operation), a **mask** that finds failures, and **min-max
+scaling** per column, which must survive a column where every value is the same. The comments show the NumPy line
+each step imitates.
+
+```python
+names = ["Rina", "Tanvir", "Mitu"]
+marks = [[80, 70, 10],        # columns: exam, assignment, attendance
+         [35, 60, 10],
+         [90, 95, 10]]
+weights = [0.6, 0.3, 0.1]
+
+# marks @ weights
+totals = [round(sum(m * w for m, w in zip(row, weights)), 1) for row in marks]
+print("totals:", totals)
+
+# (marks[:, :2] < 40).any(axis=1)
+failed = [any(m < 40 for m in row[:2]) for row in marks]
+print("failed:", [n for n, f in zip(names, failed) if f])
+
+# (marks - lo) / (hi - lo), one lo and hi per column
+columns = list(zip(*marks))
+lows = [min(c) for c in columns]
+highs = [max(c) for c in columns]
+scaled = [[round((v - lo) / (hi - lo), 2) if hi > lo else 0.0
+           for v, lo, hi in zip(row, lows, highs)] for row in marks]
+for name, row in zip(names, scaled):
+    print(name, row)
+```
+
+What is new here:
+
+* Weights times a row, added up, is a dot product per student. The output is `totals: [70.0, 40.0, 83.5]`.
+* `any(...)` over part of a row is what `.any(axis=1)` does. Only the exam and assignment columns are checked, and
+  the line printed is `failed: ['Tanvir']`.
+* **Min-max scaling** squeezes every column into 0..1: `Rina [0.82, 0.29, 0.0]`, `Tanvir [0.0, 0.0, 0.0]`,
+  `Mitu [1.0, 1.0, 0.0]`.
+* The attendance column never changes, so `hi - lo` is 0. NumPy would produce `nan` with only a warning, so check
+  for this case yourself.
+
 ## Common mistakes
 
 * **Looping over an array element by element.** It works, but throws away NumPy's speed. Look for a vectorised
@@ -186,6 +243,19 @@ print(mask, [p for p, keep in zip(prices, mask) if keep])
 * **Views vs copies.** A slice like `X[:, 0]` is a view; changing it changes `X`. Use `.copy()` when you need
   independence.
 * **`and`/`or` with arrays.** Use `&` and `|` with parentheses: `(a > 1) & (a < 5)`.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground with plain lists, run it, and compare with the expected result.
+
+1. **Vectorise by hand.** Raise every price in `[100, 250, 40]` by 10% and round to whole numbers.
+   *Expected:* `[110, 275, 44]`.
+2. **Mask.** From `[5, 18, 7, 22, 30]` keep the values that are both above 6 and below 25.
+   *Expected:* `[18, 7, 22]`.
+3. **Both axes.** For `[[2, 4], [6, 8], [10, 12]]` print the column means, then the row means.
+   *Expected:* `[6.0, 8.0]` and `[3.0, 7.0, 11.0]`.
+
+If NumPy is installed on your computer, repeat each drill in one line and compare the two results.
 
 ## Mini assignment
 

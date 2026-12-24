@@ -52,6 +52,25 @@ quiz:
       - "To hide slow responses"
     answer: 1
     explanation: Each virtual user should behave like a person. Without think time, the user count in a report says little about the real traffic it represents.
+  - type: output
+    question: What does this print?
+    code: |
+      import math
+
+      values = [100] * 18 + [900, 3000]
+      rank = math.ceil(95 * len(values) / 100)
+      print(rank, sorted(values)[rank - 1])
+    answer: "19 900"
+    explanation: With 20 values the nearest rank for p95 is 19, so the value is 900 ms. The single slowest request, 3000 ms, is above the 95th percentile.
+  - type: choice
+    question: You double the virtual users. Throughput stays the same and response time roughly doubles. What does this tell you?
+    options:
+      - "The system became faster"
+      - "The system has reached its capacity and the extra requests are waiting in a queue for a limited resource"
+      - "Performance testing is not possible for this system"
+      - "The error rate must be zero"
+    answer: 1
+    explanation: When more load produces no more completed work, the extra time is spent waiting. Find the saturated resource, such as CPU or a connection pool.
 exercise:
   prompt: >
     Throughput over a whole run can hide stalls. Complete `per_second(timestamps)` so it returns the number of
@@ -238,6 +257,44 @@ service, garbage-collection pauses, database slow-query logs and locks, connecti
 calls to external services. Latency that grows while throughput stays flat usually means requests are queueing for
 a limited resource.
 
+## Another worked example
+
+A team runs the same scenario in five steps, doubling the virtual users each time, to find where the system stops
+coping. The SLA is p95 up to 800 ms and at most 1% errors.
+
+```python
+# (virtual users, requests completed in 60 s, p95 in ms, failed requests)
+steps = [
+    (50, 1500, 220, 0),
+    (100, 3000, 240, 2),
+    (200, 5900, 390, 12),
+    (400, 6100, 1900, 95),
+    (800, 6000, 4800, 720),
+]
+
+previous = 0
+knee = None
+print("users  req/s   p95  errors  verdict")
+for users, requests, p95, failed in steps:
+    rps = requests / 60
+    error_rate = failed * 100 / requests
+    verdict = "ok" if p95 <= 800 and error_rate <= 1 else "SLA broken"
+    if knee is None and previous and rps - previous < previous * 0.10:
+        knee = users
+    print(f"{users:5} {rps:6.1f} {p95:5} {error_rate:6.1f}%  {verdict}")
+    previous = rps
+print("throughput stopped growing at", knee, "users")
+```
+
+What is new here:
+
+* A **step load** compares several load levels instead of judging one run.
+* The first three rows are `ok` (25.0, 50.0 and 98.3 req/s). At 400 and 800 users the verdict is `SLA broken`.
+* Throughput climbs to about 100 req/s and then stays flat while p95 jumps from 390 ms to 1900 ms: requests are
+  queueing. The last line is `throughput stopped growing at 400 users`.
+* The capacity to report is the last level that met the SLA (200 users, about 98 req/s), not the biggest number the
+  tool could send.
+
 ## Common mistakes
 
 * **Reporting only the average.** Always give percentiles, the error rate and the load level they were measured at.
@@ -249,6 +306,19 @@ a limited resource.
   not the system under test.
 * **Load testing production or a shared environment without permission.** Agree on time, scope and a stop button.
 * **Ignoring errors** because the latency looks good. Fast failures are still failures.
+
+## Try it yourself
+
+Three short drills, from easy to harder.
+
+1. **Nearest rank.** Find the p90 of the ten values `10, 20, 30, ... 100` with the method from the code example.
+   *Expected:* `90`.
+2. **Little's Law.** 500 users, 0.5 s response time and 4.5 s think time give how many requests per second?
+   *Expected:* `100`.
+3. **A stricter SLA.** In the worked example above, change the p95 limit to 300 ms. *Expected:* the 200-user row now
+   says `SLA broken`, and the last line does not change.
+
+Write the target down before the run, so the numbers cannot talk you into a softer one.
 
 ## Mini assignment
 

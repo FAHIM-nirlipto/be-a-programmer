@@ -63,6 +63,25 @@ quiz:
       print(alias["champion"], len(history))
     answer: "7 4"
     explanation: Version 9 was promoted and appended, then the rollback points the alias back to the previous version, 7. The history keeps all four entries.
+  - type: output
+    question: What does this print?
+    code: |
+      buckets = {"a": 3, "b": 42, "c": 7, "d": 90}
+      for percent in (5, 25):
+          print(sorted(u for u, n in buckets.items() if n < percent))
+    answer: |
+      ['a']
+      ['a', 'c']
+    explanation: Raising the canary share only adds users. Everyone who already had the new version keeps it.
+  - type: choice
+    question: A new model looks good offline but uses a feature that the online service cannot compute in time. What should you do?
+    options:
+      - "Deploy it and send 0 for that feature"
+      - "Treat it as not deployable as it is - retrain without the feature or make it available at prediction time, then evaluate again"
+      - "Raise the request timeout to one minute"
+      - "Remove the schema check"
+    answer: 1
+    explanation: A model is only as good as the inputs it really receives. Filling a fake value creates training-serving skew.
 exercise:
   prompt: >
     Write the safety check a model server runs before it loads an artifact. `can_load(meta, runtime, payload)`
@@ -300,6 +319,55 @@ Release in practice: run the new version in **shadow** for a few days and compar
 the champion; then send a **canary** share (for example 5%) of real traffic and watch business metrics; widen in
 steps; keep the previous version loaded or loadable so rollback takes seconds, not a retraining.
 
+## Another worked example
+
+The first example guarded a single model. A release runs **two**: the champion answers, the challenger gets a small
+canary share. This router sends each user to a version by a stable hash, and compares both predictions in shadow
+so you can see how far apart they are.
+
+```python
+import hashlib
+
+
+def champion(area):
+    return round(4 + 0.012 * area, 2)
+
+
+def challenger(area):
+    return round(3 + 0.014 * area, 2)
+
+
+def bucket(user_id):
+    digest = hashlib.sha256(user_id.encode()).hexdigest()
+    return int(digest, 16) % 100            # the same user always gets the same number
+
+
+def serve(user_id, area, canary_percent):
+    old, new = champion(area), challenger(area)        # shadow: both are computed
+    use_new = bucket(user_id) < canary_percent
+    return ("v2" if use_new else "v1"), (new if use_new else old), abs(new - old)
+
+
+users = [(f"user-{i}", 500 + 7 * i) for i in range(1000)]
+for percent in (0, 5, 25, 100):
+    results = [serve(u, a, percent) for u, a in users]
+    on_new = sum(1 for version, _, _ in results if version == "v2")
+    print(f"canary {percent:>3}%: {on_new} of {len(users)} users got v2")
+
+gaps = [gap for _, _, gap in results]
+print(f"mean gap {sum(gaps) / len(gaps):.2f}, largest gap {max(gaps):.2f}")
+```
+
+What is new here:
+
+* `bucket` turns a user id into a number from 0 to 99. Unlike `random`, it gives the **same answer every time**, so
+  a user does not jump between versions from one request to the next.
+* With 0% nobody sees v2 and with 100% everybody does. At 5% and 25% the counts are 40 and 259 - close to 50 and 250 but not
+  exact - a hash splits traffic only on average.
+* Users who were in the 5% canary stay in the new version at 25%, because their bucket is still below the limit.
+* `mean gap 6.99, largest gap 13.98`: the two models disagree more for larger flats. That is worth explaining
+  **before** widening the canary.
+
 ## Common mistakes
 
 * **Saving only the estimator** and rewriting preprocessing in the serving code - the two silently diverge.
@@ -311,6 +379,20 @@ steps; keep the previous version loaded or loadable so rollback takes seconds, n
 * **Choosing online inference by default** - a real-time service costs more to run and monitor; batch is often enough.
 * **Big-bang releases** - switching 100% of traffic at once, with no shadow or canary period, turns a bad model into
   an incident.
+
+## Try it yourself
+
+Three short drills. They need only the standard library.
+
+1. **Checksum sensitivity.** Print the first 8 characters of the SHA-256 of `"model-v1"` and of `"model-v2"`.
+   *Expected:* two completely different strings, although one character changed.
+2. **Types too.** Extend `predict` in the first code example so that a text value such as `"900"` returns
+   `error: area_sqft must be a number` instead of crashing. *Expected:* the error message, and normal rows still
+   work.
+3. **A tiny registry.** Keep a list of released versions, write `promote(v)` and `rollback()`, then promote 1, 2, 3
+   and roll back twice. *Expected:* the champion is version `1`.
+
+For every release, write the rollback command down **before** you run the release command.
 
 ## Mini assignment
 

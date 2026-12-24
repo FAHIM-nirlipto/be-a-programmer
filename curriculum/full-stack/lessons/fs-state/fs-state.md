@@ -53,6 +53,20 @@ quiz:
     options: ["Local UI state", "Server state (a cache of data owned by the backend)", "URL state", "Form state"]
     answer: 1
     explanation: Server state has its own concerns - caching, refetching, staleness - which tools like TanStack Query handle well.
+  - type: output
+    question: What does this print?
+    code: |
+      const url = new URLSearchParams("?q=rice&page=3");
+      url.set("q", "oil");
+      url.delete("page");
+      console.log(url.toString(), url.get("page"));
+    answer: "q=oil null"
+    explanation: set replaces the value, delete removes the parameter, and get returns null for a parameter that does not exist.
+  - type: choice
+    question: A user filters a product list and sends the link to a friend. Where should the filter live so the friend sees the same list?
+    options: ["useState in the filter component", "React Context", "The URL search parameters", "A reducer"]
+    answer: 2
+    explanation: Only the URL travels with the link and survives a refresh. Component state, context and reducers live in one browser tab's memory.
 exercise:
   prompt: >
     Complete the `counterReducer` so it supports "increment", "decrement" (never below 0) and "reset" actions and
@@ -217,6 +231,57 @@ function AddToCartButton({ product }: { product: Product }) {
 6. In React, `useReducer` holds the state and gives you `dispatch`; context makes both available to any component
    inside `CartProvider` without prop drilling.
 
+## Another worked example
+
+The first example managed a cart with a reducer. This one handles the fourth kind of state from the table: **URL
+state**. The filters of a product page are read from the address, changed, and written back, so a refresh or a
+shared link shows the same list.
+
+```javascript
+const defaults = { q: "", category: "all", page: 1 };
+
+function readFilters(search) {
+  const params = new URLSearchParams(search);
+  return {
+    q: params.get("q") ?? defaults.q,
+    category: params.get("category") ?? defaults.category,
+    page: Math.max(1, Number(params.get("page")) || 1),
+  };
+}
+
+function writeFilters(filters) {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(filters)) {
+    if (value !== defaults[key]) params.set(key, value);
+  }
+  const text = params.toString();
+  return text ? `?${text}` : "";
+}
+
+function changeFilter(filters, key, value) {
+  const resetPage = key === "page" ? {} : { page: 1 };
+  return { ...filters, [key]: value, ...resetPage };
+}
+
+let filters = readFilters("?category=books&page=4");
+console.log(JSON.stringify(filters));
+filters = changeFilter(filters, "q", "java");
+console.log(writeFilters(filters));
+console.log(JSON.stringify(readFilters("?page=banana")));
+console.log(writeFilters(defaults) === "");
+```
+
+What is new here:
+
+* The URL is the single source of truth: the component reads filters from it instead of keeping a second copy.
+* Everything in a URL is text, so `page` is converted and checked. The first line is
+  `{"q":"","category":"books","page":4}`.
+* Changing a filter resets the page, otherwise the user may land on an empty page 4. The second line is
+  `?q=java&category=books`.
+* A broken value falls back safely: `{"q":"","category":"all","page":1}`.
+* Default values are left out of the address, so the last line prints `true`. In React Router, `useSearchParams`
+  gives you this reading and writing.
+
 ## Common mistakes
 
 * **Global store by default.** Putting input text and modal flags in Redux adds ceremony and re-renders. Keep local
@@ -227,6 +292,19 @@ function AddToCartButton({ product }: { product: Product }) {
   result in the action.
 * **One giant context for everything.** Every consumer re-renders when any value changes. Split contexts by concern.
 * **Forgetting the URL.** Filters and page numbers in state are lost on refresh and cannot be shared as links.
+
+## Try it yourself
+
+Three short drills. Write them in plain JavaScript and run them with `node`.
+
+1. **Todo reducer.** Handle `added` and `toggled` actions. Add two todos and toggle the first.
+   *Expected:* the `done` values are `true, false`.
+2. **Prove purity.** Freeze the starting state with `Object.freeze` (both the object and its array) and run your
+   `added` action in strict mode. *Expected:* no `TypeError`; if you used `push`, you get one.
+3. **Classify state.** Label these: a password field's show/hide button, the list of courses from the API, the
+   selected tab that must survive a refresh, the logged-in user's name. *Expected:* local, server, URL, shared.
+
+If you cannot say who needs a value, keep it local; moving it up later is a small change.
 
 ## Mini assignment
 

@@ -54,6 +54,25 @@ quiz:
       print(math.sqrt(sum(x * x for x in v)))
     answer: "5.0"
     explanation: The length (L2 norm) of [3, 4] is sqrt(9 + 16) = 5.0.
+  - type: output
+    question: What does this print?
+    code: |
+      import math
+      a, b = [1, 0], [5, 0]
+      dot = sum(x * y for x, y in zip(a, b))
+      cos = dot / (math.hypot(*a) * math.hypot(*b))
+      print(dot, cos, math.dist(a, b))
+    answer: "5 1.0 4.0"
+    explanation: "The vectors point the same way, so cosine is 1.0, although the dot product is 5 and the Euclidean distance is 4.0. Cosine ignores length."
+  - type: choice
+    question: A support search returns a top result with cosine 0.41 for a question your documents do not cover. What should the system do?
+    options:
+      - "Show it as the answer, because it ranked first"
+      - "Apply a tested threshold and say that no good match was found"
+      - "Multiply the score by 2"
+      - "Switch to a different embedding model for this one query"
+    answer: 1
+    explanation: "Ranking always produces a first result, even when nothing is relevant. A threshold chosen on your own data lets the system admit that."
 exercise:
   prompt: >
     Complete `cosine(a, b)` and print the similarity between "cat" and "kitten", then between "cat" and "car",
@@ -181,6 +200,54 @@ for word, vec in ranked:
 5. This sort is precisely what a vector database does - only it does it over millions of vectors using clever
    indexes instead of checking every one.
 
+## Another worked example
+
+The first example ranked words against one query. Embeddings can also **classify** text with no training at all:
+average the vectors of a few examples per label (a *centroid*), then give a new message the label of the nearest one,
+or no label when nothing is close.
+
+```python
+import math
+
+def normalise(v):
+    length = math.sqrt(sum(x * x for x in v))
+    return [x / length for x in v] if length else v
+
+def similarity(a, b):                     # vectors are already length 1, so dot = cosine
+    return sum(x * y for x, y in zip(a, b))
+
+def centroid(vectors):
+    return normalise([sum(col) / len(col) for col in zip(*vectors)])
+
+# toy features: money-ness, login-ness, food-ness
+examples = {
+    "billing": [[0.9, 0.1, 0.0], [0.8, 0.0, 0.1]],
+    "login":   [[0.1, 0.9, 0.0], [0.0, 0.8, 0.1]],
+}
+centres = {label: centroid([normalise(v) for v in vs]) for label, vs in examples.items()}
+
+messages = {
+    "I was charged twice": [0.95, 0.05, 0.0],
+    "Password reset fails": [0.05, 0.9, 0.0],
+    "The biryani was cold": [0.05, 0.0, 0.95],
+}
+
+for text, vector in messages.items():
+    v = normalise(vector)
+    label, score = max(((name, similarity(v, c)) for name, c in centres.items()), key=lambda p: p[1])
+    print(f"{text:22} {label if score >= 0.7 else 'unknown':8} {score:.2f}")
+```
+
+What is new here:
+
+* A **centroid** is the average of several embeddings, a single vector that stands for a whole label.
+* Everything is **normalised once**, so `similarity` is a plain dot product. The centroid is normalised again because an
+  average of unit vectors is usually shorter than 1.
+* The **threshold** lets the system say "I do not know". The output lines are `I was charged twice    billing  1.00`,
+  `Password reset fails   login    1.00` and `The biryani was cold   unknown  0.11`.
+* Without the threshold the food complaint would be forced into one of the two labels.
+* The value `0.7` suits this toy data only; with a real model you pick it by testing on labelled messages.
+
 ## Common mistakes
 
 * **Mixing embedding models.** Vectors from `nomic-embed-text` and from another model cannot be compared, even if
@@ -193,6 +260,18 @@ for word, vec in ranked:
   unfairly.
 * **Expecting embeddings to understand negation or numbers well.** "Flights to Dhaka" and "flights not to Dhaka"
   often embed very closely. Combine with keyword filters when precision matters.
+
+## Try it yourself
+
+Three short drills. Work them out on paper.
+
+1. **Dot and length.** For `a = [6, 8]` and `b = [8, 6]`, give the dot product and the length of `a`. *Expected:* `96`
+   and `10.0`.
+2. **Cosine.** Using the same vectors, what is the cosine similarity? *Expected:* `0.96`.
+3. **Normalise.** Scale `[3, 4]` to length 1, then take its dot product with `[1, 0]`. *Expected:* `[0.6, 0.8]` and
+   `0.6`.
+
+Then change one number in `b` and predict whether the cosine rises or falls before you calculate it.
 
 ## Mini assignment
 

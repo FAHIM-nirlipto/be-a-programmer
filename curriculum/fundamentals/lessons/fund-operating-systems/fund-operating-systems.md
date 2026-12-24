@@ -49,6 +49,22 @@ quiz:
       - "Passwords should be short"
     answer: 1
     explanation: Giving fewer rights limits the damage when a program has a bug or an account is stolen.
+  - type: output
+    question: What does this print?
+    code: |
+      text = "one\r\ntwo\r\n"
+      print(len(text), len(text.replace("\r\n", "\n")))
+    answer: "10 8"
+    explanation: Each CRLF line ending is two characters. Replacing it with LF removes one character per line, so 10 becomes 8.
+  - type: choice
+    question: One program crashes with a memory error, but your browser and editor keep working. Why?
+    options:
+      - "The CPU repairs the broken program"
+      - "The operating system gives each process its own memory and keeps them separated"
+      - "Programs never share a computer"
+      - "The disk stores a copy of every program's memory"
+    answer: 1
+    explanation: Each process has its own protected memory, so one failing process cannot overwrite another.
 ---
 
 ## Why it matters
@@ -181,6 +197,42 @@ privilege**.
 You can list processes with **Task Manager** on Windows, **Activity Monitor** on macOS, or from a terminal
 (`Get-Process` in PowerShell, `ps aux` or `top` on Linux/macOS). You will practise that in the command-line module.
 
+## Another worked example
+
+A team shares a project between Windows laptops and a Linux server. Before uploading, a small script looks for two
+classic cross-platform problems: file names that differ only in capital letters, and Windows line endings.
+
+```python
+files = ["app.py", "Utils.py", "utils.py", "run.sh", "README.md"]
+run_sh = "#!/bin/bash\r\necho start\r\n"    # saved on Windows
+
+# 1. Names that clash on a case-insensitive system
+seen = {}
+for name in files:
+    key = name.lower()
+    if key in seen:
+        print("Name clash:", seen[key], "and", name)
+    else:
+        seen[key] = name
+
+# 2. Windows line endings inside a shell script
+crlf_count = run_sh.count("\r\n")
+print("CRLF line endings:", crlf_count)
+
+fixed = run_sh.replace("\r\n", "\n")
+print("After the fix:", fixed.count("\r\n"))
+print("First line now:", repr(fixed.splitlines(keepends=True)[0]))
+```
+
+What is new here:
+
+* The script treats text and file names as **data** and checks them before the server ever sees them.
+* `name.lower()` imitates a case-insensitive file system: two names with the same key would overwrite each other on
+  Windows.
+* `\r\n` is two characters. `repr` makes the hidden characters visible.
+* The output is `Name clash: Utils.py and utils.py`, `CRLF line endings: 2`, `After the fix: 0` and
+  `First line now: '#!/bin/bash\n'`.
+
 ## Common mistakes
 
 * **Hard-coding paths.** `open("C:\\Users\\rina\\data.csv")` only works on one machine. Use relative paths or
@@ -192,6 +244,19 @@ You can list processes with **Task Manager** on Windows, **Activity Monitor** on
 * **Confusing a program with a process.** Deleting `app.exe` does not stop a running copy; you must end the process.
 * **Line-ending surprises.** A shell script saved with Windows CRLF line endings can fail on Linux with strange
   errors such as `bad interpreter`. Configure your editor (and Git) to use LF for such files.
+
+## Try it yourself
+
+Use your own computer and the programs above.
+
+1. Add `"APP.py"` to the `files` list and run the worked example.
+   *Expected:* one more line, `Name clash: app.py and APP.py`.
+2. Run `whoami` in a terminal.
+   *Expected:* your user name (on Windows it is shown as `computer\user`).
+3. Run the lesson's first code example twice and compare the process IDs.
+   *Expected:* every line is the same except, usually, `My process ID`.
+
+When something behaves differently on another machine, check names, paths, line endings and permissions first.
 
 ## Mini assignment
 

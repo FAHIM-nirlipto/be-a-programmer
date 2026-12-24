@@ -1,0 +1,51 @@
+id: pm-communication-reporting-ch-watermelon
+title: "Green on the outside"
+module: pm-communication-reporting
+type: code-reading
+difficulty: medium
+minutes: 12
+objective: "Compare the colour of a report with its content and find the message that is missing."
+lessons: [pm-communication-reporting]
+language: text
+instructions: |
+  You are the assistant of the sponsor at Doya Clinic (fictional). Each Monday, she has five minutes for this report. The agreed limits: more than 3 working days late or an open
+  decision is AMBER, more than 10 days late is RED. The appointment system is to be launched on 15 June.
+code: |
+  STATUS REPORT - appointment system          2 June      overall: GREEN
+
+  Done this week
+    - 14 meetings held, 31 tickets worked on
+    - Booking page nearly finished (90%, last week 90%)
+    - Good atmosphere in the team
+
+  Schedule
+    - Reception desk: accepted on 29 May
+    - Booking page: planned for 18 May, now expected in the
+      course of June
+    - SMS reminder: starts after the booking page (6 days of work)
+
+  Others
+    - The question whether patients under 18 may book on their own
+      is still with the doctors (asked on 11 May).
+
+  Everything under control, no help needed.
+question: "What should the sponsor learn from this report above all?"
+options:
+  - "The project is on schedule apart from small remaining work, since the reception desk has been accepted and the booking page is at 90%"
+  - "The team works too little, because only one part was accepted although 14 meetings were held"
+  - "The launch on 15 June is in danger: the booking page is over 10 days late without a date, the SMS work comes after it, and a decision has been open for three weeks"
+  - "The report needs more details, so all 31 tickets with their status and the person responsible should be listed"
+answer: 2
+hints:
+  - "Count the working days between 18 May and 2 June and apply the agreed limits."
+  - "Suppose the booking page is ready on 10 June. When can the SMS reminder be finished?"
+explanation: |
+  The booking page was planned for 18 May. By 2 June, 11 working days have passed (with Friday and Saturday off), so according to the rule it is **RED**. "In the course of June" is not a date, and 90% has not
+  moved for a week. After it come 6 working days for the SMS. For a launch on 15 June, the page would have to be ready in the next few days. In addition, the doctors have not decided for three weeks, and
+  this may be the very reason for the 90%.
+
+  None of this is hidden. It is all there, but in the wrong place and under the colour green. The most important sentence is missing: "I need a decision from the doctors by Thursday." The
+  sponsor could have obtained it with one phone call.
+
+  More details would bury the message even deeper. And the number of meetings says nothing about whether the team works enough. Ask about the reason for the green colour as well: perhaps the last person who reported
+  red was punished for it.

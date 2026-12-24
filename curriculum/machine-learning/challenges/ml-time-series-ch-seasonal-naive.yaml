@@ -1,0 +1,106 @@
+id: ml-time-series-ch-seasonal-naive
+title: Does the season beat yesterday?
+module: ml-time-series
+type: complete-code
+difficulty: easy
+minutes: 15
+objective: Compare the naive and the seasonal naive baseline on the same days and choose one.
+lessons: [ml-time-series]
+language: python
+instructions: |
+  A clinic wants a first baseline for its daily patients. Finish the program that compares two of them.
+
+  * Input line 1: the season length (7 for a weekly pattern).
+  * Input line 2: the series, whole numbers separated by spaces, oldest first.
+
+  Test both baselines on **the same days**: every position from `season` to the end. The naive forecast is the value one
+  step earlier, the seasonal forecast is the value one season earlier. Print the mean absolute errors with two decimals and
+  the winner:
+
+  ```text
+  naive 19.14
+  seasonal 3.00
+  winner seasonal
+  ```
+
+  If the errors are equal, the winner is `naive`, the simpler method. If the series is not longer than one season, print
+  only `not enough data`.
+starter: |
+  season = int(input())
+  series = [int(v) for v in input().split()]
+
+
+  def mae(offset):
+      """Mean absolute error when the forecast is the value `offset` steps earlier."""
+      days = range(season, len(series))
+      # TODO: return the mean of |actual - forecast| over these days
+      return 0
+
+
+  # TODO: if the series is not longer than one season, print "not enough data" instead
+  naive = mae(1)
+  seasonal = mae(season)
+  print(f"naive {naive:.2f}")
+  print(f"seasonal {seasonal:.2f}")
+  # TODO: print the winner
+hints:
+  - For day t, which position holds the value that was known `offset` steps earlier?
+  - The days start at `season` for both methods, so each forecast has a value to look back at.
+  - Sum abs(series[t] - series[t - offset]) over days and divide by len(days). The seasonal method wins only if its error is strictly smaller.
+tests:
+  - name: two weeks at the clinic
+    input: "7\n62 58 55 51 49 70 20 66 61 57 54 52 74 22\n"
+    expected: |
+      naive 19.14
+      seasonal 3.00
+      winner seasonal
+  - name: only a trend, no season
+    input: "4\n10 11 12 13 14 15 16 17 18\n"
+    expected: |
+      naive 1.00
+      seasonal 4.00
+      winner naive
+  - name: too short
+    input: "7\n5 6 7\n"
+    expected: "not enough data"
+  - name: exactly one season
+    input: "3\n1 2 3\n"
+    expected: "not enough data"
+    hidden: true
+  - name: a tie goes to the simpler method
+    input: "2\n5 5 5 5 5\n"
+    expected: |
+      naive 0.00
+      seasonal 0.00
+      winner naive
+    hidden: true
+  - name: one single test day with a zero in the series
+    input: "3\n9 0 4 7\n"
+    expected: |
+      naive 3.00
+      seasonal 2.00
+      winner seasonal
+    hidden: true
+explanation: |
+  Both baselines look back a fixed number of steps, so one function with an `offset` covers them. Starting at `season` for
+  both keeps the comparison fair: the naive method could be tested on more days, but then the two errors would describe
+  different days. A series with exactly one season has no day left to test, and dividing by zero days would crash.
+solution: |
+  season = int(input())
+  series = [int(v) for v in input().split()]
+
+
+  def mae(offset):
+      """Mean absolute error when the forecast is the value `offset` steps earlier."""
+      days = range(season, len(series))
+      return sum(abs(series[t] - series[t - offset]) for t in days) / len(days)
+
+
+  if len(series) <= season:
+      print("not enough data")
+  else:
+      naive = mae(1)
+      seasonal = mae(season)
+      print(f"naive {naive:.2f}")
+      print(f"seasonal {seasonal:.2f}")
+      print("winner", "seasonal" if seasonal < naive else "naive")

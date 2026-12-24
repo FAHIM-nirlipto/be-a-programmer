@@ -56,6 +56,24 @@ quiz:
       - "Nothing - databases are meant to be reachable"
     answer: 1
     explanation: A service that is not reachable cannot be attacked from the network. Moving to another port is obscurity, not protection; port scanners find every open port.
+  - type: output
+    question: What does this print?
+    code: |
+      import ipaddress
+      big = ipaddress.ip_network("10.0.0.0/16")
+      small = ipaddress.ip_network("10.0.2.0/24")
+      print(small.subnet_of(big), big.subnet_of(small))
+    answer: "True False"
+    explanation: Every address of 10.0.2.0/24 lies inside 10.0.0.0/16, but most of the /16 lies outside the /24.
+  - type: choice
+    question: A stateful firewall lets your web server open a connection to an update server. What do you need for the replies to come back?
+    options:
+      - "A rule that allows all inbound traffic"
+      - "Nothing extra - the firewall remembers the connection and lets its replies in"
+      - "A rule that opens port 22"
+      - "Turning the firewall off during updates"
+    answer: 1
+    explanation: A stateful firewall tracks connections, so rules are written for the side that starts them. Opening all inbound traffic would undo default deny.
 exercise:
   prompt: >
     A server shows these listening ports. Only 80 and 443 should be public and 22 should be reachable from the admin
@@ -106,7 +124,7 @@ whole company. This is defence in depth applied to the network.
 
 As always: scan and test only networks you own or have written permission to test. Unauthorised scanning and
 access are crimes in most countries (for example under the US CFAA, the UK Computer Misuse Act, and Bangladesh's
-cyber law in force - the Cyber Security Ordinance 2025; check the current text).
+cyber law in force - the Cyber Security Act 2026; check the current text).
 
 ## The simple explanation
 
@@ -228,6 +246,58 @@ Output:
 6. Look at the results: the internet cannot reach the database, and even the compromised-looking web server cannot
    SSH sideways into the database - only the admin subnet can. That is segmentation doing its job.
 
+## Another worked example
+
+The packet filter answers "what happens to this packet?". A reviewer also asks "is any rule in this list useless?".
+A rule is **shadowed** when an earlier rule already matches everything it would match, so it never decides
+anything. This checker finds such rules by comparing the list with itself, without sending a single packet.
+
+```python
+import ipaddress
+
+RULES = [
+    ("allow", "any",         "10.0.1.10/32", "443"),
+    ("deny",  "any",         "10.0.0.0/16",  "22"),
+    ("allow", "10.0.9.0/24", "10.0.2.20/32", "22"),     # SSH for the admin subnet
+    ("allow", "10.0.1.0/24", "10.0.2.20/32", "5432"),
+]
+
+def network(spec):
+    return ipaddress.ip_network("0.0.0.0/0" if spec == "any" else spec)
+
+def covers(earlier, later):
+    _, e_src, e_dst, e_port = earlier
+    _, l_src, l_dst, l_port = later
+    return (network(l_src).subnet_of(network(e_src))
+            and network(l_dst).subnet_of(network(e_dst))
+            and e_port in ("any", l_port))
+
+def shadowed(rules):
+    found = []
+    for i, later in enumerate(rules):
+        for j, earlier in enumerate(rules[:i]):
+            if covers(earlier, later):
+                found.append((i + 1, j + 1, earlier[0] != later[0]))
+                break
+    return found
+
+for number, by, conflict in shadowed(RULES):
+    note = "and says the OPPOSITE" if conflict else "(duplicate)"
+    print(f"rule {number} never runs: rule {by} covers it {note}")
+```
+
+What is new here:
+
+* The checker reasons about **whole ranges** with `subnet_of`: is every source and every destination of the later
+  rule already inside the earlier one? All these rules are for TCP, so the protocol is left out.
+* It prints `rule 3 never runs: rule 2 covers it and says the OPPOSITE`. The administrators are locked out,
+  although the list appears to let them in.
+* A shadowed rule with the opposite action is a real bug. One with the same action is only clutter.
+* The fix is to move rule 3 above rule 2. After that the narrow allow is checked first and the broad deny still
+  stops everybody else.
+* This simple check compares one earlier rule at a time and single ports only. It does not notice a rule that
+  several earlier rules cover together.
+
 ## Common mistakes
 
 * **"Temporary" any-any rules** added during debugging and never removed.
@@ -237,6 +307,17 @@ Output:
 * **Security by obscurity** - moving SSH to port 2222 reduces noise in the logs but protects nothing.
 * **Ignoring outbound traffic.** Without egress rules, a compromised server can send your data anywhere.
 * **Forgetting IPv6.** A perfect IPv4 rule set is useless if the same host is wide open on IPv6.
+
+## Try it yourself
+
+Three short drills. Run them on your own computer; no real network is needed.
+
+1. **Inside or outside?** Check whether `10.0.9.200` belongs to `10.0.9.0/25`. *Expected:* `False`.
+2. **Size of a zone.** Print the number of addresses in `172.16.4.0/22`. *Expected:* `1024`.
+3. **Break the order.** In your copy of the packet filter, add `("deny", "tcp", "any", "any", "22")` as the first
+   rule and test the admin laptop packet again. *Expected:* `DENY (rule 1)`.
+
+Before changing a real rule list, write down which packets must still pass and which must still be blocked.
 
 ## Mini assignment
 

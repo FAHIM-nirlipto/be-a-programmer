@@ -1,0 +1,36 @@
+id: qa-exploratory-ch-best-charter
+title: One session before the release
+module: qa-exploratory
+type: multiple-choice
+difficulty: easy
+minutes: 10
+objective: Choose the charter that fits the risk, the time and the purpose of an exploratory session.
+lessons: [qa-exploratory]
+instructions: |
+  A bus ticket site goes live tomorrow morning. You have time for exactly **one** session of 90 minutes. This is known:
+
+  * New in this release: passengers can **change the seat after paying**.
+  * The developer says: "Payment itself was not touched. The seat change was tricky, I had to rewrite the part that
+    frees the old seat."
+  * The 140 automated regression tests, including login, search and payment, passed an hour ago.
+  * Nobody has written test cases for the seat change.
+question: Which charter do you choose?
+options:
+  - "Explore the whole ticket site with all browsers and devices to discover any remaining bugs before the release"
+  - "Explore the payment page with different cards and wallets to discover failed or repeated payments"
+  - "Explore the seat change with two passengers, repeated changes and interrupted steps to discover lost or double-booked seats"
+  - "Open a paid ticket, click Change seat, choose B4, click Save, and check that the ticket shows B4"
+answer: 2
+hints:
+  - Where did the code change, and what does the developer worry about?
+  - Which of the four could you finish in 90 minutes, and say afterwards what you covered?
+  - One of the options is a good test case. Is it also a charter?
+explanation: |
+  The seat change is new, was tricky to write and has no test cases, so the risk is highest there. The third charter
+  names this area, brings resources that fit the risk (a second passenger, repetition, interruption) and says which
+  information is wanted: lost or double-booked seats.
+
+  The first charter is far too wide for 90 minutes, and afterwards nobody could say what was covered. The second one
+  is well written, but it aims at a part that was not changed and whose checks have just passed. The fourth is a
+  scripted test case for the friendly path. It is worth writing down, takes two minutes and would not find what
+  happens when two passengers want the same seat.

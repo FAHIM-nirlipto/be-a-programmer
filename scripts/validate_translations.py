@@ -17,6 +17,8 @@ from pathlib import Path
 
 import yaml
 
+# libyaml is several times faster than the pure Python loader; fall back when it is not compiled in.
+YAML_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 ROOT = Path(__file__).resolve().parent.parent
 CUR = ROOT / "curriculum"
 LANG = "bn"
@@ -64,7 +66,7 @@ def read(path):
 
 def load_yaml(path):
     try:
-        data = yaml.safe_load(read(path))
+        data = yaml.load(read(path), Loader=YAML_LOADER)
     except yaml.YAMLError as e:
         err(rel(path), f"invalid YAML: {str(e).splitlines()[0]}")
         return None
@@ -80,7 +82,7 @@ def front_matter(path):
         err(rel(path), "missing YAML front matter")
         return None, None
     try:
-        meta = yaml.safe_load(m.group(1)) or {}
+        meta = yaml.load(m.group(1), Loader=YAML_LOADER) or {}
     except yaml.YAMLError as e:
         err(rel(path), f"invalid YAML front matter: {str(e).splitlines()[0]}")
         return None, None

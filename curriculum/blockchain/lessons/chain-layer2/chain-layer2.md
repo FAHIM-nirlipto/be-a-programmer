@@ -51,6 +51,24 @@ quiz:
       - "If the committee withholds the data, users may be unable to prove their balances and leave"
     answer: 3
     explanation: This is the data availability problem. A rollup publishes the data on Ethereum so that anyone can rebuild the state.
+  - type: output
+    question: A batch posted on day 3 has a challenge period of 7 days. What does this print?
+    code: |
+      posted, period = 3, 7
+      for day in (8, 10):
+          print(day, "final" if day >= posted + period else "waiting")
+    answer: |
+      8 waiting
+      10 final
+    explanation: The period ends at day 10. Before that the result can still be challenged, so it is not final on L1.
+  - type: choice
+    question: The sequencer of a rollup is offline for a day, but the data and proof system work. What is the best description?
+    options:
+      - "All user balances are lost"
+      - "Ethereum stops as well"
+      - "New transactions stall on the usual path, but users may still send through L1 and the published data keeps the state recoverable"
+    answer: 2
+    explanation: A stopped sequencer is mainly a liveness problem. The state can be rebuilt from L1 data, and many rollups offer a way to force a transaction.
 exercise:
   prompt: >
     `cost_per_tx` forgets that the fixed cost of a batch is shared. Fix it so that every transaction pays its own data
@@ -236,6 +254,55 @@ differ, `block.number` may not mean what you expect, fees have an L1 data part, 
 differently. A sequencer can also stop for some time, so price checks need a plan for that. Test on the L2's testnet,
 not only on a local chain.
 
+## Another worked example
+
+A sequencer refuses to include Sadia's withdrawal. Many rollups let a user put a transaction in a queue on L1, which
+the sequencer must include within a fixed time. This model uses a delay of 2 days. Real delays differ per network.
+
+```python
+DELAY = 2                      # days the sequencer may wait
+
+
+class Rollup:
+    def __init__(self, blocked):
+        self.blocked, self.queue, self.done = blocked, [], []
+
+    def send_to_sequencer(self, who, action):
+        if who in self.blocked:
+            return "ignored"
+        self.done.append((who, action))
+        return "included"
+
+    def send_through_l1(self, who, action, day):
+        self.queue.append((day, who, action))
+        return "queued on L1"
+
+    def force(self, day):
+        due = [item for item in self.queue if day >= item[0] + DELAY]
+        for item in due:
+            self.queue.remove(item)
+            self.done.append(item[1:])
+        return len(due)
+
+
+net = Rollup(blocked={"sadia"})
+print(net.send_to_sequencer("rina", "pay"))
+print(net.send_to_sequencer("sadia", "withdraw"))
+print(net.send_through_l1("sadia", "withdraw", day=1))
+for day in (2, 3):
+    print("day", day, "forced", net.force(day))
+print(net.done)
+```
+
+What is new here:
+
+* Censorship is a different failure from a false result. Proofs do not help a transaction that is never included.
+* The queue lives on L1, so the sequencer cannot delete Sadia's request.
+* The escape works but it is slow and costs L1 gas. Read the delay before you promise users quick withdrawals.
+* `force` removes each request after it runs, so it cannot run twice.
+* The output is `included`, `ignored`, `queued on L1`, `day 2 forced 0`, `day 3 forced 1` and
+  `[('rina', 'pay'), ('sadia', 'withdraw')]`, one per line.
+
 ## Common mistakes
 
 * **"It is an L2, so it is as safe as Ethereum."** That depends on proofs, data and upgrade keys.
@@ -245,6 +312,18 @@ not only on a local chain.
 * **Treating a bridged token as the same asset.** Two bridges can create two different tokens with the same name.
 * **Sending tokens to the same contract address on another chain.** Your contract may not exist there.
 * **Hiding the withdrawal delay from users.**
+
+## Try it yourself
+
+Use the models above. Predict each result before you run it.
+
+1. With fixed cost 90,000 and 100 per transaction, compute `90_000 // n + 100` for `n = 450`. *Expected:* `300`.
+2. Make a new `L1Contract`, post an honest batch on day 1, then call `finalise(7)`. *Expected:*
+   `day 7: wait 1 more day(s)`.
+3. In the `Rollup` model, queue one request on day 1 and one on day 4, then call `force(4)`. *Expected:* `1`, and one
+   request stays in the queue.
+
+For every network you read about, write one line each: who orders, who checks, who can upgrade, and how you leave.
 
 ## Mini assignment
 

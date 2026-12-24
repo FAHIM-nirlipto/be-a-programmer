@@ -1,0 +1,47 @@
+id: ml-recommenders-ch-predict-weighted-score
+title: Trace a predicted rating
+module: ml-recommenders
+type: predict-output
+difficulty: medium
+minutes: 12
+objective: Follow a similarity-weighted average by hand, including its two fallbacks.
+lessons: [ml-recommenders]
+language: python
+instructions: |
+  A film club predicts ratings from similar films. Read the code and write down exactly what the three `print` calls show,
+  one value per line. Work it out on paper first.
+code: |
+  similar_to = {                       # film -> {film: similarity}
+      "River": {"Monsoon": 0.9, "Robots": -0.4, "Harvest": 0.6},
+  }
+  average = {"Asha": 3.0}
+
+
+  def predict(film, stars, user):
+      top = weight = 0
+      for other, sim in similar_to.get(film, {}).items():
+          if sim <= 0 or other not in stars:
+              continue
+          top += sim * (stars[other] - average[user])
+          weight += sim
+      if weight == 0:
+          return average.get(user, 3.5)
+      return round(average[user] + top / weight, 1)
+
+
+  print(predict("River", {"Monsoon": 5, "Robots": 1, "Harvest": 2}, "Asha"))
+  print(predict("River", {"Robots": 1}, "Asha"))
+  print(predict("Desert", {}, "Babul"))
+answer: |
+  3.8
+  3.0
+  3.5
+hints:
+  - "Which films are skipped by the continue line in the first call? Look at the sign of each similarity."
+  - "First call: top = 0.9 * (5 - 3) + 0.6 * (2 - 3), and weight = 0.9 + 0.6."
+  - In the other two calls nothing is added to weight. Which average does the function return for a user it knows, and for one it does not know?
+explanation: |
+  In the first call *Robots* has a negative similarity and is skipped. The rest gives top = 1.8 - 0.6 = 1.2 and
+  weight = 1.5, so the prediction is 3.0 + 1.2 / 1.5 = `3.8`. In the second call the only rated film is skipped, the weight
+  stays 0 and Asha's own average `3.0` is returned. In the third call the film is unknown, so there is nothing to loop over,
+  and Babul is unknown too, so the general default `3.5` is used. Both fallbacks prevent a division by zero.

@@ -53,6 +53,24 @@ quiz:
       - "The stack is too small"
     answer: 1
     explanation: Wrapped exceptions list the original problem last. Read down to the deepest Caused by to find the root cause.
+  - type: output
+    question: "This code has no exception but a logic bug. What does it print?"
+    code: |
+      int passed = 3;
+      int total = 4;
+      double percent = passed / total * 100;
+      System.out.println(percent);
+    answer: "0.0"
+    explanation: passed / total is integer division, so 3 / 4 is 0 before the multiplication. In the debugger, evaluating passed / total shows the 0 immediately. Write passed * 100.0 / total.
+  - type: choice
+    question: A NullPointerException is caught somewhere deep in a framework and only a vague message reaches the log. How can you stop the program at the exact line that throws it?
+    options:
+      - "Put a line breakpoint on the first line of main and step over until it fails"
+      - "Set an exception breakpoint for NullPointerException and run in debug mode"
+      - "Add a watch for null"
+      - "Increase the stack size with -Xss"
+    answer: 1
+    explanation: An exception breakpoint pauses at the moment of the throw, even when the exception is caught later, and all local variables are still there to inspect.
 exercise:
   prompt: >
     This program should print the average score of the students whose score is not missing (-1 means missing).
@@ -221,6 +239,62 @@ public class Main {
    before typing it.
 7. The fix: handle one-word names, for example return just the first letter when `parts.length == 1`.
 
+## Another worked example
+
+The first example had a short trace with a single exception. In real services an error is usually **wrapped**: a
+low-level exception is caught and re-thrown with a business message. This example builds such a chain and then
+walks it the way you read a `Caused by` section, from the outside to the root cause.
+
+```java
+public class Main {
+    static int parseFee(String text) {
+        return Integer.parseInt(text.trim());
+    }
+
+    static int loadFee(String student, String text) {
+        try {
+            return parseFee(text);
+        } catch (NumberFormatException e) {
+            throw new IllegalStateException("Could not load fee for " + student, e);   // keep the cause
+        }
+    }
+
+    static void printChain(Throwable t) {
+        String label = "Error";
+        while (t != null) {
+            StackTraceElement top = null;
+            for (StackTraceElement frame : t.getStackTrace()) {
+                if (frame.getClassName().equals("Main")) { top = frame; break; }   // first frame of OUR code
+            }
+            System.out.println(label + ": " + t.getClass().getSimpleName() + " in " + top.getMethodName());
+            System.out.println("  message: " + t.getMessage());
+            label = "Caused by";
+            t = t.getCause();
+        }
+    }
+
+    public static void main(String[] args) {
+        try {
+            loadFee("Mim", "1,500");
+        } catch (IllegalStateException e) {
+            printChain(e);
+        }
+    }
+}
+```
+
+What is new here:
+
+* Passing `e` as the second argument keeps the original exception. Without it, the `Caused by` part disappears and
+  with it the real reason.
+* The top frame of the root cause is inside `java.base` (the number parsing code), so we search for the first frame
+  of **our** class - the same thing you do by eye in a Spring trace.
+* The output is `Error: IllegalStateException in loadFee`, `message: Could not load fee for Mim`,
+  `Caused by: NumberFormatException in parseFee` and `message: For input string: "1,500"` (each message line is
+  indented by two spaces).
+* The root cause says exactly what to fix: the comma in `1,500`. The outer message says for whom it happened. You
+  need both.
+
 ## Common mistakes
 
 * **Reading only the last line of the trace.** The bottom is usually `main` or a framework thread - the top frame
@@ -234,6 +308,20 @@ public class Main {
 * **Breakpoints with side effects.** A watch like `list.remove(0)` changes your program while you debug it.
 * **Debugging a different build.** If your breakpoint shows a cross or is never hit, the running code is not the
   code you are looking at - rebuild, and check you started with *Debug*, not *Run*.
+
+## Try it yourself
+
+Three short drills. Predict first, then use the debugger to confirm.
+
+1. **Name the exception.** Run `Object o = "text"; Integer n = (Integer) o;` and read the first line of the trace.
+   *Expected:* `ClassCastException`.
+2. **Off by one.** Loop `for (int i = 1; i < 5; i++)` adding `i` to `sum`, while you meant to add 1 to 5. Put a
+   breakpoint inside the loop, watch `sum`, then fix the condition. *Expected:* `10` before the fix, `15` after.
+3. **String comparison.** Run `String a = new String("bd"); System.out.println((a == "bd") + " " + a.equals("bd"));`
+   and use Evaluate Expression to explain the two answers. *Expected:* `false true`.
+
+For each drill, write one sentence that states your hypothesis before you touch the code - that habit is the core
+of debugging.
 
 ## Mini assignment
 

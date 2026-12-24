@@ -1,0 +1,113 @@
+id: ba-api-integration-ch-lost-zero
+title: "Debugging mission: the courier refuses every parcel"
+module: ba-api-integration
+type: debugging-mission
+difficulty: medium
+minutes: 20
+objective: "Read an error answer of a partner system and find the wrong rule in a field mapping."
+lessons: [ba-api-integration]
+language: python
+scenario: |
+  Since this morning Padma Bazar, a fictional online shop, has been sending its orders to Titas Courier through an interface. The courier refuses **every** order. The support team compares the orders on the screen: all phone numbers are complete and have 11 digits.
+
+  "Our data is right," says the shop. "We get wrong numbers," says the courier. You have the log of the answer and the small program that does the mapping.
+errorOutput: |
+  POST /parcels   reference=PB-21
+  422 Unprocessable Content
+  {
+    "field": "receiver_phone",
+    "received": "1700000000",
+    "message": "phone must have 11 digits"
+  }
+hypotheses:
+  - text: "The mapping turns the phone number into a number, and a number has no leading zero."
+    correct: true
+  - text: "The customers typed their phone numbers with one digit missing."
+    correct: false
+    why: "The numbers are complete in the shop. And it is very unlikely that all customers make the same mistake on the same day."
+  - text: "The courier's system is overloaded and refuses requests for a while."
+    correct: false
+    why: "That would be 429 or 503. Status 422 says that the content of this request is wrong, and the message even names the field."
+  - text: "The shop sends broken JSON that the courier cannot read."
+    correct: false
+    why: "The courier read the document and quotes the value that it received. With broken JSON it would not get that far."
+rootCause: |
+  In the mapping stood the line `phone = int(order["phone"])`. It turns the text `"01700000000"` into the number 1700000000. Numbers have no leading zeros, so ten digits reach the courier.
+
+  In the specification the line for the phone said only: "phone -> receiver_phone, number". The word *number* was meant in the everyday sense, and the developer read it as a data type. Better: "**text**, exactly 11 digits, leading zero is kept, example 01700000000". An example in every line of the mapping costs little and
+  prevents this kind of mistake. The same danger exists for postcodes, account numbers and product codes such as `007-A`.
+instructions: |
+  1. Compare the value in the field `received` with the number on the screen. What exactly is different?
+  2. Choose the most likely hypothesis.
+  3. Repair the mapping.
+
+  Input: the first line holds the number of orders `n`. Each of the next `n` lines is an order as JSON with the fields `ref`, `phone`, `total_taka` and `paid`.
+
+  Output for each order: reference, phone and the amount to collect in paisa, separated by spaces. The amount is 0 if the order is already paid. If `phone` is `null`, print the reference and `missing phone`.
+
+  Example input:
+
+  ```text
+  2
+  {"ref": "PB-21", "phone": "01700000000", "total_taka": 1050.5, "paid": false}
+  {"ref": "PB-22", "phone": null, "total_taka": 300, "paid": true}
+  ```
+
+  Output:
+
+  ```text
+  PB-21 01700000000 105050
+  PB-22 missing phone
+  ```
+starter: |
+  import json
+
+  n = int(input())
+  for _ in range(n):
+      order = json.loads(input())
+      if order["phone"] is None:
+          print(order["ref"], "missing phone")
+          continue
+      phone = int(order["phone"])                      # phone -> receiver_phone, number
+      amount = 0 if order["paid"] else round(order["total_taka"] * 100)
+      print(order["ref"], phone, amount)
+hints:
+  - "The value has 11 characters in the shop and 10 at the courier. Which line of the program touches the phone?"
+  - "What happens to 007 when somebody turns it into a whole number?"
+  - "The phone is already a text in the JSON. It needs no conversion at all."
+tests:
+  - name: example
+    input: "2\n{\"ref\": \"PB-21\", \"phone\": \"01700000000\", \"total_taka\": 1050.5, \"paid\": false}\n{\"ref\": \"PB-22\", \"phone\": null, \"total_taka\": 300, \"paid\": true}\n"
+    expected: "PB-21 01700000000 105050\nPB-22 missing phone"
+  - name: already paid
+    input: "1\n{\"ref\": \"PB-30\", \"phone\": \"01800000001\", \"total_taka\": 720, \"paid\": true}\n"
+    expected: "PB-30 01800000001 0"
+  - name: number in international form
+    input: "1\n{\"ref\": \"PB-31\", \"phone\": \"+8801900000002\", \"total_taka\": 99, \"paid\": false}\n"
+    expected: "PB-31 +8801900000002 9900"
+    hidden: true
+  - name: number written with a hyphen
+    input: "1\n{\"ref\": \"PB-32\", \"phone\": \"01700-000003\", \"total_taka\": 19.99, \"paid\": false}\n"
+    expected: "PB-32 01700-000003 1999"
+    hidden: true
+  - name: no orders today
+    input: "0\n"
+    expected: ""
+    hidden: true
+explanation: |
+  The repair is a deletion: `phone = order["phone"]`. The text goes through unchanged, with zero, plus sign or hyphen.
+
+  Two of the hidden tests are questions rather than cases. The program passes on `+8801900000002` and `01700-000003` as they are. Will the courier accept them? The message "phone must have 11 digits" suggests that he will not. So the mapping needs one more rule, for example "remove hyphens, replace +880 with 0", and somebody has
+  to decide where that happens: at the shop's input form, or in the interface.
+solution: |
+  import json
+
+  n = int(input())
+  for _ in range(n):
+      order = json.loads(input())
+      if order["phone"] is None:
+          print(order["ref"], "missing phone")
+          continue
+      phone = order["phone"]                           # text, the leading zero is kept
+      amount = 0 if order["paid"] else round(order["total_taka"] * 100)
+      print(order["ref"], phone, amount)

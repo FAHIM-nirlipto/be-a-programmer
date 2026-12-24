@@ -1,0 +1,184 @@
+id: ba-order-process-analysis
+title: "Why Do Orders Get Stuck? Process and Data Analysis"
+track: business-analysis
+level: intermediate
+hours: 28
+summary: >
+  The management of an online shop wants to buy tracking software because "orders get stuck". Agree on definitions, query
+  the sample database, model the real process, find out what the data cannot say, and present a recommendation on one
+  page that can be checked three months later.
+scenario: |
+  Padma Bazar, a fictional online shop, has a meeting on 1 September 2025. Sales says: "Orders get stuck, customers are
+  angry. We need a tracking system." The offer on the table costs 350,000 taka. Finance asks how many orders are really
+  affected and what they are worth. Nobody can answer.
+
+  You receive two sources. The first one is the database `shop`, which you find in the SQL playground, with the data up to
+  31 August 2025. The second one is a tally: a colleague followed 25 normal orders with a stopwatch and wrote down typical
+  times.
+
+  ```text
+  TALLY, 25 orders that went through            waiting before    work
+  Support     confirm the order by phone             20 h          5 min
+  Warehouse   pick and pack                          16 h         20 min
+  Warehouse   hand over to the courier               28 h          5 min
+  Courier     deliver to the customer                50 h         60 min
+  ```
+
+  ```text
+  HEARD IN THE CORRIDOR
+  Support    "If nobody answers the phone, we try again. Some day."
+  Warehouse  "We hand over parcels on Sunday, Tuesday and Thursday."
+  Finance    "Cash on delivery is entered when the courier brings the money."
+  Sales      "Cancelled orders are not our problem, they are cancelled."
+  ```
+
+  Your task is not to say yes or no to the software. Your task is to make the decision possible.
+functional:
+  - Three question sheets with decision, measure, population, period, grain, check and limits
+  - "At least five commented SQL queries: orders and value for each status, age of the open orders, cancelled value and its share, one join that keeps the zeros, and one check in a second way"
+  - An as-is process model in BPMN with pools, lanes, at least two exclusive gateways, one timer and three end events
+  - A table with waiting time, work time, lead time and handovers of the as-is process
+  - A data model of the relevant entities, with a data dictionary for at least ten attributes and a list of data problems
+  - A to-be process with at most five changes, each with a reason and an expected number
+  - Two KPI cards, one leading and one lagging, with a sketch of the chart
+  - A decision page with options, recommendation, limits and the date on which it will be checked
+nonFunctional:
+  - Every number in the report can be reproduced with a saved query or with the tally
+  - Definitions stand beside the numbers and not in an appendix
+  - Charts with bars start at zero, and every percentage names its base
+  - The report separates what the data shows, what people said and what you conclude
+  - The decision page can be read in three minutes
+architecture: |
+  Two sources, one page. The process model tells you what to ask the data, and the data tells you where to look in the
+  process.
+
+  ```text
+   "Orders get stuck"
+          |
+          v
+   question sheets ----> SQL on dataset shop ----> checked numbers ---+
+          |                      ^                                    |
+          |                      | what does this status mean?        v
+          |                      v                              decision page
+          +-------> interviews, tally ----> as-is BPMN ---------> options
+                                                |                    ^
+                                                v                    |
+                                      times, handovers, causes --> to-be + KPI cards
+  ```
+
+  The simple state model in the database, for comparison with the real process:
+
+  ```text
+   (start) -> NEW -> PAID -> SHIPPED -> DELIVERED (end)
+                  \-> CANCELLED (end)
+  ```
+tasks:
+  - Ask what will be decided differently, depending on the numbers, and write it on the first question sheet
+  - Read the table definitions of the dataset and write down which questions it can never answer
+  - Define "stuck" together with a person who plays the head of support, and give the number of days a reason
+  - Write the queries step by step, count the rows after each join and compare the total with a second source
+  - Draw the as-is model from the tally and the quotes, and mark every place where nobody could tell you what happens next
+  - Calculate lead time, share of work and handovers
+  - Look for the reasons behind the two longest waits that the shop can influence, with evidence beside each why
+  - Draw the to-be model and write the expected number beside each change
+  - Write the two KPI cards, including how each one can be cheated
+  - Write the decision page last, and let somebody challenge it for ten minutes
+milestones:
+  - id: m1
+    title: Defined questions
+    description: Everybody would count the same orders.
+    acceptance:
+      - Every question sheet names the decision behind it
+      - "\"Stuck\" is defined by status and age, and the limit is justified"
+      - The list of things that the dataset cannot show contains the missing history of status changes
+  - id: m2
+    title: Checked numbers
+    description: The queries run, and the totals agree with an independent source.
+    acceptance:
+      - "The control total is right: 16 orders worth 56,100 taka, of which 6 orders worth 12,400 taka are open"
+      - "The cancelled orders are worth 11,300 taka, 20.1% of the value of all orders"
+      - The received money (41,100 taka) was reached by way of the items and by way of the payments
+      - The report says why an average age over all orders would mislead
+  - id: m3
+    title: The process as it is
+    description: The model shows real paths, also the ones that end badly.
+    acceptance:
+      - "The tally gives a lead time of 115.5 hours, of which 1.5 hours are work (1.3%)"
+      - The model answers what happens when nobody picks up the phone and when nobody accepts the parcel
+      - At least one contradiction between the process and the data is described as a question
+      - Someone who does such work, or plays the role, has corrected the model at least once
+  - id: m4
+    title: A decision that can be checked
+    description: The management can decide and can find out later whether it was right.
+    acceptance:
+      - Four options are compared, including doing nothing and a change without new software
+      - Each change in the to-be has an expected number and a person who measures it
+      - The page says which assumption would overturn the recommendation
+      - A review date and the baseline for the comparison are written down
+readme: |
+  # Order Process Analysis: Padma Bazar
+
+  Data up to 2025-08-31 | Version | Author
+
+  ## Decision page
+  | Part | Content |
+  |---|---|
+  | Decision needed | <what, by whom, until when> |
+  | What we know | <three numbers with their definitions> |
+  | What we do not know | <and what it would cost to find out> |
+  | Options | 0 do nothing / 1 change the process / 2 record more data / 3 buy tracking software |
+  | Recommendation | <option and first small step> |
+  | Would be wrong if | <assumption that overturns it> |
+  | Checked again on | <date, measure, baseline> |
+
+  ## 1. Question sheets
+  | | Q1 | Q2 | Q3 |
+  |---|---|---|---|
+  | Original question | | | |
+  | Decision behind it | | | |
+  | Measure | | | |
+  | Population (in / out) | | | |
+  | Period and date field | | | |
+  | Grain | | | |
+  | Check | | | |
+  | Limits | | | |
+
+  ## 2. Numbers
+  For each query: file name in `sql/`, result table, one sentence that says what it means.
+
+  ## 3. As-is process
+  Picture in `models/as-is.png`. Symbols: BPMN.
+  | Lane | Task | Waiting (h) | Work (min) | Source |
+  |---|---|---|---|---|
+  Lead time: | Share of work: | Handovers:
+  Open ends: <places where nobody knew the answer>
+
+  ## 4. Data
+  Picture of the entities in `models/data.png`.
+  | Attribute | Meaning, also what is not meant | Allowed | May be empty? | Owner |
+  |---|---|---|---|---|
+
+  | Data problem | Dimension | Records | Question to the owner |
+  |---|---|---|---|
+
+  ## 5. Causes
+  | Why? | Answer | How do we know? |
+  |---|---|---|
+
+  ## 6. To-be process
+  | Change | Removes | Expected number | Measured by |
+  |---|---|---|---|
+
+  ## 7. KPI cards
+  Name | Goal | Formula | Counts | Does not count | Date field | Source and rhythm | Target and reaction | Can be cheated by
+
+  ## 8. Method and limits
+  What the data shows / what people said / what I conclude.
+reviewChecklist:
+  - The answer to "how many orders are stuck?" contains the definition in the same sentence
+  - Every query runs in the SQL playground on the dataset shop and gives the number that is in the report
+  - No sum was multiplied by a join, and customers or states with zero did not disappear unnoticed
+  - The process model has a way out for "no", "nobody answers" and "damaged"
+  - The report does not claim causes that only the interviews suggest
+  - The recommendation would also be possible without the software, and says so honestly
+  - Sales, finance and warehouse would each recognise their own work in the model

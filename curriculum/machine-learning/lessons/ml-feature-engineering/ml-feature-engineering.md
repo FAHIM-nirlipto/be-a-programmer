@@ -45,6 +45,22 @@ quiz:
       - "Support vector machines"
     answer: 1
     explanation: Trees split on one feature at a time with thresholds, so the unit of a feature does not matter. Distance- and gradient-based models are sensitive to scale.
+  - type: output
+    question: What does this print?
+    code: |
+      categories = ["Dhaka", "Khulna", "Sylhet"]
+      print([1 if "Rajshahi" == c else 0 for c in categories])
+    answer: "[0, 0, 0]"
+    explanation: A category that was never seen in training matches no column, so the row is all zeros. This mirrors handle_unknown="ignore".
+  - type: choice
+    question: You want to predict whether a customer will buy this week. Which derived feature is safe to use?
+    options:
+      - "Total amount the customer spends this week"
+      - "Days since the customer's previous purchase, measured on Monday morning"
+      - "Number of receipts printed for the customer this week"
+      - "Whether a delivery was made to the customer this week"
+    answer: 1
+    explanation: Only the days since the previous purchase is known at the moment of prediction. The other three exist only because of the purchase you are trying to predict.
 exercise:
   prompt: >
     Build model-ready rows: **one-hot encode** `city` using the categories in **sorted** order and **min-max scale**
@@ -205,6 +221,51 @@ print(prep.transform(test))
 6. `ColumnTransformer` applies a different transformer to each group of columns and glues the results together;
    you will put it inside a `Pipeline` in a later lesson.
 
+## Another worked example
+
+A subscription shop wants model-ready features for its members: a plan level, a city, a signup date and money
+spent. This time the columns need ordinal encoding, grouping of rare categories, a date difference and a bin.
+
+```python
+from datetime import date
+
+train = [("Basic", "Dhaka", "2026-01-05", 300), ("Gold", "Dhaka", "2026-03-20", 1500),
+         ("Silver", "Sylhet", "2026-02-14", 900), ("Basic", "Dhaka", "2026-03-01", 200),
+         ("Silver", "Sylhet", "2026-01-30", 700), ("Gold", "Bogura", "2026-02-02", 2100)]
+
+PLAN_ORDER = {"Basic": 0, "Silver": 1, "Gold": 2}      # a real order, so ordinal codes are fine
+TODAY = date(2026, 4, 1)
+
+counts = {}
+for _, city, _, _ in train:
+    counts[city] = counts.get(city, 0) + 1
+common = {city for city, n in counts.items() if n >= 2}   # learned from TRAIN only
+print("common cities:", sorted(common))
+
+
+def features(plan, city, joined, spent):
+    days = (TODAY - date.fromisoformat(joined)).days
+    band = "low" if spent < 500 else "mid" if spent < 1500 else "high"
+    return [PLAN_ORDER[plan], city if city in common else "other", days, band]
+
+
+print(["plan_code", "city_group", "days_since_join", "spend_band"])
+for row in train[:2]:
+    print(features(*row))
+print(features("Silver", "Khulna", "2026-03-31", 1500))
+```
+
+What is new here:
+
+* **Ordinal encoding** is correct for plans because `Basic < Silver < Gold` is a real order.
+* **Rare categories** are grouped: only `Dhaka` and `Sylhet` appear at least twice, so the first line is
+  `common cities: ['Dhaka', 'Sylhet']`, and an unseen city such as `Khulna` becomes `other`.
+* A **date** is useless as text, but "days since joining" is a number: the rows print
+  `[0, 'Dhaka', 86, 'low']` and `[2, 'Dhaka', 12, 'high']`.
+* A **bin** turns money into three bands; `1500` falls in `high`, so the last line is
+  `[1, 'other', 1, 'high']`.
+* The list of common cities is a fitted value, exactly like a mean: it comes from training rows only.
+
 ## Common mistakes
 
 * **Label-encoding nominal categories** for linear or distance-based models.
@@ -214,6 +275,18 @@ print(prep.transform(test))
 * **Creating features from the target** (like price per sqft for a price model) - leakage in disguise.
 * **One-hot encoding an ID column** with thousands of values - it explodes the feature count and learns nothing
   general.
+
+## Try it yourself
+
+Work these out by hand first, then check them in Python.
+
+1. Min-max scale `[50, 75, 100, 150]`. *Expected:* `[0.0, 0.25, 0.5, 1.0]`.
+2. A scaler learned `min=50` and `max=150` from those values. Scale the new value `200` with it.
+   *Expected:* `1.5`, a value outside 0..1.
+3. Standardise `[2, 4, 4, 4, 5, 5, 7, 9]` with the population std (divide by `n`). *Expected:* mean `5.0`, std
+   `2.0`, result `[-1.5, -0.5, -0.5, -0.5, 0.0, 0.0, 1.0, 2.0]`.
+
+After every transformation, ask which numbers it learned and from which rows.
 
 ## Mini assignment
 

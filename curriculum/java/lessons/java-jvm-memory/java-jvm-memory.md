@@ -44,6 +44,29 @@ quiz:
     options: ["PermGen inside the heap", "Metaspace in native memory", "On each thread's stack", "In the String pool"]
     answer: 1
     explanation: Metaspace replaced PermGen in Java 8 and uses native memory, growing as classes are loaded.
+  - type: output
+    question: What does this print?
+    code: |
+      static void edit(StringBuilder sb) {
+          sb.append("1");
+          sb = new StringBuilder("new");
+          sb.append("2");
+      }
+      // in main:
+      StringBuilder text = new StringBuilder("a");
+      edit(text);
+      System.out.println(text);
+    answer: "a1"
+    explanation: The first append changes the object the caller also sees. The assignment only points the local parameter at another object, so the second append is invisible to the caller.
+  - type: choice
+    question: "Inside a method you write `int[] data = new int[1000];`. After the method returns (and nothing else kept the array), what is true?"
+    options:
+      - "Both the array and the variable are removed with the stack frame immediately"
+      - "The variable disappears with the frame; the array stays on the heap until the garbage collector reclaims it"
+      - "The array moves to metaspace"
+      - "The array stays for the whole life of the program"
+    answer: 1
+    explanation: Only the frame is popped at return. The array object is now unreachable, and its memory is freed at some later collection.
 exercise:
   prompt: >
     The method `countDown` should print how many calls it made for n = 1,000,000, but it recurses once per number and
@@ -97,7 +120,7 @@ When you run `java Main`, the JVM asks the operating system for memory and divid
 |---|---|---|---|
 | **Stack** (one per thread) | no | a *frame* per method call: local variables, parameters, primitive values and *references* | `StackOverflowError` |
 | **Heap** | yes, all threads | every object and array created with `new` (including Strings) | `OutOfMemoryError: Java heap space` |
-| **Metaspace** | yes | class metadata: class structure, method bytecode, static field slots | `OutOfMemoryError: Metaspace` |
+| **Metaspace** | yes | class metadata: class structure, method bytecode, constant pools (static field values are on the heap) | `OutOfMemoryError: Metaspace` |
 | Code cache, native memory | yes | JIT-compiled machine code, thread stacks, direct buffers | various |
 
 A **primitive** (`int`, `double`, `boolean`...) is stored directly in its variable. A **reference** is like an
@@ -198,6 +221,60 @@ public class Main {
 6. `Runtime.maxMemory()` reports the maximum heap (the `-Xmx` value, or a default based on machine memory). This
    validator runs Java with `-Xmx256m`.
 
+## Another worked example
+
+The first example showed a stack overflow as a mistake. Sometimes the recursion is **correct** but the data is
+simply too deep: a chain of a million linked records (replies to replies, or manager of manager). The cure is to
+keep the "what is left to do" list yourself, on the heap, where there is far more room.
+
+```java
+import java.util.*;
+
+public class Main {
+    record Node(int value, Node next) {}
+
+    static long sumRecursive(Node n) {
+        if (n == null) return 0;                  // the base case is correct
+        return n.value() + sumRecursive(n.next());
+    }
+
+    public static void main(String[] args) {
+        Node head = null;
+        for (int i = 1; i <= 1_000_000; i++) {
+            head = new Node(i, head);             // a million small objects on the heap
+        }
+
+        try {
+            System.out.println(sumRecursive(head));
+        } catch (StackOverflowError e) {
+            System.out.println("recursion: stack is too small");
+        }
+
+        Deque<Node> todo = new ArrayDeque<>();    // our own stack, living on the heap
+        todo.push(head);
+        long sum = 0;
+        while (!todo.isEmpty()) {
+            Node n = todo.pop();
+            sum += n.value();
+            if (n.next() != null) todo.push(n.next());
+        }
+        System.out.println("loop: " + sum);
+        head = null;                              // the chain is now unreachable
+        System.out.println("head is " + head);
+    }
+}
+```
+
+What is new here:
+
+* A base case does not save you from depth. A million nested calls need a million frames at once, and the output
+  starts with `recursion: stack is too small`.
+* `ArrayDeque` is an ordinary object, so its contents grow on the heap. The same work now uses one stack frame and
+  prints `loop: 500000500000`.
+* For a tree you would push **both** children onto the deque; the pattern stays the same.
+* `head = null` removes the last reference to the chain, so the garbage collector may reclaim all the nodes. The
+  last line is `head is null`.
+
 ## Common mistakes
 
 * **"Java passes objects by reference."** It passes *references by value*. Reassigning a parameter never affects
@@ -211,6 +288,21 @@ public class Main {
 * **Ignoring container limits.** Old JVMs ignored Docker memory limits; modern ones (Java 10+) respect them, but you
   should still set `-XX:MaxRAMPercentage` or `-Xmx` consciously.
 * **Huge objects on purpose.** Loading a whole 2 GB file into a `byte[]` needs 2 GB of heap. Stream it instead.
+
+## Try it yourself
+
+Three short drills. Predict each result on paper first, then run it.
+
+1. **Swap that does not swap.** Write `static void swap(int a, int b)` that exchanges its parameters, call it with
+   `x = 1, y = 2` and print `x + " " + y`. *Expected:* `1 2`.
+2. **Swap that does.** Write `static void swapFirstTwo(int[] arr)` and call it on `{1, 2, 3}`, then print
+   `Arrays.toString(arr)`. *Expected:* `[2, 1, 3]`.
+3. **Copy or alias?** Create `List<Integer> a = new ArrayList<>(List.of(1))`, then `b = a` and
+   `c = new ArrayList<>(a)`. Add `2` to `a` and print `a.size() + " " + b.size() + " " + c.size()`.
+   *Expected:* `2 2 1`.
+
+If your prediction was wrong, draw the two boxes - stack frame on the left, heap objects on the right - and draw
+one arrow for every reference.
 
 ## Mini assignment
 

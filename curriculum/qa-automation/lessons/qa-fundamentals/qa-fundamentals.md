@@ -54,6 +54,24 @@ quiz:
       - "Is the database valid?"
     answer: 1
     explanation: Verification checks against the specification; validation checks against the user's actual needs.
+  - type: output
+    question: What does this print?
+    code: |
+      def fee(total):
+          return 0 if total >= 1000 else 60
+
+      print([fee(t) for t in (999, 1000, 1001)])
+    answer: "[60, 0, 0]"
+    explanation: 999 is below the limit so the fee is 60; 1000 and 1001 satisfy "1000 or more", so they ship free.
+  - type: choice
+    question: A regression suite has passed unchanged for a year while users keep reporting new bugs. What helps most?
+    options:
+      - "Run the same suite twice as often"
+      - "Review the tests and add new ones for new risks, data and behaviour"
+      - "Delete the suite because passing tests are useless"
+      - "Stop accepting user reports"
+    answer: 1
+    explanation: Tests wear out. The same checks keep looking in the same places, so they must be refreshed as the product and its risks change.
 exercise:
   prompt: >
     Complete the mini test runner. `check(name, actual, expected)` must print `PASS <name>` or
@@ -198,6 +216,45 @@ print(f"\n{passed} passed, {failed} failed")
    defects cluster, which the next lesson turns into a technique.
 6. The summary line is what a CI system reads: any failure turns the build red.
 
+## Another worked example
+
+A discount function has a second kind of requirement: what it must **refuse**. For an invalid input, raising an error
+is the correct behaviour, so the expected result of a negative test is the error itself.
+
+```python
+def apply_discount(total, percent):
+    """Requirement: percent must be from 0 to 50. Any other value raises ValueError."""
+    if percent > 50:
+        raise ValueError("discount too large")
+    return total - total * percent // 100
+
+cases = [
+    ("no discount",        1000,  0, 1000),
+    ("ten percent",        1000, 10,  900),
+    ("largest discount",   1000, 50,  500),
+    ("above max rejected", 1000, 51, ValueError),
+    ("negative rejected",  1000, -5, ValueError),
+]
+
+for name, total, percent, expected in cases:
+    try:
+        actual = apply_discount(total, percent)
+    except ValueError:
+        actual = ValueError
+    if actual == expected:
+        print(f"PASS  {name}")
+    else:
+        print(f"FAIL  {name}: got {actual}")
+```
+
+What is new here:
+
+* A **negative test** expects a refusal. `ValueError` is stored in the table like any other expected result.
+* `try`/`except` turns the raised error into a value the runner can compare, so one bad input does not stop the run.
+* The output is four `PASS` lines followed by `FAIL  negative rejected: got 1050`.
+* The defect is a **missing** condition: nothing checks `percent < 0`, so a "discount" of -5 makes the customer pay
+  more. Reading the existing lines would not show it as easily as testing what should be refused.
+
 ## Common mistakes
 
 * **Testing without expected results.** "It didn't crash" is not a test. Write the expected outcome first.
@@ -209,6 +266,21 @@ print(f"\n{passed} passed, {failed} failed")
 * **Vague bug claims.** "Checkout is broken" helps nobody - report steps, expected and actual results (see the Bug
   Reporting lesson).
 * **Believing 100% passing means no bugs.** It means no *known* checks failed.
+
+## Try it yourself
+
+Three short exercises. Write your answer down before you check it.
+
+1. **Name the thing.** Label each as error, defect or failure: (a) a developer misunderstands "1000 or more";
+   (b) the code says `> 1000`; (c) a customer is charged 60 taka on a 1000 taka order.
+   *Expected:* (a) error, (b) defect, (c) failure.
+2. **Pick the level.** Which test level fits best: (a) one function that calculates a fee; (b) the order service
+   saving to a real database; (c) the shop owner confirming the checkout works for her business?
+   *Expected:* (a) unit, (b) integration, (c) acceptance.
+3. **Fix and extend.** In the first code example change `>` to `>=`, add the case `("just below", 999, 60)` and run it.
+   *Expected:* `5 passed, 0 failed`.
+
+For every test you write, be able to say which requirement it checks.
 
 ## Mini assignment
 

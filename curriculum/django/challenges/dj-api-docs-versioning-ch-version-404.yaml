@@ -1,0 +1,55 @@
+id: dj-api-docs-versioning-ch-version-404
+title: The v2 URL works, but the answer is still v1
+module: dj-api-docs-versioning
+type: code-reading
+difficulty: medium
+minutes: 12
+objective: Trace how DRF fills request.version and why a missing setting gives every client the same shape.
+lessons: [dj-api-docs-versioning]
+language: python
+instructions: |
+  The team released v2 of the events endpoint. The mobile developer reports: `/api/v2/events/` answers **200**, but
+  `venue` is still a plain string, exactly as in v1. Even `/api/v9/events/` answers 200. There is no error in the
+  log. Read the three files.
+code: |
+  # config/settings.py
+  REST_FRAMEWORK = {
+      "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+      "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
+      "PAGE_SIZE": 20,
+      "DEFAULT_VERSION": "v1",
+      "ALLOWED_VERSIONS": ["v1", "v2"],
+  }
+
+  # config/urls.py
+  urlpatterns = [
+      path("api/<str:version>/", include(router.urls)),
+  ]
+
+  # events/views.py
+  class EventViewSet(viewsets.ReadOnlyModelViewSet):
+      queryset = Event.objects.select_related("venue").order_by("starts_at", "id")
+
+      def get_serializer_class(self):
+          if self.request.version == "v2":
+              return EventV2Serializer
+          return EventV1Serializer
+question: What is the cause?
+options:
+  - "The router ignores the version part of the path, so include(router.urls) must be written once per version"
+  - "No versioning class is configured, so DRF never reads the version from the URL and request.version is None"
+  - "ALLOWED_VERSIONS must contain numbers such as 1 and 2, because the letter v is removed from the URL"
+  - "get_serializer_class runs before the URL is parsed, so the version must be read inside list() instead"
+answer: 1
+hints:
+  - "Two facts need one explanation: v2 behaves like v1, and v9 is not rejected."
+  - Which component turns the URL keyword argument into request.version? Look for it in the settings.
+  - DEFAULT_VERSION and ALLOWED_VERSIONS are options of a versioning class. What is the default for DEFAULT_VERSIONING_CLASS?
+explanation: |
+  `DEFAULT_VERSIONING_CLASS` is `None` by default. Without a versioning class DRF does not determine any version:
+  `request.version` stays `None`, `DEFAULT_VERSION` and `ALLOWED_VERSIONS` are never used, and the comparison with
+  `"v2"` is always false. The URL pattern still matches, because `<str:version>` accepts any text; that is why even
+  v9 answers 200. The fix is one line:
+  `"DEFAULT_VERSIONING_CLASS": "rest_framework.versioning.URLPathVersioning"`. After it, v2 returns the new shape and
+  v9 returns 404. The bug was quiet because the old version was the fallback branch; a test that calls every version
+  and checks the *shape* of the answer would have found it in a second.

@@ -25,7 +25,7 @@ hints:
 explanation: |
   Changing the ID even once means viewing another person's personal data without permission - that is unauthorised
   access, however good the intention, and it may break the cyber law in force (in Bangladesh, the Cyber Security
-  Ordinance 2025; check the current text). Option 2 is mass data access and could be treated as a serious offence.
+  Act 2026; check the current text). Option 2 is mass data access and could be treated as a serious offence.
   Option 4 is public disclosure before a fix, which invites others to abuse the bug and harms every student.
   The correct path is coordinated disclosure: stop, report privately to the owner's official contact with what you
   actually observed, and let the people authorised to test the system confirm and fix it. Describing a suspected

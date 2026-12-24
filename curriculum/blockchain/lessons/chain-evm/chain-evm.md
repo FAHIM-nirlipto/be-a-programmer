@@ -45,6 +45,25 @@ quiz:
       - "Anyone who reads the chain's state or the transaction that set it"
     answer: 2
     explanation: The word private limits other contracts at the language level. The data itself is public.
+  - type: output
+    question: A read costs 2,100 gas for a cold slot and 100 for a warm one. What does this print?
+    code: |
+      warm, gas = set(), 0
+      for slot in [0, 1, 0, 0]:
+          gas += 100 if slot in warm else 2100
+          warm.add(slot)
+      print(gas, len(warm))
+    answer: "4400 2"
+    explanation: Slots 0 and 1 are each cold once, which is 4,200. The two later reads of slot 0 are warm and add 200.
+  - type: choice
+    question: Why can a contract not fetch today's exchange rate from a website by itself?
+    options:
+      - "Websites are too large for the stack"
+      - "Every node must get the same result, and a website can answer differently at different times"
+      - "HTTP costs more gas than the block limit, but it would work with enough ether"
+      - "Only contract accounts with a private key can use the internet"
+    answer: 1
+    explanation: Execution must be deterministic. Nodes re-run transactions, also years later, so outside data has to arrive inside a transaction.
 exercise:
   prompt: >
     Each call to `sload` costs 2,100 gas the first time a slot is read in a transaction and 100 after that. The loop
@@ -218,6 +237,50 @@ print(run(increment, {0: 41}, 4_000))
 The model is for one write to a slot. Real rules for writing the same slot several times are longer; read EIP-2200,
 EIP-2929 and EIP-3529 when you need them.
 
+## Another worked example
+
+The first example used one numbered slot. This one shows how a **mapping** fits into the same flat storage. A contract
+has `owner` in slot 0 and a `balances` mapping declared in slot 1. We use SHA-256 as a stand-in for Keccak-256, so the
+slot numbers are not the real Ethereum ones.
+
+```python
+import hashlib
+
+
+def slot_of(key, base_slot):
+    data = key.to_bytes(32, "big") + base_slot.to_bytes(32, "big")
+    return int.from_bytes(hashlib.sha256(data).digest(), "big")
+
+
+BALANCES = 1                                   # the mapping's declared slot
+storage = {0: 0xAD}                            # slot 0 holds the owner
+
+
+def set_balance(who, amount):
+    storage[slot_of(who, BALANCES)] = amount
+
+
+def get_balance(who):
+    return storage.get(slot_of(who, BALANCES), 0)
+
+
+set_balance(0x1111, 50)
+set_balance(0x2222, 70)
+set_balance(0x1111, 40)
+print("used slots:", len(storage))
+print("balances:", get_balance(0x1111), get_balance(0x2222), get_balance(0x3333))
+print("slot 1 itself:", storage.get(BALANCES, 0))
+print("same key, mapping at slot 2:", storage.get(slot_of(0x1111, 2), 0))
+```
+
+What is new here:
+
+* Nothing is stored for a key until you write it. A key that was never written reads as 0, so "missing" and "zero"
+  look the same.
+* Writing the same key again uses the same slot. That is why the count is 3: the owner and two balances.
+* The declared slot 1 stays empty. It only takes part in the hash, which keeps two mappings apart.
+* The output is `used slots: 3`, then `balances: 40 70 0`, `slot 1 itself: 0` and `same key, mapping at slot 2: 0`.
+
 ## Where variables live
 
 Solidity numbers the slots from 0 in the order you declare the variables. Small neighbours share a slot when they fit
@@ -254,6 +317,20 @@ stores only the values at hashed places.
 * **Packing everything.** Packing helps when variables are read or written together. A `uint8` alone in a slot saves
   nothing, because the machine still works with 256-bit words.
 * **Saving gas before the code is correct.** Clear and tested first; then measure; then optimise.
+
+## Try it yourself
+
+Three short drills. Use `run` from the code example, with a gas limit of `50_000`. Each result has the storage, the gas
+and a message.
+
+1. **Multiply and store.** Write a program that stores `3 * 2` in slot 0 of an empty storage.
+   *Expected:* storage `{0: 6}` and `22114` gas.
+2. **Write the same value.** Start with `{0: 7}` and store 7 in slot 0 again. *Expected:* `2206` gas, much less than
+   a change.
+3. **Cold, then warm.** Start with `{0: 5}`. Read slot 0 twice and add the two values, without storing.
+   *Expected:* `2209` gas and unchanged storage.
+
+Before you run a program, write the gas of each line next to it. Compare your sum with the result.
 
 ## Mini assignment
 

@@ -57,6 +57,22 @@ quiz:
       System.out.println(r);
     answer: "answer=42"
     explanation: Each stage transforms the previous result; join() waits for the final value.
+  - type: output
+    question: What does this print?
+    code: |
+      ConcurrentHashMap<String, Integer> seats = new ConcurrentHashMap<>();
+      System.out.println(seats.putIfAbsent("A1", 7) + " " + seats.putIfAbsent("A1", 9) + " " + seats.get("A1"));
+    answer: "null 7 7"
+    explanation: The first call inserts 7 and returns null. The second finds the key taken, changes nothing and returns the existing 7. Checking and inserting happen as one atomic step.
+  - type: choice
+    question: "A task given to `pool.submit` throws an exception, but the program shows no error at all. Why?"
+    options:
+      - "Exceptions cannot happen inside a thread pool"
+      - "The exception is stored in the returned Future and only surfaces when get() is called"
+      - "The pool retries the task until it succeeds"
+      - "The JVM deletes exceptions thrown by lambdas"
+    answer: 1
+    explanation: submit captures the failure in the Future. get() then throws ExecutionException with the original exception as its cause.
 exercise:
   prompt: >
     Four threads each deposit 1 taka 2,000 times into a shared `Wallet`. The total should be `8000`, but the
@@ -244,14 +260,74 @@ public class Main {
 2. `unsafeCount++` races: the final value is often below 10,000 and changes from run to run - we only print that
    it is *at most* 10,000.
 3. `synchronized (LOCK)` lets one thread at a time through, so `safeCount` is exactly `10000`.
-4. `AtomicInteger.incrementAndGet()` reaches the same exact result without an explicit lock, using a hardware
-   compare-and-swap instruction.
+4. `AtomicInteger.incrementAndGet()` reaches the same exact result without an explicit lock, using an atomic
+   hardware instruction (the compare-and-swap family).
 5. Two `Future<Integer>` tasks sum the halves of a list; `get()` waits for each, and the combined answer is
    `5050`.
 6. `votes.merge(v, 1, Integer::sum)` is atomic for each key in a `ConcurrentHashMap`, so the counts are always
    `{java=3, python=2, sql=1}`. Copying into a `TreeMap` gives a stable print order.
 7. `thenCombine` waits for two independent async results and merges them; `thenApply` formats; `join()` waits for
    the final value: `orders total 1500`.
+
+## Another worked example
+
+The first example protected **one** variable. A money transfer must change **two** accounts together, so it needs
+two locks, and two locks are where deadlocks come from: one thread transfers A to B while another transfers B to A.
+The fix is to always lock the account with the smaller id first.
+
+```java
+import java.util.concurrent.*;
+
+public class Main {
+    static class Account {
+        final int id;
+        long balance;
+        Account(int id, long balance) { this.id = id; this.balance = balance; }
+    }
+
+    static void transfer(Account from, Account to, long amount) {
+        Account first = from.id < to.id ? from : to;        // the same order for every thread
+        Account second = first == from ? to : from;
+        synchronized (first) {
+            synchronized (second) {
+                if (from.balance >= amount) {               // check and act under both locks
+                    from.balance -= amount;
+                    to.balance += amount;
+                }
+            }
+        }
+    }
+
+    public static void main(String[] args) throws Exception {
+        Account rina = new Account(1, 5_000);
+        Account omar = new Account(2, 5_000);
+        try (ExecutorService pool = Executors.newFixedThreadPool(8)) {
+            for (int i = 0; i < 1_000; i++) {
+                pool.submit(() -> transfer(rina, omar, 3));
+                pool.submit(() -> transfer(omar, rina, 2));
+            }
+        }
+        System.out.println("rina=" + rina.balance + " omar=" + omar.balance);
+        System.out.println("total=" + (rina.balance + omar.balance));
+
+        CompletableFuture<String> receipt = CompletableFuture.<String>supplyAsync(() -> {
+            throw new IllegalStateException("printer offline");
+        }).exceptionally(e -> "no receipt: " + e.getCause().getMessage());
+        System.out.println(receipt.join());
+    }
+}
+```
+
+What is new here:
+
+* **Lock ordering.** Both directions of transfer lock account 1 and then account 2, so a cycle of waiting threads
+  cannot form. The program always finishes.
+* **One decision under both locks.** The balance check and the two updates cannot be interrupted by another
+  transfer. 1,000 transfers of 3 one way and 1,000 of 2 back give `rina=4000 omar=6000`.
+* **An invariant to test.** Money is never created or lost, so `total=10000` must hold whatever order the tasks
+  ran in.
+* **Errors in async chains.** `exceptionally` replaces a failure with a fallback value. The exception arrives
+  wrapped, so we read `getCause()`, and the last line is `no receipt: printer offline`.
 
 ## Common mistakes
 
@@ -266,6 +342,21 @@ public class Main {
 * **Holding a lock while doing slow I/O.** Every other thread waits. Keep critical sections tiny.
 * **Swallowing exceptions in tasks.** An exception inside a submitted task is stored in the `Future`; if you never
   call `get()`, you never see it.
+
+## Try it yourself
+
+Three short drills. Run each one several times; the output must not change.
+
+1. **Fix a counter.** Submit 5,000 increments of a `LongAdder` to a pool of 4 threads and print `sum()` after the
+   pool closes. *Expected:* `5000`.
+2. **Count letters.** For each character of `"bangladesh"`, submit a task that calls `merge` on a
+   `ConcurrentHashMap<Character, Integer>`. Print the map as a `TreeMap`.
+   *Expected:* `{a=2, b=1, d=1, e=1, g=1, h=1, l=1, n=1, s=1}`.
+3. **Combine two prices.** Use two `CompletableFuture.supplyAsync` calls that return `450` and `60`, join them with
+   `thenCombine`, then add 10 percent with `thenApply`. *Expected:* `561`.
+
+A concurrency bug may hide for many runs. Do not trust "it printed the right number once" - reason about which
+lock or atomic method protects every shared value.
 
 ## Mini assignment
 

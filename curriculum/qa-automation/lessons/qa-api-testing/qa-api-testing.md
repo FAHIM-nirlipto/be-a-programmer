@@ -50,6 +50,18 @@ quiz:
       - "It is not needed"
     answer: 1
     explanation: Clean up what you create (or use unique data per run) so tests do not depend on each other or on order.
+  - type: output
+    question: What does this print?
+    code: |
+      body = {"id": "7", "grade": 9}
+      print(isinstance(body["id"], int), isinstance(body["grade"], int))
+    answer: "False True"
+    explanation: "\"7\" is a string although it looks like a number. A type check catches a contract break that printing the value might hide."
+  - type: choice
+    question: A logged-in user with the normal USER role calls an endpoint that only ADMIN may use. What should the API return?
+    options: ["200", "401", "403", "404 is the only correct answer"]
+    answer: 2
+    explanation: 401 means the caller is not authenticated. Here the caller is known but not allowed, which is 403.
 exercise:
   prompt: >
     Complete `check_student(response)` for a simulated API response. Return a list of failed checks: status must be
@@ -213,6 +225,56 @@ def test_page_contract(admin):
 7. `test_page_contract` checks the paged response's shape and its invariants without depending on specific students.
 8. Every request has a `timeout`, so a hanging server fails the test instead of freezing the pipeline.
 
+## Another worked example
+
+The pytest suite needs a running backend. To study **state** cases on their own, here is a tiny in-memory stand-in for
+`/api/students` and a sequence of calls in which every step depends on what happened before. The team has agreed that
+deleting a record that does not exist returns 404.
+
+```python
+class FakeApi:
+    """An in-memory stand-in for /api/students; each method returns a status code."""
+
+    def __init__(self):
+        self.students = {}
+        self.next_id = 1
+
+    def post(self, email):
+        if email in self.students.values():
+            return 409
+        self.students[self.next_id] = email
+        self.next_id += 1
+        return 201
+
+    def get(self, student_id):
+        return 200 if student_id in self.students else 404
+
+    def delete(self, student_id):
+        self.students.pop(student_id, None)
+        return 204
+
+api = FakeApi()
+steps = [
+    ("create",            lambda: api.post("rina@example.org"), 201),
+    ("duplicate email",   lambda: api.post("rina@example.org"), 409),
+    ("read it back",      lambda: api.get(1),                   200),
+    ("delete",            lambda: api.delete(1),                204),
+    ("read after delete", lambda: api.get(1),                   404),
+    ("delete again",      lambda: api.delete(1),                404),
+]
+for name, call, expected in steps:
+    actual = call()
+    print(f"{'PASS' if actual == expected else 'FAIL'}  {name:18} expected={expected} actual={actual}")
+```
+
+What is new here:
+
+* A **state sequence** tests transitions: the same call (`delete`) must answer differently the second time.
+* Each call is wrapped in a `lambda`, so it runs inside the loop, in order, and not while the list is being built.
+* Five steps pass and the last line is `FAIL  delete again       expected=404 actual=204`.
+* The defect is that `delete` reports success without checking that the record exists. Testing each method once,
+  separately, would not have revealed it.
+
 ## Common mistakes
 
 * **Only testing happy paths.** Most API defects hide in validation, auth and state transitions.
@@ -221,6 +283,19 @@ def test_page_contract(admin):
 * **Order-dependent tests** - test B only passes if test A ran first. Each test must stand alone.
 * **Ignoring 403 vs 401.** They mean different things; check both.
 * **Logging secrets.** Do not print tokens or passwords in test output that ends up in CI logs.
+
+## Try it yourself
+
+Three exercises.
+
+1. **Choose the status.** (a) A request with no token; (b) a normal user calls DELETE; (c) GET for id 9999 as admin;
+   (d) POST with an email that already exists. *Expected:* `401`, `403`, `404`, `409`.
+2. **Name boundaries.** `firstName` must have 1 to 50 characters. List four lengths and the status for each POST.
+   *Expected:* 0 -> 400, 1 -> 201, 50 -> 201, 51 -> 400.
+3. **Fix the fake.** Make `delete` return 404 for a missing id, then add a last step that creates
+   `rina@example.org` again and expects 201. *Expected:* seven `PASS` lines.
+
+For every endpoint, ask what should happen when the same request is sent twice.
 
 ## Mini assignment
 

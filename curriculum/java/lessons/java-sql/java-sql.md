@@ -48,6 +48,23 @@ quiz:
       - "It does not matter"
     answer: 1
     explanation: The database can use indexes and send only the rows needed. Loading everything into Java wastes memory, CPU and network.
+  - type: output
+    question: "On the shop dataset, what single number does this query return? SELECT COUNT(*) - COUNT(o.id) FROM customers c LEFT JOIN orders o ON o.customer_id = c.id;"
+    code: |
+      SELECT COUNT(*) - COUNT(o.id)
+      FROM customers c
+      LEFT JOIN orders o ON o.customer_id = c.id;
+    answer: "1"
+    explanation: COUNT(*) counts every joined row, COUNT(o.id) skips rows where the order side is NULL. The difference is the number of customers without any order, here only Jamil Ahmed.
+  - type: choice
+    question: A report must list every customer with the number of PAID orders, including customers with zero. Where does the condition on the order status belong?
+    options:
+      - "In WHERE, after the LEFT JOIN"
+      - "In the ON clause of the LEFT JOIN"
+      - "In ORDER BY"
+      - "It cannot be done in one query"
+    answer: 1
+    explanation: A condition in ON only decides which orders are matched, so unmatched customers stay with NULLs. The same condition in WHERE would remove those rows afterwards.
 exercise:
   prompt: >
     Every Java developer eventually re-implements GROUP BY in memory - let us do it on purpose. Each input line is
@@ -221,11 +238,41 @@ ORDER BY revenue DESC;
 6. In Java, each of these rows maps naturally to a record, e.g. `record CourseAverage(String code, String title,
    int graded, double avgScore)`, filled from a `ResultSet` or by Spring's `JdbcClient`.
 
+## Another worked example
+
+The earlier examples counted and averaged rows that exist. A manager's report is harsher: **revenue per city,
+ignoring cancelled orders, and do not drop a city that has bought nothing**.
+
+```sql dataset=shop
+SELECT c.city,
+       COUNT(DISTINCT c.id) AS customers,
+       COUNT(DISTINCT o.id) AS orders,
+       COALESCE(SUM(oi.quantity * oi.unit_price), 0) AS revenue
+FROM customers c
+LEFT JOIN orders o
+       ON o.customer_id = c.id
+      AND o.status <> 'CANCELLED'
+LEFT JOIN order_items oi
+       ON oi.order_id = o.id
+GROUP BY c.city
+ORDER BY revenue DESC, c.city;
+```
+
+What is new here:
+
+* The status condition sits in the `ON` clause. Moving it to `WHERE` would silently remove Barishal, because its
+  only customer has no order and `NULL <> 'CANCELLED'` is not true.
+* Two `LEFT JOIN`s in a chain keep the customer row even when there is no order and therefore no item.
+* Joining items repeats each order once per item, so the orders are counted with `COUNT(DISTINCT o.id)`.
+* `SUM` over no rows gives `NULL`, not zero; `COALESCE(..., 0)` turns it into a number the Java code can read safely.
+* The result has six rows: Dhaka (4 customers, 8 orders, 29060) comes first and Barishal (1 customer, 0 orders, 0)
+  comes last.
+
 ## Common mistakes
 
 * **`= NULL` instead of `IS NULL`.** It never matches.
-* **Selecting a column that is neither grouped nor aggregated.** Strict databases (PostgreSQL) reject it; SQLite and
-  MySQL may silently return a random value from the group.
+* **Selecting a column that is neither grouped nor aggregated.** PostgreSQL rejects it, and so does MySQL in its default
+  `ONLY_FULL_GROUP_BY` mode; SQLite silently takes the value from one arbitrary row of the group.
 * **Filtering aggregates in WHERE.** `WHERE AVG(score) > 80` is an error; use `HAVING`.
 * **Accidentally turning a LEFT JOIN into an INNER JOIN** by filtering the right table in `WHERE`
   (`WHERE t.salary > 0` removes the NULL rows). Put such conditions in the `ON` clause.
@@ -233,6 +280,19 @@ ORDER BY revenue DESC;
   Filter, aggregate and paginate in SQL.
 * **The N+1 pattern.** One query for the list plus one query per row. Use a JOIN.
 * **Missing ORDER BY.** Without it, row order is not guaranteed - even if it "looks sorted" today.
+
+## Try it yourself
+
+Three short drills on the `shop` dataset. Run them in the SQL Playground.
+
+1. **Out of stock.** Count the products whose `stock` is `0`. *Expected:* `3`.
+2. **Busy cities.** List the cities that have more than one customer, with the count, largest first.
+   *Expected:* two rows, `Dhaka 4` and `Chattogram 2`.
+3. **Never ordered.** Use a `LEFT JOIN` and `IS NULL` to find the customers with no order at all.
+   *Expected:* one row, `Jamil Ahmed`.
+
+When a total looks too big, remove `GROUP BY` and the aggregate, and look at the joined rows: duplicates show up
+immediately.
 
 ## Mini assignment
 

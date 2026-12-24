@@ -1,0 +1,42 @@
+id: fund-ai-coding-tools-ch-what-to-paste
+title: Which request would you send?
+module: fund-ai-coding-tools
+type: multiple-choice
+difficulty: easy
+minutes: 10
+objective: Choose a request that gives enough context to solve the problem without giving away secrets or customer data.
+lessons: [fund-ai-coding-tools]
+instructions: |
+  You work for a fictional online shop, *Shapla Mart*. The company allows a public AI chat for general programming
+  questions; its rule says that customer data and access keys must never leave the company. The nightly invoice job
+  stops with this log:
+
+  ```text
+  02:14:07 connect db user=invoice_job password=Mango#2291
+  02:14:08 order 88120 customer="Farhana Akter" phone=01700000000 discount=""
+  02:14:08 ValueError: invalid literal for int() with base 10: ''
+  02:14:08   line 41: discount = int(row["discount"])
+  ```
+
+  You want help with the error. Four colleagues propose four requests.
+question: Which request should you send?
+options:
+  - "Paste the complete log and the complete invoice file, because more context always gives a better answer. The chat can ignore the password."
+  - "\"Python: int(row['discount']) raises ValueError: invalid literal for int() with base 10: ''. The value comes from a CSV column that may be empty, and an empty discount means 0. How do I read it safely, but still notice a wrong value such as 'abc'?\""
+  - "\"My invoice program has a ValueError at night. It is urgent, please give me the corrected program.\""
+  - "Paste the log with the password deleted. The customer's name and phone number can stay, because they are needed to reproduce the error."
+answer: 1
+hints:
+  - Which facts are needed to explain the ValueError? Cross out everything in the log that is not one of them.
+  - A request can fail in two ways - it can say too much, or it can say too little.
+  - The best request contains the exact message, the failing line, the business meaning of an empty value, and an invented wrong value.
+explanation: |
+  The error depends on one line of code and one empty value. The second request contains both, states the **rule** (an
+  empty discount means 0) and asks for the behaviour on bad data, so the answer can be checked with the inputs `''`,
+  `'15'` and `'abc'`. It contains nothing private.
+
+  The full log leaks a password and a customer's data; asking a tool to "ignore" something does not unsend it. Deleting
+  only the password still breaks the rule, and the name and phone number have nothing to do with `int('')`. The urgent
+  request leaks nothing but gives the tool nothing to work with, so it must guess what the program looks like. There is
+  one more job for you: a password in a log file is a problem of its own - report it, so that it is removed from the log
+  and changed.

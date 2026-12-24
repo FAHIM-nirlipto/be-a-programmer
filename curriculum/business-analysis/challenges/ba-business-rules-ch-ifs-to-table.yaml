@@ -1,0 +1,113 @@
+id: ba-business-rules-ch-ifs-to-table
+title: "From nested ifs to a table the clinic can read"
+module: ba-business-rules
+type: refactor
+difficulty: medium
+minutes: 25
+objective: "Extract the business rules hidden in nested if statements into a decision table and add a new rule in one place."
+lessons: [ba-business-rules]
+language: python
+instructions: |
+  At Nodi Clinic the consultation fee is hidden in nested `if` statements. The clinic manager cannot read them, and now she has a new rule:
+
+  > From today, adult **members** pay 600 taka for an emergency instead of 800. Everything else stays the same.
+
+  1. Read the code and write down the rules as a table with the conditions *child*, *emergency*, *member*.
+  2. Put them into a list called `RULES`. Each entry holds a pattern such as `"YN-"` and a fee.
+  3. Let `fee` search the list and return the fee of the matching rule. The code must not contain `else` any more.
+  4. Add the new rule.
+
+  Input: each line holds three letters, `Y` or `N`, for child, emergency and member, separated by spaces. The last line is `END`. Print the fee for each line.
+
+  Example input:
+
+  ```text
+  Y N N
+  N Y Y
+  N N Y
+  END
+  ```
+
+  Output:
+
+  ```text
+  200
+  600
+  400
+  ```
+starter: |
+  def fee(child, emergency, member):
+      if child == "Y":
+          if emergency == "Y":
+              return 300
+          else:
+              return 200
+      else:
+          if emergency == "Y":
+              return 800
+          else:
+              if member == "Y":
+                  return 400
+              else:
+                  return 500
+
+  while True:
+      line = input()
+      if line == "END":
+          break
+      print(fee(*line.split()))
+hints:
+  - "Follow every path through the ifs to a return. Each path is one row. Which condition is never asked for children?"
+  - "The path child = Y, emergency = N becomes (\"YN-\", 200). The adult emergency needs two rows now, one for members and one for all others."
+  - "Loop with for pattern, amount in RULES, compare the pattern with child + emergency + member position by position, and treat - as always matching."
+tests:
+  - name: example
+    input: "Y N N\nN Y Y\nN N Y\nEND\n"
+    expected: "200\n600\n400"
+  - name: adults who are not members
+    input: "N Y N\nN N N\nEND\n"
+    expected: "800\n500"
+  - name: children, membership does not matter
+    input: "Y Y Y\nY Y N\nY N Y\nEND\n"
+    expected: "300\n300\n200"
+  - name: all eight combinations
+    input: "Y Y Y\nY Y N\nY N Y\nY N N\nN Y Y\nN Y N\nN N Y\nN N N\nEND\n"
+    expected: "300\n300\n200\n200\n600\n800\n400\n500"
+    hidden: true
+  - name: no patients
+    input: "END\n"
+    expected: ""
+    hidden: true
+checks:
+  mustContain: ["RULES\\s*="]
+  mustNotContain: ["\\belse\\b", "\\belif\\b"]
+explanation: |
+  The nested code and the table say the same thing, but only one of them can be discussed with the clinic manager. She can read "child, emergency: 300" and tell you whether it is right.
+
+  Compare the cost of the change. In the nested version you must find the right branch and add another level. In the table you replace one row by two. The six rows cover
+  2 + 2 + 1 + 1 + 1 + 1 = 8 combinations, so the table is complete and each case matches exactly once.
+
+  While writing the table you may have noticed a question: a child who is a member pays the same as other children. Is that intended, or did nobody think of it? Extracting rules from old code
+  often brings such questions to light. The code tells you what happens, never whether it was meant.
+solution: |
+  # child, emergency, member -> fee
+  RULES = [
+      ("YY-", 300),
+      ("YN-", 200),
+      ("NYY", 600),
+      ("NYN", 800),
+      ("NNY", 400),
+      ("NNN", 500),
+  ]
+
+  def fee(child, emergency, member):
+      case = child + emergency + member
+      for pattern, amount in RULES:
+          if all(p in ("-", c) for p, c in zip(pattern, case)):
+              return amount
+
+  while True:
+      line = input()
+      if line == "END":
+          break
+      print(fee(*line.split()))

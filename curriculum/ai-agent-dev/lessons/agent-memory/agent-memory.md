@@ -52,6 +52,25 @@ quiz:
       - "None, unless the user asks for them"
     answer: 0
     explanation: Recall is a selection. Every note costs context, and unrelated notes can pull the answer in a wrong direction.
+  - type: output
+    question: A temporary note is written on day 10 with a lifetime of 5 days. What does this print?
+    code: |
+      until = 10 + 5
+      for day in (15, 16):
+          print(day, "expired" if day > until else "valid")
+    answer: |
+      15 valid
+      16 expired
+    explanation: The note ends after day 15. Day 15 is not greater than 15, so it is still valid, and day 16 is the first day on which it is skipped.
+  - type: choice
+    question: A user says "Actually, forget my old address, I have moved". What should a well designed memory do?
+    options:
+      - "Add the new address next to the old one and let the model pick"
+      - "Ignore it, because saved notes are more reliable than the chat"
+      - "Replace the note with the same key, so that only the current address is read"
+      - "Delete every note about this user"
+    answer: 2
+    explanation: The newest statement from the user wins. Updating by key avoids two contradicting facts, and the other notes stay as they are.
 exercise:
   prompt: >
     `recall` returns all notes. Return only the notes that share at least one word with the question, the best match first, and at most `k` of them.
@@ -214,6 +233,48 @@ small text files. Some providers offer a ready memory tool. The rules in this cl
 7. Each line shows its source and day. The model can then prefer a fresh statement from the user to an old one from
    somewhere else.
 
+## Another worked example
+
+Writing notes one at a time during a chat is noisy. Many agents instead **review the session when it ends**: a model
+proposes candidate facts, and your code decides what happens to each one. The candidates below are scripted.
+
+```python
+notes = {"home_city": "Dhaka", "likes": "short answers"}
+
+candidates = [
+    {"key": "home_city", "text": "Sylhet", "said_by": "user"},
+    {"key": "likes", "text": "short answers", "said_by": "user"},
+    {"key": "team", "text": "payments", "said_by": "user"},
+    {"key": "skill", "text": "probably a beginner", "said_by": "model"},
+    {"key": "home_city", "text": None, "said_by": "user"},
+]
+
+def decide(notes, c):
+    if c["said_by"] != "user":
+        return "skip (a guess)"
+    old = notes.get(c["key"])
+    if c["text"] is None:
+        notes.pop(c["key"], None)
+        return "delete" if old else "skip (nothing stored)"
+    if old == c["text"]:
+        return "skip (already known)"
+    notes[c["key"]] = c["text"]
+    return "update" if old else "add"
+
+for c in candidates:
+    print(f"{c['key']}: {decide(notes, c)}")
+print(notes)
+```
+
+What is new here:
+
+* There are four decisions, not only "save": add, update, delete and skip.
+* A repeated fact is skipped, so the store does not fill with copies.
+* The model's own guess is rejected in code. Only what the user said becomes a note.
+* The last candidate has no text, which means "the user asked to forget it". The output lists `home_city: update`,
+  `likes: skip (already known)`, `team: add`, `skill: skip (a guess)`, `home_city: delete`, and finally
+  `{'likes': 'short answers', 'team': 'payments'}`.
+
 ## Common mistakes
 
 * **Saving the whole conversation and calling it memory.** That is a log. Keep it for debugging, and store short facts
@@ -226,6 +287,19 @@ small text files. Some providers offer a ready memory tool. The rules in this cl
 * **Storing guesses.** "The user seems to be a beginner" is an assumption. Either ask, or leave it out.
 * **Trusting memory more than the present.** If the user says something new, the new statement wins, and the note is
   updated.
+
+## Try it yourself
+
+Three short drills with the first example.
+
+1. **Catch another secret.** Call `m.remember("rina", "card", "4111111111111111", "user", day=50)`. *Expected:*
+   `refused card: looks like a secret`.
+2. **Trust an admin.** Call `m.remember("rina", "home_city", "Bogura", "admin", day=50)` before the `forget` line.
+   *Expected:* `updated home_city`, because an admin is a trusted source.
+3. **Find a gap.** Call `m.remember("rina", "bank", "my PIN is 4821", "user", day=50)`. *Expected:* `saved bank`, which
+   shows that the pattern misses some secrets. Then add `pin` to the pattern and check that it is refused.
+
+A memory bug rarely shows up on the first day, so test with dates far in the future and with a second user.
 
 ## Mini assignment
 

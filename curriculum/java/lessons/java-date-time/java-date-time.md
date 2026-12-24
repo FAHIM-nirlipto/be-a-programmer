@@ -48,6 +48,23 @@ quiz:
       - "They cannot represent years after 2038"
     answer: 1
     explanation: The legacy classes are mutable and error-prone (months start at 0 in Calendar). java.time types are immutable and thread-safe.
+  - type: output
+    question: What does this print?
+    code: |
+      LocalDate d = LocalDate.of(2025, 11, 20);
+      d.plusDays(30);
+      System.out.println(d + " " + d.plusDays(30));
+    answer: "2025-11-20 2025-12-20"
+    explanation: LocalDate is immutable. The first plusDays result is thrown away, so d is unchanged; the second result is printed directly.
+  - type: choice
+    question: A bus leaves Dhaka at 23:00 and arrives in Sylhet at 05:00 the next day. Which calculation gives the travel time of 6 hours?
+    options:
+      - "Duration.between(LocalTime.of(23, 0), LocalTime.of(5, 0))"
+      - "Duration.between of two LocalDateTime values that include both dates"
+      - "Period.between of the two dates"
+      - "Subtracting the hour numbers, 5 - 23"
+    answer: 1
+    explanation: LocalTime has no date, so 05:00 looks earlier than 23:00 and the result is -18 hours. With both dates the result is 6 hours. Period only counts years, months and days.
 exercise:
   prompt: >
     A library lends books for a number of days. Input: a borrow date in the format `dd/MM/yyyy` and the number of
@@ -194,6 +211,61 @@ public class Main {
 6. `Duration.ofMinutes(95)` prints as `PT1H35M` (ISO-8601). `toMinutesPart()` gives the leftover 35 minutes.
    Adding it to the start time gives `11:35`.
 
+## Another worked example
+
+The first example converted one moment between zones. This one solves a problem every subscription business has:
+**a customer joins on 31 January and pays every month**. What is the billing date in February, and what about
+March? It also finds the first day the office is open for a payment that is due on a weekend (Friday and Saturday
+in Bangladesh).
+
+```java
+import java.time.*;
+import java.util.*;
+
+public class Main {
+    static LocalDate nextWorkingDay(LocalDate d) {
+        while (d.getDayOfWeek() == DayOfWeek.FRIDAY || d.getDayOfWeek() == DayOfWeek.SATURDAY) {
+            d = d.plusDays(1);
+        }
+        return d;
+    }
+
+    public static void main(String[] args) {
+        LocalDate joined = LocalDate.of(2025, 1, 31);
+
+        // Wrong: each step starts from the already shortened date
+        LocalDate drifting = joined;
+        List<LocalDate> wrong = new ArrayList<>();
+        for (int i = 1; i <= 3; i++) {
+            drifting = drifting.plusMonths(1);
+            wrong.add(drifting);
+        }
+        System.out.println("Chained:  " + wrong);
+
+        // Right: always count from the original date
+        List<LocalDate> right = new ArrayList<>();
+        for (int i = 1; i <= 3; i++) {
+            right.add(joined.plusMonths(i));
+        }
+        System.out.println("Anchored: " + right);
+
+        for (LocalDate due : right) {
+            System.out.println(due + " " + due.getDayOfWeek() + " -> pay on " + nextWorkingDay(due));
+        }
+    }
+}
+```
+
+What is new here:
+
+* `plusMonths` clamps to the last valid day. If you keep adding to the *result*, one short February moves every
+  later bill to the 28th: `Chained:  [2025-02-28, 2025-03-28, 2025-04-28]`.
+* Counting from the original date keeps the month end: `Anchored: [2025-02-28, 2025-03-31, 2025-04-30]`.
+* `DayOfWeek` is an enum, so you compare it with `==`. `nextWorkingDay` reassigns `d` because every `plusDays`
+  returns a new date.
+* The last three lines are `2025-02-28 FRIDAY -> pay on 2025-03-02`, `2025-03-31 MONDAY -> pay on 2025-03-31` and
+  `2025-04-30 WEDNESDAY -> pay on 2025-04-30`.
+
 ## Common mistakes
 
 * **Using `java.util.Date`, `Calendar` or `SimpleDateFormat` in new code.** They are mutable and
@@ -207,6 +279,21 @@ public class Main {
 * **Mixing Period and Duration.** "One day" as a `Duration` is exactly 24 hours; as a `Period` it is one calendar
   day, which can be 23 or 25 hours in zones with daylight saving.
 * **Forgetting that `plusDays` returns a value.** `date.plusDays(1);` on its own line does nothing useful.
+
+## Try it yourself
+
+Three short drills. Use fixed dates, not `now()`, so your result matches.
+
+1. **Days to Victory Day.** Print the number of days from 1 December 2025 to 16 December 2025 with
+   `ChronoUnit.DAYS.between`, and the day of the week of 16 December. *Expected:* `15 TUESDAY`.
+2. **Another format.** Parse `"05-08-2025"` with the pattern `dd-MM-yyyy` and print it with
+   `ofPattern("d MMM yyyy", Locale.ENGLISH)`. *Expected:* `5 Aug 2025`.
+3. **Flight time.** A flight leaves Dhaka at `2025-11-20T10:00` (`Asia/Dhaka`) and lands in London at
+   `2025-11-20T15:00` (`Europe/London`). Build two `ZonedDateTime` values and print
+   `Duration.between(departure, arrival).toHours()`. *Expected:* `11`.
+
+If a result is off by a day or a few hours, print each intermediate value with its zone - the mistake is usually a
+missing zone or a wrong pattern letter.
 
 ## Mini assignment
 

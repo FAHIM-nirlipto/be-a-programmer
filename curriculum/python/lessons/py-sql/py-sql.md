@@ -67,6 +67,29 @@ quiz:
       IntegrityError
       1
     explanation: The UNIQUE constraint rejects the duplicate; the first row is still there.
+  - type: output
+    question: What does this print?
+    code: |
+      import sqlite3
+      con = sqlite3.connect(":memory:")
+      con.execute("CREATE TABLE p (name TEXT, stock INTEGER)")
+      con.executemany("INSERT INTO p VALUES (?, ?)", [("pen", 3), ("ink", 0), ("pad", 9)])
+      cur = con.execute("UPDATE p SET stock = stock - 1 WHERE stock > 0")
+      print(cur.rowcount)
+      print(con.execute("SELECT SUM(stock) FROM p").fetchone()[0])
+    answer: |-
+      2
+      10
+    explanation: Only pen and pad match the WHERE clause, so rowcount is 2. The stock becomes 2, 0 and 8, which sums to 10.
+  - type: choice
+    question: A function moves money between two accounts with two UPDATE statements and the second one raises an error. What keeps the data correct?
+    options:
+      - "Calling commit() after each UPDATE"
+      - "Running both UPDATEs in one transaction, for example inside `with con:`"
+      - "Using SELECT * before updating"
+      - "Running the UPDATEs on two separate connections"
+    answer: 1
+    explanation: In one transaction the failure rolls back the first UPDATE too. Committing in between would leave money removed from one account and never added to the other.
 exercise:
   prompt: >
     Create a `books` table in an in-memory database, insert the three books with `executemany` and ? placeholders,
@@ -203,6 +226,53 @@ con.close()
    `IntegrityError`, and the context manager rolls back **both** inserts - the order count stays at 3.
 9. `con.close()` releases the database. `with con:` does **not** close it.
 
+## Another worked example
+
+The first example inserted and summarised data. A shop also has to **change** data safely: a sale must reduce the
+stock and record the sale together, and it must never sell more than there is. The trick is to put the check inside
+the `UPDATE` itself and then ask how many rows it changed.
+
+```python
+import sqlite3
+
+con = sqlite3.connect(":memory:")
+con.execute("CREATE TABLE products (name TEXT PRIMARY KEY, stock INTEGER NOT NULL)")
+con.execute("CREATE TABLE sales (product TEXT NOT NULL, qty INTEGER NOT NULL CHECK (qty > 0))")
+con.execute("INSERT INTO products VALUES (?, ?)", ("keyboard", 5))
+con.commit()
+
+
+def sell(name, qty):
+    try:
+        with con:
+            con.execute("INSERT INTO sales VALUES (?, ?)", (name, qty))
+            cur = con.execute(
+                "UPDATE products SET stock = stock - ? WHERE name = ? AND stock >= ?",
+                (qty, name, qty),
+            )
+            if cur.rowcount == 0:
+                raise ValueError("not enough stock")
+        return "sold"
+    except (ValueError, sqlite3.IntegrityError) as e:
+        return f"refused: {e}"
+
+
+print(sell("keyboard", 3))
+print(sell("keyboard", 4))
+print("stock:", con.execute("SELECT stock FROM products").fetchone()[0])
+print("sales rows:", con.execute("SELECT COUNT(*) FROM sales").fetchone()[0])
+con.close()
+```
+
+What is new here:
+
+* `WHERE ... AND stock >= ?` checks and updates in **one statement**, so no other code can slip in between a
+  separate `SELECT` and the `UPDATE`.
+* `cur.rowcount` says how many rows changed. `0` is not an SQL error, so your code has to notice it.
+* Raising inside `with con:` rolls back the whole block, including the sale row inserted just before.
+* The output is `sold`, then `refused: not enough stock`, then `stock: 2` and `sales rows: 1` - the refused sale
+  left no trace.
+
 ## Common mistakes
 
 * **Building SQL with f-strings or `+`.** It breaks on quotes and opens the door to SQL injection. Use `?`.
@@ -216,6 +286,19 @@ con.close()
 * **Expecting `with con:` to close the connection.**
 * **Placeholders for table or column names.** `?` only works for values; identifiers must come from a fixed
   allow-list in your code.
+
+## Try it yourself
+
+Three short drills. All of them run in the Playground with an in-memory database.
+
+1. **First table.** Create `tasks(title TEXT, done INTEGER)`, insert three tasks with `executemany`, one of them
+   done, and print the number that are not done. *Expected:* `2`.
+2. **Safe search.** Add a task titled `Read O'Reilly book` with a `?` placeholder and find it again with `LIKE ?`
+   and the parameter `"%O'R%"`. *Expected:* the full title is printed, with no SQL error.
+3. **All or nothing.** Give `title` a `UNIQUE` constraint, then insert a new title and a duplicate inside one
+   `with con:` block and catch `sqlite3.IntegrityError`. *Expected:* the row count is the same before and after.
+
+After each drill, print the whole table once - seeing the rows is the quickest way to check your SQL.
 
 ## Mini assignment
 

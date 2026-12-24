@@ -45,6 +45,23 @@ quiz:
       System.out.println(parts.length + " " + parts[3]);
     answer: "4 42"
     explanation: The leading slash produces an empty first element, so the parts are "", "api", "books", "42".
+  - type: output
+    question: "A plain-Java model of @RequestParam(defaultValue = \"0\") int page. What does it print?"
+    code: |
+      Map<String, String> params = Map.of("title", "java");
+      int page = Integer.parseInt(params.getOrDefault("page", "0"));
+      System.out.println("page=" + page + " title=" + params.get("title"));
+    answer: "page=0 title=java"
+    explanation: The client sent no page parameter, so the default text "0" is used and converted to an int.
+  - type: choice
+    question: "BookService is a singleton that stores books in a HashMap with a plain long counter. Why is this a bug in a web application?"
+    options:
+      - "A singleton cannot have fields"
+      - "HashMap cannot be converted to JSON"
+      - "Many request threads use the same object at once, so updates can be lost or ids duplicated"
+      - "Spring creates a new service for every request, so the books disappear"
+    answer: 2
+    explanation: There is one service instance shared by all request threads. ConcurrentHashMap and AtomicLong are made for that.
 exercise:
   prompt: >
     This plain-Java BookController returns Response(status, location, body) objects like ResponseEntity does,
@@ -353,6 +370,63 @@ curl "localhost:8080/api/books?title=refac"
 8. `ConcurrentHashMap` and `AtomicLong` are used because the singleton service is called by many request threads
    at once.
 
+## Another worked example
+
+The exercise is about the status a controller **sends back**. This one is about what comes **in**: query parameters
+arrive as text, and Spring MVC has to decide whether they are present and convert them before your method runs. The
+model below does by hand what `@RequestParam` does for a search endpoint with one required, one defaulted and one
+optional parameter.
+
+```java
+import java.util.HashMap;
+import java.util.Map;
+
+public class Main {
+    static Map<String, String> parse(String query) {
+        Map<String, String> params = new HashMap<>();
+        for (String pair : query.split("&")) {
+            String[] kv = pair.split("=", 2);
+            if (kv.length == 2) params.put(kv[0], kv[1]);
+        }
+        return params;
+    }
+
+    // GET /api/books/search
+    //   @RequestParam String title                        (required)
+    //   @RequestParam(defaultValue = "10") int limit      (has a default)
+    //   @RequestParam(required = false) Integer year      (optional)
+    static String search(String query) {
+        Map<String, String> p = parse(query);
+        String title = p.get("title");
+        if (title == null) return "400 missing parameter 'title'";
+        try {
+            int limit = Integer.parseInt(p.getOrDefault("limit", "10"));
+            Integer year = p.containsKey("year") ? Integer.valueOf(p.get("year")) : null;
+            return "200 title=" + title + " limit=" + limit + " year=" + year;
+        } catch (NumberFormatException e) {
+            return "400 type mismatch " + e.getMessage();
+        }
+    }
+
+    public static void main(String[] args) {
+        String[] queries = {"title=java", "title=java&limit=5&year=2018", "limit=5", "title=java&limit=many"};
+        for (String q : queries) {
+            System.out.println("?" + q + " -> " + search(q));
+        }
+    }
+}
+```
+
+What is new here:
+
+* A `@RequestParam` is **required** by default. `?limit=5` has no `title`, so Spring answers 400 and never calls your
+  method.
+* `defaultValue = "10"` fills the gap when the client says nothing, so `limit` can safely be an `int`.
+* An optional parameter needs a type that can be `null`: `Integer year`, not `int year`.
+* Conversion can fail. `limit=many` is not a number, which is the client's mistake, so the answer is 400 and not 500.
+* The four lines printed are `200 title=java limit=10 year=null`, `200 title=java limit=5 year=2018`,
+  `400 missing parameter 'title'` and `400 type mismatch For input string: "many"`, each after its query string.
+
 ## Common mistakes
 
 * **Forgetting `@RequestBody`.** Without it Spring tries to bind query parameters to the record and every field
@@ -365,6 +439,19 @@ curl "localhost:8080/api/books?title=refac"
   resource" in Boot 3.2+. Trailing slashes are not matched by default in Spring Framework 6 either.
 * **Business logic in controllers.** If a controller method has more than a few lines of `if`s, the logic belongs
   in a service.
+
+## Try it yourself
+
+Three short drills. Change the worked example, run it in the Playground and check your result.
+
+1. **A bad year.** Add the query `title=java&year=abc` to the array. *Expected:* a line ending in
+   `400 type mismatch For input string: "abc"`.
+2. **Another default.** Add a parameter `sort` with the default value `title` and append ` sort=...` to the 200
+   result. *Expected:* for `title=java` the line ends in `200 title=java limit=10 year=null sort=title`.
+3. **A range check.** Answer `400 limit must be between 1 and 100` when `limit` is outside that range, then search
+   with `title=java&limit=500`. *Expected:* `400 limit must be between 1 and 100`.
+
+In the real project, test the same three requests with `curl -i` and compare the status codes with your model.
 
 ## Mini assignment
 

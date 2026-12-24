@@ -1,0 +1,42 @@
+id: pm-charter-stakeholders-ch-weak-charter
+title: "Would you sign this charter?"
+module: pm-charter-stakeholders
+type: code-reading
+difficulty: medium
+minutes: 12
+objective: "Judge a charter by whether its success can be checked and its decisions have an owner."
+lessons: [pm-charter-stakeholders]
+language: text
+instructions: |
+  Doya Clinic (fictional) wants to replace its paper queue. You are the new project manager and receive this charter on your
+  first day. The work is supposed to begin tomorrow.
+code: |
+  PROJECT CHARTER                              Doya Clinic
+  Project     Digital queue for the outpatient department
+  Why         Patients wait too long and are not happy.
+  Goals       Reduce waiting time noticeably.
+              A modern experience that patients love.
+  In          Token machine, display screens, SMS notice
+  Out         Online payment, doctor's prescription
+  Limits      8,00,000 taka; ready before Ramadan
+  Risks       Power cuts; older patients without a phone
+  Sponsor     The board of directors
+  Manager     You. Reports to the board. Purchases as needed.
+question: "Which change is the most important before the work begins?"
+options:
+  - "Add a detailed list of all tasks with dates, because the team cannot begin without a schedule"
+  - "Extend the scope with online payment, because otherwise the patients will still have to queue at the cash desk"
+  - "Replace the risks with a full risk register that has a probability, an impact and an owner for each entry"
+  - "Measure today's waiting time and set a target, name one director as sponsor, and give the manager a spending limit"
+answer: 3
+hints:
+  - "Imagine the project is finished and one director is not satisfied. How could you show whether the goal was reached?"
+  - "You need a quick decision on a Tuesday. Whom do you call? And up to what amount may you buy without calling?"
+explanation: |
+  "Noticeably" and "love" cannot be checked. Without today's waiting time, nobody will ever be able to say whether it became better.
+  A board cannot be reached by phone on a Tuesday, so one director needs to be named. "Purchases as needed" sounds generous, but it
+  turns every purchase into a possible argument.
+
+  A better goal would be: "The average waiting time falls from the measured value in September to under 30 minutes by the first day
+  of Ramadan." A schedule and a full risk register do follow, but in planning, after the charter. More scope without more money or
+  time would make the project weaker.

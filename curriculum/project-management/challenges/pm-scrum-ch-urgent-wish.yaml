@@ -1,0 +1,36 @@
+id: pm-scrum-ch-urgent-wish
+title: "Just one small thing, before Thursday"
+module: pm-scrum
+type: multiple-choice
+difficulty: medium
+minutes: 10
+objective: "Handle an urgent wish in a running sprint without breaking the goal, the quality or the relationship."
+lessons: [pm-scrum]
+instructions: |
+  Meghna Wallet (fictional), day 5 of a sprint of 10 working days. The Sprint Goal: "A shop owner can refund a payment without calling support." The team is on
+  schedule, with no spare time.
+
+  The head of marketing stands at the desk of Rafi, a developer: "We have a Boishakh campaign. I need a banner with a countdown in the app, live by next Thursday. That is just
+  one small thing, half a day. You can do it quickly, can't you?" Rafi estimates two days with testing. Next Thursday is day 9, one day before the sprint ends.
+
+  You are the Scrum Master. Rafi looks at you.
+question: "What is the best way to handle this?"
+options:
+  - "Tell the head of marketing that nothing may be changed in a running sprint, so the banner can be discussed in the next Sprint Planning at the earliest"
+  - "Bring the head of marketing together with the Product Owner today; if the banner is worth it, the PO and the Developers agree which item leaves and whether the goal still holds"
+  - "Let Rafi build the banner in the evenings, so that both the sprint and the campaign succeed and no plan has to be changed"
+  - "Put the banner into the sprint at once and leave out testing for it, because it is only a picture with a countdown"
+answer: 1
+hints:
+  - "Is a sprint really closed to any change, or are only certain things protected?"
+  - "Who decides about the value of the banner compared with the refund? And who knows what two days of work would displace?"
+explanation: |
+  A sprint protects the **goal** and the **quality**, not every single line of the list. The scope may be renegotiated between the Product Owner and the Developers when more is
+  known. So the wish goes to the person who decides about value. A countdown for Boishakh is worth nothing after Boishakh, so "next sprint" may be the wrong answer. Perhaps an item
+  that does not serve the goal can leave. Perhaps the PO says no. Both are fine, as long as the decision is open.
+
+  The flat refusal sounds like good Scrum, but it uses a rule that does not exist and turns a colleague into an opponent. Evening work hides the cost: the next wish will come
+  directly to Rafi as well, and tired people make mistakes in a payment app. The banner without testing breaks the Definition of Done, on the home page of
+  all users.
+
+  Afterwards, a conversation is worthwhile: marketing knew the date of Boishakh long ago. A look at the Product Backlog every few weeks makes such surprises rarer.

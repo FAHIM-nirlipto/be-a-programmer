@@ -47,6 +47,24 @@ quiz:
       System.out.println(printed);
     answer: "3"
     explanation: INFO, ERROR and WARN pass an INFO threshold; DEBUG and TRACE are dropped.
+  - type: output
+    question: "What does this plain-Java code print?"
+    code: |
+      String line = "GET /reset?token=abc123&user=rafi";
+      System.out.println(line.replaceAll("token=[^&\\s]+", "token=***"));
+    answer: "GET /reset?token=***&user=rafi"
+    explanation: The pattern replaces the value up to the next & or space, so the secret is masked and the rest stays readable.
+  - type: choice
+    question: "A catch block does `log.error(\"Import failed\", e); throw e;` and a global exception handler also logs it with a stack trace. What is the problem?"
+    options:
+      - "The second log call is silently ignored"
+      - "One failure appears twice, which makes people think two things broke and inflates error alerts"
+      - "log.error cannot take an exception"
+      - "Rethrowing is not allowed after logging"
+    answer: 1
+    explanation: >
+      Log an exception once, at the place that handles it. Lower layers either add context to the exception or let
+      it pass through.
 exercise:
   prompt: >
     Build the core of a logging framework: each logger's effective level comes from the closest configured
@@ -295,6 +313,52 @@ logging:
 7. With `logging.structured.format.console: ecs` (Spring Boot 3.4+), each line becomes a JSON document with fields for
    level, logger, message and MDC values - easy for log platforms to search, no fragile regex parsing.
 
+## Another worked example
+
+The first example set levels per package. This one shows what the **MDC** really is: a small map that belongs to
+the current thread. It also shows why the `finally` block matters when a thread pool reuses threads.
+
+```java
+import java.util.concurrent.*;
+
+public class Main {
+    static final ThreadLocal<String> REQUEST_ID = new ThreadLocal<>();
+
+    static void log(String message) {
+        String id = REQUEST_ID.get();
+        System.out.println("[req=" + (id == null ? "-" : id) + "] " + message);
+    }
+
+    static void handle(String id, String action, boolean cleanUp) {
+        if (id != null) REQUEST_ID.set(id);
+        try {
+            log(action);
+        } finally {
+            if (cleanUp) REQUEST_ID.remove();
+        }
+    }
+
+    public static void main(String[] args) throws Exception {
+        ExecutorService pool = Executors.newSingleThreadExecutor(); // one thread, reused
+        for (boolean cleanUp : new boolean[] {true, false}) {
+            System.out.println("cleanUp=" + cleanUp);
+            pool.submit(() -> handle("a1", "borrow book 12", cleanUp)).get();
+            pool.submit(() -> handle(null, "nightly job", cleanUp)).get();
+        }
+        pool.shutdown();
+    }
+}
+```
+
+What is new here:
+
+* `ThreadLocal` gives every thread its own value. SLF4J's `MDC` works the same way, with a map of keys and values.
+* The nightly job sets no id. With clean-up it prints `[req=-] nightly job`.
+* Without clean-up the same job prints `[req=a1] nightly job`: it inherited another request's id, which would send
+  an investigator in the wrong direction.
+* The full output is `cleanUp=true`, `[req=a1] borrow book 12`, `[req=-] nightly job`, `cleanUp=false`,
+  `[req=a1] borrow book 12`, `[req=a1] nightly job`.
+
 ## Common mistakes
 
 * **`System.out.println` and `e.printStackTrace()`.** No levels, no timestamps, no control. Use the logger.
@@ -305,6 +369,19 @@ logging:
   the server. Alerting on ERROR only works if ERROR means "someone must act".
 * **String concatenation in DEBUG calls in hot loops.** It builds strings even when DEBUG is off.
 * **DEBUG on `root` in production.** Gigabytes of framework noise and possibly sensitive data.
+
+## Try it yourself
+
+Three drills.
+
+1. **One package louder.** In your Library API set `org.springframework.web` to `DEBUG` and send one request.
+   *Expected:* extra lines showing the mapped controller method, while other packages stay quiet.
+2. **Stack trace or not.** In `jshell` or a test, call `log.error("Failed for {}", 7, new RuntimeException("boom"))`.
+   *Expected:* the message ends with `Failed for 7` and the stack trace follows.
+3. **Follow one request.** Send a request with the header `X-Request-Id: demo-1` and search the log for it.
+   *Expected:* every line of that request shows `[req=demo-1]` and the response carries the same header.
+
+Before you add a log line, ask who will read it and what they will do with it.
 
 ## Mini assignment
 

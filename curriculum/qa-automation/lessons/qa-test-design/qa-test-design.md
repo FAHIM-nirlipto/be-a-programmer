@@ -45,10 +45,22 @@ quiz:
       - "8 characters only"
     answer: 1
     explanation: Two-value BVA covers both edges of the valid range and the nearest invalid values; middle values add little.
+  - type: output
+    question: What does this print (three-value boundary values for the range 5-10)?
+    code: |
+      low, high = 5, 10
+      print([low - 1, low, low + 1, high - 1, high, high + 1])
+    answer: "[4, 5, 6, 9, 10, 11]"
+    explanation: Three-value analysis takes the boundary, the value just outside and the value just inside, at both ends.
+  - type: choice
+    question: "Free delivery starts at 500.00 taka and prices have two decimals. Which is the closest value below the boundary?"
+    options: ["499", "499.90", "499.99", "500.01"]
+    answer: 2
+    explanation: The closest neighbour depends on precision. With two decimals the smallest step is 0.01.
 exercise:
   prompt: >
-    Complete `classify(age)` for the rule "a junior ticket is for ages 3 to 12 inclusive; below 0 or above 120 is
-    invalid; everything else is a regular ticket". Then the program runs a boundary-value test table and prints the
+    Complete `classify(age)` for the rule "ages 0 to 2 are free; a junior ticket is for ages 3 to 12 inclusive; below 0
+    or above 120 is invalid; everything else is a regular ticket". Then the program runs a boundary-value test table and prints the
     result of each case.
   language: python
   starter: |
@@ -186,6 +198,49 @@ for name, value, expected in tests:
 6. Eleven tests cover what thousands of random inputs would not. Change `amount >= 500` to `amount > 500` in the code
    and run it again: exactly the test "BVA first with bonus" fails. That is the power of BVA.
 
+## Another worked example
+
+Boundaries are not only numbers in a range. This time the input is a **date**, so the closest neighbour of a boundary
+is one day away, and we use three-value analysis on both edges of a coupon's validity period.
+
+```python
+from datetime import date, timedelta
+
+START = date(2026, 6, 1)
+END = date(2026, 6, 10)
+
+def coupon_status(order_day):
+    """Requirement: the coupon works from 1 June to 10 June 2026, both days included."""
+    if order_day < START:
+        return "not started"
+    if order_day >= END:
+        return "expired"
+    return "valid"
+
+one_day = timedelta(days=1)
+cases = [
+    (START - one_day, "not started"),
+    (START,           "valid"),
+    (START + one_day, "valid"),
+    (END - one_day,   "valid"),
+    (END,             "valid"),
+    (END + one_day,   "expired"),
+]
+for day, expected in cases:
+    actual = coupon_status(day)
+    mark = "PASS" if actual == expected else "FAIL"
+    print(f"{mark}  {day.isoformat()}  expected={expected:11} actual={actual}")
+```
+
+What is new here:
+
+* The precision of a date is one day, so `timedelta(days=1)` plays the role that `1` played for whole numbers.
+* The cases are built **from the boundaries** (`START`, `END`) instead of being typed one by one.
+* Five lines say `PASS`; only one fails:
+  `FAIL  2026-06-10  expected=valid       actual=expired`.
+* The defect is `>=` where the requirement needs `>`: customers lose the last day of the offer. A test with a date in
+  the middle of the period would never have found it.
+
 ## Common mistakes
 
 * **Forgetting invalid partitions.** Half of real-world defects come from inputs the developer did not expect.
@@ -195,6 +250,19 @@ for name, value, expected in tests:
 * **Wrong precision.** For prices with two decimals, the neighbour of 100.00 is 99.99, not 99.
 * **Deriving expected results from the code.** The code may be wrong; the requirement is the oracle.
 * **Duplicating partitions.** Testing 30, 40 and 50 in the same partition adds time but not information.
+
+## Try it yourself
+
+Three exercises. Write the values on paper first.
+
+1. **Quantity field.** A cart accepts a whole-number quantity from 1 to 10. List the partitions and the two-value
+   boundary values. *Expected:* 3 partitions (below 1, 1-10, above 10) and the values `0, 1, 10, 11`.
+2. **Username length.** A username needs 3 to 15 characters. List the lengths for three-value BVA.
+   *Expected:* `2, 3, 4, 14, 15, 16`.
+3. **Move the defect.** In the coupon code, fix `>=` to `>` and run it. Then change `<` to `<=` and predict which case
+   fails before you run it. *Expected:* first all six `PASS`, then only `2026-06-01` fails.
+
+If a requirement does not say whether an edge is included, ask before you write the expected result.
 
 ## Mini assignment
 

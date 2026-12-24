@@ -33,6 +33,12 @@ stages:
       - { id: fs-react, title: React }
       - { id: fs-state, title: State Management }
       - { id: fs-responsive, title: Responsive Design }
+      - id: fs-accessibility
+        title: "Web Accessibility"
+        summary: "Semantic HTML, keyboard use, contrast and screen readers."
+      - id: fs-nextjs
+        title: "Next.js and Rendering Strategies"
+        summary: "Client, server and static rendering, routing and caching."
   - id: fs-backend
     title: Backend
     modules:
@@ -41,6 +47,9 @@ stages:
       - { id: fs-backend-framework, title: "Java Spring Boot or Python Django" }
       - { id: fs-database-design, title: Database Design }
       - { id: fs-auth, title: Authentication }
+      - id: fs-realtime
+        title: "Real-Time Features"
+        summary: "Polling, server-sent events, WebSockets and reconnecting."
   - id: fs-shipping
     title: Shipping
     modules:

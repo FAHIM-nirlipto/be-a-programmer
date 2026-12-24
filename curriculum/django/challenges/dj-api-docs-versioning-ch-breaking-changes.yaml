@@ -1,0 +1,113 @@
+id: dj-api-docs-versioning-ch-breaking-changes
+title: Will this schema change break the mobile app?
+module: dj-api-docs-versioning
+type: write-code
+difficulty: medium
+minutes: 30
+objective: Classify schema changes as safe or breaking, with different rules for requests and responses.
+lessons: [dj-api-docs-versioning]
+language: python
+instructions: |
+  Write the check that runs in CI before the Campus Events API is released. It receives changes between the old and
+  the new schema and decides whether old clients survive.
+
+  **Input (stdin):** one change per line, in one of these forms. `<where>` is `request` or `response`.
+
+  * `<where> add <field> required`
+  * `<where> add <field> optional`
+  * `<where> remove <field>`
+  * `<where> type <field> <old> <new>`
+  * `<where> required <field>` - the field was optional and is now required
+  * `<where> optional <field>` - the field was required and is now optional
+
+  **Rules:**
+
+  * `remove`: breaking in both places. `type`: breaking in both places, but only if old and new differ.
+  * `add`: breaking only for a **required** field in a **request**.
+  * `required`: breaking in a request, safe in a response.
+  * `optional`: safe in a request, breaking in a response.
+
+  **Output:** for each breaking change, in input order, `BREAKING <where>.<field>`. Then a last line
+  `major version needed` if there was at least one, otherwise `safe to release`. Ignore empty lines.
+starter: |
+  import sys
+
+  breaking = []
+  for line in sys.stdin:
+      parts = line.split()
+      if not parts:
+          continue
+      where, action, field = parts[:3]
+      # TODO: decide whether this change breaks old clients
+      if action == "remove":
+          breaking.append(f"{where}.{field}")
+
+  for item in breaking:
+      print("BREAKING", item)
+  print("safe to release")
+hints:
+  - Imagine an old client. For a request, which body does it still send? For a response, which field does it still read?
+  - Write a function is_breaking(where, action, extra) where extra is the rest of the line after the field name.
+  - "required breaks only when where == 'request'; optional breaks only when where == 'response'. The last line depends on whether the list is empty."
+tests:
+  - name: harmless additions
+    input: "response add seats_left required\nrequest add note optional\n"
+    expected: "safe to release"
+  - name: venue changes from string to object
+    input: "response type venue string object\nresponse add seats_left required\n"
+    expected: "BREAKING response.venue\nmajor version needed"
+  - name: a new required request field
+    input: "request add phone required\nrequest remove fax\n"
+    expected: "BREAKING request.phone\nBREAKING request.fax\nmajor version needed"
+  - name: direction matters for required and optional
+    input: "request required phone\nresponse required phone\nrequest optional capacity\nresponse optional capacity\n"
+    expected: "BREAKING request.phone\nBREAKING response.capacity\nmajor version needed"
+    hidden: true
+  - name: a type change that changes nothing
+    input: "response type id integer integer\n\nrequest type capacity integer integer\n"
+    expected: "safe to release"
+    hidden: true
+  - name: no changes at all
+    input: ""
+    expected: "safe to release"
+    hidden: true
+  - name: order and duplicates are kept
+    input: "response remove venue\nrequest type capacity integer string\nresponse remove venue\n"
+    expected: "BREAKING response.venue\nBREAKING request.capacity\nBREAKING response.venue\nmajor version needed"
+    hidden: true
+explanation: |
+  The whole task is one idea: clients **write** requests and **read** responses. A request rule that becomes stricter
+  (a new required field) breaks clients that still send the old body, while a looser one is harmless. For responses
+  it is the other way round: a stronger promise is harmless, and a weaker one (the field may now be missing) breaks
+  code that relies on it. Removing a request field is treated as breaking here because strict servers reject unknown
+  fields; and even when the server ignores them, the client's data silently disappears.
+solution: |
+  import sys
+
+
+  def is_breaking(where, action, extra):
+      if action == "remove":
+          return True
+      if action == "type":
+          return extra[0] != extra[1]
+      if action == "add":
+          return where == "request" and extra[0] == "required"
+      if action == "required":
+          return where == "request"
+      if action == "optional":
+          return where == "response"
+      return False
+
+
+  breaking = []
+  for line in sys.stdin:
+      parts = line.split()
+      if not parts:
+          continue
+      where, action, field, *extra = parts
+      if is_breaking(where, action, extra):
+          breaking.append(f"{where}.{field}")
+
+  for item in breaking:
+      print("BREAKING", item)
+  print("major version needed" if breaking else "safe to release")

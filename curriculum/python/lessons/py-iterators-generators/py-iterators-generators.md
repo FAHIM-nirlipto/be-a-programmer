@@ -61,6 +61,32 @@ quiz:
     options: ["IndexError", "StopIteration", "EOFError", "ValueError"]
     answer: 1
     explanation: for loops catch StopIteration for you; that is how they know to stop.
+  - type: output
+    question: What does this print?
+    code: |
+      def gen():
+          print("A")
+          yield 1
+          print("B")
+          yield 2
+
+      g = gen()
+      print("start")
+      print(next(g))
+    answer: |
+      start
+      A
+      1
+    explanation: Creating the generator runs nothing. The first next() runs up to the first yield, so B is not printed yet.
+  - type: choice
+    question: You need to loop over the results of a generator twice. What is the best approach for a small amount of data?
+    options:
+      - "Loop twice over the same generator"
+      - "Store list(generator) once and loop over the list twice"
+      - "Call len() on the generator first"
+      - "Catch StopIteration and continue"
+    answer: 1
+    explanation: A generator is single-use. A list keeps the values; for huge data, create the generator again instead.
 exercise:
   prompt: >
     Write a generator `read_numbers(lines)` that yields an `int` for every line that is a valid whole number and
@@ -227,6 +253,49 @@ print(list(itertools.islice(ids("ORD"), 3)))
 6. `yield from other_generator()` (not shown) delegates to another generator; it is handy for flattening nested
    structures.
 
+## Another worked example
+
+The first example filtered lines. Data from a paginated API has another shape: it arrives **page by page**, and you
+want to treat it as one stream while fetching no more pages than you need. A fake `fetch` stands in for the server.
+
+```python
+from itertools import islice
+
+PAGES = {1: ["a1", "a2", "a3"], 2: ["b1", "b2", "b3"], 3: ["c1"]}
+
+
+def fetch(page):
+    print(f"  fetching page {page}")
+    return PAGES.get(page, [])
+
+
+def all_items():
+    page = 1
+    while items := fetch(page):
+        yield from items
+        page += 1
+
+
+print("first four:")
+for item in islice(all_items(), 4):
+    print(item)
+
+print("search:")
+print(next(x for x in all_items() if x.startswith("b")))
+
+print("count:", sum(1 for _ in all_items()))
+```
+
+What is new here:
+
+* **`yield from items`** hands out every element of a page one by one, so the caller never sees page boundaries.
+* **Pages are fetched only on demand.** The message for page 1 appears before `a1`, and page 2 is requested only when
+  the fourth item is needed. Page 3 is never fetched by the `islice` loop, which prints `a1`, `a2`, `a3`, `b1`.
+* **`next(...)` stops at the first match.** The search fetches pages 1 and 2 and prints `b1`.
+* **Every call to `all_items()` starts again** from page 1. The count walks all pages, including the empty page 4 that
+  ends the loop, and prints `count: 7`.
+* `while items := fetch(page):` assigns and tests in one step (the walrus operator, Python 3.8+).
+
 ## Common mistakes
 
 * **Looping an exhausted iterator.** You compute `total = sum(gen)` and later `count = len(list(gen))` -> `0`. If you
@@ -239,6 +308,19 @@ print(list(itertools.islice(ids("ORD"), 3)))
   value is attached to `StopIteration`); a `for` loop never sees it.
 * **Converting to a list "just to be safe".** `list(huge_generator)` throws away the memory benefit. Only
   materialise when you truly need random access or multiple passes.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, and compare with the expected result.
+
+1. **First generator.** Write `evens(limit)` that yields 0, 2, 4, ... below `limit` and print `list(evens(9))`.
+   *Expected:* `[0, 2, 4, 6, 8]`.
+2. **By hand.** Call `iter()` on `"ab"` and then `next()` three times, catching the last error and printing its class
+   name. *Expected:* `a`, `b`, `StopIteration`.
+3. **Pipeline.** Write an endless generator of square numbers 1, 4, 9, ... and print the first one that is greater
+   than 50. *Expected:* `64`.
+
+Add a `print` inside a generator body when you are unsure what runs and when - it makes the pauses visible.
 
 ## Mini assignment
 

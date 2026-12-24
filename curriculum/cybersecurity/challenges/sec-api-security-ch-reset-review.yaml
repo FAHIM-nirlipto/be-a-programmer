@@ -1,0 +1,49 @@
+id: sec-api-security-ch-reset-review
+title: "Code reading: review a password-reset endpoint"
+module: sec-api-security
+type: code-reading
+difficulty: medium
+minutes: 12
+objective: Find a rate limit that can be avoided and two answers that give away too much.
+lessons: [sec-api-security]
+language: python
+instructions: |
+  A colleague asks you to review this endpoint of your own shop before the release. `limiter.allow(key)` returns `False` after
+  five calls with the same key within an hour. The application stands behind your company's proxy, which passes requests on.
+  Sending the SMS costs the company money.
+code: |
+  def request_reset(request, users, limiter, sms):
+      key = request.headers.get("X-Forwarded-For", "unknown")
+      if not limiter.allow(key):
+          return 429, {"error": "too many requests, try again later"}
+
+      user = users.find_by_phone(request.json["phone"])
+      if user is None:
+          return 404, {"error": "no account with this phone number"}
+
+      code = users.create_reset_code(user)      # random, valid for 10 minutes
+      sms.send(user.phone, f"Your code: {code}")
+      return 200, {"message": "code sent", "user": vars(user)}
+question: Which review comment names the real problems?
+options:
+  - "The status codes are wrong: a missing account should be 400 and too many requests should be 503. Apart from that the endpoint can be released, because it has a rate limit, a random code and a short validity"
+  - "The code must be longer and valid for only one minute, and the message must not contain the words 'Your code'; the limiter and the answers are fine"
+  - "The limit depends on a header that the client can invent, the 404 reveals who has an account, and the answer contains the whole user record"
+  - "The endpoint should require a login, so that only the owner of the account can request a new password and strangers cannot trigger an SMS"
+answer: 2
+hints:
+  - "Who writes the value of X-Forwarded-For if a script sends the request?"
+  - "Send two phone numbers, one with an account and one without. What do you learn from the answers?"
+  - "vars(user) turns all attributes of the object into a dictionary. Which attributes could a user object have?"
+explanation: |
+  * **The limit can be avoided.** A script may send another `X-Forwarded-For` with every request, and each new value gets five
+    new attempts. Every attempt costs an SMS and annoys a customer. Use the address that your own proxy has determined, and
+    count **per phone number** too, because this is what must be protected.
+  * **The answer reveals accounts.** With `404` and `200` anybody can test a list of numbers for customers. Always answer the
+    same: "If an account exists, we have sent a code." Pay attention to the time as well: if only real accounts take longer, that
+    is an answer too.
+  * **The record goes out.** `vars(user)` contains everything that the object has, possibly the password hash and the address. The
+    app needs none of it.
+
+  The first two options change details and leave the holes open. The last one sounds safe, but somebody who has forgotten the
+  password cannot log in; this endpoint has to be public, and that is why it needs so much care.

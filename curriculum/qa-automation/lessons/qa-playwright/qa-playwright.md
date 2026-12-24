@@ -53,6 +53,29 @@ quiz:
       - "Use the student created by the previous test"
     answer: 1
     explanation: API setup is fast and reliable; each UI test should exercise only the flow it is about, with its own data.
+  - type: output
+    question: This models a test that forgets to await a click. What does it print?
+    code: |
+      const steps = [];
+      const click = async () => { await null; steps.push("clicked"); };
+      async function run() {
+        const pending = click();
+        steps.push("asserted");
+        await pending;
+        console.log(steps.join(" -> "));
+      }
+      run();
+    answer: "asserted -> clicked"
+    explanation: Without await the next line runs before the action has finished, so the assertion can run too early. Put await in front of every Playwright action and web-first assertion.
+  - type: choice
+    question: "getByRole('button', { name: 'Edit' }).click() fails with a strict mode violation because it matches 20 buttons. What is the best fix?"
+    options:
+      - "Always add .first() to the locator"
+      - "Narrow the locator: first pick the row of the student you want, then the Edit button inside it"
+      - "Add waitForTimeout(3000) before the click"
+      - "Replace it with an absolute XPath"
+    answer: 1
+    explanation: Scoping to the row says which button you mean. first() silences the error but may edit the wrong student.
 exercise:
   prompt: >
     Complete the page object `SearchPage` for a fake page object API. `search(term)` must fill the search box and
@@ -251,6 +274,40 @@ test("admin can change a student's grade", async ({ page, request }) => {
 7. `expect(...).toContainText("8")` keeps retrying until the table re-renders, with no sleeps - the **Assert** step.
 8. The test deletes its data, so it can run in parallel with others and be repeated.
 
+## Another worked example
+
+A student table loads in two pieces: first 8 rows, then all 20. This plain JavaScript program models why a one-time
+check fails, why a retrying assertion passes, and why you must wait for the **final** state. It uses a fake clock, so
+it finishes instantly.
+
+```javascript
+// A model of a web-first assertion: read again and again until it matches or time runs out.
+let now = 0; // fake milliseconds
+const rows = () => (now < 300 ? 0 : now < 700 ? 8 : 20); // the table loads in two pieces
+
+function expectCount(read, expected, timeout = 5000, interval = 100) {
+  for (now = 0; now <= timeout; now += interval) {
+    if (read() === expected) return `passed at ${now} ms`;
+  }
+  return `failed: expected ${expected}, got ${read()} after ${timeout} ms`;
+}
+
+now = 0;
+console.log("one-time check:", rows() === 20 ? "passed" : `failed, got ${rows()}`);
+console.log("retrying 20:", expectCount(rows, 20));
+console.log("retrying 25:", expectCount(rows, 25, 1000));
+now = 500;
+console.log("rows visible at 500 ms:", rows());
+```
+
+What is new here:
+
+* The one-time check reads the table only once, at 0 ms, and prints `one-time check: failed, got 0`.
+* The retrying version prints `retrying 20: passed at 700 ms` - it waited exactly as long as needed.
+* A wrong expectation still fails after the timeout: `retrying 25: failed: expected 25, got 20 after 1000 ms`.
+* The last line is `rows visible at 500 ms: 8`. A test that only waits for "some rows" would continue here with
+  half a table, so assert the exact count or the last thing that appears.
+
 ## Common mistakes
 
 * **Fixed sleeps** (`waitForTimeout`) - the number one cause of slow and flaky suites.
@@ -260,6 +317,19 @@ test("admin can change a student's grade", async ({ page, request }) => {
 * **Tests that depend on each other** or on shared accounts and data. Use isolated contexts and per-test data.
 * **Everything through the UI.** Set up and verify via API where possible; keep UI steps for what you are testing.
 * **Ignoring traces.** Turn on `trace: 'on-first-retry'` and read the trace before "fixing" a flaky test with retries.
+
+## Try it yourself
+
+Three short drills, from easy to harder.
+
+1. **User-facing locators.** Write locators for an input labelled "Email" and a button named "Log in". *Expected:*
+   `page.getByLabel('Email')` and `page.getByRole('button', { name: 'Log in' })`.
+2. **A table that is too slow.** In the worked example above, make the second piece arrive at `6000` ms instead of
+   `700`. *Expected:* `retrying 20: failed: expected 20, got 8 after 5000 ms`.
+3. **Empty state.** On paper, write a Playwright test that searches for `zzz` and checks that nothing is found.
+   *Expected:* it asserts a visible "no results" message and `toHaveCount(0)` on the rows, with no `waitForTimeout`.
+
+A count of zero is also true before the page has loaded anything, which is why the message matters.
 
 ## Mini assignment
 

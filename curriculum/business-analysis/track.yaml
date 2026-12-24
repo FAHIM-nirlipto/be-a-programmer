@@ -1,0 +1,83 @@
+id: business-analysis
+title: "Business Analyst"
+tagline: "Discover what the business really needs and write it so clearly that it can be built and tested."
+icon: clipboard-list
+color: "#84cc16"
+order: 15
+description: "Business analysts connect people who have a problem with people who can solve it. You will learn to find the real need, elicit and write requirements, model processes and data, analyse with SQL, specify APIs and business rules, and support testing and adoption. You will turn rules into small runnable programs and query sample databases, because the fastest way to find a gap in a requirement is to execute it. The cases cover banking, retail, education and government services."
+prerequisites: [fundamentals]
+languages: [python, sql]
+estimatedHours: 150
+outcomes:
+  - "Separate a stated wish from the real need and describe the gap between today and the goal."
+  - "Run interviews and workshops and write complete, testable requirements."
+  - "Model processes with BPMN, behaviour with use cases and data with ER diagrams."
+  - "Answer business questions with SQL and present the result with its limits."
+  - "Trace every requirement from goal to test and manage changes to it."
+readiness:
+  - "A developer and a tester can read your requirement and understand the same thing."
+  - "You can draw a process you just heard about and find the missing exception."
+  - "You can show the cost and benefit of a proposal, including the option to do nothing."
+portfolio:
+  - "A requirements package for one realistic system: context, process models, stories, rules, data model and traceability matrix."
+  - "A short data analysis with SQL that ends in a clear recommendation."
+interview: business-analysis
+stages:
+  - id: ba-foundations
+    title: "Understand the Need"
+    summary: "The role, the problem and the people."
+    modules:
+      - id: ba-intro
+        title: "What a Business Analyst Does"
+        summary: "Needs, value, change, and working next to a PM and a product owner."
+      - id: ba-problem-analysis
+        title: "Problem and Root Cause Analysis"
+        summary: "Five whys, fishbone, Pareto and gap analysis."
+      - id: ba-stakeholders-elicitation
+        title: "Stakeholders and Elicitation"
+        summary: "Interviews, workshops, observation, document analysis and conflict."
+  - id: ba-requirements-stage
+    title: "Write Requirements"
+    summary: "Say exactly what is needed, without designing too early."
+    modules:
+      - id: ba-requirements
+        title: "Good Requirements"
+        summary: "Business, stakeholder, functional and quality requirements, BRD and SRS."
+      - id: ba-user-stories
+        title: "User Stories and Acceptance Criteria"
+        summary: "INVEST, story splitting, Given-When-Then and edge cases."
+      - id: ba-business-rules
+        title: "Business Rules and Decision Tables"
+        summary: "Find missing and conflicting rules before the code does."
+  - id: ba-modelling
+    title: "Model and Analyse"
+    summary: "Pictures and data that expose what text hides."
+    modules:
+      - id: ba-process-bpmn
+        title: "Process Modelling with BPMN"
+        summary: "As-is, to-be, gateways, lanes, exceptions and waste."
+      - id: ba-use-cases-uml
+        title: "Use Cases and UML"
+        summary: "Use cases, activity, sequence and state diagrams."
+      - id: ba-data-modelling
+        title: "Data Modelling for Analysts"
+        summary: "Entities, relationships, a data dictionary and data quality."
+      - id: ba-sql-analysis
+        title: "SQL for Business Questions"
+        summary: "From a vague question to a checked query."
+      - id: ba-reporting-dashboards
+        title: "KPIs, Reports and Dashboards"
+        summary: "Definitions, honest charts and decisions."
+  - id: ba-professional
+    title: "Deliver the Change"
+    summary: "Specify, justify, test and support the solution."
+    modules:
+      - id: ba-api-integration
+        title: "APIs and Integration for Analysts"
+        summary: "Read JSON, map fields and specify errors."
+      - id: ba-business-case
+        title: "Business Case and Solution Options"
+        summary: "Cost, benefit, payback, NPV, risk and buy or build."
+      - id: ba-uat-traceability-careers
+        title: "UAT, Traceability and Careers"
+        summary: "Trace, accept, manage change, and get the first BA job."

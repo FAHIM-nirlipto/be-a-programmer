@@ -1,0 +1,117 @@
+id: ba-user-stories-ch-renew-book
+title: "Build it from the acceptance criteria"
+module: ba-user-stories
+type: build-feature
+difficulty: medium
+minutes: 25
+objective: "Turn a user story with rules and scenarios into a small working feature, including the boundaries."
+lessons: [ba-user-stories]
+language: python
+instructions: |
+  Now you sit on the other side of the table: somebody wrote the story, you build it. Everything you need is in the text.
+
+  ```text
+  LIB-12  Renew a borrowed book
+  As a student who has not finished a book
+  I want to renew it from home
+  so that I do not have to travel to the library only for a stamp.
+
+  R1  A book that another student has reserved cannot be renewed.
+  R2  A book can be renewed at most 2 times.
+  R3  A book that is more than 7 days late cannot be renewed.
+  R4  A renewal gives 14 more days, counted from the old due day.
+  R5  If several rules refuse, the student sees only the first reason, in the order R1, R2, R3.
+
+  Scenario: renewed on time             Scenario: exactly 7 days late
+    Given due day 100, 0 renewals         Given due day 100, 1 renewal
+    And   nobody has reserved it          And   nobody has reserved it
+    When  the student renews on day 95    When  the student renews on day 107
+    Then  "renewed until day 114"         Then  "renewed until day 114"
+  ```
+
+  Input: each line holds the due day, the day of today, the number of renewals so far and `yes` or `no` for reserved. The last line is
+  `END`. For each line print one of:
+
+  * `renewed until day X`
+  * `refused: reserved`
+  * `refused: renewal limit`
+  * `refused: too late`
+
+  Example input:
+
+  ```text
+  100 95 0 no
+  100 107 1 no
+  100 95 0 yes
+  END
+  ```
+
+  Output:
+
+  ```text
+  renewed until day 114
+  renewed until day 114
+  refused: reserved
+  ```
+starter: |
+  def renew(due_day, today, renewals, reserved):
+      # TODO: apply R1 to R5
+      return ""
+
+  while True:
+      line = input()
+      if line == "END":
+          break
+      due_day, today, renewals, reserved = line.split()
+      print(renew(int(due_day), int(today), int(renewals), reserved == "yes"))
+hints:
+  - "Write one if for each refusal, in the order R5 demands. Each if returns immediately."
+  - "\"At most 2 times\" means: with 2 renewals so far, another one is refused. \"More than 7 days late\" means: 7 is still fine."
+  - "Late days are today - due_day. The new due day is due_day + 14, not today + 14."
+tests:
+  - name: scenarios from the story
+    input: "100 95 0 no\n100 107 1 no\n100 95 0 yes\nEND\n"
+    expected: "renewed until day 114\nrenewed until day 114\nrefused: reserved"
+  - name: renewal limit
+    input: "50 48 1 no\n50 48 2 no\nEND\n"
+    expected: "renewed until day 64\nrefused: renewal limit"
+  - name: too late
+    input: "30 38 0 no\nEND\n"
+    expected: "refused: too late"
+  - name: several reasons, only the first is shown
+    input: "30 60 2 yes\n30 60 2 no\nEND\n"
+    expected: "refused: reserved\nrefused: renewal limit"
+    hidden: true
+  - name: more than the limit and just late enough
+    input: "200 200 3 no\n200 208 1 no\n200 207 1 no\nEND\n"
+    expected: "refused: renewal limit\nrefused: too late\nrenewed until day 214"
+    hidden: true
+  - name: no requests
+    input: "END\n"
+    expected: ""
+    hidden: true
+explanation: |
+  Each rule became one line of code, and rule R5 decided the order of the lines. That is what a good story feels like to a developer.
+
+  The words "at most" and "more than" carry the boundaries. In the second scenario the author wrote the case "exactly 7 days late" on purpose,
+  because that is where two readers would have disagreed. The story also answers a question many people forget: does the new date count from today or
+  from the old due day?
+
+  One question is still open. A student who renews 7 days late gets a book that is due only 7 days later, and perhaps a fine. Does the library want that? As
+  an analyst you would ask before the sprint starts.
+solution: |
+  def renew(due_day, today, renewals, reserved):
+      if reserved:
+          return "refused: reserved"
+      if renewals >= 2:
+          return "refused: renewal limit"
+      if today - due_day > 7:
+          return "refused: too late"
+      return f"renewed until day {due_day + 14}"
+
+  while True:
+      line = input()
+      if line == "END":
+          break
+      due_day, today, renewals, reserved = line.split()
+      print(renew(int(due_day), int(today), int(renewals), reserved == "yes"))

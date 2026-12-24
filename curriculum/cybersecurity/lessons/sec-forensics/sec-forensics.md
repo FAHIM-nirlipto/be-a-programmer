@@ -55,6 +55,25 @@ quiz:
       - "15:07 UTC"
     answer: 1
     explanation: Correct the clock drift (09:14 - 7 min = 09:07 local), then convert UTC+6 to UTC (09:07 - 6 h = 03:07). Always record drift and time zone when you acquire a system.
+  - type: output
+    question: What does this print?
+    code: |
+      import hashlib
+      h = hashlib.sha256()
+      h.update(b"auth ")
+      h.update(b"log")
+      print(h.hexdigest() == hashlib.sha256(b"auth log").hexdigest())
+    answer: "True"
+    explanation: Feeding the data in pieces gives the same hash as feeding it all at once. That is why a very large disk image can be hashed chunk by chunk.
+  - type: choice
+    question: The hash of your working copy no longer matches the value in the custody record. What does that tell you?
+    options:
+      - "Exactly which line was edited"
+      - "Who edited the file"
+      - "That the data differs from what was acquired, but not what changed, who changed it or why"
+      - "Nothing, because hashes often change by themselves"
+    answer: 2
+    explanation: A mismatch only proves a difference. Stop using that copy, make a fresh verified one from the preserved original and record what happened.
 exercise:
   prompt: >
     The script should verify two evidence files against the hashes recorded at acquisition, but it reports every file
@@ -217,6 +236,50 @@ with open("disk.img", "rb") as f:          # needs a real file, so not run here
 5. A mismatch does not tell you *what* changed, only *that* something did. You then go back to the preserved
    original and make a fresh, verified copy.
 
+## Another worked example
+
+A hash protects the evidence file, but what protects the **custody record** itself? Somebody could rewrite an old
+entry. One answer is a **hash chain**: every entry stores the hash of the entry before it, so a change in the past
+breaks the links after it.
+
+```python
+import hashlib
+import json
+
+def entry_hash(entry):
+    text = json.dumps(entry, sort_keys=True)          # same entry, same text
+    return hashlib.sha256(text.encode()).hexdigest()
+
+def add(chain, who, action):
+    previous = entry_hash(chain[-1]) if chain else "start"
+    chain.append({"who": who, "action": action, "previous": previous})
+
+def first_broken_link(chain):
+    for number in range(1, len(chain)):
+        if chain[number]["previous"] != entry_hash(chain[number - 1]):
+            return number + 1                         # entries are counted from 1
+    return None
+
+chain = []
+add(chain, "Rina", "copied auth.log from web1")
+add(chain, "Tamim", "received the copy")
+add(chain, "Nadia", "analysed the copy")
+print("broken at entry:", first_broken_link(chain))
+
+chain[0]["who"] = "Someone else"                      # history is rewritten
+print("broken at entry:", first_broken_link(chain))
+```
+
+What is new here:
+
+* The first run prints `broken at entry: None`: every entry agrees with the one before it.
+* After the old name is changed it prints `broken at entry: 2`, because entry 2 still remembers the hash of the
+  original entry 1.
+* `sort_keys=True` matters. The same data must always be turned into the same text, or the hashes would differ for
+  no real reason.
+* A chain alone does not protect the **last** entry, and someone who can edit the whole record can recompute every
+  link. Keep a copy of the latest hash somewhere else, for example in a signed note or with a second person.
+
 ## Common mistakes
 
 * **Analysing the original** - every tool you run may change it.
@@ -227,6 +290,18 @@ with open("disk.img", "rb") as f:          # needs a real file, so not run here
 * **Undocumented steps.** If it is not written in the custody record or case notes, it did not happen.
 * **Jumping to conclusions.** A file's timestamp shows when it changed, not who changed it - attackers can even
   alter timestamps. Corroborate with independent sources (central logs, network records).
+
+## Try it yourself
+
+Three short drills. Use only text and files that you created yourself.
+
+1. **Fingerprint.** Print the first 8 characters of the SHA-256 of `b"hello"`. *Expected:* `2cf24dba`.
+2. **One letter.** Compare the full hashes of `b"hello"` and `b"Hello"` with `==` and print the result.
+   *Expected:* `False`.
+3. **Correct the clock.** A laptop set to UTC+6 was 3 minutes slow, and it shows 14:00 for an event. Work out the
+   real UTC time. *Expected:* `08:03`.
+
+Write every step down as you go, as you would in a custody record.
 
 ## Mini assignment
 

@@ -1,0 +1,45 @@
+id: fund-problem-solving-ch-smallest-failing-case
+title: Which small case exposes the bug?
+module: fund-problem-solving
+type: code-reading
+difficulty: medium
+minutes: 10
+objective: Choose test cases by thinking about the rules, and find the one input for which a plausible function is wrong.
+lessons: [fund-problem-solving]
+language: python
+instructions: |
+  A tea stall writes down its result for every day in taka. A loss is a **negative** number. The task was:
+
+  > Return the number of the day with the best result (days are counted from 1). If several days share the best result,
+  > return the first of them. The list always has at least one day.
+
+  Read the function and trace each of the four inputs by hand, first with the rule and then with the code.
+code: |
+  def best_day(results):
+      best = 0
+      day = 0
+      for number, amount in enumerate(results, start=1):
+          if amount > best:
+              best = amount
+              day = number
+      return day
+question: For which input does the function break the rule?
+options:
+  - "`[300, 300, 120]`, because two days share the best result"
+  - "`[-40, 90, -10]`, because the list mixes losses and a profit"
+  - "`[-50, -20, -70]`, because no amount is ever larger than the starting value of best"
+  - "`[250]`, because a list with a single day has nothing to compare"
+answer: 2
+hints:
+  - Write best and day after every round for each list. Which list never enters the if-block?
+  - An accumulator needs a starting value that cannot distort the result. Is 0 such a value here?
+explanation: |
+  For `[-50, -20, -70]` the best result is -20 on day 2. The code starts with `best = 0`, no amount is larger than 0, and
+  the function returns 0 - a day that does not exist. The starting value silently claims "there was already a day with
+  the result 0".
+
+  The other lists are fine. With `[300, 300, 120]` the `>` keeps the first of two equal days, exactly as required. With
+  `[-40, 90, -10]` the 90 is above 0 and is found. With `[250]` the first round sets day 1.
+
+  Repair: start with `best = results[0]` and `day = 1`. Notice how the failing case was found: not by trying many numbers,
+  but by asking which **kind** of input the rule allows and the examples did not show.

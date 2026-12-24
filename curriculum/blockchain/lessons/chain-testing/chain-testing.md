@@ -55,6 +55,29 @@ quiz:
       - "The contract is ready for real funds, because no line is left that could behave in an unexpected way"
     answer: 0
     explanation: Coverage shows what was not tested. A line that ran without a useful assertion is still unproven.
+  - type: output
+    question: This campaign stores only the successful calls. What does it print?
+    code: |
+      balance, done = 0, []
+      for call, amount in [("withdraw", 5), ("withdraw", 2), ("deposit", 3), ("withdraw", 4)]:
+          if call == "deposit":
+              balance += amount
+          elif amount <= balance:
+              balance -= amount
+          else:
+              continue
+          done.append(call)
+      print(len(done), balance)
+    answer: "1 3"
+    explanation: Three withdrawals ask for more than the balance and are skipped, so only the deposit succeeds. If most calls in a real campaign revert like this, it tests almost nothing.
+  - type: choice
+    question: A test computes the expected fee with the same formula that the contract uses. Why is that weak?
+    options:
+      - "The test runs twice as slowly"
+      - "If the formula is wrong, the test repeats the mistake and still passes"
+      - "Foundry does not allow arithmetic inside a test"
+    answer: 1
+    explanation: A test is useful when it knows the right answer independently. Check a property, such as fee plus payout equals the amount, or use values worked out by hand.
 exercise:
   prompt: >
     The fuzzer below calls `check` with random amounts but the property only says that the fee is not negative. Replace
@@ -263,6 +286,58 @@ that your frontend will use. Many teams use both tools.
 For a fork test, pin the block:
 `forge test --fork-url $RPC_URL --fork-block-number 18000000`.
 
+## Another worked example
+
+A shop owner asks you to test that only the owner can change a price. A weak test only checks that "some error
+happened", and it can pass for the wrong reason. This model runs both kinds of check against the same calls.
+
+```python
+class NotOwner(Exception):
+    pass
+
+
+class BadPrice(Exception):
+    pass
+
+
+class Shop:
+    def __init__(self, owner):
+        self.owner, self.price = owner, 10
+
+    def set_price(self, caller, price):
+        if price <= 0:
+            raise BadPrice()
+        if caller != self.owner:
+            raise NotOwner()
+        self.price = price
+
+
+def outcome(caller, price):
+    shop = Shop("alice")
+    try:
+        shop.set_price(caller, price)
+    except (NotOwner, BadPrice) as error:
+        return type(error).__name__
+    return "ok"
+
+
+cases = [("alice", 25, "ok"), ("mallory", 25, "NotOwner"), ("mallory", 0, "NotOwner")]
+for caller, price, expected in cases:
+    got = outcome(caller, price)
+    weak = (got == "ok") == (expected == "ok")   # only asks "did it fail?"
+    print(caller, price, got, "weak", weak, "exact", got == expected)
+```
+
+What is new here:
+
+* The cases are a table. Adding one more caller or value is one line, not one more function.
+* Every case builds its own `Shop`, which does the job of `setUp`.
+* The third case fails for a different reason than the test intended: the price check runs before the owner check. The
+  weak test passes and hides this; the exact test reports it.
+* The test found a question to settle. Here you would move the owner check first, so that strangers learn nothing else.
+* The output is `alice 25 ok weak True exact True`, then `mallory 25 NotOwner weak True exact True`, then
+  `mallory 0 BadPrice weak True exact False`.
+
 ## Common mistakes
 
 * **Testing only success.** Missing access control passes every happy-path test.
@@ -271,6 +346,19 @@ For a fork test, pin the block:
 * **Copying the contract's formula into the test.** Both will have the same mistake. Check a property instead.
 * **An unpinned fork.** It breaks at random and teaches the team to ignore red tests.
 * **Treating 100% coverage as the goal.** Delete one `require` and run the tests. If nothing fails, a test is missing.
+
+## Try it yourself
+
+Use the Python models above. Predict each result before you run it.
+
+1. In the `Shop` model, move the owner check above the price check and run the table again. *Expected:* all three
+   lines end with `exact True`.
+2. Call `campaign(True, runs=50, depth=1)` and `campaign(False, runs=50, depth=1)` for the vault. *Expected:* both
+   return `held for 50 runs`, because one call on an empty vault cannot create credit.
+3. Write a property check for `half = lambda n: (n // 2, n - n // 2)`: the two parts add up to `n` and differ by at
+   most 1. Try every `n` from 0 to 999 and print the number of failures. *Expected:* `0`.
+
+A test that has never failed has not proved much yet. Break the code on purpose once and watch the test turn red.
 
 ## Mini assignment
 

@@ -51,6 +51,23 @@ quiz:
       - "list(Registration.objects.all())"
     answer: 2
     explanation: exists() generates SELECT 1 ... LIMIT 1 and stops at the first match instead of loading or counting rows.
+  - type: output
+    question: This mimics the query count of prefetch_related. What does it print?
+    code: |
+      events = 40
+      relations = ["registrations", "tags", "sponsors"]
+      print(1 + len(relations), 1 + events * len(relations))
+    answer: "4 121"
+    explanation: Prefetching costs one query for the list plus one per relation, no matter how many events there are. Loading each relation lazily costs one query per event per relation.
+  - type: choice
+    question: An export needs only the id and title of 500,000 events. Which queryset is the better choice?
+    options:
+      - "Event.objects.all(), then read obj.id and obj.title"
+      - "Event.objects.values_list('id', 'title').iterator(chunk_size=2000)"
+      - "Event.objects.prefetch_related('title')"
+      - "list(Event.objects.select_related('venue'))"
+    answer: 1
+    explanation: values_list returns small tuples instead of model objects, and iterator() streams them in chunks, so memory stays low.
 exercise:
   prompt: >
     The fake database below counts queries. The loop fetches each event's venue separately, so 5 events cost 6
@@ -270,6 +287,44 @@ class EventListQueryTests(APITestCase):
 7. In development, `django-debug-toolbar` (HTML views) or logging `django.db.backends` at DEBUG level shows every
    query; `connection.queries` holds them when `DEBUG=True`.
 
+## Another worked example
+
+An organiser report needs each venue with its number of events. The first idea asks the database once per venue.
+This script uses a real SQLite database to compare it with a single `GROUP BY` query, which is what `annotate(Count())`
+produces.
+
+```python
+import sqlite3
+
+db = sqlite3.connect(":memory:")
+db.executescript("""
+    CREATE TABLE venue (id INTEGER PRIMARY KEY, name TEXT);
+    CREATE TABLE event (id INTEGER PRIMARY KEY, venue_id INTEGER);
+    INSERT INTO venue VALUES (1, 'Main Hall'), (2, 'Lab 2'), (3, 'Cafe');
+    INSERT INTO event (venue_id) VALUES (1), (1), (1), (2);
+""")
+queries = []
+db.set_trace_callback(queries.append)
+
+slow = [(name, db.execute("SELECT COUNT(*) FROM event WHERE venue_id = ?", (vid,)).fetchone()[0])
+        for vid, name in db.execute("SELECT id, name FROM venue ORDER BY id").fetchall()]
+print(slow, "queries:", len(queries))
+
+queries.clear()
+fast = db.execute("""
+    SELECT v.name, COUNT(e.id) FROM venue v LEFT JOIN event e ON e.venue_id = v.id
+    GROUP BY v.id ORDER BY v.id
+""").fetchall()
+print(fast, "queries:", len(queries))
+```
+
+What is new here:
+
+* `set_trace_callback` records every SQL statement, the same idea as `connection.queries` in Django.
+* `LEFT JOIN` keeps a venue with no events, so `Cafe` shows 0. An inner join would silently drop it.
+* `COUNT(e.id)` counts only real matches, while `COUNT(*)` would report 1 for the empty venue.
+* The output is `[('Main Hall', 3), ('Lab 2', 1), ('Cafe', 0)] queries: 4`, then the same list with `queries: 1`.
+
 ## Going further
 
 **Read the SQL Django writes.** `print(queryset.query)` shows the SQL of a queryset (useful, though parameters are
@@ -324,6 +379,20 @@ Redis module).
   venue columns into the result.
 * **Fixing the list endpoint and forgetting the detail endpoint.** `retrieve()` uses the same `get_queryset()` in a
   ViewSet, which helps - but custom `@action` methods that build their own querysets need the same care.
+
+## Try it yourself
+
+Change the SQLite script from the worked example.
+
+1. Add two more venues with no events and run it again.
+   *Expected:* the first version reports `queries: 6` and the second still reports `queries: 1`.
+2. Replace `LEFT JOIN` with `JOIN` in the second query.
+   *Expected:* venues without events disappear from the result.
+3. Print `db.execute("EXPLAIN QUERY PLAN SELECT * FROM event WHERE venue_id = 1").fetchall()`, then run
+   `CREATE INDEX event_venue ON event (venue_id)` and print the plan again.
+   *Expected:* the first plan says `SCAN event`, the second says `SEARCH event USING` the index.
+
+Measure before and after every change; a guess is not a measurement.
 
 ## Mini assignment
 

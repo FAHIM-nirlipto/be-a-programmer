@@ -59,6 +59,27 @@ quiz:
       - "A copy of the whole list"
     answer: 1
     explanation: The next reference is what links the nodes together; the last node's next is None.
+  - type: output
+    question: What does this print?
+    code: |
+      stack = []
+      for ch in "abc":
+          stack.append(ch)
+      out = ""
+      while stack:
+          out += stack.pop()
+      print(out)
+    answer: "cba"
+    explanation: A stack returns items in the opposite order of insertion, which is why it can reverse a sequence.
+  - type: choice
+    question: Two different keys of a hash map land in the same bucket. What happens?
+    options:
+      - "The second key overwrites the first"
+      - "The program raises an error"
+      - "Both are stored and the keys are compared to tell them apart"
+      - "The second key is ignored"
+    answer: 2
+    explanation: This is a collision. The map keeps both entries and uses key equality to find the right one. Many collisions make lookups slower, not wrong.
 exercise:
   prompt: >
     Complete the `push` and `pop` methods of the Stack class (use the Python list stored in self._items). The
@@ -262,6 +283,44 @@ LinkedList<Integer> list = new LinkedList<>();  list.addFirst(7);               
 Map<String, Integer> stock = new HashMap<>();   stock.put("kiwi", 40);  stock.get("kiwi");
 ```
 
+## Another worked example
+
+Computers share one processor among many programs by giving each a short turn. This is called **round robin**
+scheduling, and a queue does it naturally: take the job at the front, work on it for a while, and if it is not
+finished, put it at the back. Here a printer prints at most 3 pages per turn.
+
+```python
+from collections import deque
+
+PAGES_PER_TURN = 3
+jobs = deque([("report", 5), ("ticket", 1), ("thesis", 8)])
+turns = {}
+finished = []
+
+while jobs:
+    name, pages = jobs.popleft()
+    printed = min(pages, PAGES_PER_TURN)
+    remaining = pages - printed
+    turns[name] = turns.get(name, 0) + 1
+    print(f"{name}: printed {printed}, left {remaining}")
+    if remaining > 0:
+        jobs.append((name, remaining))      # back of the line
+    else:
+        finished.append(name)
+
+print("finished order:", finished)
+print("turns:", turns)
+```
+
+What is new here:
+
+* The same job can leave the queue and join it again. The queue is never searched; we only use both ends.
+* The one-page `ticket` does not wait for the whole report: it finishes in its first turn, so short jobs are not
+  stuck behind long ones.
+* A dictionary (hash map) counts the turns, showing two structures working together, each for what it does best.
+* The output lists six turns, then `finished order: ['ticket', 'report', 'thesis']` and
+  `turns: {'report': 2, 'ticket': 1, 'thesis': 3}`.
+
 ## Common mistakes
 
 * **Using `list.pop(0)` as a queue.** It works but is O(n) per call; use `deque.popleft()`.
@@ -272,6 +331,19 @@ Map<String, Integer> stock = new HashMap<>();   stock.put("kiwi", 40);  stock.ge
 * **Mutable hash-map keys.** Lists cannot be dict keys because their hash would change when they change. Use tuples.
 * **Choosing by habit.** Ask which operations dominate: lookup by key → hash map; most recent first → stack;
   arrival order → queue; frequent inserts at the front → linked list or deque.
+
+## Try it yourself
+
+Three short drills.
+
+1. **Reverse with a stack.** Push every character of `"stack"` onto a list and pop until it is empty, joining the
+   results. *Expected:* `kcats`.
+2. **Queue order.** Add `1, 2, 3` to a `deque`, remove one from the front, add `4`, then print the rest as a list.
+   *Expected:* `[2, 3, 4]`.
+3. **Count the nodes.** Add a `size()` method to the `LinkedList` class that walks the chain, and call it on the
+   list of songs. *Expected:* `3`.
+
+Draw the boxes and arrows on paper before you write linked list code - it prevents most mistakes.
 
 ## Mini assignment
 

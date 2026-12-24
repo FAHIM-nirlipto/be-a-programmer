@@ -48,6 +48,32 @@ quiz:
       - "assert raises(withdraw(-5))"
     answer: 1
     explanation: pytest.raises fails the test if the expected exception is NOT raised, and can also check the message with match=.
+  - type: output
+    question: A yield fixture is a generator. What does this print?
+    code: |
+      log = []
+
+      def cart_fixture():
+          log.append("setup")
+          yield "cart"
+          log.append("teardown")
+
+      fixture = cart_fixture()
+      value = next(fixture)
+      log.append(f"test uses {value}")
+      next(fixture, None)
+      print(", ".join(log))
+    answer: "setup, test uses cart, teardown"
+    explanation: The first next() runs up to yield, the test works with the yielded value, and the second next() resumes the function after yield.
+  - type: choice
+    question: A session-scoped fixture returns a list of users. One test removes a user, and another test fails only when it runs after that one. What is the best fix?
+    options:
+      - "Reorder the files so the failing test runs first"
+      - "Give every test its own data, for example by making the fixture function-scoped"
+      - "Add automatic retries to the failing test"
+      - "Mark the failing test as slow"
+    answer: 1
+    explanation: The tests share a mutable object. Reordering hides the problem until the order changes again.
 exercise:
   prompt: >
     Complete `run_parametrized(test_name, func, cases)`: for each `(case_id, args, expected)` call `func(*args)` and
@@ -244,6 +270,58 @@ for amount, expected in [(1, 999), (1000, 0), (1001, "error"), (0, "error")]:
 6. The runnable version shows the same structure by hand: a fresh object per case (a fixture), a table of inputs and
    expected outcomes (parametrisation), and expected exceptions mapped to `"error"`.
 
+## Another worked example
+
+A payment function retries when the gateway times out. A real gateway cannot be asked to time out on demand, so the
+test passes in a **fake** one that answers from a script. This version runs without pytest.
+
+```python
+class FakeGateway:
+    def __init__(self, replies):
+        self.replies = list(replies)
+        self.calls = []
+
+    def charge(self, amount):
+        self.calls.append(amount)
+        reply = self.replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+def pay(gateway, amount, attempts=3):
+    if amount <= 0:
+        raise ValueError("amount must be positive")
+    for attempt in range(1, attempts + 1):
+        try:
+            return f"{gateway.charge(amount)} on attempt {attempt}"
+        except TimeoutError:
+            pass
+    return "gave up"
+
+cases = {
+    "first-try": (["paid"], 500),
+    "one-timeout": ([TimeoutError(), "paid"], 500),
+    "gateway-down": ([TimeoutError()] * 3, 500),
+    "bad-amount": ([], 0),
+}
+for case_id, (replies, amount) in cases.items():
+    gateway = FakeGateway(replies)          # fresh fake, like a function-scoped fixture
+    try:
+        result = pay(gateway, amount)
+    except ValueError as error:
+        result = f"ValueError: {error}"
+    print(f"{case_id:13} calls={len(gateway.calls)} -> {result}")
+```
+
+What is new here:
+
+* The fake records every call, so the test can check **how often** the gateway was used, not only the result.
+* The output shows `calls=1 -> paid on attempt 1`, `calls=2 -> paid on attempt 2`, `calls=3 -> gave up` and, for the
+  bad amount, `calls=0 -> ValueError: amount must be positive`.
+* `calls=0` proves that invalid input never reaches the gateway.
+* A real payment must not be retried blindly: a timeout does not prove that no money moved. Ask how the gateway
+  prevents a double charge (usually an idempotency key).
+
 ## Common mistakes
 
 * **Tests that share state** through module-level objects. Use function-scoped fixtures for anything mutable.
@@ -252,6 +330,19 @@ for amount, expected in [(1, 999), (1000, 0), (1001, "error"), (0, "error")]:
 * **Asserting too little** (`assert response`) or too much in one test. One behaviour per test, with precise asserts.
 * **Session-scoped fixtures returning mutable objects** that tests modify - one test then breaks another.
 * **Hidden network or time dependencies** in unit tests. Fake them, or mark such tests and run them separately.
+
+## Try it yourself
+
+Three short drills, from easy to harder.
+
+1. **Discovery.** Which of `test_login.py`, `login_test.py` and `check_login.py` does pytest collect by default?
+   *Expected:* the first two.
+2. **Parametrise VAT.** Write one parametrised test for the pairs `(0, 0)`, `(100, 15.0)` and `(200, 30.0)` using the
+   `vat` function from the exercise, and run `pytest -v`. *Expected:* three `PASSED` lines and `3 passed`.
+3. **Two timeouts.** In the worked example above, add the case `"two-timeouts"` with two `TimeoutError()` replies and
+   then `"paid"`. *Expected:* `calls=3 -> paid on attempt 3`.
+
+When a test needs something slow or unreliable, ask what a fake of it must record.
 
 ## Mini assignment
 

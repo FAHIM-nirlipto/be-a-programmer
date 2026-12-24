@@ -49,6 +49,25 @@ quiz:
     options: ['echo "done" > log.txt', 'echo "done" >> log.txt', 'echo "done" | log.txt', 'echo "done" < log.txt']
     answer: 1
     explanation: "> replaces the file's content; >> adds to the end. This works in both bash and PowerShell."
+  - type: output
+    question: This Python program imitates `sort | uniq -c`. What does it print?
+    code: |
+      from collections import Counter
+      for name, count in sorted(Counter(["rina", "karim", "rina"]).items()):
+          print(count, name)
+    answer: |
+      1 karim
+      2 rina
+    explanation: Counter counts repeated items, and sorted puts the names in alphabetical order, so karim comes first.
+  - type: choice
+    question: "`app.py` must use one database on your laptop and another on the server, with the same code. What is the usual solution?"
+    options:
+      - "Keep two copies of the code"
+      - "Read the database address from an environment variable"
+      - "Edit the file by hand on the server after every change"
+      - "Put both passwords in the Git repository"
+    answer: 1
+    explanation: The code stays the same, and each machine supplies its own settings through environment variables.
 exercise:
   prompt: >
     This program imitates the pipeline `cat app.log | grep ERROR | sort | uniq` - it should print each distinct
@@ -220,6 +239,41 @@ print("PATH lists", len(path_entries), "folders; the first is", path_entries[0])
 7. `PATH` is a list of folders separated by `:` on Linux/macOS and `;` on Windows (`os.pathsep`). When you type
    `python`, the shell checks each folder in order and runs the first match.
 
+## Another worked example
+
+A web server's access log has one line per request: the IP address, the path and the status code. Users report
+errors, and you must find out which pages fail and who is calling the most.
+
+```bash norun
+# Create a small practice log
+printf '%s\n' \
+  '10.0.0.1 /home 200' \
+  '10.0.0.2 /login 500' \
+  '10.0.0.1 /cart 200' \
+  '10.0.0.3 /login 500' \
+  '10.0.0.1 /login 200' \
+  '10.0.0.2 /pay 500' > access.log
+
+echo "Failed requests:"
+grep -c ' 500$' access.log
+
+echo "Failing pages:"
+grep ' 500$' access.log | awk '{print $2}' | sort | uniq -c | sort -rn
+
+echo "Busiest address:"
+awk '{print $1}' access.log | sort | uniq -c | sort -rn | head -n 1
+```
+
+What is new here:
+
+* `printf '%s\n' ... > access.log` writes one line per argument, a quick way to make test data. A `\` at the end of
+  a line continues the command on the next line.
+* `' 500$'` is a pattern: `$` means "end of the line", so only the status column can match.
+* `awk '{print $2}'` prints the second column of every line.
+* The same `sort | uniq -c | sort -rn` chain answers two different questions.
+* The output shows `3` failed requests, then `2 /login` and `1 /pay`, and the busiest address is `3 10.0.0.1`
+  (`uniq -c` puts some spaces before each count).
+
 ## Common mistakes
 
 * **"command not found" after installing something.** Open a *new* terminal (environment variables are copied when
@@ -234,6 +288,19 @@ print("PATH lists", len(path_entries), "folders; the first is", path_entries[0])
   it is gone unless you add it to your shell profile.
 * **Forgetting quotes in search patterns.** `grep error log*.txt` is fine, but `grep two words file` searches for
   `two` in files named `words` and `file`. Quote multi-word patterns.
+
+## Try it yourself
+
+Create the practice log from the worked example and answer each question with one command line.
+
+1. Print only the successful requests (status `200`).
+   *Expected:* three lines, all from `10.0.0.1`.
+2. Count the distinct IP addresses.
+   *Expected:* `3`.
+3. Save the lines that mention `/login` into `login.log`, then count the lines in that file.
+   *Expected:* `3`.
+
+Build a long pipeline one step at a time, and look at the output after every step.
 
 ## Mini assignment
 

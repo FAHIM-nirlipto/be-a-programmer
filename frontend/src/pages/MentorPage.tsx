@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { ChatThread, Composer, NoticeBanner, ProviderBadge } from "@/components/mentor/ChatThread";
 import { MODES, TEACHING_RULE_KEYS, prettyId, suggestedPrompts } from "@/components/mentor/modes";
+import { usePrefs } from "@/stores/prefs";
 import { useConversations, useMentorChat, useMentorStatus } from "@/components/mentor/useMentorChat";
 import { Button } from "@/components/ui/button";
 import { Badge, Card, CardTitle, PageHeader } from "@/components/ui/card";
@@ -257,6 +258,7 @@ function PlanPanel() {
 }
 
 export default function MentorPage() {
+  const lang = usePrefs((s) => s.lang);
   const t = useT();
   const me = useMe();
   const status = useMentorStatus();
@@ -340,7 +342,7 @@ export default function MentorPage() {
                 description={t("grow.mentor.emptyDescription")}
                 action={
                   <div className="flex flex-wrap justify-center gap-2">
-                    {suggestedPrompts({}).map((p) => (
+                    {suggestedPrompts({}, lang).map((p) => (
                       <Button key={p} size="sm" variant="secondary" onClick={() => send(p)}>
                         {p}
                       </Button>

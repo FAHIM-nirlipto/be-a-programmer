@@ -1,0 +1,108 @@
+id: ba-api-integration-ch-reconcile
+title: "The evening comparison"
+module: ba-api-integration
+type: complete-code
+difficulty: medium
+minutes: 25
+objective: "Compare the records of two systems and report what is missing or different on either side."
+lessons: [ba-api-integration]
+language: javascript
+instructions: |
+  Every evening the shop and the courier compare their lists. Complete the program so that it finds every difference.
+
+  Input: one line of JSON with two lists. Each entry has a unique `ref` and an `amount` in taka.
+
+  ```text
+  {"shop": [{"ref": "PB-1", "amount": 500}, {"ref": "PB-2", "amount": 300}], "courier": [{"ref": "PB-1", "amount": 450}]}
+  ```
+
+  Print one line for each difference, sorted by reference (the program already sorts the references as text):
+
+  * only in the shop: `PB-2 missing at courier`
+  * only at the courier: `PB-9 unknown in shop`
+  * on both sides with different amounts: `PB-1 amount: shop 500, courier 450`
+
+  If there is no difference, print `all matched`.
+
+  Output for the example:
+
+  ```text
+  PB-1 amount: shop 500, courier 450
+  PB-2 missing at courier
+  ```
+starter: |
+  const data = JSON.parse(require("fs").readFileSync(0, "utf8"));
+
+  // reference -> amount, one table for each side
+  const shop = new Map(data.shop.map((entry) => [entry.ref, entry.amount]));
+  const courier = new Map(data.courier.map((entry) => [entry.ref, entry.amount]));
+
+  // every reference that occurs on at least one side, each only once
+  const refs = [...new Set([...shop.keys(), ...courier.keys()])].sort();
+
+  const report = [];
+  for (const ref of refs) {
+    if (!courier.has(ref)) {
+      report.push(`${ref} missing at courier`);
+    }
+    // TODO: the reference exists only at the courier
+    // TODO: the reference exists on both sides, but the amounts differ
+  }
+
+  // TODO: what should be printed when the report is empty?
+  console.log(report.join("\n"));
+hints:
+  - "The first case is finished. The second one is its mirror image: ask the other table."
+  - "Use else if. Compare the amounts only when you know that both sides have the reference: shop.get(ref) !== courier.get(ref)."
+  - "A list has a length. When report.length is 0, print \"all matched\" instead of the joined lines."
+tests:
+  - name: example
+    input: "{\"shop\": [{\"ref\": \"PB-1\", \"amount\": 500}, {\"ref\": \"PB-2\", \"amount\": 300}], \"courier\": [{\"ref\": \"PB-1\", \"amount\": 450}]}\n"
+    expected: "PB-1 amount: shop 500, courier 450\nPB-2 missing at courier"
+  - name: everything agrees
+    input: "{\"shop\": [{\"ref\": \"PB-1\", \"amount\": 500}], \"courier\": [{\"ref\": \"PB-1\", \"amount\": 500}]}\n"
+    expected: "all matched"
+  - name: parcel that the shop does not know
+    input: "{\"shop\": [{\"ref\": \"PB-4\", \"amount\": 80}], \"courier\": [{\"ref\": \"PB-9\", \"amount\": 700}, {\"ref\": \"PB-4\", \"amount\": 80}]}\n"
+    expected: "PB-9 unknown in shop"
+  - name: amount 0 is a real amount
+    input: "{\"shop\": [{\"ref\": \"PB-5\", \"amount\": 0}, {\"ref\": \"PB-6\", \"amount\": 0}], \"courier\": [{\"ref\": \"PB-5\", \"amount\": 0}, {\"ref\": \"PB-6\", \"amount\": 250}]}\n"
+    expected: "PB-6 amount: shop 0, courier 250"
+    hidden: true
+  - name: the courier has sent an empty list
+    input: "{\"shop\": [{\"ref\": \"PB-8\", \"amount\": 10}, {\"ref\": \"PB-7\", \"amount\": 20}], \"courier\": []}\n"
+    expected: "PB-7 missing at courier\nPB-8 missing at courier"
+    hidden: true
+  - name: nothing on either side
+    input: "{\"shop\": [], \"courier\": []}\n"
+    expected: "all matched"
+    hidden: true
+explanation: |
+  The important decision is already in the line with `refs`: it collects the references of **both** sides. If you go through the shop's list only, you never find a parcel that exists only at the courier, and that one costs money: it is driven around and billed.
+
+  `has` asks whether an entry exists. Asking for the amount instead (`if (!courier.get(ref))`) would treat a paid order with amount 0 as missing. Absent and zero are different things here, too.
+
+  A report alone does not help anybody. The specification also needs the reaction: who receives it, by when is each kind of difference settled, and which side is right in case of doubt? And one more case for the discussion: `all matched` when both lists are empty. Was it a holiday, or did both exports fail? A line "0 records
+  compared" would show it.
+solution: |
+  const data = JSON.parse(require("fs").readFileSync(0, "utf8"));
+
+  // reference -> amount, one table for each side
+  const shop = new Map(data.shop.map((entry) => [entry.ref, entry.amount]));
+  const courier = new Map(data.courier.map((entry) => [entry.ref, entry.amount]));
+
+  // every reference that occurs on at least one side, each only once
+  const refs = [...new Set([...shop.keys(), ...courier.keys()])].sort();
+
+  const report = [];
+  for (const ref of refs) {
+    if (!courier.has(ref)) {
+      report.push(`${ref} missing at courier`);
+    } else if (!shop.has(ref)) {
+      report.push(`${ref} unknown in shop`);
+    } else if (shop.get(ref) !== courier.get(ref)) {
+      report.push(`${ref} amount: shop ${shop.get(ref)}, courier ${courier.get(ref)}`);
+    }
+  }
+
+  console.log(report.length === 0 ? "all matched" : report.join("\n"));

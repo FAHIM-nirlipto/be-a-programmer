@@ -56,6 +56,23 @@ quiz:
     options: ["{% load static %}", "{% block content %}", "{% extends \"base.html\" %}", "{% csrf_token %}"]
     answer: 2
     explanation: "{% extends %} must come first; the child then only overrides {% block %} sections of the parent."
+  - type: output
+    question: What does this print?
+    code: |
+      events = []
+      lines = [f"<li>{e}</li>" for e in events] or ["<li>No events yet.</li>"]
+      print(len(lines), lines[0])
+    answer: "1 <li>No events yet.</li>"
+    explanation: An empty list is false, so the or picks the fallback line. In a template the empty branch of a for loop does the same job without any Python.
+  - type: choice
+    question: Your template shows nothing where {{ event.organiser }} should be, and there is no error. What is the most likely reason?
+    options:
+      - "The template engine is switched off"
+      - "The name does not match anything in the context or on the object"
+      - "Django forbids the dot syntax"
+      - "The view returned status 200"
+    answer: 1
+    explanation: By default Django renders an unknown variable as an empty string. Check the spelling, the context keys and the attribute name on the model.
 exercise:
   prompt: >
     The mini renderer supports `{{ name|filter }}` but only knows the `upper` filter. Add two Django-style filters:
@@ -237,6 +254,66 @@ print(render(page, {"title": "Pizza <b>& Python</b>", "venue": "Main Hall"}))
 6. In the runnable version, `extend()` plays the role of inheritance and `render()` escapes every value with
    `html.escape`, so `<b>` arrives in the output as `&lt;b&gt;` - exactly what Django's auto-escaping does.
 
+## Another worked example
+
+The first miniature showed inheritance and escaping. The other thing templates do all day is **looping over a
+list**, numbering the rows, supplying a fallback for missing values and handling an empty list. Here is that logic
+in plain Python, followed by the template that would express it.
+
+```python
+import html
+
+def pluralize(number):
+    return "" if number == 1 else "s"
+
+def truncatewords(text, limit):
+    words = text.split()
+    return text if len(words) <= limit else " ".join(words[:limit]) + " …"
+
+def render_list(events):
+    if not events:                                  # {% empty %}
+        return "<p>No events yet.</p>"
+    rows = []
+    for counter, event in enumerate(events, 1):     # forloop.counter
+        title = html.escape(event["title"])
+        venue = html.escape(event.get("venue") or "TBA")        # |default:"TBA"
+        seats = event["seats"]
+        about = html.escape(truncatewords(event["about"], 4))   # |truncatewords:4
+        rows.append(f"{counter}. {title} @ {venue} - {seats} seat{pluralize(seats)} - {about}")
+    return "\n".join(rows)
+
+EVENTS = [
+    {"title": "AI Meetup", "venue": "", "seats": 1, "about": "Talks on small models and agents"},
+    {"title": "R&D Day", "venue": "Lab 2", "seats": 0, "about": "Open labs"},
+]
+print(render_list(EVENTS))
+print(render_list([]))
+```
+
+The same thing written as a Django template:
+
+```html
+<ol>
+{% for event in events %}
+  <li>{{ forloop.counter }}. {{ event.title }} @ {{ event.venue|default:"TBA" }}
+      - {{ event.seats }} seat{{ event.seats|pluralize }}
+      - {{ event.about|truncatewords:4 }}</li>
+{% empty %}
+  <li>No events yet.</li>
+{% endfor %}
+</ol>
+```
+
+What is new here:
+
+* `forloop.counter` numbers the rows starting at 1; `forloop.first` and `forloop.last` exist too. In Python
+  `enumerate(events, 1)` does the job.
+* `default` replaces any **falsy** value, including an empty string, so the first row reads
+  `1. AI Meetup @ TBA - 1 seat - Talks on small models …`.
+* `pluralize` adds `s` for every number except 1, so zero is plural: the second row is
+  `2. R&amp;D Day @ Lab 2 - 0 seats - Open labs`. The `&` was escaped to `&amp;`.
+* With an empty list the program prints `<p>No events yet.</p>`. In the template that is the `{% empty %}` branch.
+
 ## Common mistakes
 
 * **Wrong folder.** Putting the file at `events/templates/event_list.html` gives `TemplateDoesNotExist` - read the
@@ -249,6 +326,21 @@ print(render(page, {"title": "Pizza <b>& Python</b>", "venue": "Main Hall"}))
   generated yourself.
 * **Forgetting `{% load static %}`** before `{% static %}` in each template that uses it (covered in Static Files).
 * **Content outside blocks in a child.** Text in a child template that is not inside a `{% block %}` is ignored.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, and compare with the expected result.
+
+1. **A length filter.** With a `FILTERS` dictionary like the one in the quiz, print the result of `length` applied
+   to `["a", "b", "c"]`. *Expected:* `3`.
+2. **Escape a value.** Use `html.escape` to print the safe form of `<script>alert(1)</script>`.
+   *Expected:* `&lt;script&gt;alert(1)&lt;/script&gt;`.
+3. **A yes/no filter.** Write `yesno(value, choices)` where `choices` is a string such as `"open,full"`: return the
+   first word when the value is truthy and the second otherwise. Print it for `5` and `0` on one line.
+   *Expected:* `open full`.
+
+If the output is blank where a value should be, print the context dictionary next to the placeholder names - they
+must match exactly.
 
 ## Mini assignment
 

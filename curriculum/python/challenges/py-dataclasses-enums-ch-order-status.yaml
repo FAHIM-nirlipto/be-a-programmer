@@ -1,0 +1,195 @@
+id: py-dataclasses-enums-ch-order-status
+title: Garments orders that cannot skip a step
+module: py-dataclasses-enums
+type: complete-code
+difficulty: medium
+minutes: 30
+objective: Use an Enum for states, a transition table for the rules and replace() for safe updates.
+lessons: [py-dataclasses-enums]
+language: python
+instructions: |
+  A garments factory follows every order through fixed stages: `cutting`, `sewing`, `checking`, `packed`. An order that
+  fails the check goes back from `checking` to `sewing`. All other steps go forward, one stage at a time.
+
+  The program reads commands from stdin, one per line:
+
+  * `new <id> <pieces>` - an order starts in `cutting`
+  * `move <id> <stage>` - move an order to a stage
+
+  Complete the three `# TODO` places:
+
+  1. `Order.__post_init__` raises `ValueError("pieces must be positive")` if `pieces` is 0 or less.
+  2. `NEXT` contains all allowed steps.
+  3. `Order.move_to(text)` turns the text into a `Stage` (an unknown stage raises `ValueError` by itself), raises
+     `ValueError("<old> -> <new> not allowed")` for a forbidden step, and otherwise returns a **new** order.
+
+  The main program is finished. It prints `error: <message>` for each `ValueError`, and at the end one line per order.
+starter: |
+  import sys
+  from dataclasses import dataclass, replace
+  from enum import Enum
+
+
+  class Stage(Enum):
+      CUTTING = "cutting"
+      SEWING = "sewing"
+      CHECKING = "checking"
+      PACKED = "packed"
+
+
+  # TODO 2: which stages may follow each stage?
+  NEXT = {}
+
+
+  @dataclass(frozen=True)
+  class Order:
+      id: str
+      pieces: int
+      stage: Stage = Stage.CUTTING
+
+      # TODO 1: check pieces in __post_init__
+
+      def move_to(self, text):
+          # TODO 3: look up the stage, check the step, return a changed copy
+          return self
+
+
+  orders = {}
+  for line in sys.stdin:
+      if not line.strip():
+          continue
+      command, order_id, value = line.split()
+      try:
+          if command == "new":
+              orders[order_id] = Order(order_id, int(value))
+          else:
+              orders[order_id] = orders[order_id].move_to(value)
+      except ValueError as e:
+          print("error:", e)
+
+  for order in orders.values():
+      print(order.id, order.pieces, order.stage.name)
+hints:
+  - "NEXT maps a Stage to a set of Stage members. Three stages have an entry; one of them has two possible next stages."
+  - "Stage(text) searches by value and raises a ValueError with a good message if nothing fits. You need no if for that."
+  - "PACKED has no next stage, so use NEXT.get(self.stage, set()). The copy is replace(self, stage=new)."
+tests:
+  - name: straight through
+    input: |
+      new A1 500
+      move A1 sewing
+      move A1 checking
+      move A1 packed
+    expected: "A1 500 PACKED"
+  - name: a skipped step
+    input: |
+      new A1 500
+      new B2 120
+      move A1 checking
+      move B2 sewing
+    expected: |
+      error: cutting -> checking not allowed
+      A1 500 CUTTING
+      B2 120 SEWING
+  - name: bad data
+    input: |
+      new C3 0
+      new D4 80
+      move D4 washing
+    expected: |
+      error: pieces must be positive
+      error: 'washing' is not a valid Stage
+      D4 80 CUTTING
+  - name: back to sewing and forward again
+    input: |
+      new E5 60
+      move E5 sewing
+      move E5 checking
+      move E5 sewing
+      move E5 checking
+      move E5 packed
+    expected: "E5 60 PACKED"
+    hidden: true
+  - name: packed is the end
+    input: |
+      new F6 10
+      move F6 sewing
+      move F6 checking
+      move F6 packed
+      move F6 sewing
+      move F6 packed
+    expected: |
+      error: packed -> sewing not allowed
+      error: packed -> packed not allowed
+      F6 10 PACKED
+    hidden: true
+  - name: negative pieces and a backward step
+    input: |
+      new G7 -5
+      new H8 1
+      move H8 sewing
+      move H8 cutting
+    expected: |
+      error: pieces must be positive
+      error: sewing -> cutting not allowed
+      H8 1 SEWING
+    hidden: true
+explanation: |
+  The rules are now data. `NEXT` can be read by somebody from the factory who has never written a program, and a new
+  stage needs one new member and one new entry instead of a chain of `if` statements.
+
+  `Stage(text)` does the check for unknown stages, including the message. The object is frozen, so nobody can write
+  `order.stage = Stage.PACKED` somewhere else and skip the rules: `move_to` is the only way. Because `replace` creates a
+  new object, `__post_init__` runs again too, and if a step is refused, the old order in the dict is still untouched.
+solution: |
+  import sys
+  from dataclasses import dataclass, replace
+  from enum import Enum
+
+
+  class Stage(Enum):
+      CUTTING = "cutting"
+      SEWING = "sewing"
+      CHECKING = "checking"
+      PACKED = "packed"
+
+
+  NEXT = {
+      Stage.CUTTING: {Stage.SEWING},
+      Stage.SEWING: {Stage.CHECKING},
+      Stage.CHECKING: {Stage.PACKED, Stage.SEWING},
+  }
+
+
+  @dataclass(frozen=True)
+  class Order:
+      id: str
+      pieces: int
+      stage: Stage = Stage.CUTTING
+
+      def __post_init__(self):
+          if self.pieces <= 0:
+              raise ValueError("pieces must be positive")
+
+      def move_to(self, text):
+          new = Stage(text)
+          if new not in NEXT.get(self.stage, set()):
+              raise ValueError(f"{self.stage.value} -> {new.value} not allowed")
+          return replace(self, stage=new)
+
+
+  orders = {}
+  for line in sys.stdin:
+      if not line.strip():
+          continue
+      command, order_id, value = line.split()
+      try:
+          if command == "new":
+              orders[order_id] = Order(order_id, int(value))
+          else:
+              orders[order_id] = orders[order_id].move_to(value)
+      except ValueError as e:
+          print("error:", e)
+
+  for order in orders.values():
+      print(order.id, order.pieces, order.stage.name)

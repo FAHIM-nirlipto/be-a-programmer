@@ -67,6 +67,19 @@ quiz:
       - "He is redirected to the login page"
     answer: 1
     explanation: A template check only decides what is drawn on the page. The view is the only place that can stop the action, and here it only asks "is somebody logged in?". Sami is logged in, so the delete runs. Every view must repeat the rule on the server.
+  - type: output
+    question: What does this print?
+    code: |
+      events = [{"slug": "a", "organizer": "rina"}, {"slug": "b", "organizer": "karim"}]
+      mine = [e["slug"] for e in events if e["organizer"] == "rina"]
+      print(mine, "b" in mine)
+    answer: "['a'] False"
+    explanation: This is authorization by filtering. Looking up event b inside Rina's own list finds nothing, which in a view becomes a 404.
+  - type: choice
+    question: An edit view does get_object_or_404(Event, slug=slug, organizer=request.user). What does another logged-in user get?
+    options: ["200 with the edit form", "403 Forbidden", "404 Not Found", "500 Server Error"]
+    answer: 2
+    explanation: The ownership condition is part of the lookup, so for anyone else no row matches. This also hides whether the event exists. Note that it shuts out moderators too, unless you handle them separately.
 exercise:
   prompt: >
     Implement `can_delete(user, event)` with these rules, checked in this order: inactive users may never delete;
@@ -283,6 +296,46 @@ for u in (rina, karim, boss, gone):
 6. Filtering a queryset by `organizer=request.user` is authorization too: users simply never see rows that are not
    theirs. For private objects, returning **404** instead of 403 avoids revealing that the object exists.
 
+## Another worked example
+
+The first program answered yes or no. A view has to do more: pick the **right response** for each kind of denial.
+Here a private guest list can be seen only by its organiser or a moderator.
+
+```python
+EVENTS = {
+    "ai-meetup": {"organizer": "rina", "published": True, "guests": ["sami", "tania"]},
+    "secret-plan": {"organizer": "rina", "published": False, "guests": []},
+}
+MODERATORS = {"karim"}
+
+def guest_list(user, slug):
+    if user is None:                                   # not logged in
+        return 302, f"/accounts/login/?next=/events/{slug}/guests/"
+    event = EVENTS.get(slug)
+    if event is None:
+        return 404, "Not Found"
+    allowed = user == event["organizer"] or user in MODERATORS
+    if not allowed:
+        if not event["published"]:
+            return 404, "Not Found"                    # do not reveal a hidden event
+        return 403, "Forbidden"
+    return 200, ", ".join(event["guests"]) or "no guests yet"
+
+for user, slug in [(None, "ai-meetup"), ("sami", "ai-meetup"), ("sami", "secret-plan"),
+                   ("rina", "secret-plan"), ("karim", "ai-meetup"), ("rina", "nothing")]:
+    print(user, slug, "->", *guest_list(user, slug))
+```
+
+What is new here:
+
+* **302** for an anonymous visitor: logging in might solve the problem, and `next` brings them back. The first
+  line is `None ai-meetup -> 302 /accounts/login/?next=/events/ai-meetup/guests/`.
+* **403** when the user is known, the object is public and the rule says no: `sami ai-meetup -> 403 Forbidden`.
+* **404** for a hidden object, so `sami secret-plan -> 404 Not Found` looks the same as `rina nothing -> 404 Not
+  Found`.
+* The organiser and the moderator get through: `rina secret-plan -> 200 no guests yet` and
+  `karim ai-meetup -> 200 sami, tania`.
+
 ## Common mistakes
 
 * **Hiding the button but not protecting the view.** `{% if perms... %}` only changes what is shown. Anyone can
@@ -294,6 +347,21 @@ for u in (rina, karim, boss, gone):
 * **Only checking on GET.** An edit view that checks ownership when showing the form but not when handling the POST
   is wide open.
 * **Using `is_staff` as "may edit content".** `is_staff` only means "may log into the admin". Use permissions.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, and compare with the expected result.
+
+1. **A new group.** In the first program add a `Moderators` group with `events.delete_event`, create a user in it
+   and print `has_perm("events.delete_event")`. *Expected:* `True`.
+2. **Union of permissions.** Give one user the groups `Organizers` and `Moderators` and print the number of
+   permissions from `get_all_permissions()`. *Expected:* `3`.
+3. **Publish rule.** Write `can_publish(user, event)`: the user must be active and have `events.publish_event`, and
+   the event must not already be published. Print it for a user with the permission and a draft event, then for the
+   same user and a published event. *Expected:* `True` and then `False`.
+
+When a permission check says no and you expected yes, print `get_all_permissions()` and compare the strings
+character by character.
 
 ## Mini assignment
 

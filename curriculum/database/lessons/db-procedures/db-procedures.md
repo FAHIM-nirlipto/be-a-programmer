@@ -44,6 +44,35 @@ quiz:
       print(raise_salary(50000, 10))
     answer: "55000"
     explanation: 10 percent is allowed, so the new salary 50000 * 1.10 = 55000 is returned.
+  - type: output
+    question: What does this Python model of a caller-owned transaction print?
+    code: |
+      committed = []
+      pending = []
+
+      def add_line(item):
+          if item == "bad":
+              raise ValueError("rejected")
+          pending.append(item)
+
+      try:
+          for item in ["pen", "bad", "book"]:
+              add_line(item)
+          committed.extend(pending)
+      except ValueError:
+          pending.clear()
+      print(len(committed), len(pending))
+    answer: "0 0"
+    explanation: The procedure never commits. When the second call fails, the caller rolls back, so even the successful first line disappears. The whole order succeeds or none of it does.
+  - type: choice
+    question: Inside a procedure, an UPDATE matches no row because the id does not exist. What happens if the procedure does nothing special?
+    options:
+      - "Oracle raises NO_DATA_FOUND automatically"
+      - "Nothing is raised; the call looks successful, so the procedure must check SQL%ROWCOUNT itself"
+      - "The whole transaction is rolled back"
+      - "A new row is inserted"
+    answer: 1
+    explanation: Updating zero rows is normal SQL. NO_DATA_FOUND comes from SELECT INTO, not from UPDATE or DELETE.
 exercise:
   prompt: >
     `transfer()` is a Python version of a stored procedure. It must move money atomically and return the new balance
@@ -286,6 +315,56 @@ for args in [(6, 35), (99, 5)]:
 6. The caller does the `COMMIT`. That lets it combine `give_raise` and `move_employee` into one transaction.
 7. JDBC uses `CallableStatement` with `registerOutParameter`; python-oracledb uses `callproc` and a `cursor.var`.
 
+## Another worked example
+
+The first example changed one row per transaction. Real business operations often call a procedure **several
+times** and must succeed or fail as a whole. Here the procedure books one order line and counts it in an `IN OUT`
+style value; it never commits. The caller owns the transaction.
+
+```python
+import sqlite3
+
+db = sqlite3.connect(":memory:", isolation_level=None)
+db.execute("CREATE TABLE stock (item TEXT PRIMARY KEY, qty INTEGER NOT NULL)")
+db.executemany("INSERT INTO stock VALUES (?, ?)", [("mouse", 10), ("hub", 2)])
+
+
+def book_line(item, qty, lines_so_far):
+    """IN item, IN qty, IN OUT lines_so_far. No COMMIT in here."""
+    cur = db.execute("UPDATE stock SET qty = qty - ? WHERE item = ? AND qty >= ?", (qty, item, qty))
+    if cur.rowcount == 0:
+        raise ValueError(f"ORA-20010: not enough {item}")
+    return lines_so_far + 1
+
+
+def place_order(lines):
+    count = 0
+    db.execute("BEGIN")
+    try:
+        for item, qty in lines:
+            count = book_line(item, qty, count)
+        db.execute("COMMIT")
+        print("order saved, lines:", count)
+    except ValueError as e:
+        db.execute("ROLLBACK")
+        print("order cancelled:", e)
+
+
+place_order([("mouse", 3), ("hub", 1)])
+place_order([("mouse", 2), ("hub", 5)])
+print(dict(db.execute("SELECT item, qty FROM stock")))
+```
+
+What is new here:
+
+* The stock check is part of the `UPDATE` itself (`AND qty >= ?`), so no other session can slip in between a check
+  and a change. `rowcount` plays the role of `SQL%ROWCOUNT`.
+* `lines_so_far` goes in and comes back changed, which is what an `IN OUT` parameter does.
+* The second order books 2 mice successfully and then fails on the hub. The caller's `ROLLBACK` returns the mice
+  to stock.
+* The output is `order saved, lines: 2`, then `order cancelled: ORA-20010: not enough hub`, then
+  `{'mouse': 7, 'hub': 1}`.
+
 ## Common mistakes
 
 * **COMMIT inside every small procedure.** It breaks atomicity for callers. Commit at the boundary of the business
@@ -297,6 +376,18 @@ for args in [(6, 35), (99, 5)]:
   when you can.
 * **Forgetting grants.** Callers need `EXECUTE` on the package, not privileges on the tables - that is a security
   feature (definer's rights).
+
+## Try it yourself
+
+Three short drills. Write them as Oracle procedures, or as Python functions that follow the same contract.
+
+1. **OUT value.** A procedure `square(p_n IN, p_result OUT)`; call it with 12 and print the result. *Expected:* `144`.
+2. **Business error.** `withdraw(balance, amount)` returns the new balance, or raises `ORA-20001: insufficient
+   funds`. Call it with 500 and 200, then with 500 and 900. *Expected:* `300`, then the error text.
+3. **All or nothing.** In the worked example, change the second order to `[("mouse", 7), ("hub", 1)]`.
+   *Expected:* both orders are saved and the final stock is 0 for both items.
+
+After each drill, ask yourself who calls `COMMIT` in your version, and why.
 
 ## Mini assignment
 

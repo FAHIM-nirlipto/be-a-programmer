@@ -49,6 +49,22 @@ quiz:
       System.out.println(m);
     answer: "{false=2, true=2}"
     explanation: partitioningBy always creates the keys false and true; 7 and 13 are odd, 4 and 10 are even.
+  - type: output
+    question: What does this print?
+    code: |
+      List<List<String>> baskets = List.of(List.of("rice", "dal"), List.of("dal", "oil"));
+      System.out.println(baskets.stream().flatMap(List::stream).distinct().toList());
+    answer: "[rice, dal, oil]"
+    explanation: flatMap opens every inner list and joins their elements into one stream (rice, dal, dal, oil); distinct then removes the second dal.
+  - type: choice
+    question: "Why is `IntStream.iterate(1, n -> n + 1).filter(n -> n % 7 == 0).findFirst()` able to finish on an endless source?"
+    options:
+      - "IntStream has a hidden limit of 1000 elements"
+      - "Streams are lazy and findFirst short-circuits, so elements are produced only until the first match"
+      - "filter runs on all numbers first, in the background"
+      - "iterate creates the whole list in memory before filtering"
+    answer: 1
+    explanation: Each element is pulled through the pipeline one at a time. As soon as findFirst receives 7, no further numbers are generated.
 exercise:
   prompt: >
     The input is one line of space-separated integers. Print the squares of the distinct even numbers, sorted
@@ -192,6 +208,57 @@ public class Main {
    `joining(", ")` glues the strings together: `Mim(92), Ayesha(88)`.
 6. `anyMatch` is a short-circuiting terminal operation: it stops at the first student below 60.
 
+## Another worked example
+
+The first example had one flat list of students. Real data is often **nested**: a shop has orders, and every order
+has its own list of items. The question "how much of each product did we sell?" needs `flatMap` to open the inner
+lists, and then a collector that adds numbers instead of just counting.
+
+```java
+import java.util.*;
+import java.util.stream.*;
+
+record Item(String product, int qty) {}
+record Order(int id, List<Item> items) {}
+
+public class Main {
+    public static void main(String[] args) {
+        List<Order> orders = List.of(
+                new Order(1, List.of(new Item("rice", 2), new Item("oil", 1))),
+                new Order(2, List.of(new Item("dal", 3))),
+                new Order(3, List.of()),
+                new Order(4, List.of(new Item("rice", 5), new Item("dal", 1))));
+
+        Map<String, Integer> sold = orders.stream()
+                .flatMap(o -> o.items().stream())
+                .collect(Collectors.groupingBy(Item::product, TreeMap::new, Collectors.summingInt(Item::qty)));
+        System.out.println("Sold: " + sold);
+
+        String best = sold.entrySet().stream()
+                .max(Map.Entry.comparingByValue())
+                .map(Map.Entry::getKey)
+                .orElse("nothing");
+        System.out.println("Best seller: " + best);
+
+        int units = orders.stream()
+                .flatMap(o -> o.items().stream())
+                .map(Item::qty)
+                .reduce(0, Integer::sum);
+        System.out.println("Units: " + units);
+    }
+}
+```
+
+What is new here:
+
+* `flatMap` turns "a stream of orders" into "a stream of items". The empty order 3 simply contributes nothing, so
+  no `if` is needed.
+* `summingInt(Item::qty)` is a second collector inside `groupingBy`: it adds the quantities of each group. The
+  result is `Sold: {dal=4, oil=1, rice=7}`.
+* A `Map` has no `stream()` of its own, so we stream its `entrySet()`. `max` returns an `Optional`, and the next
+  line is `Best seller: rice`.
+* `reduce(0, Integer::sum)` combines all values into one, starting from `0`. The last line is `Units: 12`.
+
 ## Common mistakes
 
 * **Forgetting the terminal operation.** `list.stream().filter(...).map(...);` does nothing at all - it is lazy.
@@ -205,6 +272,20 @@ public class Main {
   clever stream. Optimise for the reader.
 * **`parallelStream()` as a speed button.** It only helps for large, CPU-heavy, independent work; for small lists
   it is usually slower.
+
+## Try it yourself
+
+Three short drills. Write each one as a single pipeline, run it, and compare.
+
+1. **Even squares.** Use `IntStream.rangeClosed(1, 10)` to keep the even numbers, square them and collect them with
+   `boxed().toList()`. *Expected:* `[4, 16, 36, 64, 100]`.
+2. **Word lengths.** Group the words of `"to be or not to be that is the question"` by length into a `TreeMap`,
+   keeping each word only once (`distinct`). *Expected:* `{2=[to, be, or, is], 3=[not, the], 4=[that], 8=[question]}`.
+3. **Second highest.** From `List.of(40, 90, 75, 90, 60)` find the second highest *distinct* number using `sorted`,
+   `skip` and `findFirst`. *Expected:* `75`.
+
+If a result surprises you, add `peek(x -> System.out.println("saw " + x))` between two stages and watch what
+actually flows through - remove it again afterwards.
 
 ## Mini assignment
 

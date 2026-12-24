@@ -1,0 +1,21 @@
+title: কোন case এটি ধরবে?
+objective: প্রোগ্রাম না চালিয়ে record-এর সমতা, ফাঁক থাকা একটি লিস্ট আর guard-সহ case-এর ক্রম ট্রেস করা।
+instructions: |
+  প্রোগ্রামটি ধীরে ধীরে পড়ুন এবং আউটপুটের সাতটি লাইন লিখে ফেলুন। তিনটি প্রশ্ন আপনাকে পথ দেখাবে:
+
+  * record-এর আপনাআপনি তৈরি `equals` কী কী তুলনা করে?
+  * লিস্টটির reference আর কার কাছে আছে?
+  * type *এবং* guard দুটোই মেলে এমন **প্রথম** case কোনটি?
+hints:
+  - "একই ক্রমে সমান উপাদান থাকলে দুটি লিস্ট সমান, একটি ArrayList আর অন্যটি List.of থেকে এলেও।"
+  - "names আর first.members() একই লিস্ট। names.add তাহলে কী বদলায়?"
+  - "তিনটি স্পেসের লেখাও একটি String। দ্বিতীয় String case দেখার আগে প্রথমটির guard দেখুন। আর ArrayList না String, না Team।"
+explanation: |
+  শুরুতে দুটি team-এরই নাম QA আর লিস্টে আছে `Rina`, তাই তৈরি হওয়া `equals` ফেরত দেয় `true`। `names.add("Arif")` ঠিক সেই
+  লিস্টটিই বদলায় যা `first`-এর কাছে আছে, কারণ record-টিতে `List.copyOf`-সহ কোনো compact constructor নেই। এখন লিস্ট দুটি আলাদা,
+  উত্তর `false`। ঠিক একইভাবে `HashSet`-এর ভেতরে থাকা একটি record আর খুঁজে পাওয়া যেত না।
+
+  `label(first)` দেখে সদস্য দুজন, তাই guard-সহ record pattern-টি মেলে। `second`-এ এখনো একজন সদস্য, guard পেরোয় না, পৌঁছায়
+  `case Team t`-তে। তিনটি স্পেস মানে blank, তাই প্রথম `String` case জেতে। `case null` থাকায় `null` সাধারণ একটি মান হয়ে যায়; ওই
+  লাইন না থাকলে `default` থাকা সত্ত্বেও `NullPointerException` হতো। লিস্টটি নিজে অন্য একটি type, তাই গিয়ে পড়ে `default`-এ, আর
+  `Object` sealed নয় বলে এখানে `default` দরকারি।

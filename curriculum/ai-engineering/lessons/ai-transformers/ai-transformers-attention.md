@@ -67,6 +67,24 @@ quiz:
       - "A text-to-image model"
     answer: 0
     explanation: Encoders read the whole input in both directions and produce one representation to classify. Decoders shine at generating text.
+  - type: output
+    question: What does this print?
+    code: |
+      import math
+      scores = [0.0, 0.0, float("-inf")]
+      exps = [math.exp(s) for s in scores]
+      print([e / sum(exps) for e in exps])
+    answer: "[0.5, 0.5, 0.0]"
+    explanation: "exp(-inf) is 0.0, so the masked position gets no weight and the two equal scores share the rest."
+  - type: choice
+    question: A prompt grows from 1,000 to 4,000 tokens. Roughly how does the number of attention scores per head and layer change?
+    options:
+      - "It stays the same"
+      - "It becomes 4 times larger"
+      - "It becomes 16 times larger"
+      - "It becomes half"
+    answer: 2
+    explanation: "Every token is compared with every token, so the count grows with the square of the length: 4 squared is 16. A causal mask removes about half of the pairs but not the quadratic growth."
 exercise:
   prompt: >
     Complete `attention_weights(q, keys)` so it returns the attention weights of ONE query against a list of keys:
@@ -241,6 +259,52 @@ for causal in (False, True):
 7. A real block would now concatenate several heads, apply an output projection, add the residual and normalise,
    then run the feed-forward network.
 
+## Another worked example
+
+The first example was self-attention. Here is **cross-attention with a padding mask**: one decoder query looks at the
+encoder's vectors, and one of the encoder positions is only padding that must get no weight.
+
+```python
+import math
+
+def softmax(row):
+    top = max(row)
+    exps = [math.exp(v - top) for v in row]
+    total = sum(exps)
+    return [e / total for e in exps]
+
+def cross_attention(q, keys, values, keep):
+    d_k = len(q)
+    scores = []
+    for key, is_real in zip(keys, keep):
+        score = sum(a * b for a, b in zip(q, key)) / math.sqrt(d_k)
+        scores.append(score if is_real else float("-inf"))
+    weights = softmax(scores)
+    output = [sum(w * v[j] for w, v in zip(weights, values)) for j in range(len(values[0]))]
+    return weights, output
+
+source = ["ami", "bhat", "<pad>"]                 # encoder side
+keys = [[1.0, 0.0], [0.0, 2.0], [3.0, 3.0]]
+values = [[1.0, 0.0], [0.0, 1.0], [9.0, 9.0]]
+query = [0.0, 2.0]                                # decoder side: "which word is the food?"
+
+for keep in ([True, True, True], [True, True, False]):
+    weights, output = cross_attention(query, keys, values, keep)
+    print([round(w, 2) for w in weights], [round(o, 2) for o in output])
+    print("most attended:", source[weights.index(max(weights))])
+```
+
+What is new here:
+
+* The query comes from **one sequence** and the keys and values from **another**. Nothing forces the two to be the same
+  length.
+* The **padding mask** depends on the data (which positions are real), not on the position order like the causal mask.
+  Both use `-inf` before the softmax.
+* Without the mask, the padding wins because its key is large: `[0.01, 0.19, 0.8] [7.17, 7.35]` and
+  `most attended: <pad>`.
+* With the mask its weight is exactly zero: `[0.06, 0.94, 0.0] [0.06, 0.94]` and `most attended: bhat`.
+* Decoders in real models often apply both masks at once, when batched sentences have different lengths.
+
 ## Encoder, decoder, or both?
 
 * **Encoder-only** (BERT, RoBERTa, most embedding models): no causal mask, every token sees the whole input.
@@ -263,6 +327,18 @@ length. That is the main reason context windows are finite and long prompts are 
 * **Masking with 0 instead of -inf.** A score of 0 is a perfectly normal score; `exp(0) = 1` still gives the
   future token weight.
 * **Mixing up the axes.** Softmax goes across the keys (each row, for one query), not down the columns.
+
+## Try it yourself
+
+Three short drills.
+
+1. **Scale a score.** `q = [2, 0, 2, 0]` and `k = [1, 1, 3, 1]`. What is the scaled dot-product score? *Expected:*
+   `4.0`.
+2. **Split the heads.** A model has `d_model = 4096` and 32 heads. How wide is each head? *Expected:* `128`.
+3. **Masked weights.** Three tokens all have the same score. What are the causal weight rows? *Expected:*
+   `[1, 0, 0]`, `[0.5, 0.5, 0]` and `[0.33, 0.33, 0.33]`.
+
+Drill 3 works for any equal scores, so try to explain why the value of the score does not matter.
 
 ## Mini assignment
 

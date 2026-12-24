@@ -57,6 +57,22 @@ quiz:
       - "json= only accepts strings"
     answer: 1
     explanation: Most REST APIs expect json=. data= mimics an HTML form submission.
+  - type: output
+    question: What does this print?
+    code: |
+      from urllib.parse import urlencode
+      print(urlencode({"tags": ["new", "open"], "page": 1}, doseq=True))
+    answer: "tags=new&tags=open&page=1"
+    explanation: With doseq=True each list item becomes its own key=value pair. requests encodes a list in params in the same way.
+  - type: choice
+    question: A test for your API client must not depend on the internet. What is the cleanest approach?
+    options:
+      - "Call the real service but with a very long timeout"
+      - "Pass the client a fake session whose get() returns a prepared response"
+      - "Skip testing code that uses requests"
+      - "Set verify=False"
+    answer: 1
+    explanation: Because the session is injected, a fake can return any status or error on demand, so even rare failures are tested quickly and repeatably.
 exercise:
   prompt: >
     API clients are easiest to test when the HTTP call is injected. Finish `get_city_temp(fetch, city)`: call
@@ -215,6 +231,49 @@ print(parse_qs(parts.query))
 8. In the offline example, `urlencode(..., doseq=True)` turns a list into repeated keys (`tags=new&tags=open`), and
    `urlsplit` / `parse_qs` take a URL apart again - useful when debugging what was really sent.
 
+## Another worked example
+
+Servers are sometimes busy for a moment. A good client **retries** such failures with a growing pause, but gives up at
+once on mistakes that will never succeed. The HTTP call is injected as `fetch`, so the whole behaviour runs and can be
+tested with no network.
+
+```python
+import time
+
+RETRYABLE = {429, 500, 502, 503, 504}
+
+
+def get_with_retry(fetch, url, attempts=4, sleep=time.sleep):
+    delay = 1
+    for attempt in range(1, attempts + 1):
+        status, body = fetch(url)
+        print(f"attempt {attempt}: {status}")
+        if status not in RETRYABLE or attempt == attempts:
+            return status, body
+        sleep(delay)
+        delay *= 2
+
+
+def make_fake(*statuses):
+    replies = iter(statuses)
+    return lambda url: (next(replies), "ok")
+
+
+waits = []
+print(get_with_retry(make_fake(503, 503, 200), "/rates", sleep=waits.append))
+print("waited:", waits)
+print(get_with_retry(make_fake(404, 200), "/nothing", sleep=waits.append))
+```
+
+What is new here:
+
+* Only the codes in `RETRYABLE` are tried again. `404` is returned immediately - asking again cannot help.
+* The pause doubles each time (`1`, then `2`): this is **exponential backoff**, which gives a struggling server room
+  to recover.
+* `sleep` is a parameter too. The demo passes `waits.append`, so it records the pauses without really waiting.
+* The output is `attempt 1: 503`, `attempt 2: 503`, `attempt 3: 200`, `(200, 'ok')`, `waited: [1, 2]`, then
+  `attempt 1: 404` and `(404, 'ok')`. Use this pattern for safe requests such as GET, not blindly for POST.
+
 ## Common mistakes
 
 * **No timeout.** requests waits forever by default.
@@ -228,6 +287,19 @@ print(parse_qs(parts.query))
   easy - fix the certificate setup instead.
 * **Retrying non-idempotent POSTs** blindly, creating duplicate orders. Use idempotency keys if the API supports
   them.
+
+## Try it yourself
+
+Three short drills. The first two run in the Playground; the third needs requests in a venv and internet access.
+
+1. **Build the query.** Use `urlencode` to encode `{"q": "rice & dal", "limit": 5}`. *Expected:*
+   `q=rice+%26+dal&limit=5`.
+2. **A fake that fails.** Call `get_with_retry` from the example with a fake that always returns `503` and
+   `attempts=3`. *Expected:* three attempt lines, the recorded waits `[1, 2]` and a final status of `503`.
+3. **A real timeout.** Call `requests.get("https://httpbin.org/delay/5", timeout=1)` inside `try` and catch
+   `requests.Timeout`. *Expected:* your own "timed out" message after about one second instead of a traceback.
+
+Try each failure on purpose - error handling you have never seen run is only a guess.
 
 ## Mini assignment
 

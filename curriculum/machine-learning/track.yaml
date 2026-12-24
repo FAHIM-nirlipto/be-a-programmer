@@ -53,6 +53,15 @@ stages:
       - { id: ml-decision-trees, title: Decision Trees }
       - { id: ml-random-forest, title: Random Forest }
       - { id: ml-gradient-boosting, title: Gradient Boosting }
+      - id: ml-dimensionality-reduction
+        title: "Dimensionality Reduction"
+        summary: "PCA from the idea to a useful picture."
+      - id: ml-time-series
+        title: "Time Series Forecasting"
+        summary: "Baselines, trend, seasonality and honest backtesting."
+      - id: ml-recommenders
+        title: "Recommender Systems"
+        summary: "Similarity, collaborative filtering and cold start."
   - id: ml-evaluation
     title: Evaluation and Tuning
     modules:

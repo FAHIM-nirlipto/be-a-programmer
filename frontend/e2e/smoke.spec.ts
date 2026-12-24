@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 /** Every main page renders for a signed-in, onboarded learner, without errors or horizontal scrolling. */
 
-const PAGES = ["/dashboard", "/roadmaps", "/roadmaps/java", "/roadmaps/ai-agent-dev", "/roadmaps/blockchain", "/labs", "/labs?lab=chain", "/learn/agent-loop",
+const PAGES = ["/dashboard", "/roadmaps", "/roadmaps/java", "/roadmaps/ai-agent-dev", "/roadmaps/blockchain", "/labs", "/labs?lab=chain", "/labs?lab=plan", "/labs?lab=priority", "/roadmaps/project-management", "/learn/agent-loop",
   "/learn", "/challenges", "/debug-lab", "/playground",
   "/projects", "/mentor", "/interview", "/library", "/planner", "/portfolio", "/settings"];
 

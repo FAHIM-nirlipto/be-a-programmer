@@ -64,6 +64,28 @@ quiz:
       print(state)
     answer: "{'rina': 10, 'omar': 0}"
     explanation: A revert undoes every change of the call, not only the last one.
+  - type: output
+    question: A share is set to zero before it is sent. What does this print?
+    code: |
+      owed = {"rina": 40}
+
+      def claim(name):
+          amount = owed.get(name, 0)
+          owed[name] = 0
+          return amount
+
+      print(claim("rina"), claim("rina"), claim("omar"))
+    answer: "40 0 0"
+    explanation: The first claim takes the share and leaves zero. The second claim and the unknown name both find zero.
+  - type: choice
+    question: A contract pays 500 winners in one loop, and one winner's contract refuses the payment. The loop reverts on failure. What is the result?
+    options:
+      - "The 499 others are paid and only the one is skipped"
+      - "The winners before that one keep their money and the rest get nothing"
+      - "Nobody is paid, so it is better to let each winner claim their own share"
+      - "The network removes the refusing contract"
+    answer: 2
+    explanation: A revert undoes the whole call, including the payments made earlier in the same loop. The pull pattern isolates each failure.
 exercise:
   prompt: >
     Add the missing `only_owner` rule. A stranger who calls `set_price` must get
@@ -304,6 +326,60 @@ print(club.logs)
 4. The final logs contain only two entries. Failed calls leave no events.
 5. In real Solidity you do not write the snapshot code. The EVM does it for each call.
 
+## Another worked example
+
+A prize must be paid to three members, and Omar's account is a contract that refuses ether. This model compares two
+designs: one loop that pays everybody, and the **pull** pattern, where each member claims their own share.
+
+```python
+class Revert(Exception):
+    pass
+
+
+def send(name, amount):
+    return name != "omar"                        # Omar's contract refuses ether
+
+
+def push_all(owed):
+    for name, amount in owed.items():
+        if not send(name, amount):
+            raise Revert(f"PaymentFailed({name})")
+
+
+def claim(owed, name):
+    amount = owed.get(name, 0)
+    if amount == 0:
+        raise Revert("NothingOwed()")            # checks
+    owed[name] = 0                               # effects
+    if not send(name, amount):                   # interactions
+        owed[name] = amount                      # a revert would restore this
+        raise Revert(f"PaymentFailed({name})")
+    return amount
+
+
+owed = {"rina": 40, "omar": 25, "sadia": 35}
+try:
+    push_all(owed)
+except Revert as error:
+    print("push: revert", error)
+
+for name in ["rina", "omar", "sadia", "rina"]:
+    try:
+        print(name, "claimed", claim(owed, name))
+    except Revert as error:
+        print(name, "revert", error)
+print(owed)
+```
+
+What is new here:
+
+* In the loop, one failure reverts the whole call. On the chain even Rina's payment, made just before, is undone, and
+  trying again fails in the same way.
+* With claims, Omar's problem stays Omar's problem. Rina and Sadia are paid in their own transactions.
+* Setting the share to zero before sending also stops a second claim.
+* The output is `push: revert PaymentFailed(omar)`, `rina claimed 40`, `omar revert PaymentFailed(omar)`,
+  `sadia claimed 35`, `rina revert NothingOwed()` and finally `{'rina': 0, 'omar': 25, 'sadia': 0}`.
+
 ## Events that are useful
 
 For each event, the first **topic** is the Keccak-256 hash of its signature, such as
@@ -325,6 +401,19 @@ website can ask a node for "all `Deposited` logs where `member` is this address"
 * **Big logic hidden in modifiers.** Keep modifiers short. Since Solidity 0.9.0 they can no longer be `virtual` or
   overridden.
 * **Using events as storage.** Contracts cannot read them.
+
+## Try it yourself
+
+Three short drills. Use the Python `SavingsClub` model and `attempt` from the code example, with a new club each time.
+
+1. **In and out.** Sadia deposits 50 and then withdraws 50. Print `club.state`.
+   *Expected:* `{'balances': {'sadia': 0}, 'cash': 0}`.
+2. **One too many.** Rina deposits 100 and tries to withdraw 101. Print the message and `len(club.logs)`.
+   *Expected:* `revert InsufficientBalance(101, 100)` and `1`.
+3. **Add a pause.** Put `"paused": False` in the state and make `deposit` raise `Paused()` when it is true. Deposit 10,
+   set the flag, try to deposit again, then withdraw 10. *Expected:* `ok`, `revert Paused()`, `ok`.
+
+For each drill, name the checks, the effects and the interaction in the function you called.
 
 ## Mini assignment
 

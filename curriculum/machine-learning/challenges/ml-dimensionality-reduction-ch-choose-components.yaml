@@ -1,0 +1,75 @@
+id: ml-dimensionality-reduction-ch-choose-components
+title: How many components are enough?
+module: ml-dimensionality-reduction
+type: write-code
+difficulty: easy
+minutes: 15
+objective: Turn component variances into a decision - the smallest number of components that keeps the wanted share.
+lessons: [ml-dimensionality-reduction]
+language: python
+instructions: |
+  A survey company runs PCA on its questionnaires and wants to store as few columns as possible.
+
+  * Input line 1: the share of variance to keep, a whole percentage from 1 to 100.
+  * Input line 2: the variance along each component, whole numbers separated by spaces. A colleague exported them,
+    so they are **not always sorted**.
+
+  Keep the components with the largest variance first and stop as soon as the kept share is **at least** the wanted
+  percentage. Print one line in this form, with the share rounded to one decimal:
+
+  ```text
+  3 of 5 components keep 92.5%
+  ```
+
+  If all variances are 0 (every person gave the same answers), print `no variance`.
+starter: |
+  threshold = int(input())
+  variances = [int(v) for v in input().split()]
+  total = sum(variances)
+
+  # TODO: handle a total of 0
+  # TODO: go through the components from largest to smallest and stop when enough variance is kept
+hints:
+  - Which component should you keep first if you want to reach the share with as few as possible?
+  - Keep a running sum. After adding each component, compare that sum with the wanted share of the total.
+  - "Compare whole numbers to avoid rounding trouble: kept * 100 >= threshold * total. An f-string can print a share with :.1%."
+tests:
+  - name: sorted variances
+    input: "90\n120 40 25 10 5\n"
+    expected: "3 of 5 components keep 92.5%"
+  - name: not sorted, exactly on the threshold
+    input: "80\n5 60 20 15\n"
+    expected: "2 of 4 components keep 80.0%"
+  - name: a single component
+    input: "50\n7\n"
+    expected: "1 of 1 components keep 100.0%"
+  - name: keep everything, but skip the empty components
+    input: "100\n50 30 20 0 0\n"
+    expected: "3 of 5 components keep 100.0%"
+    hidden: true
+  - name: no variance at all
+    input: "95\n0 0 0\n"
+    expected: "no variance"
+    hidden: true
+  - name: a share that is awkward as a decimal fraction
+    input: "57\n57 43\n"
+    expected: "1 of 2 components keep 57.0%"
+    hidden: true
+explanation: |
+  Sorting from largest to smallest guarantees that every kept component adds as much as possible, so the first time
+  the running sum reaches the threshold is also the smallest possible number of components. Comparing
+  `kept * 100 >= threshold * total` uses whole numbers only, so a share that is exactly on the threshold is never
+  missed because of floating-point rounding. With a total of 0 there is no direction to find, and dividing would crash.
+solution: |
+  threshold = int(input())
+  variances = sorted((int(v) for v in input().split()), reverse=True)
+  total = sum(variances)
+  if total == 0:
+      print("no variance")
+  else:
+      kept = 0
+      for k, variance in enumerate(variances, start=1):
+          kept += variance
+          if kept * 100 >= threshold * total:
+              break
+      print(f"{k} of {len(variances)} components keep {kept / total:.1%}")

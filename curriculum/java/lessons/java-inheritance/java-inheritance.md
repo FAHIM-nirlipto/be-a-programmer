@@ -62,6 +62,33 @@ quiz:
       - "Stack extends Logger (a stack sometimes logs)"
     answer: 1
     explanation: Use inheritance for a true is-a relationship. has-a relationships (car has an engine) should use composition - a field.
+  - type: output
+    question: What does this print?
+    code: |
+      class Vehicle {
+          String info() { return "vehicle"; }
+      }
+      class Car extends Vehicle {
+          @Override
+          String info() { return "car > " + super.info(); }
+      }
+      class Taxi extends Car {
+          @Override
+          String info() { return "taxi > " + super.info(); }
+      }
+      // in main:
+      System.out.println(new Taxi().info());
+    answer: "taxi > car > vehicle"
+    explanation: Each super.info() calls the version of the direct parent, so the text is built up level by level from Taxi to Vehicle.
+  - type: choice
+    question: A parent class marks a method `final`. What can a subclass do with it?
+    options:
+      - "Call it and inherit it, but not override it"
+      - "Override it only with @Override"
+      - "Neither call nor override it"
+      - "Override it if the subclass is also final"
+    answer: 0
+    explanation: final blocks overriding only. The method is still inherited and can be called like any other method.
 exercise:
   prompt: >
     `Manager` extends `Employee` and should earn the base salary plus a bonus. Override `monthlyPay()` in
@@ -317,6 +344,61 @@ public class Main {
    1000 + 500, leaving a balance of `-400.0`. The savings account keeps the strict parent rule and refuses 20000.
 6. `c instanceof Account` is `true`: a checking account **is an** account.
 
+## Another worked example
+
+A library charges late fees. The receipt format must be the same for every item, but each kind of item has its own
+daily fee. The parent fixes the format with a `final` method and lets subclasses change only the fee.
+
+```java
+class LibraryItem {
+    private final String title;
+
+    LibraryItem(String title) { this.title = title; }
+
+    int feePerDay() { return 5; }
+
+    final String receipt(int lateDays) {              // subclasses cannot change this
+        return toString() + " late fee: " + (lateDays * feePerDay()) + " tk";
+    }
+
+    @Override
+    public String toString() { return title; }        // replaces Object's version
+}
+
+class Dvd extends LibraryItem {
+    Dvd(String title) { super(title); }
+
+    @Override
+    int feePerDay() { return 20; }
+}
+
+class NewReleaseDvd extends Dvd {                     // a third level
+    NewReleaseDvd(String title) { super(title); }
+
+    @Override
+    int feePerDay() { return super.feePerDay() * 2; }
+
+    @Override
+    public String toString() { return super.toString() + " [new]"; }
+}
+
+public class Main {
+    public static void main(String[] args) {
+        LibraryItem[] items = { new LibraryItem("Java Book"), new Dvd("Matrix"), new NewReleaseDvd("Dune") };
+        for (LibraryItem item : items) {
+            System.out.println(item.receipt(3));
+        }
+    }
+}
+```
+
+What is new here:
+
+* `toString()` comes from `Object`. Overriding it changes what you see when the object is joined to a string.
+* `receipt` is `final`, so no subclass can change the receipt format, but it still uses their `feePerDay()`.
+* `NewReleaseDvd` builds on `Dvd`: `super.feePerDay()` returns 20, so its own fee is 40.
+* The program prints `Java Book late fee: 15 tk`, `Matrix late fee: 60 tk` and `Dune [new] late fee: 120 tk`.
+
 ## Common mistakes
 
 * **Overloading when you meant to override.** `boolean withdraw(int amount)` in the child does *not* override
@@ -329,6 +411,19 @@ public class Main {
 * **Deep hierarchies.** Five levels of inheritance are hard to understand and change. Keep trees shallow.
 * **Calling overridable methods from a constructor.** The child's override may run before the child's fields are
   initialised.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, then compare with the expected result.
+
+1. **First subclass.** Write `Animal` with a method `eat()` that returns `"eating"`, and `Dog extends Animal` with no
+   methods of its own. Print `new Dog().eat()`. *Expected:* `eating`.
+2. **Parent constructor.** Write `Shape(String color)` and `Circle(String color, int radius)` that calls `super`. Print
+   both values from a `Circle("red", 5)`. *Expected:* `red 5`.
+3. **Extend, do not replace.** Write `Greeter` whose `greet()` returns `"Hello"`, and `PoliteGreeter` that overrides it
+   to return the parent's text plus `", sir"`. *Expected:* `Hello, sir`.
+
+Put `@Override` on every override and let the compiler check your spelling.
 
 ## Mini assignment
 

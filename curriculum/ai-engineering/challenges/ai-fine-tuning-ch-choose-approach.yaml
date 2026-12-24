@@ -1,0 +1,49 @@
+id: ai-fine-tuning-ch-choose-approach
+title: "Case: the clinic chain wants its own model"
+module: ai-fine-tuning
+type: multiple-choice
+difficulty: medium
+minutes: 12
+objective: Separate a knowledge problem from a behaviour problem and choose the right tool for each.
+lessons: [ai-fine-tuning, ai-rag]
+instructions: |
+  Shastho Clinics (an invented company) has 14 branches. Its chat assistant uses a general language model with a short
+  prompt. The director wants to "fine-tune our own model on all our data" and has a budget for one month. You test 200
+  real questions and sort the mistakes:
+
+  | Mistake | Count | Example |
+  |---|---|---|
+  | Wrong or old doctor schedule or fee | 46 | "Dr. Karim sits on Monday" - he moved to Wednesday last week |
+  | Invented a service the branch does not have | 17 | offers an MRI in a branch without a machine |
+  | Reply far too long for a chat | 9 | five paragraphs for a yes/no question |
+  | Correct and well written | 128 | |
+
+  Schedules and fees live in the clinic's database and change several times a week. The current prompt says nothing about
+  length.
+question: What do you recommend for this month?
+options:
+  - >-
+    Fine-tune on two years of chat logs, because the logs contain schedules, fees and the right tone all together, so one
+    project solves all three kinds of mistakes.
+  - >-
+    Fine-tune only on the current schedule and fee table, and repeat the training every night so the model is never more than
+    one day old.
+  - >-
+    Look up schedules, fees and services in the database for every question and put them in the prompt, add a length rule with
+    two examples, then repeat the test with the 200 questions before discussing fine-tuning.
+  - >-
+    Lower the temperature to 0 and keep everything else, because invented services are a sign of too much randomness.
+answer: 2
+hints:
+  - Which mistakes happen because the model does not know something, and which because it behaves in the wrong way?
+  - How often do the facts change, and where is the correct value already stored?
+  - 63 of the 72 mistakes are about facts, and the other 9 concern a rule the prompt never mentions.
+explanation: |
+  46 + 17 = 63 of 72 mistakes are **missing knowledge**: the right answer is in the database and the model never sees it.
+  Retrieval fixes that and is correct one minute after a schedule changes. The 9 long replies are a behaviour problem, but
+  nobody has asked the model to be short yet, so a prompt rule comes first.
+
+  Tuning on old chats would teach outdated schedules with great confidence, and the logs contain patients' private data.
+  Nightly training is expensive, still up to a day late, and tuning does not store facts reliably. Temperature 0 makes the
+  same wrong answer more repeatable. If, after these steps, the tone or format is still inconsistent, a small fine-tuning
+  project has a clear goal and a baseline to beat.

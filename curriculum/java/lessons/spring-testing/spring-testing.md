@@ -46,6 +46,30 @@ quiz:
       System.out.println(passed + " passed, " + failed + " failed");
     answer: "3 passed, 1 failed"
     explanation: A test runner simply counts the outcome of each test method.
+  - type: output
+    question: "What does this plain-Java code print?"
+    code: |
+      java.util.List<String> saved = new java.util.ArrayList<>();
+      java.util.function.Consumer<String> sender = saved::add;
+      for (int stock : new int[] {3, 0, 5, 0}) {
+          if (stock == 0) sender.accept("restock");
+      }
+      System.out.println(saved.size() + " " + saved);
+    answer: "2 [restock, restock]"
+    explanation: >
+      The list acts as a spy: it records every call, so the test can check how many messages were sent and what they
+      said.
+  - type: choice
+    question: A test passes when run alone but fails when the whole suite runs. What is the most likely cause?
+    options:
+      - "JUnit runs tests too fast"
+      - "Tests share state (database rows, a static field, the clock) and one leaves data behind for another"
+      - "AssertJ cannot be used in more than one class"
+      - "The test class has too few methods"
+    answer: 1
+    explanation: >
+      A test must create what it needs and must not depend on what ran before it. Shared mutable state is the usual
+      reason for order-dependent failures.
 exercise:
   prompt: >
     The tiny test runner below exercises BookService with a hand-written fake repository - the plain-unit-test
@@ -359,6 +383,49 @@ Run everything with `./mvnw test` (Docker must be running for the Testcontainers
 7. AssertJ's fluent assertions (`assertThat(...).extracting(...).containsExactly(...)`) give readable failure
    messages.
 
+## Another worked example
+
+The first example used a fake repository. Here the thing that makes testing hard is **time**: a fine depends on
+today's date, so a test that uses the real clock gives a different answer every day. Passing a `Clock` into the
+service solves it, and the tests cover the boundary values.
+
+```java
+import java.time.*;
+
+public class Main {
+    static class FineService {
+        private final Clock clock;
+        FineService(Clock clock) { this.clock = clock; }
+
+        int fineFor(LocalDate dueDate) {
+            long lateDays = LocalDate.now(clock).toEpochDay() - dueDate.toEpochDay();
+            return lateDays <= 0 ? 0 : (int) Math.min(lateDays * 5, 100);
+        }
+    }
+
+    static void check(String name, int expected, int actual) {
+        System.out.println((expected == actual ? "PASS " : "FAIL ") + name + " -> " + actual);
+    }
+
+    public static void main(String[] args) {
+        Clock fixed = Clock.fixed(Instant.parse("2026-03-10T08:00:00Z"), ZoneOffset.UTC);
+        FineService service = new FineService(fixed);
+        check("due today", 0, service.fineFor(LocalDate.of(2026, 3, 10)));
+        check("one day late", 5, service.fineFor(LocalDate.of(2026, 3, 9)));
+        check("not due yet", 0, service.fineFor(LocalDate.of(2026, 3, 20)));
+        check("capped at 100", 100, service.fineFor(LocalDate.of(2026, 1, 1)));
+    }
+}
+```
+
+What is new here:
+
+* `Clock.fixed` freezes "now". In Spring you declare a `Clock` bean for production and give tests a fixed one.
+* The cases sit on the **edges**: due today, one day late, far beyond the cap. That is where off-by-one bugs live.
+* The output is `PASS due today -> 0`, `PASS one day late -> 5`, `PASS not due yet -> 0`,
+  `PASS capped at 100 -> 100`.
+* No Spring, no database: four checks that run in milliseconds, the base of the pyramid.
+
 ## Common mistakes
 
 * **`@SpringBootTest` for everything.** Each slow full-context test adds seconds; a suite of 300 becomes a coffee break,
@@ -370,6 +437,19 @@ Run everything with `./mvnw test` (Docker must be running for the Testcontainers
 * **H2-only repository tests** for a PostgreSQL production database - dialect differences slip through.
 * **Many different `@MockitoBean` combinations.** Each unique combination creates a new Spring context; reuse a
   common setup so the context cache works.
+
+## Try it yourself
+
+Three drills.
+
+1. **One more edge.** Add a case to the worked example for exactly 20 days late. *Expected:* `100`, the first day the
+   cap is reached.
+2. **Break it on purpose.** Change `<= 0` to `< 0` and run again. *Expected:* every check still passes, because 0 days
+   times 5 is 0. Then explain in one sentence whether the change matters.
+3. **A security test.** In your `@WebMvcTest`, send `DELETE /api/books/1` as `@WithMockUser(roles = "USER")`.
+   *Expected:* status `403`, and `verify(bookService, never()).delete(any())` passes.
+
+A test you have never seen fail has not yet proved anything: break the code once and watch it turn red.
 
 ## Mini assignment
 

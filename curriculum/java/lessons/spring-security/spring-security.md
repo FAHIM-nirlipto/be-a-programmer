@@ -45,6 +45,29 @@ quiz:
       System.out.println((salt1 + password).equals(salt2 + password));
     answer: "false"
     explanation: Different salts make equal passwords produce different hashes, so one cracked hash does not reveal everyone who used the same password.
+  - type: output
+    question: "A plain-Java model of first match wins. What does it print?"
+    code: |
+      List<String> rules = List.of("/api:ADMIN", "/api/books:authenticated");
+      String path = "/api/books/1";
+      for (String rule : rules) {
+          String[] parts = rule.split(":");
+          if (path.startsWith(parts[0])) {
+              System.out.println("needs " + parts[1]);
+              break;
+          }
+      }
+    answer: "needs ADMIN"
+    explanation: Both rules match the path, but the first one decides. The more specific rule should have been listed first.
+  - type: choice
+    question: "Why is it acceptable to disable CSRF protection for a stateless API that reads a Bearer token from the Authorization header?"
+    options:
+      - "CSRF only affects GET requests"
+      - "Stateless APIs cannot be attacked"
+      - "HTTPS already replaces CSRF protection"
+      - "A browser does not attach that header by itself, so another website cannot make an authenticated request on the user's behalf"
+    answer: 3
+    explanation: CSRF abuses credentials that the browser sends automatically, such as cookies. HTTP Basic credentials cached by a browser are also sent automatically, so browser-facing Basic needs care.
 exercise:
   prompt: >
     The user store keeps salted SHA-256 hashes in the form salt:hexhash (a simplified stand-in for what BCrypt
@@ -319,6 +342,62 @@ curl -i -u nusrat:admin12345 -X DELETE localhost:8080/api/books/1 # 204
 7. The `UserDetailsService` lambda loads the user from the database and converts the stored role `ADMIN` into the
    authority `ROLE_ADMIN` via `.roles(...)`. That prefix detail matters in the next lesson.
 
+## Another worked example
+
+The sentence "the first matching rule wins" is easy to read and easy to get wrong. This model evaluates the same
+requests against two rule lists that contain **exactly the same rules**; the only difference is that the second has
+the `ADMIN` rule and the read rule swapped.
+
+```java
+import java.util.List;
+
+public class Main {
+    record Rule(String method, String prefix, String needs) {
+        boolean matches(String m, String path) {
+            return (method.equals("*") || method.equals(m)) && path.startsWith(prefix);
+        }
+    }
+
+    static String decide(List<Rule> rules, String role, String method, String path) {
+        for (Rule rule : rules) {
+            if (!rule.matches(method, path)) continue;
+            if (rule.needs().equals("permitAll")) return "200";
+            if (role == null) return "401";
+            if (rule.needs().equals("authenticated") || rule.needs().equals(role)) return "200";
+            return "403";                              // first match wins: stop here
+        }
+        return "403";                                  // nothing matched: denied
+    }
+
+    public static void main(String[] args) {
+        Rule health = new Rule("GET", "/actuator/health", "permitAll");
+        Rule read = new Rule("GET", "/api/books", "authenticated");
+        Rule write = new Rule("*", "/api/books", "ADMIN");
+        Rule rest = new Rule("*", "/", "authenticated");
+
+        List<Rule> good = List.of(health, read, write, rest);
+        List<Rule> swapped = List.of(health, write, read, rest);
+
+        String[][] requests = {{null, "GET", "/actuator/health"}, {null, "GET", "/api/books"},
+                {"USER", "GET", "/api/books"}, {"USER", "POST", "/api/books"}, {"ADMIN", "POST", "/api/books"}};
+        for (String[] r : requests) {
+            System.out.println(r[1] + " " + r[2] + " role=" + r[0] + " good=" + decide(good, r[0], r[1], r[2])
+                    + " swapped=" + decide(swapped, r[0], r[1], r[2]));
+        }
+    }
+}
+```
+
+What is new here:
+
+* Rules are tried from the top and the search **stops at the first match**, whether it allows or rejects.
+* With the swapped list an ordinary member gets `403` for `GET /api/books`: the broad `ADMIN` rule matched first and
+  the read rule below it is never reached. No error, no warning.
+* Anonymous callers get `401` wherever a login is needed, and `permitAll` lets them through.
+* The five lines show `good=200 swapped=200`, `good=401 swapped=401`, `good=200 swapped=403`,
+  `good=403 swapped=403` and `good=200 swapped=200`.
+* The general habit: **specific rules first, broad rules last**.
+
 ## Common mistakes
 
 * **Storing plain-text or MD5/SHA-1 passwords.** Use `PasswordEncoder`; never compare passwords with `equals`.
@@ -330,6 +409,18 @@ curl -i -u nusrat:admin12345 -X DELETE localhost:8080/api/books/1 # 204
   (you will do this for JWT).
 * **Old API names.** `WebSecurityConfigurerAdapter`, `antMatchers` and `authorizeRequests` were removed in Spring
   Security 6. Use the `SecurityFilterChain` bean, `requestMatchers` and `authorizeHttpRequests`.
+
+## Try it yourself
+
+Three short drills on the worked example.
+
+1. **An admin delete.** Add the request `ADMIN`, `DELETE`, `/api/books/1`. *Expected:* `good=200 swapped=200`.
+2. **No catch-all.** Add a `USER` request for `GET /api/loans`, then remove `rest` from the `good` list. *Expected:*
+   `good=200` with `rest`, `good=403` without it - a request that matches no rule is denied.
+3. **Health at the bottom.** Restore `rest`, then move `health` to the end of the `good` list. *Expected:* the
+   anonymous health request now shows `good=401`.
+
+Before you change a rule in a real project, write the requests you expect to change and test exactly those.
 
 ## Mini assignment
 

@@ -1,0 +1,68 @@
+id: ba-data-modelling-ch-missing-profile
+title: "Which fields are really filled in?"
+module: ba-data-modelling
+type: sql
+difficulty: medium
+minutes: 20
+objective: "Profile the completeness of optional fields before a data migration."
+lessons: [ba-data-modelling]
+language: sql
+dataset: school
+ordered: true
+instructions: |
+  The school moves to a new system. Before the meeting with the office you want to know how complete three fields are. In this database an empty field is stored as `NULL`.
+
+  Return one row for each of these three fields:
+
+  | field | table |
+  |---|---|
+  | `students.email` | `students` |
+  | `courses.teacher_id` | `courses` |
+  | `enrollments.score` | `enrollments` |
+
+  Columns:
+
+  * `field` - the name exactly as in the table above
+  * `total_rows` - the number of rows in the table
+  * `missing` - the number of rows in which the field is empty
+  * `missing_percent` - the share of empty rows in percent, rounded to one decimal place
+
+  Sort by `missing_percent`, largest first.
+starter: |
+  SELECT 'students.email' AS field,
+         COUNT(*) AS total_rows,
+         COUNT(email) AS missing        -- is this really the number of empty fields?
+  FROM students;
+hints:
+  - "COUNT(*) counts all rows. COUNT(email) counts only the rows in which email is filled in. What is the difference between the two?"
+  - "Write one SELECT for each field and put UNION ALL between them. The ORDER BY comes once, at the very end."
+  - "missing is COUNT(*) - COUNT(email), and the percentage is ROUND(100.0 * (COUNT(*) - COUNT(email)) / COUNT(*), 1). The .0 prevents a division of whole numbers."
+explanation: |
+  `COUNT(column)` skips empty values, so the difference to `COUNT(*)` is the number of gaps. `100.0` instead of `100` makes sure that SQL does not cut off the decimal places.
+
+  The profile is the beginning of a conversation, because the three gaps mean different things:
+
+  * **No e-mail:** more than a third of the students. Perhaps the younger children have none. Then the new system must not make the field mandatory, and "We send the results by e-mail" is not a plan.
+  * **No teacher:** one course. Either nobody has been assigned yet, or it is a mistake. The office knows within a minute.
+  * **No score:** not a defect at all, if the course has not been graded yet. An average must then leave these rows out, and must not count them as 0.
+
+  Write the meaning of "empty" for each field into the data dictionary. Otherwise the next analyst has to guess again.
+solution: |
+  SELECT 'students.email' AS field,
+         COUNT(*) AS total_rows,
+         COUNT(*) - COUNT(email) AS missing,
+         ROUND(100.0 * (COUNT(*) - COUNT(email)) / COUNT(*), 1) AS missing_percent
+  FROM students
+  UNION ALL
+  SELECT 'courses.teacher_id',
+         COUNT(*),
+         COUNT(*) - COUNT(teacher_id),
+         ROUND(100.0 * (COUNT(*) - COUNT(teacher_id)) / COUNT(*), 1)
+  FROM courses
+  UNION ALL
+  SELECT 'enrollments.score',
+         COUNT(*),
+         COUNT(*) - COUNT(score),
+         ROUND(100.0 * (COUNT(*) - COUNT(score)) / COUNT(*), 1)
+  FROM enrollments
+  ORDER BY missing_percent DESC;

@@ -55,6 +55,23 @@ quiz:
       print(len(errors), errors["title"][0])
     answer: "1 This field is required."
     explanation: Django's CharField strips whitespace by default, so a title of only spaces counts as empty and gets this exact message.
+  - type: output
+    question: What does this print?
+    code: |
+      data = {}
+      form_is_bound = data is not None
+      print(form_is_bound, bool(data))
+    answer: "True False"
+    explanation: A form is bound when data was passed at all, even an empty dictionary. EventForm(request.POST) with an empty POST is bound and reports "required" errors, while EventForm() shows a clean empty form.
+  - type: choice
+    question: A ModelForm lists title and capacity. An attacker adds is_published=true to the POST body. What happens?
+    options:
+      - "The event is published"
+      - "The extra value is ignored, because only the listed fields are read and saved"
+      - "Django returns 500"
+      - "The form is always invalid"
+    answer: 1
+    explanation: A form only processes its own fields. This is why listing fields explicitly is a security measure, and why fields = "__all__" is risky.
 exercise:
   prompt: >
     Django's form validation calls a `clean_<fieldname>()` method for every field that has one, collects each
@@ -316,6 +333,56 @@ print(clean_event({"title": "", "capacity": "80", "venue": "Lab 2", "starts_at":
 5. `save(commit=False)` gives an unsaved `Event`; the view sets `organizer` and saves, then redirects (PRG).
 6. If invalid, the view falls through to `render()` with the bound form, so errors and typed values reappear.
 
+## Another worked example
+
+The first program validated data and returned errors. This one completes the circle that the user sees: an empty
+form on GET, and after a bad POST the **same form again** with the typed values and the messages next to the right
+inputs.
+
+```python
+from html import escape
+
+FIELDS = ["name", "seats"]
+
+def validate(data):
+    errors = {}
+    if not data.get("name", "").strip():
+        errors["name"] = "This field is required."
+    if not data.get("seats", "").isdigit():
+        errors["seats"] = "Enter a whole number."
+    return errors
+
+def render(data=None):
+    bound = data is not None
+    errors = validate(data) if bound else {}
+    lines = []
+    for name in FIELDS:
+        value = escape(data.get(name, "")) if bound else ""
+        line = f'<input name="{name}" value="{value}">'
+        if name in errors:
+            line += f" <em>{errors[name]}</em>"
+        lines.append(line)
+    return "\n".join(lines)
+
+print(render())
+print("---")
+print(render({"name": 'Rina "R" <3', "seats": "two"}))
+print("---")
+print(render({}))
+```
+
+What is new here:
+
+* `render()` with no argument is the **unbound** form: empty inputs and no messages, even though the fields are
+  required.
+* The bound form puts the user's text back into `value`. The first input of the second block is
+  `<input name="name" value="Rina &quot;R&quot; &lt;3">`; without `escape` the quote would break out of the
+  attribute.
+* That input has no message because the name is fine. The second one reads
+  `<input name="seats" value="two"> <em>Enter a whole number.</em>`, so the user sees exactly what to correct.
+* `render({})` is bound but empty, so both fields show their errors. Django decides "bound or not" the same way:
+  by whether data was passed, not by whether it has content.
+
 ## Common mistakes
 
 * **Reading `request.POST` instead of `cleaned_data`.** You get unvalidated strings.
@@ -325,6 +392,22 @@ print(clean_event({"title": "", "capacity": "80", "venue": "Lab 2", "starts_at":
 * **Creating a new unbound form after an invalid POST** - the user loses everything and sees no errors.
 * **Validating only in HTML** (`required`, `maxlength`). Browsers and scripts can skip it; server-side validation
   is the real check.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, and compare with the expected result.
+
+1. **A new cleaner.** Add `clean_slug()` to `EventForm` in the exercise that lowercases the value, and print the
+   `slug` of a form built with `{"title": "A", "capacity": "5", "slug": "My-Slug"}` after `is_valid()`.
+   *Expected:* `my-slug`.
+2. **A cross-field rule.** Write `check(data)` that returns `"End must be after start"` when `data["end"]` is not
+   greater than `data["start"]` (both `HH:MM` strings), otherwise `"ok"`. Print it for 10:00-09:00 and 10:00-11:30.
+   *Expected:* `End must be after start` and `ok`.
+3. **Collect all errors.** Call `clean_event` from the code example with an empty dictionary and print how many
+   fields have errors. *Expected:* `4`.
+
+If a value disappears from `cleaned_data`, check two things: did the field have an error, and does your
+`clean_<field>()` method end with `return`?
 
 ## Mini assignment
 

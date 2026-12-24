@@ -50,6 +50,25 @@ quiz:
       - "Only the prompt, because tools, model and limits rarely change"
     answer: 0
     explanation: Behaviour depends on all of them. If you change them separately, you cannot say which combination a bad run used.
+  - type: output
+    question: What does this print?
+    code: |
+      runs = {}
+      runs.setdefault("run-1", "v5")
+      runs.setdefault("run-1", "v4")
+      runs.setdefault("run-2", "v4")
+      print(runs["run-1"], runs["run-2"])
+    answer: "v5 v4"
+    explanation: setdefault stores a value only when the key is missing, so run-1 keeps the version it started with.
+  - type: choice
+    question: Why choose rollout users with a hash of the user id and not with a random number on each request?
+    options:
+      - "A hash makes the model answer faster"
+      - "One user stays on one version, so the experience is consistent and the two groups can be compared"
+      - "Random numbers cannot produce a percentage"
+      - "A hash hides the user from the traces"
+    answer: 1
+    explanation: A new random choice on every request would mix both versions for one person and make bad results hard to explain.
 exercise:
   prompt: >
     The program lost its worker after two steps. Use `saved` to skip finished steps. Print `skip <step>` for a saved step
@@ -222,6 +241,52 @@ more than 2 points higher, cost per success up by 30%, or one forbidden action.
 * The user knows that they are talking to an AI, and can reach a person.
 * Someone owns the alerts, reads a sample of runs every week, and turns failures into tests.
 
+## Another worked example
+
+A new version goes to 10% of users. The choice must be stable: the same user gets the same version on every request and
+on every server. A run that is already working keeps the version it started with.
+
+```python
+import hashlib
+
+def bucket(user_id):
+    digest = hashlib.sha256(f"support-rollout:{user_id}".encode()).hexdigest()
+    return int(digest, 16) % 100                     # 0 to 99, the same on every server
+
+def version_for(user_id, percent):
+    return "v5" if bucket(user_id) < percent else "v4"
+
+runs = {}
+
+def start_run(run_id, user_id, percent):
+    runs.setdefault(run_id, version_for(user_id, percent))   # decided once, then stored
+    return runs[run_id]
+
+users = range(1, 1001)
+for percent in (0, 10, 25):
+    new = sum(version_for(u, percent) == "v5" for u in users)
+    print(f"{percent:3}% -> {new} of 1000 users on v5")
+
+at_10 = {u for u in users if version_for(u, 10) == "v5"}
+at_25 = {u for u in users if version_for(u, 25) == "v5"}
+print("early users stay on v5:", at_10 <= at_25)
+
+user = min(at_10)
+print(start_run("run-1", user, percent=10))
+print(start_run("run-1", user, percent=0), "<- old run keeps its version")
+print(start_run("run-2", user, percent=0), "<- new run after rollback")
+```
+
+What is new here:
+
+* `sha256` gives the same number everywhere. Python's `hash()` of a string changes between processes, so do not use it
+  here.
+* Raising the percentage only **adds** users. Nobody moves back to the old version by accident.
+* A rollback is one number, `percent=0`. New runs use `v4` at once, and `run-1` keeps `v5`. If `v5` does something
+  forbidden, use the off switch for running runs too.
+* The output is `  0% -> 0 of 1000 users on v5`, ` 10% -> 101 of 1000 users on v5`, ` 25% -> 274 of 1000 users on v5`,
+  `early users stay on v5: True`, `v5`, `v5 <- old run keeps its version` and `v4 <- new run after rollback`.
+
 ## Common mistakes
 
 * **State only in memory.** A normal deployment restarts the process and deletes all active runs.
@@ -230,6 +295,18 @@ more than 2 points higher, cost per success up by 30%, or one forbidden action.
 * **Two workers on one run.** Take a run with a lock or a lease that ends after some time, so that a dead worker does not
   hold it forever.
 * **Rollback without the data.** A new version may write new event types. Check that the old version can read them.
+
+## Try it yourself
+
+Use the two programs above.
+
+1. In the durable run, set `crash_after=1`. *Expected:* worker B finds `0` saved steps, and `real effects` still lists
+   each action once.
+2. In the same program, set `max_steps` to `2`. *Expected:* the run has the status `step limit`, and `send_reply` is not
+   in `real effects`.
+3. In the rollout program, print the share for `100` percent. *Expected:* `1000 of 1000 users on v5`.
+
+For drills 1 and 2, say what is in the run store before the second worker starts.
 
 ## Mini assignment
 

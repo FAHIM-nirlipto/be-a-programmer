@@ -51,6 +51,24 @@ quiz:
       - "Crash the application"
     answer: 1
     explanation: Authorisation is enforced by your code, never delegated to the model. Return a clear error so the conversation can continue.
+  - type: output
+    question: What does this print?
+    code: |
+      def check(value):
+          return type(value) is int
+
+      print(isinstance(True, int), check(True), check(7))
+    answer: "True False True"
+    explanation: bool is a subclass of int, so isinstance accepts True. Comparing the exact type rejects it.
+  - type: choice
+    question: A tool needs to know which user is asking. Where should that value come from?
+    options:
+      - "From an argument that the model fills in"
+      - "From the authenticated session in your code"
+      - "From the text of the user's message"
+      - "From the tool description"
+    answer: 1
+    explanation: Anything the model fills in can be wrong or manipulated. Identity must come from your own authentication.
 exercise:
   prompt: >
     Complete `dispatch(raw)` so it parses the JSON tool call, looks the tool up in `TOOLS` and returns its result.
@@ -218,6 +236,58 @@ for raw in simulated_model_calls:
 7. Every outcome, success or failure, is serialised back to JSON. You append it to the conversation as a message
    with role `tool`, and call the model again so it can answer or correct its call.
 
+## Another worked example
+
+Now the tools touch private data and one of them changes it. A shop assistant may show order status and cancel
+orders, but only for the signed-in user, and cancelling needs a human "yes".
+
+```python
+import json
+
+ORDERS = {5521: {"owner": "rina", "status": "delivered"}, 7001: {"owner": "karim", "status": "packed"}}
+
+def order_status(user, order_id):
+    order = ORDERS.get(order_id)
+    if order is None or order["owner"] != user:
+        return {"error": "order not found"}
+    return {"order_id": order_id, "status": order["status"]}
+
+def cancel_order(user, order_id):
+    result = order_status(user, order_id)
+    if "error" in result:
+        return result
+    return {"order_id": order_id, "status": "cancelled"}
+
+TOOLS = {"order_status": order_status, "cancel_order": cancel_order}
+NEEDS_CONFIRMATION = {"cancel_order"}
+
+def dispatch(user, call, confirmed=False):
+    name, args = call["name"], call["arguments"]
+    if name not in TOOLS:
+        return {"error": f"unknown tool {name}"}
+    if set(args) != {"order_id"} or type(args["order_id"]) is not int:
+        return {"error": "arguments must be exactly {order_id: integer}"}
+    if name in NEEDS_CONFIRMATION and not confirmed:
+        return {"confirm": f"Cancel order {args['order_id']}?"}
+    return TOOLS[name](user, **args)            # user comes from the session, never from the model
+
+status = {"name": "order_status", "arguments": {"order_id": 7001}}
+cancel = {"name": "cancel_order", "arguments": {"order_id": 5521}}
+sneaky = {"name": "order_status", "arguments": {"order_id": 7001, "user": "karim"}}
+for call, ok in ((status, False), (sneaky, False), (cancel, False), (cancel, True)):
+    print(json.dumps(dispatch("rina", call, ok)))
+```
+
+What is new here:
+
+* `user` is passed by your code, not by the model. The `sneaky` call tries to add `"user": "karim"` and is refused
+  because the arguments must be exactly `order_id`.
+* Rina asking about order 7001, which belongs to Karim, gets `order not found`. The same answer for "missing" and
+  "not yours" does not reveal which orders exist.
+* `cancel_order` returns `{"confirm": "Cancel order 5521?"}` first. Only the second call, with `confirmed=True` set
+  by your user interface, reports `cancelled`.
+* `type(...) is not int` also rejects `True`, which `isinstance` would accept.
+
 ## Common mistakes
 
 * **Trusting arguments.** The model can produce wrong types, missing fields or values that came from a prompt
@@ -231,6 +301,19 @@ for raw in simulated_model_calls:
 * **Too many similar tools.** Twenty overlapping tools confuse the model. Fewer, well-named tools work better.
 * **Forgetting timeouts and logging.** A tool that hangs freezes the assistant; unlogged calls are impossible to
   debug or audit.
+
+## Try it yourself
+
+Three short drills on the order assistant.
+
+1. **The right owner.** Dispatch `status` as `"karim"`.
+   *Expected:* `{"order_id": 7001, "status": "packed"}`.
+2. **An invented tool.** Dispatch a call named `refund`.
+   *Expected:* `{"error": "unknown tool refund"}`.
+3. **Sloppy types.** Send `order_id` once as `"5521"` and once as `true`.
+   *Expected:* both return the `arguments must be exactly` error.
+
+Write the refused cases first; they are the ones that protect your users.
 
 ## Mini assignment
 

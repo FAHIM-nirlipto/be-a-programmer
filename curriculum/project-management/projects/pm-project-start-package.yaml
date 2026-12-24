@@ -1,0 +1,167 @@
+id: pm-project-start-package
+title: "Start Package for a Small Project"
+track: project-management
+level: beginner
+hours: 12
+summary: >
+  Turn a pile of contradicting wishes into a project that can officially begin - with a one-page charter, a stakeholder
+  register, a scope statement and a work breakdown structure that a sponsor could sign.
+scenario: |
+  **Alor Dishari** (fictional) is a coaching centre in Bogura with three branches and 420 students. Once a month it holds
+  a model test. Students register by phone, and the office writes the names in a notebook. At the last test, 312 students
+  had registered, and 37 of them found no seat because two branches had used different lists.
+
+  The founder wants "an app" and has asked you to manage the project. You have talked to everybody once. These are your
+  notes:
+
+  | Who | What they said |
+  |---|---|
+  | Ms Shirin, founder, pays for it | "I want an app like the big ones. It must run before the test on 5 March. I have 3.5 lakh taka, not more." |
+  | Mr Kabir, co-founder, teaches mathematics | "Live classes are what we really need. I thought that was clear." |
+  | Office assistant Moni | "Half of the guardians have no smartphone. They call me, also in the evening. I know who still owes money." |
+  | Head of the Sherpur branch | "Nobody asked us last time either." |
+  | A student | "I only want to know my room, and my result before the others post it." |
+  | A guardian | "I paid twice in January, and nobody could tell me why." |
+  | Your cousin, a developer | "Two of us could do it. Eight weeks, maybe ten. It depends on what 'it' is." |
+
+  Today is 5 January. You may use this case, or a real small project of your own with the same documents.
+functional:
+  - "A one-page charter with the reason, two or three measurable goals, what is in and out, limits, assumptions, main risks and authority"
+  - "The number before the project for each goal, or a plan for measuring it before anything changes"
+  - "A stakeholder register with at least eight people or groups: power, interest, where they stand today, where the project needs them, next step"
+  - "A scope statement with deliverables written as nouns, at least four exclusions, and acceptance criteria"
+  - "A WBS with two levels below the project, 10 to 16 work packages, and an estimate in days only at the lowest level"
+  - "WBS dictionary entries for the three packages that you understand least"
+  - "A list of open questions, each with the person who can answer it and a date"
+nonFunctional:
+  - "The charter fits on one page, and a person who does not know the project understands it in three minutes"
+  - "No goal contains a word such as better, modern or easy without a measure"
+  - "The documents do not contradict each other: every deliverable of the scope appears in the WBS, and the other way round"
+  - "The stakeholder register is private and contains no sentence that would embarrass you if the person read it"
+  - "Assumptions are marked as assumptions and never presented as facts"
+architecture: |
+  Each document answers one question and feeds the next one:
+
+  ```text
+   notes from conversations
+        |
+        v
+   CHARTER ............ why, what is success, who decides?
+        |        \
+        |         +--> STAKEHOLDER REGISTER ... who cares, who can stop it?
+        v                       |
+   SCOPE STATEMENT <--- wishes -+     what exactly, and what not?
+        |
+        v
+   WBS ................ which work packages, how many days?
+        |
+        v
+   first check: do the days fit the date and the money?
+  ```
+
+  If the last check fails, you do not make the estimates smaller. You go back to the sponsor with a choice.
+tasks:
+  - "Read the notes twice, and mark for each sentence: goal, solution, fact, fear or wish"
+  - "Write down who can decide about money, date and scope, and what you do about the second founder"
+  - "Turn the founder's wish for an app into the problem behind it, and find the number that shows this problem"
+  - "Draft the charter, then read it aloud as if you were the sponsor, and remove everything you could not check later"
+  - "Fill in the stakeholder register, and add at least two people or groups who are missing in the notes"
+  - "Write the scope statement, and give live classes, online payment and results a clear place: in, out or later"
+  - "Build the WBS with sticky notes or a text file, results first, and calculate the upper boxes from the lower ones"
+  - "Compare the sum of days with the people and the weeks until 5 March, and prepare two or three options if it does not fit"
+  - "Let somebody play the founder for 15 minutes, present the charter, and write down what changed"
+milestones:
+  - id: m1
+    title: "Understand the wish"
+    description: "The problem is separated from the proposed solution, and the contradictions are visible."
+    acceptance:
+      - "The problem is described in at most three sentences, without the word app"
+      - "The number before the project is stated (37 of 312 students without a seat, about 12%) or replaced by your own number"
+      - "At least three contradictions or gaps in the notes are listed, each with a question and the person who can answer it"
+  - id: m2
+    title: "Charter and stakeholders"
+    description: "The project could officially start."
+    acceptance:
+      - "Every goal has a measure, a target and a date, and an outsider could check it"
+      - "One person is named as sponsor, and the project manager's authority has a limit in taka"
+      - "The register shows today and needed for each stakeholder, and a next step wherever the two differ"
+      - "People without a smartphone and the office assistant appear in the register"
+  - id: m3
+    title: "Scope and WBS"
+    description: "The work is complete and can be checked."
+    acceptance:
+      - "At least four exclusions are written down, and live classes have a clear decision"
+      - "The WBS contains project management, training, moving old data and help after the launch, or says why one is not needed"
+      - "The children of each box add up to exactly that box"
+      - "There is no box called Other, Meetings or Programming"
+  - id: m4
+    title: "The conversation with the sponsor"
+    description: "The package is tested on a person and not only on paper."
+    acceptance:
+      - "The capacity until 5 March is calculated with at most four project days per person and week"
+      - "If the work does not fit, there are two or three options with their effect on scope, date and money"
+      - "Somebody has played the sponsor, and at least two changes from this conversation are marked in the charter"
+readme: |
+  # <Project name>: start package
+
+  > One sentence: which problem does this project solve, and for whom?
+
+  ## 1. Charter
+  ```text
+  PROJECT CHARTER
+  Project
+  Why           (problem in 2-3 sentences, with a number)
+  Goals         1. <measure, target, date>
+                2.
+  In
+  Out
+  Limits        <money, dates that cannot move, rules>
+  Assumptions
+  Main risks
+  Authority     Sponsor:           decides on
+                Project manager:   may decide up to ... taka
+  Signed        <name, date>
+  ```
+
+  ## 2. Before and after
+  | Goal | Today | Source of the number | Target | Measured on, by |
+  |---|---|---|---|---|
+
+  ## 3. Stakeholder register
+  | Name or group | Power 1-5 | Interest 1-5 | Today | Needed | What could they lose? | Next step |
+  |---|---|---|---|---|---|---|
+
+  ## 4. Scope statement
+  - **Deliverables:**
+  - **Not included:**
+  - **Acceptance criteria:**
+  - **Assumptions and constraints:**
+
+  ## 5. WBS
+  ```text
+  1 <Project>
+  +-- 1.1 Project management
+  |        1.1.1 ...                 (days)
+  +-- 1.2 <Result>
+  ```
+
+  ### WBS dictionary
+  | Code | Result | Accepted when | Owner | Estimate | Needs |
+  |---|---|---|---|---|---|
+
+  ## 6. Does it fit?
+  Work days, people, weeks, capacity, gap, options.
+
+  ## 7. Open questions
+  | Question | Who can answer | By when | Answer |
+  |---|---|---|---|
+
+  ## 8. What changed after the sponsor conversation
+reviewChecklist:
+  - "The charter names a problem and not only a product"
+  - "Each goal could fail, and somebody is named who will measure it"
+  - "Only one person has the last word on scope, date and money"
+  - "The exclusions contain things that somebody in the notes really expected"
+  - "Every work package is a result that can be accepted or refused"
+  - "The estimate was not adjusted to the wished date"
+  - "Open questions are written openly instead of being answered with a guess"

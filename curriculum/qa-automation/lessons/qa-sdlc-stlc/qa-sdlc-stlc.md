@@ -45,6 +45,22 @@ quiz:
       - "Writing tests from right to left"
     answer: 1
     explanation: Finding problems earlier on the timeline (to the left) makes them much cheaper to fix.
+  - type: output
+    question: What does this print?
+    code: |
+      results = ["PASS", "PASS", "NOT RUN"]
+      print(results.count("FAIL"), results.count("PASS") == len(results))
+    answer: "0 False"
+    explanation: Nothing has failed, but not every test has passed either. "No failures" is not the same as "finished".
+  - type: choice
+    question: A new build has just been deployed. What is the purpose of running a smoke test first?
+    options:
+      - "To prove that every old feature still works"
+      - "To check quickly that the build is stable enough to be worth testing in detail"
+      - "To measure how the system behaves under heavy load"
+      - "To get the product owner's sign-off"
+    answer: 1
+    explanation: A smoke test is a small, fast check of the basics. Checking that existing features still work after a change is regression testing.
 exercise:
   prompt: >
     Complete `release_decision(stats)` with these exit criteria: pass rate (passed / executed) at least 95%, zero open
@@ -179,6 +195,43 @@ for req_id, title in requirements.items():
    different actions (write tests, fix a bug, finish execution).
 6. Combined with exit criteria, this table turns "Are we ready?" from a feeling into a fact-based decision.
 
+## Another worked example
+
+It is Thursday, the release is tomorrow and there are 12 testing hours left. Test planning now means **risk-based
+testing**: score each feature as likelihood of failure times impact of failure, and spend the hours from the top.
+
+```python
+features = [
+    # name, likelihood (1-5), impact (1-5), hours needed
+    ("bKash payment",       4, 5, 6),
+    ("Login",               2, 5, 3),
+    ("Result PDF download", 3, 3, 4),
+    ("Profile photo",       3, 1, 2),
+    ("Dark mode",           2, 1, 2),
+]
+hours_left = 12
+
+ranked = sorted(features, key=lambda f: f[1] * f[2], reverse=True)
+for name, likelihood, impact, hours in ranked:
+    if hours <= hours_left:
+        hours_left -= hours
+        decision = "test"
+    else:
+        decision = "skip - tell the product owner"
+    print(f"{name:20} risk={likelihood * impact:2}  {decision}")
+print("unused hours:", hours_left)
+```
+
+What is new here:
+
+* **Risk = likelihood x impact** gives the team a reason for the order instead of "whatever is first in the list".
+* Payment (20) and login (10) are tested; the PDF download (9) needs 4 hours when only 3 are left, so it is skipped
+  and reported.
+* Profile photo (3) has a much lower risk but still fits, so it is tested. Dark mode does not fit, and 1 hour stays
+  unused.
+* The last line is `unused hours: 1`. Skipped tests are a **visible risk** that the product owner accepts or not,
+  never a silent omission.
+
 ## Common mistakes
 
 * **Testing only at the end.** Late testing means late, expensive defects and a squeezed test phase.
@@ -189,6 +242,19 @@ for req_id, title in requirements.items():
 * **No traceability.** Without links between requirements and tests you cannot tell what is untested.
 * **Confusing smoke and regression testing.** Smoke = a quick check that the build is testable at all; regression =
   making sure existing features still work after changes.
+
+## Try it yourself
+
+Three short tasks.
+
+1. **Order the STLC.** Sort these: execution, test design, closure, requirement analysis, environment setup, planning.
+   *Expected:* requirement analysis, planning, test design, environment setup, execution, closure.
+2. **Entry or exit?** (a) The smoke test passes on the test server; (b) no critical defect is open; (c) test accounts
+   are ready; (d) all high-priority tests are executed. *Expected:* (a) entry, (b) exit, (c) entry, (d) exit.
+3. **Close the gaps.** In the traceability example add `"TC-06": ("REQ-4", "PASS")` and change TC-05 to `"PASS"`.
+   *Expected:* REQ-3 and REQ-4 show `OK`, REQ-2 still shows `FAILING`.
+
+When you say "ready" or "not ready", always name the criterion behind it.
 
 ## Mini assignment
 

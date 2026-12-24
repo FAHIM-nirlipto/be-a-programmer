@@ -46,6 +46,23 @@ quiz:
       System.out.printf("%s is %d years old%n", "Rafi", 19);
     answer: "Rafi is 19 years old"
     explanation: "%s is replaced by the String, %d by the int, and %n is a platform-safe new line."
+  - type: output
+    question: What does this print?
+    code: |
+      System.out.println("Say \"Hi\"\nBye");
+    answer: |
+      Say "Hi"
+      Bye
+    explanation: Inside a String, \" is a real double quote and \n is a line break.
+  - type: choice
+    question: A program reads an age with `in.nextInt()` and then a name with `in.nextLine()`, but the name is always empty. Why?
+    options:
+      - "nextLine() only works for numbers"
+      - "nextInt() left the line break behind, and nextLine() read that empty rest of the line"
+      - "Scanner can be used only once"
+      - "The name must be typed in capital letters"
+    answer: 1
+    explanation: nextInt() takes only the number. Call in.nextLine() once to consume the leftover line break before reading the name.
 exercise:
   prompt: >
     The program reads a name from standard input (the input is `Nadia`). Make it print `Hello, Nadia!` and on the next
@@ -186,6 +203,40 @@ public class Main {
 8. The last `printf` has two placeholders, filled in order: `%s` ← `name`, `%.2f` ← `6.5 / 4 = 1.625`, which is
    rounded to `1.63`.
 
+## Another worked example
+
+The first example printed a profile card. A shop receipt is a harder printing job: the columns must line up and
+some lines need quote marks inside the text. `printf` can do both.
+
+```java
+public class Main {
+    public static void main(String[] args) {
+        String shop = "Nila Store";
+        int penCount = 3;
+        double penPrice = 12.5;
+        int bookCount = 1;
+        double bookPrice = 180;
+
+        System.out.println("Welcome to \"" + shop + "\"");
+        System.out.println("--------------------");
+        System.out.printf("%-8s %2d %8.2f%n", "Pen", penCount, penCount * penPrice);
+        System.out.printf("%-8s %2d %8.2f%n", "Notebook", bookCount, bookCount * bookPrice);
+        System.out.println("--------------------");
+        System.out.printf("%-11s %8.2f%n", "Total", penCount * penPrice + bookCount * bookPrice);
+        System.out.println("Thank you!\nCome again.");
+    }
+}
+```
+
+What is new here:
+
+* **Widths in a format.** `%-8s` prints text in 8 characters, aligned left; `%2d` and `%8.2f` align numbers to the
+  right. That is why the columns are straight.
+* **Escape sequences.** `\"` puts a double quote inside a String and `\n` breaks the line in the middle of one.
+* **Calculations as arguments.** `penCount * penPrice` is worked out first, then formatted.
+* The output is `Welcome to "Nila Store"`, a dashed line, `Pen       3    37.50`,
+  `Notebook  1   180.00`, a dashed line, `Total         217.50`, `Thank you!` and `Come again.`.
+
 ## Common mistakes
 
 Compile errors are your friend - they point at the exact file and line. The most common ones at this stage:
@@ -210,6 +261,19 @@ public class Main {
     }
 }
 ```
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground and compare with the expected result.
+
+1. **Three lines.** Print your city, your country and the word `Bye` with three `println` calls, then get the same
+   result with one `println` and `\n`. *Expected:* the same three lines both times.
+2. **Format a price.** Put `99.5` in a `double` and print it with `printf` so that two decimals appear.
+   *Expected:* `Price: 99.50`.
+3. **Add two inputs.** Read two whole numbers with `Scanner` (give `7` and `5` as input) and print their sum.
+   *Expected:* `Sum: 12`.
+
+If drill 3 prints `75` instead of `12`, you joined Strings instead of adding numbers - add the numbers first.
 
 ## Mini assignment
 

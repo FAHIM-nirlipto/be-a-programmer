@@ -1,0 +1,47 @@
+id: db-scaling-nosql-ch-result-day
+title: "Case: the site that falls over on result day"
+module: db-scaling-nosql
+type: multiple-choice
+difficulty: medium
+minutes: 12
+objective: Choose the scaling step that fits the measured problem instead of the most impressive one.
+lessons: [db-scaling-nosql]
+instructions: |
+  The (fictional) board "Purbo Board" publishes exam results on one website with one PostgreSQL server. On result day the site
+  is unusable for three hours. The team has measured:
+
+  | Measurement | Normal day | Result day |
+  |---|---|---|
+  | reads per second | 40 | 9,000 |
+  | writes per second | 2 | 2 |
+  | rows in `results` | 1.9 million | 1.9 million |
+  | query "result by roll number" | 2 ms, uses the index | 2 ms alone, seconds under load |
+  | CPU of the database server | 5% | 100% |
+
+  After publication a result practically never changes; a correction may appear up to ten minutes late. The next result day is
+  in five weeks. The team has three developers.
+question: Which plan do you recommend?
+options:
+  - "Shard the results over eight servers by roll number, so that each server gets only an eighth of the reads"
+  - "Move the results to a document database, because it is built for more reads per second than a relational one"
+  - "Put a cache with a ten-minute lifetime in front of the result lookup, add a read replica behind it, and test with 9,000 requests per second before the day"
+  - "Add more indexes to the results table and repeat the measurement, because the query takes seconds under load"
+answer: 2
+hints:
+  - "Which of the numbers grows on result day, and which stay the same?"
+  - "The query already uses an index and needs 2 ms alone. What is really in short supply?"
+  - "The data is read very often, almost never changes, and may be ten minutes old. Which step of the ladder is made for exactly that?"
+explanation: |
+  The table is small, writes are few, and the query is already good. The only problem is the **number of identical, simple
+  reads** on data that does not change. This is the best possible case for a cache: many people ask for the same results, and
+  ten minutes of delay are allowed. The replica carries what the cache misses, and the load test shows whether the plan
+  holds while there is still time to change it.
+
+  * **Sharding** would divide the reads too, but it changes the application, the reports and the operation of the system. For
+    1.9 million rows and five weeks that is a large risk for no extra benefit.
+  * **Another database** does not remove the load. A lookup by key is fast in PostgreSQL as well, and the migration would be
+    finished, if at all, on the day before the results.
+  * **More indexes** cannot help a query that already uses the right one. It takes seconds under load because the requests wait
+    for the CPU, not because it reads too many rows.
+
+  Read the measurements before the proposals. The number that changes shows you the step you need.

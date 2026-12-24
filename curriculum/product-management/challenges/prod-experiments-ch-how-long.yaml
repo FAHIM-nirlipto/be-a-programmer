@@ -1,0 +1,108 @@
+id: prod-experiments-ch-how-long
+title: "How long must the test run?"
+module: prod-experiments
+type: complete-code
+difficulty: medium
+minutes: 25
+objective: Calculate the sample size and the duration of an A/B test, and see when a test is not worth starting.
+lessons: [prod-experiments]
+language: python
+instructions: |
+  Before a team at Nouka Pay (an invented wallet) starts a test, a small program should say how long it will take. The
+  reading and the last line are ready. Fill in the three gaps.
+
+  Input (stdin), one line with three whole numbers:
+
+  * `rate` - today's rate in percent, for example 40;
+  * `effect` - the smallest effect that matters, in percentage points, for example 4;
+  * `users` - new users per day who can take part. They are divided into two equal groups.
+
+  Calculate:
+
+  1. **per group** = 16 × rate × (100 - rate) / effect², rounded **up**. (With whole percent you do not need the decimal
+     numbers from the lesson.)
+  2. **days** = the days until both groups are full, rounded up. Then round up again to **whole weeks**, because weekdays and
+     weekends are different. A test therefore takes 7, 14, 21 ... days.
+  3. **verdict** = `ok` if it takes at most 28 days, otherwise `too long`.
+
+  Print three lines, as in the example.
+
+  Example input:
+
+  ```text
+  40 4 345
+  ```
+
+  Example output:
+
+  ```text
+  per group: 2400
+  days: 14
+  verdict: ok
+  ```
+starter: |
+  rate, effect, users = map(int, input().split())
+
+  def round_up(a, b):
+      """a divided by b, rounded up to a whole number"""
+      return -(-a // b)
+
+  per_group = 0        # TODO 1: the rule of thumb, rounded up
+  days = 0             # TODO 2: two groups must be filled, then whole weeks
+  verdict = "ok"       # TODO 3: ok or too long
+
+  print("per group:", per_group)
+  print("days:", days)
+  print("verdict:", verdict)
+hints:
+  - The function round_up is a gift. You need it three times - for the group, for the days and for the weeks.
+  - "round_up(16 * rate * (100 - rate), effect ** 2) is the size of ONE group. How many people must join in total?"
+  - "Whole weeks: round_up(days, 7) gives the number of weeks. Multiply it by 7 to get days again."
+tests:
+  - name: the plan from the lesson
+    input: "40 4 345\n"
+    expected: "per group: 2400\ndays: 14\nverdict: ok"
+  - name: a small effect needs patience
+    input: "40 1 345\n"
+    expected: "per group: 38400\ndays: 224\nverdict: too long"
+  - name: exactly 28 days is still fine
+    input: "50 5 115\n"
+    expected: "per group: 1600\ndays: 28\nverdict: ok"
+    hidden: true
+  - name: four days still become a whole week
+    input: "10 3 1000\n"
+    expected: "per group: 1600\ndays: 7\nverdict: ok"
+    hidden: true
+  - name: a result with a remainder
+    input: "33 7 90\n"
+    expected: "per group: 722\ndays: 21\nverdict: ok"
+    hidden: true
+  - name: a very small clinic
+    input: "20 5 6\n"
+    expected: "per group: 1024\ndays: 343\nverdict: too long"
+    hidden: true
+explanation: |
+  The three roundings go up, because half a person and half a day do not exist, and a test that is one person short is a test
+  below the plan.
+
+  The most frequent mistake is to forget the second group. 2,400 people are needed in A *and* in B, so 4,800 must join.
+
+  Compare the first two tests. The effect becomes four times smaller, and the test takes sixteen times as long. That is the d² in
+  the formula. "Too long" is not a sad result. It tells you, before any work was done, that you should test a bolder change,
+  choose a metric that moves faster, or decide with other methods. Remember also that the metric itself may need time: for
+  week 1 retention you wait until the last person's first week is complete.
+solution: |
+  rate, effect, users = map(int, input().split())
+
+  def round_up(a, b):
+      """a divided by b, rounded up to a whole number"""
+      return -(-a // b)
+
+  per_group = round_up(16 * rate * (100 - rate), effect ** 2)
+  days = round_up(2 * per_group, users)
+  days = round_up(days, 7) * 7
+  verdict = "ok" if days <= 28 else "too long"
+
+  print("per group:", per_group)
+  print("days:", days)
+  print("verdict:", verdict)

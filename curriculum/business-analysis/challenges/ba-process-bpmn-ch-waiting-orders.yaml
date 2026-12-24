@@ -1,0 +1,55 @@
+id: ba-process-bpmn-ch-waiting-orders
+title: "Where do the orders wait?"
+module: ba-process-bpmn
+type: sql
+difficulty: medium
+minutes: 20
+objective: "Use data to see at which stage of a process cases pile up and how old the oldest one is."
+lessons: [ba-process-bpmn]
+language: sql
+dataset: shop
+ordered: true
+instructions: |
+  The order process of the shop has this simple model:
+
+  ```text
+  (start) -> NEW -> PAID -> SHIPPED -> DELIVERED (end)
+                 \-> CANCELLED (end)
+  ```
+
+  `NEW`, `PAID` and `SHIPPED` are **open** stages: the customer is still waiting. Before the workshop on **2025-08-31** you want to know where the open orders are
+  and how long the oldest one has been waiting since the order was placed.
+
+  Return one row for each open stage:
+
+  * `status`
+  * `open_orders` - the number of orders in this stage
+  * `oldest_days` - the age in whole days of the oldest order in this stage on 2025-08-31. Count from the **date** of `ordered_at` and ignore the time.
+
+  Sort by `oldest_days`, largest first.
+starter: |
+  SELECT status,
+         COUNT(*) AS open_orders
+  FROM orders
+  GROUP BY status;
+hints:
+  - "Two stages in the result are ends of the process, not waiting places. Filter them out before grouping."
+  - "In SQLite, julianday('2025-08-31') - julianday(date(ordered_at)) gives the number of days between two dates."
+  - "The oldest order is the one with the largest age: wrap the difference in MAX(CAST(... AS INTEGER)) AS oldest_days, then ORDER BY it in descending order."
+explanation: |
+  Each of the three open stages holds two orders, so the counts alone say "no problem". The ages tell another story: one shipped order is 183 days old, a paid one 164 days and a new one
+  138 days.
+
+  Look at the model again and ask what these numbers could mean. A parcel does not travel for half a year. Perhaps it arrived and nobody set the status to `DELIVERED`. Perhaps it was lost. The
+  paid order is worse: the customer gave money and, as far as the data shows, received nothing. And for `NEW`, the model has no path for "the customer never pays", which is a missing timer.
+
+  The query does not give answers. It gives you three concrete questions for the workshop. One caution for the report: this is the time since the **order**, not since the last change of status, because the
+  table does not store when a status changed. That is worth a requirement of its own.
+solution: |
+  SELECT status,
+         COUNT(*) AS open_orders,
+         MAX(CAST(julianday('2025-08-31') - julianday(date(ordered_at)) AS INTEGER)) AS oldest_days
+  FROM orders
+  WHERE status IN ('NEW', 'PAID', 'SHIPPED')
+  GROUP BY status
+  ORDER BY oldest_days DESC;

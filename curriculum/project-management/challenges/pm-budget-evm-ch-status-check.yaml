@@ -1,0 +1,94 @@
+id: pm-budget-evm-ch-status-check
+title: "The status behind 'within budget'"
+module: pm-budget-evm
+type: write-code
+difficulty: medium
+minutes: 25
+objective: "Turn a status table into CPI, SPI, a forecast and a plain verdict."
+lessons: [pm-budget-evm]
+language: python
+instructions: |
+  The first line on stdin contains the actual cost `AC`, and the second the number of packages `n`. Then come `n` lines with three whole numbers:
+  the budget, the percentage planned until today and the percentage finished. All amounts are in thousand taka.
+
+  Calculate BAC (sum of the budgets), PV and EV, and print:
+
+  ```text
+  CPI 0.75 SPI 0.80
+  forecast 1600
+  over budget and behind schedule
+  ```
+
+  * CPI and SPI have two decimal places, the forecast `BAC / CPI` none.
+  * The last line names the problems: `over budget` if EV is less than AC, `behind schedule` if EV is less than PV, both joined with
+    ` and `. If there is no problem, print `on track`.
+  * If nothing is finished yet (EV is 0), no forecast is possible. Then print `forecast unknown` in the second line.
+
+  AC and PV are always greater than 0. Use EV, PV and AC for the comparisons and not the rounded values.
+starter: |
+  ac = int(input())
+  n = int(input())
+  bac = pv = ev = 0
+  for _ in range(n):
+      budget, planned, finished = map(int, input().split())
+      # TODO: add to bac, pv and ev
+
+  # TODO: calculate cpi and spi and print the three lines
+  print("on track")
+hints:
+  - "A package with budget 400 and 75 percent finished contributes 400 * 75 / 100 to EV. PV works the same way with the planned percentage."
+  - "Before you divide by the CPI, check whether EV is 0."
+  - "Collect the problems in a list, append a text for each one, and connect them at the end with ' and '.join(...)."
+tests:
+  - name: appointment system
+    input: "640\n5\n120 50 50\n400 100 75\n240 50 50\n100 20 0\n340 0 0\n"
+    expected: "CPI 0.75 SPI 0.80\nforecast 1600\nover budget and behind schedule"
+  - name: everything according to plan
+    input: "500\n2\n500 100 100\n300 0 0\n"
+    expected: "CPI 1.00 SPI 1.00\nforecast 800\non track"
+  - name: cheap but slow
+    input: "200\n2\n400 100 60\n600 0 0\n"
+    expected: "CPI 1.20 SPI 0.60\nforecast 833\nbehind schedule"
+  - name: nothing finished yet
+    input: "90\n2\n300 50 0\n300 0 0\n"
+    expected: "CPI 0.00 SPI 0.00\nforecast unknown\nover budget and behind schedule"
+    hidden: true
+  - name: faster but more expensive
+    input: "900\n2\n400 100 100\n800 25 50\n"
+    expected: "CPI 0.89 SPI 1.33\nforecast 1350\nover budget"
+    hidden: true
+  - name: a very small overrun is hidden by rounding
+    input: "1001\n1\n2000 50 50\n"
+    expected: "CPI 1.00 SPI 1.00\nforecast 2002\nover budget"
+    hidden: true
+explanation: |
+  PV and EV use the same budget with different percentages. The comparisons work with the original values: in the last test the CPI is 0.999. Printed,
+  that is 1.00, but the project is still slightly over budget. In a real report you would probably set a tolerance for this, for example a warning only below
+  0.95. Such limits should be agreed before the project starts, not when the first bad number arrives.
+
+  Without finished work there is no CPI you could forecast with. "Unknown" is then the honest answer, and a number would only look
+  like knowledge.
+solution: |
+  ac = int(input())
+  n = int(input())
+  bac = pv = ev = 0
+  for _ in range(n):
+      budget, planned, finished = map(int, input().split())
+      bac += budget
+      pv += budget * planned / 100
+      ev += budget * finished / 100
+
+  cpi = ev / ac
+  spi = ev / pv
+  print(f"CPI {cpi:.2f} SPI {spi:.2f}")
+  if ev == 0:
+      print("forecast unknown")
+  else:
+      print(f"forecast {bac / cpi:.0f}")
+
+  problems = []
+  if ev < ac:
+      problems.append("over budget")
+  if ev < pv:
+      problems.append("behind schedule")
+  print(" and ".join(problems) if problems else "on track")

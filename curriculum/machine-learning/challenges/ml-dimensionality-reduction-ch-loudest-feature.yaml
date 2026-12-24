@@ -1,0 +1,154 @@
+id: ml-dimensionality-reduction-ch-loudest-feature
+title: "Debugging mission: the picture that only shows salary"
+module: ml-dimensionality-reduction
+type: debugging-mission
+difficulty: medium
+minutes: 25
+objective: Find out why one column takes over the first principal component, and repair the preparation step.
+lessons: [ml-dimensionality-reduction]
+language: python
+scenario: |
+  A gym chain in Dhaka describes its members by age, monthly salary in taka and visits per month. An analyst wrote a
+  small PCA program and reported: "Members differ only in salary, age and visits do not matter." The branch managers
+  do not believe it. They see young members come almost every day and older members once a week.
+
+  The program reads a header line with column names and then one line of numbers per member. It prints how much each
+  column contributes to PC1: the squared weights, which always add up to 100%, largest first. (A tie is broken by name.)
+errorOutput: |
+  $ python loadings.py < members.txt
+  salary 100%
+  age 0%
+  visits 0%
+
+  # members.txt
+  age salary visits
+  25 21000 9
+  31 58000 8
+  38 24000 6
+  44 61000 5
+  52 30000 3
+  60 47000 1
+hypotheses:
+  - text: The columns are centred but not divided by their standard deviation, so salary wins because its numbers are in the thousands.
+    correct: true
+  - text: Power iteration did not run long enough to converge.
+    correct: false
+    why: With one variance millions of times larger than the others, the vector settles after a round or two. More rounds give the same 100%.
+  - text: The covariance matrix is wrong because it divides by n instead of n - 1.
+    correct: false
+    why: That multiplies every cell by the same number. The direction of PC1 does not change at all.
+  - text: Six members are too few, so PCA cannot find the other columns.
+    correct: false
+    why: More members would not help. Salary would still vary by thousands and age by tens.
+rootCause: |
+  `prepare` subtracts each column's mean but leaves the units alone. The variance of salary is measured in millions
+  (taka squared), the variance of age in the hundreds. PCA looks for the direction with the most variance, so it points
+  straight at salary. The result says something about the **unit**, not about the members: write salary in lakh taka and it
+  would vanish instead.
+
+  Dividing each centred column by its standard deviation gives every column variance 1, and PC1 now shows what really
+  moves together: age 47%, visits 46%, salary 7%. One detail matters: a column with a single value (all members from
+  branch 1) has standard deviation 0. It carries no information, so its scaled values are simply 0.
+instructions: |
+  1. Compare the size of the numbers in the three columns with the result.
+  2. Pick the most likely hypothesis.
+  3. Fix `prepare` so every column gets a fair vote. A column in which all values are equal must not crash the program;
+     its contribution is 0%.
+starter: |
+  import sys
+
+  lines = sys.stdin.read().splitlines()
+  names = lines[0].split()
+  rows = [[float(v) for v in line.split()] for line in lines[1:] if line.strip()]
+  n, d = len(rows), len(names)
+
+
+  def prepare(rows):
+      columns = []
+      for col in zip(*rows):
+          mean = sum(col) / n
+          columns.append([v - mean for v in col])
+      return [list(row) for row in zip(*columns)]
+
+
+  def first_component(X):
+      C = [[sum(r[i] * r[j] for r in X) / n for j in range(d)] for i in range(d)]
+      v = [float(i + 1) for i in range(d)]
+      for _ in range(500):
+          w = [sum(c * x for c, x in zip(row, v)) for row in C]
+          size = sum(x * x for x in w) ** 0.5
+          v = [x / size for x in w]
+      return v
+
+
+  v = first_component(prepare(rows))
+  for name, weight in sorted(zip(names, v), key=lambda p: (-round(p[1] ** 2, 4), p[0])):
+      print(f"{name} {weight ** 2:.0%}")
+hints:
+  - PCA maximises variance. What happens to the variance of a column if you change its unit from taka to paisa?
+  - Centring moves each column to the middle. What else does standardising do?
+  - Compute std from the squared distances to the mean, divide by it, and use 0.0 for every value when std is 0.
+tests:
+  - name: the gym members
+    input: "age salary visits\n25 21000 9\n31 58000 8\n38 24000 6\n44 61000 5\n52 30000 3\n60 47000 1\n"
+    expected: |
+      age 47%
+      visits 46%
+      salary 7%
+  - name: body measurements in mixed units
+    input: "height_cm weight_g shoe\n150 48000 36\n160 61000 39\n170 60000 41\n180 79000 44\n"
+    expected: |
+      shoe 34%
+      height_cm 34%
+      weight_g 32%
+  - name: delivery trips
+    input: "delay_min cost_taka stops distance_m\n5 900 1 4000\n9 100 3 7000\n14 700 4 6500\n20 300 6 12000\n26 500 7 11000\n"
+    expected: |
+      distance_m 31%
+      stops 31%
+      delay_min 29%
+      cost_taka 10%
+    hidden: true
+  - name: a column with only one value
+    input: "branch salary visits\n1 20000 2\n1 30000 9\n1 40000 4\n1 50000 12\n"
+    expected: |
+      salary 50%
+      visits 50%
+      branch 0%
+    hidden: true
+explanation: |
+  Standardising gives every column mean 0 and variance 1, so PC1 follows the pattern shared by the columns instead of the
+  biggest unit. Skip the scaling only when all columns already share one unit and their different spreads are meaningful,
+  such as marks out of 100. The `if std else 0.0` guard handles constant columns, which appear in real exports all the
+  time.
+solution: |
+  import sys
+
+  lines = sys.stdin.read().splitlines()
+  names = lines[0].split()
+  rows = [[float(v) for v in line.split()] for line in lines[1:] if line.strip()]
+  n, d = len(rows), len(names)
+
+
+  def prepare(rows):
+      columns = []
+      for col in zip(*rows):
+          mean = sum(col) / n
+          std = (sum((v - mean) ** 2 for v in col) / n) ** 0.5
+          columns.append([(v - mean) / std if std else 0.0 for v in col])
+      return [list(row) for row in zip(*columns)]
+
+
+  def first_component(X):
+      C = [[sum(r[i] * r[j] for r in X) / n for j in range(d)] for i in range(d)]
+      v = [float(i + 1) for i in range(d)]
+      for _ in range(500):
+          w = [sum(c * x for c, x in zip(row, v)) for row in C]
+          size = sum(x * x for x in w) ** 0.5
+          v = [x / size for x in w]
+      return v
+
+
+  v = first_component(prepare(rows))
+  for name, weight in sorted(zip(names, v), key=lambda p: (-round(p[1] ** 2, 4), p[0])):
+      print(f"{name} {weight ** 2:.0%}")

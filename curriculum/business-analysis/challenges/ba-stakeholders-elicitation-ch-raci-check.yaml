@@ -1,0 +1,107 @@
+id: ba-stakeholders-elicitation-ch-raci-check
+title: "The RACI checker that says ok too often"
+module: ba-stakeholders-elicitation
+type: find-bug
+difficulty: medium
+minutes: 20
+objective: "Repair a small checker so that it finds every RACI row without exactly one accountable role or without anybody responsible."
+lessons: [ba-stakeholders-elicitation]
+language: python
+instructions: |
+  A colleague wrote a checker for RACI matrices, but the last matrix it approved had two accountable managers for the same
+  task. Both waited for the other one to decide. Find the bugs.
+
+  Each input line holds a task name (one word) and the codes in that row, one code per role. A code is `R`, `A`, `C`, `I` or
+  `AR` when the same role is both accountable and responsible. The last line is `END`.
+
+  For each task print `task: ok`, or the problems in this order, separated by a comma and a space:
+
+  * `no accountable` - no role has an A
+  * `N accountable` - more than one role has an A (`N` is the number)
+  * `nobody responsible` - no role has an R
+
+  Remember that `AR` counts as both A and R.
+
+  Example input:
+
+  ```text
+  booking_rules A C C R
+  test_page I C R
+  training AR AR I I
+  END
+  ```
+
+  Output:
+
+  ```text
+  booking_rules: ok
+  test_page: no accountable
+  training: 2 accountable
+  ```
+starter: |
+  while True:
+      line = input()
+      if line == "END":
+          break
+      task, *codes = line.split()
+      accountable = codes.count("A")
+      responsible = codes.count("R")
+
+      problems = []
+      if accountable == 0:
+          problems.append("no accountable")
+      if responsible == 0:
+          problems.append("nobody responsible")
+      print(f"{task}: {', '.join(problems) or 'ok'}")
+hints:
+  - "Test the program by hand with the row AR I I. What does it say, and what should it say?"
+  - "codes.count(\"A\") counts only codes that are exactly \"A\". You want to count the codes that contain an A."
+  - "sum(\"A\" in code for code in codes) counts them. Then add a branch for accountable > 1 between the two existing checks."
+tests:
+  - name: example
+    input: "booking_rules A C C R\ntest_page I C R\ntraining AR AR I I\nEND\n"
+    expected: "booking_rules: ok\ntest_page: no accountable\ntraining: 2 accountable"
+  - name: one role does and answers for it
+    input: "send_reminder AR I I\nEND\n"
+    expected: "send_reminder: ok"
+  - name: two managers
+    input: "approve_budget A A R\nEND\n"
+    expected: "approve_budget: 2 accountable"
+  - name: two problems in one row
+    input: "archive I I C\ncleanup A A A C\nEND\n"
+    expected: "archive: no accountable, nobody responsible\ncleanup: 3 accountable, nobody responsible"
+    hidden: true
+  - name: several responsible roles are fine
+    input: "collect_data R R R A\nhandover AR R A\nEND\n"
+    expected: "collect_data: ok\nhandover: 2 accountable"
+    hidden: true
+  - name: a task without any roles
+    input: "orphan\nEND\n"
+    expected: "orphan: no accountable, nobody responsible"
+    hidden: true
+explanation: |
+  There were two bugs. First, `codes.count("A")` compares whole codes, so `AR` was counted neither as A nor as R. Second,
+  nobody had written the check for *more than one* A: the program only looked for missing ones. That second kind of bug is
+  typical. The rule says "exactly one", and it was understood as "at least one".
+
+  When you read "exactly one" in a requirement, always test three cases: zero, one and two.
+
+  Several R codes are fine, because people can share work. Accountability is different: if two people answer for the result,
+  each of them can assume that the other one will decide.
+solution: |
+  while True:
+      line = input()
+      if line == "END":
+          break
+      task, *codes = line.split()
+      accountable = sum("A" in code for code in codes)
+      responsible = sum("R" in code for code in codes)
+
+      problems = []
+      if accountable == 0:
+          problems.append("no accountable")
+      elif accountable > 1:
+          problems.append(f"{accountable} accountable")
+      if responsible == 0:
+          problems.append("nobody responsible")
+      print(f"{task}: {', '.join(problems) or 'ok'}")

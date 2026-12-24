@@ -52,6 +52,26 @@ quiz:
       - "The sensor is automatically removed from the network"
     answer: 1
     explanation: A chain protects data after it is written. It cannot check facts about the outside world. This is often called "garbage in, garbage out".
+  - type: output
+    question: What does this replay print?
+    code: |
+      balances = {"rina": 10}
+      for sender, receiver, amount in [("omar", "sadia", 5), ("rina", "omar", 10), ("omar", "sadia", 5)]:
+          if balances.get(sender, 0) >= amount:
+              balances[sender] -= amount
+              balances[receiver] = balances.get(receiver, 0) + amount
+      print(balances)
+    answer: "{'rina': 0, 'omar': 5, 'sadia': 5}"
+    explanation: The first transfer is rejected because Omar has nothing yet. After Rina sends 10, the same transfer from Omar is valid. Validity depends on the position in the history.
+  - type: choice
+    question: One company runs all five nodes of its own "blockchain". A customer asks whether this makes the records trustworthy. What is the honest answer?
+    options:
+      - "Yes, because five copies can never all be changed"
+      - "No more than a database of that company, because one party can change every copy and the rules"
+      - "Yes, because the blocks contain fingerprints"
+      - "Yes, if the five computers are in different cities"
+    answer: 1
+    explanation: Copies and fingerprints help only when independent parties hold them and check them. One owner can rewrite all five nodes and recalculate every fingerprint.
 exercise:
   prompt: >
     Five nodes report the fingerprint of their ledger. Most of them agree. Complete the program so it prints the
@@ -189,6 +209,46 @@ print("node-c believed?", fingerprint(nodes["node-c"]) == honest)
 Notice what we did **not** solve. How do we know that Rina really approved her transfer? That needs signatures. What
 if two nodes receive transfers in a different order? That needs consensus. You will build both.
 
+## Another worked example
+
+Sadia asks a node: "Why is my balance only 25? Omar said he sent me more." The node has no stored explanation, but it
+does not need one. It replays the history and builds a statement for one account, including the transfers that the
+rules refused.
+
+```python
+START = {"rina": 100, "omar": 40}
+HISTORY = [("rina", "omar", 30), ("omar", "sadia", 90), ("omar", "sadia", 25), ("sadia", "rina", -10)]
+
+
+def statement(account):
+    balances = dict(START)
+    for number, (sender, receiver, amount) in enumerate(HISTORY, start=1):
+        if amount <= 0:
+            problem = "amount must be positive"
+        elif balances.get(sender, 0) < amount:
+            problem = f"{sender} has only {balances.get(sender, 0)}"
+        else:
+            problem = None
+            balances[sender] -= amount
+            balances[receiver] = balances.get(receiver, 0) + amount
+        if account in (sender, receiver):
+            result = "rejected: " + problem if problem else "ok"
+            print(f"#{number} {sender} -> {receiver} {amount}: {result}")
+    print(account, "balance:", balances.get(account, 0))
+
+
+statement("sadia")
+```
+
+What is new here:
+
+* The node does not only skip a bad transfer. It gives a **reason**, and every honest node would give the same one.
+* The second rule, `amount <= 0`, stops a trick: sending `-10` would move money from the receiver to the sender.
+* The list is filtered only for printing. All transfers must still be replayed, because Sadia's balance depends on
+  what happened to Omar's money earlier.
+* The output is `#2 omar -> sadia 90: rejected: omar has only 70`, then `#3 omar -> sadia 25: ok`, then
+  `#4 sadia -> rina -10: rejected: amount must be positive`, and finally `sadia balance: 25`.
+
 ## Do you really need one?
 
 Ask these questions in order. Stop at the first "no".
@@ -213,6 +273,22 @@ work, not a failure.
 * **"Decentralised" as a yes/no word.** Ask how many independent people run nodes, who can change the software and
   who holds admin keys. The answer is usually somewhere in the middle.
 * **Choosing the technology first.** Start with the problem and who trusts whom.
+
+## Try it yourself
+
+Three short drills. Use the `replay` function from the code example, and predict the result before you run it.
+
+1. **Replay by hand.** Start with `{"rina": 50, "omar": 0}` and apply
+   `[("rina", "omar", 20), ("omar", "sadia", 30), ("omar", "sadia", 15)]`.
+   *Expected:* `{'rina': 30, 'omar': 5, 'sadia': 15}`.
+2. **Order matters.** Start with `{"rina": 20}`. Replay `[("rina", "omar", 20), ("omar", "sadia", 15)]`, then replay
+   the same two transfers in reverse order. *Expected:* first `{'rina': 0, 'omar': 5, 'sadia': 15}`, then
+   `{'rina': 0, 'omar': 20}`.
+3. **Find the disagreement.** Write `first_difference(a, b)` that returns the position (counting from 0) of the first
+   transfer where two histories differ, or `None` if they are the same. Test it with `HISTORY` and a copy in which the
+   second amount is changed. *Expected:* `1`, and `None` when you compare `HISTORY` with itself.
+
+When a result surprises you, print the balances after every transfer. The first wrong line shows the rule you forgot.
 
 ## Mini assignment
 

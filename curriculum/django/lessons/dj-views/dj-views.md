@@ -18,7 +18,7 @@ quiz:
     question: What must every Django view return?
     options: ["A string of HTML", "A dict (the context)", "An HttpResponse (or subclass) object", "None"]
     answer: 2
-    explanation: Returning a str or None makes Django raise "The view ... didn't return an HttpResponse object". render, redirect and JsonResponse all return HttpResponse subclasses.
+    explanation: Returning None makes Django raise "The view ... didn't return an HttpResponse object", and returning a plain str fails with an AttributeError. render, redirect and JsonResponse all return HttpResponse objects.
   - type: choice
     question: What does get_object_or_404(Event, slug=slug, is_published=True) do when no row matches?
     options:
@@ -47,6 +47,25 @@ quiz:
       - "To clear the CSRF cookie"
     answer: 1
     explanation: After a redirect, the browser's last request is a GET, so refresh repeats the harmless GET (Post/Redirect/Get).
+  - type: output
+    question: What does this print?
+    code: |
+      def view(request):
+          if request["method"] == "POST":
+              "redirect"
+          return "form"
+      print(view({"method": "POST"}))
+    answer: "form"
+    explanation: The "redirect" value is created and thrown away because there is no return in front of it, so the function falls through. The same happens with redirect(...) without return in Django.
+  - type: choice
+    question: A visitor asks for an event that exists but is still a draft. Why is 404 often a better answer than 403?
+    options:
+      - "404 is faster to generate"
+      - "403 can only be used for POST requests"
+      - "404 does not reveal that the draft exists"
+      - "Django cannot send 403"
+    answer: 2
+    explanation: 403 says "this exists, but not for you", which leaks information. A 404 makes a hidden event look exactly like a missing one.
 exercise:
   prompt: >
     Implement `event_detail(request, slug)` for the simulated framework. It must return `(404, "Event not found")`
@@ -233,10 +252,60 @@ print("registered:", EVENTS["jazz-night"]["registered"])
 6. `JsonResponse` serialises a dict to JSON and sets `Content-Type: application/json`. A list at top level needs
    `safe=False`, a guard from older browser security issues.
 
+## Another worked example
+
+The first program registered a student for an existing event. Creating a new event is different: the input comes
+from the user and may be wrong. A good view then shows the form again **with the errors** instead of redirecting.
+
+```python
+EVENTS = {"jazz-night": "Jazz Night"}
+
+def validate(data):
+    errors = []
+    title = data.get("title", "").strip()
+    slug = data.get("slug", "").strip()
+    if not title:
+        errors.append("title is required")
+    if not slug:
+        errors.append("slug is required")
+    elif slug in EVENTS:
+        errors.append("slug is already used")
+    return title, slug, errors
+
+def event_create(request):
+    if request["method"] == "GET":
+        return 200, "empty form"
+    if request["method"] != "POST":
+        return 405, "Method Not Allowed"
+    title, slug, errors = validate(request.get("POST", {}))
+    if errors:
+        return 200, "form with errors: " + "; ".join(errors)
+    EVENTS[slug] = title
+    return 302, f"Location: /events/{slug}/"
+
+print(event_create({"method": "GET"}))
+print(event_create({"method": "POST", "POST": {"title": "  ", "slug": "jazz-night"}}))
+print(event_create({"method": "POST", "POST": {"title": "Career Fair", "slug": "career-fair"}}))
+print(event_create({"method": "PATCH"}))
+print(len(EVENTS), "events stored")
+```
+
+What is new here:
+
+* One view has three paths: show the form (GET), reject bad input, or save and redirect. Nothing is stored until
+  every check has passed.
+* All errors are collected in a list, so the user can fix them in one go. The second call prints
+  `(200, 'form with errors: title is required; slug is already used')`.
+* A failed form answers **200** with the form again, which is what Django's usual form pattern does. Only a
+  successful POST redirects: `(302, 'Location: /events/career-fair/')`.
+* `.strip()` makes a title of spaces count as empty. The other output lines are `(200, 'empty form')`,
+  `(405, 'Method Not Allowed')` and `2 events stored`. Django Forms will do this validation for you later.
+
 ## Common mistakes
 
-* **Returning a string.** `return "hello"` fails: *The view events.views.event_list didn't return an HttpResponse
-  object. It returned None instead.* (or a str). Wrap it: `HttpResponse("hello")`.
+* **Returning a string or nothing.** `return "hello"` fails with an `AttributeError` such as *'str' object has no
+  attribute 'status_code'*. A view that returns nothing gives *The view events.views.event_list didn't return an
+  HttpResponse object. It returned None instead.* Wrap text in a response: `HttpResponse("hello")`.
 * **Using `.get()` directly on user input.** `Event.objects.get(slug=slug)` raises `Event.DoesNotExist` for a typo
   in the URL, which becomes a **500** error. Use `get_object_or_404`.
 * **Forgetting to return the redirect.** Calling `redirect(...)` without `return` creates the response and throws it
@@ -244,6 +313,21 @@ print("registered:", EVENTS["jazz-night"]["registered"])
 * **Fat views.** Business rules such as "an event cannot exceed its capacity" belong in a model method or a service
   function, so they can be tested and reused by the admin and the API.
 * **Missing argument names.** The URL `<slug:slug>` requires a parameter called exactly `slug`.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, and compare with the expected result.
+
+1. **A list view.** With the first program's `EVENTS`, write `event_list(request)` that returns `200` and a list of
+   the published slugs, then print the result. *Expected:* `(200, ['jazz-night'])`.
+2. **A JSON view.** Write `event_json(slug)` that uses `json.dumps` to return `{"slug": ..., "title": ...}` for a
+   published event, and print it for `jazz-night`. *Expected:* `{"slug": "jazz-night", "title": "Jazz Night"}`.
+3. **A decorator.** Write `require_post(view)` that returns `(405, "Method Not Allowed")` unless the method is
+   `POST`, decorate a view that returns `(200, "saved")`, and print the result of a GET and of a POST.
+   *Expected:* `(405, 'Method Not Allowed')` and `(200, 'saved')`.
+
+If a view behaves oddly, print `request["method"]` and the value returned on each branch - a missing `return` shows
+up immediately.
 
 ## Mini assignment
 

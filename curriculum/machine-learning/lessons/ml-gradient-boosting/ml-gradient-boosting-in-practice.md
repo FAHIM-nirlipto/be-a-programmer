@@ -58,6 +58,30 @@ quiz:
     options: ["CatBoost", "LinearRegression", "KMeans", "StandardScaler"]
     answer: 0
     explanation: CatBoost encodes categories with ordered target statistics that are built to avoid target leakage. LightGBM and HistGradientBoosting also support categorical features natively.
+  - type: output
+    question: What does this print?
+    code: |
+      losses = [9, 7, 6, 6.5, 6.2, 6.4, 5]
+      best, wait = float("inf"), 0
+      for i, loss in enumerate(losses, start=1):
+          if loss < best:
+              best, wait = loss, 0
+          else:
+              wait += 1
+              if wait == 3:
+                  break
+      print(i, best)
+    answer: "6 6"
+    explanation: The best loss 6 comes at round 3. Rounds 4, 5 and 6 do not improve it, so training stops at round 6 and never reaches the 5 at round 7.
+  - type: choice
+    question: How does HistGradientBoosting decide where a row with a missing value goes at a split?
+    options:
+      - "It always sends it to the left child"
+      - "During training it tries both sides and keeps the one with the better gain"
+      - "It fills the value with 0 first"
+      - "It drops the row"
+    answer: 1
+    explanation: The direction for missing values is learned separately at every split, so "missing" can carry information of its own.
 exercise:
   prompt: >
     A trained boosted model is stored as a starting value, a learning rate and five stumps `(threshold, left value,
@@ -266,6 +290,49 @@ print("test MAE:", round(mean_absolute_error(y_test, hgb.predict(X_test)), 1))
 All three provide a scikit-learn-compatible wrapper (`XGBRegressor`, `LGBMRegressor`, `CatBoostRegressor`), so they
 fit inside pipelines and cross-validation like any other estimator.
 
+## Another worked example
+
+Real data has holes. `HistGradientBoosting*` does not fill them: at every split it **learns** which side the missing
+values should go to. This example does that for one split, predicting monthly spend from age when some ages are
+unknown.
+
+```python
+age = [22, 25, None, 31, 38, None, 45, 52]
+spend = [20, 22, 61, 25, 55, 58, 60, 63]
+
+
+def sse(values):
+    mean = sum(values) / len(values)
+    return sum((v - mean) ** 2 for v in values)
+
+
+known = sorted({a for a in age if a is not None})
+best = None
+for low, high in zip(known, known[1:]):
+    t = (low + high) / 2
+    for side in ("left", "right"):                 # where should the missing ages go?
+        left, right = [], []
+        for a, s in zip(age, spend):
+            goes_left = side == "left" if a is None else a <= t
+            (left if goes_left else right).append(s)
+        error = sse(left) + sse(right)
+        if best is None or error < best[0]:
+            best = (error, t, side, sum(left) / len(left), sum(right) / len(right))
+
+error, t, side, left_value, right_value = best
+print(f"split age <= {t}, missing go {side}, error {error:.1f}")
+print(f"leaf values: {left_value:.2f} and {right_value:.2f}")
+```
+
+What is new here:
+
+* Every candidate threshold is tried **twice**: with the missing rows on the left and on the right.
+* It prints `split age <= 34.5, missing go right, error 49.9`: the people with unknown age spend like the older
+  group.
+* The second line is `leaf values: 22.33 and 59.40`.
+* No imputation was needed. If "missing" is informative, the tree uses it; filling with the average age would have
+  hidden that signal.
+
 ## Common mistakes
 
 * **Fixing `n_estimators` by guesswork** instead of using early stopping or cross-validation.
@@ -278,6 +345,17 @@ fit inside pipelines and cross-validation like any other estimator.
 * **One-hot encoding a 5,000-level category** for a library that supports categorical features natively.
 * **Leakage through the validation split** with time-ordered data: the validation rows must come *after* the
   training rows, not be sampled at random.
+
+## Try it yourself
+
+1. Validation losses are `[10, 8, 7, 7.2, 7.1, 7.3]` and patience is 2. At which round does training stop and
+   which round is best? *Expected:* stop at round `5`, best round `3`.
+2. If each round removes the fraction `lr` of the remaining error, find the smallest `n` with `(1 - lr) ** n < 0.05`
+   for `lr = 0.5` and `lr = 0.1`. *Expected:* `5` and `29`.
+3. A model has base `40`, learning rate `0.05` and four trees that each output `10` for a row. Compute the
+   prediction. *Expected:* `42.0`.
+
+Decide the number of trees on validation data, then leave that data out of the final score.
 
 ## Mini assignment
 

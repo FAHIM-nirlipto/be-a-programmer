@@ -28,6 +28,9 @@ stages:
       - { id: qa-test-design, title: Test Case Design }
       - { id: qa-bug-reporting, title: Bug Reporting }
       - { id: qa-sdlc-stlc, title: SDLC and STLC }
+      - id: qa-exploratory
+        title: "Exploratory Testing"
+        summary: "Charters, sessions, heuristics and useful notes."
   - id: qa-api
     title: API and Data Testing
     modules:
@@ -45,4 +48,7 @@ stages:
       - { id: qa-testng, title: TestNG }
       - { id: qa-pytest, title: Pytest }
       - { id: qa-performance, title: Performance Testing Fundamentals }
+      - id: qa-accessibility-mobile
+        title: "Accessibility and Mobile Testing"
+        summary: "Devices, networks, gestures, keyboard and screen readers."
       - { id: qa-cicd, title: CI/CD Testing }

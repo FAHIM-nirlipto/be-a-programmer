@@ -1,0 +1,59 @@
+id: prod-personas-jobs-ch-buying-behaviour
+title: "Find the people who stock up"
+module: prod-personas-jobs
+type: sql
+difficulty: medium
+minutes: 20
+objective: Segment customers by what they do, using order data instead of age or city.
+lessons: [prod-personas-jobs]
+language: sql
+dataset: shop
+ordered: true
+instructions: |
+  In interviews, some customers of a small online shop said they buy "everything in one go for the whole class" or "for the
+  office". Others buy one thing for themselves. You want to interview five people from each group, so you need a list.
+
+  Write a query with one line for **every** customer and three columns:
+
+  * `name` - the customer's name;
+  * `biggest_line` - the largest `quantity` in any single order line of this customer, or `0` if there is none;
+  * `segment` - `stocks up` when `biggest_line` is 3 or more, `single pieces` when it is 1 or 2, `no orders yet` when it
+    is 0.
+
+  Ignore orders with the status `CANCELLED`: the person changed their mind, so the line shows a wish and not a purchase.
+  Sort by `name`.
+
+  Tables: `customers (id, name, ...)`, `orders (id, customer_id, status, ...)`,
+  `order_items (order_id, product_id, quantity, ...)`.
+starter: |
+  SELECT c.name,
+         MAX(oi.quantity) AS biggest_line
+  FROM customers c
+  JOIN orders o ON o.customer_id = c.id
+  JOIN order_items oi ON oi.order_id = o.id
+  GROUP BY c.id, c.name
+  ORDER BY c.name;
+hints:
+  - Ten customers exist. If your result has fewer lines, somebody without a valid order was lost by the JOIN.
+  - "Put the rule about CANCELLED into the ON part of a LEFT JOIN. In WHERE it would remove the customers without orders."
+  - COALESCE(MAX(oi.quantity), 0) turns an empty result into 0. Use the same expression inside CASE for the segment.
+explanation: |
+  `LEFT JOIN` keeps every customer, including the one who registered but never bought. The status rule stands in the `ON`
+  clause, so a cancelled order simply does not match, and the customer stays in the list. With `WHERE o.status <> 'CANCELLED'`
+  the customer without any order would disappear, because his status is NULL.
+
+  The result has three people who stock up, six who buy single pieces and one who has not bought yet. Look at the names:
+  the groups mix cities. The segment tells you *whom to interview about which job*, for example "When a new term starts, I
+  want to buy for all my students at once, so I can begin the class on time". The query cannot tell you whether that job is
+  real. Only the interviews can.
+solution: |
+  SELECT c.name,
+         COALESCE(MAX(oi.quantity), 0) AS biggest_line,
+         CASE WHEN COALESCE(MAX(oi.quantity), 0) >= 3 THEN 'stocks up'
+              WHEN COALESCE(MAX(oi.quantity), 0) >= 1 THEN 'single pieces'
+              ELSE 'no orders yet' END AS segment
+  FROM customers c
+  LEFT JOIN orders o ON o.customer_id = c.id AND o.status <> 'CANCELLED'
+  LEFT JOIN order_items oi ON oi.order_id = o.id
+  GROUP BY c.id, c.name
+  ORDER BY c.name;

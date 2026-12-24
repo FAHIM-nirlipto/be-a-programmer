@@ -47,6 +47,26 @@ quiz:
       - "It has 50% accuracy"
     answer: 1
     explanation: AUC is the probability that a random positive gets a higher score than a random negative. 0.5 is a coin flip; 1.0 is perfect ranking.
+  - type: output
+    question: What does this print?
+    code: |
+      actual = [100, 200, 300]
+      pred = [110, 190, 330]
+      errors = [a - p for a, p in zip(actual, pred)]
+      mae = sum(abs(e) for e in errors) / len(errors)
+      rmse = (sum(e * e for e in errors) / len(errors)) ** 0.5
+      print(round(mae, 2), round(rmse, 2))
+    answer: "16.67 19.15"
+    explanation: The absolute errors are 10, 10 and 30 (mean 16.67). RMSE squares them first, so the miss of 30 weighs more and the result is higher.
+  - type: choice
+    question: You raise the decision threshold of a spam filter from 0.5 to 0.9. What usually happens?
+    options:
+      - "Precision and recall both rise"
+      - "Precision tends to rise and recall falls or stays the same, because fewer messages are flagged"
+      - "Recall rises and precision falls"
+      - "Only ROC AUC changes"
+    answer: 1
+    explanation: A stricter threshold flags fewer cases, so it can never find more real positives. The ones it still flags are usually more certain. ROC AUC does not depend on the threshold at all.
 exercise:
   prompt: >
     Given true and predicted labels (1 = positive), compute the confusion matrix and the metrics by hand. Print
@@ -214,6 +234,44 @@ print(roc_auc_score(y_true, scores), average_precision_score(y_true, scores))   
    label (0 first). `roc_auc_score` and `average_precision_score` need the **scores or probabilities**, not the
    0/1 predictions.
 
+## Another worked example
+
+The first example judged a classifier. A flat-rent model predicts a **number**, so this time the scores are MAE,
+RMSE and R², each compared with the simplest possible baseline: "always predict the mean". Two models make their
+errors in very different ways, and the metrics disagree about which one is better.
+
+```python
+import math
+
+rent = [18, 22, 25, 30, 35, 40, 45, 65]            # actual rent, thousand taka
+model_a = [20, 24, 23, 32, 33, 42, 43, 63]         # misses every flat by 2
+model_b = [18, 22, 25, 30, 35, 40, 45, 53]         # perfect except one big miss
+mean_rent = sum(rent) / len(rent)
+baseline = [mean_rent] * len(rent)
+
+
+def report(name, pred):
+    errors = [a - p for a, p in zip(rent, pred)]
+    mae = sum(abs(e) for e in errors) / len(errors)
+    rmse = math.sqrt(sum(e * e for e in errors) / len(errors))
+    r2 = 1 - sum(e * e for e in errors) / sum((a - mean_rent) ** 2 for a in rent)
+    print(f"{name:<8} MAE {mae:5.2f}  RMSE {rmse:5.2f}  R2 {r2:5.2f}")
+
+
+for name, pred in [("baseline", baseline), ("model A", model_a), ("model B", model_b)]:
+    report(name, pred)
+```
+
+What is new here:
+
+* The baseline gets `MAE 11.25`, `RMSE 14.18` and `R2 0.00`: R² is exactly "how much better than predicting the
+  mean", so the mean itself scores 0.
+* By MAE model B wins (`1.50` against `2.00`), but by RMSE model A wins (`2.00` against `4.24`). Squaring makes B's
+  single miss of 12 count far more than A's eight small ones.
+* R² follows the squared errors, so it also prefers A (`0.98` against `0.91`).
+* Choose by cost: if one badly priced flat loses you a customer, watch RMSE; if every taka of error costs the same,
+  watch MAE.
+
 ## Common mistakes
 
 * **Reporting accuracy alone** on imbalanced data.
@@ -223,6 +281,20 @@ print(roc_auc_score(y_true, scores), average_precision_score(y_true, scores))   
 * **Passing hard labels to `roc_auc_score`**, which throws away the ranking information.
 * **Forgetting which class is "positive"** - `pos_label` and label order change the numbers.
 * **No baseline**, so a 0.80 accuracy sounds good when the majority class alone is 0.80.
+
+## Try it yourself
+
+Three short drills. Work each one out on paper first, then check it in the Playground.
+
+1. **Four numbers, four metrics.** A confusion matrix has TP = 30, FP = 10, FN = 20, TN = 40. Compute accuracy,
+   precision, recall and F1. *Expected:* `0.7`, `0.75`, `0.6` and about `0.667`.
+2. **The lazy model.** A data set has 5,000 rows of which 50 are positive. A model predicts "negative" for every
+   row. Compute its accuracy and recall. *Expected:* accuracy `0.99`, recall `0.0`.
+3. **Cheapest threshold.** Extend the first code example: a missed positive (FN) costs 500 taka and a false alarm
+   (FP) costs 100 taka. Print the total cost for thresholds 0.9, 0.5 and 0.3. *Expected:* `1500`, `600` and `400`,
+   so 0.3 is the cheapest.
+
+When a metric surprises you, go back to the four counts - every classification score is just arithmetic on them.
 
 ## Mini assignment
 

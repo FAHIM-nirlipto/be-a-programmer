@@ -45,6 +45,22 @@ quiz:
       - "The file name must end with .jpg"
     answer: 1
     explanation: Call savefig first, then show. After the window is closed the figure may be released.
+  - type: output
+    question: This computes a 3-point moving average, a common way to smooth a noisy curve. What does it print?
+    code: |
+      loss = [9, 6, 6, 3, 3]
+      print([sum(loss[i:i + 3]) / 3 for i in range(len(loss) - 2)])
+    answer: "[7.0, 5.0, 4.0]"
+    explanation: The windows are (9, 6, 6), (6, 6, 3) and (6, 3, 3), with means 7, 5 and 4. Five points give three full windows.
+  - type: choice
+    question: You draw two lines with ax.plot(..., label=...) but no legend appears. What is missing?
+    options:
+      - "A call to ax.legend()"
+      - "A second figure"
+      - "A call to plt.close() before drawing"
+      - "The labels must be numbers"
+    answer: 0
+    explanation: label= only stores the name of each line. ax.legend() is what draws the box that shows them.
 exercise:
   prompt: >
     `plt.hist(data, bins=4)` splits the range from min to max into 4 equal bins and counts the values in each; the
@@ -216,6 +232,47 @@ for left, c in zip(edges, counts):
 7. The plain-Python `histogram` shows the arithmetic: equal-width bins between min and max, the maximum value
    clamped into the last bin.
 
+## Another worked example
+
+Real training curves are noisy, so reports usually show a **moving average** on top of the raw values. We prepare
+exactly the two lists you would pass to `ax.plot`, find the best epoch, and print a text preview of the smoothed
+line.
+
+```python
+val_loss = [0.90, 0.62, 0.70, 0.48, 0.55, 0.41, 0.47, 0.43, 0.52, 0.50, 0.61]
+
+def moving_average(values, window):
+    return [sum(values[i:i + window]) / window
+            for i in range(len(values) - window + 1)]
+
+window = 3
+smooth = moving_average(val_loss, window)
+epochs = list(range(window, len(val_loss) + 1))    # x values for the smooth line
+
+best_raw = val_loss.index(min(val_loss)) + 1
+best_smooth = epochs[smooth.index(min(smooth))]
+print("points:", len(val_loss), "raw,", len(smooth), "smoothed")
+print("best raw epoch:", best_raw)
+print("best smoothed epoch:", best_smooth)
+
+for epoch, value in zip(epochs, smooth):
+    mark = "  <- lowest" if epoch == best_smooth else ""
+    print(f"{epoch:>2} {value:.3f} {'#' * round(value * 40)}{mark}")
+
+# ax.plot(range(1, len(val_loss) + 1), val_loss, alpha=0.4, label="raw")
+# ax.plot(epochs, smooth, label="3-epoch average")
+```
+
+What is new here:
+
+* A window of 3 over 11 values gives 9 averages, so the program prints `points: 11 raw, 9 smoothed`.
+* The x values of the smooth line start at epoch 3. `plot` needs x and y lists of equal length, otherwise it raises a
+  `ValueError`.
+* The raw minimum is at `best raw epoch: 6`, but the smoothed one is `best smoothed epoch: 8`. A trailing average
+  lags behind the data, so read it for the trend and use the raw values to pick a model.
+* The text bars fall and then rise again - the shape of **overfitting** that the full figure in the first example
+  showed with two lines.
+
 ## Common mistakes
 
 * **Mixing pyplot and object-oriented calls** on multi-plot figures, so labels land on the wrong plot.
@@ -224,6 +281,18 @@ for left, c in zip(edges, counts):
 * **Unlabelled axes** and missing units.
 * **Default bin counts** for every histogram. Choose bins that fit the data's range and size.
 * **Plotting unsorted x values with `plot`** - the line zig-zags back and forth. Sort by x or use `scatter`.
+
+## Try it yourself
+
+Three short drills. Do the first two in the Playground; do the third where matplotlib is installed.
+
+1. **Edges.** Print the bin edges for 5 equal bins from 0 to 100. *Expected:* `[0.0, 20.0, 40.0, 60.0, 80.0, 100.0]`.
+2. **Counts.** Using the `histogram` function above, count `[1, 2, 2, 3, 9, 10]` with 3 bins and print the counts.
+   *Expected:* `[4, 0, 2]`.
+3. **Your first figure.** Plot `x = [1, 2, 3, 4]` against `y = [1, 4, 9, 16]` with a title, both axis labels and a
+   legend, and save it as `squares.png`. *Expected:* a PNG file with one rising curve and all four texts visible.
+
+Open every saved image and read it as a stranger would. Missing units are the mistake people notice first.
 
 ## Mini assignment
 

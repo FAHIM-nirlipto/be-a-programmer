@@ -40,6 +40,12 @@ stages:
       - { id: ai-llms, title: Large Language Models }
       - { id: ai-prompting, title: Prompt Engineering }
       - { id: ai-rag, title: Retrieval-Augmented Generation }
+      - id: ai-fine-tuning
+        title: "Fine-Tuning"
+        summary: "When to tune, dataset quality, LoRA and evaluation."
+      - id: ai-multimodal
+        title: "Images, Audio and Documents"
+        summary: "Multimodal input, extraction and checking the result."
   - id: ai-apps
     title: AI Applications
     modules:

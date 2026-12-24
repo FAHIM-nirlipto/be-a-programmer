@@ -46,6 +46,18 @@ quiz:
       - "wsgi.py configures the database"
     answer: 1
     explanation: Production servers such as Gunicorn import application from wsgi.py; ASGI servers such as Uvicorn or Daphne use asgi.py.
+  - type: output
+    question: What does this print?
+    code: |
+      INSTALLED_APPS = ["django.contrib.auth", "django.contrib.admin", "events.apps.EventsConfig"]
+      print([name.split(".")[-1] for name in INSTALLED_APPS])
+    answer: "['auth', 'admin', 'EventsConfig']"
+    explanation: Taking the last dotted part works for a plain package name, but an entry that names an AppConfig class ends in the class name. Real Django reads the label from the class, which here is events.
+  - type: choice
+    question: A project has DEBUG = False and you open it with the domain campus.example.edu, but every page answers 400 Bad Request. What should you check first?
+    options: ["ALLOWED_HOSTS", "DATABASES", "STATIC_URL", "The app's admin.py"]
+    answer: 0
+    explanation: Django rejects a request whose Host header is not listed in ALLOWED_HOSTS. The fix is to add the domain name to that list, not to turn DEBUG back on.
 exercise:
   prompt: >
     Write `check_settings(settings)` that mimics Django's start-up checks. It must print `OK` when the settings are
@@ -253,6 +265,54 @@ if not get_setting("DEBUG") and not get_setting("ALLOWED_HOSTS"):
 5. In the real `settings.py`, `TEMPLATES["DIRS"]` holds project-wide folders and `APP_DIRS = True` makes Django
    search `events/templates/` too.
 
+## Another worked example
+
+The first example looked up installed apps. Another everyday job of a settings file is reading values from
+**environment variables**, so that the same code runs safely on a laptop and on a server. Environment variables
+are always strings, and that is where the trap is.
+
+```python
+def env_bool(env, name, default=False):
+    value = env.get(name)
+    if value is None:
+        return default
+    return value.strip().lower() in {"1", "true", "yes", "on"}
+
+def env_list(env, name):
+    return [item.strip() for item in env.get(name, "").split(",") if item.strip()]
+
+def load_settings(env):
+    debug = env_bool(env, "DJANGO_DEBUG")
+    secret = env.get("DJANGO_SECRET_KEY", "dev-only-key" if debug else "")
+    if not secret:
+        raise ValueError("DJANGO_SECRET_KEY is required when DEBUG is off")
+    return {"DEBUG": debug, "ALLOWED_HOSTS": env_list(env, "DJANGO_ALLOWED_HOSTS")}
+
+laptop = {"DJANGO_DEBUG": "True"}
+server = {"DJANGO_DEBUG": "False", "DJANGO_SECRET_KEY": "s3cr3t",
+          "DJANGO_ALLOWED_HOSTS": "campus.example.edu, www.campus.example.edu"}
+
+print(load_settings(laptop))
+print(load_settings(server))
+print(bool("False"), env_bool(server, "DJANGO_DEBUG"))
+try:
+    load_settings({})
+except ValueError as exc:
+    print("Error:", exc)
+```
+
+What is new here:
+
+* `env` is passed in as a plain dictionary so the program can run anywhere. In a real `settings.py` you would read
+  from `os.environ`, which behaves the same way for `get`.
+* `bool("False")` is `True`, because any non-empty string is true. The line prints `True False`: comparing the
+  text with a set of accepted words is the correct way.
+* `env_list` turns a comma-separated string into a list and drops spaces and empty items. The laptop line is
+  `{'DEBUG': True, 'ALLOWED_HOSTS': []}` and the server line is
+  `{'DEBUG': False, 'ALLOWED_HOSTS': ['campus.example.edu', 'www.campus.example.edu']}`.
+* The safe direction is the default: with nothing set, `DEBUG` is off and a missing secret stops the program with
+  `Error: DJANGO_SECRET_KEY is required when DEBUG is off`.
+
 ## Common mistakes
 
 * **Forgetting to register the app.** Models are ignored, `makemigrations` says "No changes detected" and templates
@@ -265,6 +325,22 @@ if not get_setting("DEBUG") and not get_setting("ALLOWED_HOSTS"):
   them from environment variables (covered in Production Configuration).
 * **The nested project folder confusion.** `django-admin startproject campus` (no dot) creates
   `campus/campus/settings.py`. The trailing ` .` creates the layout shown above. Both work; just know which you have.
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground, run it, and compare with the expected result.
+
+1. **App label.** Write `label(dotted)` that returns the last part of a dotted path and print it for
+   `django.contrib.sessions`. *Expected:* `sessions`.
+2. **Is it registered?** Using the `SETTINGS` dictionary of the code example, write `is_installed(label)` that
+   returns `True` or `False`, and print the result for `contenttypes` and `events` on one line.
+   *Expected:* `True False`.
+3. **All problems at once.** Change your `check_settings` from the exercise so that it collects every problem in a
+   list instead of stopping at the first, and print the number of problems for an empty dictionary `{}`.
+   *Expected:* `5` (the empty secret key, the empty `ALLOWED_HOSTS` and three missing apps).
+
+If a settings check behaves strangely, print the value together with its `type()` - a string where you expected a
+boolean or a list explains most surprises.
 
 ## Mini assignment
 

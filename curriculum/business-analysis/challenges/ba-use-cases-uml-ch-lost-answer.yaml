@@ -1,0 +1,55 @@
+id: ba-use-cases-uml-ch-lost-answer
+title: "The answer that never arrived"
+module: ba-use-cases-uml
+type: code-reading
+difficulty: medium
+minutes: 12
+objective: "Read a sequence diagram with a lost answer and choose the requirement that protects the customer."
+lessons: [ba-use-cases-uml]
+language: text
+instructions: |
+  Meghna Wallet, a fictional mobile wallet, gets this complaint several times a day: "The app said *Payment failed*. I tried again. Now I have paid for the same rice twice."
+
+  The analyst draws what happened, as a sequence diagram. Time runs from top to bottom. An `X` means that the message got lost on the way.
+
+  Follow the money. At which moment does the app claim something that it cannot know?
+code: |
+   CUSTOMER            APP                    WALLET SERVER          SHOP
+      |  pay 500 taka   |                          |                  |
+      |---------------->|  1 pay(shop, 500)        |                  |
+      |                 |------------------------->|                  |
+      |                 |                          | moves 500 taka   |
+      |                 |                          |--- receipt ----->|
+      |                 |     X<- - - - "paid" - - |                  |
+      |                 |                          |                  |
+      |                 | (30 seconds, no answer)  |                  |
+      | "Payment failed,|                          |                  |
+      |   try again"    |                          |                  |
+      |<----------------|                          |                  |
+      |  pay 500 taka   |                          |                  |
+      |---------------->|  2 pay(shop, 500)        |                  |
+      |                 |------------------------->|                  |
+      |                 |                          | moves 500 taka   |
+      |                 |                          |--- receipt ----->|
+      |                 |<- - - - - "paid" - - - - |                  |
+question: "Which requirement solves the problem?"
+options:
+  - "The app shall wait 120 seconds instead of 30 seconds for the answer before it shows \"Payment failed, try again\"."
+  - "The wallet server shall refuse a second payment of the same customer to the same shop with the same amount on the same day."
+  - "Each payment shall carry a unique request number, and the server shall carry out each number only once. Without an answer, the app shall show \"Status unknown\" and ask again with the same number."
+  - "The app shall ask \"Do you really want to pay?\" before each payment, so that the customer notices a payment that is sent twice."
+answer: 2
+hints:
+  - "No answer can mean two things: the request never arrived, or only the answer was lost. Can the app tell them apart?"
+  - "Check each option with two cases: the lost answer from the diagram, and a customer who really buys the same thing twice in one day."
+explanation: |
+  After 30 seconds the app knows only one thing: there is no answer. "Failed" is a guess, and here it is wrong. The right design makes a repeat harmless. If the server has already carried out number 4711, it answers the second
+  request with "4711 is paid" and moves no money. Developers call an operation that can be repeated without a second effect **idempotent**.
+
+  The other options:
+
+  * Waiting longer makes the case rarer and annoys everybody else. An answer that is lost does not come after 120 seconds either.
+  * Refusing equal payments stops the double payment, but also the honest customer who buys the same lunch for a colleague an hour later.
+  * The customer *does* want to pay. She believes that the first try failed, so she will answer "yes".
+
+  The method works for each sequence diagram: cover every return arrow once and ask what the sender does now. In the use case this becomes an extension, for example "4a No answer from the wallet server".

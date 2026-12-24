@@ -54,6 +54,23 @@ quiz:
     options: ["docker compose stop", "docker compose down", "docker compose down -v", "docker compose restart"]
     answer: 2
     explanation: down removes containers and the network; -v also removes named volumes. Use it deliberately - it deletes your local data.
+  - type: output
+    question: A service publishes ports in Compose as "HOST:CONTAINER". What does this print?
+    code: |
+      const mapping = "5433:5432";
+      const [host, container] = mapping.split(":");
+      console.log(`desktop client -> ${host}, backend -> db:${container}`);
+    answer: "desktop client -> 5433, backend -> db:5432"
+    explanation: Programs on your computer use the published host port 5433. Containers on the Compose network talk to the container port 5432 directly.
+  - type: choice
+    question: You changed Java code and ran `docker compose up -d`, but the API behaves as before. What is the most likely reason?
+    options:
+      - "Compose reused the existing image; rebuild it with docker compose up -d --build"
+      - "The database cached the old code"
+      - "Java code cannot run in containers"
+      - "The named volume holds the old jar by design"
+    answer: 0
+    explanation: up does not rebuild an image that already exists. --build compiles the new source into a new image and recreates the container.
 exercise:
   prompt: >
     Complete `interpolate` so it also supports Compose's `${NAME:-default}` form - the default is used when the
@@ -153,7 +170,7 @@ ENTRYPOINT ["java", "-jar", "app.jar"]
 And for a Vite React frontend served by Nginx (`frontend/Dockerfile`):
 
 ```dockerfile norun
-FROM node:20-alpine AS build
+FROM node:24-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
@@ -272,6 +289,55 @@ for (let t = 1; t <= 10 && Object.values(state).filter(s => s.healthy).length < 
 8. The old `version: "3.8"` line is obsolete in the current Compose specification - modern `docker compose` ignores
    it, so leave it out.
 
+## Another worked example
+
+The first model showed *waiting*. This one answers a different question: **in what order** does Compose start the
+services, and what happens when two services depend on each other?
+
+```javascript
+function startOrder(services) {
+  const order = [];
+  const done = new Set();
+  const visiting = new Set();
+
+  function visit(name, path) {
+    if (done.has(name)) return;
+    if (!(name in services)) throw new Error(`undefined service: ${name}`);
+    if (visiting.has(name)) throw new Error(`dependency cycle: ${[...path, name].join(" -> ")}`);
+    visiting.add(name);
+    for (const dependency of services[name]) visit(dependency, [...path, name]);
+    visiting.delete(name);
+    done.add(name);
+    order.push(name);
+  }
+
+  for (const name of Object.keys(services)) visit(name, []);
+  return order;
+}
+
+function report(services) {
+  try {
+    console.log(startOrder(services).join(", "));
+  } catch (error) {
+    console.log(error.message);
+  }
+}
+
+report({ frontend: ["backend"], backend: ["db", "cache"], db: [], cache: [] });
+report({ backend: ["worker"], worker: ["backend"] });
+report({ backend: ["mail"] });
+```
+
+What is new here:
+
+* A service is added only after everything it depends on, however the services are listed in the file. This walk is
+  called a **topological sort**.
+* A **cycle** has no valid start order, so it must be reported. Compose also refuses a file with circular
+  `depends_on`.
+* A dependency on a service that does not exist is caught early, which is usually a typo in the name.
+* The output is `db, cache, backend, frontend`, then `dependency cycle: backend -> worker -> backend`, then
+  `undefined service: mail`.
+
 ## Common mistakes
 
 * **`localhost` in connection strings** inside containers. Use the service name (`db`, `backend`).
@@ -284,6 +350,19 @@ for (let t = 1; t <= 10 && Object.values(state).filter(s => s.healthy).length < 
 * **Publishing the database port in production.** `5433:5432` is a development convenience; in production only the
   reverse proxy should be reachable.
 * **Forgetting `--build`** after changing code, then wondering why the old version is still running.
+
+## Try it yourself
+
+Use the two JavaScript models.
+
+1. **A slower database.** Set `db.checksToHealthy` to `5` in the first model. *Expected:* `start backend` now
+   appears at `t=6`.
+2. **A cache.** Add a `cache` service with no dependencies and `checksToHealthy: 1`, and make `backend` also need it
+   as `service_healthy`. *Expected:* `start cache` is printed at `t=1`, and `backend` still starts at `t=4`.
+3. **Shutdown order.** Add `stopOrder(services)`, which returns the reverse of `startOrder`. *Expected:* for the
+   first report it gives `frontend, backend, cache, db`.
+
+Draw the services and arrows on paper first; most Compose mistakes are visible in the drawing.
 
 ## Mini assignment
 

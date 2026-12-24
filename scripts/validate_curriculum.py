@@ -9,6 +9,7 @@ Exit code 1 when an ERROR is found. WARNings do not fail the run.
 Requires PyYAML. --run needs javac/java (JDK 21), node and this Python.
 """
 import argparse
+import atexit
 import json
 import os
 import re
@@ -16,11 +17,14 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import yaml
 
+# libyaml is several times faster than the pure Python loader; fall back when it is not compiled in.
+YAML_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 ROOT = Path(__file__).resolve().parent.parent
 CUR = ROOT / "curriculum"
 DATASETS = ROOT / "datasets" / "sql"
@@ -62,7 +66,7 @@ def front_matter(path):
         err(rel(path), "missing YAML front matter (--- ... ---)")
         return None, ""
     try:
-        meta = yaml.safe_load(m.group(1)) or {}
+        meta = yaml.load(m.group(1), Loader=YAML_LOADER) or {}
     except yaml.YAMLError as e:
         err(rel(path), f"invalid YAML front matter: {e}")
         return None, ""
@@ -71,7 +75,7 @@ def front_matter(path):
 
 def load_yaml(path):
     try:
-        data = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+        data = yaml.load(Path(path).read_text(encoding="utf-8"), Loader=YAML_LOADER)
     except yaml.YAMLError as e:
         err(rel(path), f"invalid YAML: {e}")
         return None
@@ -101,6 +105,37 @@ def find_tool(name):
     return None
 
 
+# Short programs start faster with the simple JIT and garbage collector; the output is the same.
+JVM_FAST = ["-XX:TieredStopAtLevel=1", "-XX:+UseSerialGC", "-Xshare:auto"]
+_java_root = None
+_java_builds = {}
+_java_lock = threading.Lock()
+
+
+def compile_java(javac, files, timeout):
+    """Compiles a program once and reuses the classes for all its tests. Returns (classes_dir, stdout, stderr);
+    classes_dir is None when the code does not compile."""
+    global _java_root
+    key = tuple((n, c) for n, c in files)
+    with _java_lock:
+        if key in _java_builds:
+            return _java_builds[key]
+        if _java_root is None:
+            _java_root = tempfile.mkdtemp(prefix="bap-validate-java-")
+            atexit.register(shutil.rmtree, _java_root, ignore_errors=True)
+    build = Path(tempfile.mkdtemp(dir=_java_root))
+    (build / "classes").mkdir()
+    for name, content in files:
+        (build / name).write_text(content, encoding="utf-8")
+    c = subprocess.run([javac, *("-J" + f for f in JVM_FAST), "-encoding", "UTF-8", "-d", "classes",
+                        *[n for n, _ in files if n.endswith(".java")]],
+                       cwd=build, capture_output=True, text=True, timeout=timeout)
+    result = (build / "classes" if c.returncode == 0 else None, c.stdout, c.stderr)
+    with _java_lock:
+        _java_builds[key] = result
+    return result
+
+
 def run_program(language, files, stdin="", dataset=None, timeout=20):
     """Returns (ok, stdout, stderr). files = [(name, content)]."""
     work = Path(tempfile.mkdtemp(prefix="bap-validate-"))
@@ -111,18 +146,16 @@ def run_program(language, files, stdin="", dataset=None, timeout=20):
             javac, java = find_tool("javac"), find_tool("java")
             if not javac:
                 return None, "", "javac not found"
-            srcs = [n for n, _ in files if n.endswith(".java")]
-            c = subprocess.run([javac, "-encoding", "UTF-8", "-d", ".", *srcs], cwd=work, capture_output=True,
-                               text=True, timeout=timeout)
-            if c.returncode != 0:
-                return False, c.stdout, c.stderr
+            classes, out, se = compile_java(javac, files, timeout)
+            if classes is None:
+                return False, out, se
             main = "Main"
             for n, content in files:
                 if re.search(r"static\s+void\s+main\s*\(", content):
                     pkg = re.search(r"^\s*package\s+([\w.]+)\s*;", content, re.M)
                     main = (pkg.group(1) + "." if pkg else "") + n[:-5]
                     break
-            cmd = [java, "-Xmx256m", "-cp", ".", main]
+            cmd = [java, *JVM_FAST, "-Xmx256m", "-cp", str(classes), main]
         elif language == "python":
             main = "main.py" if any(n == "main.py" for n, _ in files) else files[0][0]
             cmd = [sys.executable, "-X", "utf8", main]
@@ -225,9 +258,9 @@ def run_challenge(w, c, lang, starter, solution, tests):
             break
         if not ok or normalize(out) != normalize(str(tc["expected"])):
             err(w, f"solution fails test '{tc.get('name')}': got={out[:200]!r} stderr={se[-300:]!r}")
-        ok2, out2, _ = run_program(lang, starter, str(tc.get("input", "")))
-        if not (ok2 and normalize(out2) == normalize(str(tc["expected"]))):
-            passed_all_starter = False
+        if passed_all_starter:  # one failed test is enough to know that the starter is unfinished
+            ok2, out2, _ = run_program(lang, starter, str(tc.get("input", "")))
+            passed_all_starter = ok2 and normalize(out2) == normalize(str(tc["expected"]))
     if tests and passed_all_starter:
         err(w, "the starter code already passes every test")
     checks = c.get("checks") or {}

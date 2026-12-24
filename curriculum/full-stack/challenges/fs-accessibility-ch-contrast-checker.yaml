@@ -1,0 +1,88 @@
+id: fs-accessibility-ch-contrast-checker
+title: Will people be able to read this?
+module: fs-accessibility
+type: write-code
+difficulty: medium
+minutes: 30
+objective: Calculate WCAG contrast ratios and apply the right limit for normal and large text.
+lessons: [fs-accessibility]
+language: javascript
+instructions: |
+  The design team sends you a list of text styles. Check each one against WCAG 2.2 level AA.
+
+  Each line of stdin has the form `<text colour> <background> <size in px> <normal|bold>`, for example
+  `#767676 #ffffff 16 normal`. Colours have six or three hex digits (`#abc` means `#aabbcc`), in upper or lower case.
+
+  **Contrast ratio**, for the lighter luminance L1 and the darker L2: `(L1 + 0.05) / (L2 + 0.05)`.
+
+  **Luminance**: divide each channel by 255 to get `c`. If `c <= 0.04045` use `c / 12.92`, otherwise
+  `((c + 0.055) / 1.055) ** 2.4`. Then `0.2126 * R + 0.7152 * G + 0.0722 * B`.
+
+  **Limit**: 3 for large text, 4.5 for everything else. Text is large from 24px, or from 18.66px if it is bold.
+
+  Print `<ratio with 2 decimals> pass` or `<ratio with 2 decimals> fail` for each line. Compare the exact ratio, not
+  the rounded one. Ignore empty lines.
+starter: |
+  const lines = require("fs").readFileSync(0, "utf8").split("\n").map(s => s.trim()).filter(Boolean);
+
+  function luminance(hex) {
+    // TODO: three-digit colours, the linear formula and the weights
+    return parseInt(hex.slice(1, 3), 16) / 255;
+  }
+
+  for (const line of lines) {
+    const [text, background, size, weight] = line.split(" ");
+    const ratio = (luminance(background) + 0.05) / (luminance(text) + 0.05);
+    console.log(ratio.toFixed(2), ratio >= 4.5 ? "pass" : "fail");
+  }
+hints:
+  - White text on a dark background is as readable as the opposite. Which of the two luminance values goes on top?
+  - "Expand a short colour first: [...hex.slice(1)].map(d => d + d).join(\"\")."
+  - "const large = size >= 24 || (weight === \"bold\" && size >= 18.66); then compare with large ? 3 : 4.5. Convert size with Number()."
+tests:
+  - name: classic greys on white
+    input: "#000000 #ffffff 16 normal\n#767676 #ffffff 16 normal\n#777777 #ffffff 16 normal\n"
+    expected: "21.00 pass\n4.54 pass\n4.48 fail"
+  - name: light text on a dark background
+    input: "#ffffff #1d4ed8 16 normal\n#aaaaaa #ffffff 16 bold\n"
+    expected: "6.70 pass\n2.32 fail"
+  - name: large text needs less
+    input: "#777777 #ffffff 24 normal\n#777777 #ffffff 20 normal\n#777777 #ffffff 20 bold\n"
+    expected: "4.48 pass\n4.48 fail\n4.48 pass"
+  - name: short and upper-case colours
+    input: "#FFF #000 16 normal\n#abc #FFFFFF 30 normal\n"
+    expected: "21.00 pass\n1.96 fail"
+    hidden: true
+  - name: same colour twice
+    input: "#ff0000 #ff0000 40 bold\n\n"
+    expected: "1.00 fail"
+    hidden: true
+  - name: bold just below the limit is not large
+    input: "#777777 #ffffff 18 bold\n#777777 #ffffff 23.9 normal\n"
+    expected: "4.48 fail\n4.48 fail"
+    hidden: true
+explanation: |
+  Contrast has no direction, so you sort the two luminance values and always divide the lighter by the darker. The
+  power formula turns the stored colour value into the amount of light that really leaves the screen, and the weights
+  reflect that the eye reacts most to green. Large letters have thicker strokes, so 3:1 is enough for them. The
+  comparison uses the exact number: a ratio of 4.499 is printed as 4.50 but does not meet the requirement.
+solution: |
+  const lines = require("fs").readFileSync(0, "utf8").split("\n").map(s => s.trim()).filter(Boolean);
+
+  function luminance(hex) {
+    let digits = hex.slice(1);
+    if (digits.length === 3) digits = [...digits].map(d => d + d).join("");
+    const [r, g, b] = [0, 2, 4]
+      .map(i => parseInt(digits.slice(i, i + 2), 16) / 255)
+      .map(c => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  }
+
+  for (const line of lines) {
+    const [text, background, sizeText, weight] = line.split(" ");
+    const size = Number(sizeText);
+    const [light, dark] = [luminance(text), luminance(background)].sort((x, y) => y - x);
+    const ratio = (light + 0.05) / (dark + 0.05);
+    const large = size >= 24 || (weight === "bold" && size >= 18.66);
+    console.log(ratio.toFixed(2), ratio >= (large ? 3 : 4.5) ? "pass" : "fail");
+  }

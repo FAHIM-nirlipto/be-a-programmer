@@ -1,0 +1,120 @@
+id: fund-clean-code-ch-library-late-fee
+title: "Tidy first, then change: the library late fee"
+module: fund-clean-code
+type: refactor
+difficulty: medium
+minutes: 35
+objective: Turn nested, repeated rules into one clear function and see how easily new rules can be added afterwards.
+lessons: [fund-clean-code]
+language: python
+instructions: |
+  The late fee program of a library works, but each kind of member has its own copy of the calculation. Two new rules
+  have arrived, and nobody dares to touch the code.
+
+  The rules today (fee per late day, and the maximum for one book):
+
+  | Member | Per day | Maximum |
+  |---|---|---|
+  | `student` | 2 | 100 |
+  | `teacher` | 1 | 50 |
+  | everybody else | 5 | 300 |
+
+  The **new** rules:
+
+  * The first 3 late days are free for everybody. 3 days late costs 0, 4 days late counts as 1 day.
+  * New member kind `researcher`: 3 per day, maximum 150.
+
+  **Input (stdin):** a line with the number of books `n`, then `n` lines `member days_late`, e.g. `student 10`. Days can be 0
+  or negative (returned early).
+  **Output:** the fee of each book on its own line, then `total N`.
+
+  Work in two steps. First refactor without changing the results, then add the new rules. The checks require:
+
+  * a function `late_fee(member, days_late)` that **returns** the fee,
+  * a constant with the name `GRACE_DAYS`,
+  * no variables with the names `x`, `t` or `d`.
+starter: |
+  n = int(input())
+  s = 0
+  for i in range(n):
+      t, d = input().split()
+      d = int(d)
+      x = 0
+      if d > 0:
+          if t == "student":
+              x = d * 2
+              if x > 100:
+                  x = 100
+          else:
+              if t == "teacher":
+                  x = d * 1
+                  if x > 50:
+                      x = 50
+              else:
+                  x = d * 5
+                  if x > 300:
+                      x = 300
+      print(x)
+      s = s + x
+  print("total", s)
+hints:
+  - The three branches do the same thing with two different numbers. Which two numbers does each kind of member need?
+  - "A dictionary can hold the rules, for example \"student\": (2, 100). rules.get(member, OTHER) gives a default for everybody else."
+  - "Calculate the charged days first, days_late - GRACE_DAYS, and return 0 with a guard clause if that is not positive. Then use min() for the maximum."
+tests:
+  - name: the three known kinds
+    input: "3\nstudent 10\nteacher 10\nguest 10\n"
+    expected: "14\n7\n35\ntotal 56"
+  - name: the free days
+    input: "3\nstudent 3\nstudent 4\nguest 1\n"
+    expected: "0\n2\n0\ntotal 2"
+  - name: the new kind
+    input: "2\nresearcher 13\nresearcher 100\n"
+    expected: "30\n150\ntotal 180"
+  - name: maximum and the first day below it
+    input: "4\nstudent 53\nstudent 52\nteacher 200\nguest 63\n"
+    expected: "100\n98\n50\n300\ntotal 548"
+    hidden: true
+  - name: returned early
+    input: "2\nteacher -2\nresearcher 0\n"
+    expected: "0\n0\ntotal 0"
+    hidden: true
+  - name: no books
+    input: "0\n"
+    expected: "total 0"
+    hidden: true
+checks:
+  mustContain: ["def\\s+late_fee\\s*\\(", "GRACE_DAYS", "return"]
+  mustNotContain: ["\\b[xtd]\\b"]
+explanation: |
+  The three branches differed only in two numbers, so the numbers became **data** (a dictionary) and the calculation exists
+  once. After that, each new rule is tiny: `researcher` is one line in the dictionary, and the free days are one subtraction
+  with a named constant.
+
+  Try to imagine the same change in the old version: the free days in three places, and a fourth copy of the calculation.
+  Every copy is a chance to forget something. The guard clause `if charged_days <= 0` handles books returned early and the
+  free days together, and `OTHER_MEMBERS` says openly what happens with an unknown kind of member.
+solution: |
+  GRACE_DAYS = 3
+  FEE_RULES = {                      # member: (taka per day, maximum taka)
+      "student": (2, 100),
+      "teacher": (1, 50),
+      "researcher": (3, 150),
+  }
+  OTHER_MEMBERS = (5, 300)
+
+  def late_fee(member, days_late):
+      charged_days = days_late - GRACE_DAYS
+      if charged_days <= 0:
+          return 0
+      per_day, maximum = FEE_RULES.get(member, OTHER_MEMBERS)
+      return min(charged_days * per_day, maximum)
+
+  book_count = int(input())
+  total = 0
+  for _ in range(book_count):
+      member, days_late = input().split()
+      fee = late_fee(member, int(days_late))
+      print(fee)
+      total += fee
+  print("total", total)

@@ -56,6 +56,24 @@ quiz:
       console.log(`${rows.length} iterations, ${failed} failed`);
     answer: "3 iterations, 0 failed"
     explanation: All three rows get the status their data row expects, so no iteration fails.
+  - type: output
+    question: What does this print?
+    code: |
+      const vars = {};
+      const body = { accessToken: "xyz" };
+      vars.token = body.token;
+      console.log(`Bearer ${vars.token}`);
+    answer: "Bearer undefined"
+    explanation: The field is accessToken, not token, so undefined is stored without any error. Assert that a value exists before you save it.
+  - type: choice
+    question: Why put the status, contract and response-time checks in separate pm.test blocks?
+    options:
+      - "A request may only be sent once for each pm.test"
+      - "The report shows which check failed, and one failure does not hide the results of the others"
+      - "pm.expect works only once in a script"
+      - "Separate blocks make the server respond faster"
+    answer: 1
+    explanation: A failed expectation throws and ends only its own pm.test, so the other checks still run and are reported by name.
 exercise:
   prompt: >
     Postman's pm.test(name, fn) runs fn, marks the test passed if it finishes and failed if it throws. Implement
@@ -238,6 +256,52 @@ console.log("Authorization:", resolve(request.auth));
    makes Newman exit with a non-zero code, which fails the CI job.
 7. The last block shows the substitution rule: known names are replaced, unknown ones stay as `{{studentId}}`.
 
+## Another worked example
+
+A list request returns many records, and one status assertion says nothing about them. This post-response logic checks
+**every item** and reports exactly which one is wrong. It is written in plain JavaScript so you can run it here; in
+Postman `body` would come from `pm.response.json()`.
+
+```javascript
+const body = {
+  totalElements: 3,
+  content: [
+    { id: 1, email: "rina@example.org", grade: 9 },
+    { id: 2, email: "arif.example.org", grade: 10 },
+    { id: 3, email: "mitu@example.org", grade: "7" },
+  ],
+};
+
+function check(student) {
+  const problems = [];
+  if (typeof student.id !== "number") problems.push("id is not a number");
+  if (!String(student.email).includes("@")) problems.push("email has no @");
+  if (typeof student.grade !== "number") problems.push("grade is not a number");
+  return problems;
+}
+
+let failed = 0;
+body.content.forEach((student, index) => {
+  const problems = check(student);
+  if (problems.length > 0) {
+    failed++;
+    console.log(`content[${index}]: ${problems.join(", ")}`);
+  }
+});
+console.log(`count matches: ${body.content.length === body.totalElements}`);
+console.log(`${body.content.length} items checked, ${failed} failed`);
+```
+
+What is new here:
+
+* The loop covers **all** items; checking only `content[0]` would pass here although two records are broken.
+* The index in the message (`content[1]: email has no @`, `content[2]: grade is not a number`) tells the developer
+  where to look.
+* The last two lines are `count matches: true` and `3 items checked, 2 failed`. The count check is valid only when
+  everything fits on one page.
+* In Postman you would put one `pm.expect(...)` per rule inside a `pm.test`, for example
+  `pm.expect(student.grade, "grade of id " + student.id).to.be.a("number")`.
+
 ## Common mistakes
 
 * **Hard-coding URLs and tokens** in requests. One environment switch should move the whole suite to staging.
@@ -250,6 +314,20 @@ console.log("Authorization:", resolve(request.auth));
 * **Only asserting the status code.** Check the body, types and response time as well.
 * **Defining the same variable in several scopes by accident**, then wondering why your change has no effect -
   a narrower scope is overriding it.
+
+## Try it yourself
+
+Three exercises. The first one needs only pen and paper.
+
+1. **Which value wins?** `baseUrl` is `http://a` in the collection and `http://b` in the active environment. Which is
+   used, and which after you select "No environment"? *Expected:* `http://b`, then `http://a`.
+2. **Repair the data.** In the JavaScript example correct the two broken records and run it.
+   *Expected:* `count matches: true` and `3 items checked, 0 failed`.
+3. **Chain two requests.** Against a starter backend, save the token in the login request's post-response script and
+   use `Bearer {{token}}` in `GET {{baseUrl}}/api/students`. *Expected:* `200`; after you clear the `token`
+   variable, `401`.
+
+When a request behaves strangely, look at the resolved URL and headers in the Postman Console first.
 
 ## Mini assignment
 

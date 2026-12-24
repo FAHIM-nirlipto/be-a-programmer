@@ -49,6 +49,26 @@ quiz:
       - "Let the last write win"
     answer: 2
     explanation: Shared writes need one owner or a fixed order. A prompt cannot remove a race condition.
+  - type: output
+    question: What does this print?
+    code: |
+      NEXT = {"triage": "billing", "billing": "triage"}
+      owner, hops = "triage", 0
+      while hops < 3:
+          owner = NEXT[owner]
+          hops += 1
+      print(owner, hops)
+    answer: "billing 3"
+    explanation: The owner changes billing, triage, billing. The hop limit stops the loop after the third change.
+  - type: choice
+    question: When is a hand-off a better choice than a worker?
+    options:
+      - "When a specialist should take over and talk to the user from now on"
+      - "When eight documents must be read at the same time and the results combined"
+      - "When one agent must stay responsible for writing the final answer"
+      - "When you want the second agent to know nothing about the conversation"
+    answer: 0
+    explanation: A hand-off moves the conversation to the new agent. A worker returns a result to an agent that stays in charge.
 exercise:
   prompt: >
     The orchestrator joins the workers' results, but one worker returned nothing. Print a line `missing: pricing` (all
@@ -213,6 +233,57 @@ orchestrate(["Acme", "Birch", "Cedar"])
 6. The last line gives the **coverage**. "2 of 3 suppliers" is an honest result; a table with an invented third row is
    not.
 
+## Another worked example
+
+A shop has a triage agent that talks to every customer first. Money questions go to a billing agent, which takes over the
+whole conversation. This is a **hand-off**, and code makes sure that two agents cannot pass a customer back and forth
+forever.
+
+```python
+# Scripted agents. Each one returns ("reply", text) or ("handoff", agent name).
+def triage(history):
+    text = history[-1]
+    if "charged" in text or "parcel" in text:
+        return "handoff", "billing"
+    return "reply", "We are open from 9 to 6."
+
+def billing(history):
+    if "parcel" in history[-1]:
+        return "handoff", "triage"             # not a money question
+    return "reply", f"I can see your {len(history)} message(s). I will check the charge."
+
+AGENTS = {"triage": triage, "billing": billing}
+
+def talk(messages, max_handoffs=2):
+    owner, history = "triage", []
+    for message in messages:
+        history.append(message)
+        handoffs = 0
+        while True:
+            kind, value = AGENTS[owner](history)
+            if kind == "reply":
+                print(f"{owner}: {value}")
+                break
+            handoffs += 1
+            if handoffs > max_handoffs or value not in AGENTS:
+                print("system: a person will help you")
+                break
+            print(f"  ({owner} -> {value})")
+            owner = value
+
+talk(["When are you open?", "I was charged twice", "Also, where is my parcel?"])
+```
+
+What is new here:
+
+* The new owner receives the **whole history**, so billing sees 2 messages and the customer does not repeat anything.
+  A worker would get only a brief.
+* `owner` stays `billing` after the hand-off. The next message goes there first.
+* The third message makes the two agents pass the customer to each other. The limit of 2 hand-offs ends this.
+* The output is `triage: We are open from 9 to 6.`, `  (triage -> billing)`,
+  `billing: I can see your 2 message(s). I will check the charge.`, `  (billing -> triage)`, `  (triage -> billing)` and
+  `system: a person will help you`.
+
 ## One agent or many?
 
 | Question | One agent | Several agents |
@@ -236,6 +307,19 @@ rate, tokens and time. You will build that measurement in the evaluation module.
 * **No global limit.** Three workers with 20 steps each, which may start their own workers, can use far more than you
   planned. Set one budget for the whole tree and do not allow unlimited nesting.
 * **Shared writes.** Two agents that edit the same record need one owner.
+
+## Try it yourself
+
+Use the two programs above.
+
+1. Add a fourth supplier `"Dune"` to `SCRIPT` with a correct first reply of 7 days, and call `orchestrate` with all four.
+   *Expected:* `coverage: 3 of 4 suppliers`.
+2. Change `check` so that `return_days` under 15 is also rejected with `too short, check again`. *Expected:* Birch now
+   shows `NO ANSWER`, because its second reply is still 14.
+3. In `talk`, make `billing` answer parcel questions itself with `"I will ask the courier."` *Expected:* the third
+   message produces one `billing:` line and no hand-off.
+
+Write down who owns the conversation or the final answer before you change anything.
 
 ## Mini assignment
 

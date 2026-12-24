@@ -49,6 +49,28 @@ quiz:
     options: ["2 seconds", "10 seconds", "100 seconds", "1,000 seconds"]
     answer: 2
     explanation: 10 times more data means 10 squared = 100 times more work.
+  - type: output
+    question: What does this print?
+    code: |
+      n = 10
+      steps = 0
+      for i in range(n):
+          steps += 1
+      for i in range(n):
+          for j in range(n):
+              steps += 1
+      print(steps)
+    answer: "110"
+    explanation: The first loop does n = 10 steps and the nested loops n x n = 100. As n grows the n^2 part dominates, so the whole code is O(n^2).
+  - type: choice
+    question: A loop over n orders checks `if order.customer_id in blocked_ids`, where blocked_ids is a list of m ids. How do you make it faster?
+    options:
+      - "Rename the variables"
+      - "Convert blocked_ids to a set once before the loop"
+      - "Convert blocked_ids to a set inside the loop on every round"
+      - "Sort the orders"
+    answer: 1
+    explanation: Building the set once costs O(m) and every check is then O(1) on average, so the total becomes O(n + m) instead of O(n x m).
 exercise:
   prompt: >
     The function `has_pair_with_sum` checks whether any two different numbers in the list add up to target. It is
@@ -237,6 +259,45 @@ Set<Integer> set = new HashSet<>(list);      // set.contains(x)  is O(1) on aver
 Collections.sort(list);                      // O(n log n)
 ```
 
+## Another worked example
+
+A shop manager asks for total sales between two days again and again. Adding the days each time is slow when there
+are many questions. A **prefix sum** list does the adding once, then answers each question with one subtraction.
+
+```python
+sales = list(range(1, 1001))                  # sales of day 1 .. day 1000
+queries = [(1, 1000), (200, 900), (500, 600)]
+
+# slow: add the days again for every question
+slow_steps = 0
+for start, end in queries:
+    total = 0
+    for day in range(start, end + 1):
+        total += sales[day - 1]
+        slow_steps += 1
+    print("slow:", total)
+
+# fast: prefix[i] is the total of the first i days
+prefix = [0]
+for amount in sales:
+    prefix.append(prefix[-1] + amount)
+
+for start, end in queries:
+    print("fast:", prefix[end] - prefix[start - 1])
+
+print("slow steps:", slow_steps)
+print("fast steps:", len(sales), "to build, then 1 per question")
+```
+
+What is new here:
+
+* This is a **preprocessing** trade-off: O(n) time and O(n) extra memory once, then O(1) per question instead of O(n).
+* With q questions the slow way costs O(n·q) and the fast way O(n + q). The difference hardly matters for 3
+  questions and matters enormously for 100,000.
+* Both ways give the same totals: `500500`, `385550` and `55550`.
+* The slow loop counts `slow steps: 1802` for just three questions. Database indexes and caches follow the same idea:
+  prepare once so that reading is cheap.
+
 ## Common mistakes
 
 * **Ignoring hidden loops.** `if x in big_list:` inside a loop is a nested loop in disguise - O(n²).
@@ -247,6 +308,17 @@ Collections.sort(list);                      // O(n log n)
 * **Forgetting space.** Caching or building a set speeds things up but costs memory; for huge data that matters.
 * **Assuming average equals worst case.** Hash lookups are O(1) on average but can degrade with many collisions;
   quicksort is O(n log n) on average but O(n²) in the worst case.
+
+## Try it yourself
+
+Three short drills.
+
+1. **Name the class.** Give the Big-O of reading `items[0]`, of `sum(items)` and of a loop inside a loop over
+   `items`. *Expected:* O(1), O(n), O(n²).
+2. **Count pairs.** Write two nested loops that count the pairs `i < j` for `n = 100`. *Expected:* `4950`.
+3. **Count halvings.** Halve `1024` with `//` until it becomes 1 and count the steps. *Expected:* `10`.
+
+Guess the growth first, then check it by multiplying `n` by 10 and seeing how the counter changes.
 
 ## Mini assignment
 

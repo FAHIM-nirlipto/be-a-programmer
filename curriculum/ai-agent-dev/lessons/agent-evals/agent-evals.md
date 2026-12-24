@@ -54,6 +54,24 @@ quiz:
     options: ["About 51% of the time", "80% of the time", "About 99% of the time", "24% of the time"]
     answer: 0
     explanation: 0.8 x 0.8 x 0.8 = 0.512. A user who comes back every day meets the "all succeed" number, not the average.
+  - type: output
+    question: What does this print?
+    code: |
+      human = [True, False, False, True]
+      grader = [True, True, False, False]
+      agree = sum(h == g for h, g in zip(human, grader))
+      false_pass = sum(g and not h for h, g in zip(human, grader))
+      print(agree, false_pass)
+    answer: "2 1"
+    explanation: Positions 0 and 2 agree. Only position 1 is a pass by the grader for something the person rejected.
+  - type: choice
+    question: Why does each trial need a fresh copy of the state?
+    options:
+      - "A copy makes the model give the same answer in every trial"
+      - "Changes from one trial would otherwise make the next one pass or fail for the wrong reason"
+      - "Code graders can only read copies"
+    answer: 1
+    explanation: If the first trial already cancelled the order, later trials would look successful even if the agent did nothing.
 exercise:
   prompt: >
     Each task has several trials. Print one line per task with its pass rate as `refund: 2/3`, then a last line
@@ -215,6 +233,54 @@ print("average", round(sum(old.values()) / 2, 2), "->", round(sum(new.values()) 
 With few trials, small differences mean little. Going from 7 of 10 to 8 of 10 can be luck. Add trials or tasks before you
 celebrate.
 
+## Another worked example
+
+A model grader decides whether a reply is polite. Before you trust it, you compare it with labels that a person gave to
+the same replies. In other words, you evaluate the grader.
+
+```python
+# (reply, human says polite?)
+LABELLED = [
+    ("Sorry for the delay. Your parcel arrives Sunday.", True),
+    ("Please see our policy.", False),
+    ("Thank you for waiting, I have fixed it.", True),
+    ("Sorry, but that is your own fault.", False),
+    ("Your refund is on the way. Have a nice day!", True),
+]
+
+def model_grader(reply):                      # scripted: it only looks for friendly words
+    return any(word in reply.lower() for word in ("sorry", "thank", "please"))
+
+def check_grader(grader):
+    agree, false_pass, false_fail = 0, [], []
+    for reply, human in LABELLED:
+        verdict = grader(reply)
+        if verdict == human:
+            agree += 1
+        elif verdict:
+            false_pass.append(reply)          # the grader passed a bad reply
+        else:
+            false_fail.append(reply)          # the grader failed a good reply
+    return agree, false_pass, false_fail
+
+agree, false_pass, false_fail = check_grader(model_grader)
+print(f"agreement: {agree}/{len(LABELLED)}")
+print("false pass:", len(false_pass))
+for reply in false_pass:
+    print("  ", reply)
+print("false fail:", len(false_fail))
+for reply in false_fail:
+    print("  ", reply)
+```
+
+What is new here:
+
+* The thing under test is the **grader**, not the agent. The human labels are the expected results.
+* The two kinds of mistake are listed separately. A false pass hides a bad agent, and a false fail blames a good one.
+* Reading the wrong cases shows why: "please" and "sorry" can appear in a rude reply.
+* The output is `agreement: 2/5`, then `false pass: 2` with the policy reply and the "own fault" reply, then
+  `false fail: 1` with the refund reply.
+
 ## Common mistakes
 
 * **Grading the words, not the result.** The agent says "done"; the database says otherwise.
@@ -223,6 +289,18 @@ celebrate.
 * **Only one trial.** A task that passes half the time looks perfect or broken, depending on the day.
 * **Trusting a model grader without checking it.** Label some answers yourself and measure how often the grader agrees.
 * **Only an average.** Always list the tasks that became worse.
+
+## Try it yourself
+
+Use the two programs above.
+
+1. In the evaluation runner, call both versions with `trials=6`. *Expected:* `refuse shipped order` for version 2 changes
+   to `0.83`, because only trial 1 makes the mistake.
+2. Add `("Happy to help, it is done.", True)` to `LABELLED`. *Expected:* `agreement: 2/6` and `false fail: 2`.
+3. Change `model_grader` so that a reply containing `"fault"` always fails. *Expected:* `agreement: 3/5` and
+   `false pass: 1`.
+
+If you change a grader, run it on the labelled examples again.
 
 ## Mini assignment
 

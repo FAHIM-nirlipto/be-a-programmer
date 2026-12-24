@@ -44,6 +44,21 @@ quiz:
       - "The colours are wrong"
     answer: 1
     explanation: Bar length encodes the value, so a truncated axis misleads. Line charts may zoom; bar charts should start at 0.
+  - type: output
+    question: This draws a text bar chart. What does it print?
+    code: |
+      sales = {"Jan": 30, "Feb": 50}
+      for month, value in sales.items():
+          print(month, "#" * (value // 10))
+    answer: |
+      Jan ###
+      Feb #####
+    explanation: Each bar gets one "#" per 10 units, so 30 gives three and 50 gives five. The bar length encodes the value.
+  - type: choice
+    question: You want to show how daily website visits changed during the last 90 days. Which chart fits best?
+    options: ["Pie chart", "Line chart", "Histogram of the dates", "Scatter plot of visits against user id"]
+    answer: 1
+    explanation: The x-axis is time in order, and a line chart shows the trend, the weekly pattern and sudden jumps.
 exercise:
   prompt: >
     Draw a **text histogram** of the exam scores with bins of width 10. For each bin from the lowest to the highest
@@ -173,6 +188,48 @@ fig.savefig("student_overview.png", dpi=120)
 7. `set(title=..., xlabel=..., ylabel=...)` labels each plot - never skip this.
 8. `savefig` writes a PNG you can put in a report or README.
 
+## Another worked example
+
+A bar chart of averages would say that these two classes are about equal. A **box plot** shows more: the minimum,
+Q1, median, Q3 and maximum of each group. We compute those five numbers and draw the boxes with text characters.
+
+```python
+import statistics
+
+classes = {
+    "A": [55, 58, 60, 62, 64, 66, 70],
+    "B": [30, 45, 55, 62, 75, 85, 90],
+}
+
+def five_numbers(data):
+    q1, median, q3 = statistics.quantiles(data, n=4, method="inclusive")
+    return min(data), q1, median, q3, max(data)
+
+def draw(numbers, start=30, step=2):
+    low, q1, median, q3, high = [round((v - start) / step) for v in numbers]
+    line = [" "] * (high + 1)
+    for i in range(low, high + 1):
+        line[i] = "-"                      # whiskers
+    for i in range(q1, q3 + 1):
+        line[i] = "="                      # the box: middle half
+    line[median] = "|"
+    return "".join(line)
+
+for name, scores in classes.items():
+    numbers = five_numbers(scores)
+    print(name, "mean", round(statistics.mean(scores), 1), "five", numbers)
+    print(name, draw(numbers))
+```
+
+What is new here:
+
+* The two means are close (`62.1` and `63.1`), so a chart of averages would hide the difference.
+* The five numbers are `(55, 59.0, 62.0, 65.0, 70)` for class A and `(30, 50.0, 62.0, 80.0, 90)` for class B. Both
+  medians are 62.
+* In the drawing, class A is a short box in the middle and class B is a long line. The `=` part holds the middle half
+  of the students and `|` marks the median.
+* Both rows use the same `start` and `step`. Groups can only be compared when they share one axis.
+
 ## Common mistakes
 
 * **Choosing the chart before the question.** Decide what you want to learn, then pick the chart.
@@ -181,6 +238,20 @@ fig.savefig("student_overview.png", dpi=120)
 * **Overplotting** in scatter plots with thousands of points; use transparency, smaller markers or sampling.
 * **Plotting an ID column** as if it meant something. Row ids are labels, not measurements.
 * **3-D effects and rainbow colours** that make values harder to read.
+
+## Try it yourself
+
+Three short drills. Think about the first, then write the other two in the Playground.
+
+1. **Pick the chart.** Name a chart for each question: (a) Is rent related to distance from the city centre?
+   (b) Which of 6 branches sold most? (c) How are delivery times spread? *Expected:* (a) scatter plot, (b) bar chart,
+   (c) histogram.
+2. **Bin it.** Count `[4, 11, 15, 22, 28, 29]` in bins of width 10 and print the dictionary.
+   *Expected:* `{0: 1, 10: 2, 20: 3}`.
+3. **Scaled bars.** For `{"x": 50, "y": 200}` print bars with a maximum width of 20 characters.
+   *Expected:* 5 `#` for `x` and 20 `#` for `y`.
+
+For every chart you make, try to say its message in one sentence. If you cannot, change the chart.
 
 ## Mini assignment
 

@@ -51,6 +51,26 @@ quiz:
       - "Both"
     answer: 2
     explanation: Ethereum uses the original Keccak padding. The final SHA-3 standard changed the padding, so sha3_256 gives a different result.
+  - type: output
+    question: What does this print?
+    code: |
+      import hashlib
+
+      def sha(text):
+          return hashlib.sha256(text.encode()).hexdigest()
+
+      print(sha("ab" + "c") == sha("a" + "bc"), sha("ab|c") == sha("a|bc"))
+    answer: "True False"
+    explanation: Without a separator both sides hash the same text "abc". With the separator the two texts are different, so the hashes are different.
+  - type: choice
+    question: Your chain and your friend's chain have the same length and the same tip hash, and both pass the check. What can you conclude?
+    options:
+      - "Only the last blocks are equal; older blocks may differ"
+      - "In practice, the whole history is the same, because each hash depends on the one before it"
+      - "The data in the blocks is true"
+      - "Nobody can ever rewrite either chain"
+    answer: 1
+    explanation: The tip covers every earlier block, and finding two histories with one SHA-256 tip is not practical. It says nothing about truth, and an owner can still rewrite a private copy later.
 exercise:
   prompt: >
     Complete `link` so each entry's hash covers the previous hash and the text, joined as `previous + "|" + text`.
@@ -199,6 +219,48 @@ Step 6 is the most important line in this lesson. A hash chain is **tamper-evide
 help: other people with copies, signatures from the authors, and a consensus method that makes a rewrite expensive
 or impossible to pass off as the agreed history.
 
+## Another worked example
+
+A hash can also be a **promise**. In a sealed auction, Rina publishes the hash of her bid today and shows the bid
+tomorrow. Nobody can read the bid from the hash, and she cannot change it later. But this works only if the input is
+impossible to guess. The program shows a weak promise and a better one.
+
+```python
+import hashlib
+
+
+def sha(text):
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def guess_bid(promise):
+    """Try every bid from 0 to 9999, as an attacker would."""
+    for bid in range(10000):
+        if sha(str(bid)) == promise:
+            return bid
+    return None
+
+
+weak = sha("4200")
+print("weak promise broken:", guess_bid(weak))
+
+salt = "k9#Qm2x!vT7pLz4r"          # in real code: secrets.token_hex(16)
+strong = sha(f"4200|{salt}")
+print("strong promise broken:", guess_bid(strong))
+
+print("honest reveal:", sha(f"4200|{salt}") == strong)
+print("changed bid:", sha(f"4100|{salt}") == strong)
+```
+
+What is new here:
+
+* The attacker never reverses the hash. He hashes every possible input and compares. A small set of inputs falls in
+  milliseconds.
+* The **salt** is a long random value that stays secret until the reveal. It makes guessing impractical.
+* To reveal, Rina publishes the bid and the salt. Everyone computes the hash again and compares it with the promise.
+* The output is `weak promise broken: 4200`, then `strong promise broken: None`, `honest reveal: True` and
+  `changed bid: False`.
+
 ## Encoding: the quiet bug
 
 A hash protects bytes, not meaning. Look at this:
@@ -233,6 +295,20 @@ use a maintained library. In our labs we use SHA-256 and say so.
 * **Checking only the links.** You must also recalculate each block's own hash.
 * **Using floats in hashed data.** `0.1 + 0.2` is printed differently in different systems. Store whole numbers of the
   smallest unit.
+
+## Try it yourself
+
+Three short drills. Use `hashlib.sha256` and the `build` and `first_problem` functions from the code example.
+
+1. **One capital letter.** Print the first 8 characters of the SHA-256 hash of `hello` and of `Hello`.
+   *Expected:* `2cf24dba` and `185f8db3`.
+2. **Delete a block.** Build a chain from `["a", "b", "c", "d"]`, remove the block at index 1 with `del chain[1]`, and
+   call `first_problem`. *Expected:* `block 1: wrong link`.
+3. **Repair the bad encoding.** Change `bad` so that it hashes `json.dumps([name, amount])`, and compare
+   `("shop1", 23)` with `("shop12", 3)` again. *Expected:* `False`.
+
+If a hash is not what you expect, print the exact text you hash with `repr()`. A space or a newline is enough to
+change everything.
 
 ## Mini assignment
 

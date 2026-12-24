@@ -1,0 +1,103 @@
+id: prod-intro-ch-outcome-scorecard
+title: "Write the honest release report"
+module: prod-intro
+type: write-code
+difficulty: easy
+minutes: 20
+objective: Separate output from outcome by comparing each release with the target agreed before the work.
+lessons: [prod-intro]
+language: python
+instructions: |
+  Kakoli Clinic (an invented clinic) wants one honest line per release instead of "we shipped a lot". For every metric in
+  this report, **higher is better**.
+
+  Input (stdin): the first line is the number of releases `n` (it can be 0). Then `n` lines follow, each with four parts
+  separated by `|`:
+
+  ```text
+  name|before|after|target
+  ```
+
+  For each release print `name: verdict`, where the verdict is
+
+  * `met` when `after` is at or above `target`;
+  * `improved` when the target was not reached but `after` is higher than `before`;
+  * `no change` when `after` equals `before` and the target was not reached;
+  * `worse` when `after` is lower than `before` and the target was not reached.
+
+  Finish with one line: `output=N outcome=M`, where N is the number of releases and M is how many were `met`.
+
+  Example input:
+
+  ```text
+  3
+  Online booking|40|65|60
+  New logo|65|65|70
+  SMS reminder|70|74|80
+  ```
+
+  Example output:
+
+  ```text
+  Online booking: met
+  New logo: no change
+  SMS reminder: improved
+  output=3 outcome=1
+  ```
+starter: |
+  n = int(input())
+  met = 0
+  for _ in range(n):
+      name, before, after, target = input().split("|")
+      before, after, target = float(before), float(after), float(target)
+      # TODO: choose the verdict: met, improved, no change or worse
+      verdict = "improved"
+      print(f"{name}: {verdict}")
+  print(f"output={n} outcome={met}")
+hints:
+  - Which question must be asked first? A release that reached its target needs no other check.
+  - Use if / elif / elif / else in the order met, improved, no change, worse.
+  - Inside the "met" branch, remember to add 1 to the counter `met`.
+tests:
+  - name: three different results
+    input: "3\nOnline booking|40|65|60\nNew logo|65|65|70\nSMS reminder|70|74|80\n"
+    expected: "Online booking: met\nNew logo: no change\nSMS reminder: improved\noutput=3 outcome=1"
+  - name: a release that made things worse
+    input: "1\nLonger form|50|42|55\n"
+    expected: "Longer form: worse\noutput=1 outcome=0"
+  - name: exactly on target counts, decimals work
+    input: "2\nReminder|2.1|2.5|2.5\nQueue screen|0.8|0.9|1.0\n"
+    expected: "Reminder: met\nQueue screen: improved\noutput=2 outcome=1"
+    hidden: true
+  - name: protecting a number is also a goal
+    input: "2\nServer move|90|88|85\nCheaper SMS|90|80|85\n"
+    expected: "Server move: met\nCheaper SMS: worse\noutput=2 outcome=1"
+    hidden: true
+  - name: a month without releases
+    input: "0\n"
+    expected: "output=0 outcome=0"
+    hidden: true
+explanation: |
+  The target is checked first, because it is the promise that was made before the work started. "Server move" shows why the
+  order matters: the number fell from 90 to 88, but the team had agreed that anything above 85 is acceptable, so the
+  verdict is `met`. Only when the target was missed does the direction of the change matter.
+
+  The last line puts output and outcome side by side. A big gap between the two numbers is not a reason to blame people.
+  It is a reason to ask how the team chooses its work.
+solution: |
+  n = int(input())
+  met = 0
+  for _ in range(n):
+      name, before, after, target = input().split("|")
+      before, after, target = float(before), float(after), float(target)
+      if after >= target:
+          verdict = "met"
+          met += 1
+      elif after > before:
+          verdict = "improved"
+      elif after == before:
+          verdict = "no change"
+      else:
+          verdict = "worse"
+      print(f"{name}: {verdict}")
+  print(f"output={n} outcome={met}")

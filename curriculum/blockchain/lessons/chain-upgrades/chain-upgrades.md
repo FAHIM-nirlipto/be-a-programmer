@@ -50,6 +50,25 @@ quiz:
       - "proxiableUUID, by deleting it"
     answer: 1
     explanation: _authorizeUpgrade decides who may change the implementation. Without a check, anyone could replace the logic.
+  - type: output
+    question: What does this print?
+    code: |
+      old = ["owner", "fee"]
+      for new in (["owner", "fee", "limit"], ["fee", "owner"], ["owner"]):
+          print(new[:len(old)] == old)
+    answer: |
+      True
+      False
+      False
+    explanation: Only adding at the end keeps every old name in its old position. Reordering and removing both break the layout.
+  - type: choice
+    question: A deployment script creates a proxy in one transaction and calls initialize in a second one. What is the risk?
+    options:
+      - "Someone else can call initialize between the two transactions and become the owner"
+      - "The second transaction is free, so it can be lost"
+      - "A proxy cannot be called until a day after it is created"
+    answer: 0
+    explanation: Pending transactions are visible and the proxy is public once it exists. Pass the initialize call as data when you create the proxy.
 exercise:
   prompt: >
     Version 2 of this contract inserted `paused` at the front of the layout, so `owner` reads the wrong slot. Change
@@ -244,6 +263,59 @@ Use OpenZeppelin's Upgrades plugins for Hardhat or Foundry. They compare storage
 
 Tell users which choice you made. "Our contract is decentralised" is false if one person can replace the code tonight.
 
+## Another worked example
+
+A team wants no single person to be able to upgrade their contract. This model needs 2 approvals out of 3 signers, and
+then a public waiting time of 48 hours before the change runs.
+
+```python
+SIGNERS = {"ana", "bob", "cara"}
+DELAY = 48                                   # hours
+
+
+class Upgrades:
+    def __init__(self):
+        self.version, self.approvals, self.ready_at = "v1", {}, {}
+
+    def approve(self, who, version, now):
+        if who not in SIGNERS:
+            return "not a signer"
+        voters = self.approvals.setdefault(version, set())
+        voters.add(who)
+        if len(voters) >= 2 and version not in self.ready_at:
+            self.ready_at[version] = now + DELAY
+        return f"{len(voters)} of 2"
+
+    def execute(self, version, now):
+        if version not in self.ready_at:
+            return "not approved"
+        if now < self.ready_at[version]:
+            return f"wait {self.ready_at[version] - now} hours"
+        self.version = version
+        del self.ready_at[version], self.approvals[version]
+        return "upgraded"
+
+
+box = Upgrades()
+print(box.approve("ana", "v2", now=0))
+print(box.approve("ana", "v2", now=1))
+print(box.approve("mallory", "v2", now=2))
+print(box.approve("bob", "v2", now=5))
+print(box.execute("v2", now=40))
+print(box.execute("v2", now=53), box.version)
+print(box.execute("v2", now=54))
+```
+
+What is new here:
+
+* Approvals are a **set**, so one signer who clicks twice still counts once.
+* The clock starts when the second approval arrives, not at the first proposal. That is hour 5, so the change is ready
+  at hour 53.
+* Approval and execution are separate steps. Users can read the new code during the gap.
+* The used approvals are deleted, so the same decision cannot run a second time.
+* The output is `1 of 2`, `1 of 2`, `not a signer`, `2 of 2`, `wait 13 hours`, `upgraded v2` and `not approved`, one
+  per line.
+
 ## Common mistakes
 
 * **Setting values in the constructor or in field declarations.** The proxy does not see them. Constants are fine.
@@ -253,6 +325,20 @@ Tell users which choice you made. "Our contract is decentralised" is false if on
 * **Testing only the new version by itself.** Test the upgrade: deploy v1, write data, upgrade, then read the data.
 * **Keeping the upgrade key on a daily laptop,** or pasting it into a `.env` file that ends up in Git.
 * **Hiding the admin.** Write the upgrade power in the README.
+
+## Try it yourself
+
+Use the models above. Predict each result before you run it.
+
+1. Make a new `Upgrades()` box, let `bob` and `cara` approve `"v3"` at `now=10`, then call `execute("v3", now=57)`.
+   *Expected:* `wait 1 hours`.
+2. Write `safe_layout(old, new)` that returns `True` only when `new[:len(old)] == old`. Test it with the layouts of
+   `LogicV2Bad` and `LogicV2Good` against `LogicV1`. *Expected:* `False`, then `True`.
+3. A proxy that was never initialized has empty storage. Start with `s = {}`, call `initialize` on a `LogicV1()` with
+   `"mallory"` as sender and owner, then read `owner`. *Expected:* `mallory`, which is why creation and `initialize`
+   belong in one step.
+
+When you read an upgrade, look at two lists: the variables in order, and the people who can press the button.
 
 ## Mini assignment
 

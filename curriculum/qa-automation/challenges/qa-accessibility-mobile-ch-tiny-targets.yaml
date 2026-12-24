@@ -1,0 +1,86 @@
+id: qa-accessibility-mobile-ch-tiny-targets
+title: The audit that finds nothing on modern phones
+module: qa-accessibility-mobile
+type: find-bug
+difficulty: medium
+minutes: 20
+objective: Repair a target size check that confuses device pixels with CSS pixels.
+lessons: [qa-accessibility-mobile]
+language: python
+instructions: |
+  A colleague wrote a check for WCAG 2.5.8: targets should be at least 24 by 24 **CSS pixels**. The sizes are measured in
+  screenshots, so they are in **device pixels**. On an old test phone (ratio 1) the tool found several small buttons. On
+  a new phone (ratio 3) it finds none, although testers complain about the tiny bin icon there. And nobody understands
+  why a wide but very flat link was never reported, on any phone.
+
+  Find the two bugs.
+
+  **Input:** the first line is `ratio <n>` (device pixels per CSS pixel, may be a decimal number). Each further line is
+  `<name> <width> <height>` in device pixels. Names have no spaces.
+
+  **Output:** for each target that is too small `<name> <width>x<height>` in CSS pixels, with one decimal place, in input
+  order. Then `<n> of <total> too small`. A target of exactly 24 by 24 is fine.
+starter: |
+  import sys
+
+  lines = [l.split() for l in sys.stdin if l.strip()]
+  ratio = float(lines[0][1])
+  MINIMUM = 24
+
+  small = 0
+  for name, width, height in lines[1:]:
+      w, h = float(width), float(height)
+      if w < MINIMUM and h < MINIMUM:
+          small += 1
+          print(f"{name} {w:.1f}x{h:.1f}")
+
+  print(f"{small} of {len(lines) - 1} too small")
+hints:
+  - A variable is read from the input and then never used. Which one?
+  - "Think of the flat link: 200 wide and 15 high. When is a target too small: if both sides are too short, or if one is?"
+  - One CSS pixel consists of several device pixels, so you have to divide before you compare.
+tests:
+  - name: old phone, ratio 1
+    input: "ratio 1\nbin 18 18\nsave 120 40\n"
+    expected: "bin 18.0x18.0\n1 of 2 too small"
+  - name: new phone, ratio 3
+    input: "ratio 3\nbin 54 54\nsave 360 120\n"
+    expected: "bin 18.0x18.0\n1 of 2 too small"
+  - name: wide but flat
+    input: "ratio 2\nterms 400 30\nmenu 88 88\n"
+    expected: "terms 200.0x15.0\n1 of 2 too small"
+  - name: exactly at the limit and just below
+    input: "ratio 2\nok 48 48\nedge 47 48\n"
+    expected: "edge 23.5x24.0\n1 of 2 too small"
+    hidden: true
+  - name: decimal ratio
+    input: "ratio 2.5\na 60 60\nb 50 70\nc 65 55\n"
+    expected: "b 20.0x28.0\nc 26.0x22.0\n2 of 3 too small"
+    hidden: true
+  - name: no targets
+    input: "ratio 3\n"
+    expected: "0 of 0 too small"
+    hidden: true
+explanation: |
+  **Bug 1:** the ratio was read but not used. On a phone with ratio 3, a button of 54 device pixels is only 18 CSS
+  pixels large, yet 54 is above 24. The better the screen, the more problems the tool hid. **Bug 2:** `and` must be
+  `or`. "At least 24 by 24" means that both sides must be large enough, so *one* short side is sufficient for a finding.
+  The opposite of "both are fine" is "at least one is not".
+
+  Remember that a finding here is a reason to look and not yet a violation: WCAG 2.5.8 has exceptions, for example for
+  enough space around the target or for links inside a sentence. A good next step would be a column for the spacing.
+solution: |
+  import sys
+
+  lines = [l.split() for l in sys.stdin if l.strip()]
+  ratio = float(lines[0][1])
+  MINIMUM = 24
+
+  small = 0
+  for name, width, height in lines[1:]:
+      w, h = float(width) / ratio, float(height) / ratio
+      if w < MINIMUM or h < MINIMUM:
+          small += 1
+          print(f"{name} {w:.1f}x{h:.1f}")
+
+  print(f"{small} of {len(lines) - 1} too small")

@@ -1,0 +1,88 @@
+id: pm-kanban-flow-ch-false-promise
+title: "Debugging mission: the promise that kept breaking"
+module: pm-kanban-flow
+type: debugging-mission
+difficulty: medium
+minutes: 20
+objective: "Find out why a service level expectation is far too optimistic although the formula is correct."
+lessons: [pm-kanban-flow]
+language: python
+scenario: |
+  Since last month, the shop team of Rongin Bazar (fictional) has published an expectation on its board: "85% of our tickets are finished within 5 days." It comes from a
+  small program that reads the cycle times. But customers complain: three of the last ten tickets took longer than 5 days. While tickets still took fewer than ten
+  days, the number was always right.
+
+  * Input (stdin): the first line holds the percentage `p` (1 to 100), the second line the cycle times in days, separated by spaces (at least one).
+  * Expected output: the smallest cycle time within which at least `p` percent of the tickets were finished.
+errorOutput: |
+  Input:
+  85
+  3 5 12 4 8 3 10 5 4 3
+
+  Program: 85% within 5 days
+  Counted by hand: 5 days covers only 7 of 10 tickets. 85% needs 10 days.
+hypotheses:
+  - text: "The formula for the rank rounds down instead of up."
+    correct: false
+    why: "(85 * 10 + 99) // 100 gives 9, and the 9th place of 10 is right. The position is correct, so look at what stands there."
+  - text: "The times are sorted as text, so 10 and 12 stand before 3."
+    correct: true
+  - text: "The index is wrong by one, because lists start at 0."
+    correct: false
+    why: "rank - 1 takes this into account. The 9th value really has the index 8."
+  - text: "The outliers 10 and 12 should have been removed before the calculation."
+    correct: false
+    why: "These tickets happened, and their customers waited. Removing them would make the promise even less honest."
+rootCause: |
+  `input().split()` returns **texts**, and `sorted` compares texts character by character. "10" and "12" begin with "1" and therefore stand before "3". The sorted list
+  was `10 12 3 3 3 4 4 5 5 8`, and in 9th place stood the 5.
+
+  As long as all times had one digit, the text order and the number order were identical. That is why the mistake appeared only when tickets became slow, exactly when an honest number would have been
+  most important. The remedy is to convert to numbers first: `sorted(int(t) for t in input().split())`.
+
+  The lesson for project managers: check a new number once by hand, with real data, including the bad cases. Counting to ten would have been enough here.
+instructions: |
+  1. Compare the program's output with the count by hand.
+  2. Choose the most likely cause.
+  3. Repair the program so that all tests pass. The output format stays: `85% within 10 days`.
+starter: |
+  p = int(input())
+  times = sorted(input().split())
+  rank = (p * len(times) + 99) // 100      # rounds up
+  print(f"{p}% within {times[rank - 1]} days")
+hints:
+  - "Print the variable times after sorting. Is the longest time really at the end?"
+  - "What is the type of the values that split() returns?"
+  - "Convert each value with int before sorting."
+tests:
+  - name: the month with the complaints
+    input: "85\n3 5 12 4 8 3 10 5 4 3\n"
+    expected: "85% within 10 days"
+  - name: only short tickets
+    input: "85\n3 5 4 8 3 5 4 3 2 4\n"
+    expected: "85% within 5 days"
+  - name: one half
+    input: "50\n20 3 100 9\n"
+    expected: "50% within 9 days"
+  - name: a single ticket
+    input: "85\n14\n"
+    expected: "85% within 14 days"
+    hidden: true
+  - name: all tickets
+    input: "100\n9 10 2 31 7\n"
+    expected: "100% within 31 days"
+    hidden: true
+  - name: very low percentage
+    input: "1\n11 2 30 9\n"
+    expected: "1% within 2 days"
+    hidden: true
+explanation: |
+  Only one line changes: the times are converted to numbers before they are sorted. The rank and the index were correct from the start.
+
+  Now the board says "85% within 10 days". This looks worse than before, but it is a promise the team can keep, and it raises the right question: What happened to the tickets with 10 and 12
+  days?
+solution: |
+  p = int(input())
+  times = sorted(int(t) for t in input().split())
+  rank = (p * len(times) + 99) // 100      # rounds up
+  print(f"{p}% within {times[rank - 1]} days")

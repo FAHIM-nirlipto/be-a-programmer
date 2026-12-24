@@ -41,6 +41,19 @@ quiz:
       - "Initialising can only happen inside a method called init"
     answer: 1
     explanation: "int score; declares. score = 0; initialises. int score = 0; does both in one line."
+  - type: output
+    question: What does this print?
+    code: |
+      double d = 7.9;
+      int i = (int) d;
+      System.out.println(i + " " + d);
+    answer: "7 7.9"
+    explanation: A cast to int cuts off the fraction (it does not round), and it does not change the original variable d.
+  - type: choice
+    question: You must store the number of people on Earth, about 8 billion. Which type fits?
+    options: ["int", "long", "char", "boolean"]
+    answer: 1
+    explanation: int stops at about 2.1 billion. long holds far bigger whole numbers; write the literal with an L, e.g. 8_000_000_000L.
 exercise:
   prompt: >
     The program below should print the total cost of 3 notebooks that cost 45.5 each. It prints the wrong value.
@@ -174,6 +187,47 @@ Press **Run** and compare the last two lines.
 9. `(double) apples / people` first converts `apples` to `7.0` (a *cast*), so the division becomes decimal and the
    answer is `3.5`.
 
+## Another worked example
+
+The first example described a person. Now you write the numbers behind a video download screen, where values get
+large and types start to matter: the size in bytes does not fit in an `int`.
+
+```java
+public class Main {
+    public static void main(String[] args) {
+        final int BYTES_PER_KB = 1024;          // a constant: it cannot change
+        int fileSizeMb = 3000;
+
+        int wrong = fileSizeMb * BYTES_PER_KB * BYTES_PER_KB;              // int * int: overflows
+        long right = (long) fileSizeMb * BYTES_PER_KB * BYTES_PER_KB;      // long from the start
+        System.out.println("int result : " + wrong);
+        System.out.println("long result: " + right);
+
+        double speedMbPerSecond = 7.5;
+        double seconds = fileSizeMb / speedMbPerSecond;
+        int wholeMinutes = (int) (seconds / 60);                           // cut the fraction
+        System.out.println("Seconds: " + seconds);
+        System.out.println("Whole minutes: " + wholeMinutes);
+
+        char quality = 'A';
+        quality++;                               // a char is stored as a number
+        System.out.println("Next quality level: " + quality);
+    }
+}
+```
+
+What is new here:
+
+* **`final`** makes a variable that can be assigned only once. Constants are written in `UPPER_CASE` by
+  convention.
+* **Overflow in the middle of a calculation.** `int * int` is calculated as an `int` even if you store it later, so
+  one operand is cast to `long` *before* multiplying. The first two lines are `int result : -1149239296` and
+  `long result: 3145728000`.
+* **Casting from `double` to `int`** drops the fraction: `400.0 / 60` is `6.66...`, so the last lines of that part
+  are `Seconds: 400.0` and `Whole minutes: 6`.
+* **A `char` is a small number** (its Unicode code), so `quality++` moves from `'A'` to `'B'`:
+  `Next quality level: B`.
+
 ## Common mistakes
 
 * **Integer division.** `7 / 2` is `3`, not `3.5`. If you need decimals, make at least one operand a `double`:
@@ -192,6 +246,17 @@ Press **Run** and compare the last two lines.
 int total;
 System.out.println(total); // compile error: variable total might not have been initialized
 ```
+
+## Try it yourself
+
+Three short drills. Write each one in the Playground and compare with the expected result.
+
+1. **Rectangle.** Store a width of `8` and a height of `5` and print the area. *Expected:* `40`.
+2. **Swap.** With `int a = 3;` and `int b = 9;`, swap the two values using a third variable, then print
+   `a + " " + b`. *Expected:* `9 3`.
+3. **Exact share.** Split `100` taka among `8` friends and print the exact share as a decimal. *Expected:* `12.5`.
+
+If a result looks "cut off", check the types on both sides of `/`.
 
 ## Mini assignment
 

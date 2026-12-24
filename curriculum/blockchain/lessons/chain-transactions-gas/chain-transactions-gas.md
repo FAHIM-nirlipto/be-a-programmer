@@ -49,6 +49,24 @@ quiz:
       - "Integers are easier to read for people who are not programmers"
     answer: 1
     explanation: One ether is 10 to the power 18 wei. A 64-bit float keeps only about 15 to 17 significant digits, so amounts would silently change.
+  - type: output
+    question: A block is completely full, then the next one is completely empty. What does this print?
+    code: |
+      base = 800
+      after_full = base + base // 8
+      after_empty = after_full - after_full // 8
+      print(after_full, after_empty)
+    answer: "900 788"
+    explanation: A full block adds 12.5 percent. The empty block then takes 12.5 percent of the new value, which is 112 with whole-number division, so the fee does not return to 800.
+  - type: choice
+    question: Your dApp received a transaction hash from the wallet. What do you know at this moment?
+    options:
+      - "The transaction succeeded"
+      - "The transaction was submitted; it may still wait, be replaced or revert"
+      - "The fee has already been paid"
+      - "The transaction is finalized"
+    answer: 1
+    explanation: The hash is calculated from the signed transaction before it is in any block. Only the receipt shows inclusion and status.
 exercise:
   prompt: >
     A plain transfer used 21,000 gas at a base fee of 8 gwei with a tip of 1 gwei. Complete the program so that it
@@ -193,6 +211,39 @@ print(f"total: {total} wei = {total // ETHER}.{total % ETHER:018d} ether")
 5. 9,000 units of gas were not used, so they are not paid.
 6. The last line prints ether without a float: whole part, then the remainder with 18 digits.
 
+## Another worked example
+
+Two transactions carry data. One is a normal function call: a little data and a lot of computing. The other only
+stores a long message in the transaction data. The program applies the data rules from "Numbers you will meet"
+(EIP-7623) to see which price each one pays. The execution gas numbers are invented for the example.
+
+```python
+def gas_charged(data, execution_gas):
+    zeros = data.count(0)
+    others = len(data) - zeros
+    normal = 21_000 + 4 * zeros + 16 * others + execution_gas
+    floor = 21_000 + 10 * zeros + 40 * others
+    return zeros, others, normal, floor, max(normal, floor)
+
+
+call = bytes.fromhex("a9059cbb" + "00" * 12 + "11" * 20 + "00" * 31 + "64")
+message = b"x" * 1000
+
+for name, data, execution in (("function call", call, 30_000), ("data only", message, 0)):
+    zeros, others, normal, floor, charged = gas_charged(data, execution)
+    print(f"{name}: {zeros} zero + {others} other bytes")
+    print(f"  normal={normal} floor={floor} charged={charged}")
+```
+
+What is new here:
+
+* Gas has a part that you can calculate **before** execution: the fixed 21,000 and the price of every data byte.
+* The floor is not an extra fee. The transaction pays the larger of the two numbers, not their sum.
+* For the call, computing dominates, so the floor changes nothing. For the data-only transaction, the floor is much
+  higher than the normal price.
+* The output shows `43 zero + 25 other bytes` with `normal=51572 floor=22430 charged=51572`, then
+  `0 zero + 1000 other bytes` with `normal=37000 floor=61000 charged=61000`.
+
 ## Numbers you will meet
 
 These are Ethereum mainnet rules in December 2026, after the Fusaka upgrade:
@@ -229,6 +280,20 @@ were a law of nature, and check the current documentation.
 * **Confusing gas limit with gas price.** A higher limit does not make a transaction faster. A higher tip may.
 * **Signing from two servers with one account.** Both read the same nonce and one transaction fails. Use one place
   that gives out nonces.
+
+## Try it yourself
+
+Three short drills. Use `next_base_fee` and `pay` from the code example.
+
+1. **A busy block.** The base fee is 10 gwei and a block uses 45,000,000 of a 60,000,000 limit. Print the next base
+   fee in wei. *Expected:* `10625000000`.
+2. **The fee limit is close.** Call `pay` with `gas_limit=50_000`, `gas_used=40_000`, `base_fee=20 * GWEI`,
+   `max_fee=21 * GWEI` and `max_tip=3 * GWEI`. *Expected:* a price of `21000000000`, burned `800000000000000`, tip
+   `40000000000000` and `10000` unused gas.
+3. **When does it double?** Start at 10 gwei and count how many full blocks pass until the base fee is above 20 gwei.
+   *Expected:* `6`.
+
+Write every amount in wei while you calculate, and convert to gwei only when you print it for a person.
 
 ## Mini assignment
 

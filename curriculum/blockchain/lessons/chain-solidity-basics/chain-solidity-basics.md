@@ -45,6 +45,23 @@ quiz:
       - "The call reverts with a Panic error"
     answer: 3
     explanation: Arithmetic is checked by default since version 0.8.0. Inside an unchecked block it would wrap around to 0.
+  - type: output
+    question: A payment of 100 is split into three equal parts of 3333 basis points. What does this print?
+    code: |
+      value = 100
+      parts = [value * 3333 // 10_000 for _ in range(3)]
+      print(parts, value - sum(parts))
+    answer: "[33, 33, 33] 1"
+    explanation: Each part is 33.33 rounded down to 33. One unit is left over, and the contract must decide what happens to it.
+  - type: choice
+    question: A function is not marked payable. A caller sends 1 ether together with the call. What happens?
+    options:
+      - "The function runs and the ether is kept in the contract"
+      - "The function runs and the ether is returned later"
+      - "The call reverts, so the ether is not transferred"
+      - "The ether goes to the owner"
+    answer: 2
+    explanation: The compiler adds a check that the sent value is zero for functions that are not payable. The revert also undoes the transfer.
 exercise:
   prompt: >
     Model checked uint8 addition. Complete `checked_add` so that it raises `Panic("0x11")` when the result does not
@@ -223,6 +240,58 @@ print("tips:", jar.tip_count, "balance:", jar.balance)
 `withdraw` in this contract pays only the owner. When you pay *other* people, the order of steps becomes critical.
 That is a main topic of the next lesson.
 
+## Another worked example
+
+Three people share every payment to a small shop contract. The shares are written in basis points. With whole numbers,
+the parts often do not add up to the payment, so the contract must say who gets the rest. This Python model also
+checks its input in the constructor.
+
+```python
+class Revert(Exception):
+    pass
+
+
+class Splitter:
+    def __init__(self, sender, shares):                # constructor
+        if sum(shares.values()) != 10_000:
+            raise Revert("Shares must add up to 10000")
+        if sender not in shares:
+            raise Revert("The owner needs a share")
+        self.owner = sender
+        self.shares = dict(shares)
+        self.owed = {name: 0 for name in shares}
+
+    def pay(self, value):                              # external payable
+        if value <= 0:
+            raise Revert("Send some ether")
+        parts = {name: value * bps // 10_000 for name, bps in self.shares.items()}
+        parts[self.owner] += value - sum(parts.values())    # the rest goes to the owner
+        for name, part in parts.items():
+            self.owed[name] += part
+        return parts
+
+
+splitter = Splitter("rina", {"rina": 5000, "omar": 3333, "sadia": 1667})
+print(splitter.pay(1000))
+print(splitter.pay(7))
+print("owed:", splitter.owed, "total:", sum(splitter.owed.values()))
+
+try:
+    Splitter("rina", {"rina": 5000, "omar": 4000})
+except Revert as error:
+    print("deploy reverted:", error)
+```
+
+What is new here:
+
+* A **constructor** can reject bad settings. If it reverts, the contract is never created.
+* Each part is rounded down, so the sum can be smaller than the payment. The extra units go to the owner, and no wei
+  is left without an owner.
+* The contract only records what each person is owed. Nothing is sent yet.
+* The output is `{'rina': 501, 'omar': 333, 'sadia': 166}`, then `{'rina': 4, 'omar': 2, 'sadia': 1}`, then
+  `owed: {'rina': 505, 'omar': 335, 'sadia': 167} total: 1007` and
+  `deploy reverted: Shares must add up to 10000`.
+
 ## msg.sender and tx.origin
 
 If Rina calls contract A, and A calls contract B, then inside B `msg.sender` is **A** and `tx.origin` is **Rina**.
@@ -244,6 +313,18 @@ write `Item memory x = items[0];` and change `x`, you change only a copy.
 * **Treating zero as "not found".** An unknown value also reads as zero. Store a separate flag when the difference
   matters.
 * **Leaving visibility too open.** Start with `private` or `external`, and open more only when needed.
+
+## Try it yourself
+
+Three short drills. Use the Python `TipJar` model from the code example, and create a new `jar` for each drill.
+
+1. **Small amounts.** Print `fee_for(10_000)` and `fee_for(39)`. *Expected:* `250`, then `0`.
+2. **Withdraw twice.** Let Omar tip 300 and then 200. Let Rina withdraw two times and print both results.
+   *Expected:* `500`, then `0`.
+3. **A minimum tip.** Change `tip` so that it reverts with `Tip too small` when the value is under 100. Tip 99, then
+   100. *Expected:* the first call is reverted with that message, and `tip_count` is `1` at the end.
+
+After each drill, say which `require` line you would write in Solidity for the same rule.
 
 ## Mini assignment
 

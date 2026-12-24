@@ -1,0 +1,61 @@
+title: "Acceptance criteria দেখে বানিয়ে ফেলুন"
+objective: "নিয়ম ও scenario-সহ একটি user story-কে সীমার মানগুলোসহ ছোট একটি চালু feature-এ রূপ দেওয়া।"
+instructions: |
+  এবার আপনি টেবিলের ওপাশে: story লিখেছেন আরেকজন, বানাবেন আপনি। যা দরকার সবই লেখায় আছে।
+
+  ```text
+  LIB-12  Renew a borrowed book
+  As a student who has not finished a book
+  I want to renew it from home
+  so that I do not have to travel to the library only for a stamp.
+
+  R1  A book that another student has reserved cannot be renewed.
+  R2  A book can be renewed at most 2 times.
+  R3  A book that is more than 7 days late cannot be renewed.
+  R4  A renewal gives 14 more days, counted from the old due day.
+  R5  If several rules refuse, the student sees only the first reason, in the order R1, R2, R3.
+
+  Scenario: renewed on time             Scenario: exactly 7 days late
+    Given due day 100, 0 renewals         Given due day 100, 1 renewal
+    And   nobody has reserved it          And   nobody has reserved it
+    When  the student renews on day 95    When  the student renews on day 107
+    Then  "renewed until day 114"         Then  "renewed until day 114"
+  ```
+
+  ইনপুট: প্রতি লাইনে আছে ফেরত দেওয়ার দিন, আজকের দিন, এ পর্যন্ত কতবার মেয়াদ বেড়েছে, আর কেউ বইটি চেয়ে রেখেছে কি না (`yes` বা `no`)।
+  শেষ লাইনটি `END`। প্রতি লাইনের জন্য নিচের একটি প্রিন্ট করুন:
+
+  * `renewed until day X`
+  * `refused: reserved`
+  * `refused: renewal limit`
+  * `refused: too late`
+
+  উদাহরণ ইনপুট:
+
+  ```text
+  100 95 0 no
+  100 107 1 no
+  100 95 0 yes
+  END
+  ```
+
+  আউটপুট:
+
+  ```text
+  renewed until day 114
+  renewed until day 114
+  refused: reserved
+  ```
+hints:
+  - "প্রতিটি প্রত্যাখ্যানের জন্য একটি করে if লিখুন, R5 যে ক্রমে বলেছে সেই ক্রমে। প্রতিটি if সাথে সাথে return করবে।"
+  - "\"At most 2 times\" মানে: এ পর্যন্ত 2 বার হয়ে থাকলে আর বাড়ানো যাবে না। \"More than 7 days late\" মানে: 7 দিন পর্যন্ত ঠিক আছে।"
+  - "দেরির দিন হলো today - due_day। নতুন ফেরতের দিন due_day + 14, today + 14 নয়।"
+explanation: |
+  প্রতিটি নিয়ম কোডের এক একটি লাইন হয়েছে, আর লাইনগুলোর ক্রম ঠিক করেছে R5। ডেভেলপারের কাছে ভালো story ঠিক এমনই লাগে।
+
+  সীমাগুলো লুকিয়ে আছে "at most" আর "more than" কথা দুটিতে। দ্বিতীয় scenario-তে লেখক ইচ্ছা করেই "ঠিক 7 দিন দেরি"-র ক্ষেত্রটি রেখেছেন, কারণ
+  ওখানেই দুজন পাঠকের মত আলাদা হতো। অনেকে যে প্রশ্নটা ভুলে যান story-তে তারও উত্তর আছে: নতুন তারিখ গোনা হবে আজ থেকে, নাকি পুরোনো
+  ফেরতের দিন থেকে?
+
+  একটা প্রশ্ন এখনো খোলা। যে ছাত্র 7 দিন দেরিতে মেয়াদ বাড়াচ্ছেন, তাঁর বই ফেরতের দিন আসবে মাত্র 7 দিন পরে, হয়তো জরিমানাও হবে। লাইব্রেরি কি
+  সেটাই চায়? অ্যানালিস্ট হলে আপনি sprint শুরুর আগেই জিজ্ঞেস করতেন।

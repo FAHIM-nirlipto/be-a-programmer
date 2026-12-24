@@ -1,0 +1,50 @@
+id: prod-personas-jobs-ch-journey-pain
+title: "Which step should the clinic fix?"
+module: prod-personas-jobs
+type: predict-output
+difficulty: medium
+minutes: 12
+objective: Read a journey map as data and see why the longest step is not always the one to work on.
+lessons: [prod-personas-jobs]
+language: python
+instructions: |
+  Kakoli Clinic (an invented clinic) mapped the journey of a patient with a phone booking. For each step the team wrote the
+  minutes it takes, how many tries a patient usually needs, and whether the clinic can change the step.
+
+  The program calculates `pain = minutes x tries` and prints two lines. Read it slowly and write down exactly what it
+  prints. You do not need to run anything: a pencil is enough.
+code: |
+  journey = [
+      # step, minutes, tries, can the clinic change it?
+      ("find a doctor", 6, 1, True),
+      ("phone for a serial", 9, 4, True),
+      ("travel to the clinic", 50, 1, False),
+      ("wait for the doctor", 35, 1, True),
+      ("pay the bill", 5, 2, True),
+  ]
+
+  longest = max(journey, key=lambda step: step[1])
+  print("longest:", longest[0])
+
+  best = None
+  for name, minutes, tries, can_change in journey:
+      pain = minutes * tries
+      if can_change and (best is None or pain > best[1]):
+          best = (name, pain)
+  print("work on:", best[0], best[1])
+answer: |
+  longest: travel to the clinic
+  work on: phone for a serial 36
+hints:
+  - The first line looks only at the minutes (step[1]) and does not ask whether the clinic can change the step.
+  - For the second line, calculate minutes x tries for the four steps marked True. Two of the results are very close.
+  - Phoning costs 9 minutes, but four times. Compare that with one wait of 35 minutes.
+explanation: |
+  `longest` uses only the minutes, so travel wins with 50. The clinic cannot shorten the road.
+
+  The loop skips the steps that the clinic cannot change and compares the pain: find a doctor 6, phone 9 x 4 = **36**, wait
+  35 x 1 = 35, pay 5 x 2 = 10. Phoning wins by a single point.
+
+  That is the lesson about scores: 36 and 35 are practically equal, because the inputs are rough estimates. The program must
+  print one winner, but a product manager would say "two candidates" and look at other evidence. Which step makes patients
+  give up? A journey map shows you where to look. It does not decide for you.

@@ -47,6 +47,29 @@ quiz:
       System.out.println(paths);
     answer: "{/api/books=[GET, POST], /api/books/{id}=[GET]}"
     explanation: An OpenAPI document is organised exactly like this - operations grouped under their path.
+  - type: output
+    question: "What does this plain-Java code print?"
+    code: |
+      var codes = new java.util.TreeSet<>(java.util.List.of(409, 201));
+      var documented = new java.util.TreeSet<>(java.util.List.of(201, 400));
+      codes.removeAll(documented);
+      documented.removeAll(java.util.List.of(201, 409));
+      System.out.println(codes + " " + documented);
+    answer: "[409] [400]"
+    explanation: >
+      The first set keeps what the code can return but the docs do not mention (409). The second keeps what the docs
+      promise but the code never returns (400). Both are documentation bugs.
+  - type: choice
+    question: A method throws BookNotFoundException and a @RestControllerAdvice turns it into a 404. You want the 404 in the docs for that operation. What is the reliable way?
+    options:
+      - "Nothing, the generator reads every throw statement in the service"
+      - "Declare it with @ApiResponse on the operation (or add it globally with an OpenApiCustomizer)"
+      - "Rename the exception to NotFound404Exception"
+      - "Add @NotBlank to the path variable"
+    answer: 1
+    explanation: >
+      springdoc can describe what is visible in signatures and annotations, but it cannot know which requests will
+      make deeper code throw. State the response yourself.
 exercise:
   prompt: >
     Build a tiny, OpenAPI-style summary from a list of endpoints. Group operations by path (paths sorted
@@ -286,6 +309,53 @@ springdoc:
 7. In production, decide deliberately: a public API benefits from public docs; an internal admin API should not
    advertise its attack surface. Profiles make this a one-line switch.
 
+## Another worked example
+
+The first example added annotations. This one treats the spec as something you can **test**: compare what the API
+really returns with what the documentation promises, operation by operation, so missing error responses are found by
+a program instead of by an angry frontend developer.
+
+```java
+import java.util.*;
+
+public class Main {
+    record Operation(String name, Set<Integer> returned, Set<Integer> documented) {}
+
+    static List<String> audit(Operation op) {
+        List<String> problems = new ArrayList<>();
+        for (int code : new TreeSet<>(op.returned())) {
+            if (!op.documented().contains(code)) problems.add("missing " + code);
+        }
+        for (int code : new TreeSet<>(op.documented())) {
+            if (!op.returned().contains(code)) problems.add("never returned " + code);
+        }
+        return problems;
+    }
+
+    public static void main(String[] args) {
+        List<Operation> operations = List.of(
+                new Operation("GET /api/books/{id}", Set.of(200, 404, 401), Set.of(200, 404, 401)),
+                new Operation("POST /api/books", Set.of(201, 400, 401, 403, 409), Set.of(201, 400)),
+                new Operation("DELETE /api/books/{id}", Set.of(204, 401, 403, 404), Set.of(200, 204, 401, 403, 404)));
+        for (Operation op : operations) {
+            List<String> problems = audit(op);
+            System.out.println(op.name() + " -> " + (problems.isEmpty() ? "OK" : String.join(", ", problems)));
+        }
+    }
+}
+```
+
+What is new here:
+
+* The documentation is compared as **data**. In a real project the `documented` sets come from `/v3/api-docs` and
+  the `returned` sets from your tests.
+* It checks both directions: a missing code surprises the client, and a promised code that never happens makes the
+  client write dead code.
+* `TreeSet` fixes the order, so the report is stable. The output is `GET /api/books/{id} -> OK`, then
+  `POST /api/books -> missing 401, missing 403, missing 409`, then
+  `DELETE /api/books/{id} -> never returned 200`.
+* A check like this can run in CI and fail the build when the contract drifts.
+
 ## Common mistakes
 
 * **Using Springfox** (`springfox-swagger2`) from old tutorials. It does not work with Spring Boot 3.
@@ -295,6 +365,19 @@ springdoc:
 * **Annotation overload.** If an operation has more annotation lines than code, move common responses into a
   reusable meta-annotation or a global customiser (`OpenApiCustomizer`).
 * **Exposing entities** - their internal fields then show up in the public schema. DTOs keep the docs clean.
+
+## Try it yourself
+
+Three drills on your Library project.
+
+1. **Read the raw spec.** Download `/v3/api-docs` and list every path in it. *Expected:* one entry per mapped URL,
+   with `get`, `post`, `put` or `delete` inside each.
+2. **Document one error.** Add an `@ApiResponse` for 404 to `GET /api/authors/{id}` and restart. *Expected:* Swagger
+   UI shows the 404 row with the `ApiError` schema.
+3. **Watch validation appear.** Change `@Size(max = 200)` to `@Size(max = 120)` on the title and reload the spec.
+   *Expected:* `maxLength` is now `120` without any change to documentation annotations.
+
+Open the Swagger UI of your own API and use it as a stranger would - every question you have is a missing sentence.
 
 ## Mini assignment
 

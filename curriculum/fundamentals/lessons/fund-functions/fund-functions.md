@@ -58,6 +58,28 @@ quiz:
     options: ["They run afterwards", "They are skipped - return leaves the function immediately", "They run only once", "Python raises an error"]
     answer: 1
     explanation: return ends the function call at once and hands the value back to the caller.
+  - type: output
+    question: What does this print?
+    code: |
+      total = 10
+
+      def reset():
+          total = 0
+          return total
+
+      reset()
+      print(total)
+    answer: "10"
+    explanation: The total inside reset is a new local variable. It disappears when the function returns, and the outer total is never changed.
+  - type: choice
+    question: Which function is the easiest to reuse and test?
+    options:
+      - "One that reads with input() and prints the answer itself"
+      - "One that receives values as parameters and returns the result"
+      - "One that changes several global variables"
+      - "One that does ten unrelated things"
+    answer: 1
+    explanation: With parameters in and a return value out, you can call the function from anywhere and compare the result with what you expect.
 exercise:
   prompt: >
     Write a function `bmi(weight_kg, height_m)` that RETURNS weight divided by height squared, rounded to 1 decimal
@@ -208,6 +230,41 @@ static double average(int[] numbers) {
 // call it: double avg = average(new int[]{70, 80, 90});
 ```
 
+## Another worked example
+
+Now several small functions work together to make an electricity bill. The price per unit changes after the first
+100 units, VAT is added on top, and one function returns **two** values at once.
+
+```python
+def energy_charge(units):
+    if units <= 100:
+        return units * 5
+    return 100 * 5 + (units - 100) * 8
+
+def add_vat(amount, rate=5):
+    return amount + amount * rate / 100
+
+def bill(units):
+    charge = energy_charge(units)
+    total = add_vat(charge)
+    return charge, total
+
+for units in range(50, 251, 100):
+    charge, total = bill(units)
+    print(f"{units} units: charge {charge}, total {total:.2f}")
+```
+
+What is new here:
+
+* Each function does **one** job, and `bill` only combines them. If the VAT rate or the slab price changes, you edit
+  exactly one place.
+* `energy_charge` has two `return` lines. The first one handles small users and leaves at once, so no `else` is
+  needed.
+* `return charge, total` sends back two values as a pair, and `charge, total = bill(units)` unpacks them into two
+  variables.
+* The loop calls `bill` with 50, 150 and 250. The output is `50 units: charge 250, total 262.50`,
+  `150 units: charge 900, total 945.00` and `250 units: charge 1700, total 1785.00`.
+
 ## Common mistakes
 
 * **Printing instead of returning.** `def add(a, b): print(a + b)` looks fine until you write `add(1, 2) * 10`
@@ -221,6 +278,18 @@ static double average(int[] numbers) {
   `basket=None` and create a new list inside.
 * **Relying on global variables.** A function that reads and changes outside variables is hard to test. Pass
   inputs as parameters and return outputs.
+
+## Try it yourself
+
+Three short drills. Return the result and print it outside the function.
+
+1. **Square.** Write `square(n)` and print `square(3) + square(4)`. *Expected:* `25`.
+2. **Largest of three.** Write `largest(a, b, c)` using `if` statements, without `max()`, and print
+   `largest(7, 12, 9)`. *Expected:* `12`.
+3. **Count with a function.** Write `is_leap(year)` that returns `True` if the year is divisible by 4 and not by 100,
+   or is divisible by 400. Use it in a loop to count the leap years from 2000 to 2100 inclusive. *Expected:* `25`.
+
+Test each function with one easy input and one tricky input before you move on.
 
 ## Mini assignment
 

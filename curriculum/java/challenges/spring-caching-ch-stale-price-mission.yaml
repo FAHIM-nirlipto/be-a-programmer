@@ -1,0 +1,173 @@
+id: spring-caching-ch-stale-price-mission
+title: "Debugging mission: the price that would not change"
+module: spring-caching
+type: debugging-mission
+difficulty: medium
+minutes: 25
+objective: Find out why an eviction runs without an error and still removes nothing.
+lessons: [spring-caching]
+language: java
+scenario: |
+  The fictional online shop *Bonolota Bazar* caches its product prices. Since the last release the admin page reports "price
+  saved", the database shows the new price, but customers keep seeing the old one. After a restart of the application
+  everything is right - until the next change. The developer says: "The eviction is there, I can see it in the log."
+
+  The program below is a plain Java copy of the service with the same mistake.
+
+  * Input (stdin): the number of commands `n`, then `n` lines. `SHOW 7` is a customer who opens product 7, `SET 7 90` is an
+    administrator who changes the price.
+  * Output: for every `SHOW` the price (or `unknown`), and at the end `database reads N`.
+errorOutput: |
+  10:14:02 INFO  PriceService  show product=7 -> loaded from database, price=100, cached as "7"
+  10:15:40 INFO  PriceService  price saved, product=7, price=90
+  10:15:40 INFO  PriceService  evicted product=7
+  10:15:41 INFO  PriceService  show product=7 -> cache hit, price=100
+hypotheses:
+  - text: The eviction uses a key of a different type than the one used for storing, so it finds no entry and quietly does nothing.
+    correct: true
+  - text: The new price never reaches the database.
+    correct: false
+    why: The scenario says that the database shows the new price, and after a restart customers see it. The write works.
+  - text: The eviction runs before the save, and another request loads the old price in between.
+    correct: false
+    why: That race exists in real systems, but it happens now and then. Here EVERY change fails, even with one user and no parallel requests.
+  - text: HashMap is not thread-safe, so the entry comes back.
+    correct: false
+    why: The copy has only one thread and shows the same behaviour. A shared cache does need a thread-safe map, but that is not this bug.
+rootCause: |
+  Prices are stored under a `String` key: `cache.put(String.valueOf(id), price)`. The eviction calls `cache.remove(id)` with a
+  `long`, which Java boxes to a `Long`. `Map.remove` accepts any `Object`, so the compiler does not complain. But
+  `Long 7` is never equal to `String "7"`, so `remove` finds nothing, returns `null`, and the log still says "evicted".
+
+  In Spring the same mistake looks like `@Cacheable(key = "#id.toString()")` on one method and `@CacheEvict(key = "#id")` on
+  the other, or like two different prefixes. Three habits protect you: build the key in **one** place, log what was really
+  removed instead of what you intended, and write a test in the order *read, change, read again*.
+instructions: |
+  1. Read the log. Which statement in it describes an intention, and which describes a fact?
+  2. Choose the most likely hypothesis.
+  3. Correct the code so that a customer sees the new price at the next `SHOW`. An unchanged product must still be served from
+     the cache: the number of database reads is part of the tests, so clearing the whole cache is not a solution. Keep the design
+     "a change evicts, the next reader loads from the database".
+starter: |
+  import java.util.HashMap;
+  import java.util.Map;
+  import java.util.Scanner;
+
+  public class Main {
+      static final Map<Long, Integer> database = new HashMap<>(Map.of(7L, 100, 8L, 250));
+      static final Map<String, Integer> cache = new HashMap<>();
+      static int databaseReads = 0;
+
+      static Integer show(long id) {
+          Integer cached = cache.get(String.valueOf(id));
+          if (cached != null) {
+              return cached;
+          }
+          databaseReads++;
+          Integer price = database.get(id);
+          if (price != null) {
+              cache.put(String.valueOf(id), price);
+          }
+          return price;
+      }
+
+      static void changePrice(long id, int price) {
+          database.put(id, price);
+          cache.remove(id);
+      }
+
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          int n = in.nextInt();
+          for (int i = 0; i < n; i++) {
+              String command = in.next();
+              long id = in.nextLong();
+              if (command.equals("SET")) {
+                  changePrice(id, in.nextInt());
+              } else {
+                  Integer price = show(id);
+                  System.out.println(price == null ? "unknown" : price);
+              }
+          }
+          System.out.println("database reads " + databaseReads);
+      }
+  }
+hints:
+  - "Compare the line that stores with the line that removes. Are the two keys equal in the sense of equals()?"
+  - "Print the result of cache.remove(id). Map.remove returns the removed value, or null when there was no such key."
+  - "Write a small method static String key(long id) and use it in all three places."
+tests:
+  - name: read, change, read again
+    input: "3\nSHOW 7\nSET 7 90\nSHOW 7\n"
+    expected: "100\n90\ndatabase reads 2"
+  - name: cache still works
+    input: "3\nSHOW 7\nSHOW 7\nSHOW 7\n"
+    expected: "100\n100\n100\ndatabase reads 1"
+  - name: other products keep their entry
+    input: "5\nSHOW 7\nSHOW 8\nSET 7 90\nSHOW 8\nSHOW 7\n"
+    expected: "100\n250\n250\n90\ndatabase reads 3"
+    hidden: true
+  - name: several changes in a row
+    input: "6\nSHOW 8\nSET 8 240\nSHOW 8\nSET 8 230\nSET 8 220\nSHOW 8\n"
+    expected: "250\n240\n220\ndatabase reads 3"
+    hidden: true
+  - name: new product, unknown before
+    input: "4\nSHOW 9\nSET 9 40\nSHOW 9\nSHOW 9\n"
+    expected: "unknown\n40\n40\ndatabase reads 2"
+    hidden: true
+explanation: |
+  With one method for the key, storing and evicting can no longer drift apart. The hidden tests check that you removed only the
+  entry of the changed product: `cache.clear()` would also show correct prices, but every change would throw away the work of
+  the whole cache, which in production means a wave of database queries after each click of an administrator.
+
+  Putting the new price directly into the cache (the idea behind `@CachePut`) would save one read here, but it is a different
+  design. With real transactions, evicting after the commit is easier to get right, because the next reader takes what is
+  really stored.
+solution: |
+  import java.util.HashMap;
+  import java.util.Map;
+  import java.util.Scanner;
+
+  public class Main {
+      static final Map<Long, Integer> database = new HashMap<>(Map.of(7L, 100, 8L, 250));
+      static final Map<String, Integer> cache = new HashMap<>();
+      static int databaseReads = 0;
+
+      static String key(long id) {
+          return String.valueOf(id);
+      }
+
+      static Integer show(long id) {
+          Integer cached = cache.get(key(id));
+          if (cached != null) {
+              return cached;
+          }
+          databaseReads++;
+          Integer price = database.get(id);
+          if (price != null) {
+              cache.put(key(id), price);
+          }
+          return price;
+      }
+
+      static void changePrice(long id, int price) {
+          database.put(id, price);
+          cache.remove(key(id));
+      }
+
+      public static void main(String[] args) {
+          Scanner in = new Scanner(System.in);
+          int n = in.nextInt();
+          for (int i = 0; i < n; i++) {
+              String command = in.next();
+              long id = in.nextLong();
+              if (command.equals("SET")) {
+                  changePrice(id, in.nextInt());
+              } else {
+                  Integer price = show(id);
+                  System.out.println(price == null ? "unknown" : price);
+              }
+          }
+          System.out.println("database reads " + databaseReads);
+      }
+  }

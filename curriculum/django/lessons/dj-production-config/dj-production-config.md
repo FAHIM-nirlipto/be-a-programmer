@@ -48,6 +48,22 @@ quiz:
       - "Applies migrations"
     answer: 1
     explanation: The deploy checks (security.W0xx) flag common misconfigurations. Run them in CI against your production settings module.
+  - type: output
+    question: What does this print?
+    code: |
+      raw = " a.com, b.com ,,"
+      print([h.strip() for h in raw.split(",") if h.strip()])
+    answer: "['a.com', 'b.com']"
+    explanation: Splitting leaves spaces and empty pieces, so each item is stripped and blank ones are skipped. This is what env_list does for ALLOWED_HOSTS.
+  - type: choice
+    question: A staging server has its own database and host names. How should it be configured?
+    options:
+      - "A new staging.py full of special cases"
+      - "Use config.settings.prod with staging values in environment variables"
+      - "Use dev.py with DEBUG = True"
+      - "Edit base.py on the server by hand"
+    answer: 1
+    explanation: Staging must run the same code path as production, or it cannot catch production configuration bugs. Only the values differ.
 exercise:
   prompt: >
     These settings read DEBUG from an environment dictionary with `bool(...)`, so `"False"` becomes `True` and
@@ -245,6 +261,44 @@ DJANGO_SETTINGS_MODULE=config.settings.prod python manage.py check --deploy
 * Logging to stdout, error tracking (e.g. Sentry), `ADMINS` for error e-mails, a health-check endpoint.
 * Custom 404/500 templates; `python manage.py check --deploy` clean; the test suite green.
 
+## Another worked example
+
+A deployment should report every configuration problem at once, not one crash at a time. This script validates a whole
+environment before the application starts.
+
+```python
+REQUIRED = ["DJANGO_SECRET_KEY", "DATABASE_URL", "DJANGO_ALLOWED_HOSTS"]
+
+def check_env(env):
+    problems = [f"missing {name}" for name in REQUIRED if not env.get(name, "").strip()]
+    if len(env.get("DJANGO_SECRET_KEY", "x" * 50)) < 50:
+        problems.append("DJANGO_SECRET_KEY is shorter than 50 characters")
+    if "*" in env.get("DJANGO_ALLOWED_HOSTS", ""):
+        problems.append("DJANGO_ALLOWED_HOSTS must not contain *")
+    timeout = env.get("DJANGO_HSTS_SECONDS", "31536000")
+    if not timeout.isdigit():
+        problems.append(f"DJANGO_HSTS_SECONDS is not a number: {timeout!r}")
+    return problems
+
+bad = {"DJANGO_SECRET_KEY": "dev", "DJANGO_ALLOWED_HOSTS": "*", "DJANGO_HSTS_SECONDS": "1y"}
+good = {"DJANGO_SECRET_KEY": "s" * 50, "DATABASE_URL": "postgres://db/campus",
+        "DJANGO_ALLOWED_HOSTS": "campus-events.example.org"}
+
+for label, env in [("bad", bad), ("good", good)]:
+    problems = check_env(env)
+    print(label, "OK" if not problems else f"{len(problems)} problems")
+    for problem in problems:
+        print("  -", problem)
+```
+
+What is new here:
+
+* Problems are collected in a list and reported together, which saves several failed deployments.
+* It checks the quality of values, not only that they exist: length, a forbidden wildcard and a number format.
+* The messages name the variable but never print the secret itself.
+* The output is `bad 4 problems` with four lines (missing `DATABASE_URL`, short secret key, wildcard host, non-number
+  HSTS value), then `good OK`.
+
 ## Going further
 
 **Rotating the secret key without logging everyone out.** `SECRET_KEY` signs sessions, password-reset links and
@@ -293,6 +347,20 @@ configuration bugs it exists to catch.
   nginx on every request and redirects forever. Only set the header when the proxy really overwrites it.
 * **Turning on a year of HSTS on day one.** Start with a small `SECURE_HSTS_SECONDS` (for example 3600), confirm
   HTTPS works everywhere, then raise it; browsers remember the policy and cannot be told to forget it quickly.
+
+## Try it yourself
+
+Use the helpers from this lesson in a plain Python file.
+
+1. Write `env_int(env, name, default)` and call it with `({"N": "8"}, "N", 3)` and `({}, "N", 3)`.
+   *Expected:* `8` and `3`.
+2. Call the `env_bool` logic with `" YES "`, `"0"` and `""`.
+   *Expected:* `True`, `False`, `False`.
+3. Add a rule to `check_env`: when `DJANGO_DEBUG` is true in any accepted spelling, report
+   `DJANGO_DEBUG must be off in production`. Run it on the `good` environment plus `"DJANGO_DEBUG": "on"`.
+   *Expected:* `good 1 problems` with that message.
+
+Treat every value from the environment as untrusted text until you have parsed it.
 
 ## Mini assignment
 
