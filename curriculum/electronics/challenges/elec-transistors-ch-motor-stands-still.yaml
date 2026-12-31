@@ -1,0 +1,52 @@
+id: elec-transistors-ch-motor-stands-still
+title: "The motor stands still, the transistor gets hot"
+module: elec-transistors
+type: code-reading
+difficulty: medium
+minutes: 12
+objective: "Trace the current in a switch circuit and find the wiring fault from three measurements."
+lessons: [elec-transistors]
+language: text
+instructions: |
+  A student switches a small 5 V motor (100 mA) with an NPN transistor. The supply is a USB power bank. As long as the pin is LOW, everything looks
+  normal. As soon as the pin goes HIGH, the motor only twitches, the transistor and the diode get hot, and the power bank sometimes switches off.
+  Follow the current through this circuit. (In a real test: disconnect at once when a part gets hot.)
+code: |
+  +5 V --------+-----------+
+               |           |
+             motor         A
+               |         diode
+               |        K (ring)
+               +-----------+
+               |
+               C
+  pin --[390]--B   NPN
+               E
+               |
+   0 V --------+--------------- 0 V of the microcontroller
+
+  pin HIGH:   voltage base to emitter      0.8 V
+              voltage across the motor     0.9 V
+              voltage across the 390 ohm   4.2 V
+question: "What is wrong?"
+options:
+  - "The base resistor is too large, so the transistor does not switch on"
+  - "The pin is overloaded, because the motor current flows through it"
+  - "The diode is connected backwards and short-circuits the motor when the transistor is on"
+  - "The motor must be between the emitter and 0 V, otherwise it gets no current"
+answer: 2
+hints:
+  - "Calculate the base current from the 4.2 V across the resistor. Is that enough for a 100 mA load?"
+  - "The motor gets only 0.9 V. Which part has a typical voltage of 0.7 to 1 V, and which path does it open from +5 V to the collector?"
+explanation: |
+  With the pin HIGH, the current goes from +5 V into the **anode** of the diode, out at the cathode to the collector and through the transistor to 0 V.
+  This path has no resistor, so a large current flows, limited only by the transistor and the power bank. The motor is parallel to the diode and
+  gets only its forward voltage of 0.9 V. That is too little to turn.
+
+  With the pin LOW the transistor blocks and no current flows at all. That is why the fault stays hidden until the first switching.
+
+  Correct is the cathode (ring) at +5 V. The diode then blocks while the motor runs and conducts only at the moment of switching off.
+
+  * The base gets 4.2 V / 390 ohm = 10.8 mA, which is one tenth of 100 mA. The resistor is fine.
+  * The pin delivers only this base current. The motor current comes from the supply.
+  * With the motor at the emitter, the circuit would be an emitter follower. The motor would lose about 0.7 V, so this is not a repair.

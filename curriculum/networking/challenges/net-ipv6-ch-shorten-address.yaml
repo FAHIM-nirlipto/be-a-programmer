@@ -1,0 +1,93 @@
+id: net-ipv6-ch-shorten-address
+title: Shorten an IPv6 address correctly
+module: net-ipv6
+type: write-code
+difficulty: medium
+minutes: 30
+objective: Turn a written-out IPv6 address into the recommended short form without a library.
+lessons: [net-ipv6]
+language: python
+instructions: |
+  Log files contain IPv6 addresses in many spellings, so a search does not find all of them. Read **one** address with eight groups (without `::`) and
+  print the recommended form:
+
+  1. no leading zeros in a group, a zero group is `0`
+  2. lowercase letters
+  3. the longest run of zero groups becomes `::`, but only if it has **at least two** groups
+  4. if several runs are equally long, take the first one
+
+  ```text
+  Input    2001:0DB8:0000:0000:0008:0800:0000:417A
+  Output   2001:db8::8:800:0:417a
+  ```
+
+  The module `ipaddress` is not allowed here. Afterwards you will know what it does for you.
+starter: |
+  groups = input().strip().split(":")
+
+  # TODO: remove leading zeros, use lowercase letters
+  # TODO: find start and length of the longest run of "0"
+  # TODO: put the address together
+
+  print(":".join(groups))
+hints:
+  - "First bring every group into its short form. int(group, 16) and the format specifier x help with this."
+  - Go through the groups with an index. Count how long the run of zeros is that begins at each position.
+  - "With start and length known: left part joined by colons + '::' + right part joined by colons. This also works when one part is empty."
+tests:
+  - name: example from the text
+    input: "2001:0DB8:0000:0000:0008:0800:0000:417A\n"
+    expected: "2001:db8::8:800:0:417a"
+  - name: gateway of a LAN
+    input: "2001:0db8:0010:0002:0000:0000:0000:0001\n"
+    expected: "2001:db8:10:2::1"
+  - name: the longer run is at the back
+    input: "2001:0:0:1:0:0:0:1\n"
+    expected: "2001:0:0:1::1"
+  - name: a single zero group stays
+    input: "2001:0db8:0000:0001:0001:0001:0001:0001\n"
+    expected: "2001:db8:0:1:1:1:1:1"
+    hidden: true
+  - name: two runs of equal length
+    input: "2001:0db8:0000:0000:0001:0000:0000:0001\n"
+    expected: "2001:db8::1:0:0:1"
+    hidden: true
+  - name: loopback
+    input: "0:0:0:0:0:0:0:1\n"
+    expected: "::1"
+    hidden: true
+  - name: only zeros
+    input: "0000:0000:0000:0000:0000:0000:0000:0000\n"
+    expected: "::"
+    hidden: true
+  - name: zeros at the end
+    input: "FE80:0000:0000:0000:0000:0000:0000:0000\n"
+    expected: "fe80::"
+    hidden: true
+checks:
+  mustNotContain: ["ipaddress"]
+explanation: |
+  `f"{int(g, 16):x}"` does two steps at once: it reads the group as a hexadecimal number and writes it in lowercase without leading zeros.
+
+  For the run we test every start position. Because only a *longer* run replaces the best one (`>` and not `>=`), the first of several equal runs stays. The start value 1 for the best length makes sure
+  that a single zero group is never replaced.
+
+  Joining with `"::"` needs no special cases: an empty left part gives `::1`, an empty right part `fe80::`, and two empty parts `::`. With one common spelling, a simple text search finds every
+  line of the log again.
+solution: |
+  groups = [f"{int(g, 16):x}" for g in input().strip().split(":")]
+
+  best_start, best_length = None, 1
+  for start in range(8):
+      length = 0
+      while start + length < 8 and groups[start + length] == "0":
+          length += 1
+      if length > best_length:
+          best_start, best_length = start, length
+
+  if best_start is None:
+      print(":".join(groups))
+  else:
+      left = ":".join(groups[:best_start])
+      right = ":".join(groups[best_start + best_length:])
+      print(left + "::" + right)

@@ -1,0 +1,83 @@
+id: cf-storage-filesystems-ch-blocks-needed
+title: The disk report that counts too much
+module: cf-storage-filesystems
+type: find-bug
+difficulty: easy
+minutes: 15
+objective: Round a file size up to whole blocks correctly, also at the borders.
+lessons: [cf-storage-filesystems]
+language: python
+instructions: |
+  A disk report shows how many blocks a set of files occupies and how many bytes are lost as slack space.
+
+  Input:
+
+  * Line 1: the block size in bytes.
+  * Line 2: the file sizes in bytes, separated by spaces. The line may be empty.
+
+  Every file occupies whole blocks. A file of 0 bytes needs **no** data block, only an entry in the metadata.
+
+  Output for the block size `4096` and the files `10000 5000 9000`:
+
+  ```text
+  blocks: 8
+  allocated: 32768 bytes
+  wasted: 8768 bytes
+  ```
+
+  The program below is right for these files, but for others it reports too many blocks. Find the bug and fix it.
+starter: |
+  block_size = int(input())
+  sizes = [int(s) for s in input().split()]
+
+  blocks = 0
+  for size in sizes:
+      blocks += size // block_size + 1
+
+  allocated = blocks * block_size
+  print("blocks:", blocks)
+  print("allocated:", allocated, "bytes")
+  print("wasted:", allocated - sum(sizes), "bytes")
+hints:
+  - Take a file of exactly 4096 bytes and one of 0 bytes. How many blocks should they need, and what does the program say?
+  - "`size // block_size` counts the full blocks. When is one more block needed, and when not?"
+  - Look at the remainder of the division, or add almost one block to the size before you divide.
+tests:
+  - name: the example
+    input: "4096\n10000 5000 9000\n"
+    expected: "blocks: 8\nallocated: 32768 bytes\nwasted: 8768 bytes"
+  - name: exact fit and an empty file
+    input: "4096\n10000 5000 4096 0\n"
+    expected: "blocks: 6\nallocated: 24576 bytes\nwasted: 5480 bytes"
+  - name: one byte below, on and above the border
+    input: "512\n511 512 513\n"
+    expected: "blocks: 4\nallocated: 2048 bytes\nwasted: 512 bytes"
+    hidden: true
+  - name: no files
+    input: "4096\n\n"
+    expected: "blocks: 0\nallocated: 0 bytes\nwasted: 0 bytes"
+    hidden: true
+  - name: a large film and an exact multiple
+    input: "4096\n5000000000 8192\n"
+    expected: "blocks: 1220706\nallocated: 5000011776 bytes\nwasted: 3584 bytes"
+    hidden: true
+explanation: |
+  `size // block_size + 1` is only right when something is left over. If the size is an exact multiple, no further block is
+  needed, and 0 bytes need none at all.
+
+  `(size + block_size - 1) // block_size` adds just enough to reach the next multiple whenever there is a remainder. For 4096 it
+  gives 8191 // 4096 = 1, for 4097 it gives 8192 // 4096 = 2, for 0 it gives 0. It uses whole numbers only, so it stays exact
+  for very large files, where a division with `/` could lose digits. The same formula counts pages of search results or buses for
+  a school trip.
+solution: |
+  block_size = int(input())
+  sizes = [int(s) for s in input().split()]
+
+  blocks = 0
+  for size in sizes:
+      blocks += (size + block_size - 1) // block_size
+
+  allocated = blocks * block_size
+  print("blocks:", blocks)
+  print("allocated:", allocated, "bytes")
+  print("wasted:", allocated - sum(sizes), "bytes")

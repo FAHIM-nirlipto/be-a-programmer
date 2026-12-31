@@ -1,0 +1,31 @@
+title: "LED-র resistor calculator"
+objective: "LED-র হিসাবকে এমন প্রোগ্রামে বদলানো, যা বাজারে পাওয়া E12 resistor বেছে নেয় এবং current ও তাপ জানায়।"
+instructions: |
+  প্রতিটি workshop-এ কাজে লাগে এমন একটা tool লিখুন। ইনপুট এক লাইনে তিনটি পূর্ণসংখ্যা: **millivolt**-এ supply voltage,
+  **millivolt**-এ LED-র forward voltage, আর **milliampere**-এ সর্বোচ্চ কত current দেওয়া যাবে (অন্তত 1)।
+
+  10 ohm বা তার বেশি মানের সবচেয়ে ছোট যে E12 resistor current-কে সীমার সমান বা নিচে রাখে, তার জন্য তিন লাইন প্রিন্ট করুন:
+
+  ```text
+  R = 330 ohm
+  I = 9.1 mA
+  P = 27 mW
+  ```
+
+  `I` হলো আসল current, এক দশমিক ঘর পর্যন্ত। `P` হলো resistor-এর তাপ, পূর্ণ milliwatt-এ round করা।
+
+  supply voltage যদি forward voltage-এর চেয়ে বেশি না হয়, শুধু `not enough voltage` প্রিন্ট করুন।
+
+  উদাহরণ: `5000 2000 10` দিলে উপরের আউটপুট আসে। কাজের একক: millivolt ভাগ milliampere হয় ohm, millivolt গুণ milliampere হয়
+  microwatt।
+hints:
+  - "resistor পায় শুধু সেই voltage, যেটুকু LED ছেড়ে দেয়।"
+  - "বারোটি মান চেষ্টা করুন, তারপর একই মান 10 দিয়ে গুণ, 100 দিয়ে গুণ, এভাবে, যতক্ষণ না একটা যথেষ্ট বড় হয়।"
+  - "rounding-এর ঝামেলা এড়াতে পূর্ণসংখ্যা তুলনা করুন: resistor * max_ma >= rest_mv হলে resistor যথেষ্ট বড়। milliwatt-এ তাপ হলো rest_mv * current / 1000।"
+explanation: |
+  resistor পায় `supply - led`, আর সীমাটা চায় `R >= rest / I`। প্রোগ্রাম ভাগ না করে গুণ করে: `resistor * max_ma >= rest_mv` একই
+  শর্ত, শুধু পূর্ণসংখ্যায়। তাই ঠিক 20 mA-র জন্য 150 ohm বাদ পড়ে না। দুটি nested loop দশকগুলো ছোট থেকে বড় ক্রমে দেখে, ফলে
+  প্রথম যেটা মেলে সেটাই সবচেয়ে ছোট।
+
+  বেছে নেওয়া যন্ত্রাংশ ধরে current আবার হিসাব করা হয়। `P = V x I` দিয়ে ওই দুটি সংখ্যা থেকেই তাপ বেরোয়। `12000 2000 100` দিয়ে
+  দেখুন: resistor-এ 1 W। এমন ফল বলে, শুধু resistor নয়, গোটা ডিজাইনটাই বদলানো দরকার।

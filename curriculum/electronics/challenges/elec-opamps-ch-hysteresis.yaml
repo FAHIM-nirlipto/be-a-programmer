@@ -1,0 +1,50 @@
+id: elec-opamps-ch-hysteresis
+title: "The pump that does not chatter"
+module: elec-opamps
+type: predict-output
+difficulty: medium
+minutes: 15
+objective: "Follow the state of a comparator with two thresholds, value by value."
+lessons: [elec-opamps]
+language: python
+instructions: |
+  A level sensor in a water tank delivers a voltage in millivolts. A small battery-powered pump fills the tank. The comparator switches the pump **on** when the
+  voltage falls below 1200 mV and **off** when it rises above 1800 mV. In between, it keeps its state. The water moves, so the readings are not smooth.
+
+  What does the program print? Write all lines exactly.
+code: |
+  LOW, HIGH = 1200, 1800
+  readings = [1500, 1250, 1190, 1230, 1700, 1800, 1820, 1790, 1210, 1150]
+
+  pump = False
+  switches = 0
+  for mv in readings:
+      new = pump
+      if mv < LOW:
+          new = True
+      elif mv > HIGH:
+          new = False
+      if new != pump:
+          switches += 1
+          print(mv, "ON" if new else "OFF")
+      pump = new
+
+  print("switches", switches)
+  print("one threshold", sum((a < 1200) != (b < 1200) for a, b in zip(readings, readings[1:])))
+answer: |
+  1190 ON
+  1820 OFF
+  1150 ON
+  switches 3
+  one threshold 3
+hints:
+  - "Make a table with one row per reading and the columns mv, pump before, pump after."
+  - "The comparisons are strict. Does exactly 1800 already switch the pump off?"
+  - "The last line counts neighbouring pairs in which one value is below 1200 and the other is not. Mark all values below 1200 first."
+explanation: |
+  The first two readings are in the middle, and the pump stays off. 1190 is below 1200, so it switches **on**. 1230 is above the lower threshold, but
+  not above the upper one, so nothing changes. That is hysteresis. At exactly 1800 the condition `mv > 1800` is still False, so only 1820 switches **off**. 1790 and 1210 change nothing, and 1150 switches on again.
+
+  The last line surprises: a single threshold at 1200 would also switch 3 times. But look **when**. It would switch on at 1190 and off again at 1230, the very next reading. The pump would
+  run for one moment, the tank would stay almost empty, and at 1150 it would start again. With two thresholds, the pump runs from 1190 to 1820 without a break. Counting
+  the changes alone does not tell you whether a controller is good, so also look at the time in between.

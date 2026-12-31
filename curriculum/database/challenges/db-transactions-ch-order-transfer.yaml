@@ -1,0 +1,41 @@
+id: db-transactions-ch-order-transfer
+title: "A money transfer in one transaction"
+module: db-transactions
+type: arrange-steps
+difficulty: medium
+minutes: 10
+objective: "Order lock, check, changes and commit so that no money can be lost or spent twice."
+lessons: [db-transactions]
+instructions: |
+  Rafi sends 500 taka to Mitu. Many transfers run at the same time, so the program does its work inside one database
+  transaction and locks what it reads.
+
+  The steps are shuffled. Bring them into the safe order. The example uses the syntax of PostgreSQL. (`FOR UPDATE` locks the
+  rows that were read until the transaction ends. SQLite does not have it.)
+question: "In which order must the program carry out these steps?"
+options:
+  - "Now that both balances are changed, `INSERT` one row about the finished transfer into the log table."
+  - "Check the balance that was just read and locked. If it is below 500, run `ROLLBACK` and stop."
+  - "The commit has succeeded: show Rafi the message \"500 taka sent\"."
+  - "Inside the open transaction, read and lock Rafi's row: `SELECT balance ... FOR UPDATE`."
+  - "Add the 500 taka that Rafi's account has just given to Mitu's balance with a second `UPDATE`."
+  - "Make both balances and the log row permanent together with `COMMIT`."
+  - "Open the transaction with `BEGIN`."
+  - "The check was passed: take 500 taka off Rafi's balance with an `UPDATE`."
+answer: "6,3,1,7,4,0,5,2"
+hints:
+  - "A lock lives only as long as its transaction. So what must exist before you can lock?"
+  - "Nobody may change a balance before the check, and a check is worth nothing if the value can still change afterwards."
+  - "When is it certain that the transfer will survive a power failure? Only then may Rafi see the message."
+explanation: |
+  The heart is **lock, check, change, commit**.
+
+  * **Lock before the check.** Without `FOR UPDATE`, two transfers could both read 600 taka, both pass the check and both take 500.
+  * **Everything between `BEGIN` and `COMMIT`.** If the server fails after the first `UPDATE`, the open transaction is rolled back
+    and Rafi has his money again. With separate commits, 500 taka would have disappeared.
+  * **The log row belongs inside.** Then there is never a transfer without a log entry and never an entry without a transfer.
+  * **The message comes last.** Before the commit, everything can still be undone. An SMS cannot be rolled back.
+
+  In practice also add a constraint such as `CHECK (balance >= 0)` as a second line of defence. And if Mitu sends money to Rafi at
+  the same moment, the two transactions can block each other (deadlock). The usual cure is to lock both rows at the start,
+  always in the same order, for example the smaller account id first.

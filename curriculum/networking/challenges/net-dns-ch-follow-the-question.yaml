@@ -1,0 +1,37 @@
+id: net-dns-ch-follow-the-question
+title: "Follow the DNS question"
+module: net-dns
+type: arrange-steps
+difficulty: medium
+minutes: 8
+objective: "Trace a name lookup with empty caches from the browser to the authoritative server and back."
+lessons: [net-dns]
+instructions: |
+  You open `https://www.example.com` in the browser. All caches are empty, and the `hosts` file has no entry for the name.
+
+  The stages of the lookup are shuffled. Bring them into order. Pay attention to who learns something new at each stage.
+question: "In which order do these things happen?"
+options:
+  - "The recursive resolver asks one of the `com` servers it was referred to and learns the name server of `example.com`."
+  - "The recursive resolver stores the A record for up to 300 seconds and sends the address back to your computer."
+  - "The browser asks the operating system for the address of `www.example.com`."
+  - "The recursive resolver asks the name server of `example.com` it has just learned and gets the A record `203.0.113.10` with TTL 300."
+  - "The recursive resolver, whose cache is empty as well, asks a root server and is referred to the servers for `com`."
+  - "The browser receives the address from the operating system and opens a connection to `203.0.113.10`, port 443."
+  - "The stub resolver of the operating system finds nothing in its cache and sends the question to the provider's recursive resolver."
+answer: "2,6,4,0,3,1,5"
+hints:
+  - "The browser stands at both ends of the story: it asks first, and it uses the answer last."
+  - "Your computer asks only one server. All the walking around is done by the recursive resolver."
+  - "Read the name from right to left: root, `com`, `example.com`."
+explanation: |
+  Your computer asks **one** question and waits. The recursive resolver walks down the tree: root, `com`, `example.com`. Root and
+  `com` servers do not know the address, but they know who comes next. Only the authoritative server gives the final answer.
+
+  The next customer of the same provider who asks within 300 seconds gets the answer directly from the cache of the resolver.
+  Three stages disappear, and the root server never hears of it. That is why a changed record is not visible everywhere at once:
+  old copies live until their TTL has expired.
+
+  You can watch the walk with `dig +trace www.example.com`. There your own computer does the work of the recursive resolver.
+  And note the last step: DNS is finished **before** the connection starts. If the name cannot be resolved, not a single packet
+  goes to the web server, and its log stays empty.

@@ -1,0 +1,29 @@
+title: "Zone file পড়া: দোকানটা নাকি নেই"
+objective: "ছোট একটি zone file পড়ে বের করা, একটি নাম কেন খুঁজে পাওয়া যাচ্ছে না।"
+instructions: |
+  একটি fashion label-এর নিজের zone আছে, `example.com`। তাদের নতুন অনলাইন দোকান চলে আরেকটি কোম্পানিতে, `shops.example.net` নামে।
+  Administrator দশ মিনিট আগে `shop`-এর লাইনটি যোগ করেছেন। `www.example.com` খোলে, মেইলও আসে, কিন্তু `shop.example.com` দেয়
+  **NXDOMAIN** (এই নাম নেই), সরাসরি authoritative server-কে জিজ্ঞেস করলেও। ব্রাউজারে `shops.example.net` খুললে ঠিকই চলে।
+
+  Zone file-এ `@` মানে zone-টা নিজে। বাঁ দিকের নামগুলোর শেষে `example.com.` নিজে থেকেই যোগ হয়।
+question: "কারণটা কী?"
+options:
+  - "CNAME-এর গন্তব্যের শেষে ডট নেই, তাই এটি পড়া হয় shops.example.net.example.com. হিসেবে, আর এই নামটি নেই"
+  - "CNAME অন্য domain-এর কোনো নামের দিকে যেতে পারে না, তাই সার্ভার লাইনটা উপেক্ষা করে"
+  - "3600-এর TTL এখনও শেষ হয়নি, তাই নতুন record দেখা যাবে এক ঘণ্টা পরে"
+  - "Zone-এ আগে থেকেই একটি A record আর একটি MX record আছে, আর CNAME অন্য record-এর পাশে থাকতে পারে না"
+hints:
+  - "দুটি CNAME লাইনের গন্তব্য অক্ষর ধরে ধরে মেলান।"
+  - "প্রশ্নটা সরাসরি authoritative server-এ গেছে। তাহলে কি cache কারণ হতে পারে?"
+  - "শেষে ডট না থাকা নাম আপেক্ষিক (relative)। তার সাথে কী যোগ হয়?"
+explanation: |
+  Zone file-এ যে নামের শেষে ডট আছে সেটি সম্পূর্ণ। ডট না থাকলে নামটি **relative**, আর সার্ভার তার শেষে origin জুড়ে দেয়। তাই alias-টি গিয়ে ঠেকে
+  `shops.example.net.example.com.`-এ, যা কেউ কখনো বানায়নি। সমাধান একটিমাত্র অক্ষর: `shops.example.net.` (সাথে serial number বাড়ানো, যাতে দ্বিতীয়
+  name server-ও বদলটা নেয়)।
+
+  * **অন্য domain** একদম চলে। দোকানের সিস্টেম বা content network যুক্ত করার চেনা উপায়ই এটা।
+  * **TTL** হলো resolver-দের কাছে থাকা কপির ব্যাপার। এখানে তো authoritative server নিজেই ভুল উত্তর দিচ্ছে।
+  * **অন্য record-এর পাশে CNAME** নিষেধ শুধু *একই নামে*। `shop`-এ CNAME ছাড়া কিছু নেই। A আর MX record `example.com`-এর।
+
+  পরের জন্য আরেকটা কথা: resolver-রা হয়তো NXDOMAIN উত্তরটা জমা রেখেছে। SOA record-এর শেষ সংখ্যা 300, তাই এটি সর্বোচ্চ পাঁচ মিনিট টেকে। ঠিক
+  করার পরপরই কারও কাছে না চললে, আর কিছু বদলানোর আগে একটু অপেক্ষা করুন।

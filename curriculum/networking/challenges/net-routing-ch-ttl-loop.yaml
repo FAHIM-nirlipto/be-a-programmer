@@ -1,0 +1,57 @@
+id: net-routing-ch-ttl-loop
+title: "Two routers and a packet that nobody wants"
+module: net-routing
+type: predict-output
+difficulty: medium
+minutes: 12
+objective: "Follow a packet through a routing loop and see how TTL ends it."
+lessons: [net-routing]
+language: python
+instructions: |
+  Two branch offices are connected by one line. The administrator was in a hurry: on both routers, the default route points to the other
+  router. The program sends three packets, all starting at R1. As on real routers, each router lowers the TTL **before** it forwards the
+  packet, and drops the packet when the TTL reaches 0.
+
+  What does the program print? Write all three lines exactly.
+code: |
+  tables = {
+      "R1": {"10.1.0.0/16": "LAN", "default": "R2"},
+      "R2": {"10.2.0.0/16": "LAN", "default": "R1"},
+  }
+
+  def send(network, ttl):
+      router = "R1"
+      links = 0
+      while True:
+          ttl -= 1
+          if ttl == 0:
+              return f"{network}: time exceeded at {router}, links used: {links}"
+          step = tables[router].get(network, tables[router]["default"])
+          if step == "LAN":
+              return f"{network}: delivered by {router}, ttl {ttl}"
+          router = step
+          links += 1
+
+  print(send("10.2.0.0/16", 5))
+  print(send("10.3.0.0/16", 5))
+  print(send("10.3.0.0/16", 2))
+answer: |
+  10.2.0.0/16: delivered by R2, ttl 3
+  10.3.0.0/16: time exceeded at R1, links used: 4
+  10.3.0.0/16: time exceeded at R2, links used: 1
+hints:
+  - "Make a small table with the columns router, ttl after the subtraction, and next step."
+  - "Neither router knows 10.3.0.0/16. So both use their default route, and the packet goes R1, R2, R1, R2 and so on."
+explanation: |
+  The first packet is lowered to 4 at R1 and to 3 at R2, and R2 knows the network. The second packet finds no owner:
+
+  ```text
+  router   R1   R2   R1   R2   R1
+  ttl       4    3    2    1    0  -> dropped at R1, after 4 links
+  ```
+
+  With a start TTL of 2, the end comes at R2 after one link.
+
+  A real packet often starts with 64 or 128. A loop then uses the line dozens of times for a single packet, so a small mistake can fill a
+  whole line. In `traceroute` you recognise it at once: the same two addresses take turns. The repair is to let only one router have a default
+  route towards the internet, and to give the other networks real routes. If a network does not exist, its packets should be dropped early and not sent around.

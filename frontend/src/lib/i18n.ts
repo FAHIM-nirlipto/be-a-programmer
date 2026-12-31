@@ -1,7 +1,9 @@
 import { usePrefs } from "@/stores/prefs";
 import { account } from "./i18n/account";
 import { dashboard } from "./i18n/dashboard";
+import { exams } from "./i18n/exams";
 import { grow } from "./i18n/grow";
+import { labs } from "./i18n/labs";
 import { learn } from "./i18n/learn";
 import { practice } from "./i18n/practice";
 import { projects } from "./i18n/projects";
@@ -77,6 +79,8 @@ const en = {
   ...grow.en,
   ...account.en,
   ...reader.en,
+  ...labs.en,
+  ...exams.en,
 } as const;
 
 export type MessageKey = keyof typeof en;
@@ -143,6 +147,8 @@ const bn: Partial<Record<MessageKey, string>> = {
   ...grow.bn,
   ...account.bn,
   ...reader.bn,
+  ...labs.bn,
+  ...exams.bn,
 };
 
 export function translate(lang: "en" | "bn", key: MessageKey, vars?: MessageVars): string {

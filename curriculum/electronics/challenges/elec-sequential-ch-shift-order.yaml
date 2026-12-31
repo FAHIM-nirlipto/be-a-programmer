@@ -1,0 +1,47 @@
+id: elec-sequential-ch-shift-order
+title: "Two shift registers, two orders"
+module: elec-sequential
+type: predict-output
+difficulty: medium
+minutes: 12
+objective: "See why all flip-flops must take over their inputs at the same moment."
+lessons: [elec-sequential]
+language: python
+instructions: |
+  Two students simulate the same 3-bit shift register: the input D goes to Q0, Q0 goes to Q1, and Q1 goes to Q2. One version calculates all new values first and then stores
+  them together. The other one changes the bits one after the other.
+
+  What does the program print? Write all lines exactly.
+code: |
+  def together(q, d):
+      return [d, q[0], q[1]]
+
+  def one_by_one(q, d):
+      q = q[:]
+      q[0] = d
+      q[1] = q[0]
+      q[2] = q[1]
+      return q
+
+  a = [0, 0, 0]
+  b = [0, 0, 0]
+  for d in (1, 0, 1, 1):
+      a = together(a, d)
+      b = one_by_one(b, d)
+      print(d, a, b)
+answer: |
+  1 [1, 0, 0] [1, 1, 1]
+  0 [0, 1, 0] [0, 0, 0]
+  1 [1, 0, 1] [1, 1, 1]
+  1 [1, 1, 0] [1, 1, 1]
+hints:
+  - "For version a, write the old value of q on paper and move everything one place to the right. D comes in on the left."
+  - "In version b, q[0] already has its new value when the next line reads it. What ends up in q[1] and q[2]?"
+explanation: |
+  Version **a** behaves like real flip-flops. Every stage takes the value its neighbour had **before** the edge, and a bit needs three edges to reach the last place.
+
+  In version **b** the new D races through all three stages within one step. The register no longer stores three bits, it only shows D three times. In hardware the same thing happens with transparent latches
+  instead of flip-flops, or when a hold time is violated.
+
+  You could repair version b by changing the bits from the back to the front: first q[2], then q[1], then q[0]. It is safer to calculate all new values from the old state and store them together. This also holds
+  for state machines and simulations in software.

@@ -1,0 +1,90 @@
+id: elec-kirchhoff-ch-node-voltage
+title: One node, many branches
+module: elec-kirchhoff
+type: complete-code
+difficulty: medium
+minutes: 25
+objective: Complete a small circuit solver that finds a node voltage and the current of every branch with KCL.
+lessons: [elec-kirchhoff]
+language: python
+instructions: |
+  Several branches meet at one node. Each branch is a resistor whose far end has a known voltage. A resistor to ground has 0 V
+  at its far end. Voltages can be negative.
+
+  Input: the number of branches `n` (at least 1), then `n` lines with voltage in volt and resistance in ohm.
+
+  Output: the node voltage, then the current of every branch **into the node** in milliampere, all with three decimals:
+
+  ```text
+  V = 4.800 V
+  I1 = 4.200 mA
+  I2 = 0.600 mA
+  I3 = -4.800 mA
+  ```
+
+  Fill in the two TODO parts. The function `show` is complete; it avoids the ugly `-0.000`.
+starter: |
+  def show(x):
+      text = f"{x:.3f}"
+      return "0.000" if text == "-0.000" else text
+
+  n = int(input())
+  branches = []
+  for _ in range(n):
+      volts, ohms = map(float, input().split())
+      branches.append((volts, ohms))
+
+  # TODO 1: node voltage from KCL
+  v = 0.0
+  print(f"V = {show(v)} V")
+
+  for number, (volts, ohms) in enumerate(branches, start=1):
+      # TODO 2: current into the node, in milliampere
+      current = 0.0
+      print(f"I{number} = {show(current)} mA")
+hints:
+  - Write KCL with the unknown V. Every branch contributes (volts - V) / ohms, and the sum is zero.
+  - Bring V to one side. You get one sum with volts / ohms and one sum with 1 / ohms.
+  - "V is the first sum divided by the second. Volt divided by ohm is ampere, so multiply the branch current by 1000."
+tests:
+  - name: the circuit from the lesson
+    input: "3\n9 1000\n6 2000\n0 1000\n"
+    expected: "V = 4.800 V\nI1 = 4.200 mA\nI2 = 0.600 mA\nI3 = -4.800 mA"
+  - name: plain voltage divider
+    input: "2\n5 2200\n0 3300\n"
+    expected: "V = 3.000 V\nI1 = 0.909 mA\nI2 = -0.909 mA"
+  - name: a single branch carries no current
+    input: "1\n9 470\n"
+    expected: "V = 9.000 V\nI1 = 0.000 mA"
+    hidden: true
+  - name: negative supply
+    input: "2\n5 1000\n-5 4000\n"
+    expected: "V = 3.000 V\nI1 = 2.000 mA\nI2 = -2.000 mA"
+    hidden: true
+  - name: one supply feeds the other
+    input: "3\n9 1000\n3 2000\n0 1000\n"
+    expected: "V = 4.200 V\nI1 = 4.800 mA\nI2 = -0.600 mA\nI3 = -4.200 mA"
+    hidden: true
+explanation: |
+  KCL says: sum of `(Vk - V) / Rk` = 0. Separated, this is `sum(Vk / Rk) = V x sum(1 / Rk)`, which gives V directly. A resistor to
+  ground adds nothing to the first sum, but it belongs in the second one. Leaving it out is the usual mistake.
+
+  The branch currents follow from Ohm's law with the voltage *across the resistor*, `Vk - V`. Their sum is zero, a check the program
+  could make itself. This formula for one node is also known as Millman's theorem.
+solution: |
+  def show(x):
+      text = f"{x:.3f}"
+      return "0.000" if text == "-0.000" else text
+
+  n = int(input())
+  branches = []
+  for _ in range(n):
+      volts, ohms = map(float, input().split())
+      branches.append((volts, ohms))
+
+  v = sum(volts / ohms for volts, ohms in branches) / sum(1 / ohms for volts, ohms in branches)
+  print(f"V = {show(v)} V")
+
+  for number, (volts, ohms) in enumerate(branches, start=1):
+      current = (volts - v) / ohms * 1000
+      print(f"I{number} = {show(current)} mA")

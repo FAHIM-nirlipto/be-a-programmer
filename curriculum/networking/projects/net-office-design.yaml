@@ -1,0 +1,183 @@
+id: net-office-design
+title: "Network Design for a Three-Floor Office"
+track: networking
+level: intermediate
+hours: 20
+summary: >
+  Design the complete network of a fictional company that moves into a building with three floors: topology, cabling, VLANs, a VLSM address plan,
+  DHCP, Wi-Fi, documentation and a test plan. The result is a document from which a technician could build the network without asking you.
+scenario: |
+  Karnaphuli Design House, a fictional company in Chattogram, designs clothing for export and moves into three floors of a new building in three months. In the old office, everything was in one
+  network: visitors could see the printers, a camera had the same address as the server, and nobody knew which cable led where. The managing director says: "I do not want to hear about VLANs. I want
+  it to work, I want guests to stay out, and I want the next technician to understand it."
+
+  The numbers from the visit on site:
+
+  ```text
+  Floor   Wired desks   Desk phones   Cameras, printers   Access points   Other
+  1       14            10            9                   2               reception, meeting rooms, visitors
+  2       40            25            8                   2               design and accounts
+  3       16            10            5                   2               management, server room with 8 servers
+  Total   70            45            22                  6
+
+  In addition    40 laptops and phones of employees over Wi-Fi
+  Visitors       up to 80 devices at the same time on the day of a buyers' meeting
+  Growth         30% more devices in three years, in every group
+  Cable routes   longest way on a floor 70 m, from floor 1 to the server room 45 m
+  Internet       fibre with an ONU, which arrives in the server room
+  Power          load shedding, the server room has a UPS, the floors do not yet
+  Address block  10.30.0.0/22 is free, the parent company uses all other parts of 10.0.0.0/8
+  ```
+
+  You only design. Nobody asks you to open sockets, lay mains cables or work on electrical installations. A licensed electrician does that.
+functional:
+  - A physical diagram with floors, switches, access points, router, firewall, ONU and cable types with lengths
+  - A logical diagram with VLANs, subnets, gateways and trunks
+  - "A VLAN table: number, name, who belongs to it, which SSID, which other VLANs it may reach"
+  - A VLSM address plan with the hand calculation, including growth and gateway
+  - "A port plan for each switch: port, device, mode (access or trunk), VLAN, power over Ethernet yes or no"
+  - "A DHCP plan: range, reserved addresses, gateway, DNS server and lease time for each VLAN"
+  - A Wi-Fi plan with positions, bands, channels, SSIDs and security modes
+  - A test plan with at least twelve tests, each with command or action, expected result and the person responsible
+nonFunctional:
+  - Every decision has a reason of one or two sentences, and a rejected alternative
+  - The failure of any single floor switch must not affect the other floors
+  - Guests reach the internet and nothing else, not even the addresses of the switches
+  - Passwords and keys are never written in the document, only the place where they are kept
+  - The document has a version, a date and a list of changes
+  - The first page can be understood by the managing director
+architecture: |
+  An extended star. The floor switches are joined to the switch in the server room, and traffic between VLANs passes the firewall, where the rules are.
+
+  ```text
+                     internet
+                        |
+                      [ONU]
+                        |
+                [router / firewall]          rules between the VLANs
+                        | trunk
+  Floor 3    [switch SW3, server room] ---- servers, desks, AP5, AP6
+                 | trunk       | trunk
+  Floor 2        |        [switches SW2a, SW2b] ---- desks, phones, AP3, AP4
+                 |
+  Floor 1    [switch SW1] ---- desks, phones, cameras, AP1, AP2
+  ```
+
+  Who may start a connection to whom (suggestion, justify yours):
+
+  ```text
+  from \ to     internet   servers      printers     guests   management
+  staff         yes        yes          yes          no       IT only
+  guests        yes        no           no           no       no
+  phones        no         call server  no           no       no
+  devices       no         recorder     no           no       no
+  management    updates    yes          yes          no       yes
+  ```
+tasks:
+  - Read the scenario twice and write down ten questions for the company, then answer them with justified assumptions
+  - Group the devices by what they need to reach, and not by the floor on which they stand
+  - Calculate the size of each group with growth and gateway, always rounded up
+  - Divide the block 10.30.0.0/22 by hand, the largest group first, and check the plan with the ipaddress module
+  - Count the ports for each floor and decide how many switches you need and which of them supply power to access points, phones and cameras
+  - Choose the cable type for desks, access points and the connections between the floors, with the length as a reason
+  - Draw the physical and the logical diagram as two separate pictures
+  - Write the DHCP plan and decide which devices get a reserved address
+  - Place the access points, give them channels and choose a security mode for each SSID
+  - Write the test plan before anybody builds something, and include tests that must fail
+  - Give the document to another person and let them explain the network to you
+milestones:
+  - id: m1
+    title: Requirements and groups
+    description: It is clear who needs what, and which assumptions you made.
+    acceptance:
+      - At least ten questions with an answer or an assumption, and the assumptions are marked
+      - The planned sizes with 30% growth and one gateway each are staff 144, guests 105, phones 60, devices 30, servers 12 and management 14
+      - The management group contains 10 devices today, 4 switches and 6 access points, or your own number with a reason
+      - The matrix of allowed connections has no empty field
+  - id: m2
+    title: Address plan
+    description: Every subnet fits, none overlaps, and there is room to grow.
+    acceptance:
+      - Staff get a /24, guests a /25, phones a /26, devices a /27, servers a /28, management a /28 and the link between two routers a /30
+      - The hand calculation shows that these subnets need 516 addresses and that a /23 would therefore be too small
+      - Every subnet begins at a multiple of its size, and the largest was cut first
+      - A short Python program confirms that nothing overlaps and that everything lies in 10.30.0.0/22
+      - The DHCP ranges leave out the gateway and the reserved addresses
+  - id: m3
+    title: Topology, ports and Wi-Fi
+    description: A technician could order the material and connect the cables.
+    acceptance:
+      - The port plan needs at least 35 ports on floor 1, 75 on floor 2 and 41 on floor 3, plus uplinks and reserve
+      - No copper cable is longer than 100 m, and the cable type between the floors has a reason
+      - Trunks carry only the VLANs that are needed on the other side
+      - Neighbouring access points use different channels, and at 2.4 GHz only 1, 6 and 11
+      - Staff use personal logins, and old devices have an SSID and a VLAN of their own
+      - It is written down what still works during load shedding, and for how long
+  - id: m4
+    title: Test plan and handover
+    description: The network can be accepted, and someone else can take it over.
+    acceptance:
+      - At least four tests must fail, for example a guest who tries to reach a server
+      - Every test names the layer that it checks
+      - The document explains how to add a new employee, a new printer and a new VLAN
+      - Another person has found the port and the address of a given device with the document alone
+      - The first page explains costs, benefits and open decisions without technical abbreviations
+readme: |
+  # Network Design: Karnaphuli Design House
+
+  Version | Date | Author | Changes
+
+  ## 1. One page for the management
+  What you get | What it protects | What it costs (estimate, with source) | What you have to decide
+
+  ## 2. Requirements and assumptions
+  | No. | Question | Answer or assumption | Confirmed by |
+  |---|---|---|---|
+
+  ## 3. Physical design
+  Picture: `diagrams/physical.png`
+  | From | To | Cable | Length | Reason |
+  |---|---|---|---|---|
+
+  ## 4. VLANs and rules
+  | VLAN | Name | Members | SSID | May reach |
+  |---|---|---|---|---|
+
+  Picture: `diagrams/logical.png`
+
+  ## 5. Address plan
+  | Subnet for | Today | With growth + gateway | Prefix | Network | First host | Last host | Broadcast |
+  |---|---|---|---|---|---|---|---|
+
+  Free space: | Checked with: `check_plan.py`
+
+  ## 6. DHCP
+  | VLAN | Range | Reserved | Gateway | DNS | Lease time |
+  |---|---|---|---|---|---|
+
+  ## 7. Switch ports
+  | Switch | Port | Device | Mode | VLAN | PoE | Socket label |
+  |---|---|---|---|---|---|---|
+
+  ## 8. Wi-Fi
+  | AP | Position | 2.4 GHz channel | 5 GHz channel | SSIDs |
+  |---|---|---|---|---|
+
+  ## 9. Test plan
+  | No. | Layer | Action or command | Expected | Must fail? | Result | Date |
+  |---|---|---|---|---|---|---|
+
+  ## 10. Operation
+  New employee | New printer | New VLAN | Backup of the configuration | Who has which access (no passwords here)
+
+  ## 11. Decisions
+  | Decision | Reason | Rejected alternative |
+  |---|---|---|
+reviewChecklist:
+  - Each number in the address plan can be followed with paper and pencil
+  - The gateway, network and broadcast address were counted in every subnet
+  - Guests were separated by VLAN and firewall rule, not only by another Wi-Fi password
+  - The diagrams, the VLAN table and the port plan do not contradict each other
+  - The single points of failure are named, together with the decision to accept or to remove them
+  - The test plan contains forbidden connections as well as allowed ones
+  - No password, key or real public address is in the document

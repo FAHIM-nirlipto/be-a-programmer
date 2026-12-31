@@ -1,0 +1,33 @@
+title: "এক মাপ, চার পরিকল্পনা"
+objective: "current মাপার জন্য multimeter-এর ঠিক ও নিরাপদ সংযোগ বেছে নেওয়া।"
+instructions: |
+  নাদিয়া breadboard-এ একটা সার্কিট বানিয়েছেন: 4.5 V-এর ব্যাটারি, একটি switch, 330 ohm resistor আর একটি LED, সব এক লুপে। LED
+  জ্বলছে। তিনি আশা করছেন প্রায় 8 mA, আর **current মাপতে** চান। চার বন্ধু চারটি পরিকল্পনা দিলেন।
+
+  ```text
+  Plan 1  Red lead in the mA socket, range 200 mA. Touch the probes to the two battery poles.
+  Plan 2  Red lead in the mA socket, range 200 mA. Touch the probes to the two ends of the LED.
+  Plan 3  Remove the battery. Pull one resistor leg out. Red lead in the mA socket, range 200 mA.
+          One probe on the free leg, the other on the row it came from. Battery back in, read, battery out.
+  Plan 4  Red lead in the V socket, range 20 V. Pull one resistor leg out and put the meter into that gap.
+  ```
+question: "কোন পরিকল্পনায় meter বা যন্ত্রাংশের ক্ষতি না করে সার্কিটের current মাপা যায়?"
+options:
+  - "Plan 1, কারণ সব current তো ব্যাটারি থেকেই বেরোয়"
+  - "Plan 2, কারণ আসল কথা হলো LED-র current"
+  - "Plan 3, কারণ meter নিজেই লুপের অংশ হয়ে যায়"
+  - "Plan 4, কারণ V সকেট সব সময় সবচেয়ে নিরাপদ"
+hints:
+  - "current-কে meter-এর ভেতর দিয়ে যেতে হবে। তার জন্য meter কোথায় বসবে?"
+  - "mA range-এ meter প্রায় এক টুকরো তারের মতো। প্রতিটি পরিকল্পনায় meter-এর জায়গায় একটা তার কল্পনা করুন, আর ভাবুন কী ঘটবে।"
+explanation: |
+  Plan 3-এ meter ফাঁকটা জুড়ে দেয়, তাই লুপের পুরো current তার ভেতর দিয়ে যায়। resistor পথেই থাকে আর current সীমিত রাখে। তার
+  বদলানোর সময় ব্যাটারিও খোলা থাকে।
+
+  * **Plan 1** ব্যাটারির দুই মাথায় যেন একটা তার বসিয়ে দেয়: short circuit। ভাগ্য ভালো হলে শুধু meter-এর fuse পুড়বে।
+  * **Plan 2** LED-কে পাশ কাটিয়ে যায়। LED নিভে যায়, আর meter অন্য একটা current দেখায়: শুধু resistor থাকলে যা বইত,
+    4.5 V / 330 ohm, প্রায় 14 mA। এখানে কিছু পোড়ে না, তবে সংখ্যাটা অন্য প্রশ্নের উত্তর।
+  * **Plan 4** ক্ষতি করে না, কিন্তু voltmeter-এর resistance খুব বেশি। তাই current প্রায় থেমে যায়, LED নিভে যায়, আর পর্দায়
+    milliampere নয়, volt দেখায়।
+
+  শেষে তিনি লাল তারটা আবার V সকেটে ফিরিয়ে রাখেন। পরের জন হয়তো voltage মাপতে চাইবেন।

@@ -1,0 +1,38 @@
+id: elec-logic-gates-ch-corner-group
+title: "Ones in the corners"
+module: elec-logic-gates
+type: multiple-choice
+difficulty: medium
+minutes: 12
+objective: "Find the largest groups in a Karnaugh map, including the ones that wrap around."
+lessons: [elec-logic-gates]
+instructions: |
+  An encoder disc delivers four bits A B C D. The output F is described by this Karnaugh map. `X'` means NOT X, `·` means AND and `+` means OR.
+
+  ```text
+              C D
+    A B    00  01  11  10
+    00      1   0   0   1
+    01      0   1   1   0
+    11      0   1   1   0
+    10      1   0   0   1
+  ```
+question: "Which is the simplest correct sum of products for F?"
+options:
+  - "A'·B'·D' + A·B'·D' + B·D"
+  - "B'·D' + B·D"
+  - "B'·C'·D' + B·D"
+  - "B·D' + B'·D"
+answer: 1
+hints:
+  - "Start with the four ones in the middle. Which two variables have the same value in all four fields?"
+  - "The left edge is next to the right one and the top next to the bottom. What does that mean for the four corners?"
+explanation: |
+  The group in the middle has the rows 01 and 11 and the columns 01 and 11. B = 1 and D = 1 stay the same everywhere, A and C change: `B·D`.
+
+  The four corners are also **one** group, because the map wraps around in both directions. There, B = 0 and D = 0 stay the same: `B'·D'`. The result is `B'·D' + B·D`, which is an XNOR
+  gate: F is 1 when B and D are equal.
+
+  * `A'·B'·D' + A·B'·D' + B·D` is correct but not the simplest. The corners were circled as two pairs, and A was not removed.
+  * `B'·C'·D' + B·D` covers only the two corners in column 00. The fields 0010 and 1010 are missing.
+  * `B·D' + B'·D` is the XOR, exactly the opposite of F.

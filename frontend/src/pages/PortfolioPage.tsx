@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Award, Clock, Download, ExternalLink, Flame, FolderKanban, Info, Sparkles, Trophy } from "lucide-react";
+import { Award, Clock, Download, ExternalLink, Flame, FolderKanban, GraduationCap, Info, Sparkles, Trophy } from "lucide-react";
 import { Stat } from "@/components/dashboard/widgets";
 import { AchievementBadge, levelProgress } from "@/components/portfolio/achievements";
 import { levelLabel } from "@/components/project/levels";
@@ -186,6 +186,26 @@ export default function PortfolioPage() {
           </div>
         )}
       </Card>
+
+      {p.exams.length > 0 && (
+        <Card className="min-w-0">
+          <h2 className="flex items-center gap-2 text-base font-semibold">
+            <GraduationCap className="size-4 text-info" /> {t("exams.portfolio")}
+          </h2>
+          <p className="mt-1 text-xs text-muted">{t("exams.portfolioHint")}</p>
+          <ul className="mt-3 divide-y divide-border">
+            {p.exams.map((e) => (
+              <li key={e.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 text-sm">
+                <span className="min-w-0 flex-1 basis-48">
+                  <span className="font-medium">{e.trackTitle}</span> <span className="text-muted">{e.stageTitle ?? t("exams.final")}</span>
+                </span>
+                <Badge tone="success">{e.score}%</Badge>
+                <span className="text-xs text-muted">{new Date(e.startedAt).toLocaleDateString()}</span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
 
       {/* projects */}
       <Card className="min-w-0">

@@ -1,0 +1,300 @@
+id: electronics
+title: "Electronic Circuits Interview"
+track: electronics
+questions:
+  - id: elec-iq-1
+    type: concept
+    difficulty: easy
+    question: "Explain voltage, current and resistance to someone without technical knowledge. How do you measure voltage and current with a multimeter?"
+    keyPoints: ["voltage = push between two points", "current = charge per second through a point", "voltage in parallel, current in series", "never put the current range across a battery", "resistance only without power"]
+    answer: |
+      I use a water pipe. **Voltage** is the pressure difference between two points, **current** is how much water passes per second, and **resistance** is how narrow the pipe is. Voltage always needs
+      two points, so "5 V" means 5 V compared with 0 V.
+
+      Voltage is measured **in parallel**: the circuit stays closed, and I touch the two points with the probes. Current is measured **in series**: I open the circuit and let the current flow
+      through the meter. In the current range the meter has almost no resistance. If I hold it across a battery like that, I make a short circuit. So after every current measurement
+      I put the red lead back into the voltage socket. I measure resistance only without power, and if possible with one leg of the part disconnected.
+  - id: elec-iq-2
+    type: technical
+    difficulty: easy
+    question: "You want to connect a red LED to 5 V. Choose the resistor and explain what happens without it."
+    keyPoints: ["LED keeps about 2 V", "R = (5 - 2) / I", "300 ohm, take 330 ohm", "power check", "an LED does not limit its current"]
+    answer: |
+      I assume 2 V forward voltage and 10 mA, both to be confirmed in the datasheet:
+
+      ```text
+      R = (5 V - 2 V) / 0.010 A = 300 ohm   ->  E12 value 330 ohm
+      I = 3 V / 330 ohm         = 9.1 mA
+      P = 3 V x 9.1 mA          = 27 mW     ->  a 0.25 W resistor is enough
+      ```
+
+      An LED does not obey Ohm's law. Above its forward voltage the current rises very steeply, so without a resistor only the supply limits it, and the LED or the pin is damaged. For a
+      blue or white LED with about 3 V, I calculate again, because only 2 V remain for the resistor.
+  - id: elec-iq-3
+    type: technical
+    difficulty: medium
+    question: "A divider of two 10 kilo-ohm resistors on 5 V should give 2.5 V. With a 10 kilo-ohm load you measure 1.67 V. Explain this in two ways."
+    keyPoints: ["load is parallel to the lower resistor", "10k parallel 10k = 5k", "Thevenin: 2.5 V and 5 kilo-ohm", "both give 1.67 V", "smaller resistors or a buffer"]
+    answer: |
+      **Series and parallel:** the load is parallel to the lower resistor. 10k and 10k in parallel are 5k. The voltage is therefore 5 V x 5 / (10 + 5) = 1.67 V.
+
+      **Thevenin:** seen from the output, the divider is a source of 2.5 V with an inner resistance of 10k parallel 10k = 5k. With the 10k load this gives 2.5 V x 10 / (5 + 10) = 1.67 V. The advantage: for
+      each new load I need only this last line.
+
+      So the measurement is right, and the circuit is loaded. Solutions are smaller resistors (which use more battery current), a load with at least about ten times the resistance, or an op-amp as a buffer. A divider is not a power
+      supply. For a load with changing current I take a regulator.
+  - id: elec-iq-4
+    type: technical
+    difficulty: hard
+    question: "State Kirchhoff's two laws. How do you use them to find the voltage of a node where three resistors meet?"
+    keyPoints: ["currents into a node sum to zero", "voltages around a loop sum to zero", "choose a reference node", "write each current with the unknown voltage", "check with the sum of currents"]
+    answer: |
+      The **current law** says that as much current flows into a node as out of it, because charge does not pile up there. The **voltage law** says that the voltages around a closed loop add up to zero, because energy is conserved.
+
+      For a node I choose 0 V as the reference and write every current with the unknown voltage V. Example: 10k from 5 V, 10k to 0 V, and 100k from an op-amp output that is at 5 V:
+
+      ```text
+      (5 - V) / 10k  +  (5 - V) / 100k  =  V / 10k
+      multiply by 100k:   50 - 10 V + 5 - V = 10 V
+      55 = 21 V    ->    V = 2.62 V
+      ```
+
+      Check: 0.238 mA + 0.024 mA flow in, and 0.262 mA flow out. If a current comes out negative, that is no error. It only flows in the opposite direction to the one I assumed. This is, by the way, the upper threshold of a comparator with
+      hysteresis.
+  - id: elec-iq-5
+    type: concept
+    difficulty: medium
+    question: "What is the time constant of an RC circuit? Give a practical use, and say what is different with an inductor."
+    keyPoints: ["tau = R x C", "63 percent after one tau, about 99 percent after five", "delay, filter, debounce", "capacitor: voltage cannot jump", "inductor: current cannot jump"]
+    answer: |
+      The time constant is tau = R x C. After one tau the capacitor has reached 63 percent of the final voltage, and after five it is more than 99 percent charged. With 10 kilo-ohm and 10 microfarad, tau is 100 ms, so it takes about half a second.
+
+      Uses are a reset delay after switching on, debouncing a button and a low-pass filter in front of an ADC. A decoupling capacitor next to a chip uses the same property: it delivers current for a short moment before the supply can react.
+
+      With a capacitor the **voltage** cannot jump, with an inductor the **current** cannot. Its time constant is L / R. That is why a relay coil makes a voltage spike when it is switched off, and why it needs a flyback diode.
+  - id: elec-iq-6
+    type: technical
+    difficulty: medium
+    question: "Mains is 220 V at 50 Hz. What does 220 V mean, and what is the peak? Separately: how do you calculate a simple low-pass filter for a sensor signal?"
+    keyPoints: ["220 V is the RMS value", "peak about 311 V", "RMS = same heating as DC", "f = 1 / (2 pi R C)", "71 percent at the cut-off frequency"]
+    answer: |
+      220 V is the **RMS value**: a heater gets as warm as with 220 V DC. The peak of a sine is higher by the square root of 2, so about 311 V. Parts behind a rectifier see this peak. I know this as theory, and I leave work on mains to a qualified electrician.
+
+      For the sensor I use a resistor in series and a capacitor to 0 V. The cut-off frequency is f = 1 / (2 x pi x R x C). With 1.6 kilo-ohm and 100 nF this is about 995 Hz. There the amplitude is still 71 percent, and above it falls by a factor of about 10 for every ten times higher
+      frequency.
+
+      I choose the cut-off above the fastest signal I need and well below the noise. For a temperature it can be a few hertz. With an ADC, the filter must also remove everything above half of the sampling rate, otherwise this noise appears as a false slow signal.
+  - id: elec-iq-7
+    type: technical
+    difficulty: medium
+    question: "Describe the way from the mains socket to a steady 5 V, in theory. How do you estimate the ripple?"
+    keyPoints: ["transformer, bridge, capacitor, regulator", "peak minus two diode drops", "ripple = I / (f x C) with 100 Hz", "lowest point above output plus dropout", "modern adapters switch at high frequency"]
+    answer: |
+      The classic way: a transformer lowers the voltage and isolates, a bridge rectifier turns both half waves into humps, a capacitor fills the valleys, and a regulator removes the rest.
+
+      ```text
+      9 V RMS  ->  peak 12.7 V  ->  minus 2 diodes: 11.3 V
+      ripple = I / (f x C) = 0.3 A / (100 Hz x 3300 uF) = 0.9 V
+      lowest point: 10.4 V, enough for a 7805 (needs about 7 to 7.5 V)
+      ```
+
+      f is 100 Hz because the bridge uses both half waves of 50 Hz. The ripple grows with the load and falls with a larger capacitor.
+
+      Most of today's adapters rectify the mains directly and then switch at a high frequency. This makes the transformer small and the losses low. I would never open such a device: its capacitors can hold a dangerous voltage after unplugging. For my own projects I use a finished adapter with 5 V output.
+    challenge: elec-diodes-power-ch-smoothing-capacitor
+  - id: elec-iq-8
+    type: debugging
+    difficulty: medium
+    question: "A device runs from a 12 V battery through a 7805 and draws 400 mA. After some minutes it restarts, and this repeats. How do you proceed?"
+    keyPoints: ["measure input and output over time", "calculate the heat: 7 V x 0.4 A = 2.8 W", "thermal shutdown", "buck converter as a solution", "confirm the cause before replacing parts"]
+    answer: |
+      First I look at the pattern. "Works, fails after minutes, comes back by itself" sounds like temperature. Then I measure instead of guessing: the input voltage, the output voltage and the current at the moment of the failure. If the input stays at 12 V and the output disappears, the fault is at the regulator.
+
+      The calculation fits: (12 - 5) V x 0.4 A = 2.8 W. Without a heat sink, a TO-220 part gets about 50 to 65 degrees hotter per watt, so well above its limit. Its **thermal shutdown** protects it, it cools down and starts again.
+
+      To confirm, I reduce the load or cool the regulator with a small fan. If the time until the failure becomes longer, the cause is clear. As a solution I take a buck converter, because it wastes far less. A heat sink also works but empties the battery. If the input had dropped, I would look at the battery, the cable and the connectors instead.
+    challenge: elec-diodes-power-ch-hot-regulator
+  - id: elec-iq-9
+    type: technical
+    difficulty: medium
+    question: "A 5 V microcontroller pin should switch a relay with a 70 mA coil. Which parts do you need, and how do you calculate them?"
+    keyPoints: ["low-side switch with NPN or MOSFET", "base current = load / 10", "560 ohm base resistor", "flyback diode, cathode to plus", "common ground, no motor current through the pin"]
+    answer: |
+      The pin cannot deliver 70 mA, so I use an NPN transistor on the ground side of the coil:
+
+      ```text
+      base current    70 mA / 10             = 7 mA
+      base resistor   (5 V - 0.7 V) / 7 mA   = 614 ohm  ->  560 ohm
+      real current    4.3 V / 560 ohm        = 7.7 mA   (fine for the pin)
+      ```
+
+      I calculate with a gain of 10 and not with the hFE from the datasheet, because the transistor should be fully **saturated**. A **flyback diode** goes across the coil with its cathode at +5 V, otherwise switching off creates a voltage spike. The grounds of the coil supply and the
+      microcontroller are connected.
+
+      For larger currents I would take an N-channel MOSFET whose RDS(on) is specified at my gate voltage, with a 10 kilo-ohm resistor from gate to source. What the relay contacts switch is a second question. In my projects that is low voltage, not mains.
+    challenge: elec-transistors-ch-base-resistor
+  - id: elec-iq-10
+    type: debugging
+    difficulty: hard
+    question: "Every time a small motor starts, the microcontroller resets. The program is correct. What are the possible causes, and how do you separate them?"
+    keyPoints: ["starting current makes the supply drop", "missing or reversed flyback diode", "shared ground wire", "measure the 5 V line at the moment of starting", "separate supply, decoupling, star ground"]
+    answer: |
+      I have three main suspects:
+
+      1. **The supply drops.** At the start a motor draws several times its normal current. A weak battery, a USB port or thin wires then let the 5 V fall until the brown-out reset acts.
+      2. **Voltage spikes.** The flyback diode is missing, reversed or too far away.
+      3. **A shared ground path.** The motor current flows through the ground wire of the controller, and "0 V" is no longer 0 V there.
+
+      I separate them one by one. First I read the **reset reason**, if the chip stores one. Then I supply the motor from its own battery with only the grounds connected. If the reset disappears, it was the supply. With an oscilloscope I look at the 5 V line directly at the chip while the motor starts, because a multimeter is too
+      slow for it. Replacing the motor with a lamp of similar current shows whether the coil plays a role.
+
+      The usual repair is a separate supply or a larger buffer capacitor for the motor, 100 nF directly at the chip, the diode close to the motor, and motor and logic grounds that meet at a single point. Slowly increasing PWM also lowers the starting current.
+    challenge: elec-transistors-ch-motor-stands-still
+  - id: elec-iq-11
+    type: technical
+    difficulty: medium
+    question: "A sensor delivers 0 to 0.6 V, and your ADC measures up to 3.3 V. Design the amplifier. Which limits of the op-amp do you check?"
+    keyPoints: ["non-inverting amplifier", "largest gain 5.5", "39k and 10k give 4.9", "output swing, offset, bandwidth", "protect the ADC input"]
+    answer: |
+      The gain may be at most 3.3 / 0.6 = 5.5. I choose a non-inverting amplifier with Rf = 39 kilo-ohm and Rg = 10 kilo-ohm:
+
+      ```text
+      gain = 1 + 39 / 10 = 4.9        0.6 V x 4.9 = 2.94 V   (89 % of the range)
+      ```
+
+      Then I check the real limits. **Output swing**: an LM358 on 3.3 V reaches only about 1.8 V, so it does not fit. I take a rail-to-rail type on 3.3 V. That also means the output can never exceed the ADC limit. **Input offset**: 4 mV would become about 20 mV at the output. If that is too much, I calibrate or
+      choose a more precise type. **Bandwidth**: gain bandwidth product divided by 4.9 must be far above my signal.
+
+      Finally, resistors have a tolerance. With 1 percent types the gain is off by up to about 1.6 percent, and I still have enough distance to 3.3 V.
+    challenge: elec-opamps-ch-clipped-amplifier
+  - id: elec-iq-12
+    type: concept
+    difficulty: easy
+    question: "What is the difference between combinational and sequential logic? Why is NAND called a universal gate?"
+    keyPoints: ["combinational: only present inputs", "sequential: inputs plus stored state", "adder and multiplexer versus counter and register", "NAND can build NOT, AND, OR", "Karnaugh map to simplify"]
+    answer: |
+      In **combinational** logic the output depends only on the present inputs, as in an adder, a multiplexer or a decoder. **Sequential** logic also has memory, so the same input can give different results, as in a counter or a register. A processor uses both: combinational logic calculates, and flip-flops store the result at
+      the clock edge.
+
+      NAND is universal because every other gate can be built from it. With both inputs connected, it is a NOT. NAND followed by this NOT is an AND. And by De Morgan, a NAND with two inverted inputs is an OR: `(A'·B')' = A + B`.
+
+      If I have to design a circuit, I write a truth table, simplify it with a Karnaugh map, and test every row at the end. In the map I also look for groups across the edges, because they are easy to miss.
+    challenge: elec-logic-gates-ch-corner-group
+  - id: elec-iq-13
+    type: coding
+    difficulty: medium
+    question: "Write a function for a full adder and use it to add two binary numbers of the same length. Which test cases do you choose?"
+    keyPoints: ["sum = a xor b xor c", "carry = ab or c(a xor b)", "start with the lowest bit", "test a carry through all stages", "final carry is part of the result"]
+    answer: |
+      ```python
+      def full_adder(a, b, c):
+          half = a ^ b
+          return half ^ c, (a & b) | (c & half)
+
+      def add(x, y):
+          carry, out = 0, ""
+          for p, q in zip(reversed(x), reversed(y)):
+              s, carry = full_adder(int(p), int(q), carry)
+              out = str(s) + out
+          return out, carry
+
+      print(add("0111", "0001"))   # ('1000', 0)
+      print(add("1111", "0001"))   # ('0000', 1)
+      ```
+
+      The most common error is `carry = a & b`. It works in every test without a passed-on carry, so I choose `1111 + 0001`, in which the carry runs through all stages. Then I test one bit, both numbers with only ones, and for four bits simply all 256 combinations against normal addition.
+
+      In hardware the time for the carry grows with the number of bits. That is the weak point of the ripple-carry adder and the reason for carry look-ahead.
+    challenge: elec-logic-gates-ch-lost-carry
+  - id: elec-iq-14
+    type: concept
+    difficulty: hard
+    question: "Latch or flip-flop: what is the difference? What are setup time, hold time and metastability?"
+    keyPoints: ["latch is transparent while enabled", "flip-flop samples at the edge", "data stable before and after the edge", "period >= clk-to-q + logic + setup", "two flip-flops as a synchroniser"]
+    answer: |
+      A **latch** is transparent as long as its enable input is active: the output follows the input. A **flip-flop** takes over the value only at the clock edge. In a shift register this decides everything. With transparent latches a bit would run through several stages at once.
+
+      **Setup time** is how long the data must be stable before the edge, and **hold time** how long after it. From this follows the highest clock: period >= delay of the flip-flop + logic + setup time. With 15 + 20 + 5 ns that is 40 ns, or 25 MHz. A slower clock repairs a setup problem but never a hold problem, because
+      hold does not depend on the period.
+
+      If a signal violates these times, the flip-flop can stay undecided for a while: **metastability**. Signals from outside, such as a button, can always do this. So I pass them through two flip-flops in a row. This makes an error very unlikely, but not impossible.
+    challenge: elec-sequential-ch-shift-order
+  - id: elec-iq-15
+    type: coding
+    difficulty: medium
+    question: "A button triggers several times per press. Explain the reason and write the software solution."
+    keyPoints: ["mechanical contacts bounce for milliseconds", "accept a value only after N equal samples", "react to the edge, not the level", "no long delay() in the loop", "hardware alternative with RC and Schmitt trigger"]
+    answer: |
+      The contacts are springs. When they close, they bounce for some milliseconds, and a fast program sees each bounce as a press. I sample at a fixed interval and accept a new value only after N equal samples:
+
+      ```python
+      def presses(samples, n=4):
+          accepted = count = total = 0
+          for s in samples:
+              count = count + 1 if s != accepted else 0
+              if count == n:
+                  accepted, count = s, 0
+                  total += accepted
+          return total
+
+      print(presses([0, 1, 0, 1, 1, 1, 1, 1, 0, 0, 0, 0]))   # 1
+      ```
+
+      With 5 ms per sample and N = 4 the delay is 20 ms, which nobody notices. The program counts the **change** to 1, so holding the button does not count again. In the microcontroller a timer does the sampling. A `delay(20)` would also work, but it blocks everything else.
+
+      In hardware I would use a resistor and capacitor with a Schmitt trigger input.
+    challenge: elec-sequential-ch-debounce
+  - id: elec-iq-16
+    type: technical
+    difficulty: medium
+    question: "UART, I2C or SPI: how do you choose? A 3.3 V board should also read a module with 5 V signals. What do you watch out for?"
+    keyPoints: ["UART: two partners, no clock line", "I2C: two wires, addresses, pull-ups", "SPI: fast, one CS per device", "never 5 V on a 3.3 V pin", "divider for one direction, level shifter for I2C"]
+    answer: |
+      * **UART** has TX and RX and no clock line. Both sides need the same baud rate. I use it for GPS modules and debugging, always between two partners.
+      * **I2C** needs only SDA and SCL for many devices, each with its own address. The lines are open drain, so they need pull-up resistors. Good for slow sensors on short distances.
+      * **SPI** has a clock, two data lines and one select line per device. It is the fastest of the three and uses the most pins. Good for displays and memory cards.
+
+      So I ask: how much data, how many devices, how many free pins, and what does the sensor support at all?
+
+      I do not connect 5 V signals directly to a 3.3 V pin, unless its datasheet allows it. For a slow signal in one direction a divider of 1 kilo-ohm and 1.8 kilo-ohm is enough: 3.21 V. I2C works in both directions, so there I use a level shifter, or put the pull-ups at 3.3 V if the 5 V module accepts 3.3 V as a 1 and does
+      not have its own pull-ups to 5 V.
+    challenge: elec-microcontrollers-ch-five-volt-echo
+  - id: elec-iq-17
+    type: behavioral
+    difficulty: medium
+    question: "Tell me about a situation in which a hardware task was not safe for you to do, or in which you stopped somebody. What did you do?"
+    keyPoints: ["a concrete situation with a real risk", "stopped before touching anything", "explained the reason without blaming", "found a safe alternative or a qualified person", "changed something for the future"]
+    answer: |
+      Use a real case of your own. An example of the shape:
+
+      *Situation:* In a college project our 5 V adapter failed the evening before the demonstration. A team mate wanted to open it and replace "just the fuse". *Task:* I was responsible for the electronics and had to have the project running in the morning. *Action:* I unplugged the adapter and said that its capacitors can
+      stay charged after unplugging and that none of us was qualified for mains voltage. Then I looked for the real need: 5 V and 1 A. A USB power bank could deliver that. I measured our current first, 0.6 A, and checked the polarity before connecting. *Result:* the demonstration ran on the power bank. The adapter went to electronic waste, and
+      since then a tested spare supply is in our box.
+
+      What interviewers look for: you know your limits, you speak up even under time pressure, and you offer a solution and not only a "no". A weak answer is a story in which the risk was taken and "luckily nothing happened".
+  - id: elec-iq-18
+    type: system-design
+    difficulty: hard
+    question: "Case: a clinic wants to monitor the temperature of a vaccine transport box (2 to 8 degrees) on battery power. Design the device: sensor, circuit, program and power."
+    keyPoints: ["clarify requirements first: range, accuracy, alarm, transport time", "calibrated digital sensor, plausibility check", "sleep most of the time, battery calculation", "fault is an alarm, not a normal value", "log with time, test plan, certified device for real use"]
+    answer: |
+      First I ask: how long is the transport, how accurate must it be, who has to react to an alarm, and is there a rule that demands a **certified** device? For real vaccines the last question can decide everything. I would build a prototype and compare it with a certified logger.
+
+      **Sensor:** digital and calibrated, with an error well below 1 degree, placed next to the vaccine and not at the wall. The program checks each value for plausibility and the checksum, if the sensor has one.
+
+      **Circuit:** a 3.3 V microcontroller, the sensor on I2C with pull-ups, a buzzer through a transistor, an LED, a button with debouncing and a memory chip for the log.
+
+      **Program:** a state machine with `OK`, `WARNING`, `ALARM` and `FAULT`. The alarm starts only after several minutes outside the range, because opening the lid briefly is normal. **Hysteresis** stops it from switching back and forth. A missing sensor leads to `FAULT`, which is also reported loudly. Every value is stored with a time.
+
+      **Power:** the device sleeps and wakes every 10 minutes. An example calculation with assumed values:
+
+      ```text
+      2 s at 80 mA every 600 s    0.267 mA on average
+      sleep current               0.020 mA
+      total                       0.287 mA  ->  2000 mAh / 0.287 mA = about 290 days in theory
+      ```
+
+      The cold reduces the battery capacity, so I plan with half of that and measure the battery voltage.
+
+      **Test:** the decision logic on the PC with recorded values, then the device in a refrigerator next to a reference thermometer, then with the cable pulled out and with an empty battery.
+    challenge: elec-microcontrollers-ch-fan-controller

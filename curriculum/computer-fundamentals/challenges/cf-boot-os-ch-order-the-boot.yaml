@@ -1,0 +1,40 @@
+id: cf-boot-os-ch-order-the-boot
+title: "From the power button to the desktop"
+module: cf-boot-os
+type: arrange-steps
+difficulty: easy
+minutes: 8
+objective: "Order the links of the boot chain and use the order to locate a startup problem."
+lessons: [cf-boot-os]
+instructions: |
+  A laptop with Linux has just been switched on. It has UEFI firmware, the GRUB boot loader and systemd.
+
+  The events between the power button and the desktop are shuffled. Each program in this chain knows only enough to start
+  the next one. Put the chain together again.
+question: "In which order do these events happen?"
+options:
+  - "The kernel, now in control, prepares memory management and drivers and mounts the main file system."
+  - "The running firmware tests the most important hardware (POST)."
+  - "systemd starts the services, and with them the login screen appears."
+  - "GRUB loads the kernel from the disk into RAM and hands over control to it."
+  - "The CPU begins with the firmware, because this program sits in a chip and needs neither RAM contents nor a disk."
+  - "From the mounted file system the kernel starts the first process: systemd, process ID 1."
+  - "The hardware test was passed, so the firmware looks for a boot loader on the disk and starts GRUB."
+answer: "4,1,6,3,0,5,2"
+hints:
+  - "RAM is empty at the start. Which program does not need it to be filled?"
+  - "Follow the hand-over: firmware, boot loader, kernel, first process."
+  - "A process can only be started from a file system that is already mounted."
+explanation: |
+  The chain is **firmware, boot loader, kernel, first process, login screen**. Each link needs the work of the one before it.
+
+  With this order you can place a fault by the last thing you see:
+
+  * Beeps or no picture at all: the firmware's hardware test.
+  * "No bootable device": the firmware works, but it finds no boot loader. Check the disk and the boot order.
+  * A `grub>` prompt: the boot loader runs, but does not find its configuration or the kernel.
+  * "Kernel panic": the kernel is in RAM, but fails, often because it cannot mount the main file system.
+  * The boot stops with a message about a service: systemd is running, one of its services is stuck.
+
+  This is a slightly simplified picture. Many Linux systems first use a small temporary file system in RAM (initramfs) with the
+  drivers that are needed to reach the real disk. The order of the links stays the same.

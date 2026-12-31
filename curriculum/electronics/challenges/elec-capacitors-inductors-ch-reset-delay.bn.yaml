@@ -1,0 +1,26 @@
+title: "Chip কতক্ষণ অপেক্ষা করে?"
+objective: "charge হতে থাকা RC সার্কিট কখন threshold-এ পৌঁছায় তা হিসাব করা এবং যেসব ক্ষেত্রে সূত্র চলে না সেগুলো সামলানো।"
+instructions: |
+  অনেক chip তখনই চালু হয়, যখন তার reset pin নির্দিষ্ট একটা voltage-এ পৌঁছায়। একটা resistor আর একটা capacitor মিলে সেই delay
+  বানায়। শুরুতে capacitor খালি।
+
+  ইনপুট: ডিজাইনের সংখ্যা `n`, তারপর `n`টি লাইনে চারটি করে সংখ্যা: volt-এ supply, kilo-ohm-এ resistor, microfarad-এ capacitor,
+  volt-এ threshold।
+
+  প্রতি ডিজাইনে আউটপুট: millisecond-এ delay, এক দশমিক ঘর পর্যন্ত, যেমন `9.2 ms`। দুটি বিশেষ ক্ষেত্র:
+
+  * threshold 0 বা ঋণাত্মক: `0.0 ms`, chip সঙ্গে সঙ্গেই চালু
+  * threshold supply-র সমান বা বেশি: `never`
+
+  উদাহরণ: `5 10 1 3`-এর time constant 10 ms, আর 3 V-এ পৌঁছায় 9.2 ms পরে।
+hints:
+  - "charge হওয়ার সূত্র v = V x (1 - e^(-t/tau)) থেকে শুরু করুন, আর t বের করুন।"
+  - "e^(-t/tau) = 1 - v/V। natural logarithm, পাইথনে math.log, e-টাকে সরিয়ে দেয়।"
+  - "delay হলো -tau_ms * math.log(1 - threshold / supply)। বিশেষ ক্ষেত্রগুলো আগে দেখুন, কারণ 0 বা ঋণাত্মক সংখ্যার logarithm হয় না।"
+explanation: |
+  `v = V x (1 - e^(-t/tau))` থেকে সময় বের করলে পাই `t = -tau x ln(1 - v/V)`। kilo-ohm গুণ microfarad এমনিতেই millisecond, তাই
+  একক বদলাতে হয় না।
+
+  বিশেষ ক্ষেত্রগুলো শুধু প্রোগ্রামিংয়ের ব্যাপার নয়, পদার্থবিজ্ঞানেরও: রেখাটা supply voltage-এর দিকে এগোয় কিন্তু কখনো পৌঁছায় না, তাই
+  "সমান" হলেও `never`। আসল ডিজাইনে threshold রাখতে হয় supply-র বেশ নিচে। কাছাকাছি গেলে রেখাটা প্রায় সমতল, আর ছোট একটা tolerance-ও
+  সময় অনেকটা বদলে দেয়।

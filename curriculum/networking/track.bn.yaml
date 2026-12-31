@@ -1,0 +1,65 @@
+title: "কম্পিউটার নেটওয়ার্কিং"
+tagline: "আপনার কিবোর্ড থেকে সার্ভার পর্যন্ত আবার ফেরত, একটি packet-এর পিছু নিন আর কোথায় হারাল তা খুঁজে বের করুন।"
+description: "আপনার বানানো প্রতিটি অ্যাপ্লিকেশন নেটওয়ার্কের ওপর নির্ভর করে। এই ট্র্যাকে নেটওয়ার্ক কীভাবে কাজ করে তা স্তরে স্তরে বোঝানো হয়েছে: তার ও Wi-Fi, switch ও VLAN, IP address ও subnet, router, TCP ও UDP, DNS, HTTP ও TLS। আপনি হাতে-কলমে ও পাইথনে subnet হিসাব করবেন, switch ও router-এর ছোট মডেল বানাবেন, আর শেষে শিখবেন আসল নেটওয়ার্কে কাজে লাগে এমন একটি সমস্যা খোঁজার পদ্ধতি। ল্যাবগুলো অফলাইনে চলে। আক্রমণ ও নেটওয়ার্ক সুরক্ষা আছে Cyber Security ট্র্যাকে।"
+outcomes:
+  - "TCP/IP মডেলের প্রতিটি স্তর কী করে এবং কোন ডিভাইস কোন স্তরে কাজ করে তা ব্যাখ্যা করতে পারবেন।"
+  - "একটি address block-কে subnet-এ ভাগ করতে এবং দুটি host সরাসরি কথা বলতে পারে কি না যাচাই করতে পারবেন।"
+  - "switch, router, ARP, DHCP, NAT ও DNS কীভাবে একটি রিকোয়েস্টকে গন্তব্যে পৌঁছায় তা অনুসরণ করতে পারবেন।"
+  - "TCP ও UDP তুলনা করতে এবং handshake, retransmission ও flow control ব্যাখ্যা করতে পারবেন।"
+  - "ping, traceroute, DNS টুল ও packet capture দিয়ে নেটওয়ার্কের ত্রুটি খুঁজে বের করতে পারবেন।"
+readiness:
+  - "URL টাইপ করা থেকে পেজ দেখা পর্যন্ত প্রতিটি ধাপ, প্রতিটি packet-এর address সহ, বর্ণনা করতে পারেন।"
+  - "কোনো ক্যালকুলেটর ওয়েবসাইট ছাড়াই কাগজে একটি ছোট অফিসের address পরিকল্পনা করতে পারেন।"
+  - "কোনো সেটিং বদলানোর আগেই বলতে পারেন সমস্যাটা কোন স্তরে।"
+portfolio:
+  - "একটি ছোট প্রতিষ্ঠানের নেটওয়ার্ক ডিজাইন: diagram, subnet পরিকল্পনা ও কারণসহ।"
+  - "একটি troubleshooting রিপোর্ট, যেখানে প্রতিটি ধাপের প্রমাণ আছে।"
+stages:
+  - id: net-foundations
+    title: "নেটওয়ার্ক ও লোকাল সংযোগ"
+    summary: "নেটওয়ার্ক কী দিয়ে তৈরি, আর পাশাপাশি ডিভাইস কীভাবে কথা বলে।"
+    modules:
+      - id: net-intro
+        title: "কম্পিউটার নেটওয়ার্ক কী?"
+        summary: "LAN, MAN ও WAN, topology, নেটওয়ার্ক ডিভাইস, তার, bandwidth ও latency।"
+      - id: net-models
+        title: "OSI ও TCP/IP মডেল"
+        summary: "স্তর, encapsulation, protocol data unit এবং স্তরে ভাগ করা কেন কাজে দেয়।"
+      - id: net-ethernet-switching
+        title: "Ethernet, Switch ও VLAN"
+        summary: "frame, MAC address, ARP, switch যেভাবে শেখে, loop ও VLAN।"
+      - id: net-wireless
+        title: "তারবিহীন নেটওয়ার্ক"
+        summary: "Wi-Fi channel ও band, interference, access point, নিরাপত্তার ধরন ও মোবাইল নেটওয়ার্ক।"
+  - id: net-ip
+    title: "IP ও Routing"
+    summary: "address, subnet এবং এক নেটওয়ার্ক থেকে আরেকটিতে যাওয়ার পথ।"
+    modules:
+      - id: net-ipv4-subnetting
+        title: "IPv4 Address ও Subnetting"
+        summary: "mask, CIDR, private range, network ও broadcast address, এবং VLSM।"
+      - id: net-ipv6
+        title: "IPv6"
+        summary: "address লেখা, prefix, address-এর ধরন, স্বয়ংক্রিয় configuration এবং IPv4-এর পাশাপাশি চলা।"
+      - id: net-routing
+        title: "Routing"
+        summary: "routing table, longest prefix match, static route, OSPF, BGP ও TTL।"
+      - id: net-dhcp-nat
+        title: "DHCP ও NAT"
+        summary: "ডিভাইস কীভাবে address পায়, আর অনেক ডিভাইস কীভাবে একটি public address ভাগ করে নেয়।"
+  - id: net-applications
+    title: "Transport, অ্যাপ্লিকেশন ও বাস্তব কাজ"
+    summary: "নির্ভরযোগ্য ডেলিভারি, প্রোগ্রামের ব্যবহার করা protocol, আর ত্রুটি খোঁজা।"
+    modules:
+      - id: net-tcp-udp
+        title: "TCP, UDP ও Socket"
+        summary: "port, three-way handshake, sequence number, window, congestion ও socket কোড।"
+      - id: net-dns
+        title: "DNS"
+        summary: "নাম, resolver, record-এর ধরন, caching, TTL এবং নিরাপদে record বদলানো।"
+      - id: net-app-protocols
+        title: "HTTP, TLS ও অন্যান্য Application Protocol"
+        summary: "HTTP-র ভার্সন, TLS কী প্রমাণ করে, আর mail, SSH ও ফাইল পাঠানো।"
+      - id: net-troubleshooting
+        title: "নেটওয়ার্ক ডিজাইন ও Troubleshooting"
+        summary: "ছোট অফিসের নেটওয়ার্ক পরিকল্পনা, আর ping, traceroute, dig ও Wireshark দিয়ে ত্রুটি খোঁজা।"

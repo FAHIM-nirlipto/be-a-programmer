@@ -4,7 +4,7 @@ import { expect, test } from "@playwright/test";
 
 const API = process.env.E2E_API_URL ?? "http://localhost:8095";
 
-const PAGES = ["/dashboard", "/roadmaps", "/roadmaps/java", "/roadmaps/ai-agent-dev", "/roadmaps/blockchain", "/labs", "/labs?lab=chain", "/labs?lab=plan", "/labs?lab=priority", "/roadmaps/project-management", "/learn/agent-loop", "/learn/java-variables",
+const PAGES = ["/dashboard", "/roadmaps", "/roadmaps/java", "/roadmaps/ai-agent-dev", "/roadmaps/blockchain", "/labs", "/labs?lab=chain", "/labs?lab=plan", "/labs?lab=priority", "/labs?lab=git", "/labs?lab=cpu", "/labs?lab=subnet", "/labs?lab=circuit", "/exams", "/roadmaps/project-management", "/roadmaps/computer-fundamentals", "/roadmaps/networking", "/roadmaps/electronics", "/learn/net-ipv4-subnetting", "/learn/elec-logic-gates", "/learn/agent-loop", "/learn/java-variables",
   "/learn", "/challenges", "/debug-lab", "/playground",
   "/projects", "/mentor", "/interview", "/library", "/planner", "/portfolio", "/settings"];
 

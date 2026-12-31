@@ -1,0 +1,30 @@
+title: "DNS প্রশ্নের পিছু নিন"
+objective: "সব cache খালি থাকা অবস্থায় একটি নাম খোঁজার পথ ব্রাউজার থেকে authoritative server পর্যন্ত এবং ফিরতি পথে অনুসরণ করা।"
+instructions: |
+  আপনি ব্রাউজারে `https://www.example.com` খুললেন। সব cache খালি, আর `hosts` ফাইলে নামটির কোনো entry নেই।
+
+  নাম খোঁজার ধাপগুলো এলোমেলো করা আছে। সেগুলো ক্রমে সাজান। খেয়াল রাখুন, প্রতিটি ধাপে কে নতুন কী জানতে পারছে।
+question: "ঘটনাগুলো কোন ক্রমে ঘটে?"
+options:
+  - "যে `com` সার্ভারগুলোর কথা তাকে বলা হয়েছে, recursive resolver তার একটিকে জিজ্ঞেস করে `example.com`-এর name server জানতে পারে।"
+  - "recursive resolver A record-টি সর্বোচ্চ 300 সেকেন্ডের জন্য রেখে দেয় এবং address-টি আপনার কম্পিউটারে ফেরত পাঠায়।"
+  - "ব্রাউজার operating system-এর কাছে `www.example.com`-এর address জানতে চায়।"
+  - "`example.com`-এর এইমাত্র জানা name server-কে জিজ্ঞেস করে recursive resolver পায় A record `203.0.113.10`, TTL 300।"
+  - "recursive resolver-এর cache-ও খালি, তাই সে একটি root server-কে জিজ্ঞেস করে, আর সেটি তাকে `com`-এর সার্ভারগুলোর কাছে পাঠায়।"
+  - "ব্রাউজার operating system-এর কাছ থেকে address পেয়ে `203.0.113.10`-এর port 443-এ connection খোলে।"
+  - "operating system-এর stub resolver নিজের cache-এ কিছু না পেয়ে প্রশ্নটি provider-এর recursive resolver-এর কাছে পাঠায়।"
+hints:
+  - "ব্রাউজার আছে গল্পের দুই প্রান্তেই: সে সবার আগে প্রশ্ন করে, আর সবার শেষে উত্তরটি কাজে লাগায়।"
+  - "আপনার কম্পিউটার জিজ্ঞেস করে মাত্র একটি সার্ভারকে। ঘোরাঘুরির পুরো কাজ করে recursive resolver।"
+  - "নামটি ডান থেকে বামে পড়ুন: root, `com`, `example.com`।"
+explanation: |
+  আপনার কম্পিউটার **একটি** প্রশ্ন করে অপেক্ষা করে। recursive resolver গাছ বেয়ে নিচে নামে: root, `com`, `example.com`। root আর `com`-এর
+  সার্ভার address জানে না, কিন্তু এরপর কার কাছে যেতে হবে তা জানে। চূড়ান্ত উত্তর দেয় শুধু authoritative server।
+
+  একই provider-এর পরের যে গ্রাহক 300 সেকেন্ডের মধ্যে জিজ্ঞেস করবেন, তিনি সরাসরি resolver-এর cache থেকে উত্তর পাবেন। তিনটি ধাপ বাদ
+  যায়, আর root server কিছু টেরই পায় না। এ কারণেই বদলানো একটি record সব জায়গায় একসাথে দেখা যায় না: পুরোনো কপিগুলো TTL শেষ না হওয়া
+  পর্যন্ত বেঁচে থাকে।
+
+  `dig +trace www.example.com` দিয়ে এই পথচলা নিজে দেখতে পারেন। সেখানে recursive resolver-এর কাজটা করে আপনার নিজের কম্পিউটার। আর
+  শেষ ধাপটি খেয়াল করুন: connection শুরু হওয়ার **আগেই** DNS শেষ। নামটির address বের করা না গেলে web server-এ একটি packet-ও যায় না, আর
+  তার log খালি থাকে।

@@ -1,0 +1,47 @@
+id: spring-mvc-ch-request-journey
+title: "The journey of a POST request"
+module: spring-mvc
+type: arrange-steps
+difficulty: medium
+minutes: 10
+objective: "Order what happens inside a Spring Boot application between an incoming JSON request and the response."
+lessons: [spring-mvc, spring-validation]
+instructions: |
+  A client sends `POST /api/books` with a JSON body to a Spring Boot 3.5 application with embedded Tomcat. The controller
+  method looks like this:
+
+  ```java norun
+  @PostMapping
+  @ResponseStatus(HttpStatus.CREATED)
+  public BookResponse create(@Valid @RequestBody CreateBookRequest request) {
+      return bookService.create(request);
+  }
+  ```
+
+  The request is valid and no error occurs. The stations of its journey are shuffled. Bring them into order.
+question: "In which order do these things happen?"
+options:
+  - "For the parameter of the method just found, Jackson turns the JSON body into a `CreateBookRequest`."
+  - "Jackson writes the returned `BookResponse` as JSON into the response with status 201."
+  - "The last filter lets the request pass, and so it reaches the `DispatcherServlet`."
+  - "The method `create` is called with the checked object and returns a `BookResponse`."
+  - "Tomcat reads the HTTP request from the connection and hands it to the first servlet filter."
+  - "Because of `@Valid`, the new `CreateBookRequest` object is checked. All constraints are met."
+  - "With the JSON written, control goes back through the filters to Tomcat, which completes the response."
+  - "The `DispatcherServlet` asks its handler mappings and learns the responsible method: `BookController.create`."
+answer: "4,2,7,0,5,3,1,6"
+hints:
+  - "The filters belong to the servlet container and surround everything that Spring MVC does."
+  - "Spring must know the method before it can know which Java type the JSON should become."
+  - "Jackson appears twice: once before the method (JSON to object) and once after it (object to JSON)."
+explanation: |
+  Read the order as a debugging map. The last station that was reached tells you where to search:
+
+  * **401 or 403**, and your controller has no log line: usually a filter (Spring Security) stopped the request.
+  * **404 or 405**: the handler mapping found no method for this path or for this HTTP method.
+  * **400 with `HttpMessageNotReadableException`**: Jackson could not read the JSON. Validation has not even started.
+  * **400 with `MethodArgumentNotValidException`**: the object exists, but a constraint failed. Your method was not called.
+  * **500** with a stack trace from your package: the method ran and threw an exception.
+
+  The filters stand at both ends: code before `chain.doFilter(...)` runs on the way in, code after it runs on the way out. So a
+  filter is a good place to measure the time of the whole request.

@@ -1,0 +1,113 @@
+id: cf-processes-scheduling-ch-lru-page-faults
+title: "Debugging mission: the LRU that forgets"
+module: cf-processes-scheduling
+type: debugging-mission
+difficulty: medium
+minutes: 25
+objective: Find out why an LRU page simulator counts too many page faults and repair it.
+lessons: [cf-processes-scheduling]
+language: python
+scenario: |
+  In the operating systems lab, a student writes a simulator for **LRU** page replacement. The teacher checks it with the example from
+  the lesson: 3 frames and the pages `1 2 3 1 4 1`. By hand there are **4** page faults. The program does not crash, but it reports 5.
+  With the long reference string from the exercise sheet it reports 15 instead of 12.
+
+  The student swears: "I always remove the first page in the list, and that is the oldest."
+errorOutput: |
+  $ python lru.py
+  frames: 3
+  pages:  1 2 3 1 4 1
+  faults: 5        <- by hand: 4
+hypotheses:
+  - text: The first three accesses are counted as faults, although the frames were still empty.
+    correct: false
+    why: Loading a page for the first time is a page fault too. The hand calculation counts these three as well.
+  - text: A hit does not change the list, so the program removes the page that was loaded first, not the one unused for the longest time.
+    correct: true
+  - text: The check len(memory) == frames comes one page too late, so four pages are kept in three frames.
+    correct: false
+    why: With four frames there would be fewer faults, not more. Print len(memory) and you never see more than 3.
+  - text: The page numbers are strings, so "1" is never found in the list.
+    correct: false
+    why: All entries are strings, so the comparison works. Otherwise the fourth access would be a fault too and the result would be 6.
+rootCause: |
+  The list is in the order of **loading**. A hit is skipped with `continue`, so page 1 stays at the front although it was just used. When page
+  4 arrives, `pop(0)` removes page 1, and the next access to 1 is a fault. That is exactly **FIFO**.
+
+  For LRU, the front must be the page that has not been **used** for the longest time. So on every hit, the page has to move to
+  the end. "Oldest" was the misleading word: loaded longest ago or used longest ago are two different things.
+instructions: |
+  Input: line 1 is the number of frames (at least 1), line 2 the page numbers in the order of their use, separated by spaces. The
+  line may be empty.
+
+  Output: `faults: N`, the number of page faults with LRU.
+
+  1. Follow `1 2 3 1 4 1` with a pencil and write down the list after each access.
+  2. Choose the most likely hypothesis.
+  3. Repair the program. The variable `memory` may stay a list.
+starter: |
+  frames = int(input())
+  pages = input().split()
+
+  memory = []          # the first entry is the next one to go
+  faults = 0
+  for page in pages:
+      if page in memory:
+          continue
+      faults += 1
+      if len(memory) == frames:
+          memory.pop(0)
+      memory.append(page)
+
+  print("faults:", faults)
+hints:
+  - What does the list look like after the fourth access, and what should it look like if page 1 was the last one used?
+  - The faults are handled correctly. Something is missing in the case of a hit.
+  - On a hit, take the page out of the list and put it back at the end, before you continue.
+tests:
+  - name: the example from the lesson
+    input: "3\n1 2 3 1 4 1\n"
+    expected: "faults: 4"
+  - name: the long reference string
+    input: "3\n7 0 1 2 0 3 0 4 2 3 0 3 2 1 2 0 1 7 0 1\n"
+    expected: "faults: 12"
+  - name: enough frames for all pages
+    input: "4\n1 2 3 4 1 2 3 4\n"
+    expected: "faults: 4"
+    hidden: true
+  - name: a single frame
+    input: "1\n5 5 6 5 5\n"
+    expected: "faults: 3"
+    hidden: true
+  - name: a hit in the middle must be moved
+    input: "3\n1 2 3 2 1 4 2 1 3\n"
+    expected: "faults: 5"
+    hidden: true
+  - name: no accesses
+    input: "2\n\n"
+    expected: "faults: 0"
+    hidden: true
+explanation: |
+  Two lines make FIFO into LRU: on a hit, `memory.remove(page)` and `memory.append(page)`. Now the list is always ordered by last use, and
+  `pop(0)` removes the right page.
+
+  Real operating systems do not reorder a list on every memory access; that would be far too slow. The hardware only sets an
+  "accessed" bit for each page, and the kernel uses it for a good approximation of LRU. For your own caches, Python has
+  `functools.lru_cache` and `collections.OrderedDict`.
+solution: |
+  frames = int(input())
+  pages = input().split()
+
+  memory = []          # ordered by last use: the first entry is the next one to go
+  faults = 0
+  for page in pages:
+      if page in memory:
+          memory.remove(page)
+          memory.append(page)
+          continue
+      faults += 1
+      if len(memory) == frames:
+          memory.pop(0)
+      memory.append(page)
+
+  print("faults:", faults)

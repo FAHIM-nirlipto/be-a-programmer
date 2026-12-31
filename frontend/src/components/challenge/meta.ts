@@ -4,6 +4,7 @@ import {
   Code2,
   Database,
   Eye,
+  ListOrdered,
   ListChecks,
   PencilRuler,
   Puzzle,
@@ -36,6 +37,7 @@ export const CHALLENGE_TYPES: Record<ChallengeType, TypeMeta> = {
   "predict-output": { labelKey: "practice.type.predictOutput.label", explainKey: "practice.type.predictOutput.explain", label: "Predict the output", icon: Eye, runnable: false, explain: "Read the code and type exactly what it prints - no running allowed." },
   "multiple-choice": { labelKey: "practice.type.multipleChoice.label", explainKey: "practice.type.multipleChoice.explain", label: "Multiple choice", icon: ListChecks, runnable: false, explain: "Pick the right answer to a concept question." },
   "code-reading": { labelKey: "practice.type.codeReading.label", explainKey: "practice.type.codeReading.explain", label: "Code reading", icon: Search, runnable: false, explain: "Trace unfamiliar code line by line and answer a question about it." },
+  "arrange-steps": { labelKey: "practice.type.arrange.label", explainKey: "practice.type.arrange.explain", label: "Put in order", icon: ListOrdered, runnable: false, explain: "Put the steps into the order in which they really happen." },
 };
 
 export function typeMeta(type: ChallengeType): TypeMeta {

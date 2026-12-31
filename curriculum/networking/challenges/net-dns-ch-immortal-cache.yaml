@@ -1,0 +1,150 @@
+id: net-dns-ch-immortal-cache
+title: "The cache that never forgets"
+module: net-dns
+type: find-bug
+difficulty: medium
+minutes: 20
+objective: "Find two mistakes in the TTL logic of a DNS cache."
+lessons: [net-dns]
+language: python
+instructions: |
+  A company moved its order server three days ago. The TTL is only five minutes, but the busiest branch still gets the old address. A quiet branch with
+  the same software got the new address after a few minutes. The suspicion falls on the self-made DNS cache.
+
+  * **Input**: one event per line, sorted by time (in seconds).
+    * `time set name address ttl`: the record on the authoritative server gets this value from now on.
+    * `time ask name`: a PC asks the cache for the name. The name always exists.
+  * **Output**: for each `ask` one line `time name address source`. `source` is `cache` if the answer came from the cache, and `asked` if the
+    cache had to ask the authoritative server.
+
+  Correct behaviour: an answer that was fetched at time `t` may be used **before** `t + ttl`. From `t + ttl` on, the cache must ask again. How often
+  a name is used does not matter.
+
+  There are **two** mistakes in the program. Find and repair both.
+starter: |
+  import sys
+
+  zone = {}       # name -> (address, ttl), the truth
+  cache = {}      # name -> (address, ttl, expires)
+
+  for line in sys.stdin:
+      parts = line.split()
+      if not parts:
+          continue
+      now = int(parts[0])
+      if parts[1] == "set":
+          zone[parts[2]] = (parts[3], int(parts[4]))
+          continue
+      name = parts[2]
+      if name in cache and now <= cache[name][2]:
+          address, ttl, expires = cache[name]
+          cache[name] = (address, ttl, now + ttl)
+          source = "cache"
+      else:
+          address, ttl = zone[name]
+          cache[name] = (address, ttl, now + ttl)
+          source = "asked"
+      print(now, name, address, source)
+hints:
+  - "The busy branch has the problem, the quiet one does not. What does the program do each time it answers from the cache?"
+  - "The time runs from the moment when the answer was fetched. A hit in the cache must not change expires."
+  - "For the second mistake, look at the moment t + ttl itself, and think about a TTL of 0."
+tests:
+  - name: a busy branch after the move
+    input: |
+      0 set orders 192.0.2.10 300
+      10 ask orders
+      200 set orders 198.51.100.7 300
+      250 ask orders
+      305 ask orders
+      320 ask orders
+    expected: |
+      10 orders 192.0.2.10 asked
+      250 orders 192.0.2.10 cache
+      305 orders 192.0.2.10 cache
+      320 orders 198.51.100.7 asked
+  - name: a quiet branch
+    input: |
+      0 set orders 192.0.2.10 300
+      10 ask orders
+      200 set orders 198.51.100.7 300
+      900 ask orders
+      950 ask orders
+    expected: |
+      10 orders 192.0.2.10 asked
+      900 orders 198.51.100.7 asked
+      950 orders 198.51.100.7 cache
+  - name: exactly at the end of the TTL
+    input: |
+      0 set mail 203.0.113.5 60
+      100 ask mail
+      159 ask mail
+      160 ask mail
+    expected: |
+      100 mail 203.0.113.5 asked
+      159 mail 203.0.113.5 cache
+      160 mail 203.0.113.5 asked
+  - name: a TTL of 0 is never served from the cache
+    input: |
+      0 set test 203.0.113.9 0
+      5 ask test
+      5 ask test
+      6 ask test
+    expected: |
+      5 test 203.0.113.9 asked
+      5 test 203.0.113.9 asked
+      6 test 203.0.113.9 asked
+    hidden: true
+  - name: two names have separate times, and a new TTL counts only after the next question
+    input: |
+      0 set a 192.0.2.1 100
+      0 set b 192.0.2.2 1000
+      1 ask a
+      1 ask b
+      50 set a 192.0.2.3 10
+      99 ask a
+      101 ask a
+      110 ask a
+      111 ask a
+      999 ask b
+    expected: |
+      1 a 192.0.2.1 asked
+      1 b 192.0.2.2 asked
+      99 a 192.0.2.1 cache
+      101 a 192.0.2.3 asked
+      110 a 192.0.2.3 cache
+      111 a 192.0.2.3 asked
+      999 b 192.0.2.2 cache
+    hidden: true
+explanation: |
+  **Mistake 1:** at every hit, the program set `expires` to `now + ttl` again. As long as somebody asks at least every five minutes, the entry never
+  expires. That is why the busy branch was hit. This logic is right for a login session, which should live while it is used, but wrong for a copy of
+  data that somebody else can change.
+
+  **Mistake 2:** `now <= expires` uses the entry one moment too long. With a TTL of 0, which means "do not store", it even returned stored answers within
+  the same second.
+
+  The last test shows why the TTL must be lowered *early*: the change at 50 brought a short TTL, but the resolver still followed the old one until 101.
+solution: |
+  import sys
+
+  zone = {}       # name -> (address, ttl), the truth
+  cache = {}      # name -> (address, ttl, expires)
+
+  for line in sys.stdin:
+      parts = line.split()
+      if not parts:
+          continue
+      now = int(parts[0])
+      if parts[1] == "set":
+          zone[parts[2]] = (parts[3], int(parts[4]))
+          continue
+      name = parts[2]
+      if name in cache and now < cache[name][2]:
+          address = cache[name][0]
+          source = "cache"
+      else:
+          address, ttl = zone[name]
+          cache[name] = (address, ttl, now + ttl)
+          source = "asked"
+      print(now, name, address, source)

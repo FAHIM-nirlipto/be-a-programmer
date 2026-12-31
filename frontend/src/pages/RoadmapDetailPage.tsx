@@ -114,13 +114,20 @@ export default function RoadmapDetailPage() {
                 ))}
               </p>
             )}
-            {lab && (
-              <Button asChild variant="outline" className="mt-5">
-                <Link to={`/labs?lab=${lab.lab}`}>
-                  <FlaskConical /> {msg(lab.labelKey)}
+            <div className="mt-5 flex flex-wrap gap-2">
+              {lab && (
+                <Button asChild variant="outline">
+                  <Link to={`/labs?lab=${lab.lab}`}>
+                    <FlaskConical /> {msg(lab.labelKey)}
+                  </Link>
+                </Button>
+              )}
+              <Button asChild variant="outline">
+                <Link to={`/exams?track=${t.id}`}>
+                  <GraduationCap /> {msg("exams.trackLink")}
                 </Link>
               </Button>
-            )}
+            </div>
           </div>
           <div className="w-full shrink-0 rounded-2xl border border-border bg-bg p-4 md:w-60">
             <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">{msg("learn.shared.yourProgress")}</p>

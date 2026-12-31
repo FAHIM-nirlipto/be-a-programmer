@@ -70,4 +70,26 @@ class AuthIntegrationTest extends IntegrationTestBase {
         assertThat(me.at("/profile/language").asText()).isEqualTo("bn");
         assertThat(me.at("/profile/onboarded").asBoolean()).isTrue();
     }
+
+    @Test
+    void passwordChangeNeedsTheCurrentPassword() throws Exception {
+        String token = newLearner();
+        String username = getJson("/api/me", token).at("/user/username").asText();
+        mvc.perform(auth(post("/api/me/password"), token).contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(Map.of("currentPassword", "not-this-one", "newPassword", "new-password-1"))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.fields.currentPassword").exists());
+        mvc.perform(auth(post("/api/me/password"), token).contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(Map.of("currentPassword", "password123", "newPassword", "short"))))
+                .andExpect(status().isBadRequest());
+        mvc.perform(auth(post("/api/me/password"), token).contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(Map.of("currentPassword", "password123", "newPassword", "new-password-1"))))
+                .andExpect(status().isNoContent());
+        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(Map.of("username", username, "password", "password123"))))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(Map.of("username", username, "password", "new-password-1"))))
+                .andExpect(status().isOk());
+    }
 }

@@ -1,0 +1,61 @@
+id: net-tcp-udp-ch-count-the-bytes
+title: "Which numbers are in the segments?"
+module: net-tcp-udp
+type: predict-output
+difficulty: medium
+minutes: 15
+objective: "Calculate sequence and acknowledgement numbers from the handshake to the first FIN."
+lessons: [net-tcp-udp]
+language: python
+instructions: |
+  The program follows a short connection. The client starts with 100, the server with 700. The client sends a request of 50 bytes, the server an answer of
+  200 bytes, and then the client says goodbye. `next_seq` holds, for each side, the number of its next byte.
+
+  Write down what the program prints, seven lines. Work with paper, not with the Playground.
+code: |
+  next_seq = {"client": 100, "server": 700}
+
+  def segment(sender, other, flags, length):
+      seq = next_seq[sender]
+      ack = next_seq[other] if "ACK" in flags else "-"
+      next_seq[sender] += length
+      if "SYN" in flags or "FIN" in flags:
+          next_seq[sender] += 1
+      print(sender, flags, seq, ack)
+
+  segment("client", "server", "SYN", 0)
+  segment("server", "client", "SYN-ACK", 0)
+  segment("client", "server", "ACK", 0)
+  segment("client", "server", "ACK", 50)
+  segment("server", "client", "ACK", 200)
+  segment("client", "server", "FIN-ACK", 0)
+  segment("server", "client", "ACK", 0)
+answer: |
+  client SYN 100 -
+  server SYN-ACK 700 101
+  client ACK 101 701
+  client ACK 101 701
+  server ACK 701 151
+  client FIN-ACK 151 901
+  server ACK 901 152
+hints:
+  - "Keep two columns on paper: the next number of the client and the next number of the server. Change only the column of the sender."
+  - "A pure ACK without data does not use up a number. That is why the third and the fourth line have the same numbers."
+  - "SYN and FIN each count as one byte."
+explanation: |
+  ```text
+  sent                 next client   next server
+  start                    100           700
+  SYN                      101           700
+  SYN-ACK                  101           701
+  ACK                      101           701
+  50 bytes                 151           701
+  200 bytes                151           901
+  FIN-ACK                  152           901
+  ```
+
+  The ACK number is always the next number of the *other* side. In the last line, the server confirms the FIN with 152, although the client sent only 50 bytes
+  of data: 100 + SYN 1 + data 50 + FIN 1 = 152.
+
+  Wireshark shows relative numbers by default, so a connection seems to start at 0. The differences stay the same, and they are what counts: with
+  them you can see whether data is missing. The server could still send data here, because each direction is closed separately.

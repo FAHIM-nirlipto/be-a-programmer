@@ -1,0 +1,106 @@
+id: net-models-ch-frame-count
+title: How many frames does a message need?
+module: net-models
+type: write-code
+difficulty: medium
+minutes: 25
+objective: Divide a message into TCP segments and count every byte that the layers add.
+lessons: [net-models]
+language: python
+instructions: |
+  Read two whole numbers from one line: the size of a message in bytes and the MTU of the link, for example `3000 1500`.
+  The MTU is the largest IP packet that fits into one frame.
+
+  Sizes of the headers:
+
+  * TCP header 20 bytes, IP header 20 bytes. Both are inside the MTU.
+  * Ethernet header 14 bytes and checksum 4 bytes. Both are outside the MTU.
+  * An Ethernet frame carries at least 46 bytes. If the IP packet is smaller, it is filled up (padding) to 46 bytes.
+
+  Every segment is filled completely before the next one starts. Print the number of frames, the bytes of all frames together
+  and the share of the message in them, with one decimal:
+
+  ```text
+  frames 3
+  bytes 3174
+  efficiency 94.5%
+  ```
+
+  This is the result for `3000 1500`. A message of 0 bytes needs 0 frames and 0 bytes, with an efficiency of `0.0%`.
+starter: |
+  message, mtu = map(int, input().split())
+
+  frames = 0
+  total = 0
+  # TODO: how much of the message fits into one packet?
+  # TODO: go through the segments and add the size of each frame
+
+  print("frames", frames)
+hints:
+  - The room for data is the MTU minus the two headers that are inside the packet.
+  - "Use a while loop: take as much as fits, build the packet size, then the frame size, and subtract what you took."
+  - "The frame size is 14 + max(46, 40 + piece) + 4."
+tests:
+  - name: example from the text
+    input: "3000 1500\n"
+    expected: |
+      frames 3
+      bytes 3174
+      efficiency 94.5%
+  - name: exactly one full packet
+    input: "1460 1500\n"
+    expected: |
+      frames 1
+      bytes 1518
+      efficiency 96.2%
+  - name: one byte too many starts a new, padded frame
+    input: "1461 1500\n"
+    expected: |
+      frames 2
+      bytes 1582
+      efficiency 92.4%
+  - name: a single key press
+    input: "1 1500\n"
+    expected: |
+      frames 1
+      bytes 64
+      efficiency 1.6%
+    hidden: true
+  - name: nothing to send
+    input: "0 1500\n"
+    expected: |
+      frames 0
+      bytes 0
+      efficiency 0.0%
+    hidden: true
+  - name: smaller MTU, as in a tunnel
+    input: "10000 1400\n"
+    expected: |
+      frames 8
+      bytes 10464
+      efficiency 95.6%
+    hidden: true
+explanation: |
+  With an MTU of 1500, a packet has room for 1460 bytes of data. 3000 bytes therefore need three segments: 1460, 1460 and 80. Each
+  one costs 20 + 20 + 14 + 4 = 58 bytes of headers, together 174.
+
+  Two borders deserve attention. 1461 bytes need a second frame for a single byte. And this byte makes a packet of only 41 bytes, which
+  Ethernet fills up to 46, so the frame has 64 bytes, the smallest size Ethernet allows. That is why a program that sends every key press on
+  its own uses the line so badly.
+solution: |
+  message, mtu = map(int, input().split())
+
+  room = mtu - 40
+  frames = 0
+  total = 0
+  left = message
+  while left > 0:
+      piece = min(left, room)
+      total += 14 + max(46, 40 + piece) + 4
+      frames += 1
+      left -= piece
+
+  efficiency = message / total * 100 if total else 0
+  print("frames", frames)
+  print("bytes", total)
+  print(f"efficiency {efficiency:.1f}%")

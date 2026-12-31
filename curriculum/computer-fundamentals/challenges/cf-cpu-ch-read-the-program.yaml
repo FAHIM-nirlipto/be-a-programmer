@@ -1,0 +1,74 @@
+id: cf-cpu-ch-read-the-program
+title: What does this machine program calculate?
+module: cf-cpu
+type: code-reading
+difficulty: medium
+minutes: 15
+objective: Trace a loop in machine instructions, recognise its purpose and find the input that breaks it.
+lessons: [cf-cpu]
+language: python
+instructions: |
+  You find a program for the small machine from the lesson, without any comment. Trace the first two rounds in a table with
+  the columns PC, ACC, cell 11 and cell 12. Then answer the question.
+
+  `JZ a` jumps to address a if the accumulator is 0. `JMP a` always jumps.
+code: |
+  memory = [
+      ("LOAD", 11),   # 0
+      ("JZ", 8),      # 1
+      ("SUB", 13),    # 2
+      ("STORE", 11),  # 3
+      ("LOAD", 12),   # 4
+      ("ADD", 10),    # 5
+      ("STORE", 12),  # 6
+      ("JMP", 0),     # 7
+      ("OUT", 12),    # 8
+      ("HALT", 0),    # 9
+      6,              # 10
+      4,              # 11
+      0,              # 12
+      1,              # 13
+  ]
+
+  pc, acc = 0, 0
+  while True:
+      op, a = memory[pc]
+      pc += 1
+      if op == "LOAD":
+          acc = memory[a]
+      elif op == "STORE":
+          memory[a] = acc
+      elif op == "ADD":
+          acc += memory[a]
+      elif op == "SUB":
+          acc -= memory[a]
+      elif op == "JMP":
+          pc = a
+      elif op == "JZ" and acc == 0:
+          pc = a
+      elif op == "OUT":
+          print(memory[a])
+      elif op == "HALT":
+          break
+question: What does the program print, and what happens if cell 11 contains -1 instead of 4?
+options:
+  - "It prints 24. With -1 it never reaches HALT."
+  - "It prints 24. With -1 it prints -6."
+  - "It prints 10. With -1 it prints 5."
+  - "It prints 30, because the loop runs once more after the zero. With -1 it prints 0."
+answer: 0
+hints:
+  - "Cell 11 changes in every round. In which direction, and by how much?"
+  - "Cell 12 grows by the same amount in every round. Where does this amount come from?"
+  - "JZ asks for exactly 0. Which values does cell 11 take if it starts at -1?"
+explanation: |
+  Cell 11 is a counter: 4, 3, 2, 1, 0. In each round the program adds cell 10, which is 6, to cell 12. After four rounds cell 12
+  contains 6 + 6 + 6 + 6 = **24**. It is a multiplication by repeated addition, as it was done on small processors
+  without a multiply instruction.
+
+  The test is at the **beginning** of the loop. So with 0 in cell 11 the result is 0, and there is no round too many. That
+  excludes the 30.
+
+  With -1 the counter goes -1, -2, -3 and so on. It moves away from zero, so `JZ` never jumps. In this simulator the loop is endless,
+  because Python integers have no limit. In a real CPU with a fixed width the counter would overflow at some time and reach 0
+  after a very long way around. A better program checks the sign first, or it jumps on "zero or negative".

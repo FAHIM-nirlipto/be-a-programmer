@@ -1,0 +1,194 @@
+id: elec-room-monitor
+title: Room Monitor with Alarm
+track: electronics
+level: intermediate
+hours: 18
+summary: >
+  Build a USB powered room monitor with a microcontroller and a temperature sensor. It shows the temperature and switches an alarm
+  with hysteresis, so that it does not flutter at the limit. The control logic is written and tested in Python before it moves to
+  the board. A free simulator is enough for the whole project.
+scenario: |
+  A small online shop (fictional) keeps its router and a mini server in a storeroom. In April the room gets hot, and nobody notices
+  until the server switches itself off. The owner wants a small device on the shelf that shows the temperature and gives an alarm
+  above 30 °C. His last gadget had only one limit. At 30 °C it beeped on and off all night, so somebody pulled the plug.
+
+  You build a device that people leave switched on. The logic has to be right before the first wire is connected, so you test it in
+  Python with recorded and invented values.
+
+  Build it with a microcontroller board on a USB port, or in a free simulator for microcontroller circuits. Check first which parts
+  the simulator offers. With another sensor only the conversion changes, not the logic.
+
+  The lessons up to *AC Signals and Filters* give you dividers and filters. The lesson *Microcontrollers and Sensors* explains pins, ADC and the main loop; read it
+  before milestone 3.
+functional:
+  - The device measures the temperature at least once per second
+  - It shows temperature and state on a display or on the serial output, at least every two seconds
+  - "The alarm switches on at 30.0 °C or more, and off at 28.0 °C or less; in between it keeps its state"
+  - A calm average of several samples is used, so that one noisy value does not switch the alarm
+  - "A value outside 0 to 50 °C is reported as FAULT, not as a temperature, and is not used for the average"
+  - FAULT is clearly different from ALARM, and the device recovers by itself when the sensor is back
+nonFunctional:
+  - Power comes only from USB (5 V); the server, its power supply and the mains wiring are not touched
+  - "No pin delivers more current than the board documentation recommends, and every LED has its own resistor"
+  - "On a 3.3 V board the sensor is supplied with 3.3 V, so that its output can never exceed the limit of the pin"
+  - The control logic does not know pins or hardware and has automatic tests
+  - The main loop never waits for longer than the sample interval
+  - Limits and intervals are named constants in one place
+architecture: |
+  The example uses a 5 V board with a 10-bit ADC and an analogue sensor of the TMP36 type. Its output is typically 750 mV at 25 °C and
+  rises by 10 mV per degree. Check this, the supply range and the pin order in the datasheet: a sensor connected the wrong way round
+  gets hot enough to burn your finger.
+
+  ```text
+    USB ---> +-------------------+
+             | microcontroller   |
+             |               5V  |-----------+
+             |                   |           |
+             |                   |       [ TMP36 ]
+             |               A0  |<--+---- out
+             |                   |   |       |
+             |                   | [100k]    |
+             |                   |   |       |
+             |              GND  |---+-------+-------+
+             |                   |                   |
+             |               D8  |---[ 330 ]---LED---+    alarm, cathode to GND
+             |                   |
+             |          serial   |---> computer or display
+             +-------------------+
+  ```
+
+  The 100 kΩ resistor pulls the input to 0 V when the sensor wire comes off. Without it the pin floats and may show a value that looks
+  perfectly normal. At 1 V it takes only 10 µA from the sensor; check in the datasheet that its output can deliver this.
+
+  Keep the parts of the program separate. Only the first and the last box know the hardware:
+
+  ```text
+   read ADC --> convert to degrees --> plausible? --> average --> hysteresis --> show, LED
+                                          |                          ^
+                                          +--> FAULT                 | remembers its state
+  ```
+
+  The logic has a memory of one word, ON or OFF:
+
+  ```text
+   alarm
+    ON            +-----<-----------+-------
+                  |                 |
+                  v                 ^
+                  |                 |
+    OFF  ---------+----->-----------+
+                 28 °C             30 °C        temperature -->
+  ```
+
+  ```text
+  CONTROL VALUES (5.00 V reference, millivolt = raw x 5000 / 1024, degrees = (millivolt - 500) / 10)
+  raw     degrees    state before    state after
+  154      25.2      OFF             OFF
+  163      29.6      OFF             OFF
+  164      30.1      OFF             ON
+  160      28.1      ON              ON
+  159      27.6      ON              OFF
+  0       -50.0      OFF             FAULT
+  1023    449.5      ON              FAULT
+  ```
+
+  One ADC step is 4.88 mV, about half a degree. More decimals on the display would only pretend to be accurate.
+
+  A small buzzer can replace or join the LED if its current fits the pin. If it needs more, or has a coil, use a transistor and a
+  protection diode.
+tasks:
+  - Write down the rules for ALARM, OK and FAULT in one table before you write any code
+  - Calculate the sensor voltage, the raw value and the LED resistor by hand
+  - "Write the Python functions for conversion, plausibility, average and hysteresis, without any hardware in them"
+  - Test the logic with the control values, with a slow rise and fall, and with noise around both limits
+  - "Decide what happens to the alarm after a FAULT and at the start between the two limits, and write a test for it"
+  - Write a version with a single limit and count how often each version switches with the same noisy values
+  - Build the smallest circuit first and print only the raw value of the sensor
+  - Move the logic to the board and compare its output with Python for the same raw values
+  - Measure the 5 V supply of the board with a multimeter and enter the real reference voltage
+  - Pull the output wire of the sensor out while the device is running and put it back
+  - Let it run for at least two hours and record temperature and state changes
+milestones:
+  - id: m1
+    title: Rules and numbers
+    description: The behaviour is decided and calculated.
+    acceptance:
+      - The table of rules covers every state and the behaviour exactly at 28.0 and 30.0 degrees
+      - "The hand calculation gives 750 mV and a raw value of about 154 at 25 °C"
+      - "The LED current is calculated: about 9 mA with 330 ohm and a red LED on 5 V"
+      - Supply range, output voltage and pin order of the sensor are noted from its datasheet
+  - id: m2
+    title: Logic proven in Python
+    description: No hardware yet, but full confidence in the behaviour.
+    acceptance:
+      - All seven control values pass as automatic tests
+      - "A rise from 25 to 32 °C and back to 25 °C switches the alarm exactly once on and once off"
+      - "Values that jump between 29.5 and 30.5 °C switch the alarm once, while the single-limit version switches many times"
+      - A FAULT in the middle of a series does not change the average that follows
+      - The decisions for the start and for the time after a FAULT are written down and tested
+  - id: m3
+    title: Working device
+    description: Board or simulator shows the same behaviour as the tests.
+    acceptance:
+      - Raw value, temperature and state appear at least every two seconds
+      - "At least five raw values give the same temperature and state on the board as in Python, apart from rounding"
+      - Warming the sensor with a dry hand or moving the slider in the simulator raises the value; the alarm can be triggered with lowered limits
+      - Without the sensor wire the device behaves as described in your rules, and it recovers by itself
+      - Nothing on the board gets warm, and no lighter or hair dryer was used for testing
+  - id: m4
+    title: Trusted
+    description: The owner could leave it on the shelf.
+    acceptance:
+      - The record of at least two hours shows no unwanted switching
+      - The displayed value was compared with a second thermometer, and the difference is stated
+      - "The effect of the supply voltage is explained: with a real 4.75 V and an assumed 5.00 V, 25 °C is shown as about 28.9 °C"
+      - A page for the owner explains OK, ALARM and FAULT without technical terms
+readme: |
+  # Room Monitor with Alarm
+
+  Real board / simulator: | Board: | Sensor: | Date:
+
+  ## What it does
+  <three sentences, one photo or screenshot>
+
+  ## Rules
+  | State before | Condition | State after | LED | Text |
+  |---|---|---|---|---|
+
+  ## Safety
+  USB power only. Unplug USB before you change the wiring. Check the sensor pins twice.
+  Do not open or wire anything on the server or in the socket.
+
+  ## Circuit
+  <schematic> | Pins: | LED resistor and current: | Sensor supply:
+
+  ## Calculation
+  | Temperature | Sensor voltage | Raw value |
+  |---|---|---|
+
+  ## Logic and tests
+  How to run the Python tests:
+  | Test | What it proves | Result |
+  |---|---|---|
+
+  ## Python and board compared
+  | Raw value | Python | Board | Same? |
+  |---|---|---|---|
+
+  ## Long run
+  Duration: | Lowest / highest value: | State changes: | Second thermometer:
+
+  ## For the owner
+  <half a page: what does the light mean, what should I do?>
+
+  ## Limits and next steps
+reviewChecklist:
+  - The logic can be tested without a board, and the tests really fail when one limit is changed
+  - "Exactly 28.0 and exactly 30.0 degrees have a defined result"
+  - "FAULT cannot be mistaken for a cold or hot room"
+  - The sensor supply fits the limit of the input pin
+  - Every LED has a resistor, and no motor, relay or strong buzzer hangs directly on a pin
+  - The number of decimals on the display fits the resolution of the measurement
+  - "The program does not stop in a long delay; it still reacts when the sensor fails"
+  - Simulated and measured values are clearly marked
+  - The device is a warning aid and is not described as a certified fire or safety alarm

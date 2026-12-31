@@ -1,0 +1,109 @@
+id: net-tcp-udp-ch-cut-the-stream
+title: "Cut the stream into messages"
+module: net-tcp-udp
+type: complete-code
+difficulty: medium
+minutes: 25
+objective: "Rebuild complete messages from the random pieces that recv() returns."
+lessons: [net-tcp-udp]
+language: python
+instructions: |
+  A chat program sends each message as `length:text`, for example `5:hello`. The number says how many characters of text follow after the colon.
+  TCP delivers a stream, so one `recv()` may return half a message, or two and a half.
+
+  * **Input**: each line is the piece that one call of `recv()` returned. No piece is empty, and none starts or ends with a space.
+  * **Output**: as soon as a message is complete, print `chunk n: [text]`, where `n` is the number of the piece (starting at 1) that completed
+    it. After all pieces, print `left over: k characters` for the rest that is not a complete message.
+
+  Notes:
+
+  * The text may contain digits, spaces and colons. Only the **first** colon after the length is a separator.
+  * The length can be `0`.
+  * The border between two pieces can be anywhere, even inside the number.
+
+  Complete the part marked with TODO.
+starter: |
+  import sys
+
+  buffer = ""
+  for number, piece in enumerate(sys.stdin.read().splitlines(), start=1):
+      buffer += piece
+      while ":" in buffer:
+          length, rest = buffer.split(":", 1)
+          # TODO: stop if the text is not complete yet.
+          # Otherwise print the message and remove it from the buffer.
+          break
+
+  print("left over:", len(buffer), "characters")
+hints:
+  - "rest contains everything after the first colon. When does it hold the whole text?"
+  - "If len(rest) is smaller than int(length), leave the while loop and wait for the next piece. Do not change the buffer."
+  - "The text is rest[:n], and the new buffer is rest[n:]. The loop then looks for the next message in the same piece."
+tests:
+  - name: one piece, one message
+    input: "5:hello\n"
+    expected: |
+      chunk 1: [hello]
+      left over: 0 characters
+  - name: a message in two pieces and another one behind it
+    input: |
+      5:he
+      llo3:yes
+    expected: |
+      chunk 2: [hello]
+      chunk 2: [yes]
+      left over: 0 characters
+  - name: three messages in one piece
+    input: "3:one3:two5:three\n"
+    expected: |
+      chunk 1: [one]
+      chunk 1: [two]
+      chunk 1: [three]
+      left over: 0 characters
+  - name: the number itself is cut, and the text contains a colon and digits
+    input: |
+      1
+      1:ab:cd
+      ef 123
+    expected: |
+      chunk 3: [ab:cdef 123]
+      left over: 0 characters
+    hidden: true
+  - name: the connection ends in the middle of a message
+    input: "4:name9:incompl\n"
+    expected: |
+      chunk 1: [name]
+      left over: 9 characters
+    hidden: true
+  - name: empty messages
+    input: "0:2:ok0:\n"
+    expected: |
+      chunk 1: []
+      chunk 1: [ok]
+      chunk 1: []
+      left over: 0 characters
+    hidden: true
+explanation: |
+  The buffer is the heart of the solution. New pieces are attached at the end, and complete messages are taken from the front. The inner loop is
+  a `while`, because one piece can complete several messages.
+
+  Two cases are easy to forget. If the text is not complete, the buffer must stay **unchanged**, including the number, because the next piece continues it.
+  And the split must happen only at the first colon: `split(":")` without the `1` would destroy `ab:cd`.
+
+  Real protocols work the same way. HTTP/1.1 announces the length of the body in the header `Content-Length`. The length there counts **bytes**, not
+  characters, and in Bangla text one character needs several bytes. Real code also limits the length, otherwise a stranger can fill your memory with `9999999999:`.
+solution: |
+  import sys
+
+  buffer = ""
+  for number, piece in enumerate(sys.stdin.read().splitlines(), start=1):
+      buffer += piece
+      while ":" in buffer:
+          length, rest = buffer.split(":", 1)
+          size = int(length)
+          if len(rest) < size:
+              break
+          print(f"chunk {number}: [{rest[:size]}]")
+          buffer = rest[size:]
+
+  print("left over:", len(buffer), "characters")

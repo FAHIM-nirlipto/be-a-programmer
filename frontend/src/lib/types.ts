@@ -333,7 +333,8 @@ export type ChallengeType =
   | "sql"
   | "predict-output"
   | "multiple-choice"
-  | "code-reading";
+  | "code-reading"
+  | "arrange-steps";
 export type Difficulty = "easy" | "medium" | "hard";
 
 export interface ChallengeSummary {
@@ -691,6 +692,77 @@ export interface Portfolio {
     milestonesTotal: number;
   }[];
   studyMinutes: number;
+  exams: ExamSummary[];
+}
+
+// ------------------------------------------------------------------ exams
+
+export interface ExamSummary {
+  id: number;
+  trackId: string;
+  trackTitle: string;
+  /** Missing for the final exam of a track. */
+  stageId?: string | null;
+  stageTitle?: string | null;
+  startedAt: string;
+  open: boolean;
+  submitted: boolean;
+  score: number;
+  theoryScore: number;
+  practicalScore?: number | null;
+  passed: boolean;
+}
+
+export interface ExamQuestion {
+  key: string;
+  type: "choice" | "output";
+  question: string;
+  code?: string | null;
+  options?: string[] | null;
+}
+
+export interface ExamTask {
+  id: string;
+  title: string;
+  instructions: string;
+  language: string;
+  starter: string;
+  dataset?: string | null;
+  publicTests: { name: string; input: string; expected: string }[];
+  hiddenTestCount: number;
+}
+
+export interface ExamView {
+  summary: ExamSummary;
+  secondsLeft: number;
+  passMark: number;
+  practicalMinimum: number;
+  questions: ExamQuestion[];
+  tasks: ExamTask[];
+}
+
+export interface ExamQuestionResult {
+  key: string;
+  correct: boolean;
+  correctIndex?: number | null;
+  correctAnswer?: string | null;
+  explanation?: string | null;
+}
+
+export interface ExamTaskResult {
+  id: string;
+  passed: boolean;
+  score: number;
+  message: string;
+}
+
+export interface ExamResult {
+  summary: ExamSummary;
+  late: boolean;
+  questions: ExamQuestionResult[];
+  tasks: ExamTaskResult[];
+  revise: { lessonId: string; title: string }[];
+  reward: Reward;
 }
 
 export interface Coverage {

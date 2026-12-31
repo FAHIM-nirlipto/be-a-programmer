@@ -1,0 +1,44 @@
+id: elec-series-parallel-ch-loaded-divider
+title: What is left under load?
+module: elec-series-parallel
+type: predict-output
+difficulty: medium
+minutes: 15
+objective: Predict the output voltage of a voltage divider for different loads by hand.
+lessons: [elec-series-parallel]
+language: python
+instructions: |
+  A divider with 1 kΩ on top and 2 kΩ below is connected to 9 V. The program calculates the output without a load and then with
+  two different loads. Work it out on paper and write the exact output, three lines.
+
+  ```text
+   9 V ---[ 1k ]---+------ out
+                   |     |
+                 [2k]  [load]
+                   |     |
+                  GND   GND
+  ```
+code: |
+  def out_voltage(load):
+      lower = 2000
+      if load is not None:
+          lower = lower * load / (lower + load)
+      return 9 * lower / (1000 + lower)
+
+  for load in (None, 2000, 1000):
+      print(load, round(out_voltage(load), 1))
+answer: |
+  None 6.0
+  2000 4.5
+  1000 3.6
+hints:
+  - Without a load the lower resistor has two of the three kilo-ohms.
+  - A load of 2 kΩ parallel to 2 kΩ leaves 1 kΩ below. Now top and bottom are equal.
+  - "For the last line: 2 x 1 / (2 + 1) = 0.667 kilo-ohm below, and 1.667 kilo-ohm in total."
+explanation: |
+  * No load: 9 V × 2 / 3 = 6.0 V.
+  * 2 kΩ: the lower part becomes 1 kΩ, so 9 V × 1 / 2 = 4.5 V.
+  * 1 kΩ: the lower part becomes 2/3 kΩ, so 9 V × (2/3) / (5/3) = 9 V × 0.4 = 3.6 V.
+
+  The ratio on the label of a divider is only true without a load. `print` writes `None` for the first case, and `round` with one
+  decimal keeps the `.0` of a float.

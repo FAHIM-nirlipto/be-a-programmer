@@ -13,7 +13,7 @@ objectives:
   - Give and receive code review, and use issues to plan work.
   - Write professional commit messages and a useful README.
   - Explain what continuous integration (CI) checks do on a pull request.
-challenges: [fund-git-ch-which-command]
+challenges: [fund-git-ch-which-command, fund-git-ch-from-branch-to-merge]
 quiz:
   - type: choice
     question: What is `origin` in `git push origin main`?

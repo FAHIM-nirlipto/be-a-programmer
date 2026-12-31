@@ -1,0 +1,134 @@
+title: "Packet Simulator: পাইথনে host, switch আর router"
+summary: |
+  শুধু পাইথনে একটা simulator লিখুন, যেখানে host, switch আর router মেমোরির ভেতরেই frame আদান-প্রদান করে। এতে থাকবে ARP, MAC শেখা, longest
+  prefix দিয়ে routing আর TTL। প্রতিটি ধাপ সে প্রিন্ট করবে, যাতে দেখা যায় একটা packet কেন পৌঁছাল, বা কোথায় হারাল।
+scenario: |
+  কুমিল্লার কাল্পনিক একটা polytechnic-এ networking কোর্সের শিক্ষিকার আছে 40 জন শিক্ষার্থী আর দুটি পুরোনো switch। প্রতি বছর একই প্রশ্ন আসে: "PC
+  সার্ভারের কথা না জিজ্ঞেস করে router-এর কথা জিজ্ঞেস করে কেন?", "MAC address বদলায় কে?", "প্রথম ping-এ বেশি সময় লাগে কেন?" তিনি এমন একটা
+  প্রোগ্রাম চান যা এসব প্রশ্নের উত্তর দেবে একটা trace দেখিয়ে, যেকোনো ল্যাপটপে, administrator অধিকার ছাড়া, নেটওয়ার্ক ছাড়া।
+
+  Simulator-কে অন্তত এই নেটওয়ার্কটা চালাতে হবে:
+
+  ```text
+   A 192.168.1.10 --1[     ]                                        [     ]1-- C 192.168.2.10
+   B 192.168.1.20 --2[ SW1 ]3-- R1 ---------- 10.0.0.0/30 ------ R2 --2[ SW2 ]
+                               .1.1   10.0.0.1          10.0.0.2   .2.1
+
+   LAN 1: 192.168.1.0/24, gateway 192.168.1.1 (R1)
+   LAN 2: 192.168.2.0/24, gateway 192.168.2.1 (R2)
+  ```
+
+  Trace দেখতে এমন হতে পারে (format আপনি ঠিক করবেন):
+
+  ```text
+   #1  A    ARP request  who has 192.168.1.1?            broadcast
+   #2  SW1  learn A on port 1, flood to 2 3
+   #3  B    ARP request is not for me, ignored
+   #4  R1   ARP reply    192.168.1.1 is at 02:00:00:00:01:01
+  ```
+
+  প্রোগ্রামটা কাজ করে শুধু মেমোরির অবজেক্ট নিয়ে। সে কোনো socket খোলে না, আসল নেটওয়ার্কেও কিছু পাঠায় না।
+functional:
+  - "Host, যার আছে MAC address, IP address, prefix length, default gateway আর ARP cache"
+  - "Switch, যা source address শেখে, forward, flood আর drop করে, আর নিজের টেবিল দেখাতে পারে"
+  - "Router, যার আছে কয়েকটি interface, একটা routing table আর longest prefix match"
+  - "ARP: request (broadcast), reply (একটা ডিভাইসে), আর উত্তরের অপেক্ষায় থাকা packet-এর জন্য একটা queue"
+  - "Ping: echo request আর echo reply, আর timeout, no route ও TTL exceeded-এর জন্য স্পষ্ট বার্তা"
+  - "সব ঘটনার trace: নম্বর, ডিভাইস আর তার সিদ্ধান্তের কারণসহ"
+  - "Text বা JSON format-এ নেটওয়ার্কের বর্ণনা, পড়ার সময় যা যাচাই করা হয়"
+  - "Traceroute, যা ধাপে ধাপে TTL বাড়ায়"
+nonFunctional:
+  - "Python 3.12+ আর শুধু standard library, socket নেই, administrator অধিকার লাগে না"
+  - "Deterministic: একই ইনপুটে সব সময় একই trace, এলোমেলো সংখ্যা ছাড়া, সত্যিকারের অপেক্ষা ছাড়া"
+  - "প্রতিটি ডিভাইস জানে শুধু নিজের টেবিল আর তার interface-এ যা আসে। কেউ আরেকজনের ভেতরে তাকায় না"
+  - "ঘটনার সংখ্যার একটা সীমা, যাতে loop হলে প্রোগ্রাম জমে না গিয়ে একটা বার্তা দিয়ে শেষ হয়"
+  - "অন্তত 25টি স্বয়ংক্রিয় টেস্ট, ভুলের ক্ষেত্রগুলোসহ"
+  - "Error message-এ ডিভাইস আর সেটিংয়ের নাম থাকে, যেমন এমন একটা IP address যা তার gateway-র subnet-এ নেই"
+architecture: |
+  ডিভাইসগুলো একে অপরকে সরাসরি call করে না। তারা frame রাখে একটা link-এ, আর একটা event queue সেগুলো ক্রম অনুযায়ী পৌঁছে দেয়। তাতে trace পড়া সহজ
+  থাকে, আর গভীর recursion-ও হয় না।
+
+  ```text
+   description (JSON) --> loader + checks --> network
+                                                |
+          +-------------------------------------+-------------------+
+          |                                                         |
+     [ devices ]  Host   Switch   Router                    [ event queue ]
+          |  send(interface, frame)                                 |
+          +------------------> link ------------------------------->|
+          ^                                                         |
+          +--------------- receive(interface, frame) <--------------+
+                                   |
+                                trace --> text output, tests
+  ```
+
+  প্রতিটি packet নিয়ে একটা router-এর সিদ্ধান্ত:
+
+  ```text
+   frame for my MAC or broadcast? -- no --> ignore
+        | yes
+   packet for one of my IP addresses? -- yes --> answer
+        | no
+   TTL - 1 = 0? -- yes --> drop, report "TTL exceeded" to the sender
+        | no
+   longest matching route? -- none --> drop, report "no route"
+        | found
+   next hop known in the ARP cache? -- no --> queue the packet, send an ARP request
+        | yes
+   new frame with my MAC as the source --> out of this interface
+  ```
+tasks:
+  - "Frame, ARP message আর packet-এর data class লিখুন, আর ঠিক করুন কোন field কখনো বদলায় না"
+  - "Link আর event queue বানান, আর সরাসরি যুক্ত দুটি host-এর মধ্যে একটা frame পাঠান"
+  - "Switch যোগ করুন, আর host যুক্ত করার আগে শুধু frame দিয়ে সেটাকে আলাদা করে টেস্ট করুন"
+  - "Cache আর অপেক্ষার queue-সহ ARP যোগ করুন, তারপর এক LAN-এর ভেতরে ping"
+  - "Longest prefix match দিয়ে route খোঁজাটা আলাদা একটা ফাংশনে লিখুন, আর একটার ওপর আরেকটা পড়া route দিয়ে টেস্ট করুন"
+  - "Router বানান host-এর সেই একই ARP অংশ দিয়ে, কপি করে নয়"
+  - "TTL আর প্রেরকের কাছে ফেরত যাওয়া বার্তাগুলো যোগ করুন, তারপর traceroute"
+  - "Loader লিখুন, যা যাচাই করে একই address দুবার আছে কি না, অচেনা ডিভাইস আছে কি না, আর gateway subnet-এর বাইরে কি না"
+  - "ইচ্ছা করে পাঁচভাবে নেটওয়ার্কটা ভাঙুন, আর trace-টা মেলান আপনি যা ভেবেছিলেন তার সাথে"
+  - "শিক্ষার্থীদের জন্য তিনটি পরীক্ষাসহ ছোট একটা গাইড লিখুন"
+milestones:
+  - id: m1
+    title: "দুটি host আর একটা switch"
+    description: "Frame চলে, আর switch শেখে।"
+    acceptance:
+      - "অচেনা destination flood হয়, চেনাটা যায় এক port-এ, আর broadcast যে port দিয়ে এসেছে সেখান দিয়ে কখনো ফেরত যায় না"
+      - "A থেকে B-তে ping-এর পর SW1-এর টেবিলে থাকে ঠিক দুটি লেখা: A port 1-এ আর B port 2-তে"
+      - "দ্বিতীয় ping-এ কোনো ARP request যায় না, কারণ cache ভরা আছে"
+      - "Switch-এর কোডে কোনো IP address নেই"
+  - id: m2
+    title: "দুটি router পেরিয়ে"
+    description: "A অন্য LAN-এর C পর্যন্ত পৌঁছায়।"
+    acceptance:
+      - "A থেকে TTL 64 নিয়ে বেরোনো ping C-তে পৌঁছায় TTL 62 নিয়ে"
+      - "A ARP দিয়ে জিজ্ঞেস করে 192.168.1.1-এর কথা, কখনো 192.168.2.10-এর নয়"
+      - "প্রথম ping-এর request-এ ঠিক তিনটি ARP request লাগে: A, R1 আর R2-র একটি করে"
+      - "প্রতিটি ডিভাইস ARP request-এর প্রেরককেও মনে রাখলে reply-এর জন্য আর কোনো ARP request লাগে না"
+      - "Source আর destination IP সব link-এ একই, MAC address প্রতিটি link-এ আলাদা"
+  - id: m3
+    title: "Routing আর ভুল"
+    description: "কিছু কাজ না করলে কেন করছে না, simulator তা বোঝায়।"
+    acceptance:
+      - "0.0.0.0/0, 192.168.0.0/16 আর 192.168.2.0/24 route থেকে 192.168.2.10-এর জন্য শেষটাই বাছা হয়, টেবিলে ক্রম যা-ই হোক"
+      - "C-র দিকে যাওয়া packet TTL 1 হলে drop করে R1, TTL 2 হলে R2, আর TTL 3 হলে পৌঁছায়"
+      - "A থেকে C-র traceroute দেখায় R1, R2 আর C"
+      - "R2-তে ফেরার route না থাকলে trace-এ দেখা যায় request পৌঁছেছে, কিন্তু reply হারিয়েছে"
+      - "দুটি router একটা packet একে অপরের কাছে ঠেলতে থাকলে, A থেকে TTL 64 নিয়ে বেরোনো packet শেষ হয় 64তম router-এ পৌঁছে"
+  - id: m4
+    title: "ক্লাসের জন্য একটা টুল"
+    description: "আপনাকে ছাড়াই অন্যরা simulator-টা ব্যবহার করতে পারেন।"
+    acceptance:
+      - "একই IP address দুবার, একই MAC address দুবার আর subnet-এর বাইরের gateway - loader প্রতিটিই স্পষ্ট বার্তা দিয়ে ফিরিয়ে দেয়"
+      - "অন্তত 25টি টেস্ট পাস করে, আর তার অন্তত 8টি ভুলের ক্ষেত্র যাচাই করে"
+      - "একই ইনপুট দুবার দিলে হুবহু একই trace আসে"
+      - "প্রোগ্রামটা লেখেননি এমন একজন গাইডের তিনটি পরীক্ষাই করে দেখেছেন"
+      - "README-তে অন্তত চারটি জিনিসের নাম আছে, যা আসল নেটওয়ার্কে থাকলেও simulator-এ নেই"
+reviewChecklist:
+  - "কোনো ডিভাইস আরেক ডিভাইসের টেবিল পড়ে না"
+  - "Switch কাজ করে শুধু MAC address নিয়ে, আর router প্রতিটি link-এর জন্য নতুন frame বানায়"
+  - "Host আর router একই ARP কোড ব্যবহার করে"
+  - "Longest prefix match route-এর ক্রমের ওপর নির্ভর করে না"
+  - "Switch-এর loop-এ পড়া broadcast ঘটনার সীমায় গিয়ে একটা বার্তা দিয়ে শেষ হয়"
+  - "Trace শুধু ফল (\"dropped\") নয়, কারণও (\"no route to ...\") দেয়"
+  - "প্রোগ্রাম কোনো socket খোলে না, administrator অধিকারও লাগে না"

@@ -1,18 +1,25 @@
 package com.beaprogrammer.user;
 
 import com.beaprogrammer.common.error.ApiException;
+import com.beaprogrammer.config.AppProperties;
 import com.beaprogrammer.curriculum.CurriculumService;
 import com.beaprogrammer.security.CurrentUser;
+import com.beaprogrammer.security.RateLimitGuard;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Clock;
@@ -30,13 +37,19 @@ public class ProfileController {
     private final UserProfileRepository profiles;
     private final CurriculumService curriculum;
     private final Clock clock;
+    private final PasswordEncoder encoder;
+    private final RateLimitGuard guard;
+    private final AppProperties props;
 
     public ProfileController(UserRepository users, UserProfileRepository profiles, CurriculumService curriculum,
-                             Clock clock) {
+                             Clock clock, PasswordEncoder encoder, RateLimitGuard guard, AppProperties props) {
         this.users = users;
         this.profiles = profiles;
         this.curriculum = curriculum;
         this.clock = clock;
+        this.encoder = encoder;
+        this.guard = guard;
+        this.props = props;
     }
 
     public record ProfileDto(boolean onboarded, String experienceLevel, String careerTrack, List<String> extraTracks,
@@ -132,6 +145,24 @@ public class ProfileController {
             u.setDisplayName(req.displayName().trim());
         }
         return new MeResponse(AuthController.UserDto.of(u), ProfileDto.of(p));
+    }
+
+    public record PasswordChange(@NotBlank String currentPassword,
+                                 @NotBlank @Size(min = 8, max = 100, message = "must be at least 8 characters") String newPassword) {
+    }
+
+    @PostMapping("/password")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Transactional
+    public void changePassword(@Valid @RequestBody PasswordChange req) {
+        Long id = CurrentUser.id();
+        guard.check("password", String.valueOf(id), props.getRateLimit().getLoginPerMinute());
+        User u = users.findById(id).orElseThrow();
+        if (!encoder.matches(req.currentPassword(), u.getPasswordHash())) {
+            throw ApiException.validation("currentPassword",
+                    com.beaprogrammer.curriculum.Lang.pick("is not correct", "সঠিক নয়"));
+        }
+        u.setPasswordHash(encoder.encode(req.newPassword()));
     }
 
     private void requireTrack(String id) {

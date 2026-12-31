@@ -13,6 +13,7 @@ objectives:
   - Describe how the call stack keeps track of function calls.
   - Use default arguments and keep variables local to a function.
 challenges: [fund-functions-ch-refactor-duplicate, fund-functions-ch-debug-early-return]
+projects: [fund-number-guessing-game]
 quiz:
   - type: output
     question: What does this print?

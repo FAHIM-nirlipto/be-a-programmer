@@ -1,0 +1,147 @@
+id: fund-study-log
+title: Command-Line Study Log
+track: fundamentals
+level: elementary
+hours: 14
+summary: >
+  Build a small program that remembers what you studied: add an entry with date, subject, minutes and note, list all
+  entries, see totals per subject and delete mistakes. The entries survive in a CSV file. The project brings together
+  functions, lists and dictionaries, files, error handling, tests, Git and a README.
+scenario: |
+  Farzana works in a pharmacy in Bogura and learns programming in the evening. After three months she cannot say where
+  the time went. "I wrote it on scraps of paper, and half of them are gone. I want to type 45 minutes of Python, and on
+  Friday I want to see how much it was for each subject. The program must not forget anything when I close it, and it must
+  not lose my old entries just because I mistyped a date."
+functional:
+  - "A menu: 1 add, 2 list, 3 summary, 4 delete, 5 quit."
+  - "Add an entry with date (YYYY-MM-DD), subject, minutes (1-1440) and an optional note."
+  - List all entries with a number in front, in the order in which they were added.
+  - "Summary: minutes per subject, total, and average per study day, shown as hours and minutes."
+  - Delete an entry by its number, after a question for confirmation.
+  - "Save after every change to study_log.csv and load the file at the start."
+nonFunctional:
+  - "Python standard library only; Python 3.12+."
+  - "Wrong input never causes a traceback and never changes the saved entries."
+  - "A missing file is normal at the first start. A damaged file stops the program with a message and stays unchanged."
+  - "Three parts: calculating (study.py), file (storage.py) and conversation (main.py)."
+  - "Text in Bangla survives saving and loading (encoding utf-8)."
+  - "Your real study_log.csv does not get into the Git repository."
+architecture: |
+  An entry is a dictionary, and the log is a list of them:
+
+  ```python
+  entries = [
+      {"date": "2026-03-14", "subject": "python", "minutes": 45, "note": "loops, functions"},
+      {"date": "2026-03-15", "subject": "sql", "minutes": 50, "note": ""},
+  ]
+  ```
+
+  ```text
+   you  <-- input / print -->  main.py          menu, questions, messages
+                                 |      |
+              calculates, checks |      | load(path), save(path, entries)
+                                 v      v
+                          study.py <-- storage.py  <---->  study_log.csv
+                             ^            ^
+                             +--- test_study.py
+  ```
+
+  * `study.py` never asks and never prints. If a value is wrong, it raises a `ValueError` with a clear message, and
+    `main.py` catches it and shows the message.
+  * `from study import make_entry` fetches a function from your own file `study.py` in the same folder.
+  * `save` and `load` get the file name as an argument. So the tests can use `test_log.csv`, and your real log is safe.
+  * Use the `csv` module. A note such as `loops, functions` contains a comma, and `",".join(...)` would break it.
+  * Everything that comes out of a file is text. Send it through the same checks as the input from the keyboard.
+  * If a file cannot be written, Python raises an `OSError` (a `PermissionError` is one kind of it).
+
+  **A limit you should know:** the date check needs only `split("-")` and comparisons. It then also accepts 2026-02-31. That
+  is allowed in this project, but write it into your README.
+schema: |
+  study_log.csv
+  date,subject,minutes,note
+  2026-03-14,python,45,"loops, functions"
+  2026-03-15,sql,50,
+tasks:
+  - "Create the folder, the Git repository and a .gitignore with study_log.csv, test_log.csv and __pycache__/."
+  - Write check_date and make_entry in study.py, with tests for good and bad values.
+  - Write the totals per subject, the total, the number of study days and the output of minutes as hours and minutes.
+  - Write save and load in storage.py and test them with test_log.csv.
+  - Build the menu in main.py and connect it with the functions.
+  - "Handle the errors: wrong input, missing file, damaged file, file that cannot be written."
+  - Write the README with a sample session, and use the program yourself for a week.
+milestones:
+  - id: m1
+    title: Entries and calculations
+    description: Everything that works without a file and without a menu.
+    acceptance:
+      - 'make_entry("2026-03-14", " Python ", "45", "") returns a dictionary with the subject "python" and the number 45.'
+      - "The dates `14-03-2026`, `2026-13-01`, `2026-3-1` and `hello` and the minutes `0`, `1441`, `abc` and an empty text raise a ValueError with a clear message."
+      - 'For 45 and 50 minutes of python and 30 minutes of sql the totals per subject are {"python": 95, "sql": 30}.'
+      - "125 minutes are shown as `2 h 05 min`."
+      - An empty list gives empty totals and no error.
+  - id: m2
+    title: Saving and loading
+    description: The entries survive the end of the program.
+    acceptance:
+      - Entries that are saved and loaded again are equal to the original, minutes as numbers included.
+      - A note with a comma, one with quotation marks and one in Bangla come back unchanged.
+      - Loading a file that does not exist returns an empty list.
+      - "A line with a wrong value (for example the minutes `abc`) leads to a message with the file name and the line number, and the file stays as it is."
+  - id: m3
+    title: The menu
+    description: From functions to a program that somebody can use.
+    acceptance:
+      - Adding, listing, summary, deleting and quitting work from start to end.
+      - After closing and starting again, all entries are still there.
+      - 'A wrong menu choice, a letter instead of a number and an entry number that does not exist each get a message, and the menu comes back.'
+      - "List and summary of an empty log print `No entries yet.` and do not divide by zero."
+      - Deleting asks first; only y deletes.
+  - id: m4
+    title: Tests, Git and README
+    description: Make the project ready to be shown.
+    acceptance:
+      - "`python test_study.py` prints `all tests passed` and contains at least 15 checks, among them saving and loading."
+      - If study_log.csv cannot be written (set it to read-only to try it), the program prints a message, goes on running and does not show the entry as saved.
+      - "`git log --oneline` shows at least five commits whose messages say what changed."
+      - "`git status` never offers study_log.csv, although the file exists."
+      - The README contains the start command, a sample session, the file format and the known limits.
+readme: |
+  # Study Log
+
+  A small program for the terminal that records what I studied and for how long.
+
+  ## Start
+  ```bash
+  python main.py
+  ```
+
+  ## Sample session
+  (copy one from your terminal: add, list, summary)
+
+  ## File format
+  study_log.csv: date, subject, minutes, note (UTF-8). The file is private and not in the repository.
+
+  ## Structure
+  main.py (menu) -> study.py (checks and calculations), storage.py (CSV file)
+
+  ## Tests
+  ```bash
+  python test_study.py
+  ```
+
+  ## Known limits
+  - The date check accepts days that do not exist, such as 2026-02-31.
+
+  ## Ideas
+  - A weekly goal, a search by subject, a sorted list, dates checked with the datetime module.
+
+  ## What I learned
+reviewChecklist:
+  - "study.py contains neither print nor input nor open."
+  - Input from the keyboard and lines from the file go through the same check.
+  - Every file is opened in a with block and with encoding="utf-8".
+  - "No bare except; only the errors that you expect are caught, and the message helps the user."
+  - An entry appears in the list only after it has really been saved.
+  - The tests use their own file and never touch study_log.csv.
+  - Function and variable names are clear, and no function does two jobs.
+  - A friend could start and use the program with the README alone.

@@ -1,0 +1,299 @@
+id: computer-fundamentals
+title: "Computer Fundamentals Interview"
+track: computer-fundamentals
+questions:
+  - id: cf-iq-1
+    type: concept
+    difficulty: easy
+    question: "What makes a machine a computer? Is the microcontroller in a washing machine one, and how does it differ from a server?"
+    keyPoints: ["input, processing, storage, output", "stored program that can be changed", "microcontroller: CPU, memory and I/O on one chip", "server: many users, long running, redundancy", "type follows from the job"]
+    answer: |
+      A computer takes input, processes it according to a **stored program**, keeps data and gives output. The program is the
+      decisive part: change it, and the same hardware does another job. A simple light switch cannot do that.
+
+      So yes, the chip in the washing machine is a computer. It is a **microcontroller**: CPU, a little memory and the connections for
+      buttons, sensors and motor on one chip, made for one task, cheap and economical. A **server** has the same basic parts but is built
+      for many users at once and for running all year: many cores, a lot of RAM with error correction, often two power supplies. The
+      difference is not "real" or "not real", but which job the machine was built for.
+  - id: cf-iq-2
+    type: technical
+    difficulty: medium
+    question: "An office with 20 people asks you which computers to buy. They write, use a browser and an accounting program. How do you read the offers?"
+    keyPoints: ["start with the job, not the numbers", "SSD and enough RAM before the fastest CPU", "check what can be upgraded", "compare the same generation, not only GHz", "warranty, power supply, UPS"]
+    answer: |
+      I start with the work: which programs run together, and what is slow today? For office work I put the money in this order:
+
+      1. **SSD**, since starting and opening programs is mostly reading small files.
+      2. **Enough RAM**, because once it is full, everything becomes slow. I measure one existing PC on a busy day and add a reserve.
+      3. **A solid mid-range CPU.** Clock and core count alone say little across different generations, so I look at a test that is
+         similar to our work.
+
+      A dedicated graphics card is unnecessary here. Then I check the lines that are easy to miss: is the RAM soldered or can it be extended,
+      which ports and how many monitors, how long is the warranty, and who repairs on site? In places with power cuts I plan a UPS. I would
+      test one machine for a week before ordering twenty.
+  - id: cf-iq-3
+    type: technical
+    difficulty: easy
+    question: "Convert 201 to binary and hexadecimal by hand. Why do programmers like hexadecimal?"
+    keyPoints: ["divide by 2 or subtract powers of two", "201 = 1100 1001 = C9", "one hex digit = exactly 4 bits", "check by converting back", "colours, addresses, bytes"]
+    answer: |
+      I subtract powers of two:
+
+      ```text
+      201 - 128 = 73      73 - 64 = 9      9 - 8 = 1      1 - 1 = 0
+      bits:  128  64  32  16   8   4   2   1
+               1   1   0   0   1   0   0   1      = 1100 1001
+      ```
+
+      For hexadecimal I cut it into groups of four from the right: `1100` is 12 = C and `1001` is 9, so **0xC9**. Check: 12 × 16 + 9 = 201.
+
+      Hexadecimal is popular because one digit stands for exactly four bits and two digits for one byte. It is short and still shows
+      the bits, which decimal does not. That is why memory addresses, colours such as `#FF8800` and hash values are written that way.
+  - id: cf-iq-4
+    type: concept
+    difficulty: medium
+    question: "How does a computer store -5 in 8 bits, and what is the result of 127 + 1 in a signed 8-bit number?"
+    keyPoints: ["two's complement: invert and add 1", "-5 = 1111 1011", "range -128 to 127", "127 + 1 wraps to -128", "same adder for plus and minus"]
+    answer: |
+      In **two's complement**. I write 5 as `0000 0101`, invert all bits to `1111 1010` and add 1: `1111 1011`. As a check, 5 + (-5) gives
+      `1 0000 0000`, and the ninth bit is dropped, so 0.
+
+      The first bit has the weight -128. The range is therefore -128 to 127. 127 is `0111 1111`, and one more gives `1000 0000`, which is
+      **-128**. This is an overflow. Java's `byte` behaves this way without any message. In C, overflow of a signed `int` is even undefined
+      behaviour, and Python's integers simply grow.
+
+      The advantage of the method: the same circuit adds positive and negative numbers, and there is only one zero.
+  - id: cf-iq-5
+    type: debugging
+    difficulty: medium
+    question: "A cash register adds 0.1 taka ten times and compares the sum with 1.0. The comparison says false. Explain it and repair it."
+    keyPoints: ["0.1 has no finite binary fraction", "rounding errors add up", "do not compare floats with ==", "money in whole paisa or Decimal", "tolerance for measurements"]
+    answer: |
+      0.1 cannot be written as a finite binary fraction, just as 1/3 cannot be written as a finite decimal. The computer stores the nearest
+      value it can represent. Every addition rounds again, and after ten steps the sum is 0.9999999999999999 instead of 1.
+
+      For money I change the unit: I count in whole **paisa**, so 10 × 10 = 100, exactly. Where fractions of a paisa occur, for example
+      with interest, I use a decimal type (`Decimal` in Python, `BigDecimal` in Java) and fix the rounding rule together with the
+      accountants.
+
+      For measurements, floating point is right, but I compare with a tolerance, for example `math.isclose(a, b)`. I would not simply round
+      before the comparison and hope: that hides the error in one place, and it comes back in the next total.
+  - id: cf-iq-6
+    type: concept
+    difficulty: easy
+    question: "What is the difference between Unicode and UTF-8? Why can a text with 5 Bangla characters be longer than 5 bytes?"
+    keyPoints: ["Unicode: number for each character", "UTF-8: how the number becomes bytes", "1 to 4 bytes", "Bangla code points take 3 bytes", "what looks like one letter can be several code points"]
+    answer: |
+      **Unicode** is a table that gives every character a number, the code point. The Bangla letter ক has the number U+0995. **UTF-8** is a
+      rule for turning such numbers into bytes. It uses 1 byte for ASCII characters and up to 4 for others.
+
+      Bangla code points need **3 bytes** each in UTF-8. Five of them therefore take 15 bytes. In addition, what a reader sees as one letter
+      can consist of several code points: কি is ক plus the vowel sign ি, so two code points and 6 bytes.
+
+      In practice this means: a database column limited in bytes holds fewer Bangla characters than expected, cutting a text at a byte
+      position can break a character, and strange symbols on a page usually mean that a file was read with the wrong encoding.
+  - id: cf-iq-7
+    type: coding
+    difficulty: medium
+    question: "Permissions are stored as bits: read = 4, write = 2, execute = 1. How do you check, set and remove one, and how do you test whether a number is a power of two?"
+    keyPoints: ["check with AND", "set with OR", "remove with AND NOT", "n & (n - 1) == 0", "special case 0"]
+    answer: |
+      ```python
+      READ, WRITE, EXECUTE = 4, 2, 1
+      rights = READ | EXECUTE            # 5  = 101
+      print(bool(rights & WRITE))        # False: the bit is not set
+      rights |= WRITE                    # 7  = 111
+      rights &= ~EXECUTE                 # 6  = 110
+      ```
+
+      AND with a mask lets only the wanted bit through, OR switches it on, and AND with the inverted mask switches it off. XOR would toggle
+      it, which is wrong for "remove" if the bit is already off.
+
+      A power of two has exactly one bit set. `n - 1` turns this bit off and all lower ones on, so `n & (n - 1)` is 0. For example,
+      8 is `1000` and 7 is `0111`. The test needs `n > 0` as well, since 0 would pass otherwise.
+  - id: cf-iq-8
+    type: concept
+    difficulty: medium
+    question: "What happens inside the CPU when it executes one instruction? Why is a 4 GHz processor not always faster than a 3 GHz one?"
+    keyPoints: ["fetch, decode, execute, write back", "program counter and registers", "pipeline works on several at once", "instructions per cycle", "cache misses and number of cores"]
+    answer: |
+      The control unit **fetches** the instruction at the address in the program counter, **decodes** it, reads the registers and lets the ALU or
+      the memory unit **execute** it. The result goes back to a register, and the program counter moves on, or jumps.
+
+      A pipeline works on several instructions at the same time, each in a different step, like a washing line for dishes. A wrongly guessed
+      branch empties part of it.
+
+      The clock only says how many steps per second there are. The speed also depends on how much is done in one step:
+      time = instructions / (instructions per cycle × clock rate). A model calculation for 12 billion instructions: 3 GHz with 4 per
+      cycle needs 1 second, 4 GHz with 2 per cycle needs 1.5 seconds. Waiting for memory and the number of cores a program really uses
+      come on top. So I compare measurements of my own workload.
+  - id: cf-iq-9
+    type: technical
+    difficulty: medium
+    question: "A cache has a hit time of 1 ns, the miss penalty is 100 ns and the hit rate is 97%. Calculate the average access time. What would you improve first?"
+    keyPoints: ["1 + 0.03 x 100 = 4 ns", "3 of 4 ns come from misses", "halving misses gives 2.5 ns", "locality in the program", "formula depends on what penalty means"]
+    answer: |
+      Average = hit time + miss rate × penalty = 1 + 0.03 × 100 = **4 ns**. Here the penalty is the extra time for a miss; I would
+      ask if it is meant that way.
+
+      3 of the 4 ns come from the misses, so I start there. If I halve the miss rate to 1.5%, I get 2.5 ns. If I halve the hit time instead, I
+      only get 3.5 ns.
+
+      As a programmer I do not change the hardware but the access pattern: go through a table in the order in which it is stored, process
+      large data in blocks that fit into the cache, and keep values that are used together next to each other. Then I measure again, because
+      for small data none of this makes a difference.
+    challenge: cf-memory-cache-ch-which-upgrade
+  - id: cf-iq-10
+    type: system-design
+    difficulty: hard
+    question: "A clinic has 1 TB of patient files. It may lose at most one day of work and wants to go on working when a disk fails. What do you propose?"
+    keyPoints: ["two goals: availability and recovery", "RAID 1 or similar for disk failure", "daily backups with several versions", "3-2-1 with an offline or offsite copy", "encryption, access rights, restore test"]
+    answer: |
+      These are two different goals, and I solve them separately.
+
+      **Going on when a disk fails:** RAID 1 with two disks, plus monitoring that reports a failure, and a spare disk in the cupboard. A
+      RAID that has silently been running on one disk for months helps nobody.
+
+      **At most one day lost:** a backup every night to a separate device that the server cannot simply overwrite, with several daily and
+      monthly versions. One copy goes out of the building, encrypted, because these are patient data. So there are three copies on two kinds of
+      media, one of them elsewhere. That also covers theft, fire and ransomware, which RAID does not.
+
+      Then I ask how long a **restore** may take. Copying 1 TB at 100 MB/s needs about 10,000 seconds, which is almost three hours. If this
+      is too long, a second machine must stand ready. We test the restore every few months, write down who does what, and clarify the
+      legal rules for storing patient data.
+    challenge: cf-storage-filesystems-ch-raid-or-backup
+  - id: cf-iq-11
+    type: concept
+    difficulty: medium
+    question: "What is fragmentation, and why does it matter on a hard disk but hardly on an SSD?"
+    keyPoints: ["file blocks are scattered", "every jump costs seek and rotation", "7200 rpm: 4.17 ms for half a turn", "SSD has no head", "defragmenting an SSD wears it"]
+    answer: |
+      A file system divides the disk into blocks. If there is no gap big enough for a new file, its blocks are spread over several places.
+      That is fragmentation.
+
+      A hard disk has to move the head for every piece and wait until the sector comes round. With 7200 turns per minute, half a turn alone
+      takes 4.17 ms, and the seek comes on top. A file in 100 pieces can therefore need more than a second longer than the same
+      file in one piece.
+
+      An SSD has no moving parts, so a jump costs almost nothing. Classic defragmentation would only cause additional write cycles, and the cells
+      tolerate a limited number of those. For SSDs the system uses TRIM instead: it tells the drive which blocks are free.
+    challenge: cf-storage-filesystems-ch-blocks-needed
+  - id: cf-iq-12
+    type: concept
+    difficulty: medium
+    question: "Describe what happens between the power button and the login screen. How does this help you when a computer does not start?"
+    keyPoints: ["firmware and self-test", "boot loader from the EFI partition", "kernel with drivers", "first process starts services", "last message shows the last working stage"]
+    answer: |
+      1. The **firmware** (UEFI) starts from a chip, tests the hardware and searches for a boot loader in the configured order.
+      2. The **boot loader** is a file on the EFI system partition. It loads the kernel into RAM.
+      3. The **kernel** sets up memory management, starts drivers and mounts the main file system.
+      4. The **first process**, often systemd on Linux, starts the services, and at the end the login screen appears.
+
+      Each stage starts the next, so I ask how far it came. No picture and beeps: power, RAM or graphics. "No bootable device": the firmware
+      runs, so I check for a forgotten USB stick, the boot order and whether the disk is recognised. Kernel panic: the loader worked, and I
+      suspect a driver, the last update or the file system. This saves me from reinstalling a system because of a USB stick.
+  - id: cf-iq-13
+    type: technical
+    difficulty: medium
+    question: "What is the difference between a system call and an interrupt? What happens when your program calls open() on a file?"
+    keyPoints: ["system call: asked for by the program", "interrupt: signal from hardware", "switch to kernel mode", "rights are checked, descriptor returned", "tiny writes are expensive, so buffers"]
+    answer: |
+      A **system call** is a request by the running program. An **interrupt** is a signal from hardware, such as the timer or the disk, and it arrives
+      regardless of what is running. In both cases the CPU continues in kernel mode.
+
+      With `open()` the program puts the number of the call and the arguments into registers and executes a special instruction. The kernel looks for the
+      file, checks the permissions, creates an entry in the table of open files and returns a small number, the **file descriptor**.
+      Later calls such as `read` and `write` use this number. If something is wrong, an error comes back, for example "no such file".
+
+      Such a switch costs time. That is why libraries collect small writes in a buffer. It is also why the last lines of a log can be missing after
+      a crash, and why files should be closed, in Python best with `with`.
+    challenge: cf-boot-os-ch-mini-kernel
+  - id: cf-iq-14
+    type: technical
+    difficulty: hard
+    question: "Jobs with 8, 4 and 2 ms of work arrive at the same time in this order. Calculate the average waiting time with FCFS, SJF and round robin with a quantum of 2 ms."
+    keyPoints: ["FCFS: 0, 8, 12 -> 6.67", "SJF: 0, 2, 6 -> 2.67", "RR: 6, 6, 4 -> 5.33", "waiting = completion - burst here", "RR reacts quickly, SJF can starve"]
+    answer: |
+      ```text
+      FCFS   A 0-8, B 8-12, C 12-14          waiting A 0, B 8, C 12     average 20/3 = 6.67 ms
+      SJF    C 0-2, B 2-6, A 6-14            waiting C 0, B 2, A 6      average  8/3 = 2.67 ms
+      RR 2   A 0-2, B 2-4, C 4-6, A 6-8,
+             B 8-10, A 10-12, A 12-14        waiting A 6, B 6, C 4      average 16/3 = 5.33 ms
+      ```
+
+      For round robin I calculate completion minus work: A 14 - 8 = 6, B 10 - 4 = 6, C 6 - 2 = 4.
+
+      SJF has the smallest average, but one must know the lengths in advance, and long jobs can starve. In round robin, each job started
+      after 4 ms at the latest, and that is what counts for a person at the screen. This calculation ignores the cost of context
+      switches. With a very small quantum they would eat up the advantage.
+  - id: cf-iq-15
+    type: concept
+    difficulty: hard
+    question: "What is virtual memory good for? Explain a page fault and thrashing."
+    keyPoints: ["own address space per process", "page table maps pages to frames", "page fault loads a missing page", "invalid address ends in an error", "thrashing: only paging, almost no work"]
+    answer: |
+      Every process gets its own address space. The hardware translates each virtual address with the **page table**: the page number becomes a frame
+      in RAM, and the offset stays. This brings protection, since a process cannot even name the memory of another one, and freedom, since
+      the pages may lie anywhere or still be on disk.
+
+      If a page is not in RAM, a **page fault** occurs. The kernel loads it, corrects the table and repeats the instruction. That is normal, for
+      example at program start. Only if the address does not belong to the process does it end with a segmentation fault.
+
+      **Thrashing** begins when the pages that are in constant use no longer fit into RAM. Each one that is loaded pushes out another that is
+      needed at once. The CPU then has little to do, the disk is at its limit, and the machine hardly reacts. Closing programs or more RAM
+      helps, a faster CPU does not.
+    challenge: cf-processes-scheduling-ch-lru-page-faults
+  - id: cf-iq-16
+    type: debugging
+    difficulty: hard
+    question: "A service sometimes stops answering. No error in the log, the CPU is idle, and after a restart it works again for days. What do you suspect and how do you proceed?"
+    keyPoints: ["idle CPU speaks against an endless loop", "deadlock, or waiting without a timeout", "take a thread dump before restarting", "look for a circle of locks", "fixed lock order and timeouts"]
+    answer: |
+      An endless loop would keep a core busy. An idle CPU means that the threads are **waiting**. My suspects are a deadlock, a call to
+      another system without a timeout, or a connection pool that is used up.
+
+      Before the next restart I need evidence: a **thread dump** (for Java with `jstack`), the list of open connections and the waiting
+      queries in the database. If thread 1 holds lock A and waits for B, while thread 2 holds B and waits for A, the deadlock is
+      proven. If all threads wait for the same external address, it is the missing timeout.
+
+      For a deadlock I repair the order: all code takes the locks in the same order. I also keep locks as short as possible and set timeouts. Then I write a
+      test that calls both paths many times in parallel, and an alarm for "no answer although the CPU is idle". A nightly restart would only
+      hide the fault.
+    challenge: cf-processes-scheduling-ch-two-locks
+  - id: cf-iq-17
+    type: debugging
+    difficulty: medium
+    question: "A colleague's spreadsheet shows a total that is too low, and there is no error message. How do you search? And may you use a cracked version of the program on an office computer?"
+    keyPoints: ["numbers stored as text", "range does not reach the last rows", "missing $ after copying", "check cell with a second way", "cracks: legal risk and malware"]
+    answer: |
+      I reproduce it on a small part: three rows that I can calculate by hand. Then I check the usual suspects:
+
+      * **Numbers as text**: `SUM` skips them. They are often left-aligned, and `COUNT` gives fewer entries than `COUNTA`.
+      * **Range too short**: rows were added below `D2:D50`.
+      * **Missing `$`**: I read the formula in the *last* row and see whether the rate cell has moved.
+      * **Overwritten formula**: somebody typed a number into the column.
+      * **Lookup** without exact match, which returns a wrong price.
+
+      After the repair I add a check cell that calculates the total in a second way.
+
+      A cracked version is out of the question. It breaks the licence and thus the law, the company is liable, and a crack is foreign code
+      with our rights, a well-known way in for malware. If money is short, I propose LibreOffice or a cheaper edition.
+    challenge: cf-software-office-ch-fill-formula
+  - id: cf-iq-18
+    type: behavioral
+    difficulty: medium
+    question: "Tell me about a time when you found a difficult computer problem. How did you proceed, and what would you do differently today?"
+    keyPoints: ["situation in two sentences", "one change at a time", "measurement as evidence", "data saved first", "what was written down or prevented"]
+    answer: |
+      Use a real case of your own, and tell it in the order situation, search, result, lesson. A strong answer sounds like this example:
+
+      "The PC in our lab was slow every afternoon, and somebody had already ordered a new disk because it stood at 100%. I noted CPU, memory, paging and
+      disk while it was slow. The memory was 97% full, and the disk was only busy with paging. As a test I closed one program, a
+      browser with sixty tabs, and changed nothing else. The disk went quiet at once. We added RAM and cancelled the disk.
+
+      Before that I had copied the project files, because I did not know yet whether the disk was failing. Today I would write down the normal
+      values from the start. I could then have seen the difference on the first day."
+
+      The interviewer listens for the method: did you measure or guess, did you protect the data, did you check the repair, and do you say honestly what
+      went wrong? An invented hero story falls apart at the second question.
+    challenge: cf-maintenance-ch-slow-after-minutes

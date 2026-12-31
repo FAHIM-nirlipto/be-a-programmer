@@ -191,6 +191,7 @@ solution: |
 | `sql` | write a query | `language: sql`, `dataset`, `starter`, `solution`, optional `ordered: true` | result set compared with the solution's result set |
 | `predict-output` | predict printed output | `language code answer` | normalised text compare |
 | `multiple-choice` | answer a concept question | `question options answer` | index compare |
+| `arrange-steps` | put shuffled steps in the right order | `question options answer`: `options` are the steps as displayed (shuffled), `answer` is a **string** with the option indexes in correct order, e.g. `"2,0,3,1"`. Exactly one order may be right. | position compare, partial score |
 | `code-reading` | explain unfamiliar code | `language code question options answer` | index compare |
 
 Debugging missions add:

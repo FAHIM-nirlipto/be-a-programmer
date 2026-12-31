@@ -1,0 +1,38 @@
+title: "3.3 V pin-এর জন্য 5 V সিগন্যাল"
+objective: "এমন একটি voltage divider বাছা, যা pin-কে বাঁচায় আবার নিশ্চিত 1-ও দেয়।"
+instructions: |
+  একটি দূরত্ব মাপার সেন্সর চলে 5 V-এ, আর high হলে তার output থাকে 5 V-এ। তাকে জুড়তে হবে 3.3 V-এর একটি microcontroller-এর সঙ্গে। Microcontroller-এর datasheet বলছে:
+
+  * input-এ সর্বোচ্চ অনুমোদিত voltage: 3.6 V
+  * 2.5 V বা তার বেশি voltage নিশ্চিতভাবে 1 হিসেবে পড়া হয়
+  * input প্রায় কোনো current নেয় না
+
+  আপনার কাছে আছে 1 kilo-ohm আর 1.8 kilo-ohm resistor। ছবিতে সেন্সরের output বাঁয়ে, আর pin জোড়া আছে `P` বিন্দুতে।
+
+  ```text
+  A)  sensor ---[1.8k]---P---[1k]--- 0 V
+
+  B)  sensor ---[1k]-----P                      (no resistor to 0 V)
+
+  C)  sensor ---[1k]-----P---[1.8k]--- 0 V
+
+  D)  sensor ------------P---[1.8k]--- 0 V
+  ```
+question: "কোন সার্কিট datasheet-এর দুটি শর্তই মানে?"
+options:
+  - "A, কারণ বেশি voltage-এর দিকেই বড় resistor থাকতে হয়"
+  - "B, কারণ 5 V আর 3.3 V-এর পার্থক্যটা resistor নিয়ে নেয়"
+  - "C, কারণ P-তে প্রায় 3.2 V থাকে"
+  - "D, কারণ 0 V-এর দিকের resistor বাড়তি voltage টেনে নেয়"
+hints:
+  - "প্রতিটি সার্কিটে P-এর voltage হিসাব করুন। Divider-এর সূত্র: 5 V x (P থেকে 0 V পর্যন্ত resistor) / (দুটির যোগফল)।"
+  - "Resistor দিয়ে প্রায় কোনো current না গেলে তার দুই পাশে voltage কত হয়? B সার্কিটে ওহমের সূত্রটা ভাবুন।"
+explanation: |
+  **C** সার্কিট দেয় 5 V x 1.8 / (1 + 1.8) = 3.21 V। 3.6 V-এর কম, 2.5 V-এর বেশি, তাই দুটি শর্তই মেলে। সেন্সরকে দিতে হয় মাত্র 5 V / 2.8 kilo-ohm = 1.8 mA।
+
+  * **A** দেয় 5 V x 1 / 2.8 = 1.79 V। Pin নিরাপদ, কিন্তু 1 নির্ভরযোগ্যভাবে ধরা পড়ে না। Resistor দুটি উল্টে গেছে।
+  * **B**: current প্রায় নেই মানে resistor-এর voltage-ও প্রায় নেই। Pin-এ প্রায় পুরো 5 V-ই যায়, যতক্ষণ না তার protection diode current নিতে শুরু করে। Datasheet অনুমতি না দিলে এর ওপর ভরসা করে নকশা করা যাবে না।
+  * **D**: pin সরাসরি সেন্সরের output-এ জোড়া, তাই P-তে 5 V। Resistor শুধু বাড়তি current টানে।
+
+  এমন divider ভালো এক দিকে যাওয়া, মাঝারি গতির সিগন্যালের জন্য। দ্রুত সিগন্যাল হলে, কিংবা I2C-র মতো দুই দিকে চলা bus হলে level shifter ব্যবহার করুন। আসল resistor-এর tolerance-ও দেখুন: 5 শতাংশের resistor-এ C থাকে
+  প্রায় 3.1 থেকে 3.3 V-এর মধ্যে।

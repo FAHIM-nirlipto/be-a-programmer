@@ -1,0 +1,39 @@
+title: "একটা packet, দুটি capture"
+objective: "একটা ডিভাইসের আগে ও পরের header মিলিয়ে দেখে বলা, ডিভাইসটা কী।"
+instructions: |
+  বরিশালের একটা স্কুলে কম্পিউটার ল্যাব আর provider-এর লাইনের মাঝে একটা তালাবদ্ধ cabinet আছে। ভেতরে কী আছে তা আর কারও মনে নেই।
+  আপনি cabinet-এর দুই পাশে একই রিকোয়েস্ট record করলেন:
+
+  ```text
+                       lab side                  provider side
+  Source MAC           02:00:00:00:00:19         02:00:00:00:01:01
+  Destination MAC      02:00:00:00:00:01         02:00:00:00:02:01
+  Source IP            192.168.10.25             203.0.113.5
+  Destination IP       198.51.100.80             198.51.100.80
+  TTL                  64                        63
+  Source port          53122                     40017
+  Destination port     443                       443
+  ```
+
+  ওপর থেকে নিচে প্রতিটি লাইন দেখুন, আর প্রতিটি বদলের জন্য প্রশ্ন করুন: এটা কোন স্তর, আর এই স্তরে হাত দেয় কোন ডিভাইস?
+question: "Cabinet-এর ভেতরে কী আছে?"
+options:
+  - "একটা switch, কারণ দুই পাশে MAC address আলাদা"
+  - "NAT-সহ একটা router, কারণ frame নতুন, TTL কমেছে, আর source address ও port বদলে দেওয়া হয়েছে"
+  - "NAT ছাড়া একটা router, কারণ TTL এক কমেছে"
+  - "একটা access point, কারণ সে রেডিও আর তারের মধ্যে অনুবাদ করে"
+  - "একটা DNS server, কারণ source address অনুবাদ হয়েছে"
+hints:
+  - "Switch একটা frame-কে না বদলেই সামনে পাঠায়। দুই পাশের frame কি একই?"
+  - "TTL আপনাকে layer 3 সম্পর্কে কিছু বলছে। সাধারণ একটা router source IP address নিয়ে কী করে?"
+  - "192.168.10.25 হলো private, আর 203.0.113.5 এখানে public address-এর জায়গায় আছে। কে একটার বদলে আরেকটা বসায়?"
+explanation: |
+  * **MAC address নতুন** মানে frame খুলে আবার বানানো হয়েছে। তাই switch নয়, সে frame না বদলেই সামনে পাঠায়। Access point রেডিও আর
+    তারের মধ্যে frame-এর format বদলায়, কিন্তু IP header-এ হাত দেয় না।
+  * **TTL 64 থেকে 63** মানে ঠিক একটা router packet-টা সামলেছে।
+  * **Source IP আর source port আলাদা।** সাধারণ router এ দুটিতে হাত দেয় না। এখানে private address-এর জায়গায় public address বসেছে, আর
+    port বদলানো হয়েছে যাতে উত্তরটা ঠিক PC-র কাছে ফেরানো যায়। এটাই NAT, সামনে এর আলাদা লেসন আছে।
+  * DNS server নামের ব্যাপারে প্রশ্নের উত্তর দেয়। Web server-এর দিকে যাওয়া traffic তার ভেতর দিয়ে যায় না।
+
+  Destination address আর port দুই পাশে একই, কারণ এগুলো যাত্রার গন্তব্য। Cabinet না খুলেই আপনি ডিভাইসটা চিনে ফেললেন, শুধু প্রশ্ন করে:
+  কোন স্তরটা বদলেছে?

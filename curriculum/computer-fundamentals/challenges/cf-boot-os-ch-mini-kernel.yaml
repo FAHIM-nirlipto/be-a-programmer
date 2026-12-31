@@ -1,0 +1,139 @@
+id: cf-boot-os-ch-mini-kernel
+title: A mini kernel answers system calls
+module: cf-boot-os
+type: complete-code
+difficulty: medium
+minutes: 25
+objective: Give out and take back file descriptors the way a kernel does, and return errors for wrong requests.
+lessons: [cf-boot-os]
+language: python
+instructions: |
+  When a program opens a file, the kernel does not hand over the file. It returns a small number, the **file descriptor**, and keeps
+  the table that says what the number means. Complete the model of such a kernel.
+
+  Input:
+
+  * Line 1: the names of the existing files, separated by spaces. The line may be empty.
+  * Each further line is one system call: `open NAME`, `read FD` or `close FD`.
+
+  Print one line per call:
+
+  | Call | Success | Error |
+  |---|---|---|
+  | `open NAME` | the **lowest free number**, starting at 3 | `ENOENT` if the file does not exist |
+  | `read FD` | `data from NAME` | `EBADF` if the number is not open |
+  | `close FD` | `0`, and the number is free again | `EBADF` if the number is not open |
+
+  Numbers 0, 1 and 2 belong to standard input, output and error. They are never given out, and in this model `read` and `close`
+  answer `EBADF` for them. The same file may be opened several times and gets a new number each time.
+starter: |
+  import sys
+
+  lines = sys.stdin.read().split("\n")
+  files = lines[0].split()
+  table = {}                      # file descriptor -> file name
+
+
+  def sys_open(name):
+      # TODO 1: ENOENT for an unknown file
+      # TODO 2: find the lowest free number from 3 upwards
+      fd = 3 + len(table)
+      table[fd] = name
+      return fd
+
+
+  def sys_read(fd):
+      if fd not in table:
+          return "EBADF"
+      return "data from " + table[fd]
+
+
+  def sys_close(fd):
+      # TODO 3: check the number, then free it
+      return 0
+
+
+  for line in lines[1:]:
+      if not line.strip():
+          continue
+      call, argument = line.split()
+      if call == "open":
+          print(sys_open(argument))
+      elif call == "read":
+          print(sys_read(int(argument)))
+      elif call == "close":
+          print(sys_close(int(argument)))
+hints:
+  - Follow the table on paper. After opening three files and closing the first, which number is free?
+  - "`3 + len(table)` counts the open files. That is only the lowest free number as long as nothing was closed."
+  - Start with fd = 3 and add 1 while fd is a key of the table. To free a number, remove its key.
+tests:
+  - name: open, read, close
+    input: "notes.txt photo.png\nopen notes.txt\nread 3\nclose 3\nread 3\n"
+    expected: "3\ndata from notes.txt\n0\nEBADF"
+  - name: an unknown file
+    input: "notes.txt\nopen secret.txt\nopen notes.txt\n"
+    expected: "ENOENT\n3"
+  - name: a freed number is used again
+    input: "a b c\nopen a\nopen b\nopen c\nclose 4\nopen a\nread 4\nread 5\n"
+    expected: "3\n4\n5\n0\n4\ndata from a\ndata from c"
+  - name: closing twice and closing standard output
+    input: "a\nopen a\nclose 3\nclose 3\nclose 1\n"
+    expected: "3\n0\nEBADF\nEBADF"
+    hidden: true
+  - name: same file twice, lowest number first
+    input: "a\nopen a\nopen a\nopen a\nclose 5\nclose 3\nopen a\nopen a\nopen a\n"
+    expected: "3\n4\n5\n0\n0\n3\n5\n6"
+    hidden: true
+  - name: no files at all
+    input: "\nopen a\nread 3\n"
+    expected: "ENOENT\nEBADF"
+    hidden: true
+explanation: |
+  The table belongs to the kernel, and the program only knows the number. So the kernel can check every request, and a program
+  cannot reach a file it never opened. Real Unix-like systems also give out the lowest free number and keep one such table for each process.
+
+  `3 + len(table)` breaks as soon as a gap appears: with 3 and 5 open it would return 5 again and overwrite an entry. The loop
+  `while fd in table` finds the gap. Forgetting `close` is a real bug: the table has a limit, and a server that never closes its
+  files fails after some hours with "Too many open files".
+solution: |
+  import sys
+
+  lines = sys.stdin.read().split("\n")
+  files = lines[0].split()
+  table = {}                      # file descriptor -> file name
+
+
+  def sys_open(name):
+      if name not in files:
+          return "ENOENT"
+      fd = 3
+      while fd in table:
+          fd += 1
+      table[fd] = name
+      return fd
+
+
+  def sys_read(fd):
+      if fd not in table:
+          return "EBADF"
+      return "data from " + table[fd]
+
+
+  def sys_close(fd):
+      if fd not in table:
+          return "EBADF"
+      del table[fd]
+      return 0
+
+
+  for line in lines[1:]:
+      if not line.strip():
+          continue
+      call, argument = line.split()
+      if call == "open":
+          print(sys_open(argument))
+      elif call == "read":
+          print(sys_read(int(argument)))
+      elif call == "close":
+          print(sys_close(int(argument)))

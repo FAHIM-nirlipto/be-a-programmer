@@ -1,0 +1,53 @@
+id: cf-boot-os-ch-nested-interrupts
+title: Which interrupt runs first?
+module: cf-boot-os
+type: predict-output
+difficulty: medium
+minutes: 10
+objective: Trace how interrupts with higher priority interrupt a handler, while others have to wait.
+lessons: [cf-boot-os]
+language: python
+instructions: |
+  The program models a CPU whose interrupts have priorities. While the handler for the keyboard (priority 2) runs, three more interrupts
+  arrive in the order `timer`, `mouse`, `disk`.
+
+  Read the code and write down exactly what it prints, one line per `print`.
+code: |
+  def handle(name, priority, arriving):
+      print("start", name)
+      waiting = []
+      for other, other_priority in arriving:
+          if other_priority > priority:
+              handle(other, other_priority, [])
+          else:
+              waiting.append((other, other_priority))
+      print("end", name)
+      for other, other_priority in waiting:
+          handle(other, other_priority, [])
+
+
+  print("program")
+  handle("keyboard", 2, [("timer", 5), ("mouse", 1), ("disk", 4)])
+  print("program")
+answer: |
+  program
+  start keyboard
+  start timer
+  end timer
+  start disk
+  end disk
+  end keyboard
+  start mouse
+  end mouse
+  program
+hints:
+  - A function call inside a loop runs to its end before the loop goes on.
+  - Only a priority greater than 2 may interrupt the keyboard handler. Which of the three qualify?
+  - The mouse is put aside. When is the waiting list processed, before or after "end keyboard"?
+explanation: |
+  The keyboard handler starts and prints `start keyboard`. The timer (5) is more urgent, so its handler runs completely in between. The mouse
+  (1) is less urgent and goes to the waiting list. The disk (4) again interrupts. Only then does the keyboard handler finish, and
+  the mouse gets its turn. At the end the program continues as if nothing had happened.
+
+  Real hardware works in a similar way: an interrupt controller holds back less urgent requests, and the CPU saves its place for each
+  level. That is why handlers must be short. As long as one runs, everything less urgent has to wait.

@@ -1,0 +1,165 @@
+id: elec-night-light
+title: Automatic Night Light
+track: electronics
+level: elementary
+hours: 10
+summary: >
+  Build a small battery light that switches on by itself when it gets dark. A light sensor and a resistor form a voltage
+  divider, a transistor acts as the switch, and an LED gives the light. You calculate every voltage and current first, then
+  measure, and explain the differences.
+scenario: |
+  In the corridor of a student hostel (fictional) the power fails now and then in the evening. The students want a small light at the
+  stairs that needs no socket, switches on in the dark, and runs for some weeks on three AA cells. The hostel manager says: "No
+  mains, nothing that can get hot, and I want to see on paper that it works before you put up ten of them."
+
+  You build the first one and write the paper. The circuit uses 4.5 V from three AA cells. If you have no parts, do the whole
+  project in a free circuit simulator that offers a light sensor, a transistor and a meter, and mark your values as simulated.
+
+  Read the lessons up to *Series and Parallel Circuits* first. The transistor is explained below as far as you need it; the lesson
+  *Transistors* goes deeper.
+functional:
+  - The LED is off in normal room light and on in the dark, without a switch being touched
+  - The brightness at which it switches can be changed by exchanging or adjusting one resistor
+  - The LED current is between 5 and 10 mA with fresh cells
+  - The light of the LED itself does not switch the circuit off again
+  - A switch or a removable cell disconnects the battery completely
+nonFunctional:
+  - "The only power source is three AA cells (4.5 V); no mains, no adapter, no lithium cell"
+  - Every resistor works at no more than half of its power rating, and no part becomes noticeably warm
+  - All resistor values are standard E12 values
+  - The calculated running time is at least two weeks with ten dark hours a day
+  - Another student can rebuild the circuit from your schematic without asking you
+architecture: |
+  The light sensor is an **LDR**, a resistor whose value falls when light shines on it. Small ones have some hundred ohm to a few
+  kilo-ohm in a bright room and far more than 100 kΩ in the dark. The spread is large, so you measure your own part.
+
+  ```text
+   +4.5 V ---+-------------------+
+             |                   |
+           [ R1 ]              [ RL ]
+            22k                 330
+             |                   |
+             |                  LED   red or yellow, about 2.0 V,
+             |                   |    anode towards RL
+             |                   |
+             |                 C |
+             +------------- B  Q1     NPN transistor, e.g. 2N3904
+             |                 E |
+           [ LDR ]               |
+             |                   |
+    GND -----+-------------------+
+  ```
+
+  How it works, following the current from plus to minus:
+
+  * **Bright:** the LDR is small. The current through R1 goes through the LDR to ground, the base stays below about 0.5 V, and the
+    transistor blocks. The LED is off.
+  * **Dark:** the LDR is very large. The base voltage rises to about 0.7 V and stays there, because now the current of R1 flows into the
+    base. This small current lets a much larger one flow from collector to emitter. The LED is on.
+
+  ```text
+  CONTROL VALUES (4.5 V, LED 2.0 V, transistor on: base 0.7 V, collector 0.2 V)
+  LED current       (4.5 - 2.0 - 0.2) V / 330 ohm            = 6.97 mA
+  base current      (4.5 - 0.7) V / 22 kilo-ohm              = 0.173 mA
+  needed gain       6.97 / 0.173                             = about 40
+  switching point   base at 0.6 V when LDR = 22k x 0.6 / 3.9 = 3.4 kilo-ohm
+  bright, LDR 1k    4.5 V x 1 / 23                           = 0.20 V at the base
+  ```
+
+  The 0.2 V, 0.6 V and 0.7 V are typical values. Look up the current gain, the largest collector current and the pin order of your
+  transistor in its datasheet. The pins of a 2N3904 and a BC547 are in opposite order, although the cases look the same.
+
+  R1 also limits the base current. Never connect the base directly to plus.
+tasks:
+  - Calculate all control values yourself before you look at the parts
+  - Measure the resistance of the LDR alone, out of the circuit, in room light, in shade and covered by hand
+  - Calculate the base voltage for each of these three values, treating the base as not connected
+  - Choose R1 so that the switching point lies between your room light and your shade value
+  - Build the LED branch first, with a wire from collector to emitter instead of the transistor, and check the LED current
+  - Add the transistor and the divider, and look over the circuit before you insert the cells
+  - Measure base voltage, voltage across RL and voltage between collector and emitter, bright and dark
+  - Write a short Python program that calculates the same values from R1, RL, LDR and the battery voltage
+  - Compare calculation and measurement in one table and explain every difference above 10 percent
+  - Estimate the running time from the current by night and the small current by day
+  - "Solve the feedback problem: place or shield the LDR so that the LED does not shine on it"
+milestones:
+  - id: m1
+    title: Calculated on paper
+    description: The circuit is understood before a battery is connected.
+    acceptance:
+      - The control values in the architecture section are reached by your own calculation
+      - "The schematic shows all values, the polarity of the LED and the names B, C and E at the transistor"
+      - The datasheet values for current gain, largest collector current and pin order are noted with the name of the datasheet
+      - "The heat in RL and R1 is calculated and far below the rating"
+  - id: m2
+    title: Sensor and divider
+    description: The divider delivers the right voltage for light and darkness.
+    acceptance:
+      - The LDR was measured in at least three light conditions, and the conditions are described
+      - R1 is an E12 value and its choice is explained with the measured LDR values
+      - Calculated and measured base voltage are listed side by side, first without the transistor
+  - id: m3
+    title: It switches
+    description: The complete circuit works in the real or simulated room.
+    acceptance:
+      - The LED is off in room light and on when the LDR is covered, ten times out of ten
+      - The LED current, calculated from the voltage across RL, is between 5 and 10 mA
+      - The voltage between collector and emitter is clearly below 0.5 V when the LED is on
+      - The LED does not flicker when the room slowly gets dark
+  - id: m4
+    title: Compared and explained
+    description: The paper convinces a reader who was not there.
+    acceptance:
+      - One table shows calculation, measurement and difference in percent for at least six values
+      - Differences are explained by tolerance, battery voltage, LED voltage or the meter, not by "error"
+      - "The running time is estimated with all assumptions. Control: about 21 days with 2000 mAh, 80 percent usable and ten dark hours"
+      - One improvement is described with its expected effect on brightness or running time
+readme: |
+  # Automatic Night Light
+
+  Built by: | Date: | Real circuit / simulator:
+
+  ## What it does
+  <two sentences and one photo or screenshot, bright and dark>
+
+  ## Safety
+  Three AA cells only. Remove one cell before you change the wiring. LED and transistor have a direction.
+  The LDR may contain cadmium: do not break or burn it, and hand it in as electronic waste.
+
+  ## Schematic
+  <drawing with all values and pin names>
+
+  ## Parts
+  | Part | Value | Rating | Important datasheet value |
+  |---|---|---|---|
+
+  ## Calculation
+  <every step with units>
+
+  ## LDR
+  | Light condition | Resistance measured | Base voltage calculated |
+  |---|---|---|
+
+  ## Calculated and measured
+  | Quantity | Calculated | Measured | Difference % | Explanation |
+  |---|---|---|---|---|
+  | Battery voltage | 4.50 V | | | |
+  | Voltage across RL, dark | | | | |
+  | LED current, dark | | | | |
+  | Base voltage, dark | | | | |
+  | Base voltage, bright | | | | |
+  | Collector to emitter, dark | | | | |
+
+  ## Running time
+  Current by night: | Current by day: | Use per day: | Days:
+
+  ## What I would change
+reviewChecklist:
+  - The schematic can be followed from plus to minus for both states, bright and dark
+  - Every calculated value has a unit and names the values it uses
+  - "The LDR forms the lower part of the divider, and the text explains what would happen if LDR and R1 were swapped"
+  - The base is never connected to plus without a resistor
+  - The measuring points are marked in the schematic
+  - Measured values were not adjusted to fit the calculation
+  - The current by day was included in the running time
+  - Nothing in the project is connected to the mains, not even for a test

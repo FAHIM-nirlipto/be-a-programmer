@@ -1,0 +1,304 @@
+id: networking
+title: "Computer Networking Interview"
+track: networking
+questions:
+  - id: net-iq-1
+    type: concept
+    difficulty: easy
+    question: "What is the difference between bandwidth, latency and throughput? A customer upgrades from 20 to 100 Mbit/s, but the web application feels just as slow. Why?"
+    keyPoints: ["bandwidth = capacity", "latency = delay", "throughput = what really arrives", "many small requests wait for round trips", "measure before buying"]
+    answer: |
+      **Bandwidth** is how much data a line can carry per second, **latency** is how long one packet needs, and **throughput** is what
+      really arrives in practice. A road helps as a picture: bandwidth is the number of lanes, latency the driving time.
+
+      A web page often needs many small requests, one after the other. If the round trip to the server takes 150 ms and the page needs 20 of
+      them in sequence, that is 3 seconds, on a line of any width. More bandwidth helps with large downloads, not here.
+
+      I would open the *Network* tab of the browser and look at the waiting time of each request. Then I would reduce the number of round trips: reuse connections,
+      load things in parallel, cache, or place content closer to the users.
+  - id: net-iq-2
+    type: concept
+    difficulty: easy
+    question: "Explain encapsulation with the layers of the TCP/IP model. Which addresses are used at which layer, and which device works where?"
+    keyPoints: ["each layer adds its own header", "segment, packet, frame", "port, IP address, MAC address", "switch reads MAC, router reads IP", "layers can be replaced separately"]
+    answer: |
+      On the way down, each layer packs the data of the layer above and adds its own header:
+
+      ```text
+      application   GET /orders
+      transport     [TCP: ports 51844 -> 443] GET /orders                         segment
+      internet      [IP: 10.0.0.5 -> 203.0.113.10][TCP][data]                     packet
+      link          [Ethernet: MAC of PC -> MAC of router][IP][TCP][data]         frame
+      ```
+
+      The receiver unpacks in the opposite order. A **switch** reads the MAC addresses in the frame. A **router** removes the frame, decides by the IP address and
+      builds a new frame. The port matters at the end, for the operating system of the receiver, and on the way for firewalls and NAT.
+
+      The benefit is that layers can change independently: the same browser works over cable, Wi-Fi or a mobile network. The OSI model has seven layers and divides the application part more
+      finely. In daily work I use its numbers, such as "layer 2 problem", as a quick description of the place.
+  - id: net-iq-3
+    type: technical
+    difficulty: medium
+    question: "PC A pings PC B in the same subnet for the first time. Which packets do you see, and what does the switch learn?"
+    keyPoints: ["mask check: same subnet, so no router", "ARP request as a broadcast", "ARP reply directly to A", "switch learns source MAC and port", "unknown target is flooded"]
+    answer: |
+      1. A compares B's address with its own subnet. B is local, so A needs B's **MAC address**, not the gateway's.
+      2. A sends an **ARP request** to everybody: "Who has 10.0.0.7?" The switch learns from the *source* address: MAC of A is at port 3. Because the target is a broadcast, it
+         sends the frame out of all other ports of the VLAN.
+      3. B answers with an **ARP reply** directly to A. The switch now also learns the port of B.
+      4. A stores the result in its ARP cache and sends the ICMP echo request. B replies.
+
+      From the second ping on, the ARP part is missing for a while. If B were in another subnet, A would ask by ARP for the MAC address of its **gateway**, and
+      the IP address of B would still be the destination in the packet. Many candidates mix up exactly this point.
+  - id: net-iq-4
+    type: technical
+    difficulty: medium
+    question: "What is a VLAN, what does a trunk port do, and what happens if somebody connects two switches with two cables by accident?"
+    keyPoints: ["VLAN = separate broadcast domain on one switch", "trunk carries several VLANs with tags", "router needed between VLANs", "loop: broadcasts circle, no TTL in Ethernet", "spanning tree blocks one link"]
+    answer: |
+      A **VLAN** divides one switch into several logical ones. Broadcasts stay inside, and devices of different VLANs can talk only through a router or a layer 3 switch, where rules
+      can be applied. A **trunk** port carries several VLANs over one cable and marks each frame with a tag (IEEE 802.1Q). An **access** port belongs to one VLAN, and the PC there knows nothing about it.
+
+      Two cables between two switches form a **loop**. An Ethernet frame has no TTL, so a broadcast circles and multiplies until the network is full (broadcast storm). All lamps blink, and
+      nothing works. The **Spanning Tree Protocol** prevents it by blocking one of the links and opening it again if the other one fails. If I want to use both cables, I combine them on purpose into one
+      logical link (link aggregation).
+  - id: net-iq-5
+    type: debugging
+    difficulty: medium
+    question: "In an office, the Wi-Fi is full of bars but very slow every day from 10 a.m. The cable is fast. How do you investigate?"
+    keyPoints: ["strong signal is not a free channel", "compare cable, near and far, 2.4 and 5 GHz", "channel plan 1, 6, 11", "clients share the air time", "change one thing and measure"]
+    answer: |
+      The cable is fast, so the internet line and the router are fine. The time "from 10 a.m." points to load: at that time the people are there. The bars show only the **strength** of the signal, not how
+      busy the channel is, and all devices on one channel share its time.
+
+      1. I measure at the same place with 2.4 and 5 GHz, near and far from the access point, at 9 and at 11.
+      2. I look at the channels with a Wi-Fi analyser. In the 2.4 GHz band only 1, 6 and 11 do not overlap with 20 MHz channels. Often all access points of the house are on the same one.
+      3. I count the clients per access point. 60 devices on one and 5 on the next is a typical picture.
+
+      Possible repairs: a channel plan, prefer 5 GHz, *lower* transmission power, another access point in the right place, and cables for devices that never move. I change one
+      thing and repeat the same measurement. More transmission power is usually the wrong first idea, because it disturbs the neighbouring cells even more.
+  - id: net-iq-6
+    type: technical
+    difficulty: easy
+    question: "Without a tool: a host has 192.168.10.77/27. Give me the network address, the broadcast address and the number of usable hosts. Can it reach 192.168.10.97 directly?"
+    keyPoints: ["/27 leaves 5 host bits", "block size 32", "77 lies in 64 to 95", "30 usable hosts", ".97 is in the next subnet, so via the gateway"]
+    answer: |
+      /27 leaves 32 - 27 = 5 host bits, so each block has 2^5 = 32 addresses. The blocks in the last octet begin at 0, 32, 64, 96 and so on. 77 lies between 64 and 95:
+
+      ```text
+      network     192.168.10.64
+      hosts       192.168.10.65 - 192.168.10.94     30 usable
+      broadcast   192.168.10.95
+      mask        255.255.255.224                   (256 - 32 = 224)
+      ```
+
+      192.168.10.97 belongs to the next block, 96 to 127. So the host does not send directly but to its default gateway, and that needs an address between .65 and .94. I check
+      myself with the bits: 77 is `010|01101` and 97 is `011|00001`. The first three bits differ, so they are different networks.
+    challenge: net-troubleshooting-ch-check-the-plan
+  - id: net-iq-7
+    type: coding
+    difficulty: medium
+    question: "Write a function that decides whether two IPv4 addresses are in the same subnet, without using a network library. Explain the bit operations."
+    keyPoints: ["address as a 32-bit number", "mask: prefix ones, then zeros", "AND keeps the network part", "test /0 and /32", "in production use the library"]
+    answer: |
+      An IPv4 address is a 32-bit number. The mask has ones in the network part. A bitwise AND removes the host part, and what remains must be equal.
+
+      ```python
+      def to_number(text):
+          a, b, c, d = map(int, text.split("."))
+          return (a << 24) | (b << 16) | (c << 8) | d
+
+      def same_subnet(first, second, prefix):
+          mask = (0xFFFFFFFF << (32 - prefix)) & 0xFFFFFFFF
+          return (to_number(first) & mask) == (to_number(second) & mask)
+
+      print(same_subnet("192.168.10.77", "192.168.10.94", 27))   # True
+      print(same_subnet("192.168.10.77", "192.168.10.97", 27))   # False
+      ```
+
+      The shift pushes zeros in from the right, and the second AND cuts the number back to 32 bits, because Python integers can grow without a limit. I test the borders: with /0 every pair is `True`, with /32 only
+      identical addresses. In production I use `ipaddress`, because it also rejects invalid input such as `300.1.1.1`, which my short version accepts.
+    challenge: net-routing-ch-choose-route
+  - id: net-iq-8
+    type: concept
+    difficulty: medium
+    question: "What changes for a developer or administrator with IPv6? Name more than \"longer addresses\"."
+    keyPoints: ["128 bits, normally /64 per subnet", "every interface has a link-local address fe80::", "no broadcast: neighbour discovery with multicast", "SLAAC from router advertisements", "normally no NAT, so firewall rules for IPv6", "often two stacks at once"]
+    answer: |
+      * **Subnets**: a LAN normally gets a /64. You no longer count hosts, you plan the number of subnets.
+      * **Several addresses per interface**: always a link-local address (`fe80::/10`), and usually one or more global ones.
+      * **No broadcast and no ARP**: *Neighbor Discovery* uses ICMPv6 and multicast. So whoever blocks all ICMPv6 breaks IPv6.
+      * **Configuration**: a host can build its address from the prefix in the *router advertisement* (SLAAC). DHCPv6 exists in addition.
+      * **Reachability**: normally there is no NAT. A server with a global address is reachable if the firewall allows it, so the rules must exist for IPv6 too.
+
+      In code: do not store addresses in a field for 15 characters, do not split at `:`, and put literal addresses in URLs in brackets, `http://[2001:db8::10]:8080/`. Most
+      networks run both versions side by side, so a fault can affect only one of them: "it works for me" may simply mean "I use IPv4".
+  - id: net-iq-9
+    type: technical
+    difficulty: medium
+    question: "How does a router choose between several matching routes? When do you use static routes, when OSPF, and what is BGP for?"
+    keyPoints: ["longest prefix first", "then trust in the source, then the metric", "static: few routers, default route", "OSPF: costs, one map per area, reacts to failures", "BGP: between autonomous systems, policy and AS path"]
+    answer: |
+      The **longest matching prefix** wins, whatever the order or the metric. For 10.20.30.77, a route 10.20.30.64/26 beats 10.20.0.0/16 and the default route. Only for *equal* prefixes does the router compare the source
+      of the route (on Cisco the administrative distance) and then the metric of the protocol.
+
+      **Static** routes suit a branch with one line: one default route, nothing to go wrong. But they do not notice a failure further away. **OSPF** suits an organisation with several paths: the routers of an area
+      share the same map, calculate the cheapest paths and recalculate after a failure.
+
+      **BGP** connects autonomous systems, for example a company with two providers. It announces prefixes with the list of AS numbers and decides mainly by policy, such as "send through the cheaper provider". A
+      router rejects routes that already contain its own AS number, which prevents loops.
+
+      I always check the way back too. A missing return route is the most common reason for "only one direction works".
+    challenge: net-routing-ch-choose-route
+  - id: net-iq-10
+    type: technical
+    difficulty: easy
+    question: "Describe how a laptop gets its address by DHCP. A user reports the address 169.254.12.8. What do you check?"
+    keyPoints: ["Discover, Offer, Request, Acknowledge", "mask, gateway, DNS, lease time", "169.254 = no answer from a server", "one device or all", "VLAN, cable, relay, empty pool"]
+    answer: |
+      The laptop sends **Discover** as a broadcast, a server makes an **Offer**, the laptop sends a **Request** for this offer, and the server confirms with **Acknowledge**. It receives address, mask, gateway, DNS servers and a lease time, and it
+      renews by default after half of this time.
+
+      `169.254.x.x` is a link-local address: the laptop heard no DHCP server. I ask first whether others in the room are affected.
+
+      * **Only this one**: cable, Wi-Fi password, wrong VLAN on the port, network card.
+      * **All in this VLAN**: relay agent missing on the router, or the server does not know the subnet.
+      * **Only new devices**: the pool is empty. Typical in the afternoon, when the lease is long and many guests come and go.
+      * **All everywhere**: the DHCP server is down.
+
+      If the user had a *wrong* address with a strange gateway instead, I would look for a second DHCP server, such as a private Wi-Fi router.
+    challenge: net-dhcp-nat-ch-empty-pool
+  - id: net-iq-11
+    type: technical
+    difficulty: medium
+    question: "How can 50 PCs share one public address? Is NAT a security feature? And why can a customer not reach the game server in his flat although port forwarding is set?"
+    keyPoints: ["port translation, table per flow", "answers find their way through the table", "side effect, not a firewall", "carrier-grade NAT 100.64.0.0/10", "test from outside"]
+    answer: |
+      The router replaces the private source address and port with its public address and a free port, and it remembers the pair in a table. Answers to this port are translated back. Because the port differs, 50 PCs can even visit the same website
+      at the same time.
+
+      NAT is **no firewall**. Unknown packets from outside are dropped only because no entry exists. It does not check what malware inside sends out, and IPv6 normally runs without it. I want explicit rules.
+
+      For the customer I check in this order: does the server listen on the right address and does it have a fixed private address? Did he test from *outside*, for example over mobile data? Is the WAN address of the router the same
+      as the one that a website shows? If the router has something like 100.70.4.9, the provider uses **carrier-grade NAT**, and his rule never sees the packet. Then he needs a public address, IPv6, or a tunnel to a server outside.
+    challenge: net-dhcp-nat-ch-wrong-gateway
+  - id: net-iq-12
+    type: concept
+    difficulty: easy
+    question: "TCP or UDP? Compare them, explain the three-way handshake, and choose for: file upload, voice call, DNS query."
+    keyPoints: ["TCP: connection, order, repetition", "UDP: single datagrams, 8-byte header", "SYN, SYN-ACK, ACK with starting numbers", "voice: late data is worthless", "DNS: UDP first, TCP for large answers"]
+    answer: |
+      **TCP** gives the program a reliable, ordered stream of bytes, with flow and congestion control. **UDP** sends single datagrams without a connection, order or repetition, but also without waiting.
+
+      In the handshake both sides exchange their starting sequence numbers: SYN with x, SYN-ACK with y and the confirmation x + 1, ACK with y + 1. After that, both know that the other side can send and receive. It costs one round trip.
+
+      * **File upload**: TCP. Every byte counts.
+      * **Voice call**: usually UDP. A piece that arrives half a second late is useless, and a small gap is hardly heard.
+      * **DNS query**: normally UDP, because question and answer fit into one packet each. If the answer is truncated, the client repeats the question over TCP, so firewalls must allow both.
+
+      "Reliable" does not mean "processed": an ACK only confirms that the bytes reached the other operating system. And UDP does not have to mean unreliable for the user. QUIC builds repetition and order on top of it.
+    challenge: net-tcp-udp-ch-count-the-bytes
+  - id: net-iq-13
+    type: technical
+    difficulty: hard
+    question: "A nightly copy between Dhaka and a data centre abroad reaches only about 4 Mbit/s on a 200 Mbit/s line. The round trip is 120 ms. What do you suspect, and how do you prove it?"
+    keyPoints: ["throughput <= window / round trip time", "65,535 bytes at 120 ms = 4.4 Mbit/s", "200 Mbit/s needs 3,000,000 bytes on the way", "window scaling blocked or small buffers", "also check loss", "parallel streams as a test"]
+    answer: |
+      The number fits a **window limit** suspiciously well. TCP can send at most one window per round trip:
+
+      ```text
+      65,535 bytes x 8 / 0.120 s   = 4.37 Mbit/s
+      200,000,000 x 0.120 / 8      = 3,000,000 bytes would have to be on the way
+      ```
+
+      65,535 bytes is the maximum without the window scale option. So I suspect that scaling is missing or the buffers of the program are fixed to a small value.
+
+      **Proof**: I record the start of the transfer and look at the SYN and the SYN-ACK. Is the window scale option in both? In Wireshark I look at the window and at the bytes on the way: do they stop at 64 KB and wait for ACKs? As a quick test I start four copies in parallel. If
+      together they reach about four times as much, the line is not the limit.
+
+      The other candidate is **packet loss**: then I see retransmissions, and the congestion window stays small. Depending on the result, I remove the fixed buffer, repair the middlebox, use a tool with several streams, or deal with the loss.
+    challenge: net-tcp-udp-ch-cut-the-stream
+  - id: net-iq-14
+    type: debugging
+    difficulty: medium
+    question: "We moved the website to a new server yesterday and changed the DNS record. Some customers still see the old site. What happened, how do you check it, and what do you do better next time?"
+    keyPoints: ["resolvers keep the old answer until its TTL ends", "compare the authoritative server with resolvers", "keep the old server running", "lower the TTL one old TTL in advance", "forgotten AAAA record"]
+    answer: |
+      Resolvers still have the old record in their **cache**. Until the old TTL has run out, they may use it. If it was 86400 seconds, this can last up to a day after the change.
+
+      I check with `dig @ns1.example.com www.example.com` what the **authoritative** server says, and with `dig www.example.com` what a normal resolver says and how much TTL is left. If the authoritative server is right, there is nothing to repair. I leave the old server running, let it
+      forward to the new one if possible, and make sure that no orders are written there. If it lasts longer than the TTL, I look for other reasons: a second record of type **AAAA** that still points to the old server, an entry in a `hosts` file, or a program that never asks again.
+
+      Next time: lower the TTL to 300 at least one *old* TTL before the move, change the address, check, watch the log of the old server until it is quiet, and only then switch it off and raise the TTL.
+    challenge: net-dns-ch-immortal-cache
+  - id: net-iq-15
+    type: technical
+    difficulty: hard
+    question: "What happens between typing https://shop.example.com and seeing the page? Go through the layers."
+    keyPoints: ["DNS with caches", "own subnet or gateway, ARP", "routing and NAT", "TCP handshake, TLS with certificate check", "HTTP request with Host", "HTTP/3 uses QUIC instead"]
+    answer: |
+      1. **Name**: the browser looks into its caches and the operating system's, then the resolver asks root, `com` and the authoritative server. Result: 203.0.113.10.
+      2. **First hop**: the address is not in my subnet, so the packet goes to the default gateway. If its MAC address is unknown, ARP finds it.
+      3. **On the way**: my router translates the private address (NAT), and each router chooses the next hop by the longest prefix. The frame is new on each link, the TTL falls.
+      4. **TCP**: SYN, SYN-ACK, ACK to port 443.
+      5. **TLS**: ClientHello with the server name, key exchange, certificate. The browser checks signature, name and dates. With ALPN both agree on HTTP/2 or HTTP/1.1.
+      6. **HTTP**: `GET /` for the host `shop.example.com`. The server, perhaps behind a load balancer, answers with status, headers and HTML.
+      7. **Page**: the browser finds images, CSS and scripts and loads them, as far as possible over the same connection.
+
+      With HTTP/3, steps 4 and 5 are done together by QUIC over UDP. In an interview I offer to go deeper at one point. And I add what this list is good for: if the page does not load, I test exactly in this order.
+    challenge: net-app-protocols-ch-check-certificate
+  - id: net-iq-16
+    type: technical
+    difficulty: medium
+    question: "What exactly does a TLS certificate prove? A developer wants to set verify=False because the test server reports a certificate error. What do you say?"
+    keyPoints: ["name belongs to the key, signed by a trusted authority", "protection against reading and changing", "not honesty, not a safe server", "verify=False opens the door for a man in the middle", "repair the cause: name, date, chain, own CA"]
+    answer: |
+      A certificate connects a **name** with a public key, and an authority that the client trusts has signed this. Because the server signs the handshake with the matching private key, the client knows that it is talking to the owner of the name. The key exchange also protects the data against reading and changing. The certificate does
+      **not** say that the company is honest or that the server is safe. A phishing site can have a valid one for its own name.
+
+      With `verify=False` the connection is still encrypted, but I no longer know *to whom*. Anybody in between can present his own certificate and read everything, including the password. And such "test settings" like to end up in production.
+
+      I would ask for the exact error and repair the cause: expired, wrong name, missing intermediate certificate, or a wrong clock. If the test server uses the company's own authority, we add this authority to the trusted ones of the test client. That takes five minutes, and the check stays on.
+    challenge: net-app-protocols-ch-host-key-warning
+  - id: net-iq-17
+    type: behavioral
+    difficulty: medium
+    question: "Tell me about a fault that looked like a network problem. How did you find the cause, and what did you change afterwards?"
+    keyPoints: ["one concrete situation", "description before action", "tests in an order, with evidence", "own part and own mistake honestly", "result and prevention"]
+    answer: |
+      *This is an example of a structure. Tell a case of your own, even a small one from a lab or from home.*
+
+      **Situation:** In our training project, the application on one laptop could not reach the database on another. My team said that the Wi-Fi was bad.
+
+      **Task:** We had a demonstration in two hours, and I took over the search.
+
+      **Action:** I first wrote down what worked. The gateway answered, and so did the other laptop. Then I tested the port: "connection refused", at once. So the machine was reachable, and nobody was listening there. On the database laptop I saw that the service was bound to `127.0.0.1`. I
+      had suspected the firewall before and had already switched it off for ten minutes. That was a mistake, because I had changed something without evidence. I switched it on again, bound the database to the address of the project network and allowed only the port for our two addresses.
+
+      **Result:** It ran after 25 minutes. I put the five tests on one page in our repository. Two weeks later, a colleague solved a similar case alone, and since then I change nothing before I can say which test failed.
+  - id: net-iq-18
+    type: system-design
+    difficulty: hard
+    question: "Design the network for a clinic on two floors: 40 staff PCs, 15 medical devices, 5 servers, 10 cameras, and up to 120 visitors with phones. What do you ask, what do you propose, and how do you prove that it works?"
+    keyPoints: ["questions first: growth, critical services, budget, who maintains it", "VLANs by trust, not by floor", "subnets with reserve", "rules between VLANs, visitors only to the internet", "failure of line, power and switch", "test plan and documentation"]
+    answer: |
+      **Questions:** What must keep working without internet (registration, laboratory results)? Which medical devices may be updated, and who is responsible for them? How much growth in three years? Who looks after it on a Friday evening?
+
+      **Proposal:** groups by *trust*, with reserve, one VLAN each:
+
+      ```text
+      visitors   120 now, 180 planned   10.70.0.0/24      only the internet, clients separated from each other
+      staff       40 now,  60 planned   10.70.1.0/25      servers, printers, internet
+      medical     15 now,  25 planned   10.70.1.128/27    only their own server, no internet
+      cameras     10 now,  20 planned   10.70.1.160/27    only the recorder
+      servers      5 now,  10 planned   10.70.1.192/28    only the required ports
+      ```
+
+      A firewall routes between the VLANs, and everything that is not needed is closed. There is one switch per floor, with fibre or copper to the central one. Access points are placed after a measurement, connected by cable, with a channel plan. DHCP serves all groups, with a short lease for visitors and reservations
+      for cameras and medical devices.
+
+      **Failures:** a second internet line from another provider (if the budget allows, mobile), a UPS for switch, firewall and servers, and a saved configuration with a spare switch.
+
+      **Proof:** before the opening I test from each VLAN what must work *and what must not*: a visitor's phone must not reach a camera. I pull out the main line and measure how long the switch-over takes. The client receives the plan, the rules with reasons, the test results and a one-page guide for faults. Rules for patient data depend on the
+      law and the clinic's policy, so I get these confirmed and do not guess.
+    challenge: net-troubleshooting-ch-check-the-plan

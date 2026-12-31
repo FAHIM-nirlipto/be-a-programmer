@@ -1,0 +1,46 @@
+id: net-ipv6-ch-predict-subnets
+title: What does the site plan print?
+module: net-ipv6
+type: predict-output
+difficulty: medium
+minutes: 12
+objective: Predict subnets, short forms and memberships of IPv6 addresses.
+lessons: [net-ipv6]
+language: python
+instructions: |
+  The program divides the prefix of a site. Predict the complete output, with every address in the short form that Python uses.
+
+  Work on paper: write the 4th group of each network, and pay attention to the number system in which it is written.
+code: |
+  import ipaddress
+
+  site = ipaddress.ip_network("2001:db8:40::/48")
+  lans = list(site.subnets(new_prefix=52))
+  print(len(lans))
+  print(lans[1])
+  print(lans[10])
+
+  lan = ipaddress.ip_network("2001:db8:40:1::/64")
+  print(lan[1])
+  print(ipaddress.ip_address("2001:db8:40:0001:0:0:0:9") in lan)
+  print(ipaddress.ip_address("2001:db8:40:10::9") in lan)
+answer: |
+  16
+  2001:db8:40:1000::/52
+  2001:db8:40:a000::/52
+  2001:db8:40:1::1
+  True
+  False
+hints:
+  - Between /48 and /52 there are 4 bits. How many networks is that, and which digit of the 4th group do they fill?
+  - The number 10 is a single digit in hexadecimal.
+  - "In a group, 0001 and 1 are the same number, but 1 and 10 are not."
+explanation: |
+  * 52 - 48 = 4 bits, so there are 2^4 = **16** networks.
+  * These 4 bits are the *first* digit of the 4th group. Network number 1 therefore has `1000` there and not `1`. The zeros at the end of the group must not be removed.
+  * Number 10 is `a` in hexadecimal, so `a000`.
+  * `lan[1]` is the network address plus 1: `2001:db8:40:1::1`. The first `1` is the LAN, the last one is the host.
+  * `0001` is only a longer spelling of `1`, so the address is in the LAN.
+  * `10` in the 4th group is another number (16 in decimal). That is a different /64, hence `False`.
+
+  The most frequent mistake is `2001:db8:40:1::/52` for the second line. Its 4th group is `0001`, and the 1 there belongs to the last 4 bits, which are host bits in a /52.

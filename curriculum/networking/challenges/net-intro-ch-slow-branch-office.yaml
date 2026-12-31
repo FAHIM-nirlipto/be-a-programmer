@@ -1,0 +1,46 @@
+id: net-intro-ch-slow-branch-office
+title: The slow branch office
+module: net-intro
+type: multiple-choice
+difficulty: medium
+minutes: 10
+objective: Use measured numbers to decide which change really makes an application faster.
+lessons: [net-intro]
+instructions: |
+  Surma Traders, a fictional company, has its server in a data centre abroad. The branch in Sylhet says that opening an
+  invoice takes about eight seconds. The IT assistant has measured this:
+
+  ```text
+  Internet line of the branch      50 Mbit/s, average use 6%
+  Round trip to the server         180 ms, no packet loss
+  Data for one invoice             0.5 MB in total
+  How the program works            40 small requests, each one waits for the answer before
+  Server work per request          less than 1 ms
+  ```
+
+  Calculate before you choose. How much time goes into sending the data, and how much into waiting?
+question: Which measure shortens the time the most?
+options:
+  - "Upgrade the line from 50 to 500 Mbit/s, because the data then arrives ten times faster"
+  - "Replace the switch in the branch with a gigabit model, because every request passes through it"
+  - "Buy a server with more processor cores, because it has to answer 40 requests"
+  - "Change the program so that it asks for the whole invoice in one or two requests"
+  - "Connect the PCs by cable, because Wi-Fi causes a delay of 180 ms"
+answer: 3
+hints:
+  - Calculate 0.5 MB x 8 / 50 Mbit/s. Then calculate 40 x 180 ms.
+  - Ask for each option which of the two numbers it changes, and by how much.
+  - The line is used at 6%, the server needs less than 1 ms. What is left?
+explanation: |
+  Sending: 0.5 MB x 8 = 4 Mbit, and 4 Mbit / 50 Mbit/s = 0.08 s. Waiting: 40 x 180 ms = 7.2 s. Together that is about 7.3 s, and a
+  little display time explains the complaint.
+
+  * **500 Mbit/s** reduces 0.08 s to 0.008 s. Nobody would notice.
+  * **The switch** adds microseconds, and the line behind it is almost idle.
+  * **More processor cores** cannot save more than 40 x 1 ms = 0.04 s.
+  * **Cable instead of Wi-Fi** may be good for other reasons, but the round trip of 180 ms comes from the distance. Wi-Fi in good
+    condition adds a few milliseconds.
+  * **Two requests instead of 40** make 2 x 180 ms = 0.36 s of waiting. The invoice opens in less than half a second.
+
+  Moving the server closer would also help, but it is not in the list. The rule: bandwidth is for big data, and for many small
+  questions only fewer rounds or a shorter way help.

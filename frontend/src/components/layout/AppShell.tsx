@@ -10,6 +10,7 @@ import {
   ChevronDown,
   Code2,
   Flame,
+  GraduationCap,
   FlaskConical,
   FolderKanban,
   LayoutDashboard,
@@ -76,6 +77,7 @@ const GROUPS: { key: MessageKey; items: NavItem[] }[] = [
     key: "nav.groupGrow",
     items: [
       { to: "/planner", key: "nav.planner", icon: CalendarDays },
+      { to: "/exams", key: "nav.exams", icon: GraduationCap },
       { to: "/interview", key: "nav.interview", icon: Briefcase, advanced: true },
       { to: "/library", key: "nav.library", icon: Library },
       { to: "/portfolio", key: "nav.portfolio", icon: User },

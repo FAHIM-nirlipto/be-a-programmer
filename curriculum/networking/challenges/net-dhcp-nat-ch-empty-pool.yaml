@@ -1,0 +1,173 @@
+id: net-dhcp-nat-ch-empty-pool
+title: "Debugging mission: no address after lunch"
+module: net-dhcp-nat
+type: debugging-mission
+difficulty: medium
+minutes: 25
+objective: "Find out why a DHCP pool runs empty although most devices left long ago, and repair it without creating duplicate addresses."
+lessons: [net-dhcp-nat]
+language: python
+scenario: |
+  A library in Barishal uses a small DHCP server that a former intern wrote in Python. In the morning everything works. From about
+  noon on, new visitors get **no address**, although only a few people are sitting in the room. After a restart it works again, until the next noon.
+
+  * Input (stdin): the first line is `first last lease`, the range of the last octet and the lease time in minutes. Each further line is
+    `minute device`: the device asks for an address at that minute. The lines are sorted by time.
+  * Expected output: for each request `minute device -> 192.168.1.x`, or `minute device -> no address`.
+
+  The rules of the library:
+
+  * A device that still has a valid lease keeps its address, and the lease starts again from now.
+  * A lease that was given at minute `t` is valid until just before minute `t + lease`. From then on the address is free, and the device is
+    treated like a new one.
+  * New devices get the lowest free address.
+errorOutput: |
+  $ python dhcp.py < today.txt
+  0 phone-a -> 192.168.1.100
+  10 phone-b -> 192.168.1.101
+  20 phone-c -> no address
+  75 phone-c -> no address
+  (lease time 60 minutes; phone-a and phone-b left the building at minute 15)
+hypotheses:
+  - text: "The pool is too small. With more addresses the error would disappear for good."
+    correct: false
+    why: "A bigger pool only moves the problem from noon to the evening. At minute 75 both old leases are over, so two addresses should be free."
+  - text: "The range leaves out the last address."
+    correct: false
+    why: "The log shows that 192.168.1.101 was given out, and it is the last address of the pool. The code uses last + 1."
+  - text: "Entries of devices whose lease has ended are never removed, so their addresses count as used forever."
+    correct: true
+  - text: "The devices do not send a Discover message, so the server cannot see them."
+    correct: false
+    why: "The server printed a line for the request at minute 75. It received the request and refused it."
+rootCause: |
+  The server stores the end of every lease but never looks at it. The set `used` contains the addresses of **all** devices that ever asked, so
+  after as many devices as the pool has addresses, nothing is left. The restart emptied the dictionary, and this is why it seemed to help.
+
+  The repair: before each request, remove all entries whose end has been reached. It is important to remove the whole entry. If you only ignore old
+  ends when you calculate `used`, the old device still finds its former address in the dictionary when it returns, while somebody else
+  may have it now. Two devices with one address are worse than one without.
+instructions: |
+  1. Read the log. Which addresses should be free at minute 75?
+  2. Choose the most likely cause.
+  3. Repair the server so that all tests pass, including a device that comes back after its lease has ended.
+starter: |
+  import sys
+
+  lines = [line for line in sys.stdin.read().splitlines() if line.strip()]
+  first, last, lease = map(int, lines[0].split())
+  leases = {}                     # device -> (address, end)
+
+  for line in lines[1:]:
+      minute, device = line.split()
+      minute = int(minute)
+      if device in leases:
+          address = leases[device][0]
+      else:
+          used = {a for a, end in leases.values()}
+          free = [a for a in range(first, last + 1) if a not in used]
+          address = free[0] if free else None
+      if address is None:
+          print(minute, device, "-> no address")
+      else:
+          leases[device] = (address, minute + lease)
+          print(minute, device, f"-> 192.168.1.{address}")
+hints:
+  - "The end of the lease is stored in the tuple. Search the code for a place where it is compared with the current minute."
+  - "Clean up at the beginning of each round of the loop, before you look for the device."
+  - "Build a new dictionary with only those entries whose end is greater than minute."
+tests:
+  - name: the log of the scenario
+    input: |
+      100 101 60
+      0 phone-a
+      10 phone-b
+      20 phone-c
+      75 phone-c
+    expected: |
+      0 phone-a -> 192.168.1.100
+      10 phone-b -> 192.168.1.101
+      20 phone-c -> no address
+      75 phone-c -> 192.168.1.100
+  - name: renewing keeps the address
+    input: |
+      50 50 60
+      0 laptop
+      30 laptop
+      80 tablet
+      90 tablet
+    expected: |
+      0 laptop -> 192.168.1.50
+      30 laptop -> 192.168.1.50
+      80 tablet -> no address
+      90 tablet -> 192.168.1.50
+  - name: enough addresses for everybody
+    input: |
+      10 12 30
+      0 a
+      1 b
+      2 c
+      3 a
+    expected: |
+      0 a -> 192.168.1.10
+      1 b -> 192.168.1.11
+      2 c -> 192.168.1.12
+      3 a -> 192.168.1.10
+  - name: a device returns while its old address belongs to somebody else
+    input: |
+      100 101 30
+      0 a
+      5 b
+      31 c
+      32 a
+      36 a
+    expected: |
+      0 a -> 192.168.1.100
+      5 b -> 192.168.1.101
+      31 c -> 192.168.1.100
+      32 a -> no address
+      36 a -> 192.168.1.101
+    hidden: true
+  - name: the lease ends exactly now
+    input: |
+      7 7 10
+      0 x
+      9 y
+      10 y
+      19 x
+      20 x
+    expected: |
+      0 x -> 192.168.1.7
+      9 y -> no address
+      10 y -> 192.168.1.7
+      19 x -> no address
+      20 x -> 192.168.1.7
+    hidden: true
+explanation: |
+  One line at the start of the loop solves both parts of the problem: `leases = {d: (a, end) for d, (a, end) in leases.items() if end > minute}`. After that,
+  the dictionary contains only valid leases, and the rest of the code is right without a change.
+
+  Real servers try to give a returning device its old address if it is still free. This is friendlier, but it needs the same check: free means
+  that *nobody else* has a valid lease for it.
+solution: |
+  import sys
+
+  lines = [line for line in sys.stdin.read().splitlines() if line.strip()]
+  first, last, lease = map(int, lines[0].split())
+  leases = {}                     # device -> (address, end)
+
+  for line in lines[1:]:
+      minute, device = line.split()
+      minute = int(minute)
+      leases = {d: (a, end) for d, (a, end) in leases.items() if end > minute}
+      if device in leases:
+          address = leases[device][0]
+      else:
+          used = {a for a, end in leases.values()}
+          free = [a for a in range(first, last + 1) if a not in used]
+          address = free[0] if free else None
+      if address is None:
+          print(minute, device, "-> no address")
+      else:
+          leases[device] = (address, minute + lease)
+          print(minute, device, f"-> 192.168.1.{address}")

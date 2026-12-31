@@ -1,0 +1,181 @@
+id: cf-cpu-ch-add-jumps
+title: Teach the machine to jump
+module: cf-cpu
+type: build-feature
+difficulty: hard
+minutes: 40
+objective: Add jumps, a step limit and clear errors to a small CPU simulator.
+lessons: [cf-cpu]
+language: python
+instructions: |
+  The simulator in the starter can load, store, add and subtract. Without jumps it cannot run a loop. Add them.
+
+  **stdin** contains the memory, one cell per line, beginning with address 0. A cell is either an instruction such as `LOAD 7` or a
+  whole number. The machine starts at address 0 with an accumulator (ACC) of 0.
+
+  | Instruction | Effect | |
+  |---|---|---|
+  | `LOAD a`, `STORE a`, `ADD a`, `SUB a` | work with the value at address a | ready |
+  | `OUT a` | prints the value at address a | ready |
+  | `HALT` | ends the program | ready |
+  | `JMP a` | continues at address a | **new** |
+  | `JZ a` | continues at address a if ACC is 0, otherwise with the next instruction | **new** |
+
+  Also add two safety rules:
+
+  * If the machine has executed **1000** instructions and has not reached `HALT`, print `stopped after 1000 steps` and end. The
+    `HALT` itself counts as an instruction.
+  * If the PC points to a cell that contains a number, or to an address that does not exist, print
+    `no instruction at address <pc>` and end.
+
+  Example: this program counts down from 2.
+
+  ```text
+  OUT 6
+  LOAD 6
+  SUB 7
+  STORE 6
+  JZ 8
+  JMP 0
+  2
+  1
+  HALT
+  ```
+
+  ```text
+  2
+  1
+  ```
+starter: |
+  import sys
+
+
+  def read_memory(lines):
+      memory = []
+      for line in lines:
+          parts = line.split()
+          if not parts:
+              continue
+          if parts[0].lstrip("-").isdigit():
+              memory.append(int(parts[0]))
+          else:
+              address = int(parts[1]) if len(parts) > 1 else 0
+              memory.append((parts[0], address))
+      return memory
+
+
+  def run(memory):
+      pc, acc = 0, 0
+      while True:
+          operation, address = memory[pc]
+          pc += 1
+          if operation == "LOAD":
+              acc = memory[address]
+          elif operation == "STORE":
+              memory[address] = acc
+          elif operation == "ADD":
+              acc += memory[address]
+          elif operation == "SUB":
+              acc -= memory[address]
+          elif operation == "OUT":
+              print(memory[address])
+          elif operation == "HALT":
+              return
+          # TODO: JMP and JZ
+          # TODO: step limit and check of the address
+
+
+  run(read_memory(sys.stdin))
+hints:
+  - A jump is only an assignment to the program counter. The PC has already moved on when the instruction is executed.
+  - Check the cell before you take it apart. isinstance(cell, tuple) tells an instruction from a number, and the address must be between 0 and len(memory) - 1.
+  - "A for loop over range(1000) can count the steps. What comes after the loop runs only if no return happened before."
+tests:
+  - name: count down
+    input: "OUT 6\nLOAD 6\nSUB 7\nSTORE 6\nJZ 8\nJMP 0\n2\n1\nHALT\n"
+    expected: "2\n1"
+  - name: no jump at all
+    input: "LOAD 5\nADD 6\nSTORE 7\nOUT 7\nHALT\n250\n60\n0\n"
+    expected: "310"
+  - name: an endless loop is stopped
+    input: "OUT 3\nJMP 2\nJMP 1\n5\n"
+    expected: "5\nstopped after 1000 steps"
+  - name: running into data
+    input: "LOAD 2\nJZ 9\n7\nHALT\n"
+    expected: "no instruction at address 2"
+    hidden: true
+  - name: jumping out of the memory
+    input: "LOAD 2\nJZ 9\n0\nHALT\n"
+    expected: "no instruction at address 9"
+    hidden: true
+  - name: a negative number is not zero
+    input: "LOAD 5\nJZ 4\nOUT 5\nHALT\nHALT\n-3\n"
+    expected: "-3"
+    hidden: true
+  - name: HALT is exactly instruction number 1000
+    input: "OUT 12\nOUT 12\nOUT 12\nOUT 12\nLOAD 11\nSUB 12\nSTORE 11\nJZ 9\nJMP 4\nOUT 13\nHALT\n199\n1\n42\n"
+    expected: "1\n1\n1\n1\n42"
+    hidden: true
+  - name: HALT would be instruction number 1001
+    input: "LOAD 7\nSUB 8\nSTORE 7\nJZ 5\nJMP 0\nOUT 9\nHALT\n200\n1\n42\n"
+    expected: "42\nstopped after 1000 steps"
+    hidden: true
+explanation: |
+  `JMP` and `JZ` only write a new value into the PC. Everything else, loops, `if` and even functions, is built from that. Because the
+  PC moves on directly after the fetch, a `JZ` that does not jump needs no extra code.
+
+  A machine that runs foreign programs must protect itself. The check happens **before** the cell is taken apart, so data is
+  never executed, and a wrong address gives a message instead of a Python traceback. Note that `memory[-1]` would be valid in
+  Python, so the lower limit has to be checked as well.
+
+  The step limit is a simple answer to a deep fact: there is no program that can decide for every other program whether it
+  will ever stop. Operating systems use the clock for the same purpose, and interrupt a program after its time slice.
+solution: |
+  import sys
+
+  LIMIT = 1000
+
+
+  def read_memory(lines):
+      memory = []
+      for line in lines:
+          parts = line.split()
+          if not parts:
+              continue
+          if parts[0].lstrip("-").isdigit():
+              memory.append(int(parts[0]))
+          else:
+              address = int(parts[1]) if len(parts) > 1 else 0
+              memory.append((parts[0], address))
+      return memory
+
+
+  def run(memory):
+      pc, acc = 0, 0
+      for _ in range(LIMIT):
+          if not 0 <= pc < len(memory) or not isinstance(memory[pc], tuple):
+              print(f"no instruction at address {pc}")
+              return
+          operation, address = memory[pc]
+          pc += 1
+          if operation == "LOAD":
+              acc = memory[address]
+          elif operation == "STORE":
+              memory[address] = acc
+          elif operation == "ADD":
+              acc += memory[address]
+          elif operation == "SUB":
+              acc -= memory[address]
+          elif operation == "OUT":
+              print(memory[address])
+          elif operation == "JMP":
+              pc = address
+          elif operation == "JZ":
+              if acc == 0:
+                  pc = address
+          elif operation == "HALT":
+              return
+      print(f"stopped after {LIMIT} steps")
+
+
+  run(read_memory(sys.stdin))

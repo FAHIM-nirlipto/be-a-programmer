@@ -1,6 +1,6 @@
 # Database Schema
 
-Migration: `backend/src/main/resources/db/migration/V1__schema.sql` (Flyway). It is portable SQL for H2 2.x in
+Migrations (Flyway): `V1__schema.sql` and `V2__exams.sql` in `backend/src/main/resources/db/migration/`. They are portable SQL for H2 2.x in
 PostgreSQL mode (the default embedded database in `backend/data/`) and for PostgreSQL 14+.
 
 **Design rule:** curriculum content is NOT stored in the database. It lives in `curriculum/` as version-controlled
@@ -24,6 +24,7 @@ users 1─1 user_profiles
   ├─< project_progress       (user, project_id) UNIQUE
   ├─< milestone_progress     (user, project_id, milestone_id) UNIQUE, self-assessed checklist
   ├─< ai_conversations 1─< ai_messages
+  ├─< exam_attempts          timed exams: question references, deadline and scores (V2)
   ├─< bookmarks              (user, item_type, item_id) UNIQUE
   └─< interview_attempts
 ```

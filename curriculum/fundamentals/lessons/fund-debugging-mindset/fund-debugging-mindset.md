@@ -12,7 +12,7 @@ objectives:
   - Follow a repeatable loop - reproduce, read, hypothesise, test, fix, verify.
   - Use print debugging and a debugger with breakpoints.
   - Shrink a problem to the smallest example that still fails.
-challenges: [fund-debugging-mindset-ch-fix-average]
+challenges: [fund-debugging-mindset-ch-fix-average, fund-debugging-mindset-ch-order-the-hunt]
 quiz:
   - type: choice
     question: In a Python traceback, where is the line that actually raised the error?

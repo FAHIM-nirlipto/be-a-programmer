@@ -1,0 +1,78 @@
+id: computer-fundamentals
+title: Computer Fundamentals
+tagline: Know the machine under your code, from a single bit to a running operating system.
+icon: cpu
+color: "#0891b2"
+order: 16
+description: >
+  Programming Foundations shows a computer from the outside. This track opens the case. You will learn what each part
+  does, how numbers, text and pictures become bits, how the CPU, memory and disk work together, and what the operating
+  system does between the power button and your program. Small Python models make the invisible parts visible. It suits
+  first-year computer science students, people preparing for technical job tests, and programmers who never studied
+  hardware.
+prerequisites: [fundamentals]
+languages: [python]
+estimatedHours: 90
+outcomes:
+  - Name the parts of a computer, explain what each one does and read a specification sheet.
+  - Convert between binary, octal, decimal and hexadecimal, and explain how computers store negative numbers, fractions and text.
+  - Trace an instruction through the CPU and explain why cache, memory and disk differ so much in speed.
+  - Explain booting, processes, scheduling and file systems in plain words.
+  - Find the cause of a common computer problem step by step.
+readiness:
+  - You can choose a computer for a given job and defend the choice with facts.
+  - You can explain why 0.1 + 0.2 is not exactly 0.3.
+  - You can say whether a slow computer is short of CPU, memory or disk, and show how you know.
+portfolio:
+  - A small CPU simulator in Python that runs a program you wrote for it.
+  - A written diagnosis of a real or simulated computer problem, with the evidence.
+interview: computer-fundamentals
+stages:
+  - id: cf-machine
+    title: The Machine and Its Data
+    summary: The parts of a computer, and how everything becomes bits.
+    modules:
+      - id: cf-computer-types
+        title: Computers, Generations and Types
+        summary: What makes a machine a computer, five generations, and types from microcontroller to supercomputer.
+      - id: cf-hardware-parts
+        title: Inside the Case
+        summary: Motherboard, CPU, RAM, storage, power supply, ports, input and output devices, and reading a specification.
+      - id: cf-number-systems
+        title: Number Systems
+        summary: Binary, octal, decimal and hexadecimal, and converting between them.
+      - id: cf-data-representation
+        title: How Data Becomes Bits
+        summary: Two's complement, floating point, Unicode, images, sound and units of size.
+  - id: cf-inside
+    title: How It Works Inside
+    summary: Logic, the processor, memory and storage.
+    modules:
+      - id: cf-boolean-bitwise
+        title: Boolean Algebra and Bitwise Operations
+        summary: Truth tables, simplification, De Morgan's laws, masks and shifts.
+      - id: cf-cpu
+        title: How the CPU Runs a Program
+        summary: Registers, ALU, control unit, the fetch-decode-execute cycle, clock speed, cores and pipelines.
+      - id: cf-memory-cache
+        title: Memory and Cache
+        summary: RAM, ROM, addresses, the memory hierarchy, locality and hit rate.
+      - id: cf-storage-filesystems
+        title: Storage and File Systems
+        summary: Hard disks, SSDs, partitions, blocks, fragmentation, RAID and backups.
+  - id: cf-system
+    title: Operating System and Everyday Use
+    summary: The software that runs the machine, and looking after both.
+    modules:
+      - id: cf-boot-os
+        title: From Power Button to Desktop
+        summary: Firmware, UEFI, boot loader, kernel, drivers, interrupts and system calls.
+      - id: cf-processes-scheduling
+        title: Processes, Scheduling and Virtual Memory
+        summary: Process states, context switches, scheduling algorithms, paging and deadlock.
+      - id: cf-software-office
+        title: Software, Licences and Office Tools
+        summary: System and application software, licences, and spreadsheet formulas used well.
+      - id: cf-maintenance
+        title: Maintenance and Troubleshooting
+        summary: Finding a fault step by step, heat, disk health, malware, updates and safe backups.

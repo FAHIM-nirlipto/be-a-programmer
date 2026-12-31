@@ -1,0 +1,95 @@
+id: elec-transistors-ch-base-resistor
+title: "The base resistor tool that burns pins"
+module: elec-transistors
+type: find-bug
+difficulty: medium
+minutes: 25
+objective: "Correct the three classic errors in a base resistor calculation."
+lessons: [elec-transistors]
+language: python
+instructions: |
+  A workshop uses a small program that chooses the base resistor for an NPN switch. Since then, transistors have been getting warm and
+  one microcontroller pin has died. The program contains **three** errors.
+
+  One line on stdin contains the pin voltage in V, the load current in mA and the current limit of the pin in mA.
+
+  The rules are:
+
+  * The base current is one tenth of the load current (this is already correct).
+  * The base-emitter junction keeps 0.7 V. The resistor gets the rest of the pin voltage.
+  * Choose the largest E12 value that is **not above** the calculated resistance, so that the base gets at least the calculated current.
+  * Then calculate the real base current with the **chosen** resistor. If it is above the pin limit, print only
+    `use a MOSFET`.
+
+  Otherwise print two lines, the current with one decimal:
+
+  ```text
+  R 390 ohm
+  base 11.0 mA
+  ```
+starter: |
+  E12 = [10, 12, 15, 18, 22, 27, 33, 39, 47, 56, 68, 82]
+  VALUES = [n * 10 ** d for d in range(5) for n in E12]
+
+  v_pin, load_ma, limit_ma = (float(x) for x in input().split())
+
+  base_ma = load_ma / 10
+  ideal = v_pin / (base_ma / 1000)
+  chosen = min(v for v in VALUES if v >= ideal)
+  real_ma = v_pin / chosen * 1000
+
+  if base_ma > limit_ma:
+      print("use a MOSFET")
+  else:
+      print(f"R {chosen} ohm")
+      print(f"base {real_ma:.1f} mA")
+hints:
+  - "Calculate 5 V and 100 mA by hand and compare each variable of the program with your sheet of paper."
+  - "Two of the formulas forget the base-emitter junction. And would you round the resistor up or down if the base must not get too little current?"
+  - "The pin has to deliver the current through the resistor that is really built in. Which variable must be compared with the limit?"
+tests:
+  - name: fan with 100 mA
+    input: "5 100 20\n"
+    expected: "R 390 ohm\nbase 11.0 mA"
+  - name: relay on a 3.3 V pin
+    input: "3.3 33 20\n"
+    expected: "R 680 ohm\nbase 3.8 mA"
+  - name: load too large for the pin
+    input: "5 300 20\n"
+    expected: "use a MOSFET"
+  - name: calculated current fits, real current does not
+    input: "5 199 20\n"
+    expected: "use a MOSFET"
+    hidden: true
+  - name: stronger pin
+    input: "5 300 40\n"
+    expected: "R 120 ohm\nbase 35.8 mA"
+    hidden: true
+  - name: very small load
+    input: "3.3 2 8\n"
+    expected: "R 12000 ohm\nbase 0.2 mA"
+    hidden: true
+explanation: |
+  The three errors:
+
+  1. **0.7 V forgotten.** For 5 V and 100 mA the resistor gets 4.3 V, so 4.3 / 0.010 = 430 ohm and not 500 ohm. At 3.3 V the error is even
+     larger, because 0.7 V is more than a fifth of the voltage. The same correction belongs in the formula for `real_ma`.
+  2. **Rounded up.** A larger resistor gives the base less current. The transistor may leave saturation and gets warm. So we take the next smaller value, 390 ohm.
+  3. **Wrong value compared.** With 199 mA the calculated base current is 19.9 mA, just below the limit. But 180 ohm is built in, and there
+     23.9 mA flow. Always check the values of the real parts and not the ideal ones.
+solution: |
+  E12 = [10, 12, 15, 18, 22, 27, 33, 39, 47, 56, 68, 82]
+  VALUES = [n * 10 ** d for d in range(5) for n in E12]
+
+  v_pin, load_ma, limit_ma = (float(x) for x in input().split())
+
+  base_ma = load_ma / 10
+  ideal = (v_pin - 0.7) / (base_ma / 1000)
+  chosen = max(v for v in VALUES if v <= ideal)
+  real_ma = (v_pin - 0.7) / chosen * 1000
+
+  if real_ma > limit_ma:
+      print("use a MOSFET")
+  else:
+      print(f"R {chosen} ohm")
+      print(f"base {real_ma:.1f} mA")

@@ -1,0 +1,88 @@
+id: cf-memory-cache-ch-direct-mapped
+title: Simulate a direct-mapped cache
+module: cf-memory-cache
+type: write-code
+difficulty: medium
+minutes: 25
+objective: Turn addresses into block, line and tag, and count the hits of a direct-mapped cache.
+lessons: [cf-memory-cache]
+language: python
+instructions: |
+  Write a simulator for a **direct-mapped** cache that is empty at the start.
+
+  Input:
+
+  * Line 1: two whole numbers, the block size in bytes and the number of cache lines, for example `16 4`.
+  * Line 2: the byte addresses the program reads, in order, separated by spaces. The line may be empty.
+
+  Rules for each address: block = address // block size, line = block % number of lines, tag = block // number of lines.
+  If the line already holds that tag, it is a hit. Otherwise it is a miss and the block replaces what was there.
+
+  Print three lines. The hit rate is a whole percentage, **rounded down**:
+
+  ```text
+  hits: 4
+  misses: 4
+  hit rate: 50%
+  ```
+
+  If there are no addresses, print only `no accesses`.
+starter: |
+  block_size, lines = map(int, input().split())
+  addresses = [int(a) for a in input().split()]
+
+  # TODO: keep one tag per cache line, then count hits and misses
+  hits = 0
+
+  print("hits:", hits)
+hints:
+  - The cache itself can be a list with one entry per line. What value can mean "this line is still empty"?
+  - Two different blocks can share a line, so compare the tag, not the line number.
+  - "Handle the empty address list before you divide. For the percentage, whole-number division does the rounding down: 100 * hits // total."
+tests:
+  - name: the trace from the lesson
+    input: "16 4\n0 4 8 12 16 20 64 0\n"
+    expected: "hits: 4\nmisses: 4\nhit rate: 50%"
+  - name: walking through an array
+    input: "64 8\n0 8 16 24 32 40 48 56 64\n"
+    expected: "hits: 7\nmisses: 2\nhit rate: 77%"
+  - name: two blocks fight for one line
+    input: "16 4\n0 64 0 64 0 64\n"
+    expected: "hits: 0\nmisses: 6\nhit rate: 0%"
+    hidden: true
+  - name: a cache with a single line
+    input: "32 1\n5 31 32 5\n"
+    expected: "hits: 1\nmisses: 3\nhit rate: 25%"
+    hidden: true
+  - name: no addresses
+    input: "16 4\n\n"
+    expected: "no accesses"
+    hidden: true
+explanation: |
+  The list `tags` holds one tag per line, and `None` marks an empty line. It must not start with `0`, because tag 0 is a
+  real tag: the very first access to address 0 would then count as a hit.
+
+  The third test shows the weakness of the direct-mapped design. Blocks 0 and 4 share line 0 and push each other out on every
+  access, although three lines stay empty. `100 * hits // total` stays in whole numbers, so there is no floating-point rounding
+  to worry about. The empty list is handled first, since the division would otherwise fail.
+solution: |
+  block_size, lines = map(int, input().split())
+  addresses = [int(a) for a in input().split()]
+
+  if not addresses:
+      print("no accesses")
+  else:
+      tags = [None] * lines
+      hits = 0
+      for address in addresses:
+          block = address // block_size
+          line = block % lines
+          tag = block // lines
+          if tags[line] == tag:
+              hits += 1
+          else:
+              tags[line] = tag
+      total = len(addresses)
+      print("hits:", hits)
+      print("misses:", total - hits)
+      print(f"hit rate: {100 * hits // total}%")

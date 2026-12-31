@@ -1,0 +1,38 @@
+id: fund-debugging-mindset-ch-order-the-hunt
+title: "The bug hunt, step by step"
+module: fund-debugging-mindset
+type: arrange-steps
+difficulty: easy
+minutes: 8
+objective: "Follow the debugging loop from a vague complaint to a fix that has been checked."
+lessons: [fund-debugging-mindset]
+instructions: |
+  Salma, a teacher, writes: "Your marks program crashes sometimes." The program calculates the average mark of a class.
+
+  A calm developer solved the case in eight steps. They are shuffled. Bring them into the order in which they happened.
+  Each step builds on what the one before it found out.
+question: "In which order did the developer work?"
+options:
+  - "The cause is now confirmed: change the function so that it returns 0.0 when count is 0."
+  - "Form one hypothesis from the error and its line: \"count is 0 when the class has no students\"."
+  - "Run the program yourself with Salma's input, until it crashes on your screen too."
+  - "Run the changed program with Salma's input once more. This time it does not crash."
+  - "Test the hypothesis with one temporary `print(count)` just before the failing line. It shows 0."
+  - "Ask Salma which input she had typed when the program crashed. She answers: a class without any students."
+  - "Tell Salma that her case works now, and send her the version you have just checked."
+  - "Read the traceback of your own crash: `ZeroDivisionError` in the line `return total / count`."
+answer: "5,2,7,1,4,0,3,6"
+hints:
+  - "\"Sometimes\" is no information you can work with. What do you need first to see the crash yourself?"
+  - "The order of the loop is: reproduce, read, hypothesise, test, fix, verify."
+  - "Two steps run the program with Salma's input. One of them talks about a changed program."
+explanation: |
+  This is the debugging loop: **reproduce** (steps 1 and 2), **read** (3), **hypothesise** (4), **test the hypothesis** (5),
+  **fix** (6), **verify** (7), and then report back (8).
+
+  Beginners like to jump from the complaint directly to a change in the code. Then they cannot know whether the change helped,
+  because they have never seen the crash. Others change the code on a mere guess, without step 5, and repair a place that was
+  never broken.
+
+  The input that causes the crash is the most valuable thing you get. Keep it as an automated test, so that the bug cannot come
+  back unnoticed. And remove the temporary `print` before you commit.

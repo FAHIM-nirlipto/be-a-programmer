@@ -1,0 +1,41 @@
+id: cf-data-representation-ch-predict-stored
+title: What does the computer really store?
+module: cf-data-representation
+type: predict-output
+difficulty: medium
+minutes: 12
+objective: Predict signed bytes, overflow, floating-point comparisons and text sizes without running the code.
+lessons: [cf-data-representation]
+language: python
+instructions: |
+  Read the program and write down exactly what it prints, line by line. Use paper for the bytes. Do not run it first.
+code: |
+  def as_signed_byte(n):
+      n = n % 256
+      return n - 256 if n >= 128 else n
+
+
+  print(as_signed_byte(0b11111110))
+  print(as_signed_byte(100 + 60))
+  print(0.25 + 0.5 == 0.75, 0.1 + 0.2 == 0.3)
+  word = "বই"
+  print(len(word), len(word.encode("utf-8")), len("boi".encode("utf-8")))
+  print(640 * 480 * 3 // 1000, "KB")
+answer: |
+  -2
+  -96
+  True False
+  2 6 3
+  921 KB
+hints:
+  - "as_signed_byte does what a signed byte does: values from 128 upwards become negative. Subtract 256."
+  - "Which of the fractions 0.25, 0.5, 0.1 and 0.2 are powers of two?"
+  - "বই has two letters without a vowel sign. Each Bangla letter needs three bytes in UTF-8, each Latin letter one."
+explanation: |
+  * `0b11111110` is 254, and 254 - 256 = **-2**.
+  * 100 + 60 = 160 is larger than 127, so the byte overflows: 160 - 256 = **-96**. Two positive numbers give a negative
+    result, the typical sign of overflow.
+  * 0.25, 0.5 and 0.75 can be written exactly in binary, so the first comparison is `True`. 0.1 and 0.2 cannot; the sum is
+    0.30000000000000004, so the second is `False`.
+  * `বই` has 2 code points and 2 × 3 = 6 bytes. `boi` has 3 characters and 3 bytes. The shorter word needs more space.
+  * 640 × 480 × 3 = 921,600 bytes. The whole-number division by 1000 gives 921.

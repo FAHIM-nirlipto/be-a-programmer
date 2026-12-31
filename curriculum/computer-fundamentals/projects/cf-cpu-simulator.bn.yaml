@@ -1,0 +1,131 @@
+title: "একটি CPU Simulator ও তার Assembler বানান"
+summary: |
+  পাইথনে ছোট একটি CPU লিখুন, যাতে আছে চারটি register, 256টি মেমরির ঘর, flag আর jump। এরপর লিখুন একটি assembler, যা label-সহ পড়ার মতো
+  লেখাকে CPU-র চালানোর মতো সংখ্যায় বদলায়। শেষে আপনার মেশিন আপনারই লেখা প্রোগ্রাম চালাবে, আর trace প্রতিটি ধাপ দেখাবে।
+scenario: |
+  সুরমা পলিটেকনিকের (কাল্পনিক) একজন শিক্ষক প্রতি বছর চক দিয়ে fetch-decode-execute চক্র বোঝান। শিক্ষার্থীরা শব্দ তিনটি মুখস্থ বলতে পারে,
+  কিন্তু jump-এর সময় কী ঘটে তা বলতে পারে অল্প কয়েকজন। তিনি আপনার কাছে এমন একটি মেশিন চান যা চোখে দেখা যায়: এতটা ছোট যে পুরোটা বোঝা যায়,
+  আবার এতটা আসল যে প্রোগ্রাম মেমরিতে সংখ্যা হিসেবে থাকে।
+
+  তিনি মেশিনটির এই specification দিয়েছেন, নাম **Mini-16**।
+
+  * R0 থেকে R3 register-এ signed 16-bit সংখ্যা থাকে। ফল না আঁটলে ঘুরে অন্য মাথায় চলে আসে, তাই 32767 + 1 হয়ে যায় -32768।
+  * PC শুরু হয় 0 থেকে। Z (zero) আর N (negative) flag বদলায় শুধু ADD আর SUB।
+  * মেমরিতে 256টি ঘর, প্রতিটি 32 bit-এর, শুরুতে সব 0। ডেটার ঘর তার সংখ্যা রাখে নিচের 16 bit-এ।
+  * একটি instruction মানে একটি ঘর: 8 bit operation, 4 bit register r, 4 bit register s, 16 bit মান বা address।
+
+  ```text
+  code  text          effect
+  01    LDI r, n      r = the number n (or the address of a label)
+  02    LD  r, a      r = memory[a]
+  03    ST  r, a      memory[a] = r
+  04    LDX r, s      r = memory[address in s]
+  05    ADD r, s      r = r + s, sets Z and N
+  06    SUB r, s      r = r - s, sets Z and N
+  07    JMP a         continue at a
+  08    JZ  a         continue at a if Z is set
+  09    JN  a         continue at a if N is set
+  0A    OUT r         print r
+  FF    HALT          stop
+  ```
+
+  প্রথম একটি প্রোগ্রাম, যা 10 থেকে 1 পর্যন্ত সংখ্যাগুলো যোগ করে:
+
+  ```text
+          LDI R0, 0       ; the sum
+          LDI R1, 10      ; the counter
+          LDI R2, 1       ; the step
+  loop:   ADD R0, R1
+          SUB R1, R2
+          JZ  done
+          JMP loop
+  done:   OUT R0
+          HALT
+  ```
+functional:
+  - "CPU specification-এর এগারোটি instruction-ই চালায়, Z ও N flag আর 16-bit-এর ঘুরে আসাসহ"
+  - "Instruction মেমরিতে সংখ্যা হিসেবে থাকে, আর CPU সেগুলো shift ও mask দিয়ে decode করে"
+  - "Assembler label, সেমিকোলনের পরের comment, ফাঁকা লাইন আর ডেটার লাইন .word n-সহ লেখা পড়তে পারে"
+  - "সংজ্ঞার আগেও label ব্যবহার করা যায়, যেমন JZ done"
+  - "Trace mode প্রতিটি ধাপে PC, hex ও লেখা দুই রূপে instruction, register আর flag প্রিন্ট করে"
+  - "অচেনা operation, মেমরির বাইরের address বা ধাপের সীমা পেরোলে simulator পরিষ্কার বার্তা দিয়ে থামে"
+  - "আপনার নিজের লেখা অন্তত চারটি প্রোগ্রাম, যার মধ্যে গুণ আর একটি তালিকার সবচেয়ে বড় সংখ্যা বের করা আছে"
+nonFunctional:
+  - "শুধু পাইথনের standard library, নেটওয়ার্ক ছাড়া"
+  - "Assembler প্রতিটি ভুল জানায় লাইন নম্বর আর সেই লাইনের লেখাসহ"
+  - "CPU আর assembler আলাদা module, আর assembler বলে যে কিছু আছে CPU তা জানেই না"
+  - "প্রতিটি instruction-এর অন্তত একটি স্বয়ংক্রিয় টেস্ট আছে, আর 16-bit সীমার দুই প্রান্তও টেস্ট করা"
+  - "যিনি শুধু CPU কীভাবে প্রোগ্রাম চালায় লেসনটি করেছেন, তিনিও README দেখে এটি ব্যবহার করতে পারেন"
+architecture: |
+  লেখা হয়ে যায় সংখ্যা, আর সেই সংখ্যাগুলোই চলে। দুই অংশের মাঝখানে আছে শুধু পূর্ণসংখ্যার একটি লিস্ট।
+
+  ```text
+   sum.asm
+      |
+      v
+   assembler                         cpu
+   pass 1: labels -> addresses       +------------------------------+
+   pass 2: text   -> numbers         |  fetch   word = memory[pc]   |
+      |                              |  decode  shifts and masks    |
+      +--> [0x01000000, ...] ------> |  execute registers, memory   |
+                                     +---------------+--------------+
+                                                     |
+                                       output, trace, or error message
+  ```
+
+  একটি instruction যেভাবে জমা থাকে:
+
+  ```text
+   ADD R0, R1      operation   r      s      value
+   bits            31 ... 24   23-20  19-16  15 ............ 0
+   hex             05          0      1      0000                  = 05010000
+  ```
+tasks:
+  - "তিনটি instruction কাগজে হাতে encode করুন, তারপর আবার decode করুন"
+  - "encode ও decode ফাংশন লিখুন, আর টেস্ট করুন decode ঠিক encode-এর উল্টো কাজ করে কি না"
+  - "CPU-কে একটি ক্লাস হিসেবে লিখুন: register, PC, flag, মেমরি আর step নামে একটি মেথড, যা ঠিক একটি instruction চালায়"
+  - "16-bit-এ ঘুরে আসার কাজটি একটি ফাংশনে লিখুন, আর register যেখানেই মান পায় সেখানেই এটি ব্যবহার করুন"
+  - "Assembler-এর প্রথম pass লিখুন, যা ঘর গোনে আর label মনে রাখে; তারপর দ্বিতীয় pass, যা সংখ্যাগুলো বানায়"
+  - "Trace যোগ করুন, আর প্রথম দশটি ধাপ কাগজে বানানো নিজের টেবিলের সাথে মেলান"
+  - "গুণ, তালিকার সবচেয়ে বড় সংখ্যা, আর নিজের পছন্দের দুটি কাজের জন্য প্রোগ্রাম লিখুন"
+  - "ইচ্ছে করে নিজের প্রোগ্রামগুলো ভাঙুন, আর error message ততক্ষণ ভালো করুন যতক্ষণ না তা ঠিক জায়গাটা দেখায়"
+  - "Specification, একটি উদাহরণ আর জানা সীমাবদ্ধতাসহ README লিখুন"
+milestones:
+  - id: m1
+    title: "অর্থবহ সংখ্যা"
+    description: "Instruction-কে একটি সংখ্যা হিসেবে লেখা যায়, আবার পড়াও যায়।"
+    acceptance:
+      - "ADD R0, R1 encode হয় 0x05010000 হিসেবে, আর LDI R1, 10 হয় 0x0110000A"
+      - "টেবিলের প্রতিটি instruction-এর জন্য decode ফেরত দেয় operation, r, s আর value"
+      - "Decode-এ shift আর mask ব্যবহার হয়, hex স্ট্রিং কেটে নয়"
+  - id: m2
+    title: "মেশিন চলে"
+    description: "সংখ্যার লিস্ট হিসেবে দেওয়া প্রোগ্রাম CPU চালাতে পারে।"
+    acceptance:
+      - "প্রথম প্রোগ্রামটি 55 প্রিন্ট করে, আর HALT-সহ 44টি instruction চালায়"
+      - "32767 + 1 দেয় -32768, আর এরপর N বসানো থাকে"
+      - "LD আর LDI flag বদলায় না, আর একটি টেস্ট তা প্রমাণ করে"
+      - "HALT ছাড়া প্রোগ্রাম প্রথম ফাঁকা ঘরে গিয়ে একটি বার্তা দিয়ে থামে, কারণ operation 00 বলে কিছু নেই"
+  - id: m3
+    title: "Assembler"
+    description: "কাউকে আর সংখ্যা লিখতে হয় না।"
+    acceptance:
+      - "প্রথম প্রোগ্রামটি নয়টি ঘরে অনুবাদ হয়; loop হলো address 3, আর done হলো address 7"
+      - "ব্যবহারের আগে বা পরে, দুই জায়গায় দেওয়া label-ই কাজ করে"
+      - "অচেনা instruction, অচেনা label, দুবার দেওয়া label আর register R4, প্রতিটির জন্য লাইন নম্বরসহ বার্তা আসে"
+  - id: m4
+    title: "প্রোগ্রাম আর trace"
+    description: "মেশিনটি কাজের কাজ করে, আর নতুন কেউও তা দেখে বুঝতে পারেন।"
+    acceptance:
+      - "সবচেয়ে বড় সংখ্যার প্রোগ্রামটি 12, 45, -7, 30, 44 তালিকার জন্য 45 প্রিন্ট করে, আর সব সংখ্যা ঋণাত্মক হলেও ঠিক কাজ করে"
+      - "একটি গুণনীয়ক 0 হলেও গুণের ফল সঠিক আসে"
+      - "Jump হলে আর না হলে PC কীভাবে বদলায়, trace-এ দুটোই দেখা যায়"
+      - "আরেকজন মানুষ README দেখে, আপনার সাহায্য ছাড়াই, আপনার একটি প্রোগ্রাম বদলেছেন"
+reviewChecklist:
+  - "সব টেস্ট পাস করে, আর প্রতিটি instruction-এর একটি টেস্ট আছে"
+  - "একটি ঘরের bit-বিন্যাস শুধু এক জায়গায় লেখা, আর assembler ও CPU দুজনেই সেটি ব্যবহার করে"
+  - "CPU module-এ assembly ভাষার লেখা নিয়ে কোনো কাজ নেই"
+  - "ঘুরে আসার নিয়মটি ADD ও SUB-এর মতো মেমরি থেকে মান আনার সময়ও মানা হয়"
+  - "কোনো ভুল প্রোগ্রামই পাইথনের traceback-এ গিয়ে শেষ হয় না"
+  - "প্রথম প্রোগ্রামের trace হাতে লেখা টেবিলের সাথে মেলে"
+  - "আসল CPU কোথায় কোথায় আলাদা, README তা সৎভাবে বলে"

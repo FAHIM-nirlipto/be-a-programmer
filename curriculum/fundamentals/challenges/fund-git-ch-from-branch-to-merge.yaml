@@ -1,0 +1,40 @@
+id: fund-git-ch-from-branch-to-merge
+title: "From an updated main to a merged pull request"
+module: fund-git
+type: arrange-steps
+difficulty: easy
+minutes: 8
+objective: "Put the everyday Git workflow of a team into the right order."
+lessons: [fund-git-basics, fund-git-branches, fund-git-github]
+instructions: |
+  The cart in your team's shop shows a wrong total, and you are going to repair it. Nobody commits directly to `main`: each
+  change gets its own branch and a pull request.
+
+  The steps of the workflow are shuffled. Read the wording carefully, because each step mentions something that an earlier
+  step has created.
+question: "In which order do you carry out these steps?"
+options:
+  - "Record what is staged: `git commit -m \"Fix cart total\"`."
+  - "On the new branch, edit `cart.py` until the total is right."
+  - "After a teammate has approved the pull request, merge it into main."
+  - "Run `git switch main` and `git pull`, so that your local main is up to date."
+  - "Send the branch with the new commit to GitHub: `git push -u origin fix/cart-total`."
+  - "Put the edited file into the staging area: `git add cart.py`."
+  - "Start a new branch from the updated main: `git switch -c fix/cart-total`."
+  - "On GitHub, open a pull request for the pushed branch."
+answer: "3,6,1,5,0,4,7,2"
+hints:
+  - "Before you branch off, make sure that you branch off from the newest state."
+  - "A file passes through three places on its way: working directory, staging area, commit. After that comes the server."
+  - "GitHub can only offer a pull request for a branch that it knows. Which command tells GitHub about the branch?"
+explanation: |
+  The chain is: newest `main`, branch, edit, stage, commit, push, pull request, merge.
+
+  * Branch off **after** the pull. Otherwise you work on old code and meet more conflicts later.
+  * `git commit` records only what is **staged**. If you forget `git add`, Git answers "no changes added to commit".
+  * `git push` sends **commits**, not edited files. Without a commit there is nothing new to send.
+  * The pull request compares two branches on GitHub, so the branch must be there first. The review comes before the merge,
+    because afterwards the change is in everybody's code.
+
+  After the merge, switch back to `main`, pull, and delete the old branch with `git branch -d fix/cart-total`. If the pull
+  request was squashed, Git does not recognise the branch as merged and you need `-D`.

@@ -1,0 +1,8 @@
+# Compatible ranges, so pip can pick versions that fit your Python (3.11 or newer).
+numpy>=2.0,<3
+pandas>=2.2,<4
+matplotlib>=3.9,<4
+scikit-learn>=1.5,<2
+
+# Jupyter Notebook (includes nbconvert, which can run a notebook from the terminal)
+notebook>=7.2,<8

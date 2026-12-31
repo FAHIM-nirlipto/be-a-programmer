@@ -1,0 +1,84 @@
+id: cf-boolean-bitwise-ch-exam-hall
+title: Who may enter the exam hall?
+module: cf-boolean-bitwise
+type: find-bug
+difficulty: medium
+minutes: 20
+objective: Find a wrongly negated condition with a truth table and repair it with De Morgan's laws.
+lessons: [cf-boolean-bitwise]
+language: python
+instructions: |
+  At Jamuna College (fictional) a program decides at the door of the exam hall. The rule on paper is:
+
+  > A student **may enter** if he or she has the admit card **and** has paid the fee, **or** has a note from the principal. Nobody
+  > may enter more than 30 minutes after the start.
+
+  The programmer wrote the condition for *refusing*, and on the first day a student who had paid but had no admit card walked
+  in.
+
+  Each non-empty line of **stdin** has four parts: `<admit card> <fee paid> <note> <minutes late>`, with `yes` or `no` for the
+  first three. Print `enter` or `refuse` for each line.
+
+  ```text
+  yes yes no 0     ->  enter
+  no yes no 0      ->  refuse
+  no no yes 10     ->  enter
+  yes yes yes 31   ->  refuse
+  ```
+
+  (Print only the word on the right.) Find the mistake, and repair it. Exactly 30 minutes late is still allowed.
+starter: |
+  import sys
+
+  for line in sys.stdin:
+      if not line.strip():
+          continue
+      card, paid, note, late = line.split()
+      card, paid, note = card == "yes", paid == "yes", note == "yes"
+      late = int(late)
+
+      refuse = not card and not paid and not note or late > 30
+      print("refuse" if refuse else "enter")
+hints:
+  - Write the rule for entering first, with brackets, exactly as it stands on paper. Then put one not in front of the whole.
+  - The opposite of "card and paid" is not "no card and no fee". Write the truth table with four rows.
+  - In Python, and is evaluated before or. Which brackets does the corrected condition need?
+tests:
+  - name: the four examples
+    input: "yes yes no 0\nno yes no 0\nno no yes 10\nyes yes yes 31\n"
+    expected: "enter\nrefuse\nenter\nrefuse"
+  - name: one of the two is missing
+    input: "yes no no 5\nno yes no 5\nno no no 5\n"
+    expected: "refuse\nrefuse\nrefuse"
+  - name: the border of 30 minutes
+    input: "yes yes no 30\nyes yes no 31\n"
+    expected: "enter\nrefuse"
+    hidden: true
+  - name: a note helps, but not against being late
+    input: "no yes yes 0\nyes no yes 30\n\nno no yes 45\n"
+    expected: "enter\nenter\nrefuse"
+    hidden: true
+explanation: |
+  Entering is `((card and paid) or note) and late <= 30`. Refusing is the opposite of the whole. With De Morgan, step by step:
+
+  1. `not ((card and paid) or note) or late > 30`
+  2. `not (card and paid) and not note or late > 30`
+  3. `(not card or not paid) and not note or late > 30`
+
+  The starter had `not card and not paid`, so it refused only students for whom **both** were missing. In step 3 the brackets are
+  necessary, because `and` is evaluated before `or`.
+
+  The solution uses another way: it writes the rule for entering, as it stands on paper, and gives the refusal in the `else` case. A
+  condition that sounds like the sentence of the customer can be checked by the customer.
+solution: |
+  import sys
+
+  for line in sys.stdin:
+      if not line.strip():
+          continue
+      card, paid, note, late = line.split()
+      card, paid, note = card == "yes", paid == "yes", note == "yes"
+      late = int(late)
+
+      may_enter = ((card and paid) or note) and late <= 30
+      print("enter" if may_enter else "refuse")

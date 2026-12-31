@@ -1,0 +1,123 @@
+id: net-wireless-ch-pick-channel
+title: Choose the quietest channel
+module: net-wireless
+type: complete-code
+difficulty: medium
+minutes: 25
+objective: Rate the channels 1, 6 and 11 by the number and the strength of overlapping neighbours.
+lessons: [net-wireless]
+language: python
+instructions: |
+  A small tool recommends a 2.4 GHz channel. Each input line describes one neighbouring network: `channel rssi`, for example `3 -55`. The
+  input may be empty.
+
+  Rules:
+
+  * A neighbour disturbs a channel when the two channel numbers are **fewer than 5** apart.
+  * Such a neighbour adds `100 + rssi` points of noise. A network with -55 dBm adds 45, one with -84 dBm adds 16.
+  * Networks at -90 dBm or weaker are ignored.
+
+  Print the noise of the channels 1, 6 and 11 and then the recommendation, which is the channel with the lowest noise. If several are equal, take the
+  lowest channel number.
+
+  ```text
+  Input      Output
+  1 -62      channel 1: 83
+  3 -55      channel 6: 67
+  6 -78      channel 11: 16
+  11 -84     use 11
+  ```
+
+  The frame of the program is there. Fill in the two gaps.
+starter: |
+  import sys
+
+  neighbours = []
+  for line in sys.stdin:
+      if line.strip():
+          channel, rssi = map(int, line.split())
+          neighbours.append((channel, rssi))
+
+  def noise(mine):
+      total = 0
+      for channel, rssi in neighbours:
+          # TODO: skip weak networks and networks that are far enough away
+          total += 100 + rssi
+      return total
+
+  for mine in (1, 6, 11):
+      print(f"channel {mine}: {noise(mine)}")
+
+  best = 1        # TODO: the channel with the lowest noise
+  print("use", best)
+hints:
+  - The distance can be negative. Which function removes the sign?
+  - "In the loop, `continue` skips a neighbour. You need one condition for the strength and one for the distance."
+  - "min() accepts key=noise and returns the first of several equal values."
+tests:
+  - name: example from the text
+    input: "1 -62\n3 -55\n6 -78\n11 -84\n"
+    expected: |
+      channel 1: 83
+      channel 6: 67
+      channel 11: 16
+      use 11
+  - name: one strong neighbour is worse than two weak ones
+    input: "1 -40\n6 -85\n6 -86\n11 -50\n"
+    expected: |
+      channel 1: 60
+      channel 6: 29
+      channel 11: 50
+      use 6
+  - name: nobody around
+    input: "\n"
+    expected: |
+      channel 1: 0
+      channel 6: 0
+      channel 11: 0
+      use 1
+    hidden: true
+  - name: exactly five apart and the -90 border
+    input: "1 -90\n6 -60\n1 -89\n"
+    expected: |
+      channel 1: 11
+      channel 6: 40
+      channel 11: 0
+      use 11
+    hidden: true
+  - name: channels between and beyond
+    input: "8 -50\n13 -70\n2 -65\n"
+    expected: |
+      channel 1: 35
+      channel 6: 85
+      channel 11: 80
+      use 1
+    hidden: true
+explanation: |
+  Counting neighbours is not enough: one network at -40 dBm next door disturbs far more than two that can hardly be heard. That is why each neighbour is
+  weighted with its strength. The points are a simple rating and not physics, but they order the channels sensibly.
+
+  The network on channel 3 appears twice, once at channel 1 and once at channel 6. A neighbour "in between" costs everybody something, and that is the reason why you
+  should not take such a channel yourself. A better tool would also measure how busy each channel is.
+solution: |
+  import sys
+
+  neighbours = []
+  for line in sys.stdin:
+      if line.strip():
+          channel, rssi = map(int, line.split())
+          neighbours.append((channel, rssi))
+
+  def noise(mine):
+      total = 0
+      for channel, rssi in neighbours:
+          if rssi <= -90 or abs(channel - mine) >= 5:
+              continue
+          total += 100 + rssi
+      return total
+
+  for mine in (1, 6, 11):
+      print(f"channel {mine}: {noise(mine)}")
+
+  best = min((1, 6, 11), key=noise)
+  print("use", best)

@@ -1,0 +1,96 @@
+id: elec-ohms-law-ch-led-resistor
+title: The LED resistor calculator
+module: elec-ohms-law
+type: write-code
+difficulty: medium
+minutes: 25
+objective: Turn the LED calculation into a program that picks a real E12 resistor and reports current and heat.
+lessons: [elec-ohms-law]
+language: python
+instructions: |
+  Write the tool every workshop needs. The input is one line with three whole numbers: supply voltage in **millivolt**, forward
+  voltage of the LED in **millivolt**, and the largest allowed current in **milliampere** (at least 1).
+
+  Print three lines for the smallest E12 resistor of at least 10 ohm that keeps the current at or below the limit:
+
+  ```text
+  R = 330 ohm
+  I = 9.1 mA
+  P = 27 mW
+  ```
+
+  `I` is the real current with one decimal, `P` the heat in the resistor rounded to whole milliwatts.
+
+  If the supply voltage is not larger than the forward voltage, print only `not enough voltage`.
+
+  Example: `5000 2000 10` gives the output above. Handy units: millivolt divided by milliampere is ohm, millivolt times
+  milliampere is microwatt.
+starter: |
+  E12 = [10, 12, 15, 18, 22, 27, 33, 39, 47, 56, 68, 82]
+
+  supply_mv, led_mv, max_ma = map(int, input().split())
+  rest_mv = supply_mv - led_mv
+
+  # TODO: not enough voltage?
+  # TODO: find the smallest E12 value that keeps the limit (10, 12, ... 82, 100, 120, ...)
+  resistor = 10
+
+  current = rest_mv / resistor
+  print(f"R = {resistor} ohm")
+  print(f"I = {current:.1f} mA")
+  # TODO: print the heat in the resistor
+hints:
+  - The resistor sees only the voltage that the LED leaves over.
+  - Try the twelve values, then the same values times 10, times 100 and so on, until one is large enough.
+  - "To avoid rounding trouble compare whole numbers: a resistor is large enough when resistor * max_ma >= rest_mv. The heat in milliwatt is rest_mv * current / 1000."
+tests:
+  - name: red LED on USB
+    input: "5000 2000 10\n"
+    expected: "R = 330 ohm\nI = 9.1 mA\nP = 27 mW"
+  - name: white LED on 9 V
+    input: "9000 3100 15\n"
+    expected: "R = 470 ohm\nI = 12.6 mA\nP = 74 mW"
+  - name: ideal value is exactly an E12 value
+    input: "5000 2000 20\n"
+    expected: "R = 150 ohm\nI = 20.0 mA\nP = 60 mW"
+    hidden: true
+  - name: one milliampere needs a larger decade
+    input: "12000 1800 1\n"
+    expected: "R = 12000 ohm\nI = 0.8 mA\nP = 9 mW"
+    hidden: true
+  - name: very little voltage left
+    input: "2100 2000 20\n"
+    expected: "R = 10 ohm\nI = 10.0 mA\nP = 1 mW"
+    hidden: true
+  - name: supply equal to the forward voltage
+    input: "3000 3000 10\n"
+    expected: "not enough voltage"
+    hidden: true
+explanation: |
+  The resistor gets `supply - led`, and the limit asks for `R >= rest / I`. Instead of dividing, the program multiplies:
+  `resistor * max_ma >= rest_mv` is the same condition in whole numbers, so 150 ohm is accepted for exactly 20 mA. The two nested
+  loops go through the decades in rising order, therefore the first hit is the smallest.
+
+  The current is calculated again with the chosen part. With `P = V x I` the heat follows from the same two numbers. Try
+  `12000 2000 100`: 1 W in the resistor. Such a result tells you to change the design, not only the resistor.
+solution: |
+  E12 = [10, 12, 15, 18, 22, 27, 33, 39, 47, 56, 68, 82]
+
+  supply_mv, led_mv, max_ma = map(int, input().split())
+  rest_mv = supply_mv - led_mv
+
+  if rest_mv <= 0:
+      print("not enough voltage")
+  else:
+      resistor = None
+      factor = 1
+      while resistor is None:
+          for base in E12:
+              if base * factor * max_ma >= rest_mv:
+                  resistor = base * factor
+                  break
+          factor *= 10
+      current = rest_mv / resistor
+      print(f"R = {resistor} ohm")
+      print(f"I = {current:.1f} mA")
+      print(f"P = {rest_mv * current / 1000:.0f} mW")

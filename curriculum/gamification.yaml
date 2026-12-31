@@ -12,6 +12,8 @@ xp:
   solutionRevealedPercent: 25 # solving after revealing the solution pays only 25%
   milestoneCompleted: 40
   projectCompleted: 200
+  stageExamPassed: 120       # paid once per stage exam
+  finalExamPassed: 300       # paid once per track
   interviewAnswer: 5
   weeklyChallengeBonus: 50
 

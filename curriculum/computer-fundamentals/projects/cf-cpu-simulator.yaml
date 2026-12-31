@@ -1,0 +1,167 @@
+id: cf-cpu-simulator
+title: "Build a CPU Simulator and Its Assembler"
+track: computer-fundamentals
+level: intermediate
+hours: 24
+summary: >
+  Write a small CPU in Python with four registers, 256 memory cells, flags and jumps. Then write an assembler that turns
+  readable text with labels into the numbers that the CPU executes. At the end your machine runs programs that you wrote for it, and a
+  trace shows every step.
+scenario: |
+  A teacher at Surma Polytechnic (a fictional institute) explains the fetch-decode-execute cycle every year with chalk. The students
+  can recite the three words, but few of them can say what happens in a jump. She asks you for a machine that can be watched: small
+  enough to understand completely, real enough that a program is stored as numbers in memory.
+
+  She gives you this specification of the machine, called **Mini-16**.
+
+  * Registers R0 to R3 hold signed 16-bit numbers. A result that does not fit wraps around, so 32767 + 1 becomes -32768.
+  * PC starts at 0. The flags Z (zero) and N (negative) are changed only by ADD and SUB.
+  * The memory has 256 cells with 32 bits each, all 0 at the start. A data cell keeps its number in the lower 16 bits.
+  * An instruction is one cell: 8 bits operation, 4 bits register r, 4 bits register s, 16 bits value or address.
+
+  ```text
+  code  text          effect
+  01    LDI r, n      r = the number n (or the address of a label)
+  02    LD  r, a      r = memory[a]
+  03    ST  r, a      memory[a] = r
+  04    LDX r, s      r = memory[address in s]
+  05    ADD r, s      r = r + s, sets Z and N
+  06    SUB r, s      r = r - s, sets Z and N
+  07    JMP a         continue at a
+  08    JZ  a         continue at a if Z is set
+  09    JN  a         continue at a if N is set
+  0A    OUT r         print r
+  FF    HALT          stop
+  ```
+
+  A first program, which adds the numbers from 10 down to 1:
+
+  ```text
+          LDI R0, 0       ; the sum
+          LDI R1, 10      ; the counter
+          LDI R2, 1       ; the step
+  loop:   ADD R0, R1
+          SUB R1, R2
+          JZ  done
+          JMP loop
+  done:   OUT R0
+          HALT
+  ```
+functional:
+  - "The CPU executes all eleven instructions of the specification, with Z and N and with the 16-bit wrap-around"
+  - "Instructions are stored in memory as numbers, and the CPU decodes them with shifts and masks"
+  - "The assembler reads text with labels, comments after a semicolon, blank lines and the data line .word n"
+  - "Labels can be used before they are defined, as in JZ done"
+  - "A trace mode prints for each step the PC, the instruction as hex and as text, the registers and the flags"
+  - "The simulator stops with a clear message at an unknown operation, an address outside the memory, or after a step limit"
+  - "At least four programs of your own, among them multiplication and the largest number of a list"
+nonFunctional:
+  - "Python standard library only, and no network"
+  - "The assembler reports every mistake with its line number and the text of the line"
+  - "CPU and assembler are separate modules, and the CPU does not know that an assembler exists"
+  - "Every instruction has at least one automatic test, and the borders of the 16-bit range are tested"
+  - "Somebody who has only done the lesson How the CPU Runs a Program can use it with the help of the README"
+architecture: |
+  The text becomes numbers, and the numbers are executed. Between the two parts there is only a list of whole numbers.
+
+  ```text
+   sum.asm
+      |
+      v
+   assembler                         cpu
+   pass 1: labels -> addresses       +------------------------------+
+   pass 2: text   -> numbers         |  fetch   word = memory[pc]   |
+      |                              |  decode  shifts and masks    |
+      +--> [0x01000000, ...] ------> |  execute registers, memory   |
+                                     +---------------+--------------+
+                                                     |
+                                       output, trace, or error message
+  ```
+
+  How one instruction is stored:
+
+  ```text
+   ADD R0, R1      operation   r      s      value
+   bits            31 ... 24   23-20  19-16  15 ............ 0
+   hex             05          0      1      0000                  = 05010000
+  ```
+tasks:
+  - "Encode three instructions by hand on paper, and decode them again"
+  - "Write the functions encode and decode, and test that decode reverses encode"
+  - "Write the CPU as a class with registers, PC, flags, memory and a method step for exactly one instruction"
+  - "Write the 16-bit wrap-around as one function, and use it in every place where a register gets a value"
+  - "Write pass 1 of the assembler, which counts cells and remembers labels, then pass 2, which creates the numbers"
+  - "Add the trace and compare the first ten steps with your own table on paper"
+  - "Write programs for multiplication, the largest number of a list, and two of your own choice"
+  - "Break your own programs on purpose, and improve the error messages until they show the place"
+  - "Write the README with the specification, one example and the known limits"
+milestones:
+  - id: m1
+    title: Numbers that mean something
+    description: Instructions can be written as one number and read again.
+    acceptance:
+      - "ADD R0, R1 is encoded as 0x05010000, and LDI R1, 10 as 0x0110000A"
+      - "decode returns operation, r, s and value for every instruction of the table"
+      - "The decoding uses shifts and masks, not text operations on a hex string"
+  - id: m2
+    title: The machine runs
+    description: The CPU executes programs that you enter as a list of numbers.
+    acceptance:
+      - "The first program prints 55 and needs 44 executed instructions, including HALT"
+      - "32767 + 1 gives -32768, and N is set afterwards"
+      - "LD and LDI do not change the flags, and a test proves it"
+      - "A program without HALT ends at the first empty cell with a message, because operation 00 does not exist"
+  - id: m3
+    title: The assembler
+    description: Nobody has to write numbers any more.
+    acceptance:
+      - "The first program is translated into nine cells; loop is address 3 and done is address 7"
+      - "Labels before and after their use both work"
+      - "An unknown instruction, an unknown label, a label defined twice and register R4 each give a message with the line number"
+  - id: m4
+    title: Programs and trace
+    description: The machine does useful work, and a beginner can watch it.
+    acceptance:
+      - "The program for the largest number prints 45 for the list 12, 45, -7, 30, 44, and it also works for a list with only negative numbers"
+      - "Multiplication gives the right result when one factor is 0"
+      - "The trace shows the change of the PC at a jump that is taken and at one that is not taken"
+      - "Another person followed the README and changed one of your programs without your help"
+readme: |
+  # Mini-16: a CPU simulator with an assembler
+
+  One paragraph: what it is and for whom.
+
+  ## Quick start
+  ```
+  python mini16.py run programs/sum.asm
+  python mini16.py trace programs/sum.asm
+  ```
+
+  ## The machine
+  Registers, flags, memory, word layout, table of instructions.
+
+  ## Writing a program
+  Labels, comments, `.word`, one complete example with an explanation of each line.
+
+  ## Example of a trace
+  ```
+  step  pc  word      text         R0  R1  R2  R3  Z N
+  ```
+
+  ## Error messages
+  | Message | Cause | What to do |
+  |---|---|---|
+
+  ## Tests
+  How to run them, and what they cover.
+
+  ## Limits and ideas
+  What the machine cannot do (no multiplication, no stack, no interrupts), and what you would add next.
+reviewChecklist:
+  - "All tests pass, and there is a test for each instruction"
+  - "The word layout is written in one place only, and assembler and CPU both use it"
+  - "The CPU module contains no text processing for assembly language"
+  - "The wrap-around is applied in ADD and SUB as well as when a value is loaded from memory"
+  - "No wrong program ends in a Python traceback"
+  - "The trace of the first program agrees with a table that was written by hand"
+  - "The README says honestly in which points a real CPU is different"

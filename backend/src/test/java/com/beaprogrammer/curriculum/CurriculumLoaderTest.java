@@ -22,7 +22,8 @@ class CurriculumLoaderTest {
         assertThat(snap.tracks()).containsKeys("fundamentals", "java", "python", "django", "machine-learning",
                 "ai-engineering", "full-stack", "database", "qa-automation", "cybersecurity",
                 "ai-agent-dev", "blockchain",
-                "project-management", "product-management", "business-analysis");
+                "project-management", "product-management", "business-analysis",
+                "computer-fundamentals", "networking", "electronics");
         assertThat(snap.lessons().size()).isGreaterThan(150);
         assertThat(snap.challenges().size()).isGreaterThan(150);
         assertThat(snap.gamification().levels()).hasSizeGreaterThanOrEqualTo(8);

@@ -1,0 +1,108 @@
+id: cf-number-systems-ch-any-base
+title: From any base to any base
+module: cf-number-systems
+type: write-code
+difficulty: medium
+minutes: 30
+objective: Read a number in one base, check its digits and write it in another base with your own arithmetic.
+lessons: [cf-number-systems]
+language: python
+instructions: |
+  Write a converter for all bases from 2 to 16.
+
+  Each non-empty line of **stdin** contains three parts separated by spaces: the number as text, the base it is written in, and
+  the base you must convert it to. For each line print the result:
+
+  ```text
+  B5 16 2     ->  10110101
+  265 8 10    ->  181
+  129 2 10    ->  invalid digit 2 for base 2
+  ```
+
+  (Print only the part on the right of the arrow.)
+
+  * The input may use small or capital letters. The output uses capital letters.
+  * Zeros in front of the input do not matter: `0007` in base 8 becomes `7` in base 10. The number zero is printed as `0`.
+  * If a digit is not allowed in the first base, print `invalid digit <digit> for base <base>` with the **first** wrong digit
+    from the left, as a capital letter if it is a letter.
+
+  Do not use `int()` with two arguments, `bin()`, `oct()`, `hex()` or number formats such as `:b`.
+starter: |
+  import sys
+
+  DIGITS = "0123456789ABCDEF"
+
+  for line in sys.stdin:
+      if not line.strip():
+          continue
+      text, source, target = line.split()
+      source, target = int(source), int(target)
+
+      value = 0
+      for digit in text:
+          value = value * source + DIGITS.index(digit)
+
+      # TODO: check the digits, and write value in the target base
+      print(value)
+hints:
+  - Use the decimal value as a bridge. The first half goes from the source base to a number, the second half from the number to the target base.
+  - A digit is allowed only if its position in DIGITS is smaller than the source base. Python's for loop has an else branch that runs when no break happened.
+  - Repeated division never starts when the value is 0. What must be printed then?
+tests:
+  - name: hexadecimal, octal and a wrong digit
+    input: "B5 16 2\n265 8 10\n129 2 10\n"
+    expected: "10110101\n181\ninvalid digit 2 for base 2"
+  - name: from decimal
+    input: "255 10 16\n156 10 8\n"
+    expected: "FF\n234"
+  - name: unusual bases
+    input: "200 3 5\nBABA 12 13\n"
+    expected: "33\n94AB"
+    hidden: true
+  - name: zero and zeros in front
+    input: "0 10 2\n0007 8 10\n000 2 16\n"
+    expected: "0\n7\n0"
+    hidden: true
+  - name: small letters and the first wrong digit
+    input: "ff 16 10\n1g2 16 10\n9a 10 2\n"
+    expected: "255\ninvalid digit G for base 16\ninvalid digit A for base 10"
+    hidden: true
+  - name: a large number and a blank line
+    input: "FFFFFFFFFFFFFFFF 16 10\n\n18446744073709551615 10 16\n"
+    expected: "18446744073709551615\nFFFFFFFFFFFFFFFF"
+    hidden: true
+checks:
+  mustNotContain: ["\\bint\\s*\\([^()]*,", "\\bbin\\s*\\(", "\\boct\\s*\\(", "\\bhex\\s*\\(", ":0?\\d*[bBoOxX]\\}"]
+explanation: |
+  Every conversion has two halves. The first half reads: go from left to right, `value = value * source + digit`. The second
+  half writes: divide by the target base and put each remainder in front.
+
+  The check compares the *position* of the digit with the base. `DIGITS.find(digit)` returns -1 for a character such as `G` that
+  is not in the list at all, so the condition covers both cases: unknown characters and digits that are too large.
+
+  Zero needs its own answer, because `while value > 0` never runs. Writing `result or "0"` solves it: an empty text counts as
+  false. Zeros in front disappear without any extra code, because 0 × base + 0 is still 0.
+solution: |
+  import sys
+
+  DIGITS = "0123456789ABCDEF"
+
+  for line in sys.stdin:
+      if not line.strip():
+          continue
+      text, source, target = line.upper().split()
+      source, target = int(source), int(target)
+
+      value = 0
+      for digit in text:
+          position = DIGITS.find(digit)
+          if position < 0 or position >= source:
+              print(f"invalid digit {digit} for base {source}")
+              break
+          value = value * source + position
+      else:
+          result = ""
+          while value > 0:
+              result = DIGITS[value % target] + result
+              value //= target
+          print(result or "0")

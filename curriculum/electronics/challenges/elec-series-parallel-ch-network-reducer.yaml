@@ -1,0 +1,105 @@
+id: elec-series-parallel-ch-network-reducer
+title: The network reducer
+module: elec-series-parallel
+type: write-code
+difficulty: medium
+minutes: 30
+objective: Reduce any nested series and parallel network to one resistance with a stack.
+lessons: [elec-series-parallel]
+language: python
+instructions: |
+  A mixed network can be written as a list of steps. A number is a resistor in ohm. `S` connects the **last two results** in
+  series, `P` connects them in parallel. The result takes their place.
+
+  `1000 2200 3300 P S` means: take 2200 and 3300 parallel, then 1000 in series with that. The answer is 2320 ohm.
+
+  Input: one line with numbers, `S` and `P`, separated by spaces. The numbers are whole and not negative. 0 stands for a wire.
+
+  Output: `R = 2320.0 ohm` with one decimal.
+
+  If the line does not describe exactly one complete network (an operation without two results, or more than one result left
+  over, or an empty line), print `invalid network`.
+starter: |
+  tokens = input().split()
+  stack = []
+
+  for token in tokens:
+      if token == "S":
+          b = stack.pop()
+          a = stack.pop()
+          stack.append(a + b)
+      # TODO: parallel, also when a wire (0 ohm) is involved
+      else:
+          stack.append(int(token))
+
+  # TODO: detect networks that are not complete
+  print(f"R = {stack[0]:.1f} ohm")
+hints:
+  - A stack fits because the operations always use the last two results. The case S is already done, P looks almost the same.
+  - What is the resistance if one of two parallel paths is a wire? Handle a sum of zero before dividing.
+  - Before each operation the stack needs at least two entries, and at the end exactly one.
+tests:
+  - name: the example
+    input: "1000 2200 3300 P S\n"
+    expected: "R = 2320.0 ohm"
+  - name: two equal groups
+    input: "100 100 S 200 P\n"
+    expected: "R = 100.0 ohm"
+  - name: a single resistor
+    input: "470\n"
+    expected: "R = 470.0 ohm"
+  - name: a wire across a resistor
+    input: "330 0 P 100 S\n"
+    expected: "R = 100.0 ohm"
+    hidden: true
+  - name: two wires in parallel
+    input: "0 0 P\n"
+    expected: "R = 0.0 ohm"
+    hidden: true
+  - name: operation without enough parts
+    input: "100 P\n"
+    expected: "invalid network"
+    hidden: true
+  - name: a part is left over
+    input: "100 200 300 S\n"
+    expected: "invalid network"
+    hidden: true
+  - name: empty line
+    input: "\n"
+    expected: "invalid network"
+    hidden: true
+  - name: ladder of six
+    input: "100 100 S 220 P 100 S 220 P 100 S\n"
+    expected: "R = 206.1 ohm"
+    hidden: true
+explanation: |
+  Reducing on paper and reducing with a stack are the same thing: take the innermost pair, replace it by its result, go on.
+  Two parallel resistors give `a * b / (a + b)`. With a wire in one path the product is 0 and the result is 0, which is correct
+  because the current simply takes the wire. Only two wires at once need a special case, since the sum is 0.
+
+  The two checks, at least two entries before an operation and exactly one at the end, catch every incomplete description.
+solution: |
+  tokens = input().split()
+  stack = []
+  valid = True
+
+  for token in tokens:
+      if token in ("S", "P"):
+          if len(stack) < 2:
+              valid = False
+              break
+          b = stack.pop()
+          a = stack.pop()
+          if token == "S":
+              stack.append(a + b)
+          elif a + b == 0:
+              stack.append(0)
+          else:
+              stack.append(a * b / (a + b))
+      else:
+          stack.append(int(token))
+
+  if valid and len(stack) == 1:
+      print(f"R = {stack[0]:.1f} ohm")
+  else:
+      print("invalid network")

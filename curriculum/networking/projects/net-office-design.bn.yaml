@@ -1,0 +1,131 @@
+title: "তিনতলা অফিসের নেটওয়ার্ক ডিজাইন"
+summary: |
+  একটি কাল্পনিক কোম্পানি তিনতলা একটা অফিসে উঠছে; তাদের পুরো নেটওয়ার্ক ডিজাইন করুন: topology, তার, VLAN, VLSM address পরিকল্পনা, DHCP, Wi-Fi,
+  documentation আর পরীক্ষার পরিকল্পনা। ফল হবে এমন একটা ডকুমেন্ট, যা দেখে একজন technician আপনাকে কিছু না জিজ্ঞেস করেই নেটওয়ার্কটা বানাতে পারবেন।
+scenario: |
+  চট্টগ্রামের কাল্পনিক কোম্পানি কর্ণফুলী ডিজাইন হাউস রপ্তানির পোশাক ডিজাইন করে, আর তিন মাস পরে নতুন একটা ভবনের তিনটি তলায় উঠছে। পুরোনো অফিসে
+  সবকিছু ছিল এক নেটওয়ার্কে: দর্শনার্থীরা printer দেখতে পেতেন, একটা ক্যামেরার address ছিল সার্ভারের সাথে এক, আর কোন তার কোথায় গেছে তা কেউ
+  জানত না। ব্যবস্থাপনা পরিচালক বললেন: "VLAN-ট্যানের কথা শুনতে চাই না। চাই জিনিসটা চলুক, অতিথিরা বাইরে থাকুক, আর পরের technician যেন এটা
+  বুঝতে পারে।"
+
+  সরেজমিনে গিয়ে পাওয়া সংখ্যাগুলো:
+
+  ```text
+  Floor   Wired desks   Desk phones   Cameras, printers   Access points   Other
+  1       14            10            9                   2               reception, meeting rooms, visitors
+  2       40            25            8                   2               design and accounts
+  3       16            10            5                   2               management, server room with 8 servers
+  Total   70            45            22                  6
+
+  In addition    40 laptops and phones of employees over Wi-Fi
+  Visitors       up to 80 devices at the same time on the day of a buyers' meeting
+  Growth         30% more devices in three years, in every group
+  Cable routes   longest way on a floor 70 m, from floor 1 to the server room 45 m
+  Internet       fibre with an ONU, which arrives in the server room
+  Power          load shedding, the server room has a UPS, the floors do not yet
+  Address block  10.30.0.0/22 is free, the parent company uses all other parts of 10.0.0.0/8
+  ```
+
+  আপনার কাজ শুধু ডিজাইন। Socket খোলা, বিদ্যুতের লাইন টানা বা বৈদ্যুতিক কাজে হাত দেওয়া আপনার কাজ নয়। সেটা করবেন লাইসেন্সধারী একজন
+  electrician।
+functional:
+  - "একটি physical diagram: তলা, switch, access point, router, firewall, ONU, আর দৈর্ঘ্যসহ তারের ধরন"
+  - "একটি logical diagram: VLAN, subnet, gateway আর trunk"
+  - "একটি VLAN টেবিল: নম্বর, নাম, কারা এতে আছে, কোন SSID, আর কোন কোন VLAN-এ পৌঁছাতে পারবে"
+  - "হাতে করা হিসাবসহ একটি VLSM address পরিকল্পনা, ভবিষ্যতের বৃদ্ধি আর gateway ধরে"
+  - "প্রতিটি switch-এর port পরিকল্পনা: port, ডিভাইস, mode (access বা trunk), VLAN, power over Ethernet আছে কি না"
+  - "একটি DHCP পরিকল্পনা: প্রতিটি VLAN-এর জন্য range, সংরক্ষিত address, gateway, DNS server আর lease time"
+  - "একটি Wi-Fi পরিকল্পনা: কোথায় বসবে, band, channel, SSID আর security mode"
+  - "অন্তত বারোটি পরীক্ষাসহ একটি test plan, প্রতিটিতে কমান্ড বা কাজ, প্রত্যাশিত ফল আর দায়িত্বে কে"
+nonFunctional:
+  - "প্রতিটি সিদ্ধান্তের পাশে এক-দুই বাক্যে কারণ, আর বাদ দেওয়া একটি বিকল্প"
+  - "কোনো এক তলার switch নষ্ট হলে অন্য তলায় তার প্রভাব পড়বে না"
+  - "অতিথিরা ইন্টারনেটে যেতে পারবেন, আর কোথাও নয়, switch-এর address পর্যন্তও না"
+  - "Password আর key কখনো ডকুমেন্টে লেখা হবে না, শুধু কোথায় রাখা আছে তা"
+  - "ডকুমেন্টে version, তারিখ আর বদলের তালিকা আছে"
+  - "প্রথম পৃষ্ঠাটা ব্যবস্থাপনা পরিচালক পড়ে বুঝতে পারবেন"
+architecture: |
+  একটা extended star। তলার switch-গুলো সার্ভার রুমের switch-এর সাথে যুক্ত, আর VLAN থেকে VLAN-এ যাওয়া traffic পার হয় firewall দিয়ে, নিয়মগুলো
+  সেখানেই।
+
+  ```text
+                     internet
+                        |
+                      [ONU]
+                        |
+                [router / firewall]          rules between the VLANs
+                        | trunk
+  Floor 3    [switch SW3, server room] ---- servers, desks, AP5, AP6
+                 | trunk       | trunk
+  Floor 2        |        [switches SW2a, SW2b] ---- desks, phones, AP3, AP4
+                 |
+  Floor 1    [switch SW1] ---- desks, phones, cameras, AP1, AP2
+  ```
+
+  কে কার সাথে সংযোগ শুরু করতে পারবে (এটা একটা প্রস্তাব, আপনারটার পক্ষে যুক্তি দিন):
+
+  ```text
+  from \ to     internet   servers      printers     guests   management
+  staff         yes        yes          yes          no       IT only
+  guests        yes        no           no           no       no
+  phones        no         call server  no           no       no
+  devices       no         recorder     no           no       no
+  management    updates    yes          yes          no       yes
+  ```
+tasks:
+  - "Scenario-টা দুবার পড়ুন, কোম্পানির জন্য দশটি প্রশ্ন লিখুন, তারপর যুক্তিসহ অনুমান দিয়ে সেগুলোর উত্তর দিন"
+  - "ডিভাইসগুলোকে দলে ভাগ করুন কার কোথায় পৌঁছানো দরকার তা দেখে, কোন তলায় আছে তা দেখে নয়"
+  - "প্রতিটি দলের আকার হিসাব করুন, বৃদ্ধি আর gateway-সহ, সব সময় ওপরের দিকে পূর্ণ সংখ্যায়"
+  - "10.30.0.0/22 block-টা হাতে ভাগ করুন, সবচেয়ে বড় দল আগে, আর ipaddress module দিয়ে পরিকল্পনাটা মিলিয়ে দেখুন"
+  - "প্রতিটি তলার port গুনুন, আর ঠিক করুন কয়টা switch লাগবে, আর তার কোনগুলো access point, ফোন ও ক্যামেরায় বিদ্যুৎ দেবে"
+  - "ডেস্ক, access point আর তলার মাঝের সংযোগের জন্য তারের ধরন বেছে নিন, দৈর্ঘ্যকে কারণ হিসেবে দেখিয়ে"
+  - "Physical আর logical diagram দুটি আলাদা ছবি হিসেবে আঁকুন"
+  - "DHCP পরিকল্পনা লিখুন, আর ঠিক করুন কোন ডিভাইস সংরক্ষিত address পাবে"
+  - "Access point-গুলোর জায়গা ঠিক করুন, channel দিন, আর প্রতিটি SSID-র জন্য security mode বেছে নিন"
+  - "কেউ কিছু বানানোর আগেই test plan লিখুন, আর তাতে এমন পরীক্ষাও রাখুন যেগুলো ব্যর্থ হওয়ারই কথা"
+  - "ডকুমেন্টটা আরেকজনকে দিন, আর তাঁকেই বলুন নেটওয়ার্কটা আপনাকে বুঝিয়ে দিতে"
+milestones:
+  - id: m1
+    title: "চাহিদা আর দল"
+    description: "কার কী লাগবে আর আপনি কী কী অনুমান করেছেন, তা পরিষ্কার।"
+    acceptance:
+      - "অন্তত দশটি প্রশ্ন, প্রতিটির উত্তর বা অনুমানসহ, আর অনুমানগুলো চিহ্নিত করা"
+      - "30% বৃদ্ধি আর একটি করে gateway ধরে পরিকল্পিত আকার: staff 144, guests 105, phones 60, devices 30, servers 12 আর management 14"
+      - "Management দলে আজ 10টি ডিভাইস, 4টি switch আর 6টি access point, অথবা কারণসহ আপনার নিজের সংখ্যা"
+      - "অনুমোদিত সংযোগের ছকে কোনো ঘর ফাঁকা নেই"
+  - id: m2
+    title: "Address পরিকল্পনা"
+    description: "প্রতিটি subnet জায়গামতো বসে, কোনোটা আরেকটার ওপর পড়ে না, আর বাড়ার জায়গা আছে।"
+    acceptance:
+      - "Staff পায় /24, guests /25, phones /26, devices /27, servers /28, management /28, আর দুই router-এর মাঝের link /30"
+      - "হাতের হিসাবে দেখানো আছে, এই subnet-গুলোর মোট 516টি address লাগে, তাই /23 ছোট পড়ত"
+      - "প্রতিটি subnet শুরু হয় তার সাইজের গুণিতকে, আর সবচেয়ে বড়টা কাটা হয়েছে আগে"
+      - "ছোট একটা পাইথন প্রোগ্রাম নিশ্চিত করে যে কোনোটা আরেকটার ওপর পড়েনি, আর সব 10.30.0.0/22-এর ভেতরে"
+      - "DHCP-র range-এ gateway আর সংরক্ষিত address নেই"
+  - id: m3
+    title: "Topology, port আর Wi-Fi"
+    description: "একজন technician এটা দেখে মালপত্র অর্ডার দিতে আর তার লাগাতে পারবেন।"
+    acceptance:
+      - "Port পরিকল্পনায় অন্তত 35টি port লাগে 1 নম্বর তলায়, 75টি 2 নম্বরে আর 41টি 3 নম্বরে, সাথে uplink আর বাড়তি"
+      - "কোনো তামার তার 100 m-এর বেশি লম্বা নয়, আর তলার মাঝের তারের ধরনের কারণ দেওয়া আছে"
+      - "Trunk বহন করে শুধু সেই VLAN, যেগুলো ওপাশে দরকার"
+      - "পাশাপাশি access point-এর channel আলাদা, আর 2.4 GHz-এ শুধু 1, 6 আর 11"
+      - "কর্মীরা নিজের নিজের login ব্যবহার করেন, আর পুরোনো ডিভাইসের আলাদা SSID আর VLAN আছে"
+      - "Load shedding-এর সময় কী কী চলবে আর কতক্ষণ, তা লেখা আছে"
+  - id: m4
+    title: "Test plan আর হস্তান্তর"
+    description: "নেটওয়ার্কটা বুঝে নেওয়া যায়, আর অন্য কেউ এর দায়িত্ব নিতে পারেন।"
+    acceptance:
+      - "অন্তত চারটি পরীক্ষা ব্যর্থ হওয়ারই কথা, যেমন একজন অতিথি সার্ভারে পৌঁছানোর চেষ্টা করছেন"
+      - "প্রতিটি পরীক্ষায় লেখা আছে কোন স্তর যাচাই হচ্ছে"
+      - "নতুন কর্মী, নতুন printer আর নতুন VLAN কীভাবে যোগ করতে হয়, ডকুমেন্ট তা বোঝায়"
+      - "শুধু ডকুমেন্টটা দেখেই আরেকজন একটা নির্দিষ্ট ডিভাইসের port আর address খুঁজে পেয়েছেন"
+      - "প্রথম পৃষ্ঠায় খরচ, সুবিধা আর যেসব সিদ্ধান্ত বাকি তা কারিগরি সংক্ষেপ ছাড়াই বোঝানো আছে"
+reviewChecklist:
+  - "Address পরিকল্পনার প্রতিটি সংখ্যা কাগজ-কলমে মিলিয়ে দেখা যায়"
+  - "প্রতিটি subnet-এ gateway, network আর broadcast address গোনায় ধরা হয়েছে"
+  - "অতিথিদের আলাদা করা হয়েছে VLAN আর firewall-এর নিয়ম দিয়ে, শুধু আলাদা Wi-Fi password দিয়ে নয়"
+  - "Diagram, VLAN টেবিল আর port পরিকল্পনার মধ্যে কোনো গরমিল নেই"
+  - "Single point of failure-গুলোর নাম আছে, সাথে প্রতিটি মেনে নেওয়া হবে না সরানো হবে সেই সিদ্ধান্ত"
+  - "Test plan-এ অনুমোদিত সংযোগের পাশাপাশি নিষিদ্ধ সংযোগও আছে"
+  - "ডকুমেন্টে কোনো password, key বা আসল public address নেই"

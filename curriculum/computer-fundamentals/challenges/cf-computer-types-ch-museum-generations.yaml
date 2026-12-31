@@ -1,0 +1,97 @@
+id: cf-computer-types-ch-museum-generations
+title: Sort the computer museum
+module: cf-computer-types
+type: write-code
+difficulty: easy
+minutes: 20
+objective: Classify computers by their switching technology, not by their year, and print a clean list for each generation.
+lessons: [cf-computer-types]
+language: python
+instructions: |
+  A small computer museum has a list of its machines. Somebody sorted them by year, and some ended up in the wrong
+  room. Sort them by **technology**.
+
+  Each non-empty line of **stdin** has three parts separated by semicolons: `name;year;technology`.
+
+  | technology | generation |
+  |---|---|
+  | `vacuum tube` | 1 |
+  | `transistor` | 2 |
+  | `integrated circuit` | 3 |
+  | `microprocessor` | 4 |
+
+  Print exactly five lines, for the generations 1 to 4 and for unknown technology:
+
+  ```text
+  Generation 1: ENIAC (1945)
+  Generation 2: -
+  Generation 3: -
+  Generation 4: Altair 8800 (1975), IBM PC (1981)
+  Unknown: -
+  ```
+
+  * Within a line, sort by year, the oldest first. Machines of the same year keep the order of the input.
+  * Print `-` when there is no machine.
+  * Ignore blank lines, spaces around the parts, and upper or lower case in the technology.
+  * Any other technology goes to `Unknown`.
+starter: |
+  import sys
+
+  ROOMS = {"vacuum tube": 1, "transistor": 2, "integrated circuit": 3, "microprocessor": 4}
+  found = {1: [], 2: [], 3: [], 4: [], "Unknown": []}
+
+  for line in sys.stdin:
+      if not line.strip():
+          continue
+      name, year, technology = line.split(";")
+      # TODO: clean the parts and put (year, name) into the right room
+
+  # TODO: print one line for each room
+hints:
+  - Clean first, classify second. strip() removes spaces, and lower() makes the technology comparable.
+  - The dictionary method get can return a second value for a technology that it does not know.
+  - Python's sort keeps the order of equal items if you sort by the year only, for example with a key function.
+tests:
+  - name: one of each and an empty room
+    input: "IBM PC;1981;microprocessor\nENIAC;1945;vacuum tube\nAltair 8800;1975;microprocessor\n"
+    expected: "Generation 1: ENIAC (1945)\nGeneration 2: -\nGeneration 3: -\nGeneration 4: Altair 8800 (1975), IBM PC (1981)\nUnknown: -"
+  - name: the year misleads
+    input: "Machine A;1965;transistor\nMachine B;1964;integrated circuit\nMachine C;1959;transistor\n"
+    expected: "Generation 1: -\nGeneration 2: Machine C (1959), Machine A (1965)\nGeneration 3: Machine B (1964)\nGeneration 4: -\nUnknown: -"
+  - name: spaces, capitals and blank lines
+    input: "  Lab Tube ; 1950 ; Vacuum Tube \n\n  Kit ;1978; MICROPROCESSOR\n"
+    expected: "Generation 1: Lab Tube (1950)\nGeneration 2: -\nGeneration 3: -\nGeneration 4: Kit (1978)\nUnknown: -"
+    hidden: true
+  - name: same year keeps the input order, relays are unknown
+    input: "Zeta;1960;transistor\nAlpha;1960;transistor\nOld Relay;1941;relay\n"
+    expected: "Generation 1: -\nGeneration 2: Zeta (1960), Alpha (1960)\nGeneration 3: -\nGeneration 4: -\nUnknown: Old Relay (1941)"
+    hidden: true
+  - name: empty museum
+    input: ""
+    expected: "Generation 1: -\nGeneration 2: -\nGeneration 3: -\nGeneration 4: -\nUnknown: -"
+    hidden: true
+explanation: |
+  The technology decides the generation; the year is only used for the order inside a room. That is why Machine A from
+  1965 stays in the second generation although a third-generation machine is one year older.
+
+  `ROOMS.get(technology, "Unknown")` gives every unknown word a safe place, so the program never crashes on a relay.
+  Sorting with `key=lambda item: item[0]` compares years only. Python's sort is **stable**: equal years keep the order in
+  which they came. If you sorted the whole pair `(year, name)`, Alpha would jump in front of Zeta.
+solution: |
+  import sys
+
+  ROOMS = {"vacuum tube": 1, "transistor": 2, "integrated circuit": 3, "microprocessor": 4}
+  found = {1: [], 2: [], 3: [], 4: [], "Unknown": []}
+
+  for line in sys.stdin:
+      if not line.strip():
+          continue
+      name, year, technology = [part.strip() for part in line.split(";")]
+      room = ROOMS.get(technology.lower(), "Unknown")
+      found[room].append((int(year), name))
+
+  for room, machines in found.items():
+      machines.sort(key=lambda item: item[0])
+      text = ", ".join(f"{name} ({year})" for year, name in machines) or "-"
+      label = room if room == "Unknown" else f"Generation {room}"
+      print(f"{label}: {text}")

@@ -1,0 +1,33 @@
+title: "পাওয়ার বাটন থেকে ডেস্কটপ"
+objective: "boot chain-এর ধাপগুলো ক্রমে সাজানো এবং সেই ক্রম দিয়ে চালু হওয়ার সমস্যা কোথায় তা বের করা।"
+instructions: |
+  Linux চালানো একটি ল্যাপটপ এইমাত্র চালু করা হলো। এতে আছে UEFI firmware, GRUB boot loader আর systemd।
+
+  পাওয়ার বাটন থেকে ডেস্কটপ পর্যন্ত ঘটনাগুলো এলোমেলো করা আছে। এই শিকলের প্রতিটি প্রোগ্রাম শুধু ততটুকুই জানে যতটুকু পরেরটিকে চালু
+  করতে লাগে। শিকলটি আবার জোড়া দিন।
+question: "ঘটনাগুলো কোন ক্রমে ঘটে?"
+options:
+  - "নিয়ন্ত্রণ এখন kernel-এর হাতে: সে memory management ও driver প্রস্তুত করে এবং মূল file system mount করে।"
+  - "চলমান firmware সবচেয়ে জরুরি hardware পরীক্ষা করে (POST)।"
+  - "systemd service-গুলো চালু করে, আর সেগুলোর সাথে login screen দেখা যায়।"
+  - "GRUB disk থেকে kernel-কে RAM-এ লোড করে এবং তার হাতে নিয়ন্ত্রণ তুলে দেয়।"
+  - "CPU শুরু করে firmware দিয়ে, কারণ এই প্রোগ্রাম থাকে একটি chip-এ, আর এর জন্য RAM-এ কিছু থাকা বা disk কোনোটাই লাগে না।"
+  - "mount করা file system থেকে kernel প্রথম process চালু করে: systemd, process ID 1।"
+  - "hardware পরীক্ষায় উতরে গেছে, তাই firmware disk-এ boot loader খোঁজে আর GRUB চালু করে।"
+hints:
+  - "শুরুতে RAM খালি থাকে। কোন প্রোগ্রামের জন্য RAM ভরা থাকার দরকার হয় না?"
+  - "কে কার হাতে নিয়ন্ত্রণ দেয় তা অনুসরণ করুন: firmware, boot loader, kernel, প্রথম process।"
+  - "একটি process চালু করা যায় কেবল এমন file system থেকে যা আগেই mount করা হয়েছে।"
+explanation: |
+  শিকলটি হলো **firmware, boot loader, kernel, প্রথম process, login screen**। প্রতিটি ধাপের জন্য আগের ধাপের কাজ শেষ হওয়া দরকার।
+
+  এই ক্রম জানা থাকলে শেষ যা দেখা গেছে তা থেকেই সমস্যার জায়গা ধরতে পারবেন:
+
+  * beep শব্দ, বা স্ক্রিনে কিছুই নেই: firmware-এর hardware পরীক্ষা।
+  * "No bootable device": firmware কাজ করছে, কিন্তু কোনো boot loader পাচ্ছে না। disk আর boot order দেখুন।
+  * `grub>` prompt: boot loader চলছে, কিন্তু তার configuration বা kernel খুঁজে পাচ্ছে না।
+  * "Kernel panic": kernel RAM-এ আছে, কিন্তু ব্যর্থ হচ্ছে, প্রায়ই মূল file system mount করতে না পারার কারণে।
+  * কোনো service-এর বার্তা দেখিয়ে boot আটকে গেছে: systemd চলছে, তার একটি service আটকে আছে।
+
+  ছবিটি সামান্য সরল করা। অনেক Linux system প্রথমে RAM-এ ছোট একটি সাময়িক file system (initramfs) ব্যবহার করে, যেখানে আসল disk-এ পৌঁছানোর
+  জন্য দরকারি driver থাকে। ধাপগুলোর ক্রম তাতে একই থাকে।

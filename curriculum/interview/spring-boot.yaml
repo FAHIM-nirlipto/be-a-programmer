@@ -1,0 +1,440 @@
+id: spring-boot
+title: Spring Boot Developer Interview
+track: java
+questions:
+  # ---------------------------------------------------------------- container and configuration
+  - id: spring-iq-1
+    type: concept
+    difficulty: easy
+    question: Which bean scopes does Spring offer, and what goes wrong when a prototype bean is injected into a singleton?
+    keyPoints: ["singleton is the default - one instance per container", "prototype - a new instance per request to the container", "request and session scopes in web applications", "injection happens once, so the prototype is frozen", "ObjectProvider or a scoped proxy as the cure"]
+    answer: |
+      **Singleton** is the default: one instance per `ApplicationContext`, shared by all threads. That is why services
+      and controllers must not keep per-user data in fields. **Prototype** gives a new instance each time the container
+      is asked. Web applications also have **request**, **session** and **application** scope.
+
+      The trap: a singleton receives its dependencies **once**, when it is created. A prototype injected into it is
+      therefore one single object for the rest of the program. If you need a fresh one, inject
+      `ObjectProvider<ReportBuilder>` and call `getObject()`. For request or session beans use a scoped proxy, which
+      looks up the right object on each call. Also mention that Spring does not call destroy callbacks on prototypes.
+    challenge: spring-framework-ch-bean-scope-choice
+  - id: spring-iq-2
+    type: concept
+    difficulty: medium
+    question: How does Spring Boot decide which auto-configurations apply, and how do you find out why one did not?
+    keyPoints: ["candidates listed in AutoConfiguration.imports files", "conditions such as @ConditionalOnClass and @ConditionalOnMissingBean", "your own beans win", "conditions report with --debug or the conditions endpoint", "exclude as a last resort"]
+    answer: |
+      `@SpringBootApplication` contains `@EnableAutoConfiguration`. It reads the candidate classes from the files
+      `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports` in the jars. Each candidate
+      carries **conditions**: is a class on the classpath (`@ConditionalOnClass`), is a property set
+      (`@ConditionalOnProperty`), has nobody defined such a bean yet (`@ConditionalOnMissingBean`)?
+
+      Auto-configurations are processed after your own configuration, so your `DataSource` bean makes the default one
+      back off. To see the reasons, start with `--debug`: the **conditions report** lists positive and negative matches.
+      The Actuator endpoint `conditions` shows the same. Only if a class really disturbs you, exclude it with
+      `@SpringBootApplication(exclude = ...)`.
+  - id: spring-iq-3
+    type: technical
+    difficulty: easy
+    question: The same jar must run on a laptop, in staging and in production. How do you handle the different settings and the secrets?
+    keyPoints: ["one artifact, configuration from outside", "profile files override application.yml", "environment variables beat files, command line beats both", "@ConfigurationProperties with validation", "no secrets in Git"]
+    answer: |
+      Build **one** artifact and bring the differences from outside. Common defaults go into `application.yml`,
+      differences between environments into `application-prod.yml` and so on, activated with
+      `SPRING_PROFILES_ACTIVE=prod`.
+
+      Know the order, from weak to strong: files inside the jar, files next to the jar, environment variables, Java
+      system properties, command line arguments. In each location the profile file beats the general one. The property
+      `spring.datasource.url` becomes the variable `SPRING_DATASOURCE_URL`.
+
+      Group your own settings in a `@ConfigurationProperties` record with `@Validated`, so that a missing value stops the
+      start and not the first customer. Secrets never go into Git: use environment variables, mounted files
+      (`spring.config.import=configtree:...`) or a secret manager.
+  # ---------------------------------------------------------------- web layer
+  - id: spring-iq-4
+    type: concept
+    difficulty: medium
+    question: Describe the way of an HTTP request through Spring MVC. Where do a filter, an interceptor and a controller advice fit in?
+    keyPoints: ["filters run before the DispatcherServlet", "HandlerMapping finds the method", "HandlerAdapter resolves arguments and calls it", "message converters translate JSON", "interceptors know the handler", "advice handles exceptions from the MVC part only"]
+    answer: |
+      Tomcat takes the request and runs the servlet **filters**, Spring Security among them. Then the
+      `DispatcherServlet` asks the `HandlerMapping` objects which controller method is responsible. A `HandlerAdapter`
+      resolves the arguments (path variables, parameters, the JSON body through a message converter), validates them and
+      calls the method. For a `@RestController` the return value is written as JSON by a message converter.
+
+      * A **filter** sees every request, but does not know the controller method. Good for security, correlation ids.
+      * A **HandlerInterceptor** runs around the handler and knows which method was chosen. Good for timing or tenant checks.
+      * A **@RestControllerAdvice** turns exceptions from controllers and argument handling into responses. An exception
+        that is thrown in a filter does not reach it, a point that surprises many candidates.
+    challenge: spring-mvc-ch-no-handler-404
+  - id: spring-iq-5
+    type: technical
+    difficulty: medium
+    question: How do you validate request data, and how do you make sure that every error response of the API has the same shape?
+    keyPoints: ["Bean Validation annotations plus @Valid", "@Valid again for nested objects", "MethodArgumentNotValidException and HandlerMethodValidationException", "@RestControllerAdvice with ProblemDetail", "log the unknown error, hide its details"]
+    answer: |
+      Put constraints (`@NotBlank`, `@Positive`, `@Size`) on the request DTO and `@Valid` on the `@RequestBody`
+      parameter. Nested objects need their own `@Valid` on the field. The starter `spring-boot-starter-validation` must
+      be present. Rules that need the database ("this email is taken") belong in the service, backed by a unique
+      constraint.
+
+      A failed body raises `MethodArgumentNotValidException`. Constraints directly on parameters, for example
+      `@RequestParam @Min(1) int page`, raise `HandlerMethodValidationException`. Handle both with status 400.
+
+      For one shape everywhere, write a single `@RestControllerAdvice` that extends `ResponseEntityExceptionHandler` and
+      returns `ProblemDetail`, the standard format of RFC 9457 (`application/problem+json`). Map domain exceptions to 404
+      or 409, add a list of field errors, and add a last handler for everything else: log it with the stack trace, but
+      answer only "internal error" and an id.
+    challenge: spring-validation-ch-read-400-log
+  # ---------------------------------------------------------------- JPA / Hibernate
+  - id: spring-iq-6
+    type: concept
+    difficulty: medium
+    question: What is the persistence context, and why is a changed entity saved although nobody called save()?
+    keyPoints: ["first-level cache per EntityManager, normally per transaction", "same id gives the same object", "dirty checking at flush time", "states - transient, managed, detached, removed", "read-only transactions and DTOs for reading"]
+    answer: |
+      The persistence context is the set of entities that the current `EntityManager` is looking after. In a Spring
+      service it normally lives as long as the transaction. Within it, one row is one Java object: a second `findById(7)`
+      returns the same instance without a new query.
+
+      Such an entity is **managed**. Hibernate remembers its loaded state, compares at the **flush** (before the commit,
+      and before queries that could be affected) and writes an `UPDATE` for each difference. That is **dirty checking**,
+      and it makes `save()` unnecessary for managed entities. A **transient** object is new and unknown, a **detached** one
+      was managed earlier; changes to these are not noticed.
+
+      Consequences: never "borrow" an entity to format values for display, because the change ends up in the table. For
+      reading use `@Transactional(readOnly = true)` or a DTO projection. In large imports flush and clear in batches,
+      or the context grows without limit.
+  - id: spring-iq-7
+    type: technical
+    difficulty: hard
+    question: You cure an N+1 problem with JOIN FETCH on a collection. Now the paged list is slow and uses a lot of memory. Why, and what do you do?
+    keyPoints: ["a collection join multiplies the rows", "Hibernate then pages in memory and logs a warning", "two queries - ids first, then fetch by ids", "@BatchSize or default_batch_fetch_size", "DTO projection for lists", "joining to-one associations is harmless"]
+    answer: |
+      An order with five items gives five rows. The database cannot apply "20 orders" to such rows, so Hibernate reads
+      **all** rows and cuts the page in memory. It warns that it is applying the limit in memory; take that line seriously.
+      The setting `hibernate.query.fail_on_pagination_over_collection_fetch=true` turns it into an error.
+
+      Three good ways out:
+
+      1. **Two queries.** Page over the ids only, then load these orders with their items:
+
+      ```java
+      @Query("select o.id from Order o order by o.createdAt desc, o.id desc")
+      Page<Long> findPageOfIds(Pageable pageable);
+
+      @Query("""
+             select o from Order o left join fetch o.items
+             where o.id in :ids order by o.createdAt desc, o.id desc""")
+      List<Order> findWithItems(List<Long> ids);
+      ```
+
+      2. **Batch loading.** `@BatchSize(size = 50)` or `hibernate.default_batch_fetch_size` loads the items of many orders
+         with one `IN` query. 20 orders then need 2 queries and not 21.
+      3. **A DTO projection**, if the list shows only a few columns anyway.
+
+      Fetching a to-one association such as `o.customer` does not multiply rows and is fine together with paging.
+    challenge: spring-performance-ch-predict-query-count
+  - id: spring-iq-8
+    type: debugging
+    difficulty: medium
+    question: "Production logs show LazyInitializationException: could not initialize proxy - no Session. What happened, and which fixes are good or bad?"
+    keyPoints: ["lazy association touched after the persistence context was closed", "load what you need inside the service", "map to a DTO in the transaction", "EAGER everywhere is a bad fix", "open-in-view hides it and holds connections"]
+    answer: |
+      Code touched a lazy association after its persistence context had been closed. The usual scene: a service returns an
+      entity, and only the controller or Jackson reads `order.getItems()`. Async methods and message listeners are common
+      places too.
+
+      **Good:** decide in the service what the use case needs, load it there (`JOIN FETCH`, `@EntityGraph`) and return a DTO
+      that is filled inside the transaction.
+
+      **Bad:** switching to `FetchType.EAGER`, because every other query then pays for it. Also bad is
+      `hibernate.enable_lazy_load_no_trans`, which opens a hidden session for each access.
+
+      Why does it often appear only in production or in tests? Spring Boot sets `spring.jpa.open-in-view` to `true` by
+      default and warns about it at startup. The session then stays open for the whole web request, so the mistake is
+      hidden in one environment and shows up where the setting is off. For APIs, switch it off everywhere: otherwise
+      queries run while the JSON is written, and connections are held for longer.
+    challenge: spring-data-jpa-ch-lazy-init
+  # ---------------------------------------------------------------- transactions
+  - id: spring-iq-9
+    type: debugging
+    difficulty: medium
+    question: A @Transactional method saves an order, then the invoice file cannot be written and an IOException leaves the method. The order is still in the database. Why?
+    keyPoints: ["checked exceptions commit by default", "RuntimeException and Error roll back", "rollbackFor or a translated unchecked exception", "a caught exception does not roll back either", "files and mails are not part of the transaction"]
+    answer: |
+      By default Spring rolls back for `RuntimeException` and `Error`. An `IOException` is a **checked** exception, so the
+      proxy commits and then passes the exception on.
+
+      Fixes: declare `@Transactional(rollbackFor = Exception.class)`, or wrap the exception in an unchecked domain
+      exception. Since Spring Framework 6.2 the default can be changed for the whole application with
+      `@EnableTransactionManagement(rollbackOn = RollbackOn.ALL_EXCEPTIONS)`.
+
+      Look for the second cause as well: somebody catches the exception inside the method and only logs it. Then the
+      proxy never sees a failure and commits.
+
+      A senior answer goes one step further: the file itself is not transactional. If the rollback comes after writing,
+      the file stays. So write files or send mails after the commit (`@TransactionalEventListener`), or store the task in
+      an outbox table and process it afterwards.
+  - id: spring-iq-10
+    type: debugging
+    difficulty: hard
+    question: importAll() calls this.importRow() in a loop. importRow() is annotated with @Transactional(propagation = REQUIRES_NEW), yet one bad row undoes the whole import. What is wrong?
+    keyPoints: ["annotations work through a proxy", "this.method() bypasses the proxy", "REQUIRES_NEW is ignored, all rows share one transaction", "move the method to another bean", "TransactionTemplate as an alternative", "the same trap with @Async and @Cacheable"]
+    answer: |
+      The annotation is applied by a **proxy** around the bean. Callers from outside talk to the proxy, but `this` is the
+      real object. The inner call never passes the proxy, so `REQUIRES_NEW` is ignored and every row runs in the
+      transaction of `importAll()`. If that method has none, `importRow()` has none either.
+
+      Cures, best one first:
+
+      1. Move `importRow()` to its own bean (`RowImporter`) and inject it.
+      2. Use `TransactionTemplate` in the loop, which makes the border visible in the code.
+      3. Weave with AspectJ instead of proxies, rarely worth the effort.
+
+      In the loop you must still catch the exception of a bad row, or it ends the outer method. Prove the cure with a test:
+      three rows, the second one broken, and two rows must be in the table. The same trap exists for `@Async`,
+      `@Cacheable` and `@PreAuthorize`, because they all work through proxies.
+  - id: spring-iq-11
+    type: technical
+    difficulty: hard
+    question: Compare the propagation settings REQUIRED, REQUIRES_NEW and NESTED. Where does an UnexpectedRollbackException come from?
+    keyPoints: ["REQUIRED joins the existing transaction", "a joined method can mark everything rollback-only", "catching the exception outside does not save it", "REQUIRES_NEW suspends the outer one and needs a second connection", "NESTED uses savepoints"]
+    answer: |
+      * **REQUIRED** (default): join the running transaction, or start one. There is only one real transaction.
+      * **REQUIRES_NEW**: suspend the outer transaction and start an independent one. It commits or rolls back by itself,
+        useful for an audit entry that must survive a failure.
+      * **NESTED**: one real transaction with a savepoint, so the inner part can be undone alone. It works on the JDBC
+        connection only: the JPA persistence context is not taken back, so do not rely on it for entities.
+
+      `UnexpectedRollbackException`: `outer()` calls `inner()` in another bean, both `REQUIRED`. `inner()` throws, and its
+      proxy marks the shared transaction **rollback-only**. `outer()` catches the exception and goes on happily. At the end
+      it wants to commit, but the transaction can no longer be committed, and Spring reports that honestly with this
+      exception.
+
+      The price of `REQUIRES_NEW` is a second connection while the first one is still held. If all threads hold one and wait
+      for another, the pool is empty and the application stands still. That can happen with ten threads and ten connections.
+    challenge: spring-performance-ch-pool-bottleneck
+  # ---------------------------------------------------------------- security
+  - id: spring-iq-12
+    type: concept
+    difficulty: medium
+    question: How is Spring Security 6 built into the request flow, and what does a SecurityFilterChain bean do?
+    keyPoints: ["DelegatingFilterProxy leads to FilterChainProxy", "only the first matching chain is used", "authentication before authorization", "ExceptionTranslationFilter gives 401 or 403", "lambda DSL, no WebSecurityConfigurerAdapter", "specific rules first, anyRequest last"]
+    answer: |
+      The servlet container knows one filter, the `DelegatingFilterProxy`. It passes on to `FilterChainProxy`, which looks
+      for the **first** `SecurityFilterChain` that matches the request. Only this one runs. Its filters have a fixed order:
+      protection such as CSRF, then authentication, and near the end the `AuthorizationFilter`, which checks your rules.
+      The `ExceptionTranslationFilter` starts authentication (401 for an API) or answers 403 for a known user without rights.
+
+      Since version 6 there is no `WebSecurityConfigurerAdapter`. You declare a bean:
+
+      ```java
+      @Bean
+      SecurityFilterChain api(HttpSecurity http) throws Exception {
+          return http
+              .authorizeHttpRequests(auth -> auth
+                  .requestMatchers("/api/public/**").permitAll()
+                  .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                  .anyRequest().authenticated())
+              .httpBasic(Customizer.withDefaults())
+              .build();
+      }
+      ```
+
+      The rules are read from top to bottom and the first match counts, so `anyRequest()` stands last. A trap for your own
+      filters: a filter that is a Spring bean is also registered with the servlet container and may run twice. A disabled
+      `FilterRegistrationBean` prevents that.
+    challenge: spring-security-ch-401-vs-403
+  - id: spring-iq-13
+    type: system-design
+    difficulty: hard
+    question: Design the login of a mobile app and a web app for a Spring Boot API with JWT. How long do tokens live, how does logout work, and which checks does the API make?
+    keyPoints: ["short access token plus long refresh token", "refresh token stored hashed and rotated", "asymmetric signature, public keys via JWKS", "check signature, exp, nbf, iss and aud", "a JWT cannot simply be called back", "safe storage on the client"]
+    answer: |
+      **Tokens.** The access token is a signed JWT that lives 5 to 15 minutes. The refresh token is a long random value that
+      lives days or weeks. The server stores only its hash, together with user and device.
+
+      **Refresh with rotation.** Each use returns a new refresh token and makes the old one invalid. If an old one appears
+      again, somebody has copied it: end the whole session family.
+
+      **Logout.** Delete the refresh token. The access token remains valid until it expires, and that is why it is short. If an
+      immediate block is required, keep a small list of blocked token ids in Redis until they expire. Say openly that this
+      costs a lookup for each request.
+
+      **Signature.** Sign with a private key (RS256 or ES256) and publish the public keys as a JWK set. Other services can then
+      check tokens but never create them, and keys can be exchanged.
+
+      **Checks in the API.** Use `oauth2ResourceServer(o -> o.jwt(...))`, not a self-written filter. With `issuer-uri` it
+      checks the signature, `exp`, `nbf` and `iss`. The `aud` claim is checked only if you set the property `audiences`.
+      Scopes become authorities with the prefix `SCOPE_`; for roles add a `JwtAuthenticationConverter`.
+
+      **Clients.** Mobile: the keystore of the system. Web: an `HttpOnly`, `Secure`, `SameSite` cookie for the refresh token,
+      and with cookies think about CSRF. A JWT is readable for everybody, so no secrets in it. Often the best design is not
+      to build this yourself but to use an identity provider such as Keycloak.
+    challenge: spring-jwt-ch-hmac-token
+  # ---------------------------------------------------------------- tests and operation
+  - id: spring-iq-14
+    type: technical
+    difficulty: medium
+    question: What are test slices, and how do you decide between a plain unit test, @WebMvcTest, @DataJpaTest and @SpringBootTest?
+    keyPoints: ["plain JUnit for business rules", "@WebMvcTest - controllers, advice, JSON, filters", "@DataJpaTest - repositories, rolled back after each test", "@SpringBootTest - whole context, few tests", "@MockitoBean replaces @MockBean", "real database with Testcontainers"]
+    answer: |
+      A slice starts only the part of the context that a test needs, so it is faster and fails for fewer reasons.
+
+      * **No Spring at all** for calculations and rules in services: `new PriceService(fakeRepo)`. Most tests belong here.
+      * **`@WebMvcTest(OrderController.class)`**: routes, validation, status codes, JSON, error advice. Services are not
+        loaded; replace them with `@MockitoBean`. The older `@MockBean` is deprecated since Spring Boot 3.4.
+      * **`@DataJpaTest`**: mappings and queries. Each test runs in a transaction that is rolled back. Call `flush()` and
+        `clear()` on the `TestEntityManager` before reading, or you only see the first-level cache.
+      * **`@SpringBootTest`**: the whole application, for a few important journeys.
+
+      H2 behaves differently from PostgreSQL or Oracle in details. For native queries and migrations test against the real
+      product with Testcontainers and `@ServiceConnection`. Also useful: Spring reuses a context between test classes with the
+      same configuration, so many different combinations of mocks make the build slow.
+    challenge: spring-testing-ch-slice-annotations
+  - id: spring-iq-15
+    type: technical
+    difficulty: medium
+    question: What does Spring Boot Actuator give you, and how do you use it in production without opening a door to attackers?
+    keyPoints: ["health, metrics, info, loggers and more", "only health is exposed over HTTP by default", "expose a short list, never * in public", "secure it or use a separate management port", "liveness must not depend on the database", "heapdump and env contain sensitive data"]
+    answer: |
+      Actuator adds endpoints for operation: `health`, `metrics`, `prometheus` (with the Micrometer registry), `info`,
+      `loggers` to change a log level while running, `threaddump`, `heapdump`, `conditions`.
+
+      Over HTTP only `health` is exposed by default, and it shows no details. Name exactly what you need:
+
+      ```yaml
+      management:
+        server:
+          port: 9090
+        endpoints:
+          web:
+            exposure:
+              include: health,info,prometheus
+        endpoint:
+          health:
+            probes:
+              enabled: true
+      ```
+
+      A separate port that only the internal network reaches is a simple protection; in addition write a security rule for the
+      endpoints. `include: "*"` on a public address is a real finding in security audits: a heap dump contains passwords and
+      personal data in plain text.
+
+      Separate the two probes. **Liveness** asks "must I be restarted?" and must not check the database, or a database problem
+      restarts all your instances. **Readiness** asks "may I receive traffic?".
+  - id: spring-iq-16
+    type: sql
+    difficulty: medium
+    question: The page /api/orders?page=5000 is slow, page 0 is fast. Explain it with SQL and write a better query for "load more".
+    keyPoints: ["OFFSET reads and throws away rows", "Page also runs a COUNT query, Slice does not", "keyset pagination continues after the last row", "unique sort order with id as tie-breaker", "matching index", "no jump to an arbitrary page"]
+    answer: |
+      `PageRequest.of(5000, 20)` becomes roughly this:
+
+      ```sql norun
+      SELECT id, created_at, total FROM orders
+      ORDER BY created_at DESC, id DESC
+      LIMIT 20 OFFSET 100000;
+      ```
+
+      The database must walk over 100000 rows only to throw them away. A `Page` also triggers a `COUNT` query. If nobody needs
+      the total number, return a `Slice`: it reads one row more than the page size and knows whether there is a next page.
+
+      For "load more" the client sends back the sort values of the last row that it has seen (**keyset pagination**):
+
+      ```sql norun
+      SELECT id, created_at, total FROM orders
+      WHERE created_at < '2026-05-01 10:15:00'
+         OR (created_at = '2026-05-01 10:15:00' AND id < 81234)
+      ORDER BY created_at DESC, id DESC
+      LIMIT 20;
+      ```
+
+      With an index on `(created_at, id)` the database can start near the right place, and new orders do not shift the pages.
+      The `id` is needed as a tie-breaker for equal times. The price: no "go to page 37". Spring Data supports the technique
+      with `ScrollPosition.keyset()` and `Window<T>`. In every case limit the page size on the server.
+    challenge: spring-pagination-ch-page-math
+  - id: spring-iq-17
+    type: coding
+    difficulty: medium
+    question: Write a small in-memory cache whose entries expire after a given time. Then explain how you would get the same with Spring, and what can go wrong.
+    keyPoints: ["store value plus expiry time", "treat expired entries as missing", "pass the clock in for tests", "@EnableCaching and @Cacheable", "the default map cache has no expiry", "evict on change, several instances need a shared cache"]
+    answer: |
+      Keep a map from key to a record `Entry(value, expiresAt)`. On reading, return the value only if `now < expiresAt`;
+      otherwise remove the entry, load the value again and store it. Ask about the limits: what happens exactly at the expiry
+      time, is there a maximum size, do several threads use it (`ConcurrentHashMap.compute`)? Pass in a `Clock`, so that tests
+      do not need `sleep`.
+
+      In Spring you add `@EnableCaching`, put `@Cacheable("prices")` on the loading method and `@CacheEvict` on the changing
+      one. Points that interviewers want to hear:
+
+      * Without a cache library Spring Boot uses simple maps **without expiry and size limit**. For real use take Caffeine
+        (`spring.cache.caffeine.spec=maximumSize=10000,expireAfterWrite=10m`) or Redis
+        (`spring.cache.redis.time-to-live=10m`).
+      * Calls inside the same class bypass the proxy and therefore the cache.
+      * With three instances and a local cache, an eviction reaches only one of them.
+      * If a popular entry expires, many requests load it at once. `@Cacheable(sync = true)` helps within one instance.
+    challenge: spring-caching-ch-ttl-simulator
+  - id: spring-iq-18
+    type: technical
+    difficulty: hard
+    question: Your team sets spring.threads.virtual.enabled=true. What changes in the Spring Boot application, and what will not become faster?
+    keyPoints: ["Tomcat handles each request on a virtual thread", "thread pool settings lose their effect", "the connection pool becomes the limit", "protect slow neighbours with a semaphore or bulkhead", "pinning with synchronized before Java 24", "CPU work gains nothing"]
+    answer: |
+      With Java 21 or later, Tomcat then handles each request on its own virtual thread, and the auto-configured executors
+      for `@Async` and `@Scheduled` use virtual threads too. Properties for thread pool sizes no longer have an effect.
+
+      A single request does **not** become faster. You gain **throughput** if requests spend most of their time waiting and the
+      200 platform threads of Tomcat used to be the limit. Work that needs the CPU gains nothing.
+
+      The bottleneck moves. HikariCP still has 10 connections by default. Where 200 threads used to wait, there may now be
+      5000, and requests end with a connection timeout. So keep transactions short, make no HTTP calls inside them, and limit
+      access to weak neighbours yourself, for example with a `Semaphore`.
+
+      Two more details: before Java 24 a virtual thread that blocks inside `synchronized` pins its carrier thread, which older
+      drivers and libraries do. And virtual threads are daemon threads: an application that lives only from `@Scheduled`
+      needs `spring.main.keep-alive=true`. Decide by a load test before and after, not by a feeling.
+  - id: spring-iq-19
+    type: system-design
+    difficulty: hard
+    question: How do you deploy a new version of a Spring Boot service without downtime, including a renamed database column?
+    keyPoints: ["layered container image, non-root user, one image for all stages", "readiness probe before traffic", "graceful shutdown", "expand and contract migrations", "old and new version run side by side", "a rehearsed way back and metrics"]
+    answer: |
+      **Artifact.** The pipeline tests, builds one image (multi-stage or `spring-boot:build-image`, layers, non-root user) and
+      moves exactly this image from staging to production. Configuration comes from the environment.
+
+      **Rolling update.** Start new instances, wait for **readiness**, only then send traffic and stop old ones. On `SIGTERM`
+      Spring Boot 3.5 shuts down gracefully by default: no new requests, running ones may finish within
+      `spring.lifecycle.timeout-per-shutdown-phase`. The platform must allow a longer time than that before it kills the
+      process.
+
+      **Database.** During the update both versions work on the same table, so a direct `RENAME COLUMN` breaks the old one.
+      Use **expand and contract**, with Flyway or Liquibase:
+
+      1. Add the new column. The new version writes both and still reads the old one.
+      2. Copy the old values in batches.
+      3. The next version reads and writes only the new column.
+      4. When no old instance is left and no way back to it is planned, drop the old column.
+
+      **Safety.** Watch the error rate and response times after the release, first with a small part of the traffic. The way
+      back is the previous image, and that works only because each migration is compatible with the version before it.
+    challenge: spring-deployment-ch-flyway-checksum
+  - id: spring-iq-20
+    type: behavioral
+    difficulty: medium
+    question: Tell me about a release that caused a problem in production. What did you do first, and what did you change afterwards?
+    keyPoints: ["situation, task, action, result", "limit the damage before looking for the cause", "inform the people affected", "evidence from logs and metrics", "a lasting change, no blame", "honest about your own part"]
+    answer: |
+      Use a true story and tell it in four steps: situation, task, action, result. The interviewer wants to see calm, order and
+      honesty, not a hero.
+
+      An example of the structure: "After a release, response times of our order service rose from 100 ms to 4 seconds. I had
+      written the change. I told the team lead, and we went back to the previous version within ten minutes, because that was
+      safer than a quick repair. Then I compared the metrics: all database connections were busy. My new code called the
+      payment service inside a transaction. I moved the call out of it, added a load test with a slow partner, and we created an
+      alarm for waiting connections. Since then the check 'no remote calls in transactions' is on our review list."
+
+      Strong points in it: damage limited **first**, cause searched with data, own share named, and a change that also protects
+      others. Weak answers blame a colleague, or end with "and then it worked again". If you have no production experience yet,
+      take a broken demo or a course project and say so.

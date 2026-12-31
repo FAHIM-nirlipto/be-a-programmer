@@ -1,0 +1,42 @@
+id: cf-software-office-ch-licence-check
+title: Licence check before the release
+module: cf-software-office
+type: multiple-choice
+difficulty: medium
+minutes: 10
+objective: Judge which parts of a product may be shipped as they are and which need a change.
+lessons: [cf-software-office]
+instructions: |
+  A small company in Rajshahi (invented for this exercise) sells a **closed-source** desktop program for pharmacies. Tomorrow the installer goes to 40
+  customers. The lead developer has written this list:
+
+  | No. | Component | Licence | Use |
+  |---|---|---|---|
+  | 1 | chart library | MIT | built into the program, the notice is shown under "About" |
+  | 2 | PDF library | GPL version 3, no other licence offered | linked into the program |
+  | 3 | icon editor | freeware, "free for private use" | used by the designer in the office |
+  | 4 | Linux | GPL version 2 for the kernel | runs unchanged on the company's own test server |
+
+  This is an exercise and no legal advice.
+question: Which items must be settled before the release?
+options:
+  - "Only 2: everything else on the list costs nothing and is therefore allowed"
+  - "2 and 4: both are under the GPL, and the GPL forbids commercial use"
+  - "2 and 3: the PDF library would oblige them to give out their source, and the office is not private use"
+  - "1, 2 and 4: open source must never be mixed with a closed product"
+answer: 2
+hints:
+  - Go through the list and ask two questions for each item. What does the licence permit, and is the component passed on to others?
+  - The conditions of the GPL about source code begin when you distribute the software. Who receives the test server?
+  - Free of charge does not mean free for every purpose. Read the exact words in item 3.
+explanation: |
+  * **Item 1** is fine. MIT allows use in closed products. The copyright notice and the licence text have to be included, and they are.
+  * **Item 2** is a real conflict. Whoever distributes a program that is combined with a GPL library has to offer the whole work under the GPL,
+    with source code. The company can replace the library with one under a permissive licence, buy a different one, or publish its program
+    under the GPL.
+  * **Item 3** breaks the condition "private use". Buy a licence or change the tool. That the editor is not part of the installer
+    does not matter: the use itself is what the licence limits.
+  * **Item 4** is fine. The GPL allows commercial use, and the company does not pass the server on to anybody.
+
+  Good teams keep this list from the first day and check new libraries **before** they build on them. One day before the release, replacing a
+  library is expensive.

@@ -1,0 +1,477 @@
+title: Spring Boot Developer ইন্টারভিউ
+questions:
+  - id: spring-iq-1
+    question: Spring-এ কী কী bean scope আছে, আর একটি prototype bean কোনো singleton-এ inject করলে কী সমস্যা হয়?
+    keyPoints:
+      - "default হলো singleton - প্রতি container-এ একটি instance"
+      - "prototype - container-এর কাছে প্রতিবার চাইলে নতুন instance"
+      - "web application-এ request ও session scope"
+      - "inject হয় একবারই, তাই prototype আটকে যায়"
+      - "সমাধান ObjectProvider অথবা scoped proxy"
+    answer: |
+      **Singleton** হলো default: প্রতি `ApplicationContext`-এ একটি instance, যা সব thread ভাগ করে ব্যবহার করে। এ কারণেই service আর
+      controller-এর field-এ কোনো ব্যবহারকারীর নিজস্ব ডেটা রাখা যাবে না। **Prototype** দেয় container-এর কাছে প্রতিবার চাইলে একটি নতুন
+      instance। web application-এ আরও আছে **request**, **session** ও **application** scope।
+
+      ফাঁদটা এখানে: singleton তার dependency পায় **একবারই**, তৈরি হওয়ার সময়। তাই তার ভেতরে inject করা prototype প্রোগ্রামের বাকি পুরো
+      সময় সেই একটিমাত্র অবজেক্টই থেকে যায়। প্রতিবার নতুন দরকার হলে `ObjectProvider<ReportBuilder>` inject করে `getObject()` কল করুন।
+      request বা session bean-এর জন্য scoped proxy ব্যবহার করুন, যা প্রতিটি কলে সঠিক অবজেক্টটি খুঁজে নেয়। এটাও বলুন যে Spring prototype-এর
+      destroy callback কল করে না।
+  - id: spring-iq-2
+    question: কোন auto-configuration চালু হবে তা Spring Boot কীভাবে ঠিক করে, আর কোনোটি চালু না হলে কারণটা কীভাবে বের করবেন?
+    keyPoints:
+      - "সম্ভাব্য ক্লাসগুলো AutoConfiguration.imports ফাইলে লেখা থাকে"
+      - "@ConditionalOnClass ও @ConditionalOnMissingBean-এর মতো শর্ত"
+      - "আপনার নিজের bean অগ্রাধিকার পায়"
+      - "--debug বা conditions endpoint দিয়ে conditions report"
+      - "exclude কেবল শেষ উপায় হিসেবে"
+    answer: |
+      `@SpringBootApplication`-এর ভেতরে `@EnableAutoConfiguration` আছে। এটি jar-গুলোর
+      `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports` ফাইল থেকে সম্ভাব্য ক্লাসগুলোর নাম পড়ে। প্রতিটির
+      সাথে থাকে **শর্ত**: classpath-এ একটি ক্লাস আছে কি (`@ConditionalOnClass`), একটি property দেওয়া আছে কি (`@ConditionalOnProperty`),
+      এমন bean এখনো কেউ বানায়নি তো (`@ConditionalOnMissingBean`)?
+
+      auto-configuration কাজ করে আপনার নিজের configuration-এর পরে, তাই আপনি একটি `DataSource` bean দিলে default-টি সরে দাঁড়ায়। কারণ দেখতে
+      `--debug` দিয়ে চালু করুন: **conditions report**-এ কোন শর্ত মিলেছে আর কোনটি মেলেনি তার তালিকা থাকে। Actuator-এর `conditions`
+      endpoint-ও একই তথ্য দেখায়। কোনো ক্লাস সত্যিই সমস্যা করলে তবেই `@SpringBootApplication(exclude = ...)` দিয়ে বাদ দিন।
+  - id: spring-iq-3
+    question: একই jar ল্যাপটপে, staging-এ আর production-এ চলবে। আলাদা আলাদা setting আর secret আপনি কীভাবে সামলাবেন?
+    keyPoints:
+      - "একটিই artifact, configuration আসে বাইরে থেকে"
+      - "profile ফাইল application.yml-কে override করে"
+      - "environment variable ফাইলের ওপরে, command line দুটোরই ওপরে"
+      - "validation-সহ @ConfigurationProperties"
+      - "Git-এ কোনো secret নয়"
+    answer: |
+      artifact বানান **একটিই**, আর পার্থক্যগুলো আনুন বাইরে থেকে। সবার জন্য এক এমন default যাবে `application.yml`-এ, আর পরিবেশভেদে যা আলাদা
+      তা `application-prod.yml`-এর মতো ফাইলে, যা চালু হয় `SPRING_PROFILES_ACTIVE=prod` দিয়ে।
+
+      দুর্বল থেকে শক্তিশালী ক্রমটি জানা থাকা চাই: jar-এর ভেতরের ফাইল, jar-এর পাশের ফাইল, environment variable, Java system property,
+      command line argument। একই জায়গায় profile-এর ফাইল সাধারণ ফাইলের চেয়ে শক্তিশালী। `spring.datasource.url` property-টি variable হিসেবে
+      হয় `SPRING_DATASOURCE_URL`।
+
+      নিজের setting-গুলো `@Validated`-সহ একটি `@ConfigurationProperties` record-এ একসাথে রাখুন। তাহলে কোনো মান বাদ পড়লে application চালুই
+      হবে না, প্রথম গ্রাহক এসে সমস্যায় পড়বেন না। secret কখনো Git-এ যাবে না: environment variable, mount করা ফাইল
+      (`spring.config.import=configtree:...`) অথবা একটি secret manager ব্যবহার করুন।
+  - id: spring-iq-4
+    question: Spring MVC-র মধ্য দিয়ে একটি HTTP রিকোয়েস্টের পথ বর্ণনা করুন। filter, interceptor আর controller advice কোথায় বসে?
+    keyPoints:
+      - "filter চলে DispatcherServlet-এর আগে"
+      - "HandlerMapping মেথড খুঁজে দেয়"
+      - "HandlerAdapter argument তৈরি করে মেথড কল করে"
+      - "message converter JSON রূপান্তর করে"
+      - "interceptor জানে কোন handler চলবে"
+      - "advice শুধু MVC অংশের exception সামলায়"
+    answer: |
+      Tomcat রিকোয়েস্ট নিয়ে servlet **filter**-গুলো চালায়, Spring Security-ও তার মধ্যে আছে। এরপর `DispatcherServlet` তার `HandlerMapping`
+      অবজেক্টগুলোর কাছে জানতে চায় কোন controller মেথড দায়িত্বে আছে। একটি `HandlerAdapter` argument-গুলো তৈরি করে (path variable,
+      parameter, message converter দিয়ে JSON body), সেগুলো validate করে এবং মেথডটি কল করে। `@RestController` হলে ফেরত আসা মানটি message
+      converter JSON হিসেবে লেখে।
+
+      * **filter** প্রতিটি রিকোয়েস্ট দেখে, কিন্তু controller মেথড চেনে না। security বা correlation id-র জন্য ভালো।
+      * **HandlerInterceptor** চলে handler-এর আগে-পরে এবং জানে কোন মেথড বেছে নেওয়া হয়েছে। সময় মাপা বা tenant যাচাইয়ের জন্য ভালো।
+      * **@RestControllerAdvice** controller আর argument তৈরির সময়কার exception-কে রেসপন্সে রূপ দেয়। filter-এ ছোড়া exception তার কাছে
+        পৌঁছায় না, আর এই জায়গায় এসে অনেক প্রার্থীই অবাক হন।
+  - id: spring-iq-5
+    question: রিকোয়েস্টের ডেটা কীভাবে validate করবেন, আর API-র প্রতিটি error রেসপন্সের গঠন যেন একই হয় তা কীভাবে নিশ্চিত করবেন?
+    keyPoints:
+      - "Bean Validation annotation আর সাথে @Valid"
+      - "ভেতরের অবজেক্টের জন্য আবার @Valid"
+      - "MethodArgumentNotValidException ও HandlerMethodValidationException"
+      - "ProblemDetail-সহ @RestControllerAdvice"
+      - "অজানা error log করুন, বিস্তারিত বাইরে দেখাবেন না"
+    answer: |
+      রিকোয়েস্ট DTO-তে constraint (`@NotBlank`, `@Positive`, `@Size`) বসান আর `@RequestBody` parameter-এ দিন `@Valid`। ভেতরের অবজেক্টের
+      field-এ আলাদা করে `@Valid` লাগে। `spring-boot-starter-validation` starter-টি থাকতে হবে। যে নিয়মের জন্য ডেটাবেস দরকার ("এই email
+      আগেই নেওয়া হয়েছে") তার জায়গা service-এ, আর পেছনে সুরক্ষা হিসেবে একটি unique constraint।
+
+      body ভুল হলে আসে `MethodArgumentNotValidException`। সরাসরি parameter-এ বসানো constraint, যেমন `@RequestParam @Min(1) int page`,
+      ভাঙলে আসে `HandlerMethodValidationException`। দুটোই status 400 দিয়ে সামলান।
+
+      সব জায়গায় একই গঠনের জন্য একটিমাত্র `@RestControllerAdvice` লিখুন যা `ResponseEntityExceptionHandler` extend করে এবং `ProblemDetail`
+      ফেরত দেয়, যা RFC 9457-এর আদর্শ format (`application/problem+json`)। domain exception-গুলোকে 404 বা 409-এ map করুন, কোন কোন field-এ
+      ভুল তার তালিকা দিন, আর বাকি সবকিছুর জন্য শেষে একটি handler রাখুন: stack trace-সহ log করুন, কিন্তু উত্তরে দিন শুধু "internal error" আর
+      একটি id।
+  - id: spring-iq-6
+    question: persistence context কী, আর কেউ save() কল না করলেও বদলানো entity কেন ডেটাবেসে চলে যায়?
+    keyPoints:
+      - "প্রতি EntityManager-এর first-level cache, সাধারণত প্রতি transaction-এ একটি"
+      - "একই id মানে একই অবজেক্ট"
+      - "flush-এর সময় dirty checking"
+      - "অবস্থা - transient, managed, detached, removed"
+      - "পড়ার জন্য read-only transaction ও DTO"
+    answer: |
+      বর্তমান `EntityManager` যেসব entity-র দেখাশোনা করছে, তাদের সমষ্টিই persistence context। Spring service-এ এটি সাধারণত transaction
+      যতক্ষণ চলে ততক্ষণ থাকে। এর ভেতরে একটি row মানে একটিই Java অবজেক্ট: দ্বিতীয়বার `findById(7)` করলে নতুন কুয়েরি ছাড়াই একই instance
+      ফেরত আসে।
+
+      এমন entity-কে বলে **managed**। Hibernate লোড করার সময়কার অবস্থা মনে রাখে, **flush**-এর সময় (commit-এর আগে, আর প্রভাব পড়তে পারে এমন
+      কুয়েরির আগে) তুলনা করে এবং যা বদলেছে তার জন্য `UPDATE` পাঠায়। এটাই **dirty checking**, আর এ কারণে managed entity-র জন্য `save()`
+      লাগে না। **transient** অবজেক্ট নতুন ও অচেনা, **detached** অবজেক্ট আগে managed ছিল; এগুলোর পরিবর্তন কেউ খেয়াল করে না।
+
+      এর ফল: শুধু দেখানোর জন্য মান সাজাতে গিয়ে কখনো entity-তে হাত দেবেন না, কারণ পরিবর্তনটা টেবিলে চলে যাবে। পড়ার কাজে
+      `@Transactional(readOnly = true)` বা DTO projection ব্যবহার করুন। বড় import-এ ভাগে ভাগে flush ও clear করুন, নইলে context বাড়তেই থাকবে।
+  - id: spring-iq-7
+    question: একটি collection-এ JOIN FETCH দিয়ে আপনি N+1 সমস্যা সারালেন। এখন page করা তালিকাটি ধীর আর অনেক memory খায়। কেন, আর কী করবেন?
+    keyPoints:
+      - "collection join করলে row-র সংখ্যা গুণিতক হারে বাড়ে"
+      - "Hibernate তখন memory-তে page করে আর warning দেয়"
+      - "দুটি কুয়েরি - আগে id, তারপর সেই id দিয়ে fetch"
+      - "@BatchSize বা default_batch_fetch_size"
+      - "তালিকার জন্য DTO projection"
+      - "to-one association join করায় সমস্যা নেই"
+    answer: |
+      পাঁচটি item-ওয়ালা একটি order থেকে আসে পাঁচটি row। এমন row-র ওপর ডেটাবেস "20টি order" সীমাটি বসাতে পারে না, তাই Hibernate **সব** row
+      পড়ে এনে memory-তে page কেটে নেয়। সে warning-ও দেয় যে limit memory-তে বসানো হচ্ছে; লাইনটিকে গুরুত্ব দিন।
+      `hibernate.query.fail_on_pagination_over_collection_fetch=true` setting-টি এটিকে error-এ পরিণত করে।
+
+      বের হওয়ার তিনটি ভালো পথ:
+
+      1. **দুটি কুয়েরি।** শুধু id-র ওপর page করুন, তারপর সেই order-গুলো item-সহ লোড করুন:
+
+      ```java
+      @Query("select o.id from Order o order by o.createdAt desc, o.id desc")
+      Page<Long> findPageOfIds(Pageable pageable);
+
+      @Query("""
+             select o from Order o left join fetch o.items
+             where o.id in :ids order by o.createdAt desc, o.id desc""")
+      List<Order> findWithItems(List<Long> ids);
+      ```
+
+      2. **Batch loading।** `@BatchSize(size = 50)` বা `hibernate.default_batch_fetch_size` একটি `IN` কুয়েরি দিয়ে অনেক order-এর item একসাথে
+         আনে। তখন 20টি order-এর জন্য 21টি নয়, 2টি কুয়েরি লাগে।
+      3. **DTO projection**, যদি তালিকায় এমনিতেই অল্প কয়েকটি column দেখানো হয়।
+
+      `o.customer`-এর মতো to-one association fetch করলে row বাড়ে না, তাই paging-এর সাথে তাতে কোনো সমস্যা নেই।
+  - id: spring-iq-8
+    question: "Production log-এ দেখা যাচ্ছে LazyInitializationException: could not initialize proxy - no Session। কী ঘটেছে, আর কোন সমাধান ভালো, কোনটি খারাপ?"
+    keyPoints:
+      - "persistence context বন্ধ হওয়ার পরে lazy association-এ হাত দেওয়া হয়েছে"
+      - "যা দরকার service-এর ভেতরেই লোড করুন"
+      - "transaction-এর মধ্যে DTO-তে map করুন"
+      - "সব জায়গায় EAGER একটি খারাপ সমাধান"
+      - "open-in-view সমস্যাটি ঢেকে রাখে আর connection ধরে রাখে"
+    answer: |
+      কোড এমন একটি lazy association-এ হাত দিয়েছে যার persistence context আগেই বন্ধ হয়ে গেছে। চেনা দৃশ্য: service একটি entity ফেরত দেয়, আর
+      `order.getItems()` প্রথম পড়ে controller বা Jackson। async মেথড আর message listener-এও এটি প্রায়ই ঘটে।
+
+      **ভালো:** use case-এর কী দরকার তা service-এ ঠিক করুন, সেখানেই লোড করুন (`JOIN FETCH`, `@EntityGraph`) এবং transaction-এর ভেতরে ভরা একটি
+      DTO ফেরত দিন।
+
+      **খারাপ:** `FetchType.EAGER` করে দেওয়া, কারণ তখন অন্য সব কুয়েরিকেও এর দাম দিতে হয়। `hibernate.enable_lazy_load_no_trans`-ও খারাপ, কারণ
+      এটি প্রতিবার আড়ালে একটি নতুন session খোলে।
+
+      প্রায়ই কেন এটি শুধু production-এ বা শুধু টেস্টে দেখা যায়? Spring Boot default-ভাবে `spring.jpa.open-in-view`-কে `true` রাখে এবং চালু হওয়ার
+      সময় এ নিয়ে warning দেয়। session তখন পুরো web রিকোয়েস্ট জুড়ে খোলা থাকে, তাই ভুলটি এক পরিবেশে ঢাকা পড়ে, আর যেখানে setting-টি বন্ধ
+      সেখানে বেরিয়ে আসে। API-র জন্য সব জায়গায় এটি বন্ধ রাখুন: নইলে JSON লেখার সময়ও কুয়েরি চলে, আর connection বেশি সময় আটকে থাকে।
+  - id: spring-iq-9
+    question: একটি @Transactional মেথড একটি order save করে, তারপর invoice ফাইল লেখা যায় না এবং একটি IOException মেথড থেকে বেরিয়ে আসে। তবু order-টি ডেটাবেসে রয়ে গেছে। কেন?
+    keyPoints:
+      - "checked exception-এ default-ভাবে commit হয়"
+      - "RuntimeException ও Error-এ roll back হয়"
+      - "rollbackFor অথবা unchecked exception-এ রূপান্তর"
+      - "ভেতরে catch করা exception-এও roll back হয় না"
+      - "ফাইল ও মেইল transaction-এর অংশ নয়"
+    answer: |
+      Spring default-ভাবে `RuntimeException` আর `Error`-এর জন্য roll back করে। `IOException` একটি **checked** exception, তাই proxy আগে commit
+      করে, তারপর exception-টি সামনে পাঠিয়ে দেয়।
+
+      সমাধান: `@Transactional(rollbackFor = Exception.class)` লিখুন, অথবা exception-টিকে একটি unchecked domain exception-এ মুড়ে দিন। Spring
+      Framework 6.2 থেকে পুরো application-এর default বদলানো যায়
+      `@EnableTransactionManagement(rollbackOn = RollbackOn.ALL_EXCEPTIONS)` দিয়ে।
+
+      দ্বিতীয় সম্ভাব্য কারণটিও খুঁজুন: কেউ মেথডের ভেতরে exception-টি catch করে শুধু log করছে। তখন proxy কোনো ব্যর্থতা দেখতেই পায় না, তাই commit
+      করে।
+
+      অভিজ্ঞ কারও উত্তর আরও এক ধাপ এগোয়: ফাইলটি নিজেই transactional নয়। লেখার পরে rollback হলে ফাইলটি রয়ে যায়। তাই ফাইল লেখা বা মেইল পাঠানোর
+      কাজ commit-এর পরে করুন (`@TransactionalEventListener`), অথবা কাজটি একটি outbox টেবিলে রেখে পরে সম্পন্ন করুন।
+  - id: spring-iq-10
+    question: importAll() একটি লুপে this.importRow() কল করে। importRow()-তে @Transactional(propagation = REQUIRES_NEW) দেওয়া আছে, তবু একটি খারাপ row পুরো import বাতিল করে দেয়। ভুলটা কোথায়?
+    keyPoints:
+      - "annotation কাজ করে proxy-র মাধ্যমে"
+      - "this.method() proxy-কে পাশ কাটিয়ে যায়"
+      - "REQUIRES_NEW উপেক্ষিত হয়, সব row একই transaction-এ চলে"
+      - "মেথডটি অন্য bean-এ সরান"
+      - "বিকল্প হিসেবে TransactionTemplate"
+      - "@Async ও @Cacheable-এও একই ফাঁদ"
+    answer: |
+      annotation-টি কার্যকর করে bean-কে ঘিরে থাকা একটি **proxy**। বাইরের caller কথা বলে proxy-র সাথে, কিন্তু `this` হলো আসল অবজেক্ট। ভেতরের
+      কলটি proxy-র মধ্য দিয়ে যায়ই না, তাই `REQUIRES_NEW` উপেক্ষিত হয় আর প্রতিটি row চলে `importAll()`-এর transaction-এ। ওই মেথডে transaction
+      না থাকলে `importRow()`-তেও নেই।
+
+      সমাধান, সবচেয়ে ভালোটি আগে:
+
+      1. `importRow()`-কে নিজের একটি bean-এ (`RowImporter`) সরিয়ে সেটি inject করুন।
+      2. লুপে `TransactionTemplate` ব্যবহার করুন, এতে transaction-এর সীমানা কোডেই চোখে পড়ে।
+      3. proxy-র বদলে AspectJ দিয়ে weave করুন, তবে এত ঝামেলা কমই পোষায়।
+
+      লুপে খারাপ row-র exception আপনাকে তবুও catch করতে হবে, নইলে বাইরের মেথডটিই থেমে যাবে। টেস্ট দিয়ে সমাধানটি প্রমাণ করুন: তিনটি row,
+      দ্বিতীয়টি ভাঙা, আর শেষে টেবিলে থাকতে হবে দুটি row। `@Async`, `@Cacheable` আর `@PreAuthorize`-এও একই ফাঁদ আছে, কারণ সবগুলোই proxy-র
+      মাধ্যমে কাজ করে।
+  - id: spring-iq-11
+    question: propagation-এর REQUIRED, REQUIRES_NEW ও NESTED তুলনা করুন। UnexpectedRollbackException আসে কোথা থেকে?
+    keyPoints:
+      - "REQUIRED চলমান transaction-এ যোগ দেয়"
+      - "যোগ দেওয়া মেথড পুরোটাকে rollback-only করে দিতে পারে"
+      - "বাইরে exception catch করলেও রক্ষা হয় না"
+      - "REQUIRES_NEW বাইরেরটি স্থগিত রাখে এবং দ্বিতীয় connection নেয়"
+      - "NESTED savepoint ব্যবহার করে"
+    answer: |
+      * **REQUIRED** (default): চলমান transaction-এ যোগ দাও, না থাকলে নতুন শুরু করো। আসল transaction থাকে একটিই।
+      * **REQUIRES_NEW**: বাইরের transaction স্থগিত রেখে স্বাধীন একটি শুরু করো। এটি নিজে নিজেই commit বা rollback হয়; ব্যর্থতার পরেও থেকে যেতে
+        হবে এমন audit entry-র জন্য কাজের।
+      * **NESTED**: savepoint-সহ একটিই আসল transaction, তাই ভেতরের অংশটুকু আলাদাভাবে ফেরানো যায়। এটি কাজ করে শুধু JDBC connection-এর ওপর:
+        JPA persistence context আগের অবস্থায় ফেরে না, তাই entity-র ক্ষেত্রে এর ওপর নির্ভর করবেন না।
+
+      `UnexpectedRollbackException`: `outer()` অন্য একটি bean-এর `inner()` কল করে, দুটিই `REQUIRED`। `inner()` exception ছোড়ে, আর তার proxy
+      ভাগাভাগি করা transaction-টিকে **rollback-only** চিহ্ন দেয়। `outer()` exception-টি catch করে নিশ্চিন্তে এগিয়ে যায়। শেষে সে commit করতে চায়,
+      কিন্তু ওই transaction আর commit করা সম্ভব নয়, আর Spring এই exception দিয়ে সেটা সৎভাবে জানিয়ে দেয়।
+
+      `REQUIRES_NEW`-এর দাম হলো প্রথম connection ধরে রাখা অবস্থায় দ্বিতীয় আরেকটি connection। সব thread একটি করে ধরে রেখে আরেকটির জন্য অপেক্ষা
+      করলে pool খালি হয়ে যায় আর application থমকে দাঁড়ায়। দশটি thread আর দশটি connection থাকলেই এমনটা ঘটতে পারে।
+  - id: spring-iq-12
+    question: Spring Security 6 রিকোয়েস্টের পথে কীভাবে বসানো থাকে, আর একটি SecurityFilterChain bean কী করে?
+    keyPoints:
+      - "DelegatingFilterProxy নিয়ে যায় FilterChainProxy-র কাছে"
+      - "প্রথম যে chain মেলে শুধু সেটিই চলে"
+      - "authorization-এর আগে authentication"
+      - "ExceptionTranslationFilter দেয় 401 বা 403"
+      - "lambda DSL, WebSecurityConfigurerAdapter আর নেই"
+      - "নির্দিষ্ট নিয়ম আগে, anyRequest সবার শেষে"
+    answer: |
+      servlet container চেনে একটি filter, `DelegatingFilterProxy`। সেটি কাজ তুলে দেয় `FilterChainProxy`-র হাতে, যে রিকোয়েস্টের সাথে মেলে এমন
+      **প্রথম** `SecurityFilterChain`-টি খোঁজে। চলে শুধু সেটিই। এর filter-গুলোর ক্রম নির্দিষ্ট: আগে CSRF-এর মতো সুরক্ষা, তারপর authentication, আর
+      শেষের দিকে `AuthorizationFilter`, যা আপনার নিয়মগুলো যাচাই করে। `ExceptionTranslationFilter` হয় authentication শুরু করে (API-র ক্ষেত্রে 401),
+      নয়তো পরিচিত কিন্তু অধিকারহীন ব্যবহারকারীকে 403 দেয়।
+
+      version 6 থেকে `WebSecurityConfigurerAdapter` আর নেই। আপনি একটি bean ঘোষণা করেন:
+
+      ```java
+      @Bean
+      SecurityFilterChain api(HttpSecurity http) throws Exception {
+          return http
+              .authorizeHttpRequests(auth -> auth
+                  .requestMatchers("/api/public/**").permitAll()
+                  .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                  .anyRequest().authenticated())
+              .httpBasic(Customizer.withDefaults())
+              .build();
+      }
+      ```
+
+      নিয়মগুলো ওপর থেকে নিচে পড়া হয় এবং প্রথম যেটি মেলে সেটিই কার্যকর, তাই `anyRequest()` থাকে সবার শেষে। নিজের লেখা filter-এর একটি ফাঁদ: যে filter
+      একটি Spring bean, সেটি servlet container-এও নিবন্ধিত হয় এবং দুবার চলতে পারে। নিষ্ক্রিয় করা একটি `FilterRegistrationBean` তা ঠেকায়।
+  - id: spring-iq-13
+    question: একটি Spring Boot API-র জন্য mobile app ও web app-এর JWT-ভিত্তিক login design করুন। token কত দিন বাঁচবে, logout কীভাবে কাজ করবে, আর API কী কী যাচাই করবে?
+    keyPoints:
+      - "স্বল্পমেয়াদি access token আর দীর্ঘমেয়াদি refresh token"
+      - "refresh token hash করে রাখা এবং প্রতিবার বদলানো"
+      - "asymmetric signature, public key JWKS দিয়ে"
+      - "signature, exp, nbf, iss ও aud যাচাই"
+      - "একবার দেওয়া JWT সহজে ফেরত নেওয়া যায় না"
+      - "ক্লায়েন্টে নিরাপদে রাখা"
+    answer: |
+      **Token।** access token হলো sign করা একটি JWT, যার মেয়াদ 5 থেকে 15 মিনিট। refresh token হলো লম্বা একটি random মান, যার মেয়াদ কয়েক দিন বা
+      সপ্তাহ। সার্ভার রাখে শুধু এর hash, সাথে ব্যবহারকারী ও device-এর তথ্য।
+
+      **Rotation-সহ refresh।** প্রতিবার ব্যবহারে নতুন একটি refresh token আসে আর পুরোনোটি বাতিল হয়। পুরোনো একটি token আবার দেখা দিলে বুঝবেন কেউ সেটি
+      নকল করেছে: ওই session-এর পুরো পরিবারটিই শেষ করে দিন।
+
+      **Logout।** refresh token মুছে ফেলুন। access token মেয়াদ শেষ না হওয়া পর্যন্ত বৈধই থাকে, আর সে কারণেই এর মেয়াদ ছোট। সাথে সাথে আটকানো জরুরি
+      হলে আটকানো token id-র ছোট একটি তালিকা মেয়াদ শেষ হওয়া পর্যন্ত Redis-এ রাখুন। খোলাখুলি বলুন যে এর দাম হলো প্রতিটি রিকোয়েস্টে একবার খোঁজা।
+
+      **Signature।** private key দিয়ে sign করুন (RS256 বা ES256) আর public key-গুলো JWK set হিসেবে প্রকাশ করুন। তখন অন্য service-গুলো token যাচাই
+      করতে পারে কিন্তু বানাতে পারে না, আর key বদলানোও যায়।
+
+      **API-র যাচাই।** নিজের লেখা filter নয়, `oauth2ResourceServer(o -> o.jwt(...))` ব্যবহার করুন। `issuer-uri` দিলে এটি signature, `exp`, `nbf` ও
+      `iss` যাচাই করে। `aud` claim যাচাই হয় কেবল `audiences` property দিলে। scope-গুলো `SCOPE_` prefix-সহ authority হয়ে যায়; role-এর জন্য একটি
+      `JwtAuthenticationConverter` যোগ করুন।
+
+      **ক্লায়েন্ট।** Mobile: system-এর keystore। Web: refresh token-এর জন্য `HttpOnly`, `Secure`, `SameSite` cookie, আর cookie থাকলে CSRF নিয়েও
+      ভাবুন। JWT যে কেউ পড়তে পারে, তাই এতে কোনো গোপন তথ্য নয়। অনেক সময় সেরা design হলো এটা নিজে না বানিয়ে Keycloak-এর মতো একটি identity provider
+      ব্যবহার করা।
+  - id: spring-iq-14
+    question: test slice কী, আর সাধারণ unit test, @WebMvcTest, @DataJpaTest ও @SpringBootTest-এর মধ্যে কোনটি নেবেন তা কীভাবে ঠিক করেন?
+    keyPoints:
+      - "business rule-এর জন্য সাধারণ JUnit"
+      - "@WebMvcTest - controller, advice, JSON, filter"
+      - "@DataJpaTest - repository, প্রতি টেস্টের পরে rollback"
+      - "@SpringBootTest - পুরো context, অল্প কয়েকটি টেস্ট"
+      - "@MockBean-এর জায়গায় @MockitoBean"
+      - "Testcontainers দিয়ে আসল ডেটাবেস"
+    answer: |
+      slice একটি টেস্টের যতটুকু দরকার context-এর শুধু ততটুকুই চালু করে, তাই এটি দ্রুত চলে এবং ব্যর্থ হওয়ার কারণও কম থাকে।
+
+      * **একদম Spring ছাড়া**, service-এর হিসাব আর নিয়মের জন্য: `new PriceService(fakeRepo)`। বেশির ভাগ টেস্টের জায়গা এখানেই।
+      * **`@WebMvcTest(OrderController.class)`**: route, validation, status code, JSON, error advice। service লোড হয় না; সেগুলোর জায়গায় দিন
+        `@MockitoBean`। পুরোনো `@MockBean` Spring Boot 3.4 থেকে deprecated।
+      * **`@DataJpaTest`**: mapping আর কুয়েরি। প্রতিটি টেস্ট চলে একটি transaction-এ, যা শেষে rollback হয়। পড়ার আগে `TestEntityManager`-এ `flush()`
+        ও `clear()` কল করুন, নইলে আপনি শুধু first-level cache-ই দেখবেন।
+      * **`@SpringBootTest`**: পুরো application, গুরুত্বপূর্ণ অল্প কয়েকটি যাত্রাপথের জন্য।
+
+      খুঁটিনাটিতে H2-র আচরণ PostgreSQL বা Oracle থেকে আলাদা। native কুয়েরি আর migration টেস্ট করুন আসল ডেটাবেসেই, Testcontainers ও
+      `@ServiceConnection` দিয়ে। আরেকটি কাজের কথা: configuration এক হলে Spring কয়েকটি টেস্ট ক্লাসে একই context আবার ব্যবহার করে, তাই নানা রকম mock-এর
+      অনেক আলাদা সমন্বয় build ধীর করে দেয়।
+  - id: spring-iq-15
+    question: Spring Boot Actuator আপনাকে কী দেয়, আর আক্রমণকারীদের জন্য দরজা না খুলে production-এ এটি কীভাবে ব্যবহার করবেন?
+    keyPoints:
+      - "health, metrics, info, loggers এবং আরও কিছু"
+      - "default-ভাবে HTTP-তে খোলা থাকে শুধু health"
+      - "ছোট একটি তালিকা খুলুন, public ঠিকানায় কখনো * নয়"
+      - "সুরক্ষিত করুন অথবা আলাদা management port দিন"
+      - "liveness যেন ডেটাবেসের ওপর নির্ভর না করে"
+      - "heapdump ও env-এ সংবেদনশীল ডেটা থাকে"
+    answer: |
+      Actuator চালনার কাজে লাগে এমন endpoint যোগ করে: `health`, `metrics`, `prometheus` (Micrometer registry থাকলে), `info`, চলন্ত অবস্থায় log level
+      বদলানোর জন্য `loggers`, `threaddump`, `heapdump`, `conditions`।
+
+      default-ভাবে HTTP-তে খোলা থাকে শুধু `health`, আর সেটিও বিস্তারিত কিছু দেখায় না। আপনার ঠিক যা দরকার তার নাম লিখুন:
+
+      ```yaml
+      management:
+        server:
+          port: 9090
+        endpoints:
+          web:
+            exposure:
+              include: health,info,prometheus
+        endpoint:
+          health:
+            probes:
+              enabled: true
+      ```
+
+      আলাদা একটি port, যেখানে শুধু ভেতরের network পৌঁছাতে পারে, একটি সহজ সুরক্ষা; এর সাথে endpoint-গুলোর জন্য একটি security rule-ও লিখুন। public
+      ঠিকানায় `include: "*"` security audit-এ সত্যিই ধরা পড়া একটি ত্রুটি: heap dump-এ password আর ব্যক্তিগত ডেটা সরাসরি পড়ার মতো অবস্থায় থাকে।
+
+      দুটি probe আলাদা রাখুন। **Liveness** জিজ্ঞেস করে "আমাকে কি restart করতে হবে?", আর এটি যেন ডেটাবেস যাচাই না করে, নইলে ডেটাবেসের একটি সমস্যায়
+      আপনার সব instance restart হতে থাকবে। **Readiness** জিজ্ঞেস করে "আমি কি এখন রিকোয়েস্ট নিতে পারি?"।
+  - id: spring-iq-16
+    question: /api/orders?page=5000 পাতাটি ধীর, অথচ page 0 দ্রুত। SQL দিয়ে কারণ ব্যাখ্যা করুন এবং "load more"-এর জন্য আরও ভালো একটি কুয়েরি লিখুন।
+    keyPoints:
+      - "OFFSET row পড়ে ফেলে দেয়"
+      - "Page একটি COUNT কুয়েরিও চালায়, Slice চালায় না"
+      - "keyset pagination শেষ row-র পর থেকে শুরু করে"
+      - "অনন্য sort ক্রম, সমান হলে id দিয়ে ফয়সালা"
+      - "মানানসই index"
+      - "ইচ্ছেমতো পাতায় লাফ দেওয়া যায় না"
+    answer: |
+      `PageRequest.of(5000, 20)` মোটামুটি এরকম হয়ে যায়:
+
+      ```sql norun
+      SELECT id, created_at, total FROM orders
+      ORDER BY created_at DESC, id DESC
+      LIMIT 20 OFFSET 100000;
+      ```
+
+      ডেটাবেসকে 100000টি row পার হতে হয় শুধু সেগুলো ফেলে দেওয়ার জন্য। `Page` আবার একটি `COUNT` কুয়েরিও চালায়। মোট সংখ্যা কারও দরকার না হলে `Slice`
+      ফেরত দিন: এটি পাতার আকারের চেয়ে একটি row বেশি পড়ে, আর তাতেই জানে পরের পাতা আছে কি না।
+
+      "load more"-এর জন্য ক্লায়েন্ট শেষ যে row দেখেছে তার sort মানগুলো ফেরত পাঠায় (**keyset pagination**):
+
+      ```sql norun
+      SELECT id, created_at, total FROM orders
+      WHERE created_at < '2026-05-01 10:15:00'
+         OR (created_at = '2026-05-01 10:15:00' AND id < 81234)
+      ORDER BY created_at DESC, id DESC
+      LIMIT 20;
+      ```
+
+      `(created_at, id)`-র ওপর index থাকলে ডেটাবেস ঠিক জায়গার কাছাকাছি থেকেই শুরু করতে পারে, আর নতুন order এলেও পাতাগুলো সরে যায় না। সময় সমান হলে
+      ফয়সালার জন্য `id` লাগে। এর দাম: "37 নম্বর পাতায় যান" আর সম্ভব নয়। Spring Data এই কৌশলটি `ScrollPosition.keyset()` ও `Window<T>` দিয়ে
+      সমর্থন করে। যেভাবেই করুন, পাতার আকারের একটি সর্বোচ্চ সীমা সার্ভারে বসান।
+  - id: spring-iq-17
+    question: ছোট একটি in-memory cache লিখুন যার entry-গুলোর মেয়াদ নির্দিষ্ট সময় পরে শেষ হয়। তারপর বলুন Spring দিয়ে একই জিনিস কীভাবে পাবেন, আর কী কী ভুল হতে পারে।
+    keyPoints:
+      - "মানের সাথে মেয়াদ শেষের সময় রাখা"
+      - "মেয়াদ শেষ হওয়া entry-কে নেই বলে ধরা"
+      - "টেস্টের জন্য clock বাইরে থেকে দেওয়া"
+      - "@EnableCaching ও @Cacheable"
+      - "default map cache-এর কোনো মেয়াদ নেই"
+      - "পরিবর্তনে evict, একাধিক instance-এ ভাগাভাগির cache দরকার"
+    answer: |
+      key থেকে `Entry(value, expiresAt)` record-এ যাওয়ার একটি map রাখুন। পড়ার সময় মানটি ফেরত দিন কেবল `now < expiresAt` হলে; নইলে entry-টি মুছে
+      মানটি আবার লোড করে রেখে দিন। সীমাগুলো নিয়ে প্রশ্ন করুন: ঠিক মেয়াদ শেষের মুহূর্তে কী হবে, সর্বোচ্চ আকার আছে কি, একাধিক thread ব্যবহার করবে কি
+      (`ConcurrentHashMap.compute`)? একটি `Clock` বাইরে থেকে দিন, তাহলে টেস্টে `sleep` লাগবে না।
+
+      Spring-এ আপনি `@EnableCaching` যোগ করেন, যে মেথড লোড করে তাতে দেন `@Cacheable("prices")`, আর যেটি বদলায় তাতে `@CacheEvict`। ইন্টারভিউয়ার যা
+      শুনতে চান:
+
+      * cache library না থাকলে Spring Boot সাধারণ map ব্যবহার করে, যার **মেয়াদ বা আকারের কোনো সীমা নেই**। বাস্তব কাজে নিন Caffeine
+        (`spring.cache.caffeine.spec=maximumSize=10000,expireAfterWrite=10m`) অথবা Redis
+        (`spring.cache.redis.time-to-live=10m`)।
+      * একই ক্লাসের ভেতরের কল proxy-কে পাশ কাটায়, ফলে cache-কেও।
+      * তিনটি instance আর local cache থাকলে একটি eviction পৌঁছায় শুধু একটিতে।
+      * জনপ্রিয় একটি entry-র মেয়াদ শেষ হলে অনেক রিকোয়েস্ট একসাথে সেটি লোড করতে যায়। একটি instance-এর ভেতরে `@Cacheable(sync = true)` সাহায্য করে।
+  - id: spring-iq-18
+    question: আপনার টিম spring.threads.virtual.enabled=true দিল। Spring Boot application-এ কী বদলায়, আর কী দ্রুত হবে না?
+    keyPoints:
+      - "Tomcat প্রতিটি রিকোয়েস্ট একটি virtual thread-এ চালায়"
+      - "thread pool-এর setting-গুলো আর কাজ করে না"
+      - "সীমা হয়ে দাঁড়ায় connection pool"
+      - "ধীর প্রতিবেশী service-কে semaphore বা bulkhead দিয়ে বাঁচান"
+      - "Java 24-এর আগে synchronized-এ pinning"
+      - "CPU-র কাজে কোনো লাভ নেই"
+    answer: |
+      Java 21 বা তার পরের version-এ Tomcat তখন প্রতিটি রিকোয়েস্ট আলাদা একটি virtual thread-এ চালায়, আর `@Async` ও `@Scheduled`-এর auto-configured
+      executor-ও virtual thread ব্যবহার করে। thread pool-এর আকারের property-গুলোর তখন আর কোনো প্রভাব থাকে না।
+
+      একটি একক রিকোয়েস্ট এতে দ্রুত হয় **না**। আপনি পান বেশি **throughput**, যদি রিকোয়েস্টগুলোর বেশির ভাগ সময় অপেক্ষায় কাটে আর আগে সীমা ছিল Tomcat-এর
+      200টি platform thread। যে কাজে CPU লাগে তাতে কোনো লাভ নেই।
+
+      bottleneck-টি জায়গা বদলায়। HikariCP-তে default-ভাবে connection তখনো 10টি। আগে যেখানে 200টি thread অপেক্ষা করত, এখন সেখানে 5000টি থাকতে পারে,
+      আর রিকোয়েস্ট শেষ হয় connection timeout-এ। তাই transaction ছোট রাখুন, তার ভেতরে HTTP কল করবেন না, আর দুর্বল প্রতিবেশী service-এ একসাথে কতজন যাবে
+      তা নিজেই সীমিত করুন, যেমন একটি `Semaphore` দিয়ে।
+
+      আরও দুটি খুঁটিনাটি: Java 24-এর আগে কোনো virtual thread `synchronized`-এর ভেতরে block হলে তার carrier thread-কে pin করে রাখে, আর পুরোনো driver ও
+      library তা করে। আর virtual thread হলো daemon thread: যে application শুধু `@Scheduled`-এর ওপর বেঁচে থাকে তার দরকার
+      `spring.main.keep-alive=true`। সিদ্ধান্ত নিন আগে-পরে load test করে, অনুভূতি দিয়ে নয়।
+  - id: spring-iq-19
+    question: downtime ছাড়া একটি Spring Boot service-এর নতুন version কীভাবে deploy করবেন, যখন ডেটাবেসের একটি column-এর নামও বদলাচ্ছে?
+    keyPoints:
+      - "layer করা container image, non-root user, সব ধাপে একই image"
+      - "traffic-এর আগে readiness probe"
+      - "graceful shutdown"
+      - "expand ও contract migration"
+      - "পুরোনো ও নতুন version পাশাপাশি চলে"
+      - "আগে থেকে অনুশীলন করা ফেরার পথ, সাথে metrics"
+    answer: |
+      **Artifact।** pipeline টেস্ট করে, একটি image বানায় (multi-stage বা `spring-boot:build-image`, layer, non-root user) এবং ঠিক এই image-টিই
+      staging থেকে production-এ নিয়ে যায়। configuration আসে পরিবেশ থেকে।
+
+      **Rolling update।** নতুন instance চালু করুন, **readiness**-এর জন্য অপেক্ষা করুন, কেবল তখনই traffic পাঠান আর পুরোনোগুলো থামান। `SIGTERM` পেলে
+      Spring Boot 3.5 default-ভাবেই graceful shutdown করে: নতুন রিকোয়েস্ট নেয় না, চলমানগুলো `spring.lifecycle.timeout-per-shutdown-phase`-এর মধ্যে
+      শেষ হতে পারে। process জোর করে বন্ধ করার আগে platform-কে তার চেয়ে বেশি সময় দিতে হবে।
+
+      **ডেটাবেস।** update চলার সময় দুটি version একই টেবিলে কাজ করে, তাই সরাসরি `RENAME COLUMN` পুরোনোটিকে ভেঙে দেয়। Flyway বা Liquibase দিয়ে **expand
+      ও contract** ব্যবহার করুন:
+
+      1. নতুন column যোগ করুন। নতুন version দুটোতেই লেখে, কিন্তু পড়ে তখনো পুরোনোটি থেকে।
+      2. পুরোনো মানগুলো ভাগে ভাগে কপি করুন।
+      3. পরের version শুধু নতুন column পড়ে ও লেখে।
+      4. যখন পুরোনো কোনো instance আর নেই এবং সেখানে ফেরার পরিকল্পনাও নেই, তখন পুরোনো column মুছে ফেলুন।
+
+      **নিরাপত্তা।** release-এর পরে error rate আর response time লক্ষ্য করুন, শুরুতে traffic-এর ছোট একটি অংশ দিয়ে। ফেরার পথ হলো আগের image, আর সেটি কাজ
+      করে শুধু এ কারণে যে প্রতিটি migration তার আগের version-এর সাথে compatible।
+  - id: spring-iq-20
+    question: এমন একটি release-এর কথা বলুন যা production-এ সমস্যা করেছিল। আপনি প্রথমে কী করেছিলেন, আর পরে কী বদলেছিলেন?
+    keyPoints:
+      - "পরিস্থিতি, দায়িত্ব, পদক্ষেপ, ফলাফল"
+      - "কারণ খোঁজার আগে ক্ষতি কমানো"
+      - "যাদের ওপর প্রভাব পড়েছে তাদের জানানো"
+      - "log ও metrics থেকে প্রমাণ"
+      - "স্থায়ী পরিবর্তন, কাউকে দোষ দেওয়া নয়"
+      - "নিজের অংশ নিয়ে সততা"
+    answer: |
+      সত্যি একটি ঘটনা নিন আর চার ধাপে বলুন: পরিস্থিতি, দায়িত্ব, পদক্ষেপ, ফলাফল। ইন্টারভিউয়ার দেখতে চান স্থিরতা, শৃঙ্খলা আর সততা, কোনো বীরত্ব নয়।
+
+      গঠনের একটি উদাহরণ: "একটি release-এর পরে আমাদের order service-এর response time 100 ms থেকে 4 সেকেন্ডে উঠে যায়। পরিবর্তনটি আমারই লেখা ছিল। আমি
+      team lead-কে জানাই, আর দশ মিনিটের মধ্যে আমরা আগের version-এ ফিরে যাই, কারণ তাড়াহুড়ো করে মেরামতের চেয়ে সেটা নিরাপদ ছিল। এরপর আমি metrics মিলিয়ে
+      দেখি: ডেটাবেসের সব connection ব্যস্ত। আমার নতুন কোড একটি transaction-এর ভেতর থেকে payment service কল করছিল। আমি কলটি বাইরে সরাই, ধীর partner ধরে
+      নিয়ে একটি load test যোগ করি, আর আমরা অপেক্ষমাণ connection-এর জন্য একটি alarm বসাই। তখন থেকে 'transaction-এর ভেতরে remote call নয়' কথাটি আমাদের
+      review-এর তালিকায় আছে।"
+
+      এর শক্তিশালী দিক: ক্ষতি কমানো হয়েছে **আগে**, কারণ খোঁজা হয়েছে ডেটা দিয়ে, নিজের দায় বলা হয়েছে, আর এমন পরিবর্তন এসেছে যা অন্যদেরও রক্ষা করে। দুর্বল
+      উত্তর সহকর্মীকে দোষ দেয়, অথবা শেষ হয় "তারপর আবার চলতে লাগল" দিয়ে। production-এর অভিজ্ঞতা এখনো না থাকলে ভেঙে যাওয়া একটি demo বা কোর্সের
+      প্রজেক্টের কথা বলুন, আর সেটা যে তা-ই, সেটাও বলে দিন।

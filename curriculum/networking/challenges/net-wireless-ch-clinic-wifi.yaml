@@ -1,0 +1,39 @@
+id: net-wireless-ch-clinic-wifi
+title: Safe Wi-Fi for a clinic
+module: net-wireless
+type: multiple-choice
+difficulty: medium
+minutes: 10
+objective: Choose a Wi-Fi configuration that protects patient data and is still practical every day.
+lessons: [net-wireless, net-ethernet-switching]
+instructions: |
+  Shapla Clinic, a fictional company in Mymensingh, gets new access points. You know this about it:
+
+  ```text
+  Staff        22 people, about six leave or join every year, laptops and phones, all fairly new
+  Patients     want to use the internet in the waiting room
+  Devices      4 printers and 6 cameras, can only do WPA2-Personal
+  Data         patient files on a server in the building
+  Technology   managed switch with VLANs, access points with several SSIDs, a login server is available
+  ```
+
+  Four colleagues each make a proposal. For each one, ask: who can reach the patient files, what happens when somebody leaves, and does every device work?
+question: Which proposal do you support?
+options:
+  - "One SSID with WPA3-Personal for everybody. The passphrase hangs in the waiting room and is changed once a year"
+  - "One hidden SSID without encryption, plus a list of allowed MAC addresses. Patients are added to the list on request"
+  - "Staff on WPA3-Enterprise with personal logins, devices on their own WPA2-Personal SSID with a long passphrase, guests on a third SSID with internet only. Each SSID has its own VLAN"
+  - "Staff and devices together on WPA2-Personal, and patients on an open SSID in the same VLAN, because a captive page asks for their phone number"
+answer: 2
+hints:
+  - Begin with the patient files. In which proposals are patients in the same network as the server?
+  - Six people come or go every year. How do you withdraw access from one person in each proposal?
+  - A security mode is only useful if the printers can use it. Which proposal has a solution for this?
+explanation: |
+  * **One SSID for everybody**: WPA3 is good, but the passphrase is public. Patients are in the network of the patient files, and the old printers and cameras cannot connect with WPA3 only.
+  * **Hidden SSID and MAC list**: nothing is encrypted, and both the name and the allowed addresses are sent openly. This looks like security and is none. It also causes work every day.
+  * **Three SSIDs with three VLANs** answer all questions. When somebody leaves, one account is blocked and nobody else notices. The devices get the best mode they can use and are kept apart, so a weakness there does not
+    lead directly to the files. Guests reach only the internet. The rules between the VLANs belong in the router or firewall and must be tested.
+  * **Open SSID in the same VLAN**: a page that asks for a phone number is not a wall. Behind it, patients and patient files share one network.
+
+  The principle: first decide who may reach what, then separate the groups, and only then choose the strongest mode each group can use.

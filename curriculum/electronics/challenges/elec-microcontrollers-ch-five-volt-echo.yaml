@@ -1,0 +1,45 @@
+id: elec-microcontrollers-ch-five-volt-echo
+title: "A 5 V signal for a 3.3 V pin"
+module: elec-microcontrollers
+type: multiple-choice
+difficulty: medium
+minutes: 12
+objective: "Choose a voltage divider that protects the pin and still gives a safe 1."
+lessons: [elec-microcontrollers]
+instructions: |
+  A distance sensor runs from 5 V, and its output is at 5 V when it is high. It should be connected to a microcontroller with 3.3 V. The datasheet of the microcontroller says:
+
+  * highest allowed voltage at an input: 3.6 V
+  * a voltage of 2.5 V or more is safely read as 1
+  * the input takes almost no current
+
+  You have resistors of 1 kilo-ohm and 1.8 kilo-ohm. In the drawings the sensor output is on the left, and the pin is connected at the point `P`.
+
+  ```text
+  A)  sensor ---[1.8k]---P---[1k]--- 0 V
+
+  B)  sensor ---[1k]-----P                      (no resistor to 0 V)
+
+  C)  sensor ---[1k]-----P---[1.8k]--- 0 V
+
+  D)  sensor ------------P---[1.8k]--- 0 V
+  ```
+question: "Which circuit fits both conditions of the datasheet?"
+options:
+  - "A, because the larger resistor must be on the side of the higher voltage"
+  - "B, because the resistor takes the difference between 5 V and 3.3 V"
+  - "C, because about 3.2 V remain at P"
+  - "D, because the resistor to 0 V drains the extra voltage"
+answer: 2
+hints:
+  - "Calculate the voltage at P for each circuit. The divider formula is 5 V x (resistor from P to 0 V) / (sum of both)."
+  - "How large is the voltage across a resistor when almost no current flows through it? Think of Ohm's law in circuit B."
+explanation: |
+  Circuit **C** gives 5 V x 1.8 / (1 + 1.8) = 3.21 V. That is below 3.6 V and above 2.5 V, so both conditions are met. The sensor has to deliver only 5 V / 2.8 kilo-ohm = 1.8 mA.
+
+  * **A** gives 5 V x 1 / 2.8 = 1.79 V. The pin is safe, but the 1 is not recognised reliably. The two resistors were swapped.
+  * **B**: almost no current means almost no voltage across the resistor. Nearly the full 5 V are at the pin, until its protection diode conducts. You must not plan with that, unless the datasheet allows it.
+  * **D**: the pin is connected directly to the sensor output, so 5 V are at P. The resistor only draws extra current.
+
+  Such a divider is good for signals in one direction and at moderate speed. For fast signals, or for a bus such as I2C that works in both directions, use a level shifter. With real resistors also check the tolerance: with 5 percent
+  parts, C still stays between about 3.1 and 3.3 V.

@@ -13,6 +13,7 @@ objectives:
   - Read a file all at once, line by line, and handle missing files.
   - Read and write simple CSV data with the csv module.
 challenges: [fund-files-ch-line-stats]
+projects: [fund-study-log]
 quiz:
   - type: choice
     question: What does opening an existing file with mode "w" do?

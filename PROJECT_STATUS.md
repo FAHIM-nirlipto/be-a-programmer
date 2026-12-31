@@ -1,6 +1,6 @@
 # Project Status - Be A Programmer
 
-_Last updated: 2026-12-24._
+_Last updated: 2026-12-31._
 
 ## Summary
 
@@ -25,12 +25,12 @@ Backend http://localhost:8095 (Swagger `/swagger-ui.html`) · Frontend http://lo
 
 | Area | Evidence |
 |---|---|
-| Curriculum | **15 tracks, 422 lessons, 720 challenges, 63 projects, 387 interview questions**; Bangla: everything (`python scripts/validate_translations.py --require-all` passes). `python scripts/validate_curriculum.py --run` → **0 errors, 0 warnings**: every exercise solution, challenge solution (against every test, and every starter fails at least one), predict-output answer and runnable example was executed. |
-| Coverage | All 391 modules in all 15 tracks have lessons and challenges; no module is *Planned*. Per-track numbers: `docs/CURRICULUM_COVERAGE.md`. Project Management, Product Management and Business Analysis were added on 2026-12-24, together with 24 new modules in the older tracks. ML/AI library code (scikit-learn, PyTorch, TensorFlow, Hugging Face, MLflow) is `norun` because the sandbox runs stdlib Python only; their exercises and challenges model the ideas in plain Python. |
-| Backend tests | `mvn test`: **43/43 pass**. Covers the curriculum loader on the real content (0 issues), auth, the full learner journey, sandbox security per language, competency rules, achievement rules, the mentor including an Ollama adapter against a fake server. |
-| Frontend tests | `npm test`: **65 tests pass**. `npx tsc -b` is clean and `vite build` succeeds. |
+| Curriculum | **18 tracks, 458 lessons, 800 challenges, 71 projects, 461 interview questions**; Bangla: everything (`python scripts/validate_translations.py --require-all` passes). `python scripts/validate_curriculum.py --run` → **0 errors, 0 warnings**: every exercise solution, challenge solution (against every test, and every starter fails at least one), predict-output answer and runnable example was executed. |
+| Coverage | All 427 modules in all 18 tracks have lessons and challenges; no module is *Planned*. Per-track numbers: `docs/CURRICULUM_COVERAGE.md`. Project Management, Product Management and Business Analysis were added on 2026-12-24, together with 24 new modules in the older tracks. Computer Fundamentals, Computer Networking and Electronic Circuits (12 modules each) were added on 2026-12-31. ML/AI library code (scikit-learn, PyTorch, TensorFlow, Hugging Face, MLflow) is `norun` because the sandbox runs stdlib Python only; their exercises and challenges model the ideas in plain Python. |
+| Backend tests | `mvn test`: **50/50 pass**. Covers exams, password change, the curriculum loader on the real content (0 issues), auth, the full learner journey, sandbox security per language, competency rules, achievement rules, the mentor including an Ollama adapter against a fake server. |
+| Frontend tests | `npm test`: **86 tests pass**. `npx tsc -b` is clean and `vite build` succeeds. |
 | Browser E2E | Playwright `e2e/journey.spec.ts`: register → onboard as Java developer → real Java run → 100% quiz → exercise → achievement → hidden-test challenge → portfolio (**passes**). `e2e/smoke.spec.ts`: the main pages, no errors, no horizontal scroll on desktop **and** mobile (**passes**). |
-| Starter projects | Spring Boot API 36 tests, Django API 42, Java console 26, ML 20, React portal 35, local RAG 19, coding examples. All pass. Both backends follow `starter-projects/API_CONTRACT.md` (incl. the JWT `roles` claim). |
+| Starter projects | Spring Boot API 36 tests, Django API 42, Java console 26, ML 20, React portal 35, local RAG 19, coding examples (including Spring Boot `data-jpa-security` with 17 tests, and two ML notebooks executed completely with Python 3.14). All pass. Both backends follow `starter-projects/API_CONTRACT.md` (incl. the JWT `roles` claim). |
 | Launchers | `BeAProgrammer-Off.cmd` frees 8095/5178. `BeAProgrammer-On.cmd` starts both, checks health and opens the browser. |
 
 ## Not verified / known limitations
@@ -50,6 +50,15 @@ Backend http://localhost:8095 (Swagger `/swagger-ui.html`) · Frontend http://lo
   models, because the sandbox has no network and no Solidity compiler. Complete Solidity contracts in the lessons were
   compiled once with solc 0.8.39; TSX and Anthropic SDK snippets were checked against docs but not run. The three
   projects per track are briefs without starter code.
+- **Computer Fundamentals, Networking and Electronics tracks (2026-12-31):** all labs are Python models. No circuit was built
+  or simulated, the Arduino sketch was not compiled, and network commands and captures are invented examples. Component
+  figures come from search summaries of datasheets or are typical values; disk, boot and licence facts in Computer
+  Fundamentals were not looked up. The two projects per track are briefs without starter code.
+- **Practical exams (2026-12-31):** a self-test without supervision. The server keeps the clock and hides answers, but a
+  learner can still open lessons or challenge solutions in another tab. Coding tasks need the runtime of the track; without
+  it the exam has questions only and says so. The full review of answers is shown once, directly after handing in.
+- **Password change:** tokens that were already issued stay valid until they expire. There is no password reset by e-mail.
+- **Git lab:** a teaching model, not Git: whole-file conflicts, no remotes, rebase or stash.
 - **Facts to re-check:** Bangladesh's Cyber Security Act 2026 (more amendments are being discussed), Ethereum gas numbers after the Glamsterdam upgrade (planned for January 2027), the MCP
   revision (lesson describes 2026-07-28), and the Bangladesh Bank circular in `chain-careers-law` (valid one year from
   2026-10-29).

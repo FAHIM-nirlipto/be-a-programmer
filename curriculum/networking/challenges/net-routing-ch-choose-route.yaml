@@ -1,0 +1,137 @@
+id: net-routing-ch-choose-route
+title: "Be the router: choose the next hop"
+module: net-routing
+type: write-code
+difficulty: medium
+minutes: 25
+objective: "Implement longest prefix match with a metric as the tie-breaker."
+lessons: [net-routing]
+language: python
+instructions: |
+  Write the decision part of a router.
+
+  * **Input**: the first line is `n`, the number of routes. Then follow `n` lines `prefix next_hop metric`, for example
+    `10.20.0.0/16 10.0.0.6 20`. Each further line is one destination address, until the input ends.
+  * **Output**: for each destination one line `destination -> next_hop`. If no route contains the address, print
+    `destination -> unreachable`.
+
+  Rules, in this order:
+
+  1. Only routes whose prefix contains the address are candidates.
+  2. The longest prefix wins.
+  3. If two candidates have the same length, the smaller metric wins.
+  4. If the metric is equal too, the route that appears first in the input wins.
+
+  The module `ipaddress` from the standard library is allowed.
+starter: |
+  import ipaddress
+  import sys
+
+  lines = [line.strip() for line in sys.stdin if line.strip()]
+  n = int(lines[0])
+  routes = []
+  for line in lines[1:n + 1]:
+      prefix, next_hop, metric = line.split()
+      routes.append((ipaddress.ip_network(prefix), next_hop, int(metric)))
+
+  for text in lines[n + 1:]:
+      address = ipaddress.ip_address(text)
+      # TODO: find the best route for this address
+      print(text, "->", "unreachable")
+hints:
+  - "First collect only the routes that contain the address. What do you print if this list is empty?"
+  - "You need two criteria: a long prefix is good, a small metric is good. A tuple can hold both for a comparison."
+  - "min() with a key that returns (-prefixlen, metric) picks the right route, and for equal keys it returns the first one."
+tests:
+  - name: the more specific route wins
+    input: |
+      3
+      0.0.0.0/0 192.0.2.1 1
+      10.20.0.0/16 10.0.0.6 20
+      10.20.30.64/26 10.0.0.10 50
+      10.20.30.77
+      10.20.30.140
+      198.51.100.7
+    expected: |
+      10.20.30.77 -> 10.0.0.10
+      10.20.30.140 -> 10.0.0.6
+      198.51.100.7 -> 192.0.2.1
+  - name: the metric decides between equal prefixes
+    input: |
+      2
+      10.5.0.0/16 10.0.0.1 30
+      10.5.0.0/16 10.0.0.2 10
+      10.5.1.1
+    expected: "10.5.1.1 -> 10.0.0.2"
+  - name: no default route
+    input: |
+      1
+      192.168.1.0/24 192.168.0.1 5
+      192.168.2.1
+      192.168.1.255
+    expected: |
+      192.168.2.1 -> unreachable
+      192.168.1.255 -> 192.168.0.1
+  - name: a cheap short prefix does not beat a long one, and a full tie keeps the order
+    input: |
+      4
+      172.16.0.0/12 10.0.0.3 1
+      172.20.8.0/21 10.0.0.4 900
+      172.20.8.0/21 10.0.0.5 900
+      172.20.0.0/16 10.0.0.6 2
+      172.20.15.254
+      172.20.16.1
+      172.31.0.1
+      172.32.0.1
+    expected: |
+      172.20.15.254 -> 10.0.0.4
+      172.20.16.1 -> 10.0.0.6
+      172.31.0.1 -> 10.0.0.3
+      172.32.0.1 -> unreachable
+    hidden: true
+  - name: host route and empty table
+    input: |
+      0
+      10.1.1.1
+    expected: "10.1.1.1 -> unreachable"
+    hidden: true
+  - name: a /32 route for one host
+    input: |
+      3
+      203.0.113.9/32 10.0.0.8 100
+      203.0.113.0/24 10.0.0.9 1
+      0.0.0.0/0 10.0.0.7 1
+      203.0.113.9
+      203.0.113.8
+    expected: |
+      203.0.113.9 -> 10.0.0.8
+      203.0.113.8 -> 10.0.0.9
+    hidden: true
+explanation: |
+  The candidates are filtered first, and an empty list means "unreachable". The key `(-prefixlen, metric)` puts the rules in the right order:
+  Python compares the first element, and only for a tie the second one. The minus sign turns "longest" into "smallest". `min` returns
+  the first of several equal elements, which covers rule 4.
+
+  The typical mistake is to compare the metric first. Then `172.16.0.0/12` with metric 1 would attract traffic that belongs to a much more
+  specific network. On a real router you would see the same effect as packets that take a completely wrong direction.
+
+  A `/32` route describes exactly one address. Networks use it to treat a single host differently from its neighbours.
+solution: |
+  import ipaddress
+  import sys
+
+  lines = [line.strip() for line in sys.stdin if line.strip()]
+  n = int(lines[0])
+  routes = []
+  for line in lines[1:n + 1]:
+      prefix, next_hop, metric = line.split()
+      routes.append((ipaddress.ip_network(prefix), next_hop, int(metric)))
+
+  for text in lines[n + 1:]:
+      address = ipaddress.ip_address(text)
+      candidates = [route for route in routes if address in route[0]]
+      if candidates:
+          best = min(candidates, key=lambda route: (-route[0].prefixlen, route[2]))
+          print(text, "->", best[1])
+      else:
+          print(text, "->", "unreachable")

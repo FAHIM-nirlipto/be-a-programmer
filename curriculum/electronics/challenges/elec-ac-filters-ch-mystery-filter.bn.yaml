@@ -1,0 +1,26 @@
+title: "এটা কোন filter?"
+objective: "complex number দিয়ে করা হিসাব পড়ে filter-এর ধরন ও cutoff frequency চিনে ফেলা।"
+instructions: |
+  এক সহকর্মীর notebook-এ এই ফাংশনটা পেলেন, কোনো comment নেই। পাইথন কাল্পনিক একক লেখে `1j` দিয়ে। সমকোণে থাকা resistance আর
+  reactance নিয়ে অল্প কথায় হিসাব করার উপায় হলো complex number, আর `abs` দেয় তার দৈর্ঘ্য, ঠিক পিথাগোরাসের মতো।
+
+  কোডটা না চালিয়ে শুধু পড়ে প্রশ্নের উত্তর দিন। কাজের একটা কৌশল: ভাবুন, খুব কম আর খুব বেশি frequency-তে কী হয়।
+question: "এই ফাংশনের পেছনের সার্কিটটা কী করে?"
+options:
+  - "Low-pass, cutoff প্রায় 1.6 kHz, output capacitor-এর দুই মাথায়"
+  - "Low-pass, cutoff প্রায় 10 kHz, output resistor-এর দুই মাথায়"
+  - "High-pass, cutoff প্রায় 10 kHz, output capacitor-এর দুই মাথায়"
+  - "High-pass, cutoff প্রায় 1.6 kHz, output resistor-এর দুই মাথায়"
+hints:
+  - "a আর b-র কোনটা ohm-এ, কোনটা farad-এ? মানগুলো কত বড় দেখুন।"
+  - "খুব কম frequency-তে z বিশাল হয়ে যায়। তখন a / (a + z) কত?"
+  - "ভগ্নাংশের উপরে যে যন্ত্রাংশ, output মাপা হয় তারই দুই মাথায়। cutoff হলো 1 / (2 x pi x 10,000 x 0.00000001)।"
+explanation: |
+  `a` হলো 10 kΩ-এর resistor, `b` হলো 10 nF-এর capacitor, আর `z` তার impedance। ফাংশনটা একটা voltage divider, ভগ্নাংশের উপরে
+  **resistor**, তাই output resistor-এর দুই মাথায়।
+
+  কম frequency-তে `z` বিশাল, ফল 0-র দিকে যায়। বেশি frequency-তে `z` যায় 0-র দিকে, ফল 1-এর দিকে। দ্রুত সিগন্যাল পার হয়: অর্থাৎ
+  high-pass। cutoff হলো 1 / (2 × π × 10 kΩ × 10 nF) = 1592 Hz। প্রোগ্রাম প্রিন্ট করে 0.01, 0.71 আর 1.0।
+
+  কোডের 10,000 সংখ্যাটা ohm-এ resistance, frequency নয়। `r_ohm` আর `c_farad`-এর মতো ভালো নাম দিলে এই চ্যালেঞ্জটার দরকারই হতো
+  না।

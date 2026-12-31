@@ -1,0 +1,139 @@
+id: net-ipv4-subnetting-ch-vlsm-plan
+title: The address plan with impossible subnets
+module: net-ipv4-subnetting
+type: find-bug
+difficulty: hard
+minutes: 30
+objective: Repair a VLSM planner that cuts subnets too small and lets them begin at impossible addresses.
+lessons: [net-ipv4-subnetting]
+language: python
+instructions: |
+  A colleague has written a planner. The first line of the input is an address block, each further line contains a group and the number of
+  its hosts (router included, at least 1). For each group the program prints name, subnet and room for hosts, or `no room`.
+
+  The routers reject the plan. For the input
+
+  ```text
+  192.168.10.0/24
+  link 2
+  lab 100
+  office 50
+  ```
+
+  the program prints
+
+  ```text
+  link 192.168.10.0/31 room 0
+  office 192.168.10.2/26 room 62
+  lab 192.168.10.66/25 room 126
+  ```
+
+  A /26 cannot begin at .2 and a /25 cannot begin at .66. Correct would be:
+
+  ```text
+  lab 192.168.10.0/25 room 126
+  office 192.168.10.128/26 room 62
+  link 192.168.10.192/30 room 2
+  ```
+
+  Rules: the largest group comes first, and groups of equal size keep the order of the input. Every subnet is the smallest one with enough room. Network and broadcast address
+  count too, so the smallest subnet is a /30. If a subnet does not fit any more, print `name no room` and go on with the next group. There are **two** bugs.
+starter: |
+  import sys
+
+  def to_int(text):
+      number = 0
+      for octet in text.split("."):
+          number = number * 256 + int(octet)
+      return number
+
+  def to_text(number):
+      return ".".join(str(number >> shift & 255) for shift in (24, 16, 8, 0))
+
+  lines = [line.split() for line in sys.stdin if line.strip()]
+  base, prefix = lines[0][0].split("/")
+  position = to_int(base)
+  end = position + 2 ** (32 - int(prefix))
+  groups = [(name, int(hosts)) for name, hosts in lines[1:]]
+
+  for name, hosts in sorted(groups, key=lambda g: g[1]):
+      bits = 0
+      while 2 ** bits < hosts:
+          bits += 1
+      size = 2 ** bits
+      if position + size > end:
+          print(name, "no room")
+          continue
+      print(f"{name} {to_text(position)}/{32 - bits} room {size - 2}")
+      position += size
+hints:
+  - Do the example by hand and compare the size of the subnet for the link. How many addresses do 2 hosts really need?
+  - A block may only begin at a multiple of its size. In which order of sizes does this happen automatically?
+  - "The loop must ask for hosts + 2 addresses, and sorted() has a parameter for the opposite order."
+tests:
+  - name: example from the text
+    input: "192.168.10.0/24\nlink 2\nlab 100\noffice 50\n"
+    expected: |
+      lab 192.168.10.0/25 room 126
+      office 192.168.10.128/26 room 62
+      link 192.168.10.192/30 room 2
+  - name: equal sizes keep their order
+    input: "10.1.0.0/24\nred 20\nblue 20\nbig 60\n"
+    expected: |
+      big 10.1.0.0/26 room 62
+      red 10.1.0.64/27 room 30
+      blue 10.1.0.96/27 room 30
+  - name: 62 fits, 63 needs the next size
+    input: "10.2.0.0/24\na 62\nb 63\n"
+    expected: |
+      b 10.2.0.0/25 room 126
+      a 10.2.0.128/26 room 62
+    hidden: true
+  - name: a big group does not fit, a small one does
+    input: "10.3.0.0/26\nhall 100\ndesk 10\n"
+    expected: |
+      hall no room
+      desk 10.3.0.0/28 room 14
+    hidden: true
+  - name: over the border of an octet
+    input: "172.16.0.0/22\none 1\npupils 400\nstaff 200\n"
+    expected: |
+      pupils 172.16.0.0/23 room 510
+      staff 172.16.2.0/24 room 254
+      one 172.16.3.0/30 room 2
+    hidden: true
+explanation: |
+  **Bug 1, the size:** the loop looked for room for the hosts only. Network and broadcast address need two more, so the condition is `2 ** bits < hosts + 2`. This also makes /30 the smallest result.
+
+  **Bug 2, the order:** a block of 64 must begin at a multiple of 64. After a small subnet, `position` is no longer at such a place. If you go from large to small, each size
+  divides the one before it, so every position is automatically a multiple. That is the reason for the rule "largest first". It is not only a tidy habit.
+
+  `reverse=True` keeps the original order of equal groups, because Python's sort is stable. A planner that has to add groups later would have to round `position` up to the next multiple.
+solution: |
+  import sys
+
+  def to_int(text):
+      number = 0
+      for octet in text.split("."):
+          number = number * 256 + int(octet)
+      return number
+
+  def to_text(number):
+      return ".".join(str(number >> shift & 255) for shift in (24, 16, 8, 0))
+
+  lines = [line.split() for line in sys.stdin if line.strip()]
+  base, prefix = lines[0][0].split("/")
+  position = to_int(base)
+  end = position + 2 ** (32 - int(prefix))
+  groups = [(name, int(hosts)) for name, hosts in lines[1:]]
+
+  for name, hosts in sorted(groups, key=lambda g: g[1], reverse=True):
+      bits = 0
+      while 2 ** bits < hosts + 2:
+          bits += 1
+      size = 2 ** bits
+      if position + size > end:
+          print(name, "no room")
+          continue
+      print(f"{name} {to_text(position)}/{32 - bits} room {size - 2}")
+      position += size

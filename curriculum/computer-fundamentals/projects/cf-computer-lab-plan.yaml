@@ -1,0 +1,180 @@
+id: cf-computer-lab-plan
+title: "Plan a Computer Lab for a School"
+track: computer-fundamentals
+level: elementary
+hours: 16
+summary: >
+  Specify, budget and document a computer lab for a fictional school. Turn wishes into needs, compare three kinds of computers
+  over five years, stay within a fixed budget, and write maintenance documents that a teacher without technical training can follow.
+scenario: |
+  Karnaphuli High School is a fictional school in Bangladesh. It receives 1,200,000 taka once for a computer lab. After that there are only
+  5,000 taka a month for electricity, repairs and paper. The classes have 40 students. One teacher, Ms Farida, looks after the
+  lab beside her lessons. The room measures 9 m × 6 m, has one door, four windows and strong sun in the afternoon.
+
+  ```text
+  WHAT PEOPLE SAY
+  Head teacher   "We want 40 modern computers."
+  Ms Farida      "Typing, spreadsheets, internet, later Python. And I cannot repair anything."
+  Accountant     "The offer must not be higher than the money we have. Keep something for surprises."
+  Student        "The power goes off two or three times a week, and then our work is lost."
+  Caretaker      "The room has only two wall sockets."
+  ```
+
+  A shop has sent these prices. They are invented for this exercise; for a real lab you must ask for offers.
+
+  ```text
+  item                                          price in taka    power
+  A  desktop PC with monitor, set                      48,000    110 W
+  B  mini PC with monitor, set                         44,000     45 W
+  C  laptop                                            56,000     30 W
+  network switch, 24 ports                              9,000     15 W
+  router with Wi-Fi                                     6,000     10 W
+  network cable and socket, per computer                  900
+  table for two computers                               6,500
+  chair                                                 1,800
+  projector                                            45,000    250 W
+  laser printer                                        18,000
+  small battery backup (UPS) for two sets B             7,000
+  electrical installation, fixed offer                 60,000
+  ```
+
+  The electrical installation (circuits, earthing, protection, sockets) is planned and carried out **only by a licensed electrician**.
+  You list what you need, such as the number of places and the total watts. You do not design, open or measure anything on the mains.
+functional:
+  - "A list of needs with source, priority and a way to check each one"
+  - "A specification for the student computer that names minimum values, not brands, with a reason for each line"
+  - "A comparison of the options A, B and C: purchase price, power and cost over five years"
+  - "A budget within 1,200,000 taka, with a reserve of at least 10% of the planned costs"
+  - "A drawing of the room with places, door, projector, teacher's view, cable paths and an escape route"
+  - "A plan for network, user accounts, updates, backups and printing"
+  - "A maintenance calendar with weekly, monthly and yearly tasks, each with a responsible person and a duration"
+  - "An inventory list and a fault log, each filled in with at least five example entries"
+  - "A one-page guide for the first ten minutes when something does not work"
+nonFunctional:
+  - "Every number in the budget can be traced to the price list or to a calculation shown beside it"
+  - "Maintenance needs no more than two hours a week from Ms Farida"
+  - "The guides use no abbreviation without an explanation, and they fit on one page each"
+  - "The plan names the risks for people first: electricity, heat, cables on the floor, escape route"
+  - "Personal data of students is kept to the minimum, and accounts and passwords never appear in the documents"
+architecture: |
+  From wishes to a room that still works in the third year:
+
+  ```text
+   wishes -> needs -> specification -> options A / B / C
+                                            |
+                                            v
+                         budget <--> number of places <--> lessons
+                                            |
+                      +---------------------+--------------------+
+                      v                     v                    v
+                 room and power     network and accounts    maintenance
+                      |                     |                    |
+                      +----------> handover to Ms Farida <-------+
+  ```
+
+  The formulas for the comparison:
+
+  ```text
+   energy per year (kWh) = watts x hours per year / 1000
+   cost over 5 years     = purchase + 5 x energy per year x price per kWh
+  ```
+tasks:
+  - "Turn each statement of the people into one or more needs, and mark which ones are wishes"
+  - "Calculate first what 21 sets of type B cost with everything that belongs to them, and see how far the money goes"
+  - "Calculate the energy of A, B and C for 6 hours a day, 22 days a month and 10 months a year, at an assumed 12 taka per kWh"
+  - "Decide how 40 students learn with fewer than 40 computers, and describe one lesson hour as an example"
+  - "Write three budgets: too small, recommended, and with one thing that would come next if there were more money"
+  - "Draw the room to scale on squared paper or with a free drawing program"
+  - "Write the maintenance calendar, and add up the minutes per week"
+  - "Give the one-page guide to a person without technical knowledge, invent a fault, and watch without helping"
+  - "Improve the documents where this person hesitated, and write the handover page"
+milestones:
+  - id: m1
+    title: Needs before devices
+    description: It is clear what the lab must be able to do.
+    acceptance:
+      - "At least ten needs have a source, a priority and a test, for example saved work survives a power cut"
+      - "The wish for 40 computers is discussed with numbers and with an alternative for the lessons"
+      - "The specification of the student computer explains why RAM, storage and warranty have the chosen values"
+  - id: m2
+    title: Honest numbers
+    description: The options are compared over their life, and the budget holds.
+    acceptance:
+      - "The calculation shows that 21 sets B with 11 tables, 41 chairs, switch, router, 21 network connections and the installation cost 1,163,200 taka, and 1,279,520 taka with 10% reserve, which is too much"
+      - "For 21 computers the energy per year is 3,049.2 kWh for A, 1,247.4 kWh for B and 831.6 kWh for C"
+      - "The recommended budget stays within 1,200,000 taka including the reserve"
+      - "The answer to power cuts is in the budget, or the plan says what it does without a UPS"
+  - id: m3
+    title: A room that works
+    description: The drawing and the technical plan fit together.
+    acceptance:
+      - "No cable crosses a walking path, the door stays free, and no screen faces the afternoon sun directly"
+      - "The request to the electrician contains the number of places, the total watts and the wish for a written test report"
+      - "Students work with accounts without administrator rights, and backups are kept in a second place"
+  - id: m4
+    title: Handover
+    description: The lab can live without you.
+    acceptance:
+      - "The maintenance calendar needs at most two hours a week, and holidays are considered"
+      - "A person without technical knowledge used the one-page guide successfully, and you wrote down what you changed after that"
+      - "The guide says clearly when to stop, switch off and call for help, for example with a burning smell or a swollen battery"
+      - "The inventory contains serial number, purchase date, end of warranty and place for each example device"
+readme: |
+  # Computer Lab Plan: Karnaphuli High School
+
+  Version | Date | Author
+
+  ## Decision page
+  | Question | Answer |
+  |---|---|
+  | How many places? | |
+  | Which type of computer, and why? | |
+  | Total cost with reserve | |
+  | Cost per year | |
+  | Biggest risk and our answer | |
+  | Decision needed until | |
+
+  ## 1. Needs
+  | No. | Need | Who said it | Must / should / could | How we check it |
+  |---|---|---|---|---|
+
+  ## 2. Specification of the student computer
+  | Line | Minimum | Reason |
+  |---|---|---|
+
+  ## 3. Comparison over five years
+  | | A | B | C |
+  |---|---|---|---|
+  | Purchase | | | |
+  | Energy per year (kWh) | | | |
+  | Cost over 5 years | | | |
+  | Repair by a local shop possible? | | | |
+
+  ## 4. Budget
+  | Item | Number | Price each | Sum |
+  |---|---|---|---|
+
+  ## 5. Room, power, network
+  Drawing in `room.png`. Request to the electrician in `electrician.md`.
+
+  ## 6. Maintenance calendar
+  | When | Task | Who | Minutes |
+  |---|---|---|---|
+
+  ## 7. Inventory and fault log
+  | ID | Device | Serial number | Bought | Warranty until | Place |
+  |---|---|---|---|---|---|
+
+  | Date | Device | What was seen | What was done | Result | Minutes |
+  |---|---|---|---|---|---|
+
+  ## 8. First ten minutes when something does not work
+  One page, large letters, for the wall.
+reviewChecklist:
+  - "The recommendation can be understood from the first page alone"
+  - "All sums are right, and the reserve is shown as its own line"
+  - "Energy, repairs and paper for one year are compared with the 5,000 taka a month"
+  - "The specification contains no brand and no value without a reason"
+  - "All work on the mains is left to a licensed electrician"
+  - "The documents have been tried by a person who did not write them"
+  - "The plan says what was left out because of the budget, and what this means for the lessons"

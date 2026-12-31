@@ -1,0 +1,33 @@
+title: "Amplifier কি clip করবে?"
+objective: "Inverting ও non-inverting amplifier হিসাব করা, আর output-এর সীমা মেনে চলা।"
+instructions: |
+  একটি amplifier সোল্ডার করার আগে আপনি কিছু input voltage-এর তালিকা যাচাই করছেন। প্রোগ্রামটি input আগেই পড়ে নেয়। দুটি `TODO` অংশ পূরণ করুন।
+
+  **লাইন 1:** ধরন (`noninverting` অথবা `inverting`), তারপর kilo-ohm-এ R1 আর Rf, তারপর op-amp-এর সর্বনিম্ন ও সর্বোচ্চ output voltage। R1 মানে
+  non-inverting সার্কিটে Rg, inverting সার্কিটে Rin।
+
+  **লাইন 2:** input voltage-গুলো, V-তে।
+
+  * Non-inverting: Vout = Vin x (1 + Rf / R1)
+  * 2.5 V reference ঘিরে inverting: Vout = 2.5 - (Rf / R1) x (Vin - 2.5)
+
+  হিসাবের voltage সীমার বাইরে গেলে output সেই সীমাতেই থেমে যায়, আর পাশে `clipped` যোগ হয়। প্রতিটি input-এর জন্য দুই দশমিক ঘরে এক লাইন প্রিন্ট
+  করুন। শেষে কয়টি মান clip হয়েছে তা প্রিন্ট করুন।
+
+  ```text
+  0.50 -> 2.85
+  0.70 -> 3.50 clipped
+  clipped: 1
+  ```
+hints:
+  - "উদাহরণটা হাতে করুন: R1 = 10, Rf = 47, input 0.5 V। Gain কত আসে?"
+  - "Inverting সার্কিট 2.5 V থেকে দূরত্বটাকে বাড়ায় আর উল্টে দেয়। Vin = 2.5 V হলে output-ও 2.5 V হতে হবে।"
+  - "আগে দেখুন v_out কি high-এর ওপরে বা low-এর নিচে। দুই ক্ষেত্রেই v_out-কে সীমার মান দিন, note-এ ' clipped' রাখুন, আর গণনায় 1 যোগ করুন।"
+explanation: |
+  দুই ধরনের মাঝে একটা জরুরি তফাত আছে। Non-inverting gain হলো 1 + Rf / R1, তাই কখনো 1-এর নিচে নামে না। Inverting gain হলো Rf / R1, এটি ছোটও হতে পারে,
+  মানে সিগন্যালকে ছোটও করতে পারে। Reference হলো স্থির বিন্দু: input ঠিক 2.5 V হলে output-ও 2.5 V।
+
+  সূত্রটা supply-র কথা কিছুই জানে না। সীমা মানা আলাদা একটা ধাপ, প্রোগ্রামেও, বাস্তবেও। Clip হওয়া মান হারিয়ে যায়: output 3.50 V দেখে আর বলা যায় না
+  sensor-এ 0.7 V ছিল নাকি 2 V। তাই gain এমনভাবে বাছা হয় যাতে সম্ভাব্য সবচেয়ে বড় input-ও ভেতরে থাকে।
+
+  আসল সার্কিটে নিচের সীমাটাও দেখতেন। Output-এ current টেনে নিতে হলে অনেক op-amp পুরোপুরি 0 V পর্যন্ত নামতে পারে না।

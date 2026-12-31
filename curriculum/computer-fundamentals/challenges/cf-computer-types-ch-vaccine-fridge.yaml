@@ -1,0 +1,52 @@
+id: cf-computer-types-ch-vaccine-fridge
+title: A computer for the vaccine fridge
+module: cf-computer-types
+type: multiple-choice
+difficulty: medium
+minutes: 10
+objective: Choose a type of computer from the needs, the power situation and the running cost of a real job.
+lessons: [cf-computer-types]
+instructions: |
+  Shapla Clinic (a fictional clinic) stores vaccines in a fridge. Read the needs and the four proposals, then choose the
+  proposal that fits best.
+
+  **Needs**
+
+  * Read one temperature sensor every minute, day and night.
+  * Sound a buzzer within two minutes if the temperature leaves the allowed range.
+  * The alarm must keep working during a power cut of up to six hours. The clinic has no generator, and the budget is
+    small.
+  * Once a day a nurse writes the lowest and the highest value into a paper book.
+
+  **Proposals**
+
+  | | Device | Power | Notes from the seller |
+  |---|---|---|---|
+  | A | Desktop PC with a sensor on USB | about 80 W | "Strong enough for the next ten years" |
+  | B | Microcontroller board with sensor, small display, buzzer and a USB power bank | about 1 W | "Does only this one job" |
+  | C | Sensor that sends every value over the clinic's Wi-Fi to a rented server, which sends an e-mail | sensor 1 W, router 10 W | "Modern, with nice charts" |
+  | D | Old office laptop with a worn battery, program opened by hand each morning | about 30 W | "Free, it is already there" |
+question: Which proposal should the clinic choose, and for which reason?
+options:
+  - "A, because a monitoring job that runs all day needs a strong general-purpose processor."
+  - "C, because a server is made for work that runs day and night, so the alarm is most reliable there."
+  - "B, because the job is small and fixed, and at about 1 W a small battery can carry the alarm through a power cut."
+  - "D, because it costs nothing, and a laptop contains a battery for power cuts."
+answer: 2
+hints:
+  - Start with the need that can harm people if it fails. Which proposals still sound an alarm when the mains power is gone?
+  - For six hours, multiply the power of each device by six. Compare 6 Wh with 480 Wh.
+  - Count how many separate things must work before the nurse hears an alarm.
+explanation: |
+  **B** fits. The job is one input, one comparison and one output: an embedded, special-purpose job. For six hours it needs about
+  1 W × 6 h = 6 Wh, which a small battery can supply. Nothing outside the box is necessary for the alarm. The clinic
+  must still test the alarm and charge the power bank regularly.
+
+  * **A** would need 80 W × 6 h = 480 Wh, a large and expensive backup supply. Reading one value a minute
+    uses almost none of the processor.
+  * **C** has a good idea for later, the charts. But the alarm depends on Wi-Fi, the internet line and a rented server, and
+    the router stops in the power cut. A server being reliable does not make the path to it reliable.
+  * **D** has a battery, but a worn one, and somebody must remember to start the program. The first forgotten morning is a
+    day without an alarm.
+
+  The pattern for every choice of a machine: write down the need, find the failure that hurts most, and then compare.

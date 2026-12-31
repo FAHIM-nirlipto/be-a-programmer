@@ -1,0 +1,48 @@
+id: cf-memory-cache-ch-which-upgrade
+title: Which cache design wins?
+module: cf-memory-cache
+type: multiple-choice
+difficulty: medium
+minutes: 10
+objective: Compare design options with the average memory access time instead of by feeling.
+lessons: [cf-memory-cache]
+instructions: |
+  A small processor has this cache today:
+
+  | | Hit time | Hit rate | Miss penalty |
+  |---|---|---|---|
+  | **Today** | 1 ns | 92% | 100 ns |
+
+  The team can afford exactly **one** of these changes:
+
+  | Option | Hit time | Hit rate | Miss penalty |
+  |---|---|---|---|
+  | **A** Faster cache circuit | 0.5 ns | 92% | 100 ns |
+  | **B** Faster RAM | 1 ns | 92% | 80 ns |
+  | **C** Larger, slightly slower cache | 1.5 ns | 96% | 100 ns |
+
+  Calculate the average access time of all four rows on paper before you choose.
+question: Which statement is correct?
+options:
+  - "A is best, because nearly every access is a hit and A makes every hit twice as fast"
+  - "C is best with 5.5 ns, although its hit time is the worst"
+  - "B is best, because the penalty is by far the largest number in the table"
+  - "C is worse than today, because every single access becomes 0.5 ns slower"
+answer: 1
+hints:
+  - "average = hit time + miss rate x miss penalty. Turn each hit rate into a miss rate first."
+  - "Today is 1 + 0.08 x 100 = 9 ns. How much of these 9 ns comes from misses, and how much from hits?"
+  - Going from 92% to 96% hits sounds small. What happens to the miss rate?
+explanation: |
+  ```text
+  Today  1.0 + 0.08 x 100 = 9.0 ns
+  A      0.5 + 0.08 x 100 = 8.5 ns
+  B      1.0 + 0.08 x  80 = 7.4 ns
+  C      1.5 + 0.04 x 100 = 5.5 ns
+  ```
+
+  Of the 9 ns today, 8 ns come from misses. A only improves the 1 ns part. B makes each miss a fifth cheaper. C **halves the
+  number of misses** (8% to 4%), which saves 4 ns and costs 0.5 ns. The step from 92% to 96% looks small as a hit rate and large
+  as a miss rate, so compare miss rates.
+
+  The answer belongs to these numbers. A processor whose hit rate is already 99.8% would gain more from the faster circuit of A.

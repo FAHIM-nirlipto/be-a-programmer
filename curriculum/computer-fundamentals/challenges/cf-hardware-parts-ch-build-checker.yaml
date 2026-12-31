@@ -1,0 +1,116 @@
+id: cf-hardware-parts-ch-build-checker
+title: Check the parts before you pay
+module: cf-hardware-parts
+type: write-code
+difficulty: medium
+minutes: 25
+objective: Check a list of PC parts for fit and power, and report every problem in a fixed order.
+lessons: [cf-hardware-parts]
+language: python
+instructions: |
+  A shop wants a small tool that checks a PC order. **stdin** has seven lines in the form `key=value`, in any order:
+
+  ```text
+  cpu_socket=AM5
+  board_socket=AM5
+  ram_type=DDR5
+  board_ram_type=DDR5
+  ram_modules=2
+  board_ram_slots=4
+  psu_watts=450
+  ```
+
+  After them come one or more lines `watts <part> <number>`, for example `watts cpu 65`.
+
+  Check in this order and print one line for each problem:
+
+  1. `socket: CPU <x>, board <y>` if the sockets differ
+  2. `ram type: RAM <x>, board <y>` if the memory types differ
+  3. `ram slots: need <x>, have <y>` if there are more modules than slots
+  4. `power: need <x> W, have <y> W` if the power supply is too small
+
+  The power that is needed is the sum of all parts plus **40%**, rounded **up** to a whole watt. A supply with exactly that
+  power is large enough. If there is no problem, print `OK, <needed> W of <psu> W used`.
+
+  Compare sockets and memory types without regard to upper and lower case, but print them as they were typed.
+starter: |
+  import sys
+
+  spec = {}
+  load = 0
+  for line in sys.stdin:
+      line = line.strip()
+      if line.startswith("watts "):
+          load += int(line.split()[2])
+      elif "=" in line:
+          key, value = line.split("=")
+          spec[key] = value
+
+  needed = load * 1.4
+  problems = []
+  if spec["cpu_socket"] != spec["board_socket"]:
+      problems.append(f"socket: CPU {spec['cpu_socket']}, board {spec['board_socket']}")
+  # TODO: memory type, slots and power
+
+  print("\n".join(problems))
+hints:
+  - Values from stdin are text. "10" > "4" is False when both are strings, so convert before you compare numbers.
+  - Rounding up a floating-point result is risky - in Python 100 * 1.1 is 110.00000000000001. Stay with whole numbers; 40% more is 14 tenths.
+  - Rounding up a division of whole numbers can be written as (a + 9) // 10 when the divisor is 10.
+tests:
+  - name: everything fits
+    input: "cpu_socket=AM5\nboard_socket=AM5\nram_type=DDR5\nboard_ram_type=DDR5\nram_modules=2\nboard_ram_slots=4\npsu_watts=450\nwatts cpu 65\nwatts gpu 130\nwatts rest 55\n"
+    expected: "OK, 350 W of 450 W used"
+  - name: wrong memory and too little power
+    input: "cpu_socket=AM5\nboard_socket=AM5\nram_type=DDR4\nboard_ram_type=DDR5\nram_modules=2\nboard_ram_slots=2\npsu_watts=400\nwatts cpu 105\nwatts gpu 220\nwatts rest 60\n"
+    expected: "ram type: RAM DDR4, board DDR5\npower: need 539 W, have 400 W"
+  - name: exactly enough power
+    input: "psu_watts=350\ncpu_socket=LGA1700\nboard_socket=lga1700\nram_type=ddr4\nboard_ram_type=DDR4\nram_modules=1\nboard_ram_slots=2\nwatts all 250\n"
+    expected: "OK, 350 W of 350 W used"
+    hidden: true
+  - name: ten modules are more than four slots
+    input: "cpu_socket=A\nboard_socket=B\nram_type=DDR5\nboard_ram_type=DDR5\nram_modules=10\nboard_ram_slots=4\npsu_watts=1000\nwatts cpu 100\n"
+    expected: "socket: CPU A, board B\nram slots: need 10, have 4"
+    hidden: true
+  - name: round up to a whole watt
+    input: "cpu_socket=AM4\nboard_socket=AM4\nram_type=DDR4\nboard_ram_type=DDR4\nram_modules=2\nboard_ram_slots=2\npsu_watts=100\nwatts cpu 65\nwatts rest 7\n"
+    expected: "power: need 101 W, have 100 W"
+    hidden: true
+explanation: |
+  The tool collects all problems before it prints, so the customer can correct the order once.
+
+  Two details decide whether it is right. First, the values arrive as text, and `"10" > "4"` is `False` for strings
+  because `1` comes before `4`. `int()` solves that. Second, rounding up after a floating-point multiplication is
+  risky. With a reserve of 10%, for example, `100 * 1.1` is `110.00000000000001` in Python, and rounding up gives 111. With
+  whole numbers there is no such risk: `(load * 14 + 9) // 10` is 1.4 times the load, rounded up.
+
+  A real shop would also check the size of the case, the height of the cooler and the connectors. The structure of the
+  program stays the same: one rule, one message.
+solution: |
+  import sys
+
+  spec = {}
+  load = 0
+  for line in sys.stdin:
+      line = line.strip()
+      if line.startswith("watts "):
+          load += int(line.split()[2])
+      elif "=" in line:
+          key, value = line.split("=")
+          spec[key.strip()] = value.strip()
+
+  needed = (load * 14 + 9) // 10
+  modules, slots = int(spec["ram_modules"]), int(spec["board_ram_slots"])
+  psu = int(spec["psu_watts"])
+
+  problems = []
+  if spec["cpu_socket"].lower() != spec["board_socket"].lower():
+      problems.append(f"socket: CPU {spec['cpu_socket']}, board {spec['board_socket']}")
+  if spec["ram_type"].lower() != spec["board_ram_type"].lower():
+      problems.append(f"ram type: RAM {spec['ram_type']}, board {spec['board_ram_type']}")
+  if modules > slots:
+      problems.append(f"ram slots: need {modules}, have {slots}")
+  if needed > psu:
+      problems.append(f"power: need {needed} W, have {psu} W")
+
+  print("\n".join(problems) if problems else f"OK, {needed} W of {psu} W used")

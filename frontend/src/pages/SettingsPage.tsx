@@ -2,9 +2,10 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Bot, CheckCircle2, Cpu, GraduationCap, LogOut, Map as MapIcon, Palette, User, XCircle } from "lucide-react";
+import { Bot, CheckCircle2, Cpu, GraduationCap, KeyRound, LogOut, Map as MapIcon, Palette, User, XCircle } from "lucide-react";
 import { useRuntimes } from "@/components/code/useRun";
 import { TrackIcon } from "@/components/roadmap/meta";
+import { PasswordForm } from "@/components/settings/PasswordForm";
 import { MENTOR_MODES, Section, SettingRow } from "@/components/settings/Section";
 import { Badge, PageHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -319,6 +320,10 @@ export default function SettingsPage() {
 
       <Section icon={Cpu} title={t("account.settings.runtimes")} description={t("account.settings.runtimesText")}>
         <RuntimesStatus />
+      </Section>
+
+      <Section icon={KeyRound} title={t("account.password.title")} description={t("account.password.text")}>
+        <PasswordForm />
       </Section>
 
       <Section icon={LogOut} title={t("account.settings.account")}>

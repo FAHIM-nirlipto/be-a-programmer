@@ -33,6 +33,7 @@ Codes: `VALIDATION_FAILED`/`BAD_REQUEST` (400), `UNAUTHORIZED` (401), `FORBIDDEN
 |---|---|---|
 | GET | `/api/me` | `{user, profile}` |
 | PUT | `/api/me/profile` | Partial update: `experienceLevel` (NONE/BEGINNER/SOME/PROFESSIONAL), `careerTrack`, `extraTracks[]`, `dailyMinutes` (10-600), `studyDaysPerWeek` (1-7), `targetMonths` (1-60), `language` (en/bn), `hasLocalEnv`, `theme` (system/light/dark), `reminderTime` ("HH:mm" or ""), `mentorMode`, `displayName`, `onboarded` |
+| POST | `/api/me/password` | `{currentPassword, newPassword}` (min. 8 characters) → 204. Rate-limited; tokens already issued stay valid until they expire |
 
 ## Roadmaps and lessons
 
@@ -123,6 +124,17 @@ Modes: `BEGINNER_TEACHER`, `SENIOR_DEVELOPER`, `DEBUGGING_MENTOR`, `CODE_REVIEWE
 | GET | `/api/interview/banks` | Banks with question counts by type and answered count |
 | GET | `/api/interview/banks/{id}` | Questions (no model answers) |
 | POST | `/api/interview/banks/{bankId}/questions/{qid}/answer` | `{answer, selfScore?}` → key-point coverage, covered/missed points, model answer, linked challenge, XP |
+
+## Practical exams
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/api/exams` | All attempts of the learner, newest first |
+| POST | `/api/exams` | `{trackId, stageId?}` → starts an exam, or returns the running one for the same scope. Without `stageId`: final exam |
+| GET | `/api/exams/{id}` | Questions, coding tasks (no answers, no hidden test data) and `secondsLeft` |
+| POST | `/api/exams/{id}/submit` | `{answers: {"lessonId:index": value}, code: {challengeId: source}}` → scores, explanations, lessons to revise, XP (once per exam) |
+
+Pass: total ≥ 70% and coding part ≥ 50%. An exam handed in after the time limit (30 s grace) is scored but not passed.
 
 ## Library, search, bookmarks, portfolio
 

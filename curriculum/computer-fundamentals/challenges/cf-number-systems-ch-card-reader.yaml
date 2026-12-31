@@ -1,0 +1,97 @@
+id: cf-number-systems-ch-card-reader
+title: "Debugging mission: the card reader greets the wrong student"
+module: cf-number-systems
+type: debugging-mission
+difficulty: medium
+minutes: 20
+objective: Recognise from an error message and from a silent wrong result that a number was read in the wrong base.
+lessons: [cf-number-systems]
+language: python
+scenario: |
+  Meghna School (a fictional school) has new cards for attendance. The office keeps the card numbers in **decimal**, as they
+  are printed on the cards. The new reader at the gate sends the same numbers in **hexadecimal**.
+
+  On the first morning two things happen. The program crashes when Rima holds up her card. And before that, it greeted Hasan as
+  "Tuli". Nobody saw an error message for Hasan.
+
+  * First input line: the student list, `number:name` with decimal numbers, such as `31:Rima 16:Hasan 10:Tuli`.
+  * Second input line: the numbers from the reader in hexadecimal, such as `10 1F`.
+  * Expected output: one name per line, for the example `Hasan` and `Rima`. For a number that is not in the list, print
+    `unknown card`.
+errorOutput: |
+  Tuli
+  Traceback (most recent call last):
+    File "main.py", line 6, in <module>
+      print(students.get(int(card), "unknown card"))
+                         ~~~^^^^^^
+  ValueError: invalid literal for int() with base 10: '1F'
+hypotheses:
+  - text: The card of Rima is damaged and sends a letter instead of a digit.
+    correct: false
+    why: F is a normal hexadecimal digit. A damaged card would also not explain why Hasan was greeted as Tuli.
+  - text: The student list contains the wrong number for Hasan.
+    correct: false
+    why: The list is decimal, and 16 is right. The reader sends 10, and hexadecimal 10 is decimal 16.
+  - text: The program reads the hexadecimal text from the reader as if it were decimal.
+    correct: true
+  - text: The dictionary mixes up the names, because its order is not fixed.
+    correct: false
+    why: A dictionary finds a value by its key. The order plays no role here.
+rootCause: |
+  `int(card)` reads the text in base 10. For `1F` this is impossible, so Python stops with `ValueError`, and the message
+  even names the base. For `10` it is possible, but wrong: the reader means 1 × 16 + 0 = 16, and the program understands ten. That is
+  why Hasan became Tuli.
+
+  The dangerous part is the second one. A crash is seen at once. A wrong name goes into the attendance list, and somebody finds it
+  weeks later. Every hexadecimal number that by chance contains only the digits 0 to 9 is misread silently.
+
+  The repair is `int(card, 16)` in the place where the data enters the program. The numbers of the office stay in base 10.
+  The lesson: when a device sends numbers, find out the base from its manual, and test with a value that has the same characters in both
+  bases, such as 10.
+instructions: |
+  1. Read the last line of the traceback. Which base does Python name there?
+  2. Explain the wrong greeting for Hasan as well. Choose the hypothesis that explains **both** events.
+  3. Repair the program so that all tests pass. Change only what is needed.
+starter: |
+  students = {}
+  for item in input().split():
+      number, name = item.split(":")
+      students[int(number)] = name
+  for card in input().split():
+      print(students.get(int(card), "unknown card"))
+hints:
+  - Convert hexadecimal 10 and hexadecimal 1F to decimal by hand, and look for the results in the student list.
+  - The function int can take a second argument, the base of the text.
+  - There are two conversions in the program. Only one of them reads data from the reader.
+tests:
+  - name: the first morning
+    input: "31:Rima 16:Hasan 10:Tuli\n10 1F\n"
+    expected: "Hasan\nRima"
+  - name: a letter alone
+    input: "31:Rima 16:Hasan 10:Tuli\nA\n"
+    expected: "Tuli"
+  - name: small letters and zeros in front
+    input: "171:Nabil 9:Sadia\n00ab 0009\n"
+    expected: "Nabil\nSadia"
+    hidden: true
+  - name: a digits-only card must not match its decimal twin
+    input: "25:Jamal 37:Mitu\n25\n"
+    expected: "Mitu"
+    hidden: true
+  - name: a card that nobody has
+    input: "31:Rima\n31 1F\n"
+    expected: "unknown card\nRima"
+    hidden: true
+explanation: |
+  `int(card, 16)` reads `1F` as 1 × 16 + 15 = 31 and `10` as 16. Small letters and zeros in front work as well.
+
+  The list of the office must stay with `int(number)`. If you change both conversions to base 16, the office number 31 becomes 49, and the
+  names are wrong again. Convert each text once, at the border of the program, with the base of its source. Inside the program there are
+  then only numbers, and numbers have no base.
+solution: |
+  students = {}
+  for item in input().split():
+      number, name = item.split(":")
+      students[int(number)] = name
+  for card in input().split():
+      print(students.get(int(card, 16), "unknown card"))

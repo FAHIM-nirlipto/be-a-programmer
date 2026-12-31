@@ -1,0 +1,33 @@
+title: "হালনাগাদ main থেকে merge হওয়া pull request পর্যন্ত"
+objective: "একটি টিমের প্রতিদিনের Git workflow সঠিক ক্রমে সাজানো।"
+instructions: |
+  আপনার টিমের দোকানের cart ভুল total দেখাচ্ছে, আর আপনি সেটা ঠিক করবেন। কেউ সরাসরি `main`-এ commit করে না: প্রতিটি পরিবর্তনের
+  নিজের একটি branch আর একটি pull request থাকে।
+
+  workflow-এর ধাপগুলো এলোমেলো করা আছে। কথাগুলো মন দিয়ে পড়ুন, কারণ প্রতিটি ধাপে এমন কিছুর উল্লেখ আছে যা আগের কোনো ধাপ তৈরি
+  করেছে।
+question: "ধাপগুলো আপনি কোন ক্রমে করবেন?"
+options:
+  - "যা stage করা আছে তা commit করে রাখুন: `git commit -m \"Fix cart total\"`।"
+  - "নতুন branch-এ থেকে `cart.py` edit করুন, যতক্ষণ না total ঠিক হয়।"
+  - "একজন সহকর্মী pull request-টি approve করার পর সেটি main-এ merge করুন।"
+  - "`git switch main` আর `git pull` চালান, যাতে আপনার local main হালনাগাদ হয়।"
+  - "নতুন commit-সহ branch-টি GitHub-এ পাঠান: `git push -u origin fix/cart-total`।"
+  - "edit করা ফাইলটি staging area-তে রাখুন: `git add cart.py`।"
+  - "হালনাগাদ main থেকে নতুন একটি branch শুরু করুন: `git switch -c fix/cart-total`।"
+  - "GitHub-এ push করা branch-টির জন্য একটি pull request খুলুন।"
+hints:
+  - "branch বানানোর আগে নিশ্চিত হোন যে সবচেয়ে নতুন অবস্থা থেকেই বানাচ্ছেন।"
+  - "একটি ফাইল পথে তিনটি জায়গা পার হয়: working directory, staging area, commit। তারপর আসে সার্ভার।"
+  - "GitHub শুধু তার চেনা branch-এর জন্যই pull request খুলতে দেয়। কোন কমান্ড GitHub-কে branch-টির কথা জানায়?"
+explanation: |
+  পুরো শিকলটি হলো: সবচেয়ে নতুন `main`, branch, edit, stage, commit, push, pull request, merge।
+
+  * branch বানান pull-এর **পরে**। নইলে পুরোনো কোডের ওপর কাজ করবেন আর পরে বেশি conflict পাবেন।
+  * `git commit` শুধু যা **stage** করা আছে তা-ই রাখে। `git add` ভুলে গেলে Git বলে "no changes added to commit"।
+  * `git push` পাঠায় **commit**, edit করা ফাইল নয়। commit না থাকলে পাঠানোর মতো নতুন কিছুই নেই।
+  * pull request GitHub-এ থাকা দুটি branch তুলনা করে, তাই branch-টি আগে সেখানে থাকতে হবে। review আসে merge-এর আগে, কারণ merge-এর
+    পরে পরিবর্তনটি সবার কোডে ঢুকে যায়।
+
+  merge-এর পরে `main`-এ ফিরে যান, pull করুন, আর `git branch -d fix/cart-total` দিয়ে পুরোনো branch মুছে ফেলুন। pull request-টি
+  squash করে merge করা হয়ে থাকলে Git branch-টিকে merge হওয়া বলে চিনতে পারে না, তখন `-D` লাগে।

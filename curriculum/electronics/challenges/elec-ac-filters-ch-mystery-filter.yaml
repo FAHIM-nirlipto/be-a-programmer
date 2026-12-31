@@ -1,0 +1,45 @@
+id: elec-ac-filters-ch-mystery-filter
+title: Which filter is this?
+module: elec-ac-filters
+type: code-reading
+difficulty: medium
+minutes: 15
+objective: Recognise a filter and its cutoff frequency from a calculation with complex numbers.
+lessons: [elec-ac-filters]
+language: python
+instructions: |
+  You find this function in a colleague's notebook, without comments. Python writes the imaginary unit as `1j`. Complex numbers
+  are a compact way to calculate with resistance and reactance at a right angle, and `abs` gives the length, just like
+  Pythagoras.
+
+  Read the code and answer the question without running it. A useful step: ask what happens at a very low and at a very high
+  frequency.
+code: |
+  import math
+
+  def g(f, a=10_000, b=10e-9):
+      z = 1 / (2j * math.pi * f * b)
+      return abs(a / (a + z))
+
+  for f in (16, 1600, 160_000):
+      print(f, round(g(f), 2))
+question: What does the circuit behind this function do?
+options:
+  - "Low-pass with a cutoff at about 1.6 kHz, output across the capacitor"
+  - "Low-pass with a cutoff at about 10 kHz, output across the resistor"
+  - "High-pass with a cutoff at about 10 kHz, output across the capacitor"
+  - "High-pass with a cutoff at about 1.6 kHz, output across the resistor"
+answer: 3
+hints:
+  - Which of a and b is in ohm, and which one in farad? Look at the sizes.
+  - At a very low frequency z becomes huge. What is a / (a + z) then?
+  - "The part on top of the fraction is the one across which the output is measured. The cutoff is 1 / (2 x pi x 10,000 x 0.00000001)."
+explanation: |
+  `a` is a resistor of 10 kΩ, `b` a capacitor of 10 nF, and `z` its impedance. The function is a voltage divider with the **resistor**
+  on top of the fraction, so the output is across the resistor.
+
+  At low frequencies `z` is huge and the result goes to 0. At high frequencies `z` goes to 0 and the result to 1. Fast signals pass:
+  a high-pass. Its cutoff is 1 / (2 × π × 10 kΩ × 10 nF) = 1592 Hz. The program prints 0.01, 0.71 and 1.0.
+
+  The number 10,000 in the code is a resistance in ohm, not a frequency. Good names such as `r_ohm` and `c_farad` would have made
+  this challenge unnecessary.

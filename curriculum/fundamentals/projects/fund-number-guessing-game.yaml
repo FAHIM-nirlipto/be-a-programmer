@@ -1,0 +1,140 @@
+id: fund-number-guessing-game
+title: Number Guessing Game
+track: fundamentals
+level: beginner
+hours: 6
+summary: >
+  Build a small game for the terminal: the computer chooses a secret number and answers every guess with "too low" or
+  "too high" until the player finds it or runs out of attempts. The project practises conditions, loops and functions,
+  careful checking of what a person types, and your first small tests.
+scenario: |
+  Tanvir teaches maths to class seven in Cumilla. He wants to show his pupils that clever guessing beats lucky
+  guessing. "I say a number between 1 and 100, they shout numbers, and I answer 'too low' or 'too high'. It works, but
+  I can play with one group only. I need a program that plays with every group at the same time. Please be patient with
+  the children: they will type letters, empty lines and 5000, just to see what happens."
+functional:
+  - "Three levels: easy (1-50, 10 attempts), normal (1-100, 7 attempts) and hard (1-500, 9 attempts)."
+  - The program chooses a random secret number inside the range of the level.
+  - 'After every wrong guess it prints "too low" or "too high"; after the right one, how many attempts were needed.'
+  - When the attempts are used up, it shows the secret number and the round ends.
+  - "Input that is not a whole number inside the range gets a friendly message and costs no attempt."
+  - A number that was already tried in this round is reported and costs no attempt.
+  - After a round the player can play again; at the end the program shows rounds, wins and the best result per level.
+nonFunctional:
+  - "Python standard library only; no internet, no files, no accounts."
+  - Nothing that a player types makes the program stop with a traceback.
+  - "Functions that calculate (compare, check the input) do not print and do not ask; so they can be tested."
+  - "The levels are stored in one place, so a new level is one new line."
+  - "The program runs on Windows, Linux and macOS with Python 3.12+."
+architecture: |
+  Three small files. `game.py` contains the functions that only calculate, `play.py` talks with the player, and
+  `test_game.py` checks the functions.
+
+  ```text
+   player  <---- input / print ---->  play.py        the rounds, the messages, the questions
+                                        |
+                                        | from game import compare, parse_guess, ...
+                                        v
+                                      game.py        LEVELS, choose_secret, compare, parse_guess
+                                        ^
+                                        | the same import
+                                      test_game.py   assert compare(42, 41) == "too low"
+  ```
+
+  **What is new here:** `from game import compare` fetches a function from your own file `game.py`, as long as both files
+  are in the same folder. And `import random` with `random.randint(1, 100)` gives a random whole number from 1 to 100;
+  both ends are possible. (For passwords and tokens never use `random`, but `secrets`.)
+
+  **A test** is a small program that calls a function and compares. `assert` does nothing if the comparison is true, and
+  stops with an `AssertionError` if it is false:
+
+  ```python
+  from game import compare
+
+  assert compare(42, 41) == "too low"
+  assert compare(42, 43) == "too high"
+  assert compare(42, 42) == "correct"
+  print("all tests passed")
+  ```
+
+  **Tip for the input:** `text.strip().isdecimal()` is `True` only if the text consists of digits. `""`, `abc`, `4.5` and
+  `-3` give `False`, so you can decide *before* you call `int()`.
+tasks:
+  - "Play the game with a friend on paper and write down the rules as steps (secret, guess, answer, end)."
+  - Create a project folder with a Git repository and commit after every milestone.
+  - Write compare(secret, guess) in game.py and test it with the three possible answers.
+  - Write play.py with one round and a fixed secret number, for example 42.
+  - Add the limit on attempts and the message at the end.
+  - Write parse_guess(text, low, high), which returns the number or None, and use it in the round.
+  - Add the levels, the random number, repeated guesses and "Play again?".
+  - Write the remaining tests and the README.
+milestones:
+  - id: m1
+    title: One round with a known number
+    description: The secret number is always 42, so you always know the right answer while you build.
+    acceptance:
+      - 'compare(42, 41) returns "too low", compare(42, 43) returns "too high" and compare(42, 42) returns "correct".'
+      - 'In a round with the guesses 50, 25 and 42 the program answers "too high", "too low" and then says that 3 attempts were needed.'
+      - The round ends directly after the right guess and does not ask again.
+  - id: m2
+    title: Attempts and careful input
+    description: The game has an end, and strange input does not disturb it.
+    acceptance:
+      - After 7 wrong guesses the round ends and the secret number is shown.
+      - "The inputs `abc`, `4.5`, `-3`, `0`, `101` and an empty line each get a friendly message, cost no attempt and never cause a traceback."
+      - The numbers 1 and 100 are accepted as guesses.
+      - A number that was already tried is reported and costs no attempt.
+  - id: m3
+    title: Levels, chance and several rounds
+    description: From one round to a real game.
+    acceptance:
+      - "The player chooses easy, normal or hard; anything else leads to the question being asked again."
+      - The secret number is random and always lies inside the range of the chosen level.
+      - '"Play again?" with y starts a new round with a new number and full attempts; n ends the program.'
+      - At the end the program shows the number of rounds, the number of wins and the smallest number of attempts per level that was won.
+  - id: m4
+    title: Tests and README
+    description: Show that it works, and explain it to somebody who has never seen it.
+    acceptance:
+      - "`python test_game.py` prints `all tests passed` and contains at least 10 checks."
+      - "The tests check both ends of the range (1 and 100), the values just outside (0 and 101), letters and an empty text."
+      - A test calls the function for the random number 1000 times and checks that every number lies inside the range.
+      - The README explains how to start the program, the rules and one example round.
+      - The README answers the question why 7 attempts are always enough for 1 to 100 if you guess the middle each time.
+readme: |
+  # Number Guessing Game
+
+  A guessing game for the terminal with three levels, written in Python.
+
+  ## Start
+  ```bash
+  python play.py
+  ```
+
+  ## Rules
+  | Level | Range | Attempts |
+  |---|---|---|
+  | easy | 1-50 | 10 |
+  | normal | 1-100 | 7 |
+  | hard | 1-500 | 9 |
+
+  ## Example round
+  (copy a round from your terminal)
+
+  ## Tests
+  ```bash
+  python test_game.py
+  ```
+
+  ## Why 7 attempts are enough
+  (your explanation: how many numbers are left after each guess in the middle?)
+
+  ## What I learned
+reviewChecklist:
+  - Somebody else has played the game and tried to break it with strange input.
+  - "compare and parse_guess contain neither print nor input."
+  - No function is longer than about 25 lines, and every name says what it means.
+  - The numbers 7, 10, 50, 100 and 500 are written in exactly one place in the program.
+  - The loop for the attempts ends in both cases, after a win and after the last attempt.
+  - All tests pass, and at least one of them failed once while you were building (so you know that it can).
+  - Every milestone has its own Git commit with a clear message.

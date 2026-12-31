@@ -1,0 +1,98 @@
+id: cf-data-representation-ch-twos-complement
+title: Two's complement in both directions
+module: cf-data-representation
+type: write-code
+difficulty: medium
+minutes: 25
+objective: Encode signed whole numbers in a fixed number of bits, decode them again and detect overflow.
+lessons: [cf-data-representation]
+language: python
+instructions: |
+  A small device stores signed whole numbers in two's complement. Write the translator for its engineers.
+
+  Each non-empty line of **stdin** is one command:
+
+  * `encode <number> <bits>`: print the number in two's complement with exactly that many bits. If the number does not fit,
+    print `overflow, range <low> to <high>`.
+  * `decode <pattern>`: print the signed value of the bit pattern. The number of characters is the number of bits.
+
+  Example:
+
+  ```text
+  encode -5 8
+  decode 11111011
+  encode 200 8
+  ```
+
+  ```text
+  11111011
+  -5
+  overflow, range -128 to 127
+  ```
+
+  The number of bits is between 2 and 64. Spaces inside a pattern do not occur.
+starter: |
+  import sys
+
+  for line in sys.stdin:
+      parts = line.split()
+      if not parts:
+          continue
+      if parts[0] == "encode":
+          number, bits = int(parts[1]), int(parts[2])
+          print(f"{number:0{bits}b}")
+      else:
+          print(int(parts[1], 2))
+hints:
+  - "Calculate the range first: n bits have 2 ** n patterns, and half of them are negative."
+  - "A negative number uses the pattern of number + 2 ** bits. For -5 and 8 bits this is 251."
+  - "For decoding, look at the first character. If it is 1, the unsigned value is too large by exactly 2 ** bits."
+tests:
+  - name: the example
+    input: "encode -5 8\ndecode 11111011\nencode 200 8\n"
+    expected: "11111011\n-5\noverflow, range -128 to 127"
+  - name: positive numbers keep zeros in front
+    input: "encode 5 8\ndecode 00000101\nencode 0 4\n"
+    expected: "00000101\n5\n0000"
+  - name: the borders of the range
+    input: "encode 127 8\nencode 128 8\nencode -128 8\nencode -129 8\n"
+    expected: "01111111\noverflow, range -128 to 127\n10000000\noverflow, range -128 to 127"
+    hidden: true
+  - name: the width decides the value
+    input: "decode 101\ndecode 0101\ndecode 1111111111111111\n"
+    expected: "-3\n5\n-1"
+    hidden: true
+  - name: smallest and largest width
+    input: "encode -2 2\nencode 2 2\n\nencode -9223372036854775808 64\n"
+    expected: "10\noverflow, range -2 to 1\n1000000000000000000000000000000000000000000000000000000000000000"
+    hidden: true
+explanation: |
+  With n bits the range is `-2 ** (n - 1)` to `2 ** (n - 1) - 1`. It is not symmetric, because zero takes one of the patterns
+  that begin with 0.
+
+  `number % 2 ** bits` gives the right pattern for positive and negative numbers alike: 5 % 256 is 5, and -5 % 256 is 251. In
+  Python the result of `%` with a positive divisor is never negative. In Java or C it would be -5, so there you must add
+  the 256 yourself.
+
+  Decoding is the way back: if the first bit is 1, subtract `2 ** bits`. The pattern `101` is -3 with three bits, but
+  `0101` is 5. Without the width a bit pattern has no value.
+solution: |
+  import sys
+
+  for line in sys.stdin:
+      parts = line.split()
+      if not parts:
+          continue
+      if parts[0] == "encode":
+          number, bits = int(parts[1]), int(parts[2])
+          low, high = -2 ** (bits - 1), 2 ** (bits - 1) - 1
+          if low <= number <= high:
+              print(f"{number % 2 ** bits:0{bits}b}")
+          else:
+              print(f"overflow, range {low} to {high}")
+      else:
+          pattern = parts[1]
+          value = int(pattern, 2)
+          if pattern[0] == "1":
+              value -= 2 ** len(pattern)
+          print(value)

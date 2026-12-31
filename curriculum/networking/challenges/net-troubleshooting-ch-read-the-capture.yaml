@@ -1,0 +1,44 @@
+id: net-troubleshooting-ch-read-the-capture
+title: "Six lines that find the fault"
+module: net-troubleshooting
+type: code-reading
+difficulty: medium
+minutes: 12
+objective: "Conclude from a short packet capture in which direction the packets get lost."
+lessons: [net-troubleshooting]
+language: text
+instructions: |
+  Since a change to the network last night, the branch in Rangpur (`10.50.1.0/25`) can no longer open the stock application at the head office. The browser waits
+  and finally reports a **timeout**. The application runs on `10.60.0.10`, port 8443. Employees at the head office use it without problems.
+
+  You record the traffic **on the server** while somebody in Rangpur (`10.50.1.23`) opens the page. In this notation, `[S]` is a SYN, `[S.]` a SYN-ACK,
+  `[.]` an ACK and `[R]` an RST.
+code: |
+  09:00:01.000  10.50.1.23.51844 > 10.60.0.10.8443: Flags [S],  seq 812
+  09:00:01.000  10.60.0.10.8443 > 10.50.1.23.51844: Flags [S.], seq 4410, ack 813
+  09:00:02.012  10.50.1.23.51844 > 10.60.0.10.8443: Flags [S],  seq 812
+  09:00:02.012  10.60.0.10.8443 > 10.50.1.23.51844: Flags [S.], seq 4410, ack 813
+  09:00:04.028  10.50.1.23.51844 > 10.60.0.10.8443: Flags [S],  seq 812
+  09:00:04.028  10.60.0.10.8443 > 10.50.1.23.51844: Flags [S.], seq 4410, ack 813
+question: "Which conclusion fits the capture?"
+options:
+  - "The application is not running on port 8443, so the server refuses the connection"
+  - "The requests from Rangpur do not reach the server, because a firewall on the way there blocks them"
+  - "The requests arrive and the server answers, but the answers do not reach the PC. Look at the way back: the route to 10.50.1.0/25 or a firewall in this direction"
+  - "The connection is established, but the application is too slow, so the browser gives up"
+answer: 2
+hints:
+  - "The capture was made on the server. What does it mean that the lines with [S] appear here at all?"
+  - "Why does the PC send the same SYN with the same sequence number again?"
+  - "A complete handshake has three steps. Which one is missing?"
+explanation: |
+  The SYN of the PC appears in a capture on the server, so the way **there** works. The server answers at once with a SYN-ACK. But the PC repeats the same SYN after about one and
+  then two more seconds, which it only does if it has not received an answer. The third step, the ACK, never comes. So the answers get lost on the way **back**.
+
+  * **Not running**: then the server would answer with `[R]`, and the browser would report "refused" at once, not after a long wait.
+  * **Blocked on the way there**: then you would see no line at all here.
+  * **Slow application**: this comes only after a complete handshake, and there is none.
+
+  Next step: on the server and on each router towards Rangpur, check the route for `10.50.1.0/25`. After "a change to the network last night", a missing return
+  route is the first suspect. Colleagues at the head office notice nothing, because their way back does not use this route. To prove it, capture on
+  the PC as well: there you should see the three SYNs and no SYN-ACK.

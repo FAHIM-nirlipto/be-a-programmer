@@ -1,0 +1,54 @@
+id: cf-hardware-parts-ch-ranking-script
+title: The shop's laptop ranking
+module: cf-hardware-parts
+type: code-reading
+difficulty: medium
+minutes: 12
+objective: Read a scoring script, calculate its result and find the wrong idea about hardware inside it.
+lessons: [cf-hardware-parts]
+language: python
+instructions: |
+  An online shop shows a "performance score" beside each laptop. Customers complain: the laptop with the highest score feels
+  slow with a browser, a video call and a spreadsheet open together. You receive the script.
+
+  Read it, calculate both scores on paper, and find the reason for the complaints. You do not have to change the
+  code.
+code: |
+  laptops = [
+      {"name": "Laptop A", "cores": 6, "ram_gb": 16, "storage_gb": 256, "storage": "NVMe SSD"},
+      {"name": "Laptop B", "cores": 4, "ram_gb": 4, "storage_gb": 1000, "storage": "hard disk"},
+  ]
+
+
+  def performance_score(laptop):
+      total_gb = laptop["ram_gb"] + laptop["storage_gb"]
+      return laptop["cores"] * 10 + total_gb
+
+
+  ranking = sorted(laptops, key=performance_score, reverse=True)
+  for place, laptop in enumerate(ranking, start=1):
+      print(place, laptop["name"], performance_score(laptop))
+question: Why does the slower laptop get the higher score?
+options:
+  - "reverse=True puts the smallest score first, so the ranking is upside down."
+  - "The script adds RAM and storage capacity as if they were the same thing, so a big slow disk outweighs memory and cores."
+  - "The number of cores is multiplied by 10, which makes the CPU far too important in the result."
+  - "The script does not read the clock speed, and without it no comparison of laptops is possible."
+answer: 1
+hints:
+  - "Calculate total_gb for both laptops first. How much of each total comes from RAM?"
+  - "Compare the two terms of the score. Which one is around a hundred points, and which one can reach a thousand?"
+  - "Look for a field in the data that the function never reads."
+explanation: |
+  Laptop A gets 6 × 10 + (16 + 256) = **332**. Laptop B gets 4 × 10 + (4 + 1000) = **1044**, so B is in first place.
+
+  Of the 1044 points, 1000 are disk capacity. Capacity says how many files fit, not how fast the machine works. The 4 GB of
+  RAM, the real reason for the slowness with several programs open, add only 4 points. The type of storage is
+  in the data, but the function ignores it, although a hard disk is much slower than an NVMe SSD.
+
+  * `reverse=True` sorts from high to low, and that is correct for a ranking.
+  * The factor 10 gives the CPU at most 60 points here. It has too little weight, not too much.
+  * The clock speed is missing, but this does not explain the order. Clock speeds of different CPU models cannot be
+    compared directly anyway.
+
+  A better page would not invent one number. It would say which jobs each laptop is good for.

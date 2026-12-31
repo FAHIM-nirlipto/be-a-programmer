@@ -1,0 +1,339 @@
+title: "ইলেকট্রনিক সার্কিট ইন্টারভিউ"
+questions:
+  - id: elec-iq-1
+    question: "কারিগরি জ্ঞান নেই এমন একজনকে voltage, current আর resistance বুঝিয়ে বলুন। Multimeter দিয়ে voltage ও current কীভাবে মাপেন?"
+    keyPoints:
+      - "voltage = দুই বিন্দুর মাঝের ঠেলা"
+      - "current = একটি বিন্দু দিয়ে প্রতি সেকেন্ডে যাওয়া চার্জ"
+      - "voltage মাপা হয় parallel-এ, current series-এ"
+      - "current range-এ meter কখনো ব্যাটারির দুই মাথায় নয়"
+      - "resistance শুধু power বন্ধ রেখে"
+    answer: |
+      আমি পানির পাইপের উদাহরণ দিই। **Voltage** হলো দুই বিন্দুর চাপের পার্থক্য, **current** হলো প্রতি সেকেন্ডে কতটা পানি যায়, আর **resistance** হলো পাইপ কতটা সরু। Voltage-এর জন্য সবসময় দুটি বিন্দু লাগে, তাই "5 V" মানে
+      0 V-এর তুলনায় 5 V।
+
+      Voltage মাপি **parallel-এ**: সার্কিট যেমন আছে তেমনই থাকে, probe দুটি দুই বিন্দুতে ধরি। Current মাপি **series-এ**: সার্কিট কেটে current-কে meter-এর ভেতর দিয়ে যেতে দিই। Current range-এ meter-এর resistance প্রায় শূন্য। ওই অবস্থায়
+      ব্যাটারির দুই মাথায় ধরলে short circuit হয়ে যায়। তাই প্রতিবার current মাপার পর লাল lead আবার voltage-এর ঘরে ফিরিয়ে রাখি। Resistance মাপি শুধু power বন্ধ করে, আর সম্ভব হলে যন্ত্রাংশের এক পা খুলে।
+  - id: elec-iq-2
+    question: "5 V-এ একটি লাল LED জুড়তে চান। Resistor বাছুন, আর সেটি না থাকলে কী হয় ব্যাখ্যা করুন।"
+    keyPoints:
+      - "LED রেখে দেয় প্রায় 2 V"
+      - "R = (5 - 2) / I"
+      - "300 ohm, নেব 330 ohm"
+      - "power যাচাই"
+      - "LED নিজের current সীমিত করে না"
+    answer: |
+      আমি ধরছি forward voltage 2 V আর current 10 mA, দুটোই datasheet-এ মিলিয়ে নিতে হবে:
+
+      ```text
+      R = (5 V - 2 V) / 0.010 A = 300 ohm   ->  E12 value 330 ohm
+      I = 3 V / 330 ohm         = 9.1 mA
+      P = 3 V x 9.1 mA          = 27 mW     ->  a 0.25 W resistor is enough
+      ```
+
+      LED ওহমের সূত্র মানে না। Forward voltage পেরোলেই তার current খুব খাড়াভাবে বাড়ে। তাই resistor না থাকলে current আটকায় শুধু supply নিজে, আর LED বা pin নষ্ট হয়। নীল বা সাদা LED-তে প্রায় 3 V লাগে, তখন আবার হিসাব করি, কারণ
+      resistor-এর ভাগে থাকে মাত্র 2 V।
+  - id: elec-iq-3
+    question: "5 V-এ দুটি 10 kilo-ohm resistor-এর divider-এর 2.5 V দেওয়ার কথা। 10 kilo-ohm load লাগিয়ে মাপলেন 1.67 V। দুইভাবে ব্যাখ্যা করুন।"
+    keyPoints:
+      - "load নিচের resistor-এর parallel-এ"
+      - "10k parallel 10k = 5k"
+      - "Thevenin: 2.5 V আর 5 kilo-ohm"
+      - "দুটোতেই 1.67 V"
+      - "ছোট resistor অথবা buffer"
+    answer: |
+      **Series ও parallel ধরে:** load আছে নিচের resistor-এর parallel-এ। 10k আর 10k parallel-এ হয় 5k। তাই voltage 5 V x 5 / (10 + 5) = 1.67 V।
+
+      **Thevenin ধরে:** output থেকে দেখলে divider হলো 2.5 V-এর একটি উৎস, যার ভেতরের resistance 10k parallel 10k = 5k। 10k load-এ পাওয়া যায় 2.5 V x 10 / (5 + 10) = 1.67 V। সুবিধা হলো, নতুন কোনো load এলে শুধু এই শেষ লাইনটাই আবার করতে হয়।
+
+      অর্থাৎ মাপ ঠিক আছে, সার্কিটের ওপর load পড়েছে। সমাধান: ছোট resistor (তাতে ব্যাটারির current বেশি যায়), অন্তত দশ গুণ বেশি resistance-এর load, কিংবা buffer হিসেবে একটি op-amp। Divider কোনো power supply নয়। যে load-এর current বদলায়,
+      তার জন্য আমি regulator নিই।
+  - id: elec-iq-4
+    question: "Kirchhoff-এর দুটি সূত্র বলুন। তিনটি resistor যে node-এ মিলেছে, তার voltage এগুলো দিয়ে কীভাবে বের করবেন?"
+    keyPoints:
+      - "node-এ ঢোকা current-এর যোগফল শূন্য"
+      - "একটি loop-এর voltage-এর যোগফল শূন্য"
+      - "একটি reference node বাছা"
+      - "অজানা voltage দিয়ে প্রতিটি current লেখা"
+      - "current-এর যোগফল দিয়ে যাচাই"
+    answer: |
+      **Current-এর সূত্র** বলে, node-এ যত current ঢোকে ততটাই বেরোয়, কারণ সেখানে চার্জ জমে থাকে না। **Voltage-এর সূত্র** বলে, বন্ধ একটি loop ঘুরে এলে সব voltage-এর যোগফল শূন্য, কারণ শক্তি সংরক্ষিত থাকে।
+
+      Node-এর জন্য 0 V-কে reference ধরি আর প্রতিটি current লিখি অজানা voltage V দিয়ে। উদাহরণ: 5 V থেকে 10k, 0 V-এ 10k, আর 5 V-এ থাকা একটি op-amp output থেকে 100k:
+
+      ```text
+      (5 - V) / 10k  +  (5 - V) / 100k  =  V / 10k
+      multiply by 100k:   50 - 10 V + 5 - V = 10 V
+      55 = 21 V    ->    V = 2.62 V
+      ```
+
+      যাচাই: ঢোকে 0.238 mA + 0.024 mA, বেরোয় 0.262 mA। কোনো current ঋণাত্মক এলে সেটা ভুল নয়, আমি যে দিক ধরেছিলাম সে শুধু তার উল্টো দিকে যাচ্ছে। এটি আসলে hysteresis-সহ একটি comparator-এর ওপরের threshold।
+  - id: elec-iq-5
+    question: "RC সার্কিটের time constant কী? বাস্তব একটি ব্যবহার বলুন, আর inductor হলে কী আলাদা হয় তা-ও।"
+    keyPoints:
+      - "tau = R x C"
+      - "এক tau-তে 63 শতাংশ, পাঁচ tau-তে প্রায় 99 শতাংশ"
+      - "দেরি, filter, debounce"
+      - "capacitor: voltage লাফ দিতে পারে না"
+      - "inductor: current লাফ দিতে পারে না"
+    answer: |
+      Time constant হলো tau = R x C। এক tau পরে capacitor শেষ voltage-এর 63 শতাংশে পৌঁছায়, পাঁচ tau পরে 99 শতাংশের বেশি চার্জ হয়। 10 kilo-ohm আর 10 microfarad হলে tau 100 ms, তাই লাগে প্রায় আধা সেকেন্ড।
+
+      ব্যবহার: চালু করার পর reset একটু দেরিতে ছাড়া, button debounce করা, ADC-র আগে low-pass filter। Chip-এর পাশের decoupling capacitor-ও একই গুণ কাজে লাগায়: supply সাড়া দেওয়ার আগের মুহূর্তটুকু সে-ই current দেয়।
+
+      Capacitor-এ **voltage** লাফ দিতে পারে না, inductor-এ **current** পারে না। Inductor-এর time constant L / R। এ জন্যই relay coil বন্ধ করলে voltage-এর ঝাঁকুনি তৈরি হয়, আর flyback diode লাগে।
+  - id: elec-iq-6
+    question: "মেইন লাইন 220 V, 50 Hz। 220 V মানে কী, আর peak কত? আলাদা প্রশ্ন: সেন্সরের সিগন্যালের জন্য সহজ একটি low-pass filter কীভাবে হিসাব করবেন?"
+    keyPoints:
+      - "220 V হলো RMS মান"
+      - "peak প্রায় 311 V"
+      - "RMS = DC-র সমান তাপ"
+      - "f = 1 / (2 pi R C)"
+      - "cut-off frequency-তে 71 শতাংশ"
+    answer: |
+      220 V হলো **RMS মান**: 220 V DC-তে heater যতটা গরম হতো, ততটাই হয়। Sine-এর peak তার চেয়ে 2-এর বর্গমূল গুণ বেশি, তাই প্রায় 311 V। Rectifier-এর পরের যন্ত্রাংশ এই peak-ই পায়। এটা আমি জানি তত্ত্ব হিসেবে; মেইন লাইনের কাজ ছেড়ে দিই দক্ষ
+      ইলেকট্রিশিয়ানের হাতে।
+
+      সেন্সরের জন্য series-এ একটি resistor আর 0 V-এর দিকে একটি capacitor নিই। Cut-off frequency f = 1 / (2 x pi x R x C)। 1.6 kilo-ohm আর 100 nF-এ তা প্রায় 995 Hz। সেখানেও amplitude থাকে 71 শতাংশ, আর এর ওপরে frequency দশ গুণ হলে amplitude প্রায় দশ ভাগের এক ভাগে নামে।
+
+      Cut-off রাখি আমার দরকারি দ্রুততম সিগন্যালের ওপরে আর noise-এর বেশ নিচে। তাপমাত্রার জন্য কয়েক hertz-ই যথেষ্ট হতে পারে। ADC থাকলে sampling rate-এর অর্ধেকের ওপরের সবকিছু filter-কে সরাতে হবে, নইলে সেই noise ধীর এক ভুয়া সিগন্যাল হয়ে দেখা দেয়।
+  - id: elec-iq-7
+    question: "মেইন সকেট থেকে স্থির 5 V পর্যন্ত পথটা তত্ত্ব অনুযায়ী বর্ণনা করুন। Ripple কীভাবে আন্দাজ করেন?"
+    keyPoints:
+      - "transformer, bridge, capacitor, regulator"
+      - "peak থেকে দুটি diode বাদ"
+      - "ripple = I / (f x C), f = 100 Hz"
+      - "সর্বনিম্ন বিন্দু output ও dropout-এর যোগফলের ওপরে"
+      - "আধুনিক adapter উঁচু frequency-তে switch করে"
+    answer: |
+      ক্লাসিক পথ: transformer voltage কমায় আর আলাদা রাখে, bridge rectifier দুটি অর্ধতরঙ্গকেই ঢেউ বানায়, capacitor খাদ ভরাট করে, আর বাকিটুকু সরায় regulator।
+
+      ```text
+      9 V RMS  ->  peak 12.7 V  ->  minus 2 diodes: 11.3 V
+      ripple = I / (f x C) = 0.3 A / (100 Hz x 3300 uF) = 0.9 V
+      lowest point: 10.4 V, enough for a 7805 (needs about 7 to 7.5 V)
+      ```
+
+      f এখানে 100 Hz, কারণ bridge 50 Hz-এর দুটি অর্ধতরঙ্গই কাজে লাগায়। Load বাড়লে ripple বাড়ে, capacitor বড় হলে কমে।
+
+      এখনকার বেশির ভাগ adapter মেইনকে সরাসরি rectify করে, তারপর উঁচু frequency-তে switch করে। এতে transformer ছোট হয়, অপচয়ও কমে। এমন যন্ত্র আমি কখনো খুলব না: প্লাগ খোলার পরেও তার capacitor-এ বিপজ্জনক voltage থাকতে পারে। নিজের প্রজেক্টে আমি 5 V output-এর তৈরি
+      adapter ব্যবহার করি।
+  - id: elec-iq-8
+    question: "একটি ডিভাইস 12 V ব্যাটারি থেকে 7805 হয়ে চলে, নেয় 400 mA। কয়েক মিনিট পর সেটি restart নেয়, আর এটাই বারবার হতে থাকে। কীভাবে এগোবেন?"
+    keyPoints:
+      - "সময়ের সঙ্গে input ও output মাপা"
+      - "তাপের হিসাব: 7 V x 0.4 A = 2.8 W"
+      - "thermal shutdown"
+      - "সমাধান হিসেবে buck converter"
+      - "যন্ত্রাংশ বদলানোর আগে কারণ নিশ্চিত করা"
+    answer: |
+      আগে ধরনটা দেখি। "চলে, কয়েক মিনিট পর থামে, নিজেই ফিরে আসে", শুনলেই তাপমাত্রার কথা মনে হয়। তারপর আন্দাজ না করে মাপি: থামার মুহূর্তে input voltage, output voltage আর current। Input যদি 12 V-ই থাকে আর output উধাও হয়, সমস্যা regulator-এ।
+
+      হিসাবও মেলে: (12 - 5) V x 0.4 A = 2.8 W। Heat sink ছাড়া TO-220 প্রতি ওয়াটে প্রায় 50 থেকে 65 ডিগ্রি বেশি গরম হয়, মানে সীমার অনেক ওপরে। **Thermal shutdown** তাকে বাঁচায়, সে ঠান্ডা হয়, আবার চালু হয়।
+
+      নিশ্চিত হতে load কমাই, কিংবা ছোট fan দিয়ে regulator ঠান্ডা করি। থামার আগের সময়টা লম্বা হলে কারণ পরিষ্কার। সমাধান হিসেবে নিই buck converter, কারণ তার অপচয় অনেক কম। Heat sink-ও চলে, কিন্তু ব্যাটারি তাড়াতাড়ি ফুরোয়। আর input-টাই যদি পড়ে যেত, তাহলে দেখতাম
+      ব্যাটারি, তার আর connector।
+  - id: elec-iq-9
+    question: "5 V microcontroller-এর একটি pin দিয়ে এমন relay চালাতে হবে যার coil নেয় 70 mA। কী কী যন্ত্রাংশ লাগবে, হিসাবই বা কীভাবে করবেন?"
+    keyPoints:
+      - "NPN বা MOSFET দিয়ে low-side switch"
+      - "base current = load / 10"
+      - "560 ohm base resistor"
+      - "flyback diode, cathode প্লাসের দিকে"
+      - "ground এক, load-এর current pin দিয়ে নয়"
+    answer: |
+      Pin 70 mA দিতে পারে না, তাই coil-এর ground-এর দিকে একটি NPN transistor বসাই:
+
+      ```text
+      base current    70 mA / 10             = 7 mA
+      base resistor   (5 V - 0.7 V) / 7 mA   = 614 ohm  ->  560 ohm
+      real current    4.3 V / 560 ohm        = 7.7 mA   (fine for the pin)
+      ```
+
+      হিসাবে gain ধরি 10, datasheet-এর hFE নয়, কারণ transistor-কে পুরোপুরি **saturated** হতে হবে। Coil-এর দুই মাথায় বসে **flyback diode**, cathode +5 V-এর দিকে, নইলে বন্ধ করার সময় voltage-এর ঝাঁকুনি আসে। Coil-এর supply আর microcontroller-এর ground জোড়া থাকে।
+
+      Current আরও বেশি হলে নিতাম এমন N-channel MOSFET, যার RDS(on) আমার gate voltage-এ উল্লেখ করা আছে, সঙ্গে gate থেকে source-এ 10 kilo-ohm resistor। Relay-র contact কী চালু-বন্ধ করবে, সেটা আলাদা প্রশ্ন। আমার প্রজেক্টে তা কম voltage-এর কিছু, মেইন লাইন নয়।
+  - id: elec-iq-10
+    question: "ছোট একটি motor চালু হলেই microcontroller reset নেয়। প্রোগ্রাম ঠিক আছে। কী কী কারণ হতে পারে, আর সেগুলো আলাদা করবেন কীভাবে?"
+    keyPoints:
+      - "শুরুর current-এ supply পড়ে যায়"
+      - "flyback diode নেই বা উল্টো"
+      - "একই ground তার ভাগ করা"
+      - "চালুর মুহূর্তে 5 V লাইন মাপা"
+      - "আলাদা supply, decoupling, এক বিন্দুতে ground"
+    answer: |
+      আমার প্রধান সন্দেহ তিনটি:
+
+      1. **Supply পড়ে যাচ্ছে।** চালু হওয়ার সময় motor স্বাভাবিকের কয়েক গুণ current নেয়। দুর্বল ব্যাটারি, USB port বা সরু তার হলে 5 V এতটা নামে যে brown-out reset কাজ করে।
+      2. **Voltage-এর ঝাঁকুনি।** Flyback diode নেই, উল্টো লাগানো, কিংবা অনেক দূরে।
+      3. **Ground-এর পথ এক।** Motor-এর current যাচ্ছে controller-এর ground তার দিয়ে, তাই সেখানে "0 V" আর 0 V থাকছে না।
+
+      একটা একটা করে আলাদা করি। Chip যদি **reset-এর কারণ** জমা রাখে, আগে সেটা পড়ি। তারপর motor-কে নিজের ব্যাটারি দিই, শুধু ground জোড়া রাখি। Reset বন্ধ হলে দোষ ছিল supply-র। Motor চালুর সময় একেবারে chip-এর গায়ে 5 V লাইনটা oscilloscope-এ দেখি, কারণ
+      multimeter এর জন্য খুব ধীর। Motor-এর জায়গায় কাছাকাছি current-এর একটি বাতি বসালে বোঝা যায় coil-এর কোনো ভূমিকা আছে কি না।
+
+      সাধারণ সমাধান: motor-এর জন্য আলাদা supply বা বড় buffer capacitor, chip-এর একদম পাশে 100 nF, motor-এর কাছেই diode, আর motor ও logic-এর ground এক বিন্দুতে মেলানো। PWM ধীরে ধীরে বাড়ালে শুরুর current-ও কমে।
+  - id: elec-iq-11
+    question: "একটি সেন্সর দেয় 0 থেকে 0.6 V, আর আপনার ADC মাপে 3.3 V পর্যন্ত। Amplifier-এর নকশা করুন। Op-amp-এর কোন কোন সীমা যাচাই করবেন?"
+    keyPoints:
+      - "non-inverting amplifier"
+      - "সর্বোচ্চ gain 5.5"
+      - "39k আর 10k দেয় 4.9"
+      - "output swing, offset, bandwidth"
+      - "ADC input-এর সুরক্ষা"
+    answer: |
+      Gain সর্বোচ্চ হতে পারে 3.3 / 0.6 = 5.5। আমি নিচ্ছি non-inverting amplifier, Rf = 39 kilo-ohm আর Rg = 10 kilo-ohm:
+
+      ```text
+      gain = 1 + 39 / 10 = 4.9        0.6 V x 4.9 = 2.94 V   (89 % of the range)
+      ```
+
+      এরপর বাস্তব সীমাগুলো দেখি। **Output swing**: 3.3 V-এ LM358 ওঠে মাত্র প্রায় 1.8 V পর্যন্ত, তাই চলবে না। আমি নিই rail-to-rail op-amp, তা-ও 3.3 V-এ। এতে output কখনো ADC-র সীমা ছাড়াতেও পারবে না। **Input offset**: 4 mV-র ভুল output-এ গিয়ে হতো প্রায় 20 mV। সেটা বেশি হলে calibrate
+      করি, নয়তো আরও নিখুঁত chip নিই। **Bandwidth**: gain bandwidth product-কে 4.9 দিয়ে ভাগ করলে যা থাকে, তা আমার সিগন্যালের চেয়ে অনেক বেশি হতে হবে।
+
+      সবশেষে, resistor-এর tolerance আছে। 1 শতাংশের resistor-এ gain সর্বোচ্চ প্রায় 1.6 শতাংশ এদিক-ওদিক হয়, তারপরও 3.3 V থেকে যথেষ্ট দূরে থাকি।
+  - id: elec-iq-12
+    question: "Combinational আর sequential logic-এর তফাত কী? NAND-কে universal gate বলা হয় কেন?"
+    keyPoints:
+      - "combinational: শুধু এখনকার input"
+      - "sequential: input আর জমা রাখা state"
+      - "একদিকে adder ও multiplexer, অন্যদিকে counter ও register"
+      - "NAND দিয়ে NOT, AND, OR বানানো যায়"
+      - "ছোট করতে Karnaugh map"
+    answer: |
+      **Combinational** logic-এ output নির্ভর করে শুধু এখনকার input-এর ওপর, যেমন adder, multiplexer বা decoder-এ। **Sequential** logic-এর স্মৃতিও আছে, তাই একই input-এ আলাদা ফল আসতে পারে, যেমন counter বা register-এ। Processor দুটোই ব্যবহার করে: combinational logic হিসাব করে, আর
+      clock edge-এ flip-flop ফলটা জমা রাখে।
+
+      NAND universal, কারণ তা দিয়ে বাকি সব gate বানানো যায়। দুই input একসঙ্গে জুড়লে সেটা NOT। NAND-এর পরে এই NOT বসালে AND। আর De Morgan অনুযায়ী, দুই input উল্টে দেওয়া NAND হলো OR: `(A'·B')' = A + B`।
+
+      সার্কিটের নকশা করতে হলে আমি truth table লিখি, Karnaugh map দিয়ে ছোট করি, আর শেষে প্রতিটি সারি পরীক্ষা করি। Map-এ কিনারা পেরোনো group-ও খুঁজি, কারণ সেগুলো সহজে চোখ এড়ায়।
+  - id: elec-iq-13
+    question: "Full adder-এর একটি ফাংশন লিখুন, আর তা দিয়ে সমান দৈর্ঘ্যের দুটি binary সংখ্যা যোগ করুন। কোন কোন test case বাছবেন?"
+    keyPoints:
+      - "sum = a xor b xor c"
+      - "carry = ab or c(a xor b)"
+      - "শুরু সবচেয়ে ছোট bit থেকে"
+      - "সব ধাপ পেরোনো একটি carry পরীক্ষা করা"
+      - "শেষ carry-ও ফলের অংশ"
+    answer: |
+      ```python
+      def full_adder(a, b, c):
+          half = a ^ b
+          return half ^ c, (a & b) | (c & half)
+
+      def add(x, y):
+          carry, out = 0, ""
+          for p, q in zip(reversed(x), reversed(y)):
+              s, carry = full_adder(int(p), int(q), carry)
+              out = str(s) + out
+          return out, carry
+
+      print(add("0111", "0001"))   # ('1000', 0)
+      print(add("1111", "0001"))   # ('0000', 1)
+      ```
+
+      সবচেয়ে চেনা ভুল হলো `carry = a & b`। কোনো carry সামনে পাঠাতে না হলে সব টেস্টেই এটা ঠিক চলে, তাই আমি বাছি `1111 + 0001`, যেখানে carry সব ধাপ পেরোয়। তারপর পরীক্ষা করি এক bit, দুটি সংখ্যাই শুধু 1 দিয়ে, আর চার bit হলে সোজা 256টি সমন্বয়ই সাধারণ যোগের সঙ্গে মিলিয়ে।
+
+      Hardware-এ bit যত বাড়ে, carry-র সময়ও তত বাড়ে। Ripple-carry adder-এর দুর্বলতা এখানেই, আর carry look-ahead এ জন্যই এসেছে।
+  - id: elec-iq-14
+    question: "Latch আর flip-flop-এর তফাত কী? Setup time, hold time আর metastability মানে কী?"
+    keyPoints:
+      - "enable থাকা পর্যন্ত latch স্বচ্ছ"
+      - "flip-flop মান নেয় edge-এ"
+      - "edge-এর আগে ও পরে ডেটা স্থির"
+      - "period >= clk-to-q + logic + setup"
+      - "synchroniser হিসেবে দুটি flip-flop"
+    answer: |
+      Enable input সক্রিয় থাকা পর্যন্ত **latch** স্বচ্ছ: output চলে input-এর পিছু পিছু। **Flip-flop** মান নেয় শুধু clock edge-এ। Shift register-এ এতেই সব ঠিক হয়ে যায়। স্বচ্ছ latch থাকলে একটি bit একবারে কয়েক ধাপ পেরিয়ে যেত।
+
+      **Setup time** হলো edge-এর আগে কতক্ষণ ডেটা স্থির থাকতে হবে, **hold time** হলো edge-এর পরে কতক্ষণ। এখান থেকেই আসে সর্বোচ্চ clock: period >= flip-flop-এর delay + logic + setup time। 15 + 20 + 5 ns হলে 40 ns, মানে 25 MHz। Clock ধীর করলে setup-এর সমস্যা মেটে, hold-এর সমস্যা কখনো মেটে না, কারণ
+      hold period-এর ওপর নির্ভর করে না।
+
+      কোনো সিগন্যাল এই সময়গুলো না মানলে flip-flop কিছুক্ষণ সিদ্ধান্তহীন থাকতে পারে: এটাই **metastability**। Button-এর মতো বাইরের সিগন্যাল যেকোনো সময় এটা ঘটাতে পারে। তাই সেগুলো পরপর দুটি flip-flop পার করাই। এতে ভুলের সম্ভাবনা খুব কমে যায়, তবে একেবারে শূন্য হয় না।
+  - id: elec-iq-15
+    question: "একটি button প্রতি চাপে কয়েকবার সাড়া দেয়। কারণ ব্যাখ্যা করুন, আর সফটওয়্যারে সমাধান লিখুন।"
+    keyPoints:
+      - "যান্ত্রিক contact কয়েক millisecond লাফায়"
+      - "পরপর N টি একই sample এলে তবেই মান নেওয়া"
+      - "level নয়, edge-এ সাড়া"
+      - "loop-এ লম্বা delay() নয়"
+      - "hardware বিকল্প: RC আর Schmitt trigger"
+    answer: |
+      Contact আসলে স্প্রিং। লাগার সময় কয়েক millisecond লাফায়, আর দ্রুত প্রোগ্রাম প্রতিটি লাফকে একটি চাপ ভাবে। আমি নির্দিষ্ট বিরতিতে sample নিই, আর নতুন মান মেনে নিই শুধু পরপর N টি একই sample এলে:
+
+      ```python
+      def presses(samples, n=4):
+          accepted = count = total = 0
+          for s in samples:
+              count = count + 1 if s != accepted else 0
+              if count == n:
+                  accepted, count = s, 0
+                  total += accepted
+          return total
+
+      print(presses([0, 1, 0, 1, 1, 1, 1, 1, 0, 0, 0, 0]))   # 1
+      ```
+
+      প্রতি sample 5 ms আর N = 4 হলে দেরি 20 ms, কেউ টেরও পায় না। প্রোগ্রাম গোনে 1-এ **বদলে যাওয়াটা**, তাই button চেপে ধরে রাখলে আবার গোনা হয় না। Microcontroller-এ sample নেওয়ার কাজটা করে একটি timer। `delay(20)` দিয়েও চলত, কিন্তু তাতে বাকি সব আটকে থাকে।
+
+      Hardware-এ করলে নিতাম resistor, capacitor আর Schmitt trigger input।
+  - id: elec-iq-16
+    question: "UART, I2C না SPI: কীভাবে বাছবেন? একটি 3.3 V board-কে 5 V সিগন্যালের একটি module-ও পড়তে হবে। কী খেয়াল রাখবেন?"
+    keyPoints:
+      - "UART: দুজনের মধ্যে, clock লাইন নেই"
+      - "I2C: দুই তার, address, pull-up"
+      - "SPI: দ্রুত, প্রতি ডিভাইসে একটি CS"
+      - "3.3 V pin-এ কখনো 5 V নয়"
+      - "এক দিকের জন্য divider, I2C-র জন্য level shifter"
+    answer: |
+      * **UART**-এ আছে TX আর RX, clock লাইন নেই। দুদিকে একই baud rate লাগে। GPS module আর debugging-এ ব্যবহার করি, সবসময় দুজনের মধ্যে।
+      * **I2C**-তে অনেক ডিভাইসের জন্য শুধু SDA আর SCL লাগে, প্রত্যেকের নিজের address থাকে। লাইনগুলো open drain, তাই pull-up resistor লাগে। অল্প দূরত্বে ধীর সেন্সরের জন্য ভালো।
+      * **SPI**-তে আছে একটি clock, দুটি data লাইন আর প্রতি ডিভাইসে একটি select লাইন। তিনটির মধ্যে সবচেয়ে দ্রুত, pin-ও লাগে সবচেয়ে বেশি। Display আর memory card-এর জন্য ভালো।
+
+      তাই জিজ্ঞেস করি: ডেটা কতটা, ডিভাইস কয়টি, খালি pin কয়টি, আর সেন্সরটা আদৌ কী কী পারে?
+
+      Datasheet অনুমতি না দিলে 5 V সিগন্যাল আমি সরাসরি 3.3 V pin-এ জুড়ি না। এক দিকের ধীর সিগন্যালে 1 kilo-ohm আর 1.8 kilo-ohm-এর divider-ই যথেষ্ট: 3.21 V। I2C চলে দুই দিকে, তাই সেখানে নিই level shifter; কিংবা pull-up দিই 3.3 V-এ, যদি 5 V module 3.3 V-কে 1 হিসেবে মানে আর তার নিজের
+      5 V-এর pull-up না থাকে।
+  - id: elec-iq-17
+    question: "এমন একটি পরিস্থিতির কথা বলুন, যেখানে hardware-এর কোনো কাজ আপনার জন্য নিরাপদ ছিল না, কিংবা আপনি কাউকে থামিয়েছিলেন। কী করেছিলেন?"
+    keyPoints:
+      - "সত্যিকারের ঝুঁকিসহ নির্দিষ্ট একটি ঘটনা"
+      - "কিছু ছোঁয়ার আগেই থামা"
+      - "দোষ না দিয়ে কারণ বোঝানো"
+      - "নিরাপদ বিকল্প বা দক্ষ মানুষ খুঁজে বের করা"
+      - "ভবিষ্যতের জন্য কিছু বদলানো"
+    answer: |
+      নিজের সত্যিকারের একটি ঘটনা বলুন। গড়নটা এরকম হতে পারে:
+
+      *পরিস্থিতি:* কলেজের একটি প্রজেক্টে প্রদর্শনীর আগের সন্ধ্যায় আমাদের 5 V adapter নষ্ট হয়ে গেল। এক সহপাঠী সেটা খুলে "শুধু fuse-টা" বদলাতে চাইল। *দায়িত্ব:* Electronics-এর ভার ছিল আমার, আর সকালের মধ্যে প্রজেক্ট চালু থাকতে হবে। *পদক্ষেপ:* আমি adapter-এর প্লাগ খুলে ফেললাম, বললাম
+      প্লাগ খোলার পরেও ভেতরের capacitor-এ চার্জ থাকতে পারে, আর মেইন voltage নিয়ে কাজ করার যোগ্যতা আমাদের কারও নেই। তারপর দেখলাম আসলে দরকারটা কী: 5 V আর 1 A। একটা USB power bank-ই তা দিতে পারে। আগে আমাদের current মাপলাম, 0.6 A, আর জোড়ার আগে polarity মিলিয়ে নিলাম। *ফল:* প্রদর্শনী
+      চলল power bank দিয়ে। Adapter গেল e-waste-এ, আর তখন থেকে আমাদের বাক্সে পরীক্ষা করা একটা বাড়তি supply থাকে।
+
+      ইন্টারভিউয়ার যা খোঁজেন: আপনি নিজের সীমা জানেন, সময়ের চাপেও মুখ খোলেন, আর শুধু "না" না বলে একটা সমাধানও দেন। দুর্বল উত্তর হলো সেই গল্প, যেখানে ঝুঁকিটা নেওয়াই হয়েছিল আর "ভাগ্য ভালো, কিছু হয়নি"।
+  - id: elec-iq-18
+    question: "কেস: একটি ক্লিনিক ব্যাটারিতে চলা ডিভাইস দিয়ে টিকা পরিবহনের বাক্সের তাপমাত্রা (2 থেকে 8 ডিগ্রি) নজরে রাখতে চায়। ডিভাইসটির নকশা করুন: সেন্সর, সার্কিট, প্রোগ্রাম আর power।"
+    keyPoints:
+      - "আগে চাহিদা পরিষ্কার: range, accuracy, alarm, পরিবহনের সময়"
+      - "calibrated digital সেন্সর, মান সম্ভব কি না যাচাই"
+      - "বেশির ভাগ সময় ঘুম, ব্যাটারির হিসাব"
+      - "fault নিজেই একটি alarm, সাধারণ মান নয়"
+      - "সময়সহ log, টেস্টের পরিকল্পনা, আসল কাজে certified ডিভাইস"
+    answer: |
+      আগে জিজ্ঞেস করি: পরিবহনে কত সময় লাগে, কতটা নিখুঁত হতে হবে, alarm বাজলে কে ব্যবস্থা নেবেন, আর নিয়ম অনুযায়ী **certified** ডিভাইস বাধ্যতামূলক কি না? সত্যিকারের টিকার বেলায় শেষ প্রশ্নটাই সব ঠিক করে দিতে পারে। আমি একটি prototype বানিয়ে certified logger-এর সঙ্গে মেলাতাম।
+
+      **সেন্সর:** digital আর calibrated, ভুল 1 ডিগ্রির বেশ নিচে; বসবে টিকার পাশে, বাক্সের দেয়ালে নয়। প্রতিটি মান সম্ভব কি না প্রোগ্রাম তা যাচাই করে, সেন্সরের checksum থাকলে সেটাও।
+
+      **সার্কিট:** 3.3 V microcontroller, I2C-তে pull-up সহ সেন্সর, transistor হয়ে একটি buzzer, একটি LED, debounce করা একটি button, আর log-এর জন্য একটি memory chip।
+
+      **প্রোগ্রাম:** `OK`, `WARNING`, `ALARM` আর `FAULT` নিয়ে একটি state machine। কয়েক মিনিট সীমার বাইরে থাকলে তবেই alarm, কারণ ঢাকনা একটু খোলা স্বাভাবিক। বারবার অবস্থা বদলানো ঠেকায় **hysteresis**। সেন্সর না পেলে `FAULT`, আর সেটাও জোরেশোরে জানানো হয়। প্রতিটি মান সময়সহ জমা থাকে।
+
+      **Power:** ডিভাইস ঘুমায়, প্রতি 10 মিনিটে একবার জাগে। ধরে নেওয়া মান দিয়ে একটি উদাহরণ হিসাব:
+
+      ```text
+      2 s at 80 mA every 600 s    0.267 mA on average
+      sleep current               0.020 mA
+      total                       0.287 mA  ->  2000 mAh / 0.287 mA = about 290 days in theory
+      ```
+
+      ঠান্ডায় ব্যাটারির ক্ষমতা কমে, তাই আমি এর অর্ধেক ধরে পরিকল্পনা করি আর ব্যাটারির voltage-ও মাপি।
+
+      **টেস্ট:** আগে PC-তে রেকর্ড করা মান দিয়ে সিদ্ধান্তের logic, তারপর ফ্রিজে reference থার্মোমিটারের পাশে ডিভাইসটি, তারপর তার খুলে ফেলে, আর শেষে ফুরিয়ে আসা ব্যাটারি দিয়ে।

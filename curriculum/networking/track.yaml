@@ -1,0 +1,77 @@
+id: networking
+title: Computer Networking
+tagline: Follow a packet from your keyboard to a server and back, and find where it got lost.
+icon: network
+color: "#2563eb"
+order: 17
+description: >
+  Every application you build depends on a network. This track explains how one works, layer by layer: cables and Wi-Fi,
+  switches and VLANs, IP addresses and subnets, routers, TCP and UDP, DNS, HTTP and TLS. You will calculate subnets by
+  hand and in Python, build small models of switches and routers, and finish with a troubleshooting method that works on
+  real networks. The labs run offline. Attacks and network defence are covered in the Cyber Security track.
+prerequisites: [fundamentals]
+languages: [python, bash]
+estimatedHours: 110
+outcomes:
+  - Explain what each layer of the TCP/IP model does and which device works at it.
+  - Split an address block into subnets and check whether two hosts can talk directly.
+  - Trace how switches, routers, ARP, DHCP, NAT and DNS move a request to its destination.
+  - Compare TCP and UDP and explain handshakes, retransmission and flow control.
+  - Find a network fault with ping, traceroute, DNS tools and a packet capture.
+readiness:
+  - You can describe every step between typing a URL and seeing the page, including the addresses in each packet.
+  - You can plan the addresses of a small office on paper without a calculator website.
+  - You can say at which layer a problem sits before you change any setting.
+portfolio:
+  - A network design for a small organisation, with a diagram, a subnet plan and reasons.
+  - A troubleshooting report that shows the evidence for each step.
+interview: networking
+stages:
+  - id: net-foundations
+    title: Networks and the Local Link
+    summary: What a network is made of, and how neighbours talk.
+    modules:
+      - id: net-intro
+        title: What Is a Computer Network?
+        summary: LAN, MAN and WAN, topologies, network devices, cables, bandwidth and latency.
+      - id: net-models
+        title: OSI and TCP/IP Models
+        summary: Layers, encapsulation, protocol data units and why layering works.
+      - id: net-ethernet-switching
+        title: Ethernet, Switches and VLANs
+        summary: Frames, MAC addresses, ARP, switch learning, loops and VLANs.
+      - id: net-wireless
+        title: Wireless Networks
+        summary: Wi-Fi channels and bands, interference, access points, security modes and mobile networks.
+  - id: net-ip
+    title: IP and Routing
+    summary: Addresses, subnets and the way between networks.
+    modules:
+      - id: net-ipv4-subnetting
+        title: IPv4 Addresses and Subnetting
+        summary: Masks, CIDR, private ranges, network and broadcast addresses, and VLSM.
+      - id: net-ipv6
+        title: IPv6
+        summary: Writing addresses, prefixes, address types, automatic configuration and running beside IPv4.
+      - id: net-routing
+        title: Routing
+        summary: Routing tables, longest prefix match, static routes, OSPF, BGP and TTL.
+      - id: net-dhcp-nat
+        title: DHCP and NAT
+        summary: How a device gets its address, and how many devices share one public address.
+  - id: net-applications
+    title: Transport, Applications and Practice
+    summary: Reliable delivery, the protocols programs use, and finding faults.
+    modules:
+      - id: net-tcp-udp
+        title: TCP, UDP and Sockets
+        summary: Ports, the three-way handshake, sequence numbers, windows, congestion and socket code.
+      - id: net-dns
+        title: DNS
+        summary: Names, resolvers, record types, caching, TTL and changing a record safely.
+      - id: net-app-protocols
+        title: HTTP, TLS and Other Application Protocols
+        summary: HTTP versions, what TLS proves, and mail, SSH and file transfer.
+      - id: net-troubleshooting
+        title: Network Design and Troubleshooting
+        summary: Planning a small office network, and finding faults with ping, traceroute, dig and Wireshark.

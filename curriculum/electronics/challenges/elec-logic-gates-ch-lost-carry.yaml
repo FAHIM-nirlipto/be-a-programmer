@@ -1,0 +1,105 @@
+id: elec-logic-gates-ch-lost-carry
+title: "Debugging mission: the adder that fails at 7 + 1"
+module: elec-logic-gates
+type: debugging-mission
+difficulty: medium
+minutes: 25
+objective: "Find a wrong gate in a ripple-carry adder by comparing the carries stage by stage."
+lessons: [elec-logic-gates]
+language: python
+scenario: |
+  A student team tests its 4-bit adder in a simulation before wiring the chips. The demonstration with 1010 + 0101 worked, and so did 0001 + 0001. In the
+  laboratory class the teacher enters 0111 + 0001, and the circuit shows 4 instead of 8.
+
+  * Input (stdin): one line with two binary numbers of the same length, for example `0111 0001`. The length can be 1 to 16 bits.
+  * Expected output: two lines, the sum with the same number of bits and the carry of the last stage.
+errorOutput: |
+  input     0111 0001
+  expected  sum 1000   carry 0
+  got       sum 0100   carry 0
+
+  input     1010 0101
+  expected  sum 1111   carry 0
+  got       sum 1111   carry 0
+hypotheses:
+  - text: The bits are added from the wrong end, starting with the highest bit.
+    correct: false
+    why: "reversed() starts at the lowest bit, which is correct. In 0111 + 0001 the first two result bits (from the right) are also correct."
+  - text: The sum must use OR instead of XOR.
+    correct: false
+    why: "1010 + 0101 gives a correct sum, and with OR the case 1 + 1 would give the sum bit 1 instead of 0."
+  - text: A stage forgets to pass on a carry when it only receives one and has a single 1 of its own.
+    correct: true
+  - text: Four bits are not enough for the result 8.
+    correct: false
+    why: "8 is 1000 in binary and fits into four bits. The largest number is 15."
+rootCause: |
+  The carry of a full adder is 1 when at least two of its three inputs are 1. The code only checks `a & b`, that is, a half adder.
+
+  Stage by stage for 0111 + 0001, from the right: the lowest bit adds 1 + 1 and correctly produces a carry. The next stage has a = 1, b = 0 and an incoming carry of 1. The sum
+  is 0, but the outgoing carry must be 1, because 1 + 0 + 1 = 2. `a & b` gives 0, and the carry is lost there. That is why 1010 + 0101 worked: no carry occurs in it at all. The
+  first demonstration never tested the faulty gate.
+
+  The complete expression is `(a & b) | (carry & (a ^ b))`. The lesson: test an adder with a carry that has to travel through several stages, for example 1111 + 0001, and with
+  all combinations if there are few bits.
+instructions: |
+  1. Go through 0111 + 0001 on paper and write a, b, carry in, sum and carry out for each stage.
+  2. Choose the most likely hypothesis.
+  3. Fix the code so that all tests pass. Keep the calculation with gates: do not convert the numbers with `int(..., 2)`.
+starter: |
+  x, y = input().split()
+  carry = 0
+  result = ""
+  for bit_x, bit_y in zip(reversed(x), reversed(y)):
+      a, b = int(bit_x), int(bit_y)
+      result = str(a ^ b ^ carry) + result
+      carry = a & b
+  print("sum", result)
+  print("carry", carry)
+hints:
+  - "In which stage does your sheet of paper differ from the program for the first time? Look at the outgoing carry."
+  - "For how many of the 8 combinations of a, b and carry must the outgoing carry be 1? How many does `a & b` cover?"
+  - "Add a second AND term with the incoming carry and join both terms with OR. It has to be calculated from the old carry."
+tests:
+  - name: the case from the class
+    input: "0111 0001\n"
+    expected: "sum 1000\ncarry 0"
+  - name: no carry at all
+    input: "1010 0101\n"
+    expected: "sum 1111\ncarry 0"
+  - name: carry out of the last stage
+    input: "1001 1000\n"
+    expected: "sum 0001\ncarry 1"
+  - name: carry travels through every stage
+    input: "1111 0001\n"
+    expected: "sum 0000\ncarry 1"
+    hidden: true
+  - name: single bit
+    input: "1 1\n"
+    expected: "sum 0\ncarry 1"
+    hidden: true
+  - name: eight bits, everything one
+    input: "11111111 11111111\n"
+    expected: "sum 11111110\ncarry 1"
+    hidden: true
+  - name: carry generated and passed on in turn
+    input: "01101101 01010111\n"
+    expected: "sum 11000100\ncarry 0"
+    hidden: true
+checks:
+  mustNotContain: ["int\\([^)]*,\\s*2\\s*\\)"]
+explanation: |
+  A stage **generates** a carry when both bits are 1, and it **passes on** an incoming carry when exactly one of them is 1. The two terms of `(a & b) | (carry & (a ^ b))` describe exactly
+  these two cases. Fast adders use the same two ideas to calculate all carries in advance.
+
+  Because the new carry is calculated after the sum, the sum still uses the old carry. The order of the two lines is important.
+solution: |
+  x, y = input().split()
+  carry = 0
+  result = ""
+  for bit_x, bit_y in zip(reversed(x), reversed(y)):
+      a, b = int(bit_x), int(bit_y)
+      result = str(a ^ b ^ carry) + result
+      carry = (a & b) | (carry & (a ^ b))
+  print("sum", result)
+  print("carry", carry)

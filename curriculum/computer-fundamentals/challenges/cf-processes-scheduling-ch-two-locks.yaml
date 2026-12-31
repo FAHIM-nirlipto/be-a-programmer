@@ -1,0 +1,66 @@
+id: cf-processes-scheduling-ch-two-locks
+title: The transfer that never ends
+module: cf-processes-scheduling
+type: code-reading
+difficulty: hard
+minutes: 15
+objective: Recognise a possible deadlock in code and choose the change that breaks the circle.
+lessons: [cf-processes-scheduling]
+language: python
+instructions: |
+  A mobile wallet (a fictional one) runs every transfer in its own **thread**. Each account has a lock, so that two transfers cannot change the same
+  balance at the same time. In tests everything works. On a busy day some transfers simply never finish. There is no error message, and the
+  CPU is almost idle.
+
+  At that moment two transfers were started: `transfer(rina, karim, 500)` and `transfer(karim, rina, 200)`.
+
+  Read the code and answer the question.
+code: |
+  import threading
+
+
+  class Account:
+      def __init__(self, number, balance):
+          self.number = number
+          self.balance = balance
+          self.lock = threading.Lock()
+
+
+  def transfer(source, target, amount):
+      with source.lock:
+          with target.lock:
+              if source.balance >= amount:
+                  source.balance -= amount
+                  target.balance += amount
+
+
+  rina = Account(101, 1000)
+  karim = Account(102, 1000)
+question: What went wrong, and which change repairs it without losing the protection of the balances?
+options:
+  - "Both threads are in an endless loop. A time.sleep(0.01) at the beginning of transfer gives the other thread its turn."
+  - "Each thread holds one lock and waits for the other one. Remove the inner lock, because the outer one already protects the transfer."
+  - "The first thread forgot to release its lock. Call source.lock.release() after the with block."
+  - "Each thread holds one lock and waits for the other one. Always lock the account with the smaller number first, whoever is the sender."
+answer: 3
+hints:
+  - Follow both threads line by line, and let them switch after the first `with`. Who holds which lock?
+  - An endless loop would keep a core busy. What does an idle CPU tell you about the state of the two threads?
+  - Which of the four deadlock conditions does each proposal break, and does the target's balance stay protected?
+explanation: |
+  Thread 1 locks Rina's account, and thread 2 locks Karim's. Now thread 1 waits for Karim and thread 2 for Rina: a **circular wait**. Both are in the
+  state *waiting*, so the CPU is idle. In tests, the switch hardly ever happens between the two `with` lines, so the bug stays hidden.
+
+  With a fixed order (smaller account number first), both threads want lock 101 first. One gets it, the other waits **without holding
+  anything**, and the circle cannot form:
+
+  ```python
+  first, second = sorted((source, target), key=lambda a: a.number)
+  with first.lock:
+      with second.lock:
+          ...
+  ```
+
+  Sleeping only changes the timing. Without the inner lock, another transfer can change the target's balance at the same time, and money gets
+  lost. And `with` always releases the lock by itself; a second `release()` raises an error. One more case: source and target are the same
+  account. Then the thread waits for itself, so such a transfer must be refused before locking.

@@ -4,6 +4,7 @@ import { CheckCircle2, RotateCcw, Send, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { errorMessage, http } from "@/lib/api";
 import type { QuizQuestionView, QuizResult } from "@/lib/types";
+import { InlineCode } from "@/components/challenge/ArrangeSteps";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/card";
 import { Markdown } from "@/components/Markdown";
@@ -73,7 +74,7 @@ export function LessonQuiz({
               <fieldset disabled={!!result}>
                 <legend className="flex w-full items-start gap-2 font-medium">
                   <span className="font-mono text-sm text-muted">{n + 1}.</span>
-                  <span className="min-w-0 flex-1">{q.question}</span>
+                  <span className="min-w-0 flex-1"><InlineCode text={q.question} /></span>
                   {r && (r.correct ? <CheckCircle2 className="size-5 shrink-0 text-success" aria-label={t("learn.quiz.correct")} /> : <XCircle className="size-5 shrink-0 text-danger" aria-label={t("learn.quiz.incorrect")} />)}
                 </legend>
                 {q.code && (
@@ -101,7 +102,7 @@ export function LessonQuiz({
                             checked={chosen}
                             onChange={() => setAnswers((a) => ({ ...a, [q.index]: i }))}
                           />
-                          <span className="min-w-0">{opt}</span>
+                          <span className="min-w-0"><InlineCode text={opt} /></span>
                         </label>
                       );
                     })}

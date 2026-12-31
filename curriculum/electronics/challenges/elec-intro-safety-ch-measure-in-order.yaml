@@ -1,0 +1,43 @@
+id: elec-intro-safety-ch-measure-in-order
+title: "Measure the current without a bang"
+module: elec-intro-safety
+type: arrange-steps
+difficulty: easy
+minutes: 8
+objective: "Order the steps of a safe current measurement in a battery circuit."
+lessons: [elec-intro-safety]
+instructions: |
+  The torch circuit from the lesson stands on your breadboard: 2 AA cells (3 V), a switch, a 220 ohm resistor and a red LED in one
+  loop. The LED is lit. You want to know the current, and you expect about 5 mA.
+
+  The steps of the measurement are shuffled. Bring them into the safe order. The rule behind them: prepare the meter first, and
+  change the wiring only while the battery is out.
+question: "In which order do you carry out these steps?"
+options:
+  - "In the circuit, now without a battery, pull one leg of the resistor out of its row. The loop has a gap."
+  - "You have noted the reading, so take the battery out for the second time."
+  - "Look over the wiring with the meter in the gap, and only then put the battery back in."
+  - "Prepare the meter while nothing is connected to it: red lead in the mA socket, range 200 mA DC."
+  - "Close this gap with the prepared meter: one probe on the free leg, the other on the row it came from."
+  - "With the battery out again, remove the probes, put the leg back, and move the red lead to the V socket."
+  - "The meter is ready, so take the battery out of the circuit that is still lit."
+  - "The LED is lit again and its current flows through the meter: read the display."
+answer: "3,6,0,4,2,7,1,5"
+hints:
+  - "The circuit is touched only when it has no battery. And what does the rule in the task say comes before that?"
+  - "Current must flow through the meter. So there must be a gap before the meter can close it."
+  - "The battery goes out twice: once before the gap is made, once after the reading."
+explanation: |
+  The order protects the meter, the parts and you:
+
+  * **Meter first.** You think about socket and range calmly, before there is an open circuit on the table.
+  * **Battery out, then change the wiring.** A leg that slips into the wrong row does no harm without a battery.
+  * **The meter closes the gap.** In the mA range it is almost a piece of wire. In the gap that is right, across the battery it
+    would be a short circuit.
+  * **Look before you connect.** The last glance costs five seconds and finds most mistakes.
+  * **Red lead back to V.** Otherwise the next person measures a voltage with a meter that is a short circuit. That is how most
+    meter fuses blow.
+
+  The expected value: a red LED keeps about 2 V, so 1 V is left for the resistor, and 1 V / 220 ohm is about 4.5 mA.
+
+  These steps are for batteries or USB with at most 12 V DC. Never open or measure anything that is connected to the mains.

@@ -1,0 +1,148 @@
+id: net-app-protocols-ch-check-certificate
+title: "Would the browser accept this certificate?"
+module: net-app-protocols
+type: build-feature
+difficulty: medium
+minutes: 30
+objective: "Check the name, a wildcard and the dates of a certificate as a TLS client does."
+lessons: [net-app-protocols]
+language: python
+instructions: |
+  A monitoring tool reads a list of websites with the data of their certificates. The frame is ready. You add the feature: the function
+  `check(today, host, names, start, end)`.
+
+  * **Input**: the first line is today's date (`2026-12-31`). Then each line has the form `host names start end`. `names` contains one or more
+    names, separated by commas and without spaces.
+  * **Output**: for each line `host: result`. This part is done by the frame.
+
+  `check` returns one of these texts. Check in this order and return the first that fits:
+
+  1. `wrong name` if none of the names matches the host.
+  2. `not yet valid` if today is before `start`.
+  3. `expired` if today is after `end`. The day `end` itself is still valid.
+  4. `expires soon` if at most 14 days are left until `end`.
+  5. `ok`.
+
+  Rules for names:
+
+  * Upper and lower case do not matter.
+  * A name that begins with `*.` matches exactly **one** label in place of the star: `*.example.com` matches `shop.example.com`, but neither
+    `a.shop.example.com` nor `example.com`.
+starter: |
+  import sys
+  from datetime import date
+
+  def matches(host, name):
+      # TODO: ignore upper and lower case, and support names like *.example.com
+      return host == name
+
+  def check(today, host, names, start, end):
+      # TODO: apply the five rules in the given order
+      return "ok"
+
+  lines = [line.strip() for line in sys.stdin if line.strip()]
+  today = date.fromisoformat(lines[0])
+  for line in lines[1:]:
+      host, names, start, end = line.split()
+      result = check(today, host, names.split(","), date.fromisoformat(start), date.fromisoformat(end))
+      print(f"{host}: {result}")
+hints:
+  - "any(matches(host, name) for name in names) tells you whether at least one name fits."
+  - "For the star, cut the first label off the host: host.split('.', 1). Compare what is left with the name without '*.'."
+  - "If you subtract two dates, you get a duration, and its attribute days is the number of days: (end - today).days."
+tests:
+  - name: name and dates
+    input: |
+      2026-12-31
+      shop.example.com shop.example.com 2026-11-01 2027-02-01
+      api.example.com shop.example.com 2026-11-01 2027-02-01
+      old.example.com old.example.com 2026-01-01 2026-12-30
+      new.example.com new.example.com 2027-01-01 2027-04-01
+    expected: |
+      shop.example.com: ok
+      api.example.com: wrong name
+      old.example.com: expired
+      new.example.com: not yet valid
+  - name: the star stands for one label
+    input: |
+      2026-06-01
+      shop.example.com *.example.com 2026-05-01 2026-08-01
+      a.shop.example.com *.example.com 2026-05-01 2026-08-01
+      example.com *.example.com 2026-05-01 2026-08-01
+      example.com *.example.com,example.com 2026-05-01 2026-08-01
+    expected: |
+      shop.example.com: ok
+      a.shop.example.com: wrong name
+      example.com: wrong name
+      example.com: ok
+  - name: soon at the end
+    input: |
+      2026-03-01
+      a.example.com a.example.com 2026-01-01 2026-03-15
+      b.example.com b.example.com 2026-01-01 2026-03-16
+      c.example.com c.example.com 2026-01-01 2026-03-01
+    expected: |
+      a.example.com: expires soon
+      b.example.com: ok
+      c.example.com: expires soon
+  - name: upper case and a similar name of a stranger
+    input: |
+      2026-06-01
+      SHOP.Example.com shop.example.COM 2026-05-01 2026-08-01
+      Mail.example.com *.EXAMPLE.com 2026-05-01 2026-08-01
+      shop.badexample.com *.example.com 2026-05-01 2026-08-01
+      shop.example.com.pay.example.net *.example.com,shop.example.com 2026-05-01 2026-08-01
+    expected: |
+      SHOP.Example.com: ok
+      Mail.example.com: ok
+      shop.badexample.com: wrong name
+      shop.example.com.pay.example.net: wrong name
+    hidden: true
+  - name: the wrong name comes first, and a certificate for one day
+    input: |
+      2026-02-28
+      x.example.com y.example.com 2025-01-01 2025-02-01
+      z.example.com z.example.com 2026-02-28 2026-02-28
+      w.example.com w.example.com 2026-03-01 2026-03-02
+    expected: |
+      x.example.com: wrong name
+      z.example.com: expires soon
+      w.example.com: not yet valid
+    hidden: true
+explanation: |
+  The two dangerous mistakes are in the name check. `host.endswith("example.com")` would accept `shop.badexample.com`, and `endswith(".example.com")` would accept
+  `a.shop.example.com`. If you cut off exactly one label and compare the **whole** rest, neither can happen.
+
+  The order of the checks matters for the message. A certificate for a wrong name is not helped by a new date, so the name comes first.
+
+  A real client does one more important thing that this tool leaves out: it checks whether the certificate is **signed** by an authority that it trusts, through all
+  intermediate certificates. So in real programs, always use the check of the TLS library. A tool like this one helps you to warn the team in time.
+solution: |
+  import sys
+  from datetime import date
+
+  def matches(host, name):
+      host = host.lower()
+      name = name.lower()
+      if name.startswith("*."):
+          first, dot, rest = host.partition(".")
+          return first != "" and rest == name[2:]
+      return host == name
+
+  def check(today, host, names, start, end):
+      if not any(matches(host, name) for name in names):
+          return "wrong name"
+      if today < start:
+          return "not yet valid"
+      if today > end:
+          return "expired"
+      if (end - today).days <= 14:
+          return "expires soon"
+      return "ok"
+
+  lines = [line.strip() for line in sys.stdin if line.strip()]
+  today = date.fromisoformat(lines[0])
+  for line in lines[1:]:
+      host, names, start, end = line.split()
+      result = check(today, host, names.split(","), date.fromisoformat(start), date.fromisoformat(end))
+      print(f"{host}: {result}")

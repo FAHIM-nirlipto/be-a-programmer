@@ -334,6 +334,9 @@ public class CurriculumLoader {
         } else if (answer != null) {
             answerText = String.valueOf(answer);
         }
+        if (ChallengeTypes.ARRANGE.equals(type) && !isShuffledOrder(answerText, Y.strings(y, "options").size())) {
+            issue(f, "answer must list every option index once, and differ from the displayed order");
+        }
         String code = Y.str(y, "code");
         String sqlSolution = ChallengeTypes.SQL.equals(type) ? Y.str(y, "solution") : null;
         return new Challenge(id, Y.str(y, "title"), module.id(), module.trackId(), type,
@@ -346,6 +349,13 @@ public class CurriculumLoader {
                 code, Y.str(y, "question"), Y.strings(y, "options"), answerIndex, answerText, Y.str(y, "dataset"),
                 Y.bool(y, "ordered"), Y.str(y, "scenario"), Y.str(y, "errorOutput"), List.copyOf(hypotheses),
                 Y.str(y, "rootCause"), rel(f));
+    }
+
+    /** "2,0,1": a permutation of the option indexes that is not already in order. */
+    private static boolean isShuffledOrder(String answer, int size) {
+        List<String> displayed = java.util.stream.IntStream.range(0, size).mapToObj(String::valueOf).toList();
+        List<String> order = answer == null ? List.of() : List.of(answer.split(","));
+        return size >= 3 && order.size() == size && !order.equals(displayed) && java.util.Set.copyOf(order).equals(java.util.Set.copyOf(displayed));
     }
 
     private List<SourceFile> sourceFiles(Map<String, Object> y, String multiKey, String singleKey, String language) {

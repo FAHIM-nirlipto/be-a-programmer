@@ -1,0 +1,65 @@
+title: "ইলেকট্রনিক সার্কিট"
+tagline: "একটা ব্যাটারি আর LED থেকে শুরু করে আপনার প্রোগ্রামের সঙ্গে কথা বলা সেন্সর পর্যন্ত।"
+description: "কম্পিউটার আসলে ইলেকট্রনিক সার্কিট, আর প্রোগ্রামাররা এখন যেসব ডিভাইসের জন্য কোড লেখেন সেগুলোও তা-ই। এই ট্র্যাক শুরু হয় voltage, current ও নিরাপত্তা দিয়ে, তারপর ওহমের সূত্র, capacitor, diode, transistor ও amplifier পেরিয়ে পৌঁছায় logic gate, flip-flop ও microcontroller-এ। প্রতিটি সার্কিট আগে হাতে হিসাব করবেন, ছোট পাইথন মডেলে মিলিয়ে দেখবেন, তারপর চাইলে সস্তা যন্ত্রাংশ বা ফ্রি simulator দিয়ে বানাতে পারবেন। সব ব্যবহারিক কাজ ব্যাটারি বা USB-র বিদ্যুতে। এখানে কোথাও বাসার মেইন লাইনে হাত দিতে বলা হয়নি।"
+outcomes:
+  - "series, parallel ও মিশ্র সার্কিটে voltage, current, resistance ও power হিসাব করতে পারবেন।"
+  - "কাজ বুঝে resistor, capacitor, diode বা transistor বেছে নিতে এবং datasheet-এ তার সীমা যাচাই করতে পারবেন।"
+  - "মেইন লাইনের adapter কীভাবে AC-কে স্থির DC বানায় তা ব্যাখ্যা করতে পারবেন।"
+  - "gate ও flip-flop দিয়ে logic, adder, latch ও counter বানাতে পারবেন।"
+  - "microcontroller-এ নিরাপদে সেন্সর ও actuator যুক্ত করতে এবং তার control loop লিখতে পারবেন।"
+readiness:
+  - "সহজ schematic পড়ে মাপার আগেই প্রতিটি বিন্দুর voltage অনুমান করতে পারেন।"
+  - "multimeter দিয়ে একবারে একটি করে মেপে breadboard সার্কিটের ত্রুটি খুঁজে বের করতে পারেন।"
+  - "কোন কাজ দক্ষ ইলেকট্রিশিয়ানের তা জানেন এবং তাঁর হাতেই ছেড়ে দেন।"
+portfolio:
+  - "একটি সার্কিটের পূর্ণ নথি: schematic, হিসাব, মাপ এবং হিসাব ও মাপের পার্থক্যের ব্যাখ্যা।"
+  - "পরীক্ষিত control logic সহ একটি microcontroller প্রজেক্ট।"
+stages:
+  - id: elec-basics
+    title: "সার্কিটের মূল কথা"
+    summary: "charge, voltage, current, resistance এবং এদের যুক্ত করা সূত্রগুলো।"
+    modules:
+      - id: elec-intro-safety
+        title: "বিদ্যুৎ, সার্কিট ও নিরাপত্তা"
+        summary: "charge, current, voltage, schematic, breadboard, multimeter ও নিরাপদে কাজ করা।"
+      - id: elec-ohms-law
+        title: "ওহমের সূত্র ও Power"
+        summary: "V, I ও R, power ও তাপ, resistor-এর রঙের কোড, এবং LED-র resistor বাছাই।"
+      - id: elec-series-parallel
+        title: "Series ও Parallel সার্কিট"
+        summary: "equivalent resistance, voltage ও current divider, এবং loading।"
+      - id: elec-kirchhoff
+        title: "Kirchhoff-এর সূত্র ও সার্কিট বিশ্লেষণ"
+        summary: "current ও voltage-এর সূত্র, node analysis, superposition ও Thevenin equivalent।"
+  - id: elec-components
+    title: "যন্ত্রাংশ ও সিগন্যাল"
+    summary: "যেসব অংশ বিদ্যুৎ জমায়, আটকায়, চালু-বন্ধ করে আর আকার দেয়।"
+    modules:
+      - id: elec-capacitors-inductors
+        title: "Capacitor ও Inductor"
+        summary: "শক্তি জমা রাখা, RC ও RL time constant, এবং smoothing।"
+      - id: elec-ac-filters
+        title: "AC সিগন্যাল ও Filter"
+        summary: "frequency, peak ও RMS, reactance, impedance, low-pass ও high-pass filter।"
+      - id: elec-diodes-power
+        title: "Diode ও Power Supply"
+        summary: "diode, LED, rectifier, smoothing, Zener diode ও voltage regulator।"
+      - id: elec-transistors
+        title: "Transistor"
+        summary: "switch ও amplifier হিসেবে BJT ও MOSFET, base resistor, saturation ও flyback diode।"
+  - id: elec-digital
+    title: "Amplifier, Digital Logic ও Microcontroller"
+    summary: "analogue সিগন্যাল থেকে আপনার কোড চালানো সার্কিট পর্যন্ত।"
+    modules:
+      - id: elec-opamps
+        title: "Operational Amplifier"
+        summary: "comparator, negative feedback, inverting ও non-inverting gain, এবং বাস্তব সীমা।"
+      - id: elec-logic-gates
+        title: "Logic Gate ও Combinational সার্কিট"
+        summary: "gate, truth table, Karnaugh map, adder, multiplexer ও decoder।"
+      - id: elec-sequential
+        title: "Flip-Flop, Counter ও State Machine"
+        summary: "latch, clock, register, counter, debouncing ও finite state machine।"
+      - id: elec-microcontrollers
+        title: "Microcontroller ও সেন্সর"
+        summary: "GPIO, pull-up, ADC, PWM, serial bus, এবং কোড থেকে সেন্সর পড়া।"

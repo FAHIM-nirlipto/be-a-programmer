@@ -1,0 +1,30 @@
+title: "দুটি মাপেই ধরা পড়ে বন্ধ বাক্স"
+objective: "দুটি মাপ থেকে অজানা source-এর Thevenin equivalent বের করা এবং তৃতীয় মাপটা আগেই বলা।"
+instructions: |
+  ব্যাটারিতে চলা একটা সেন্সর module পুরো সিল করা। তানিয়া জানতে চান, নিজের সার্কিট লাগালে এর output কেমন আচরণ করবে। তিনি দুটি মাপ
+  নিলেন:
+
+  ```text
+  output                      voltage
+  open, only the voltmeter    4.80 V
+  1.0 kilo-ohm to ground      3.20 V
+  ```
+
+  তাঁর সার্কিটের input resistance **1.5 kΩ**। ধরে নিন module-এর ভেতরে আছে শুধু source আর resistor।
+question: "তাঁর সার্কিট লাগানো অবস্থায় কত voltage মাপবেন?"
+options:
+  - "4.80 V, কারণ module এই voltage-ই দেয়"
+  - "3.60 V"
+  - "3.20 V, কারণ load-এ voltage স্থির থাকে"
+  - "2.13 V, কারণ resistance বাড়লে voltage কমে"
+hints:
+  - "module-টা একটা voltage source আর ভেতরে একটা resistor-এর মতো আচরণ করে। কোন মাপটা source-এর voltage বলে দেয়?"
+  - "1 kΩ লাগানো অবস্থায় current আর ভেতরে হারানো voltage হিসাব করুন। তাদের অনুপাতই ভেতরের resistance।"
+  - "এবার ভেতরের resistor আর 1.5 kΩ load-কে 4.80 V-এর একটা voltage divider ধরুন।"
+explanation: |
+  * খোলা output: current নেই, ভেতরে কিছু হারায় না, তাই Vth = 4.80 V।
+  * 1 kΩ দিয়ে: I = 3.20 V / 1 kΩ = 3.2 mA। ভেতরে হারায় 4.80 − 3.20 = 1.60 V, তাই Rth = 1.60 V / 3.2 mA = 500 Ω।
+  * 1.5 kΩ দিয়ে: 4.80 V × 1500 / (500 + 1500) = 3.60 V।
+
+  4.80 V ঠিক হতো শুধু load না থাকলে। 3.20 V কেবল 1 kΩ load-এর মান। আর 2.13 V সম্পর্কটাকেই উল্টে দেয়: load-এর resistance *বড়* হলে
+  current কম নেয়, তাই voltage 3.20 V-এর উপরে উঠতে বাধ্য। শুধু এই ভাবনাটাই দুটি উত্তর বাদ দিয়ে দেয়।

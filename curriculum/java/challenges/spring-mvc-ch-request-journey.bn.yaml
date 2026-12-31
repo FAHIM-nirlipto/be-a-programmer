@@ -1,0 +1,40 @@
+title: "একটি POST রিকোয়েস্টের যাত্রা"
+objective: "একটি JSON রিকোয়েস্ট আসা থেকে রেসপন্স যাওয়া পর্যন্ত Spring Boot application-এর ভেতরে যা ঘটে তা ক্রমে সাজানো।"
+instructions: |
+  একটি ক্লায়েন্ট embedded Tomcat-সহ একটি Spring Boot 3.5 application-এ JSON body দিয়ে `POST /api/books` পাঠায়। controller
+  মেথডটি এরকম:
+
+  ```java norun
+  @PostMapping
+  @ResponseStatus(HttpStatus.CREATED)
+  public BookResponse create(@Valid @RequestBody CreateBookRequest request) {
+      return bookService.create(request);
+  }
+  ```
+
+  রিকোয়েস্টটি valid এবং কোনো error হয় না। এর যাত্রাপথের ধাপগুলো এলোমেলো করা আছে। সেগুলো ক্রমে সাজান।
+question: "ঘটনাগুলো কোন ক্রমে ঘটে?"
+options:
+  - "এইমাত্র পাওয়া মেথডের parameter-এর জন্য Jackson JSON body-কে একটি `CreateBookRequest`-এ রূপ দেয়।"
+  - "ফেরত পাওয়া `BookResponse`-কে Jackson JSON হিসেবে status 201-সহ রেসপন্সে লেখে।"
+  - "শেষ filter-টি রিকোয়েস্টকে যেতে দেয়, ফলে সেটি `DispatcherServlet`-এ পৌঁছায়।"
+  - "যাচাই করা অবজেক্টটি দিয়ে `create` মেথড কল করা হয়, আর সেটি একটি `BookResponse` ফেরত দেয়।"
+  - "Tomcat connection থেকে HTTP রিকোয়েস্টটি পড়ে এবং প্রথম servlet filter-এর হাতে দেয়।"
+  - "`@Valid` থাকার কারণে নতুন `CreateBookRequest` অবজেক্টটি যাচাই করা হয়। সব constraint ঠিক আছে।"
+  - "JSON লেখা হয়ে গেলে নিয়ন্ত্রণ filter-গুলোর মধ্য দিয়ে Tomcat-এ ফিরে যায়, আর Tomcat রেসপন্সটি শেষ করে।"
+  - "`DispatcherServlet` তার handler mapping-গুলোকে জিজ্ঞেস করে দায়িত্বপ্রাপ্ত মেথডটি জানতে পারে: `BookController.create`।"
+hints:
+  - "filter-গুলো servlet container-এর অংশ, আর Spring MVC যা কিছু করে তার সবটাকে ঘিরে থাকে।"
+  - "JSON-টি কোন Java type হবে তা জানতে হলে Spring-কে আগে মেথডটি জানতে হয়।"
+  - "Jackson আসে দুবার: একবার মেথডের আগে (JSON থেকে অবজেক্ট), একবার পরে (অবজেক্ট থেকে JSON)।"
+explanation: |
+  এই ক্রমটিকে ডিবাগ করার মানচিত্র হিসেবে পড়ুন। রিকোয়েস্ট শেষ যে ধাপে পৌঁছেছিল, সেটাই বলে দেয় কোথায় খুঁজতে হবে:
+
+  * **401 বা 403**, আর আপনার controller-এ কোনো log line নেই: সাধারণত কোনো filter (Spring Security) রিকোয়েস্ট থামিয়ে দিয়েছে।
+  * **404 বা 405**: handler mapping এই path বা এই HTTP method-এর জন্য কোনো মেথড পায়নি।
+  * **`HttpMessageNotReadableException`-সহ 400**: Jackson JSON পড়তে পারেনি। validation তখনো শুরুই হয়নি।
+  * **`MethodArgumentNotValidException`-সহ 400**: অবজেক্টটি তৈরি হয়েছে, কিন্তু একটি constraint ভেঙেছে। আপনার মেথড কল হয়নি।
+  * আপনার package-এর stack trace-সহ **500**: মেথডটি চলেছে এবং একটি exception ছুড়েছে।
+
+  filter দাঁড়িয়ে থাকে দুই প্রান্তেই: `chain.doFilter(...)`-এর আগের কোড চলে ঢোকার পথে, পরের কোড চলে বের হওয়ার পথে। তাই পুরো
+  রিকোয়েস্টের সময় মাপার জন্য filter একটি ভালো জায়গা।

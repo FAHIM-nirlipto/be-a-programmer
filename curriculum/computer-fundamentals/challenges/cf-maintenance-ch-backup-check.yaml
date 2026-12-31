@@ -1,0 +1,126 @@
+id: cf-maintenance-ch-backup-check
+title: Add a 3-2-1 check to the backup report
+module: cf-maintenance
+type: build-feature
+difficulty: medium
+minutes: 30
+objective: Add a check to an existing report that finds out-of-date copies and missing parts of the 3-2-1 rule.
+lessons: [cf-maintenance, cf-storage-filesystems]
+language: python
+instructions: |
+  A computer shop runs a small report over the backups of its customers. So far it only counts lines. Add the **3-2-1 check**: at least
+  **3** copies, on at least **2** kinds of media, at least **1** of them outside the building.
+
+  Input:
+
+  * Line 1: the medium of the original data and the maximum age in days, for example `ssd 7`.
+  * Each further line is one backup: `NAME MEDIUM PLACE AGE`. PLACE is `on` (in the building) or `off` (elsewhere), AGE is in days.
+    There may be no backups.
+
+  Rules:
+
+  * A backup **older** than the maximum age does not count. Report it in the order of the input: `ignored cloud: 30 days old`.
+  * The original counts as one copy. It is in the building.
+  * Then print three lines with the number of copies, of **different** media, and of copies outside the building.
+  * The last line is `OK`, or `MISSING: ` with the parts that are not fulfilled, in the order `copies`, `media`, `offsite`, separated by a
+    comma and a space.
+
+  Example for `ssd 7`, `usb hdd on 1` and `cloud cloud off 30`:
+
+  ```text
+  ignored cloud: 30 days old
+  copies: 2
+  media: 2
+  offsite: 0
+  MISSING: copies, offsite
+  ```
+
+  Keep `read_input`, and put your work into `check`.
+starter: |
+  import sys
+  from collections import namedtuple
+
+  Backup = namedtuple("Backup", "name medium place age")
+
+
+  def read_input():
+      lines = [line.split() for line in sys.stdin if line.strip()]
+      medium, max_age = lines[0]
+      backups = [Backup(n, m, p, int(a)) for n, m, p, a in lines[1:]]
+      return medium, int(max_age), backups
+
+
+  def check(original_medium, max_age, backups):
+      # TODO: ignore old backups, count, and compare with the 3-2-1 rule
+      return [f"copies: {len(backups)}"]
+
+
+  medium, max_age, backups = read_input()
+  print("\n".join(check(medium, max_age, backups)))
+hints:
+  - First split the backups into usable and old ones. Everything after that only looks at the usable ones.
+  - "A set counts different media: start with the medium of the original and add those of the usable backups."
+  - "Collect the missing parts in a list, one `if` for each rule. An empty list means OK, otherwise use `\", \".join(...)`."
+tests:
+  - name: everything is fine
+    input: "ssd 7\nusb hdd on 1\ncloud cloud off 1\n"
+    expected: "copies: 3\nmedia: 3\noffsite: 1\nOK"
+  - name: the cloud copy is out of date
+    input: "ssd 7\nusb hdd on 1\ncloud cloud off 30\n"
+    expected: "ignored cloud: 30 days old\ncopies: 2\nmedia: 2\noffsite: 0\nMISSING: copies, offsite"
+  - name: exactly the maximum age still counts, all on one medium
+    input: "ssd 7\na ssd off 7\nb ssd off 0\n"
+    expected: "copies: 3\nmedia: 1\noffsite: 2\nMISSING: media"
+    hidden: true
+  - name: no backup at all
+    input: "hdd 1\n"
+    expected: "copies: 1\nmedia: 1\noffsite: 0\nMISSING: copies, media, offsite"
+    hidden: true
+  - name: several old ones, still enough left
+    input: "ssd 2\nold1 dvd off 400\nnas hdd on 0\nold2 usb on 3\nfriend hdd off 2\n"
+    expected: "ignored old1: 400 days old\nignored old2: 3 days old\ncopies: 3\nmedia: 2\noffsite: 1\nOK"
+    hidden: true
+explanation: |
+  The order is what matters: first remove the old copies, then count. Counting first would show `OK` for a customer whose only
+  copy outside the building is months old, and that is the usual way a backup fails without anybody noticing.
+
+  A `set` answers "how many different" without comparisons. The original belongs into it, since the rule speaks of all copies. The list `missing`
+  makes the report useful: "MISSING: offsite" tells the customer what to do, while a plain "not OK" does not.
+
+  The report still cannot say whether the copies are readable. For that you need hashes and a test restore.
+solution: |
+  import sys
+  from collections import namedtuple
+
+  Backup = namedtuple("Backup", "name medium place age")
+
+
+  def read_input():
+      lines = [line.split() for line in sys.stdin if line.strip()]
+      medium, max_age = lines[0]
+      backups = [Backup(n, m, p, int(a)) for n, m, p, a in lines[1:]]
+      return medium, int(max_age), backups
+
+
+  def check(original_medium, max_age, backups):
+      report = [f"ignored {b.name}: {b.age} days old" for b in backups if b.age > max_age]
+      usable = [b for b in backups if b.age <= max_age]
+
+      copies = 1 + len(usable)
+      media = len({original_medium} | {b.medium for b in usable})
+      offsite = sum(1 for b in usable if b.place == "off")
+      report += [f"copies: {copies}", f"media: {media}", f"offsite: {offsite}"]
+
+      missing = []
+      if copies < 3:
+          missing.append("copies")
+      if media < 2:
+          missing.append("media")
+      if offsite < 1:
+          missing.append("offsite")
+      report.append("MISSING: " + ", ".join(missing) if missing else "OK")
+      return report
+
+
+  medium, max_age, backups = read_input()
+  print("\n".join(check(medium, max_age, backups)))

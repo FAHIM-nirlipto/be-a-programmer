@@ -1,0 +1,127 @@
+id: cf-boolean-bitwise-ch-control-register
+title: The pump's control register
+module: cf-boolean-bitwise
+type: complete-code
+difficulty: medium
+minutes: 25
+objective: Set, clear, toggle and test single bits of one byte with masks, without touching the other bits.
+lessons: [cf-boolean-bitwise]
+language: python
+instructions: |
+  A water pump is controlled by one byte. Bit 0 is on the far right. The program keeps this byte in `register`, which starts
+  at 0, and reads one command per line from **stdin**:
+
+  | Command | Effect | Output |
+  |---|---|---|
+  | `load <number>` | the register gets this decimal value, 0 to 255 | nothing |
+  | `set <bit>` | the bit becomes 1 | nothing |
+  | `clear <bit>` | the bit becomes 0 | nothing |
+  | `toggle <bit>` | the bit changes | nothing |
+  | `test <bit>` | nothing changes | `on` or `off` |
+  | `show` | nothing changes | eight bits, a space, and two hex digits in capital letters |
+
+  Example:
+
+  ```text
+  load 129
+  set 3
+  clear 0
+  show
+  test 7
+  ```
+
+  ```text
+  10001000 88
+  on
+  ```
+
+  If the bit number is not between 0 and 7, print `no such bit` and change nothing. Ignore blank lines. The `TODO` places are
+  missing.
+starter: |
+  import sys
+
+  register = 0
+
+  for line in sys.stdin:
+      parts = line.split()
+      if not parts:
+          continue
+      command = parts[0]
+      if command == "show":
+          print(f"{register:08b} {register:02X}")
+          continue
+      number = int(parts[1])
+      if command == "load":
+          register = number
+          continue
+      # TODO: refuse bit numbers that do not exist
+      mask = 0  # TODO: a mask with a 1 at the place of the bit
+      if command == "set":
+          register = register + mask  # TODO: wrong if the bit is already 1
+      elif command == "clear":
+          pass  # TODO
+      elif command == "toggle":
+          pass  # TODO
+      elif command == "test":
+          print("on" if register == mask else "off")  # TODO: look at one bit only
+hints:
+  - The mask for bit n is a 1 that was shifted n places to the left.
+  - Set is OR, toggle is XOR. For clear you need AND with a mask that is 1 everywhere except at the bit.
+  - For test, AND with the mask gives either 0 or the value of the mask. Compare with 0.
+tests:
+  - name: the example
+    input: "load 129\nset 3\nclear 0\nshow\ntest 7\n"
+    expected: "10001000 88\non"
+  - name: toggle twice
+    input: "load 90\ntoggle 1\nshow\ntoggle 1\nshow\n"
+    expected: "01011000 58\n01011010 5A"
+  - name: setting and clearing twice changes nothing
+    input: "set 2\nset 2\nshow\nclear 2\nclear 2\nshow\n"
+    expected: "00000100 04\n00000000 00"
+    hidden: true
+  - name: test looks at one bit
+    input: "load 255\ntest 0\nclear 0\ntest 0\ntest 7\nshow\n"
+    expected: "on\noff\non\n11111110 FE"
+    hidden: true
+  - name: bits that do not exist
+    input: "load 1\nset 8\ntest -1\n\ntoggle 7\nshow\n"
+    expected: "no such bit\nno such bit\n10000001 81"
+    hidden: true
+explanation: |
+  All four commands use the same mask, `1 << number`. Only the operation changes: OR sets, AND with `~mask` clears, XOR toggles, and AND
+  alone tests.
+
+  `register + mask` looks right in the first test you try, because adding a missing bit is the same as setting it. If the bit is
+  already 1, the addition carries over into the next bit. OR has no carry, so setting a bit twice is harmless.
+
+  The range check must come before the shift. `1 << 8` would create a ninth bit that the pump does not have, and a negative
+  shift raises an error in Python.
+solution: |
+  import sys
+
+  register = 0
+
+  for line in sys.stdin:
+      parts = line.split()
+      if not parts:
+          continue
+      command = parts[0]
+      if command == "show":
+          print(f"{register:08b} {register:02X}")
+          continue
+      number = int(parts[1])
+      if command == "load":
+          register = number
+          continue
+      if not 0 <= number <= 7:
+          print("no such bit")
+          continue
+      mask = 1 << number
+      if command == "set":
+          register |= mask
+      elif command == "clear":
+          register &= ~mask
+      elif command == "toggle":
+          register ^= mask
+      elif command == "test":
+          print("on" if register & mask else "off")

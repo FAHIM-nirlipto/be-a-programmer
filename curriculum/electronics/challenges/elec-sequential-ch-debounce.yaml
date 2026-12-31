@@ -1,0 +1,103 @@
+id: elec-sequential-ch-debounce
+title: "Count the presses, not the bounces"
+module: elec-sequential
+type: write-code
+difficulty: medium
+minutes: 25
+objective: "Debounce a sampled signal and count its rising edges before and after."
+lessons: [elec-sequential]
+language: python
+instructions: |
+  A counter at the door of a library has a push button. It counted 900 visitors on a quiet day. You receive a recording of the button, one character per 5 ms: `1` means
+  pressed, `0` means released.
+
+  * Line 1: a whole number N (1 or larger)
+  * Line 2: the samples, for example `0010111100`
+
+  The rules of debouncing:
+
+  * The accepted value starts at 0.
+  * A new value is accepted when N samples **in a row** differ from the accepted value.
+  * One sample equal to the accepted value sets the count back to 0.
+
+  Print two lines: the number of rising edges (0 to 1) in the raw samples and the number of presses, that is, how often the accepted value changes from 0 to 1. The
+  value before the first sample is 0 in both cases.
+
+  ```text
+  raw 2
+  presses 1
+  ```
+starter: |
+  n = int(input())
+  samples = [int(c) for c in input().strip()]
+
+  raw = 0
+  presses = 0
+  # TODO: count the raw rising edges and the debounced presses
+
+  print("raw", raw)
+  print("presses", presses)
+hints:
+  - "For the raw edges, remember the previous sample. An edge is there when the previous one is 0 and the present one is 1."
+  - "You need two variables for debouncing: the accepted value and a counter of samples that differ from it."
+  - "When the counter reaches N, take over the sample as the new accepted value, set the counter to 0, and count a press if the new value is 1."
+tests:
+  - name: one press with a bounce
+    input: "4\n0010111100\n"
+    expected: "raw 2\npresses 1"
+  - name: two clean presses
+    input: "3\n000111100001111000\n"
+    expected: "raw 2\npresses 2"
+  - name: only short disturbances
+    input: "3\n0100110010\n"
+    expected: "raw 3\npresses 0"
+  - name: bounce while releasing is not a new press
+    input: "3\n1111010011000\n"
+    expected: "raw 3\npresses 1"
+    hidden: true
+  - name: N = 1 accepts everything
+    input: "1\n10101\n"
+    expected: "raw 3\npresses 3"
+    hidden: true
+  - name: press cut off one sample too early
+    input: "4\n0111\n"
+    expected: "raw 1\npresses 0"
+    hidden: true
+  - name: button held from the start
+    input: "2\n11111111\n"
+    expected: "raw 1\npresses 1"
+    hidden: true
+explanation: |
+  The accepted value is one flip-flop, and the counter is a small second one next to it. Together they form a state machine. The input can be as restless as it wants: only N equal samples in a row change
+  the state.
+
+  Look at the test with the release: after `1111` the button bounces with `0100110`. Without debouncing these would be two more visitors. Here the zeros never reach three in a row until the end, so
+  the value stays 1 and no new press is counted.
+
+  How large should N be? The product of N and the sample time must be longer than the bouncing, often 10 to 20 ms, and shorter than the shortest real press.
+solution: |
+  n = int(input())
+  samples = [int(c) for c in input().strip()]
+
+  raw = 0
+  presses = 0
+  previous = 0
+  accepted = 0
+  count = 0
+  for s in samples:
+      if previous == 0 and s == 1:
+          raw += 1
+      previous = s
+
+      if s != accepted:
+          count += 1
+      else:
+          count = 0
+      if count == n:
+          accepted = s
+          count = 0
+          if accepted == 1:
+              presses += 1
+
+  print("raw", raw)
+  print("presses", presses)

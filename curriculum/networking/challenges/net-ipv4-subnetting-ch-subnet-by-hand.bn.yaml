@@ -1,0 +1,30 @@
+title: "নিজের বানানো subnet calculator"
+objective: "Library ছাড়া, bit operation দিয়ে mask, network, broadcast আর host-এর সীমা হিসাব করা।"
+instructions: |
+  Prefix length-সহ একটা address পড়ুন, যেমন `192.168.10.77/26`, আর পাঁচটি লাইন প্রিন্ট করুন:
+
+  ```text
+  mask 255.255.255.192
+  network 192.168.10.64
+  broadcast 192.168.10.127
+  hosts 192.168.10.65 - 192.168.10.126
+  usable 62
+  ```
+
+  দুটি বিশেষ ক্ষেত্র:
+
+  * `/31` (দুই router-এর মাঝের link): দুটি address-ই host। প্রিন্ট করুন `broadcast none`, সীমা হিসেবে দুটি address, আর `usable 2`।
+  * `/32` (একটাই address): প্রিন্ট করুন `broadcast none`, সীমা হিসেবে address-টা দুবার, আর `usable 1`।
+
+  `/0` থেকে `/32` পর্যন্ত সব prefix আসতে পারে। হিসাবটা নিজে করুন, এখানে `ipaddress` module ব্যবহার করা যাবে না।
+hints:
+  - "Host bit-এর সংখ্যা 32 - prefix। বাকি সব মান এখান থেকেই আসে।"
+  - "Mask: 32টি 1, শেষের host bit-গুলোর জায়গায় শূন্য। ডানে সরান, তারপর আবার বাঁয়ে।"
+  - "network = address & mask, আর last = network + 2 ** host_bits - 1। /31 আর /32-এর জন্য কী প্রিন্ট হবে তা ঠিক করুন একেবারে শেষে।"
+explanation: |
+  Address আসলে 32 bit-এর একটা সংখ্যা, তাই subnet-এর সব প্রশ্নই হয়ে যায় ছোট ছোট হিসাব। Mask network bit-গুলো রেখে দেয়, আর শেষ address হলো
+  network যোগ block size বিয়োগ এক। হিসাবটা পুরো সংখ্যা নিয়ে চলে, তাই কাটা কোন octet-এ পড়ল তাতে কিছু যায় আসে না। কাগজের শর্টকাটের সাথে
+  পার্থক্য এখানেই।
+
+  /31-এ address মাত্র দুটি। একটা network আর আরেকটা broadcast হলে host-এর জন্য কিছুই থাকত না। তাই RFC 3021 দুই ডিভাইসের মাঝের link-এ দুটিই
+  ব্যবহার করতে দেয়।

@@ -1,0 +1,103 @@
+id: elec-ac-filters-ch-software-low-pass
+title: An RC filter in software
+module: elec-ac-filters
+type: build-feature
+difficulty: medium
+minutes: 30
+objective: Add a digital low-pass filter to a sensor program and connect its factor with the time constant of an RC circuit.
+lessons: [elec-ac-filters, elec-capacitors-inductors]
+language: python
+instructions: |
+  A room sensor delivers noisy values. The program prints them unchanged. Build a low-pass filter that behaves like an RC
+  circuit.
+
+  Input: line 1 has two whole numbers, the time constant τ (tau) in ms (0 or more) and the time `dt` between two samples in ms
+  (more than 0). Line 2 has the samples, separated by spaces.
+
+  For every sample the filter moves a part of the way towards the new value:
+
+  ```text
+  alpha = dt / (tau + dt)
+  y = y + alpha * (sample - y)
+  ```
+
+  The **first** output is the first sample itself. Otherwise the display would have to climb up from 0 after every start.
+
+  Print one filtered value per line with two decimals. If line 2 is empty, print `no samples`.
+
+  Example: τ = 30, dt = 10 gives alpha = 0.25. The samples `20 20 24 20` become 20.00, 20.00, 21.00, 20.75.
+starter: |
+  class LowPass:
+      def __init__(self, tau_ms, dt_ms):
+          self.alpha = 1.0      # TODO: calculate from tau and dt
+          self.y = None         # no sample seen yet
+
+      def update(self, sample):
+          # TODO: first sample, then move a part of the way
+          self.y = sample
+          return self.y
+
+  tau_ms, dt_ms = map(int, input().split())
+  samples = [float(x) for x in input().split()]
+
+  # TODO: no samples
+  low_pass = LowPass(tau_ms, dt_ms)
+  for sample in samples:
+      print(f"{low_pass.update(sample):.2f}")
+hints:
+  - The filter has to remember one number between two calls, its last output. That is the "charge on the capacitor".
+  - "In update: if self.y is None, take over the sample. Otherwise add alpha times the difference between sample and self.y."
+  - Test with tau = 0. Then alpha is 1 and the output must be equal to the input.
+tests:
+  - name: the example
+    input: "30 10\n20 20 24 20\n"
+    expected: "20.00\n20.00\n21.00\n20.75"
+  - name: jump from 0 to 10
+    input: "40 10\n0 10 10 10\n"
+    expected: "0.00\n2.00\n3.60\n4.88"
+  - name: tau of zero does not filter
+    input: "0 10\n5 9 1\n"
+    expected: "5.00\n9.00\n1.00"
+    hidden: true
+  - name: a single sample
+    input: "500 10\n23.5\n"
+    expected: "23.50"
+    hidden: true
+  - name: negative temperatures
+    input: "10 10\n-4 -8 0\n"
+    expected: "-4.00\n-6.00\n-3.00"
+    hidden: true
+  - name: empty line
+    input: "30 10\n\n"
+    expected: "no samples"
+    hidden: true
+explanation: |
+  In an RC circuit the current, and with it the change of the capacitor voltage, is proportional to the difference between input
+  and output. The line `y += alpha * (sample - y)` is the same sentence in code. A large τ compared with dt gives a small alpha:
+  a calm but slow output. The cutoff frequency is the one from the lesson, about 1 / (2 × π × τ), as long as dt is much smaller
+  than τ.
+
+  The object keeps `y` between the calls. That is the only memory needed, which is why this filter is popular on small
+  microcontrollers. One warning: a single wildly wrong value still moves the output. Remove impossible values before you filter.
+solution: |
+  class LowPass:
+      def __init__(self, tau_ms, dt_ms):
+          self.alpha = dt_ms / (tau_ms + dt_ms)
+          self.y = None
+
+      def update(self, sample):
+          if self.y is None:
+              self.y = sample
+          else:
+              self.y += self.alpha * (sample - self.y)
+          return self.y
+
+  tau_ms, dt_ms = map(int, input().split())
+  samples = [float(x) for x in input().split()]
+
+  if not samples:
+      print("no samples")
+  else:
+      low_pass = LowPass(tau_ms, dt_ms)
+      for sample in samples:
+          print(f"{low_pass.update(sample):.2f}")

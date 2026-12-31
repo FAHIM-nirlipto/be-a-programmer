@@ -1,0 +1,110 @@
+id: net-ethernet-switching-ch-learning-switch
+title: Build a learning switch
+module: net-ethernet-switching
+type: write-code
+difficulty: medium
+minutes: 30
+objective: Implement learning, forwarding, flooding and filtering, including devices that move and entries that expire.
+lessons: [net-ethernet-switching]
+language: python
+instructions: |
+  Simulate one switch without VLANs.
+
+  * The first line contains the number of ports `P` (ports are 1 to `P`) and the lifetime `T` of a table entry in seconds.
+  * Every further line is one frame: `time port source destination`. The times never decrease. The destination may be the
+    word `BROADCAST`. Ignore empty lines.
+
+  For each frame, first learn: store the port and the time for the source address (a new sighting replaces the old one). Then decide:
+
+  * destination is `BROADCAST`, or is not in the table, or its entry is **older than** `T` seconds: print `flood` and all other ports in
+    ascending order
+  * destination is on the port where the frame came in: print `drop`
+  * otherwise: print `forward` and the port
+
+  An entry that is exactly `T` seconds old is still valid. If there are no other ports, print only `flood`.
+
+  ```text
+  Input            Output
+  4 300
+  0 1 A B          flood 2 3 4
+  1 2 B A          forward 1
+  2 1 A B          forward 2
+  ```
+starter: |
+  import sys
+
+  lines = [line.split() for line in sys.stdin if line.strip()]
+  ports, lifetime = map(int, lines[0])
+  table = {}          # address -> (port, time)
+
+  for time, port, src, dst in lines[1:]:
+      time, port = int(time), int(port)
+      # TODO: learn the source
+      # TODO: decide what happens to the frame
+      others = [str(p) for p in range(1, ports + 1) if p != port]
+      print("flood", *others)
+hints:
+  - Learn first and decide afterwards. Learning uses the source, the decision uses the destination.
+  - Store a pair (port, time) for each address. An entry is too old when now - time > lifetime.
+  - "Handle the flood cases first with one condition, then drop, and what is left is forward."
+tests:
+  - name: example from the text
+    input: "4 300\n0 1 A B\n1 2 B A\n2 1 A B\n"
+    expected: |
+      flood 2 3 4
+      forward 1
+      forward 2
+  - name: broadcast and same port
+    input: "3 300\n0 1 A BROADCAST\n5 1 B A\n6 2 C B\n"
+    expected: |
+      flood 2 3
+      drop
+      forward 1
+  - name: a laptop moves to another socket
+    input: "4 300\n0 1 A B\n1 2 B A\n9 4 A B\n10 2 B A\n"
+    expected: |
+      flood 2 3 4
+      forward 1
+      forward 2
+      forward 4
+  - name: entry expires, border included
+    input: "3 60\n0 1 A B\n60 2 B A\n61 2 B A\n"
+    expected: |
+      flood 2 3
+      forward 1
+      flood 1 3
+    hidden: true
+  - name: a device sends to itself
+    input: "3 60\n0 2 A A\n"
+    expected: "drop"
+    hidden: true
+  - name: a switch with a single port
+    input: "1 60\n\n0 1 A B\n1 1 A BROADCAST\n"
+    expected: |
+      flood
+      flood
+    hidden: true
+explanation: |
+  The whole intelligence of a switch is one dictionary. It is filled from the source addresses, never from the destinations, because only a source address
+  proves on which port a device really is. Overwriting the entry on every frame solves the case of the moving laptop without extra code.
+
+  The age limit matters for silent devices: when a PC is unplugged and comes back on another port without sending anything, the wrong entry
+  disappears at the latest after `T` seconds, and flooding finds the PC again. Flooding is not a failure but the safe answer to "I do not know".
+solution: |
+  import sys
+
+  lines = [line.split() for line in sys.stdin if line.strip()]
+  ports, lifetime = map(int, lines[0])
+  table = {}          # address -> (port, time)
+
+  for time, port, src, dst in lines[1:]:
+      time, port = int(time), int(port)
+      table[src] = (port, time)
+      out, seen = table.get(dst, (None, 0))
+      if dst == "BROADCAST" or out is None or time - seen > lifetime:
+          others = [str(p) for p in range(1, ports + 1) if p != port]
+          print("flood", *others)
+      elif out == port:
+          print("drop")
+      else:
+          print("forward", out)

@@ -1,0 +1,80 @@
+id: elec-capacitors-inductors-ch-capacitor-bank
+title: The capacitor bank that was too small
+module: elec-capacitors-inductors
+type: find-bug
+difficulty: easy
+minutes: 15
+objective: Find a wrong assumption in copied code by testing it with a case you can calculate in your head.
+lessons: [elec-capacitors-inductors]
+language: python
+instructions: |
+  Imran had a working program for resistors and turned it into one for capacitors by renaming the variables. For two capacitors
+  of 100 µF in parallel it prints 50 µF, and his circuit does not behave like that at all.
+
+  Input: line 1 is `series` or `parallel`, line 2 the capacitors in microfarad (one or more whole numbers), line 3 the voltage
+  across the whole bank in volt.
+
+  Output: total capacitance with one decimal and stored energy in millijoule with two decimals:
+
+  ```text
+  C = 200.0 uF
+  E = 2.50 mJ
+  ```
+
+  Find **both** mistakes in the program and correct them. The energy of a capacitor is C × V × V / 2.
+starter: |
+  mode = input().strip()
+  caps = [int(x) for x in input().split()]
+  volts = float(input())
+
+  if mode == "series":
+      total = sum(caps)
+  else:
+      total = 1 / sum(1 / c for c in caps)
+
+  energy_mj = total * volts / 2 / 1000
+  print(f"C = {total:.1f} uF")
+  print(f"E = {energy_mj:.2f} mJ")
+hints:
+  - Which connection makes a larger capacitor? Think of plates that lie side by side.
+  - For capacitors the two formulas are swapped compared with resistors.
+  - Compare the energy line with the formula in the task. How often does the voltage appear?
+tests:
+  - name: two in parallel
+    input: "parallel\n100 100\n5\n"
+    expected: "C = 200.0 uF\nE = 2.50 mJ"
+  - name: two in series
+    input: "series\n100 100\n10\n"
+    expected: "C = 50.0 uF\nE = 2.50 mJ"
+  - name: a single capacitor
+    input: "series\n470\n10\n"
+    expected: "C = 470.0 uF\nE = 23.50 mJ"
+    hidden: true
+  - name: three different values in series
+    input: "series\n10 20 20\n12\n"
+    expected: "C = 5.0 uF\nE = 0.36 mJ"
+    hidden: true
+  - name: no voltage, no energy
+    input: "parallel\n47 220 1000\n0\n"
+    expected: "C = 1267.0 uF\nE = 0.00 mJ"
+    hidden: true
+explanation: |
+  In parallel the areas of the plates add up, so the capacitances add. In series the same charge sits on every capacitor and the
+  voltages add, which gives the 1/C rule. That is exactly the opposite of resistors, so renaming the variables was not enough.
+
+  The energy grows with the **square** of the voltage; the program had multiplied by the voltage only once. Look at the first two
+  tests: 200 µF at 5 V and 50 µF at 10 V store the same 2.50 mJ. Note that in a series connection each capacitor gets only a part
+  of the voltage, and because of tolerances not an equal one.
+solution: |
+  mode = input().strip()
+  caps = [int(x) for x in input().split()]
+  volts = float(input())
+
+  if mode == "parallel":
+      total = sum(caps)
+  else:
+      total = 1 / sum(1 / c for c in caps)
+
+  energy_mj = total * volts * volts / 2 / 1000
+  print(f"C = {total:.1f} uF")
+  print(f"E = {energy_mj:.2f} mJ")

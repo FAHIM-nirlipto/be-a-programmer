@@ -1,0 +1,126 @@
+id: cf-software-office-ch-fill-formula
+title: Copy a formula like a spreadsheet
+module: cf-software-office
+type: write-code
+difficulty: hard
+minutes: 35
+objective: Move relative references when a formula is copied and hold everything behind a dollar sign.
+lessons: [cf-software-office]
+language: python
+instructions: |
+  When you copy a formula in a spreadsheet, the program rewrites its cell references. Build this step.
+
+  Input:
+
+  * Line 1: a formula, for example `=B2*C2*(1-$G$1)`.
+  * Line 2: two whole numbers, how many **rows down** and how many **columns to the right** the formula is copied. Negative numbers mean
+    up and left.
+
+  Output: the formula as it stands in the new cell.
+
+  Rules:
+
+  * A reference has a column of capital letters and a row number. `$` in front of the column holds the column, `$` in front of the row holds
+    the row.
+  * After `Z` comes `AA`, then `AB`. The two helper functions in the starter convert between letters and numbers (A = 1).
+  * If the new column or row would be smaller than 1, the whole reference becomes `#REF!`.
+  * Everything else stays unchanged. Function names contain no digits, and there are no quoted texts in the formulas.
+
+  Example: `=B2*C2*(1-$G$1)` copied `3 0` becomes `=B5*C5*(1-$G$1)`.
+starter: |
+  import re
+
+
+  def column_number(letters):          # A -> 1, Z -> 26, AA -> 27
+      number = 0
+      for letter in letters:
+          number = number * 26 + ord(letter) - 64
+      return number
+
+
+  def column_letters(number):          # 1 -> A, 26 -> Z, 27 -> AA
+      letters = ""
+      while number > 0:
+          number, rest = divmod(number - 1, 26)
+          letters = chr(65 + rest) + letters
+      return letters
+
+
+  formula = input()
+  down, right = map(int, input().split())
+
+
+  def move(match):
+      hold_col, col, hold_row, row = match.groups()
+      # TODO: calculate the new column and row, respect the dollar signs and #REF!
+      return match.group(0)
+
+
+  print(re.sub(r"(\$?)([A-Z]+)(\$?)(\d+)", move, formula))
+hints:
+  - "re.sub calls move once per reference. For `$G$1` the four groups are `$`, `G`, `$`, `1`; for `B2` the first and third are empty."
+  - Turn the column into a number, add the shift only if hold_col is empty, and do the same with the row.
+  - Check for numbers below 1 before you convert the column back. Do not forget to put the dollar signs into the result again.
+tests:
+  - name: the discount formula, three rows down
+    input: "=B2*C2*(1-$G$1)\n3 0\n"
+    expected: "=B5*C5*(1-$G$1)"
+  - name: mixed references move only half
+    input: "=B2*$A2+C$1\n2 2\n"
+    expected: "=D4*$A4+E$1"
+  - name: a range in a function
+    input: "=SUMIF($A$2:$A$6,F2,D2:D6)\n1 0\n"
+    expected: "=SUMIF($A$2:$A$6,F3,D3:D7)"
+  - name: from Z to AA
+    input: "=Z9+AZ10\n0 1\n"
+    expected: "=AA9+BA10"
+    hidden: true
+  - name: out of the sheet
+    input: "=A1+$A3+C2\n-1 -1\n"
+    expected: "=#REF!+$A2+B1"
+    hidden: true
+  - name: numbers without a column stay
+    input: "=ROUND(B10*15/100,2)\n10 0\n"
+    expected: "=ROUND(B20*15/100,2)"
+    hidden: true
+explanation: |
+  The pattern splits every reference into four parts, and `move` treats column and row separately. That is why mixed references
+  need no special case: each half is moved or held by its own dollar sign.
+
+  The third test shows a typical mistake of real sheets. The range `D2:D6` has no dollar signs, so it slides down to `D3:D7` while
+  `$A$2:$A$6` stays. The formula still gives a number, but now it adds the wrong rows.
+
+  Letters are a number system without a zero: Z is 26, AA is 27. That is why `column_letters` subtracts 1 before it divides.
+solution: |
+  import re
+
+
+  def column_number(letters):          # A -> 1, Z -> 26, AA -> 27
+      number = 0
+      for letter in letters:
+          number = number * 26 + ord(letter) - 64
+      return number
+
+
+  def column_letters(number):          # 1 -> A, 26 -> Z, 27 -> AA
+      letters = ""
+      while number > 0:
+          number, rest = divmod(number - 1, 26)
+          letters = chr(65 + rest) + letters
+      return letters
+
+
+  formula = input()
+  down, right = map(int, input().split())
+
+
+  def move(match):
+      hold_col, col, hold_row, row = match.groups()
+      new_col = column_number(col) + (0 if hold_col else right)
+      new_row = int(row) + (0 if hold_row else down)
+      if new_col < 1 or new_row < 1:
+          return "#REF!"
+      return hold_col + column_letters(new_col) + hold_row + str(new_row)
+
+
+  print(re.sub(r"(\$?)([A-Z]+)(\$?)(\d+)", move, formula))

@@ -3,6 +3,7 @@ package com.beaprogrammer.portfolio;
 import com.beaprogrammer.curriculum.CurriculumService;
 import com.beaprogrammer.curriculum.CurriculumSnapshot;
 import com.beaprogrammer.curriculum.Lang;
+import com.beaprogrammer.exam.ExamService;
 import com.beaprogrammer.gamification.GamificationService;
 import com.beaprogrammer.planner.LearningSessionRepository;
 import com.beaprogrammer.progress.SkillService;
@@ -42,12 +43,13 @@ public class PortfolioController {
     private final UserRepository users;
     private final UserProfileRepository profiles;
     private final LearningSessionRepository sessions;
+    private final ExamService exams;
     private final Clock clock;
 
     public PortfolioController(CurriculumService curriculum, SkillService skills, GamificationService gamification,
                                ProjectProgressRepository projects, MilestoneProgressRepository milestones,
                                UserRepository users, UserProfileRepository profiles,
-                               LearningSessionRepository sessions, Clock clock) {
+                               LearningSessionRepository sessions, ExamService exams, Clock clock) {
         this.curriculum = curriculum;
         this.skills = skills;
         this.gamification = gamification;
@@ -56,6 +58,7 @@ public class PortfolioController {
         this.users = users;
         this.profiles = profiles;
         this.sessions = sessions;
+        this.exams = exams;
         this.clock = clock;
     }
 
@@ -69,7 +72,8 @@ public class PortfolioController {
 
     public record Portfolio(String displayName, String username, String careerTrack, String memberSince,
                             GamificationService.Stats stats, List<SkillService.TrackSkills> tracks,
-                            List<SkillEntry> demonstratedSkills, List<ProjectEntry> projects, long studyMinutes) {
+                            List<SkillEntry> demonstratedSkills, List<ProjectEntry> projects, long studyMinutes,
+                            List<ExamService.AttemptSummary> exams) {
     }
 
     @GetMapping("/api/portfolio")
@@ -103,7 +107,8 @@ public class PortfolioController {
                 }).orElse(null))
                 .filter(x -> x != null).toList();
         return new Portfolio(u.getDisplayName(), u.getUsername(), p.getCareerTrack(), u.getCreatedAt().toString(),
-                gamification.stats(uid), tracks, demonstrated, ps, sessions.totalMinutes(uid));
+                gamification.stats(uid), tracks, demonstrated, ps, sessions.totalMinutes(uid),
+                exams.passed(uid));
     }
 
     /** Markdown progress report / portfolio - readable anywhere, easy to paste into a GitHub profile README. */
@@ -141,6 +146,12 @@ public class PortfolioController {
                                     + s.challengeCount() + " challenges |\n",
                             s.lessonsCompleted() + "/" + s.lessonCount() + " লেসন, " + s.challengesSolved() + "/"
                                     + s.challengeCount() + " চ্যালেঞ্জ |\n")));
+        }
+        if (!pf.exams().isEmpty()) {
+            md.append(Lang.pick("\n## Exams passed\n\n", "\n## যেসব পরীক্ষায় পাস\n\n"));
+            pf.exams().forEach(e -> md.append("- **").append(e.trackTitle()).append("**, ")
+                    .append(e.stageTitle() == null ? Lang.pick("final exam", "চূড়ান্ত পরীক্ষা") : e.stageTitle())
+                    .append(": ").append(e.score()).append("% (").append(e.startedAt(), 0, 10).append(")\n"));
         }
         md.append(Lang.pick("\n## Projects\n\n", "\n## প্রজেক্ট\n\n"));
         if (pf.projects().isEmpty()) {

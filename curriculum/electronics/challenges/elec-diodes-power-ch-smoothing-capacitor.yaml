@@ -1,0 +1,102 @@
+id: elec-diodes-power-ch-smoothing-capacitor
+title: "Choose the smoothing capacitor"
+module: elec-diodes-power
+type: write-code
+difficulty: medium
+minutes: 25
+objective: "Turn the ripple formula into a program that chooses a real capacitor and checks the regulator."
+lessons: [elec-diodes-power]
+language: python
+instructions: |
+  You check the design of a small adapter on paper. A transformer feeds a bridge rectifier on 50 Hz mains, a smoothing capacitor
+  follows, and then a regulator. (Theory only: never build or open anything on mains voltage.)
+
+  One line on stdin contains three numbers separated by spaces:
+
+  * the transformer voltage in V RMS
+  * the load current in mA
+  * the lowest input voltage that the regulator needs, in V
+
+  Rules:
+
+  * peak = RMS x square root of 2, minus 2 x 0.7 V for the bridge
+  * ripple = I / (100 x C), with I in ampere and C in farad
+  * lowest point = peak - ripple
+
+  Choose the **smallest** capacitor from this list (microfarad) whose lowest point is at least the required voltage:
+  `100 220 470 1000 2200 4700`
+
+  Print three lines, voltages with two decimals:
+
+  ```text
+  peak 11.33 V
+  capacitor 1000 uF
+  lowest 9.33 V
+  ```
+
+  If no capacitor in the list is large enough, print only the first line and then `not possible`.
+starter: |
+  import math
+
+  v_rms, load_ma, needed = (float(x) for x in input().split())
+  sizes = [100, 220, 470, 1000, 2200, 4700]
+
+  # TODO: calculate the peak after the bridge
+  peak = v_rms
+
+  print(f"peak {peak:.2f} V")
+  # TODO: find the smallest capacitor that is large enough
+hints:
+  - "Calculate one case on paper first: 9 V RMS, 200 mA. Which two values do you subtract from the peak of the sine?"
+  - "Convert the units before you use the formula: mA to A (divide by 1000) and microfarad to farad (divide by 1,000,000)."
+  - "Loop over the sizes from small to large and stop at the first one that fits. Python's `for ... else` handles the case where none fits."
+tests:
+  - name: the adapter of the lesson
+    input: "9 200 7.5\n"
+    expected: "peak 11.33 V\ncapacitor 1000 uF\nlowest 9.33 V"
+  - name: small load
+    input: "9 20 7.5\n"
+    expected: "peak 11.33 V\ncapacitor 100 uF\nlowest 9.33 V"
+  - name: large load
+    input: "12 1000 10\n"
+    expected: "peak 15.57 V\ncapacitor 2200 uF\nlowest 11.03 V"
+  - name: transformer voltage too low
+    input: "6 100 7.5\n"
+    expected: "peak 7.09 V\nnot possible"
+    hidden: true
+  - name: load too large for every capacitor
+    input: "9 3000 7.5\n"
+    expected: "peak 11.33 V\nnot possible"
+    hidden: true
+  - name: no load at all
+    input: "9 0 7.5\n"
+    expected: "peak 11.33 V\ncapacitor 100 uF\nlowest 11.33 V"
+    hidden: true
+explanation: |
+  By hand for 9 V RMS and 200 mA: 9 x 1.414 = 12.73 V, minus 1.4 V gives 11.33 V. With 470 microfarad the ripple is
+  0.2 / (100 x 0.00047) = 4.26 V, so the lowest point is 7.07 V and too low. With 1000 microfarad the ripple is 2.00 V and the lowest
+  point 9.33 V, which fits.
+
+  Because the list is sorted, the first match is the smallest one. The `else` of the `for` loop runs only if no `break` happened, that is,
+  if nothing fits. When the peak itself is below the required voltage, no capacitor in the world can help: a capacitor fills
+  valleys, it does not raise the peak.
+
+  In a real design you would add reserve, because electrolytic capacitors often have a tolerance of 20 percent and lose capacitance with age.
+solution: |
+  import math
+
+  v_rms, load_ma, needed = (float(x) for x in input().split())
+  sizes = [100, 220, 470, 1000, 2200, 4700]
+
+  peak = v_rms * math.sqrt(2) - 2 * 0.7
+  print(f"peak {peak:.2f} V")
+
+  for size in sizes:
+      ripple = (load_ma / 1000) / (100 * size / 1_000_000)
+      lowest = peak - ripple
+      if lowest >= needed:
+          print(f"capacitor {size} uF")
+          print(f"lowest {lowest:.2f} V")
+          break
+  else:
+      print("not possible")

@@ -1,0 +1,100 @@
+id: net-intro-ch-transfer-time
+title: Is it the line or the distance?
+module: net-intro
+type: write-code
+difficulty: easy
+minutes: 20
+objective: Calculate sending time and waiting time of a job, and name the part that dominates.
+lessons: [net-intro]
+language: python
+instructions: |
+  A help desk wants a small tool that says whether a faster internet plan would help. Read **one line** with four
+  numbers separated by spaces:
+
+  `size_mb  speed_mbit  distance_km  rounds`
+
+  * `size_mb` - all data that is transferred, in megabytes (may be a decimal number)
+  * `speed_mbit` - bandwidth in megabits per second
+  * `distance_km` - length of the fibre, one way
+  * `rounds` - how many times the program asks and waits for the answer (a whole number, at least 1)
+
+  Calculate, in milliseconds:
+
+  * **send** = size in megabits / bandwidth
+  * **wait** = rounds x round trip time, where a signal covers 200,000 km per second and a round trip is there **and** back
+
+  Print four lines, times with one decimal:
+
+  ```text
+  send 2000.0 ms
+  wait 30.0 ms
+  total 2030.0 ms
+  faster plan helps: yes
+  ```
+
+  The last line is `yes` when send is greater than wait, otherwise `no`. The example belongs to the input `5 20 300 10`.
+starter: |
+  size_mb, speed_mbit, distance_km, rounds = input().split()
+
+  # TODO: convert the texts to numbers
+  # TODO: calculate send, wait and total in milliseconds
+
+  print("send 0.0 ms")
+hints:
+  - Write the units beside every number. MB and Mbit are not the same unit.
+  - One way takes distance / 200000 seconds. The answer has to come back too, and this happens in every round.
+  - "send = size x 8 / speed x 1000, and wait = rounds x 2 x distance / 200000 x 1000."
+tests:
+  - name: example from the text
+    input: "5 20 300 10\n"
+    expected: |
+      send 2000.0 ms
+      wait 30.0 ms
+      total 2030.0 ms
+      faster plan helps: yes
+  - name: chatty program, far away
+    input: "0.5 100 8000 50\n"
+    expected: |
+      send 40.0 ms
+      wait 4000.0 ms
+      total 4040.0 ms
+      faster plan helps: no
+  - name: big backup in the same city
+    input: "750 100 20 1\n"
+    expected: |
+      send 60000.0 ms
+      wait 0.2 ms
+      total 60000.2 ms
+      faster plan helps: yes
+  - name: server in the same room
+    input: "0.01 1000 0 200\n"
+    expected: |
+      send 0.1 ms
+      wait 0.0 ms
+      total 0.1 ms
+      faster plan helps: yes
+    hidden: true
+  - name: nothing to send, only questions
+    input: "0 10 1000 3\n"
+    expected: |
+      send 0.0 ms
+      wait 30.0 ms
+      total 30.0 ms
+      faster plan helps: no
+    hidden: true
+explanation: |
+  Two independent times are added. Sending depends on the size and the bandwidth, waiting depends on the distance and on
+  how often the program waits. Only the first one contains the bandwidth, so a faster plan can only shorten that part. The
+  chatty program shows the typical trap: 100 Mbit/s is plenty for half a megabyte, but 50 rounds of 80 ms cost
+  four seconds. The cure there is fewer rounds or a nearer server.
+solution: |
+  size_mb, speed_mbit, distance_km, rounds = input().split()
+
+  send = float(size_mb) * 8 / float(speed_mbit) * 1000
+  round_trip = 2 * float(distance_km) / 200_000 * 1000
+  wait = int(rounds) * round_trip
+
+  print(f"send {send:.1f} ms")
+  print(f"wait {wait:.1f} ms")
+  print(f"total {send + wait:.1f} ms")
+  print("faster plan helps:", "yes" if send > wait else "no")

@@ -1,0 +1,43 @@
+id: net-app-protocols-ch-host-key-warning
+title: "SSH says: somebody could be listening"
+module: net-app-protocols
+type: multiple-choice
+difficulty: easy
+minutes: 8
+objective: "React correctly to a changed SSH host key."
+lessons: [net-app-protocols]
+instructions: |
+  It is 9:10 p.m., and you want to look at the log files of the order server from a café. You have connected to it many times. Today SSH shows this
+  (shortened) and stops:
+
+  ```text
+  $ ssh deploy@orders.example.com
+  WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!
+  Someone could be eavesdropping on you right now (man-in-the-middle attack)!
+  It is also possible that a host key has just been changed.
+  The fingerprint for the ED25519 key sent by the remote host is
+  SHA256:Yk3v...q0E
+  Host key verification failed.
+  ```
+
+  In the team chat, a colleague writes: "I think Tanvir wanted to reinstall that server this week. Just delete the line in `known_hosts`, then it works again."
+question: "What do you do?"
+options:
+  - "Delete the old line and connect. The colleague has explained the change, and the connection is encrypted anyway"
+  - "Ask Tanvir through another way, such as a phone call, whether the server is new, and compare its real fingerprint with the one on the screen before you accept it"
+  - "Connect with the option that ignores the host key check, but only read the logs and change nothing"
+  - "Wait ten minutes and try again, because the warning usually comes from a slow café network"
+answer: 1
+hints:
+  - "What does the client compare, and with what? What would an attacker in the café network be able to show you?"
+  - "\"I think\" is not a proof. Who knows for certain, and through which channel can you ask?"
+explanation: |
+  Your client has remembered the key of the server and now sees another one. There are two explanations: the server is new, or somebody stands in between. From
+  the screen alone, you **cannot** tell them apart. So you need a second, independent source: the person who installed the server, or its console. If the
+  fingerprints are equal, you can remove the old line (`ssh-keygen -R orders.example.com`) and accept the new key.
+
+  * **Delete and connect**: "encrypted" does not help if you are encrypting for the attacker. And the colleague only *thinks* so.
+  * **Ignore the check and only read**: the attacker could then see everything in the session, and with a password login he would even have your password.
+  * **Wait**: a slow network does not change a key.
+
+  A good team announces a reinstallation in advance and publishes the new fingerprint, or takes the old host keys over to the new server. Then nobody gets used to ignoring this warning.

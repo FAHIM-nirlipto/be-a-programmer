@@ -1,0 +1,47 @@
+id: elec-diodes-power-ch-hot-regulator
+title: "The regulator that switches itself off"
+module: elec-diodes-power
+type: code-reading
+difficulty: medium
+minutes: 12
+objective: "Find the cause of a thermal shutdown from a schematic and a measurement log."
+lessons: [elec-diodes-power]
+language: text
+instructions: |
+  A student powers a small robot controller from a 12 V battery pack. After a few minutes the 5 V supply disappears, and some time
+  later it comes back by itself. Read the schematic and the measurements. The regulator has no heat sink. Its datasheet
+  allows 1 A and a junction temperature of 125 degrees Celsius and gives 50 degrees per watt from junction to air. It also has a
+  built-in thermal shutdown.
+code: |
+  +12 V ---+------[ IN  7805  OUT ]------+------- +5 V to the controller (0.5 A)
+           |             GND             |
+        0.33 uF           |           0.1 uF
+           |              |              |
+   0 V ----+--------------+--------------+------- 0 V
+
+  time     V in     V out    I out    room
+  0 min    12.0 V   5.00 V   0.50 A   30 C
+  2 min    12.0 V   5.00 V   0.50 A   30 C
+  4 min    12.0 V   0.0 V    0.00 A   30 C    regulator far too hot to touch
+  6 min    12.0 V   5.00 V   0.50 A   30 C
+question: "Which change removes the cause?"
+options:
+  - "Replace the 0.1 uF output capacitor with 1000 uF, so that the 5 V no longer drops out"
+  - "Use a buck converter module for 5 V and at least 1 A instead of the linear regulator"
+  - "Use a 7805 version for 2 A, because 0.5 A is too much for the 1 A type"
+  - "Feed the regulator from an 18 V pack, so that it has more headroom above its dropout voltage"
+answer: 1
+hints:
+  - "The input never changes and the output returns by itself. What did the regulator protect itself from?"
+  - "Calculate the power: voltage across the regulator times the current through it. Then multiply by 50 degrees per watt."
+explanation: |
+  The regulator has 12 - 5 = 7 V across it and carries 0.5 A, so it produces 3.5 W of heat. At 50 degrees per watt that would be
+  175 degrees above the room, about 205 degrees. Long before that, the thermal shutdown switches off, the chip cools down, and the
+  supply returns. This cycle is exactly what the log shows.
+
+  A **buck converter** wastes far less. If the module has, for example, 90 percent efficiency, 2.5 W of output cost only about 0.28 W of
+  heat. A large heat sink would also be possible, but it wastes the battery: 6 W go in and 2.5 W are used.
+
+  * A larger capacitor cannot store minutes of energy, and it does not change the heat.
+  * A 2 A type has the same 7 V across it and therefore produces the same 3.5 W. The current limit was never the problem.
+  * From 18 V the heat would even rise to 13 x 0.5 = 6.5 W. Dropout is a problem of too **little** input voltage.

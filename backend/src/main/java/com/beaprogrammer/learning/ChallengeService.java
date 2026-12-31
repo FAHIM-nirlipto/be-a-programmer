@@ -243,6 +243,21 @@ public class ChallengeService {
             message = passed ? Lang.pick("Exactly right.", "একদম ঠিক।")
                     : Lang.pick("Not quite. Trace the program line by line and write down each value.",
                             "পুরোপুরি ঠিক হয়নি। প্রোগ্রামটি লাইন ধরে ধরে ট্রেস করুন এবং প্রতিটি মান লিখে রাখুন।");
+        } else if (ChallengeTypes.ARRANGE.equals(c.type())) {
+            code = req.answerText();
+            String[] right = c.answerText().split(",");
+            String[] given = code == null ? new String[0] : code.split(",");
+            int inPlace = 0;
+            for (int i = 0; i < Math.min(right.length, given.length); i++) {
+                if (right[i].equals(given[i].trim())) {
+                    inPlace++;
+                }
+            }
+            passed = inPlace == right.length && given.length == right.length;
+            score = passed ? 100 : Math.min(99, 100 * inPlace / right.length);
+            message = passed ? Lang.pick("Every step is in the right place.", "প্রতিটি ধাপ ঠিক জায়গায় আছে।")
+                    : Lang.pick(inPlace + " of " + right.length + " steps are in the right place. Which step needs the result of another one?",
+                            right.length + "টির মধ্যে " + inPlace + "টি ধাপ ঠিক জায়গায় আছে। কোন ধাপটির আগে অন্য একটির ফল দরকার?");
         } else {
             code = String.valueOf(req.answerIndex());
             passed = req.answerIndex() != null && req.answerIndex() == c.answerIndex();

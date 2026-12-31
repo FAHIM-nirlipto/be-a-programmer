@@ -1,0 +1,51 @@
+id: net-dns-ch-missing-shop
+title: "Reading a zone file: the shop does not exist"
+module: net-dns
+type: code-reading
+difficulty: medium
+minutes: 12
+objective: "Read a small zone file and find out why one name cannot be resolved."
+lessons: [net-dns]
+language: text
+instructions: |
+  A fashion label has its own zone `example.com`. A new online shop runs at another company under the name `shops.example.net`. The administrator
+  added the line for `shop` ten minutes ago. `www.example.com` opens, and mail arrives, but `shop.example.com` gives **NXDOMAIN** (the name does not
+  exist), even if you ask the authoritative server directly. Opening `shops.example.net` in the browser works.
+
+  In a zone file, `@` stands for the zone itself. Names on the left are completed with `example.com.` automatically.
+code: |
+  $ORIGIN example.com.
+  $TTL 3600
+  @      IN SOA    ns1.example.com. admin.example.com. (
+                   2026120101 7200 900 1209600 300 )
+  @      IN NS     ns1.example.com.
+  @      IN NS     ns2.example.com.
+  @      IN A      203.0.113.10
+  @      IN MX     10 mail.example.com.
+  ns1    IN A      203.0.113.2
+  ns2    IN A      198.51.100.2
+  mail   IN A      203.0.113.25
+  www    IN CNAME  example.com.
+  shop   IN CNAME  shops.example.net
+question: "What is the reason?"
+options:
+  - "The target of the CNAME has no dot at the end, so it is read as shops.example.net.example.com., and this name does not exist"
+  - "A CNAME must not point to a name in another domain, so the server ignores the line"
+  - "The TTL of 3600 has not run out yet, so the new record becomes visible only after one hour"
+  - "There are already an A record and an MX record in the zone, and a CNAME may not stand beside other records"
+answer: 0
+hints:
+  - "Compare the targets of the two CNAME lines character by character."
+  - "The question went directly to the authoritative server. Can a cache be the reason then?"
+  - "A name without a dot at the end is relative. What is added to it?"
+explanation: |
+  In a zone file, a name that ends with a dot is complete. A name without it is **relative**, and the server adds the origin. So the alias points to
+  `shops.example.net.example.com.`, which nobody has created. The repair is one character: `shops.example.net.` (and a higher serial number, so that the
+  second name server takes over the change).
+
+  * **Another domain** is allowed. This is the usual way to connect a shop system or a content network.
+  * **The TTL** concerns copies in resolvers. Here the authoritative server itself gives the wrong answer.
+  * **CNAME beside other records** is forbidden only for the *same name*. `shop` has nothing but the CNAME. The A and MX records belong to `example.com`.
+
+  One more thing for afterwards: resolvers may have stored the NXDOMAIN. The last number in the SOA record, 300, limits this to five minutes. So if it still fails
+  for some people right after the repair, wait a moment before you change anything else.

@@ -1,0 +1,171 @@
+id: net-packet-simulator
+title: "Packet Simulator: Hosts, Switches and Routers in Python"
+track: networking
+level: advanced
+hours: 28
+summary: >
+  Write a simulator in pure Python in which hosts, switches and routers exchange frames in memory. It has ARP, MAC learning, routing by longest prefix and TTL, and it
+  prints every step, so that you can see why a packet arrives or where it got lost.
+scenario: |
+  The lecturer of a networking course at a fictional polytechnic in Cumilla has 40 students and two old switches. Every year the same questions come: "Why does the PC ask for the router and not for the server?", "Who
+  changes the MAC address?", "Why does the first ping take longer?" She wants a program that answers such questions with a trace, on any laptop, without administrator rights and without
+  network access.
+
+  The simulator must handle at least this network:
+
+  ```text
+   A 192.168.1.10 --1[     ]                                        [     ]1-- C 192.168.2.10
+   B 192.168.1.20 --2[ SW1 ]3-- R1 ---------- 10.0.0.0/30 ------ R2 --2[ SW2 ]
+                               .1.1   10.0.0.1          10.0.0.2   .2.1
+
+   LAN 1: 192.168.1.0/24, gateway 192.168.1.1 (R1)
+   LAN 2: 192.168.2.0/24, gateway 192.168.2.1 (R2)
+  ```
+
+  A trace could look like this (the format is your decision):
+
+  ```text
+   #1  A    ARP request  who has 192.168.1.1?            broadcast
+   #2  SW1  learn A on port 1, flood to 2 3
+   #3  B    ARP request is not for me, ignored
+   #4  R1   ARP reply    192.168.1.1 is at 02:00:00:00:01:01
+  ```
+
+  The program works with objects in memory only. It opens no sockets and sends nothing to a real network.
+functional:
+  - Hosts with MAC address, IP address, prefix length, default gateway and ARP cache
+  - Switches that learn source addresses, forward, flood and drop, and can show their table
+  - Routers with several interfaces, a routing table and longest prefix match
+  - ARP with request (broadcast), reply (to one device) and a queue for packets that wait for the reply
+  - A ping with echo request and echo reply, and with a clear message for timeout, no route and TTL exceeded
+  - A trace of all events with a number, the device and the reason for its decision
+  - A network description in a text or JSON format, which is checked when it is read
+  - A traceroute that raises the TTL step by step
+nonFunctional:
+  - Python 3.12+ and only the standard library, no sockets, no administrator rights
+  - "Deterministic: the same input always gives the same trace, without random numbers and without real waiting time"
+  - Each device knows only its own tables and what arrives at its interfaces. No device looks into another one
+  - A limit for the number of events, so that a loop ends with a message and not with a frozen program
+  - At least 25 automatic tests, including the error cases
+  - Error messages name the device and the setting, for example an IP address that is not in the subnet of its gateway
+architecture: |
+  The devices do not call each other directly. They put frames on a link, and an event queue delivers them in order. This keeps the trace readable and avoids deep recursion.
+
+  ```text
+   description (JSON) --> loader + checks --> network
+                                                |
+          +-------------------------------------+-------------------+
+          |                                                         |
+     [ devices ]  Host   Switch   Router                    [ event queue ]
+          |  send(interface, frame)                                 |
+          +------------------> link ------------------------------->|
+          ^                                                         |
+          +--------------- receive(interface, frame) <--------------+
+                                   |
+                                trace --> text output, tests
+  ```
+
+  The decision of a router for each packet:
+
+  ```text
+   frame for my MAC or broadcast? -- no --> ignore
+        | yes
+   packet for one of my IP addresses? -- yes --> answer
+        | no
+   TTL - 1 = 0? -- yes --> drop, report "TTL exceeded" to the sender
+        | no
+   longest matching route? -- none --> drop, report "no route"
+        | found
+   next hop known in the ARP cache? -- no --> queue the packet, send an ARP request
+        | yes
+   new frame with my MAC as the source --> out of this interface
+  ```
+tasks:
+  - Write the data classes for frame, ARP message and packet, and decide which fields never change
+  - Build link and event queue, and send one frame between two hosts that are directly connected
+  - Add the switch, and test it alone with frames before you connect hosts
+  - Add ARP with cache and waiting queue, and then the ping inside one LAN
+  - Write the route search with longest prefix match as a function of its own and test it with overlapping routes
+  - Build the router from the same ARP part as the host, instead of copying it
+  - Add TTL and the messages that go back to the sender, then the traceroute
+  - Write the loader with checks for duplicate addresses, unknown devices and gateways outside the subnet
+  - Break the network on purpose in five ways and compare the trace with your expectation
+  - Write a short guide for students with three experiments
+milestones:
+  - id: m1
+    title: Two hosts and a switch
+    description: Frames travel, and the switch learns.
+    acceptance:
+      - An unknown destination is flooded, a known one goes to one port, and a broadcast never comes back out of the incoming port
+      - After a ping from A to B, the table of SW1 contains exactly A on port 1 and B on port 2
+      - A second ping sends no ARP request, because the caches are filled
+      - The switch code contains no IP address
+  - id: m2
+    title: Through two routers
+    description: A reaches C in the other LAN.
+    acceptance:
+      - A ping from A with TTL 64 arrives at C with TTL 62
+      - A asks by ARP for 192.168.1.1 and never for 192.168.2.10
+      - "The request of the first ping needs exactly three ARP requests: by A, by R1 and by R2"
+      - If each device also stores the sender of an ARP request, the reply needs no further ARP request
+      - The source and destination IP are the same on all links, the MAC addresses are different on each link
+  - id: m3
+    title: Routing and errors
+    description: The simulator explains why something does not work.
+    acceptance:
+      - Of the routes 0.0.0.0/0, 192.168.0.0/16 and 192.168.2.0/24, the last one is chosen for 192.168.2.10, whatever the order in the table
+      - With TTL 1, R1 drops the packet to C, with TTL 2, R2 does, and with TTL 3 it arrives
+      - The traceroute from A to C shows R1, R2 and C
+      - If the return route is missing on R2, the trace shows that the request arrives and the reply is lost
+      - If two routers send a packet to each other, a packet that leaves A with TTL 64 ends at the 64th router visit
+  - id: m4
+    title: A tool for the class
+    description: Other people can use the simulator without you.
+    acceptance:
+      - The loader rejects duplicate IP addresses, duplicate MAC addresses and a gateway outside the subnet, each with a clear message
+      - At least 25 tests pass, and at least 8 of them check error cases
+      - The same input gives exactly the same trace twice
+      - A person who did not write the program has carried out the three experiments of the guide
+      - The README names at least four things that the simulator leaves out compared with a real network
+readme: |
+  # Packet Simulator
+
+  One sentence: what it shows and for whom.
+
+  ## Start
+  ```bash
+  python -m simulator networks/two-lans.json ping A C
+  python -m simulator networks/two-lans.json trace A C
+  python -m unittest
+  ```
+
+  ## Example
+  The network as a drawing, the command and the trace.
+
+  ## Network description
+  | Field | Meaning | Checked |
+  |---|---|---|
+
+  ## How it works
+  Event queue | Host | Switch | Router | ARP waiting queue
+
+  ## Experiments for students
+  1. Ping twice. What is missing the second time, and why?
+  2. Give A the wrong gateway. At which step does the trace stop?
+  3. Remove the return route. Who notices the problem, and who does not?
+
+  ## Simplifications
+  | Real network | Simulator | What follows from this |
+  |---|---|---|
+
+  ## Decisions
+  | Decision | Reason | Alternative |
+  |---|---|---|
+reviewChecklist:
+  - No device reads the tables of another device
+  - The switch works only with MAC addresses, and the router builds a new frame for each link
+  - Host and router share the ARP code
+  - Longest prefix match does not depend on the order of the routes
+  - A broadcast in a loop of switches ends at the event limit with a message
+  - The trace gives reasons ("no route to ...") and not only results ("dropped")
+  - The program opens no socket and needs no administrator rights

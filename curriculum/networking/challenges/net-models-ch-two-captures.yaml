@@ -1,0 +1,46 @@
+id: net-models-ch-two-captures
+title: One packet, two captures
+module: net-models
+type: multiple-choice
+difficulty: medium
+minutes: 10
+objective: Compare the headers before and after a device and conclude which device it is.
+lessons: [net-models]
+instructions: |
+  In a school in Barishal nobody knows any more what is in the locked cabinet between the computer lab and the provider's line. You record
+  the same request on both sides of the cabinet:
+
+  ```text
+                       lab side                  provider side
+  Source MAC           02:00:00:00:00:19         02:00:00:00:01:01
+  Destination MAC      02:00:00:00:00:01         02:00:00:00:02:01
+  Source IP            192.168.10.25             203.0.113.5
+  Destination IP       198.51.100.80             198.51.100.80
+  TTL                  64                        63
+  Source port          53122                     40017
+  Destination port     443                       443
+  ```
+
+  Go through the lines from top to bottom and ask for each change: which layer is this, and which device touches this layer?
+question: What is in the cabinet?
+options:
+  - "A switch, because the MAC addresses are different on the two sides"
+  - "A router with NAT, because the frame is new, the TTL is smaller, and the source address and port were replaced"
+  - "A router without NAT, because the TTL went down by one"
+  - "An access point, because it translates between radio and cable"
+  - "A DNS server, because the source address was translated"
+answer: 1
+hints:
+  - A switch passes a frame on without changing it. Is the frame the same on both sides?
+  - The TTL tells you something about layer 3. What does a plain router do with the source IP address?
+  - 192.168.10.25 is private and 203.0.113.5 stands for a public address. Who exchanges the two?
+explanation: |
+  * **New MAC addresses** mean that the frame was removed and rebuilt. That excludes a switch, which passes frames on unchanged. An access
+    point changes the frame format between radio and cable, but it does not touch the IP header.
+  * **TTL 64 to 63** means that exactly one router handled the packet.
+  * **Source IP and source port are different.** A plain router leaves both alone. Here the private address was replaced by a public one, and the port
+    was changed so that the answer can be assigned to the right PC. This is NAT, which has its own lesson later.
+  * A DNS server answers questions about names. Traffic to a web server does not pass through it.
+
+  The destination address and port are the same on both sides, because they name the goal of the journey. You found the device without
+  opening the cabinet, only by asking which layer had changed.

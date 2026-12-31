@@ -1,0 +1,122 @@
+id: net-ethernet-switching-ch-vlan-flood
+title: "Debugging mission: guests hear the accounts department"
+module: net-ethernet-switching
+type: debugging-mission
+difficulty: medium
+minutes: 25
+objective: Find out why frames leave their VLAN in a switch simulator and repair the forwarding decision.
+lessons: [net-ethernet-switching]
+language: python
+scenario: |
+  The training centre Meghna Lab, a fictional company, uses a small simulator to check switch configurations before they are used. The office is VLAN 10, the guests are VLAN 20. A trainee
+  reports: "According to the simulator, a guest laptop receives the ARP questions of the accounts department. The real switch does not do that."
+
+  Input: the first line lists the access ports as `port:vlan`, separated by spaces. Each further line is a frame `port source destination`.
+  Output per frame: the ports that send it out, in ascending order, or `none`.
+
+  ```text
+  1:10 2:10 3:20 4:20
+  1 A BROADCAST
+  ```
+errorOutput: |
+  Input            1:10 2:10 3:20 4:20
+                   1 A BROADCAST
+  Expected output  2
+  Actual output    2 3 4
+hypotheses:
+  - text: The broadcast address is learned as a source and then forwarded to the wrong port.
+    correct: false
+    why: BROADCAST only appears as a destination here. Learning uses the source, and the table would not explain two extra ports at once.
+  - text: The configuration line is read incorrectly, so every port ends up in VLAN 10.
+    correct: false
+    why: Print the dictionary vlan_of. It contains 10, 10, 20 and 20, exactly as in the input.
+  - text: The decision never asks for the VLAN. Flooding and forwarding only exclude the port where the frame came in.
+    correct: true
+  - text: The switch is missing the Spanning Tree Protocol, so the broadcast circles.
+    correct: false
+    why: There is only one switch and no second cable. A loop would repeat frames, not send one frame to additional ports.
+rootCause: |
+  The dictionary `vlan_of` was filled but never used again. `others` contained every port except the incoming one, so a broadcast reached all VLANs. The forwarding branch had the same gap: a
+  known address was sent to its port even when that port belongs to another VLAN.
+
+  A VLAN is a rule for **every** exit of the switch: a frame may only leave through ports of its own VLAN. That is why the repair filters in one place, before the decision.
+  In the unknown case and in the case "address known, but in another VLAN" the frame is flooded inside its own VLAN only. A real switch reaches the same result by keeping one address table per VLAN.
+instructions: |
+  1. Compare expected and actual output. Which ports are too many, and what do they have in common?
+  2. Choose the most likely hypothesis.
+  3. Repair the program. A frame must never leave its VLAN, also when the destination is already known:
+     * destination known in the same VLAN: only its port, or `none` if it is the incoming port
+     * otherwise: all other ports of the same VLAN, or `none` if there are none
+starter: |
+  import sys
+
+  lines = [line.split() for line in sys.stdin if line.strip()]
+  vlan_of = {}
+  for item in lines[0]:
+      port, vlan = item.split(":")
+      vlan_of[int(port)] = int(vlan)
+
+  table = {}
+  for port, src, dst in lines[1:]:
+      port = int(port)
+      table[src] = port
+      others = [p for p in sorted(vlan_of) if p != port]
+      if dst in table:
+          out = [table[dst]] if table[dst] != port else []
+      else:
+          out = others
+      print(*out if out else ["none"])
+hints:
+  - Search for vlan_of in the code. Where is it written, and where is it read?
+  - The incoming port tells you the VLAN of the frame. Which ports have the same VLAN?
+  - Two places need the VLAN - the list others, and the condition for a known destination.
+tests:
+  - name: broadcast stays in the VLAN
+    input: "1:10 2:10 3:20 4:20\n1 A BROADCAST\n"
+    expected: "2"
+  - name: normal conversation inside a VLAN
+    input: "1:10 2:10 3:10 4:20\n1 A B\n2 B A\n1 A B\n"
+    expected: |
+      2 3
+      1
+      2
+  - name: known address in another VLAN
+    input: "1:10 2:10 3:20 4:20\n3 G BROADCAST\n1 A G\n"
+    expected: |
+      4
+      2
+    hidden: true
+  - name: alone in the VLAN
+    input: "1:10 2:20 3:20\n1 A BROADCAST\n2 B A\n"
+    expected: |
+      none
+      3
+    hidden: true
+  - name: destination on the incoming port
+    input: "1:10 2:10 3:20\n1 A X\n1 X A\n"
+    expected: |
+      2
+      none
+    hidden: true
+explanation: |
+  The filter `vlan_of[p] == vlan_of[port]` turns one switch into several logical ones. It has to be there for flooding and for known addresses. If you repair only flooding, the first test is
+  green, but a guest whose address is already known could still be reached from the office. Good tests therefore check both ways out of the switch.
+solution: |
+  import sys
+
+  lines = [line.split() for line in sys.stdin if line.strip()]
+  vlan_of = {}
+  for item in lines[0]:
+      port, vlan = item.split(":")
+      vlan_of[int(port)] = int(vlan)
+
+  table = {}
+  for port, src, dst in lines[1:]:
+      port = int(port)
+      table[src] = port
+      others = [p for p in sorted(vlan_of) if p != port and vlan_of[p] == vlan_of[port]]
+      if dst in table and vlan_of[table[dst]] == vlan_of[port]:
+          out = [table[dst]] if table[dst] != port else []
+      else:
+          out = others
+      print(*out if out else ["none"])

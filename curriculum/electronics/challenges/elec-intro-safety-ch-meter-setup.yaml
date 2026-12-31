@@ -1,0 +1,40 @@
+id: elec-intro-safety-ch-meter-setup
+title: Four plans for one measurement
+module: elec-intro-safety
+type: multiple-choice
+difficulty: easy
+minutes: 10
+objective: Choose a correct and safe multimeter connection for measuring current.
+lessons: [elec-intro-safety]
+instructions: |
+  Nadia has built a circuit on a breadboard: a 4.5 V battery pack, a switch, a 330 ohm resistor and an LED, all in one loop.
+  The LED is lit. She expects about 8 mA and wants to **measure the current**. Four friends each propose a plan.
+
+  ```text
+  Plan 1  Red lead in the mA socket, range 200 mA. Touch the probes to the two battery poles.
+  Plan 2  Red lead in the mA socket, range 200 mA. Touch the probes to the two ends of the LED.
+  Plan 3  Remove the battery. Pull one resistor leg out. Red lead in the mA socket, range 200 mA.
+          One probe on the free leg, the other on the row it came from. Battery back in, read, battery out.
+  Plan 4  Red lead in the V socket, range 20 V. Pull one resistor leg out and put the meter into that gap.
+  ```
+question: Which plan measures the current of the circuit without harming the meter or the parts?
+options:
+  - "Plan 1, because all the current comes out of the battery"
+  - "Plan 2, because the current that matters is the one in the LED"
+  - "Plan 3, because the meter becomes part of the loop"
+  - "Plan 4, because the V socket is always the safest choice"
+answer: 2
+hints:
+  - Current must flow through the meter. Where does it have to sit for that?
+  - In the mA range the meter behaves almost like a piece of wire. Replace the meter by a wire in each plan and ask what happens.
+explanation: |
+  In plan 3 the meter closes the gap, so the whole current of the loop flows through it. The resistor is still in the path
+  and limits the current. The battery is out while she changes the wiring.
+
+  * **Plan 1** puts something like a wire across the battery: a short circuit. At best the fuse in the meter blows.
+  * **Plan 2** bypasses the LED. It goes dark, and the meter shows a different current: the one that flows when only the
+    resistor is left, 4.5 V / 330 ohm, about 14 mA. Nothing burns here, but the number answers another question.
+  * **Plan 4** is harmless, yet a voltmeter has a very high resistance. It nearly stops the current, the LED goes out, and the
+    display shows volts, not milliamperes.
+
+  Afterwards she moves the red lead back to the V socket. The next person will want to measure a voltage.

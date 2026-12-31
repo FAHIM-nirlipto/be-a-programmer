@@ -1,0 +1,33 @@
+title: "একটা message-এর জন্য কয়টা frame লাগে?"
+objective: "একটা message-কে TCP segment-এ ভাগ করা, আর স্তরগুলো যত byte যোগ করে তার প্রতিটি গোনা।"
+instructions: |
+  এক লাইন থেকে দুটি পূর্ণসংখ্যা পড়ুন: message-এর সাইজ (byte-এ) আর link-এর MTU, যেমন `3000 1500`।
+  একটা frame-এ সবচেয়ে বড় যে IP packet ধরে, তার সাইজই MTU।
+
+  Header-গুলোর সাইজ:
+
+  * TCP header 20 byte, IP header 20 byte। দুটোই MTU-র ভেতরে।
+  * Ethernet header 14 byte আর checksum 4 byte। দুটোই MTU-র বাইরে।
+  * একটা Ethernet frame অন্তত 46 byte বহন করে। IP packet এর চেয়ে ছোট হলে তাকে 46 byte পর্যন্ত ভরাট করা হয় (padding)।
+
+  একটা segment পুরোপুরি ভরার পরই পরেরটা শুরু হয়। প্রিন্ট করুন frame-এর সংখ্যা, সব frame মিলিয়ে মোট byte, আর তার মধ্যে message-এর ভাগ,
+  এক দশমিক ঘর পর্যন্ত:
+
+  ```text
+  frames 3
+  bytes 3174
+  efficiency 94.5%
+  ```
+
+  এটি `3000 1500`-এর ফলাফল। 0 byte-এর message-এ লাগে 0টি frame আর 0 byte, efficiency `0.0%`।
+hints:
+  - "ডেটার জন্য জায়গা হলো MTU থেকে packet-এর ভেতরের দুটি header বাদ দিলে যা থাকে।"
+  - "একটা while লুপ নিন: যতটুকু ধরে ততটুকু তুলুন, আগে packet-এর সাইজ, তারপর frame-এর সাইজ বের করুন, আর যতটুকু তুললেন তা বিয়োগ করুন।"
+  - "Frame-এর সাইজ হলো 14 + max(46, 40 + piece) + 4।"
+explanation: |
+  MTU 1500 হলে একটা packet-এ ডেটার জায়গা 1460 byte। তাই 3000 byte-এর জন্য লাগে তিনটি segment: 1460, 1460 আর 80। প্রতিটিতে header যায়
+  20 + 20 + 14 + 4 = 58 byte, মোট 174।
+
+  দুটি সীমানার দিকে খেয়াল রাখতে হয়। 1461 byte হলে মাত্র একটা byte-এর জন্য দ্বিতীয় একটা frame লাগে। আর সেই একটা byte-এর packet হয়
+  মাত্র 41 byte, Ethernet তাকে 46 পর্যন্ত ভরাট করে, ফলে frame হয় 64 byte - Ethernet-এ এর চেয়ে ছোট frame চলে না। এ কারণেই যে
+  প্রোগ্রাম প্রতিটি key চাপা আলাদা করে পাঠায়, সে লাইনের এত অপচয় করে।

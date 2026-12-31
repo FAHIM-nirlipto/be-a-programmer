@@ -1,0 +1,122 @@
+id: net-troubleshooting-ch-check-the-plan
+title: "Review an address plan before the cables arrive"
+module: net-troubleshooting
+type: write-code
+difficulty: hard
+minutes: 35
+objective: "Find subnets that are too small, wrong gateways and overlapping ranges in a network plan."
+lessons: [net-troubleshooting]
+language: python
+instructions: |
+  A company sends you its address plan. Write a program that finds the mistakes before somebody builds the network.
+
+  * **Input**: one subnet per line: `name network gateway devices`, for example `staff 10.50.1.0/25 10.50.1.1 75`. `devices` is the number of
+    devices without the gateway. All networks are valid and between /8 and /30.
+  * **Output**: go through the lines from top to bottom. For each line, check the following three points in this order, and print one line per problem:
+
+  1. `name: too small`, if the usable addresses are not enough for the devices **and** the gateway. The network address and the broadcast address are not usable.
+  2. `name: wrong gateway`, if the gateway is not a usable address of this subnet.
+  3. `name: overlaps other`, for each **earlier** line whose network shares addresses with this one, in the order of the input.
+
+  If there is no problem in the whole plan, print only `plan ok`.
+starter: |
+  import ipaddress
+  import sys
+
+  plan = []
+  for line in sys.stdin:
+      if line.strip():
+          name, network, gateway, devices = line.split()
+          plan.append((name, ipaddress.ip_network(network), ipaddress.ip_address(gateway), int(devices)))
+
+  # TODO: check each subnet and print the problems
+  print("plan ok")
+hints:
+  - "A network object knows num_addresses, network_address and broadcast_address."
+  - "The gateway must be in the network, but it must be neither the first nor the last address."
+  - "network_a.overlaps(network_b) answers the third question. Keep the lines that you have already seen in a list."
+tests:
+  - name: a good plan
+    input: |
+      guests 10.50.0.0/24 10.50.0.1 150
+      staff 10.50.1.0/25 10.50.1.1 75
+      devices 10.50.1.128/27 10.50.1.129 18
+      servers 10.50.1.160/27 10.50.1.161 15
+    expected: "plan ok"
+  - name: one problem of each kind
+    input: |
+      staff 192.168.1.0/26 192.168.1.1 70
+      servers 192.168.2.0/28 192.168.1.1 5
+      guests 192.168.0.0/16 192.168.0.1 300
+    expected: |
+      staff: too small
+      servers: wrong gateway
+      guests: overlaps staff
+      guests: overlaps servers
+  - name: the gateway needs an address too
+    input: |
+      a 10.0.0.0/28 10.0.0.1 13
+      b 10.0.1.0/28 10.0.1.1 14
+    expected: "b: too small"
+  - name: network address and broadcast address as gateway
+    input: |
+      a 172.16.4.0/22 172.16.4.0 500
+      b 172.16.8.0/22 172.16.11.255 500
+      c 172.16.12.0/22 172.16.13.255 500
+      d 172.16.16.0/22 172.16.20.1 500
+    expected: |
+      a: wrong gateway
+      b: wrong gateway
+      d: wrong gateway
+    hidden: true
+  - name: several problems in one line keep their order
+    input: |
+      office 10.1.0.0/25 10.1.0.1 100
+      lab 10.1.0.64/29 10.1.0.80 8
+      link 10.2.0.0/30 10.2.0.1 1
+    expected: |
+      lab: too small
+      lab: wrong gateway
+      lab: overlaps office
+    hidden: true
+  - name: the same network twice, and direct neighbours
+    input: |
+      one 10.3.0.0/24 10.3.0.1 10
+      two 10.3.1.0/24 10.3.1.254 10
+      three 10.3.0.0/24 10.3.0.9 10
+    expected: "three: overlaps one"
+    hidden: true
+explanation: |
+  Three rules, three short conditions. The details decide:
+
+  * **Too small**: a /28 has 16 addresses, 14 of them usable. With the gateway, 13 devices remain. The mistake "2 to the power of 4, so 16 devices" is a classic.
+  * **Wrong gateway**: `gateway in network` alone is not enough. It accepts the network address and the broadcast address. Note `172.16.13.255` in the
+    fourth test: it looks like a broadcast address, but in 172.16.12.0/22 it is an ordinary host address.
+  * **Overlap**: comparing the texts of the networks finds only exact duplicates. `overlaps` compares the ranges, so it also notices that a /29 lies inside a /25.
+
+  An overlap is the nastiest of the three, because everything seems to work at first. Later, some devices in one subnet cannot be reached from the other,
+  since the router has two routes for the same addresses.
+solution: |
+  import ipaddress
+  import sys
+
+  plan = []
+  for line in sys.stdin:
+      if line.strip():
+          name, network, gateway, devices = line.split()
+          plan.append((name, ipaddress.ip_network(network), ipaddress.ip_address(gateway), int(devices)))
+
+  problems = []
+  seen = []
+  for name, network, gateway, devices in plan:
+      if devices + 1 > network.num_addresses - 2:
+          problems.append(f"{name}: too small")
+      usable = network.network_address < gateway < network.broadcast_address
+      if not usable:
+          problems.append(f"{name}: wrong gateway")
+      for other_name, other_network in seen:
+          if network.overlaps(other_network):
+              problems.append(f"{name}: overlaps {other_name}")
+      seen.append((name, network))
+
+  print("\n".join(problems) if problems else "plan ok")

@@ -1,0 +1,39 @@
+id: fund-algorithms-ch-library-fine
+title: "Calculate a library fine, step by step"
+module: fund-algorithms
+type: arrange-steps
+difficulty: easy
+minutes: 8
+objective: "Order the steps of a small calculation by finding out which result each step needs."
+lessons: [fund-algorithms]
+instructions: |
+  A school library charges a fine for books that come back late:
+
+  * The first 2 late days are free.
+  * Each further day costs 5 taka.
+  * Nobody pays more than 100 taka for one book.
+
+  The steps of the algorithm have been mixed up. Bring them into the order in which a computer can carry them out.
+  Every step uses the result of another step, so only one order works.
+question: "In which order must these steps be carried out for one returned book?"
+options:
+  - "Multiply the paid days by 5 taka. This gives the uncapped fine."
+  - "From these two dates, calculate the number of late days (0 if the book is on time)."
+  - "Print the final fine on the receipt."
+  - "Read the due date and the return date of the book."
+  - "If the uncapped fine is above 100 taka, lower it to 100. This gives the final fine."
+  - "Take the 2 free days off the number of late days. This gives the paid days (never below 0)."
+answer: "3,1,5,0,4,2"
+hints:
+  - "Look for the only step that needs no result from another step. It must be the start."
+  - "For each step, ask two questions: what does it need, and what does it produce?"
+  - "The free days are counted in days, the limit of 100 is counted in taka. So one comes before the multiplication, the other after it."
+explanation: |
+  Each step produces exactly what the next one needs: dates, late days, paid days, uncapped fine, final fine, receipt.
+
+  Test the order with a book that is 26 days late: 26 - 2 = 24 paid days, 24 x 5 = 120 taka, lowered to **100 taka**.
+  And with a book that is 1 day late: 1 - 2 would be -1, so 0 paid days and **0 taka**.
+
+  Now try it the wrong way. If you multiply first and take off 2 afterwards, you subtract 2 *taka* and not 2 *days*:
+  a book that is 10 days late would cost 48 taka and not 40. The program does not crash, the result is simply wrong.
+  Finding out what each step needs is the safest way to order any algorithm.

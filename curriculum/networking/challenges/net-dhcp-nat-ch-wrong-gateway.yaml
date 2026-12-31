@@ -1,0 +1,42 @@
+id: net-dhcp-nat-ch-wrong-gateway
+title: "Half of the office is offline"
+module: net-dhcp-nat
+type: multiple-choice
+difficulty: medium
+minutes: 10
+objective: "Conclude from the settings of two PCs where a wrong address came from."
+lessons: [net-dhcp-nat]
+instructions: |
+  In a buying house in Dhaka, about half of the PCs have had no internet since this morning. The others work. The official DHCP server is
+  `192.168.10.2`, and the gateway is `192.168.10.1`. Yesterday evening a colleague connected his own small Wi-Fi router to a socket under his
+  desk, "only for my phone". You compare two PCs that are connected to the same switch:
+
+  ```text
+                     PC-07 (works)        PC-12 (offline)
+  IP address         192.168.10.57        192.168.0.104
+  subnet mask        255.255.255.0        255.255.255.0
+  default gateway    192.168.10.1         192.168.0.1
+  DHCP server        192.168.10.2         192.168.0.1
+  lease obtained     today 08:55          today 09:02
+  ```
+question: "What is the most likely cause, and what is the right first step?"
+options:
+  - "The pool of the official server is empty, so PC-12 gave itself an address. Enlarge the pool."
+  - "The NAT table of the gateway is full. Restart the gateway so that PC-12 gets a new entry."
+  - "PC-12 has a wrong subnet mask. Change the mask to 255.255.0.0 so that it reaches 192.168.10.1."
+  - "A second DHCP server in the same network answered PC-12 first. Unplug the private router and renew the lease on the affected PCs."
+answer: 3
+hints:
+  - "Compare the line \"DHCP server\" of the two PCs. Who answered PC-12?"
+  - "If a PC invents an address for itself, from which range does it come? Is 192.168.0.104 in this range?"
+explanation: |
+  PC-12 got its settings from `192.168.0.1`. That is not the company's server but a typical default address of a home router. The Discover message is a
+  broadcast, so both servers heard it, and the PCs usually took the offer that came first. This explains why it hits "about half" of them, and why
+  it began today.
+
+  * **Empty pool**: then PC-12 would have a `169.254.x.x` address and no DHCP server in the list.
+  * **Full NAT table**: this would not change the address of a PC, and it would hit all PCs.
+  * **Bigger mask**: this treats the symptom. The gateway `192.168.0.1` would still be wrong, and the next PC would have the same problem.
+
+  After unplugging, the lease must be renewed (`ipconfig /release` and `ipconfig /renew` on Windows), otherwise the wrong settings remain until the lease ends. In the
+  long run, *DHCP snooping* on the switches accepts offers only from the port of the official server. And talk to the colleague: he needs guest Wi-Fi, not a reprimand.

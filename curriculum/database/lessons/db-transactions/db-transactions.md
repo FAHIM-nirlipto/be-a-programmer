@@ -12,7 +12,7 @@ objectives:
   - Group statements into a transaction with BEGIN, COMMIT and ROLLBACK.
   - Name the classic concurrency anomalies (dirty read, non-repeatable read, phantom, lost update).
   - Compare the isolation levels of SQLite, PostgreSQL and Oracle.
-challenges: [db-transactions-ch-transfer, db-transactions-ch-isolation, db-transactions-ch-predict-rollback]
+challenges: [db-transactions-ch-transfer, db-transactions-ch-isolation, db-transactions-ch-predict-rollback, db-transactions-ch-order-transfer]
 quiz:
   - type: choice
     question: Money is taken from account A, then the server crashes before it is added to account B. Which ACID property guarantees A gets the money back after restart?

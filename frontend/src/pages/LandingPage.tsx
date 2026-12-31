@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, Blocks, Bot, Bug, ClipboardList, Clock, Compass, Kanban, Moon, Sun, type LucideIcon } from "lucide-react";
+import { ArrowRight, Blocks, Bot, Bug, CircuitBoard, Clock, Cpu, Moon, Network, Sun, type LucideIcon } from "lucide-react";
 import { BugLab } from "@/components/home/BugLab";
 import { AgentLab } from "@/components/labs/AgentLab";
 import { ChainLab } from "@/components/labs/ChainLab";
@@ -23,25 +23,25 @@ const STEPS: { id: string; stepKey: MessageKey; textKey: MessageKey }[] = [
 
 const NEW_PATHS: { id: string; icon: LucideIcon; titleKey: MessageKey; textKey: MessageKey; topicKeys: MessageKey[] }[] = [
   {
-    id: "project-management",
-    icon: Kanban,
-    titleKey: "account.landing.projectTitle",
-    textKey: "account.landing.projectText",
-    topicKeys: ["account.landing.projectTopic1", "account.landing.projectTopic2", "account.landing.projectTopic3", "account.landing.projectTopic4"],
+    id: "computer-fundamentals",
+    icon: Cpu,
+    titleKey: "account.landing.computerTitle",
+    textKey: "account.landing.computerText",
+    topicKeys: ["account.landing.computerTopic1", "account.landing.computerTopic2", "account.landing.computerTopic3", "account.landing.computerTopic4"],
   },
   {
-    id: "product-management",
-    icon: Compass,
-    titleKey: "account.landing.productTitle",
-    textKey: "account.landing.productText",
-    topicKeys: ["account.landing.productTopic1", "account.landing.productTopic2", "account.landing.productTopic3", "account.landing.productTopic4"],
+    id: "networking",
+    icon: Network,
+    titleKey: "account.landing.networkTitle",
+    textKey: "account.landing.networkText",
+    topicKeys: ["account.landing.networkTopic1", "account.landing.networkTopic2", "account.landing.networkTopic3", "account.landing.networkTopic4"],
   },
   {
-    id: "business-analysis",
-    icon: ClipboardList,
-    titleKey: "account.landing.analysisTitle",
-    textKey: "account.landing.analysisText",
-    topicKeys: ["account.landing.analysisTopic1", "account.landing.analysisTopic2", "account.landing.analysisTopic3", "account.landing.analysisTopic4"],
+    id: "electronics",
+    icon: CircuitBoard,
+    titleKey: "account.landing.circuitTitle",
+    textKey: "account.landing.circuitText",
+    topicKeys: ["account.landing.circuitTopic1", "account.landing.circuitTopic2", "account.landing.circuitTopic3", "account.landing.circuitTopic4"],
   },
 ];
 

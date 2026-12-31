@@ -1,0 +1,65 @@
+title: "কম্পিউটার ফান্ডামেন্টালস"
+tagline: "একটা bit থেকে চালু অপারেটিং সিস্টেম পর্যন্ত, আপনার কোডের নিচের মেশিনটাকে চিনুন।"
+description: "Programming Foundations কম্পিউটারকে বাইরে থেকে দেখায়। এই ট্র্যাক কেসটা খুলে দেখায়। কোন অংশ কী করে, সংখ্যা, লেখা ও ছবি কীভাবে bit হয়, CPU, মেমরি ও ডিস্ক কীভাবে একসঙ্গে কাজ করে, আর পাওয়ার বাটন চাপা থেকে আপনার প্রোগ্রাম চালু হওয়া পর্যন্ত অপারেটিং সিস্টেম কী কী করে, তা শিখবেন। ছোট ছোট পাইথন মডেল দিয়ে চোখে না দেখা অংশগুলোও দেখা যাবে। কম্পিউটার সায়েন্সের প্রথম বর্ষের শিক্ষার্থী, টেকনিক্যাল চাকরির পরীক্ষার্থী এবং যে প্রোগ্রামাররা কখনো হার্ডওয়্যার পড়েননি, সবার জন্যই এটি উপযোগী।"
+outcomes:
+  - "কম্পিউটারের অংশগুলোর নাম ও কাজ বলতে এবং specification পড়ে বুঝতে পারবেন।"
+  - "binary, octal, decimal ও hexadecimal-এর মধ্যে রূপান্তর করতে এবং কম্পিউটার ঋণাত্মক সংখ্যা, ভগ্নাংশ ও লেখা কীভাবে রাখে তা ব্যাখ্যা করতে পারবেন।"
+  - "CPU-র ভেতরে একটি instruction-এর পথ অনুসরণ করতে এবং cache, মেমরি ও ডিস্কের গতি এত আলাদা কেন তা বলতে পারবেন।"
+  - "boot, process, scheduling ও file system সহজ ভাষায় ব্যাখ্যা করতে পারবেন।"
+  - "কম্পিউটারের সাধারণ সমস্যার কারণ ধাপে ধাপে খুঁজে বের করতে পারবেন।"
+readiness:
+  - "নির্দিষ্ট কাজের জন্য কম্পিউটার বেছে নিতে এবং তথ্য দিয়ে সিদ্ধান্তটি বোঝাতে পারেন।"
+  - "0.1 + 0.2 কেন ঠিক 0.3 নয়, তা ব্যাখ্যা করতে পারেন।"
+  - "ধীর কম্পিউটারে CPU, মেমরি না ডিস্কের ঘাটতি, তা প্রমাণসহ বলতে পারেন।"
+portfolio:
+  - "পাইথনে লেখা একটি ছোট CPU simulator, যা আপনার লেখা প্রোগ্রাম চালায়।"
+  - "আসল বা সাজানো একটি কম্পিউটার সমস্যার লিখিত বিশ্লেষণ, প্রমাণসহ।"
+stages:
+  - id: cf-machine
+    title: "মেশিন ও তার ডেটা"
+    summary: "কম্পিউটারের অংশগুলো, আর সবকিছু কীভাবে bit হয়ে যায়।"
+    modules:
+      - id: cf-computer-types
+        title: "কম্পিউটার, প্রজন্ম ও ধরন"
+        summary: "কোন মেশিনকে কম্পিউটার বলে, পাঁচটি প্রজন্ম, আর microcontroller থেকে supercomputer পর্যন্ত ধরনগুলো।"
+      - id: cf-hardware-parts
+        title: "কেসের ভেতরে"
+        summary: "motherboard, CPU, RAM, storage, power supply, port, ইনপুট ও আউটপুট ডিভাইস, এবং specification পড়া।"
+      - id: cf-number-systems
+        title: "সংখ্যা পদ্ধতি"
+        summary: "binary, octal, decimal ও hexadecimal, এবং এদের মধ্যে রূপান্তর।"
+      - id: cf-data-representation
+        title: "ডেটা কীভাবে bit হয়"
+        summary: "two's complement, floating point, Unicode, ছবি, শব্দ ও আকারের একক।"
+  - id: cf-inside
+    title: "ভেতরে কীভাবে কাজ করে"
+    summary: "logic, processor, মেমরি ও storage।"
+    modules:
+      - id: cf-boolean-bitwise
+        title: "Boolean Algebra ও Bitwise Operation"
+        summary: "truth table, সরলীকরণ, De Morgan-এর সূত্র, mask ও shift।"
+      - id: cf-cpu
+        title: "CPU কীভাবে প্রোগ্রাম চালায়"
+        summary: "register, ALU, control unit, fetch-decode-execute চক্র, clock speed, core ও pipeline।"
+      - id: cf-memory-cache
+        title: "মেমরি ও Cache"
+        summary: "RAM, ROM, address, memory hierarchy, locality ও hit rate।"
+      - id: cf-storage-filesystems
+        title: "Storage ও File System"
+        summary: "hard disk, SSD, partition, block, fragmentation, RAID ও backup।"
+  - id: cf-system
+    title: "অপারেটিং সিস্টেম ও দৈনন্দিন ব্যবহার"
+    summary: "যে সফটওয়্যার মেশিন চালায়, আর দুটোরই যত্ন।"
+    modules:
+      - id: cf-boot-os
+        title: "পাওয়ার বাটন থেকে ডেস্কটপ"
+        summary: "firmware, UEFI, boot loader, kernel, driver, interrupt ও system call।"
+      - id: cf-processes-scheduling
+        title: "Process, Scheduling ও Virtual Memory"
+        summary: "process-এর অবস্থা, context switch, scheduling algorithm, paging ও deadlock।"
+      - id: cf-software-office
+        title: "সফটওয়্যার, লাইসেন্স ও অফিস টুল"
+        summary: "system ও application software, লাইসেন্স, আর spreadsheet formula-র ভালো ব্যবহার।"
+      - id: cf-maintenance
+        title: "রক্ষণাবেক্ষণ ও সমস্যা সমাধান"
+        summary: "ধাপে ধাপে ত্রুটি খোঁজা, তাপ, ডিস্কের স্বাস্থ্য, malware, update ও নিরাপদ backup।"

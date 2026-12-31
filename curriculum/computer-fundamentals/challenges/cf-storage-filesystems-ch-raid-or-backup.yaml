@@ -1,0 +1,43 @@
+id: cf-storage-filesystems-ch-raid-or-backup
+title: "Three bad days at the clinic"
+module: cf-storage-filesystems
+type: multiple-choice
+difficulty: medium
+minutes: 10
+objective: Decide which failure RAID covers, which one a backup covers, and how much work is lost.
+lessons: [cf-storage-filesystems]
+instructions: |
+  The Shapla Clinic (a fictional case) keeps its appointments and reports on one server:
+
+  * RAID 1 with two disks of 2 TB.
+  * A backup every night at 02:00 to a USB disk that is **always plugged into the server**.
+  * Every Friday at 18:00 a copy to an encrypted disk that the owner takes home. She keeps the last four of them.
+
+  Three things happen in one bad month:
+
+  1. Monday 11:00: one of the two RAID disks dies.
+  2. Wednesday 15:00: an employee notices that he deleted a report by mistake at 09:00 on the same day. The report was a week old.
+  3. Thursday 10:00: malware encrypts all files that the server can write to, the USB disk included.
+question: Which description of the three days is correct?
+options:
+  - "Monday: the work goes on. Wednesday: the mirror brings the report back. Thursday: the USB disk brings everything back."
+  - "Monday: the night's backup must be restored. Wednesday: the USB disk brings the report back. Thursday: all data is lost for good."
+  - "Monday: the work goes on. Wednesday: the USB disk brings the report back. Thursday: Friday's copy helps, but almost a week of work is missing."
+  - "Monday: the work goes on. Wednesday: only Friday's copy still has the report. Thursday: RAID 1 rebuilds the files from the second disk."
+answer: 2
+hints:
+  - Go through the days one at a time, and ask for each copy whether it was changed by the same event.
+  - A mirror repeats every write at once. When was the last backup before 09:00 on Wednesday?
+  - On Thursday, which copy could the server not reach at that moment, and how old was it?
+explanation: |
+  **Monday** is the case RAID was made for. The clinic goes on working with one disk, replaces the dead one and lets it rebuild.
+  Until then there is no protection left, so the replacement is urgent.
+
+  **Wednesday** RAID does not help, since the deletion went to both disks immediately. The backup of 02:00 was made seven hours before the
+  mistake, so the report is on the USB disk.
+
+  **Thursday** the malware could write to the USB disk, so this copy is lost too. The disk at the owner's home was not
+  connected. It dates from Friday 18:00, so the work since then is missing, a bit more than five and a half days.
+
+  Improvements: keep several daily versions, let the backup system fetch the data so that the server cannot overwrite old copies, and
+  make the copy outside the building daily. And test the restore before the bad month.

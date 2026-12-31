@@ -1,0 +1,137 @@
+id: elec-microcontrollers-ch-fan-controller
+title: "A fan controller that survives a broken wire"
+module: elec-microcontrollers
+type: build-feature
+difficulty: hard
+minutes: 35
+objective: "Extend a control loop with hysteresis, fault detection and a safe state."
+lessons: [elec-microcontrollers]
+language: python
+instructions: |
+  A controller cools the electronics box of a small weather station. The first version works, but the fan switches on and off all the time around 30 degrees, and after a broken sensor wire it stayed off. You test the
+  new logic on the PC before it goes to the microcontroller.
+
+  **Hardware:** a TMP36 sensor (500 mV at 0 degrees, 10 mV more per degree) and a 10-bit ADC that measures against 3300 mV:
+  `millivolt = raw * 3300 / 1024`
+
+  **Input:** one line with raw values, separated by spaces.
+
+  **Rules:**
+
+  * At 30.0 degrees or more the fan goes on. At 27.0 degrees or less it goes off. In between it keeps its state. At the start it is off.
+  * A temperature below -40 or above 125 degrees is a **fault**. The fan then goes on, and the state "on" is kept for the following readings.
+  * After every fault, the fan may only go off when **two valid readings in a row** are at 27.0 degrees or less. The normal rule applies again after the fan has gone off.
+
+  **Output:** one line per reading, the temperature with one decimal or `FAULT`, then `on` or `off`. The last line contains the number of times the fan was switched on.
+
+  ```text
+  23.2 off
+  FAULT on
+  starts 1
+  ```
+starter: |
+  def to_celsius(raw):
+      return (raw * 3300 / 1024 - 500) / 10
+
+
+  class Controller:
+      def __init__(self):
+          self.fan = False
+          self.starts = 0
+
+      def step(self, raw):
+          """Process one reading and return the text for the first column."""
+          temp = to_celsius(raw)
+          # TODO: fault detection, hysteresis, two cool readings after a fault, counting the starts
+          self.fan = temp >= 30
+          return f"{temp:.1f}"
+
+
+  controller = Controller()
+  for raw in input().split():
+      text = controller.step(int(raw))
+      print(text, "on" if controller.fan else "off")
+  print("starts", controller.starts)
+hints:
+  - "Build it in small steps: first hysteresis alone, then the fault, and only then the rule with two readings. Run the tests after each step."
+  - "You need one more variable that remembers how many cool readings are still missing. After a fault it is 2, normally 1."
+  - "A reading above 27.0 degrees or another fault breaks the row, so the count of cool readings goes back to 0. For the starts, compare the fan state before and after the step."
+tests:
+  - name: hysteresis around 30 degrees
+    input: "227 245 249 245 240 238 245\n"
+    expected: "23.2 off\n29.0 off\n30.2 on\n29.0 on\n27.3 on\n26.7 off\n29.0 off\nstarts 1"
+  - name: broken wire
+    input: "227 0 0 227 227\n"
+    expected: "23.2 off\nFAULT on\nFAULT on\n23.2 on\n23.2 off\nstarts 1"
+  - name: short circuit to the supply
+    input: "227 1023 238 230 249\n"
+    expected: "23.2 off\nFAULT on\n26.7 on\n24.1 off\n30.2 on\nstarts 2"
+  - name: warm reading breaks the row of cool ones
+    input: "0 227 245 227 227\n"
+    expected: "FAULT on\n23.2 on\n29.0 on\n23.2 on\n23.2 off\nstarts 1"
+    hidden: true
+  - name: fault while the fan is already on, normal rule afterwards
+    input: "260 0 230 230 260 230\n"
+    expected: "33.8 on\nFAULT on\n24.1 on\n24.1 off\n33.8 on\n24.1 off\nstarts 2"
+    hidden: true
+  - name: loose contact, fault between two cool readings
+    input: "0 227 0 227 227\n"
+    expected: "FAULT on\n23.2 on\nFAULT on\n23.2 on\n23.2 off\nstarts 1"
+    hidden: true
+  - name: limits of the sensor are valid values
+    input: "32 31 543 544\n"
+    expected: "-39.7 off\nFAULT on\n125.0 on\nFAULT on\nstarts 1"
+    hidden: true
+explanation: |
+  The controller is a small state machine. Its state consists of three things: is the fan on, how many cool readings are needed before it may go off, and how many we have already seen in a row.
+
+  * A **fault** sets the fan on and the requirement to 2. The sensor could have a loose contact, so one good value is not yet a proof.
+  * A reading of 27.0 or less raises the count. If it reaches the requirement, the fan goes off and the requirement returns to 1.
+  * Everything in between, and also a hot reading, sets the count back to 0. That is the meaning of "in a row".
+
+  A start is counted only when the fan changes from off to on. A fault while the fan is already running is not a new start.
+
+  Why "on" as the safe state? Too much cooling costs a little electricity, too little can destroy the electronics. For a heater the answer would be the opposite. The safe state depends on the
+  device, and it has to be decided before the first line of code.
+solution: |
+  def to_celsius(raw):
+      return (raw * 3300 / 1024 - 500) / 10
+
+
+  class Controller:
+      def __init__(self):
+          self.fan = False
+          self.starts = 0
+          self.needed = 1      # cool readings needed before the fan may go off
+          self.cool = 0        # cool readings in a row
+
+      def step(self, raw):
+          """Process one reading and return the text for the first column."""
+          temp = to_celsius(raw)
+          before = self.fan
+          if temp < -40 or temp > 125:
+              self.fan = True
+              self.needed = 2
+              self.cool = 0
+              text = "FAULT"
+          else:
+              text = f"{temp:.1f}"
+              if temp <= 27.0:
+                  self.cool += 1
+                  if self.cool >= self.needed:
+                      self.fan = False
+                      self.needed = 1
+              else:
+                  self.cool = 0
+                  if temp >= 30.0:
+                      self.fan = True
+          if self.fan and not before:
+              self.starts += 1
+          return text
+
+
+  controller = Controller()
+  for raw in input().split():
+      text = controller.step(int(raw))
+      print(text, "on" if controller.fan else "off")
+  print("starts", controller.starts)

@@ -34,7 +34,7 @@ REQUIRED_SECTIONS = ["Why it matters", "The simple explanation", "Real-world ana
                      "Step-by-step walkthrough", "Common mistakes", "Mini assignment", "Summary"]
 RUN_TYPES = {"write-code", "find-bug", "complete-code", "refactor", "build-feature", "debugging-mission"}
 CHOICE_TYPES = {"multiple-choice", "code-reading"}
-ALL_TYPES = RUN_TYPES | CHOICE_TYPES | {"sql", "predict-output"}
+ALL_TYPES = RUN_TYPES | CHOICE_TYPES | {"sql", "predict-output", "arrange-steps"}
 DIFFICULTY = {"beginner", "intermediate", "advanced"}
 CH_DIFFICULTY = {"easy", "medium", "hard"}
 LEVELS = {"beginner", "elementary", "intermediate", "advanced", "professional"}
@@ -439,6 +439,13 @@ def main():
                     warn(w, f"not run: {se}")
                 elif normalize(out) != normalize(str(c["answer"])):
                     err(w, f"answer does not match real output {out[:200]!r} {se[-200:]!r}")
+        elif t == "arrange-steps":
+            shown = [str(i) for i in range(len(c.get("options") or []))]
+            order = str(c.get("answer")).split(",")
+            if not c.get("question") or len(shown) < 3:
+                err(w, "needs question and >= 3 options (the steps, shuffled)")
+            elif sorted(order) != sorted(shown) or order == shown:
+                err(w, 'answer must be a string such as "2,0,1": every option index once, not in displayed order')
         elif t in CHOICE_TYPES:
             opts = c.get("options")
             if not c.get("question") or not isinstance(opts, list) or len(opts) < 2:

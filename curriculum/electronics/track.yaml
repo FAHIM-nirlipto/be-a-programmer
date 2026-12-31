@@ -1,0 +1,78 @@
+id: electronics
+title: Electronic Circuits
+tagline: From one battery and an LED to a sensor that talks to your program.
+icon: circuit-board
+color: "#d97706"
+order: 18
+description: >
+  Computers are electronic circuits, and so are the devices programmers now write code for. This track starts with
+  voltage, current and safety, then builds up through Ohm's law, capacitors, diodes, transistors and amplifiers to logic
+  gates, flip-flops and microcontrollers. You calculate each circuit by hand, check it with a short Python model, and can
+  then build it with cheap parts or a free simulator. All practical work uses batteries or USB power. Nothing here asks
+  you to touch mains electricity.
+prerequisites: [fundamentals]
+languages: [python]
+estimatedHours: 120
+outcomes:
+  - Calculate voltage, current, resistance and power in series, parallel and mixed circuits.
+  - Choose a resistor, capacitor, diode or transistor for a job and check its limits in the datasheet.
+  - Explain how a mains adapter turns AC into steady DC.
+  - Build logic, adders, latches and counters from gates and flip-flops.
+  - Connect a sensor and an actuator to a microcontroller safely and write its control loop.
+readiness:
+  - You can read a simple schematic and predict the voltage at each point before measuring it.
+  - You can find a fault in a breadboard circuit with a multimeter, one measurement at a time.
+  - You know which work needs a qualified electrician and you leave it to one.
+portfolio:
+  - A documented circuit with schematic, calculations, measurements and an explanation of the differences.
+  - A microcontroller project with tested control logic.
+interview: electronics
+stages:
+  - id: elec-basics
+    title: Circuit Basics
+    summary: Charge, voltage, current, resistance and the laws that connect them.
+    modules:
+      - id: elec-intro-safety
+        title: Electricity, Circuits and Safety
+        summary: Charge, current, voltage, schematics, breadboards, the multimeter and working safely.
+      - id: elec-ohms-law
+        title: Ohm's Law and Power
+        summary: V, I and R, power and heat, resistor colour codes, and choosing an LED resistor.
+      - id: elec-series-parallel
+        title: Series and Parallel Circuits
+        summary: Equivalent resistance, voltage and current dividers, and loading.
+      - id: elec-kirchhoff
+        title: Kirchhoff's Laws and Circuit Analysis
+        summary: Current and voltage laws, node analysis, superposition and Thevenin equivalents.
+  - id: elec-components
+    title: Components and Signals
+    summary: Parts that store, block, switch and shape electricity.
+    modules:
+      - id: elec-capacitors-inductors
+        title: Capacitors and Inductors
+        summary: Storing energy, RC and RL time constants, and smoothing.
+      - id: elec-ac-filters
+        title: AC Signals and Filters
+        summary: Frequency, peak and RMS, reactance, impedance, low-pass and high-pass filters.
+      - id: elec-diodes-power
+        title: Diodes and Power Supplies
+        summary: Diodes, LEDs, rectifiers, smoothing, Zener diodes and voltage regulators.
+      - id: elec-transistors
+        title: Transistors
+        summary: BJT and MOSFET as switch and amplifier, base resistors, saturation and flyback diodes.
+  - id: elec-digital
+    title: Amplifiers, Digital Logic and Microcontrollers
+    summary: From analogue signals to circuits that run your code.
+    modules:
+      - id: elec-opamps
+        title: Operational Amplifiers
+        summary: Comparators, negative feedback, inverting and non-inverting gain, and real limits.
+      - id: elec-logic-gates
+        title: Logic Gates and Combinational Circuits
+        summary: Gates, truth tables, Karnaugh maps, adders, multiplexers and decoders.
+      - id: elec-sequential
+        title: Flip-Flops, Counters and State Machines
+        summary: Latches, clocks, registers, counters, debouncing and finite state machines.
+      - id: elec-microcontrollers
+        title: Microcontrollers and Sensors
+        summary: GPIO, pull-ups, ADC, PWM, serial buses, and reading a sensor from code.

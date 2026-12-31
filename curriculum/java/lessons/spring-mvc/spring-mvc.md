@@ -12,7 +12,7 @@ objectives:
   - Build CRUD endpoints with @GetMapping, @PostMapping, @PutMapping and @DeleteMapping.
   - Read input with @PathVariable, @RequestParam and @RequestBody, using records as DTOs.
   - Return correct status codes (200, 201, 204, 404) with ResponseEntity.
-challenges: [spring-mvc-ch-router, spring-mvc-ch-no-handler-404]
+challenges: [spring-mvc-ch-router, spring-mvc-ch-no-handler-404, spring-mvc-ch-request-journey]
 quiz:
   - type: choice
     question: "Which annotation reads the 42 from GET /api/books/42 when the mapping is @GetMapping(\"/{id}\")?"

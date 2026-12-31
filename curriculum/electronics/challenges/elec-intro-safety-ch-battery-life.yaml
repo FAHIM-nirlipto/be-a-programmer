@@ -1,0 +1,86 @@
+id: elec-intro-safety-ch-battery-life
+title: How long will the batteries last?
+module: elec-intro-safety
+type: write-code
+difficulty: easy
+minutes: 20
+objective: Add up what several loads take from a battery each day and turn it into a runtime.
+lessons: [elec-intro-safety]
+language: python
+instructions: |
+  A small weather box runs on batteries. Several parts take current, each for some hours a day. Real batteries do not give
+  everything that is printed on them, so plan with **80 percent** of the capacity.
+
+  Input (stdin), whole numbers only:
+
+  * line 1: battery capacity in mAh
+  * line 2: the number of loads `n` (may be 0)
+  * then `n` lines with two numbers: current in mA and hours per day
+
+  Output, two lines:
+
+  ```text
+  used per day: 120 mAh
+  days: 13
+  ```
+
+  `days` is the number of **complete** days (round down). If nothing is used, print `days: no load` as the second line.
+
+  Example: 2000 mAh with one load of 10 mA for 12 hours uses 120 mAh a day. 1600 / 120 = 13.3, so 13 complete days.
+starter: |
+  capacity = int(input())
+  n = int(input())
+  used = 0
+  for _ in range(n):
+      ma, hours = map(int, input().split())
+      # TODO: add what this load takes per day
+
+  print(f"used per day: {used} mAh")
+  # TODO: print the complete days, or "no load"
+hints:
+  - Milliamperes times hours are milliampere-hours. No other conversion is needed.
+  - Calculate the usable capacity first, 80 percent of the printed one. Check for zero before you divide.
+  - "Stay with whole numbers: compare capacity * 80 with used * 100 and use the // operator."
+tests:
+  - name: one load
+    input: "2000\n1\n10 12\n"
+    expected: "used per day: 120 mAh\ndays: 13"
+  - name: three loads
+    input: "2500\n3\n5 24\n40 2\n100 1\n"
+    expected: "used per day: 300 mAh\ndays: 6"
+  - name: exactly full days
+    input: "1000\n1\n50 2\n"
+    expected: "used per day: 100 mAh\ndays: 8"
+    hidden: true
+  - name: empty before the first day ends
+    input: "500\n1\n100 10\n"
+    expected: "used per day: 1000 mAh\ndays: 0"
+    hidden: true
+  - name: no load at all
+    input: "2000\n0\n"
+    expected: "used per day: 0 mAh\ndays: no load"
+    hidden: true
+  - name: a load that is never switched on
+    input: "2000\n1\n500 0\n"
+    expected: "used per day: 0 mAh\ndays: no load"
+    hidden: true
+explanation: |
+  Every load takes `mA x h` per day, and these amounts simply add up because all loads draw from the same battery. The runtime
+  is the usable capacity divided by the daily use. `capacity * 80 // (used * 100)` does it in whole numbers, so no rounding
+  error can turn 8 days into 7. A daily use of zero has to be handled before the division.
+
+  Notice which load matters: 5 mA all day (120 mAh) takes more than 100 mA for one hour. In battery devices the small
+  current that never stops is often the one to reduce.
+solution: |
+  capacity = int(input())
+  n = int(input())
+  used = 0
+  for _ in range(n):
+      ma, hours = map(int, input().split())
+      used += ma * hours
+
+  print(f"used per day: {used} mAh")
+  if used == 0:
+      print("days: no load")
+  else:
+      print(f"days: {capacity * 80 // (used * 100)}")

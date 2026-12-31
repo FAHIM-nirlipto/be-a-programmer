@@ -1,0 +1,27 @@
+title: "Motor ঘোরে না, transistor গরম হয়"
+objective: "Switch সার্কিটে current-এর পথ অনুসরণ করে, তিনটি মাপ দেখে সংযোগের ভুল খুঁজে বের করা।"
+instructions: |
+  একজন ছাত্রী NPN transistor দিয়ে ছোট একটি 5 V motor (100 mA) চালু-বন্ধ করছেন। Supply একটি USB power bank। Pin LOW থাকলে সব স্বাভাবিক মনে হয়।
+  Pin HIGH হওয়ামাত্র motor একটু ঝাঁকি দিয়ে থেমে যায়, transistor আর diode গরম হয়, কখনো কখনো power bank-ও বন্ধ হয়ে যায়। এই সার্কিটে current কোন পথে
+  যাচ্ছে দেখুন। (সত্যিকারের পরীক্ষায় কিছু গরম হলে সঙ্গে সঙ্গে সংযোগ খুলে ফেলুন।)
+question: "ভুলটা কোথায়?"
+options:
+  - "Base resistor খুব বড়, তাই transistor on হচ্ছে না"
+  - "Pin-এর ওপর বেশি চাপ পড়ছে, কারণ motor-এর current ওর ভেতর দিয়ে যায়"
+  - "Diode উল্টো লাগানো, তাই transistor on হলে সেটি motor-কে short করে দেয়"
+  - "Motor থাকতে হবে emitter আর 0 V-এর মাঝে, নইলে সে current পাবে না"
+hints:
+  - "Resistor-এর 4.2 V থেকে base current হিসাব করুন। 100 mA load-এর জন্য কি তা যথেষ্ট?"
+  - "Motor পাচ্ছে মাত্র 0.9 V। কোন যন্ত্রাংশের voltage সাধারণত 0.7 থেকে 1 V হয়, আর সেটি +5 V থেকে collector পর্যন্ত কোন পথ খুলে দিচ্ছে?"
+explanation: |
+  Pin HIGH হলে current +5 V থেকে diode-এর **anode**-এ ঢোকে, cathode দিয়ে বেরিয়ে collector হয়ে transistor পেরিয়ে 0 V-এ যায়। এই পথে কোনো resistor নেই,
+  তাই বিরাট current বয়, যাকে আটকায় কেবল transistor আর power bank নিজে। Motor আছে diode-এর parallel-এ, তাই পায় শুধু diode-এর forward voltage, 0.9 V।
+  ঘোরার জন্য তা খুবই কম।
+
+  Pin LOW থাকলে transistor বন্ধ, কোনো current-ই বয় না। এ জন্যই প্রথমবার চালু করার আগে পর্যন্ত ভুলটা লুকিয়ে থাকে।
+
+  ঠিক সংযোগে cathode (ring) থাকবে +5 V-এর দিকে। তখন motor চলার সময় diode আটকে রাখে, current নেয় শুধু বন্ধ হওয়ার মুহূর্তে।
+
+  * Base পাচ্ছে 4.2 V / 390 ohm = 10.8 mA, যা 100 mA-র দশ ভাগের এক ভাগ। Resistor ঠিকই আছে।
+  * Pin দিচ্ছে শুধু এই base current। Motor-এর current আসে supply থেকে।
+  * Motor emitter-এর দিকে বসালে সার্কিটটা হতো emitter follower। তাতে motor প্রায় 0.7 V কম পেত, কাজেই এটা সমাধান নয়।

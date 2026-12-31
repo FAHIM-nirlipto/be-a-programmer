@@ -21,6 +21,8 @@ const PlaygroundPage = lazy(() => import("@/pages/PlaygroundPage"));
 const ProjectsPage = lazy(() => import("@/pages/ProjectsPage"));
 const ProjectPage = lazy(() => import("@/pages/ProjectPage"));
 const MentorPage = lazy(() => import("@/pages/MentorPage"));
+const ExamsPage = lazy(() => import("@/pages/ExamsPage"));
+const ExamPage = lazy(() => import("@/pages/ExamPage"));
 const InterviewPage = lazy(() => import("@/pages/InterviewPage"));
 const LibraryPage = lazy(() => import("@/pages/LibraryPage"));
 const ResourcePage = lazy(() => import("@/pages/ResourcePage"));
@@ -72,6 +74,8 @@ export default function App() {
           <Route path="/projects" element={<ProjectsPage />} />
           <Route path="/projects/:projectId" element={<ProjectPage />} />
           <Route path="/mentor" element={<MentorPage />} />
+          <Route path="/exams" element={<ExamsPage />} />
+          <Route path="/exams/:examId" element={<ExamPage />} />
           <Route path="/interview" element={<InterviewPage />} />
           <Route path="/library" element={<LibraryPage />} />
           <Route path="/library/:resourceId" element={<ResourcePage />} />

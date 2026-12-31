@@ -128,4 +128,19 @@ describe("ChallengePage", () => {
     expect(await screen.findByTestId("solved-panel")).toHaveTextContent("Lines run top to bottom.");
     expect(calls.find((c) => c.path === "/challenges/ch-2/submit")?.body).toEqual({ answerText: "a\n2" });
   });
+
+  it("submits an arrange-steps challenge in the order the learner made", async () => {
+    const { calls } = mockApi({
+      "GET /challenges/ch-1": challenge({ type: "arrange-steps", language: null as never, starterFiles: [], publicTests: [], hiddenTestCount: 0, question: "Order?", options: ["`bake`", "mix", "eat"] }),
+      "POST /challenges/ch-1/submit": { passed: true, score: 100, message: "Correct.", progress: { ...baseProgress, attempts: 1, solved: true, bestScore: 100 }, reward } as unknown as SubmitResult,
+      "GET /runtimes": RUNTIMES_OK,
+      "GET /challenges": [],
+    });
+    renderRoute(<ChallengePage />, { path: "/challenges/:challengeId", url: "/challenges/ch-1" });
+    await userEvent.click(await screen.findByRole("button", { name: "Move down: bake" }));
+    expect(screen.getAllByTestId("arrange-step").map((li) => li.textContent)).toEqual(["1mix", "2bake", "3eat"]);
+    await userEvent.click(screen.getByRole("button", { name: /Submit answer/ }));
+    expect(await screen.findByTestId("answer-result")).toHaveTextContent("Correct.");
+    expect(calls.find((c) => c.method === "POST")!.body).toEqual({ answerText: "1,0,2" });
+  });
 });

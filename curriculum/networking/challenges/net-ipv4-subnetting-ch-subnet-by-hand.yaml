@@ -1,0 +1,132 @@
+id: net-ipv4-subnetting-ch-subnet-by-hand
+title: Your own subnet calculator
+module: net-ipv4-subnetting
+type: write-code
+difficulty: medium
+minutes: 30
+objective: Calculate mask, network, broadcast and host range with bit operations instead of a library.
+lessons: [net-ipv4-subnetting]
+language: python
+instructions: |
+  Read an address with a prefix length, for example `192.168.10.77/26`, and print five lines:
+
+  ```text
+  mask 255.255.255.192
+  network 192.168.10.64
+  broadcast 192.168.10.127
+  hosts 192.168.10.65 - 192.168.10.126
+  usable 62
+  ```
+
+  Two special cases:
+
+  * `/31` (link between two routers): both addresses are hosts. Print `broadcast none`, the two addresses as the range, and `usable 2`.
+  * `/32` (a single address): print `broadcast none`, the address twice as the range, and `usable 1`.
+
+  All prefixes from `/0` to `/32` are possible. Do the calculation yourself, the module `ipaddress` is not allowed here.
+starter: |
+  def to_int(text):
+      number = 0
+      for octet in text.split("."):
+          number = number * 256 + int(octet)
+      return number
+
+  def to_text(number):
+      return ".".join(str(number >> shift & 255) for shift in (24, 16, 8, 0))
+
+  address, prefix = input().strip().split("/")
+  prefix = int(prefix)
+  # TODO: mask, network, broadcast, host range, number of hosts
+  print("mask", to_text(0))
+hints:
+  - The number of host bits is 32 - prefix. All other values follow from it.
+  - "Mask: 32 ones, with the last host bits replaced by zeros. Shift right and then left again."
+  - "network = address & mask, and last = network + 2 ** host_bits - 1. Decide only at the end what is printed for /31 and /32."
+tests:
+  - name: example from the text
+    input: "192.168.10.77/26\n"
+    expected: |
+      mask 255.255.255.192
+      network 192.168.10.64
+      broadcast 192.168.10.127
+      hosts 192.168.10.65 - 192.168.10.126
+      usable 62
+  - name: cut in the third octet
+    input: "172.16.45.200/20\n"
+    expected: |
+      mask 255.255.240.0
+      network 172.16.32.0
+      broadcast 172.16.47.255
+      hosts 172.16.32.1 - 172.16.47.254
+      usable 4094
+  - name: smallest normal subnet
+    input: "10.0.0.9/30\n"
+    expected: |
+      mask 255.255.255.252
+      network 10.0.0.8
+      broadcast 10.0.0.11
+      hosts 10.0.0.9 - 10.0.0.10
+      usable 2
+  - name: link between routers
+    input: "10.0.0.7/31\n"
+    expected: |
+      mask 255.255.255.254
+      network 10.0.0.6
+      broadcast none
+      hosts 10.0.0.6 - 10.0.0.7
+      usable 2
+    hidden: true
+  - name: a single address
+    input: "203.0.113.5/32\n"
+    expected: |
+      mask 255.255.255.255
+      network 203.0.113.5
+      broadcast none
+      hosts 203.0.113.5 - 203.0.113.5
+      usable 1
+    hidden: true
+  - name: the whole address space
+    input: "198.51.100.7/0\n"
+    expected: |
+      mask 0.0.0.0
+      network 0.0.0.0
+      broadcast 255.255.255.255
+      hosts 0.0.0.1 - 255.255.255.254
+      usable 4294967294
+    hidden: true
+checks:
+  mustNotContain: ["ipaddress"]
+explanation: |
+  An address is only a number with 32 bits, so all questions about subnets become small calculations. The mask keeps the network bits, and the
+  last address is the network plus the block size minus one. Because the calculation uses the whole number, it does not matter in which octet the cut lies. That is the difference
+  from the shortcut on paper.
+
+  In a /31 there are only two addresses. If one of them were the network and the other the broadcast, no host would be left. That is why
+  RFC 3021 allows both to be used on links between two devices.
+solution: |
+  def to_int(text):
+      number = 0
+      for octet in text.split("."):
+          number = number * 256 + int(octet)
+      return number
+
+  def to_text(number):
+      return ".".join(str(number >> shift & 255) for shift in (24, 16, 8, 0))
+
+  address, prefix = input().strip().split("/")
+  prefix = int(prefix)
+  host_bits = 32 - prefix
+  mask = (2 ** 32 - 1) >> host_bits << host_bits
+  network = to_int(address) & mask
+  last = network + 2 ** host_bits - 1
+
+  print("mask", to_text(mask))
+  print("network", to_text(network))
+  if prefix >= 31:
+      print("broadcast none")
+      print("hosts", to_text(network), "-", to_text(last))
+      print("usable", 2 ** host_bits)
+  else:
+      print("broadcast", to_text(last))
+      print("hosts", to_text(network + 1), "-", to_text(last - 1))
+      print("usable", 2 ** host_bits - 2)

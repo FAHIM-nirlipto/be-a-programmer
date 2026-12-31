@@ -1,0 +1,76 @@
+id: elec-capacitors-inductors-ch-reset-delay
+title: How long does the chip wait?
+module: elec-capacitors-inductors
+type: write-code
+difficulty: medium
+minutes: 25
+objective: Calculate when a charging RC circuit reaches a threshold and handle the cases where the formula fails.
+lessons: [elec-capacitors-inductors]
+language: python
+instructions: |
+  Many chips start only when their reset pin has reached a certain voltage. A resistor and a capacitor make the delay. The
+  capacitor is empty at the beginning.
+
+  Input: the number of designs `n`, then `n` lines with four numbers: supply in volt, resistor in kilo-ohm, capacitor in
+  microfarad, threshold in volt.
+
+  Output per design: the delay in milliseconds with one decimal, for example `9.2 ms`. Two special cases:
+
+  * the threshold is 0 or negative: `0.0 ms`, the chip starts at once
+  * the threshold is equal to the supply or higher: `never`
+
+  Example: `5 10 1 3` has a time constant of 10 ms and reaches 3 V after 9.2 ms.
+starter: |
+  import math
+
+  n = int(input())
+  for _ in range(n):
+      supply, kohm, microfarad, threshold = map(float, input().split())
+      tau_ms = kohm * microfarad
+      # TODO: the special cases, then the time until the threshold
+      delay = tau_ms
+      print(f"{delay:.1f} ms")
+hints:
+  - Start with the charging formula v = V x (1 - e^(-t/tau)) and solve it for t.
+  - "e^(-t/tau) = 1 - v/V. The natural logarithm, math.log in Python, removes the e."
+  - "The delay is -tau_ms * math.log(1 - threshold / supply). Test the special cases first, because the logarithm of 0 or of a negative number does not exist."
+tests:
+  - name: the example
+    input: "1\n5 10 1 3\n"
+    expected: "9.2 ms"
+  - name: two designs
+    input: "2\n3.3 47 0.1 2\n5 10 100 2.5\n"
+    expected: "4.4 ms\n693.1 ms"
+  - name: threshold equal to the supply
+    input: "1\n5 10 1 5\n"
+    expected: "never"
+    hidden: true
+  - name: threshold above the supply
+    input: "2\n3.3 10 1 4\n5 1 1 4.5\n"
+    expected: "never\n2.3 ms"
+    hidden: true
+  - name: threshold zero and below
+    input: "2\n5 10 10 0\n5 10 10 -1\n"
+    expected: "0.0 ms\n0.0 ms"
+    hidden: true
+explanation: |
+  Solving `v = V x (1 - e^(-t/tau))` for time gives `t = -tau x ln(1 - v/V)`. Kilo-ohm times microfarad is already milliseconds, so
+  no conversion is needed.
+
+  The special cases are physics, not just programming: the curve approaches the supply voltage but never gets there, so "equal" is
+  also `never`. In a real design you keep the threshold well below the supply. Close to it the curve is flat, and a small
+  tolerance changes the time a lot.
+solution: |
+  import math
+
+  n = int(input())
+  for _ in range(n):
+      supply, kohm, microfarad, threshold = map(float, input().split())
+      tau_ms = kohm * microfarad
+      if threshold <= 0:
+          print("0.0 ms")
+      elif threshold >= supply:
+          print("never")
+      else:
+          delay = -tau_ms * math.log(1 - threshold / supply)
+          print(f"{delay:.1f} ms")

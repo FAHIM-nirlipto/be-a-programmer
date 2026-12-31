@@ -12,7 +12,7 @@ objectives:
   - Break an everyday problem into ordered, unambiguous steps.
   - Recognise the three building blocks - sequence, decision and repetition.
   - Trace a small algorithm by hand and predict its result.
-challenges: [fund-algorithms-ch-order-steps, fund-algorithms-ch-predict-loop-trace]
+challenges: [fund-algorithms-ch-order-steps, fund-algorithms-ch-predict-loop-trace, fund-algorithms-ch-library-fine]
 quiz:
   - type: choice
     question: "You want an algorithm to find the largest number in a list. Which order of steps is correct?"

@@ -1,0 +1,100 @@
+id: elec-ohms-law-ch-brown-resistor
+title: "Debugging mission: the resistor that turned brown"
+module: elec-ohms-law
+type: debugging-mission
+difficulty: medium
+minutes: 20
+objective: Find a unit mistake in a power calculation by comparing the program with one hand calculation.
+lessons: [elec-ohms-law]
+language: python
+scenario: |
+  A repair club checks its battery circuits with a small program. It reads the power rating of the resistors in **milliwatt**, then
+  the number of resistors, then one line per resistor with name, resistance in ohm and current in milliampere. A resistor is
+  `ok` if its heat is **at most half of the rating**, otherwise `TOO HOT`.
+
+  The program said that everything was fine. An hour later R2 had turned brown and smelled. Farhan disconnected the battery and
+  now wants to know why the check did not warn him.
+errorOutput: |
+  input:
+  250
+  2
+  R1 330 9
+  R2 100 90
+
+  output of the program:
+  R1: 0.0 mW ok
+  R2: 0.8 mW ok
+
+  observation: R2 is brown, the paint is damaged
+hypotheses:
+  - text: The program should compare with the full rating instead of half of it.
+    correct: false
+    why: That would make the check less strict. R2 passed although it was far too hot, so the printed 0.8 mW is the problem.
+  - text: The result of the formula is in watt, but the program prints it and compares it as milliwatt.
+    correct: true
+  - text: The formula is wrong, it must be I x R without the square.
+    correct: false
+    why: "I x R is a voltage. By hand: 0.09 A x 0.09 A x 100 ohm = 0.81 W. The digits 8 and 1 are right, only the unit is wrong."
+  - text: The resistor R2 was defective, the program is correct.
+    correct: false
+    why: "Check it by hand. 810 mW in a 250 mW resistor explains the brown colour completely."
+rootCause: |
+  Milliampere times milliampere times ohm gives **microwatt**. Dividing by 1,000,000 turns that into watt, but the variable is
+  called `heat_mw`, printed with `mW` and compared with a rating in milliwatt. R2 really made 810 mW, more than three times its
+  rating, and the program showed 0.8.
+
+  Dividing by 1000 gives milliwatt. One hand calculation with a rough result, "about a watt", would have shown the error in a
+  minute. A name with a unit is only useful if the value really has that unit.
+instructions: |
+  1. Calculate the heat of R2 by hand and compare it with the printed value.
+  2. Choose the most likely hypothesis.
+  3. Fix the program. Output per resistor: `name: heat mW verdict`, heat with one decimal. Exactly half of the rating is still
+     `ok`.
+starter: |
+  rating_mw = int(input())
+  n = int(input())
+  for _ in range(n):
+      name, ohms, ma = input().split()
+      heat_mw = int(ma) * int(ma) * int(ohms) / 1_000_000
+      if heat_mw <= rating_mw / 2:
+          verdict = "ok"
+      else:
+          verdict = "TOO HOT"
+      print(f"{name}: {heat_mw:.1f} mW {verdict}")
+hints:
+  - "By hand: 90 mA is 0.09 A. What is 0.09 x 0.09 x 100, and in which unit?"
+  - Two milliamperes multiplied give a factor of one million compared with amperes. Which unit does the division by 1,000,000 leave?
+  - You need milliwatt, which is a thousand times as many as watt.
+tests:
+  - name: the case from the club
+    input: "250\n2\nR1 330 9\nR2 100 90\n"
+    expected: "R1: 26.7 mW ok\nR2: 810.0 mW TOO HOT"
+  - name: stronger resistor type
+    input: "1000\n1\nR7 47 100\n"
+    expected: "R7: 470.0 mW ok"
+  - name: exactly half of the rating is allowed
+    input: "250\n2\nA 50 50\nB 51 50\n"
+    expected: "A: 125.0 mW ok\nB: 127.5 mW TOO HOT"
+    hidden: true
+  - name: no current, no heat
+    input: "250\n1\nR9 1000 0\n"
+    expected: "R9: 0.0 mW ok"
+    hidden: true
+  - name: large resistance
+    input: "250\n1\nRX 10000 4\n"
+    expected: "RX: 160.0 mW TOO HOT"
+    hidden: true
+explanation: |
+  `mA x mA x ohm` is microwatt, so `/ 1000` gives milliwatt. Nothing else has to change. The comparison with half of the rating was
+  right from the beginning; it only received a number that was a thousand times too small.
+solution: |
+  rating_mw = int(input())
+  n = int(input())
+  for _ in range(n):
+      name, ohms, ma = input().split()
+      heat_mw = int(ma) * int(ma) * int(ohms) / 1000
+      if heat_mw <= rating_mw / 2:
+          verdict = "ok"
+      else:
+          verdict = "TOO HOT"
+      print(f"{name}: {heat_mw:.1f} mW {verdict}")

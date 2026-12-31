@@ -32,6 +32,7 @@ import { RunOutput } from "@/components/code/RunOutput";
 import { useRunCode, useRuntimes } from "@/components/code/useRun";
 import { showReward, useProgressInvalidation } from "@/components/reward";
 import { DIFFICULTY_KEY, DIFFICULTY_TONE, LANGUAGE_LABEL, humanizeId, typeMeta } from "@/components/challenge/meta";
+import { ArrangeSteps } from "@/components/challenge/ArrangeSteps";
 import { TestReport } from "@/components/challenge/TestReport";
 import { SqlReportView, SqlSchema } from "@/components/challenge/SqlParts";
 import { HelpPanel } from "@/components/challenge/HelpPanel";
@@ -43,7 +44,7 @@ import { usePrefs } from "@/stores/prefs";
 import { cn } from "@/lib/utils";
 import { useT } from "@/lib/i18n";
 
-const ANSWER_TYPES = new Set(["predict-output", "multiple-choice", "code-reading"]);
+const ANSWER_TYPES = new Set(["predict-output", "multiple-choice", "code-reading", "arrange-steps"]);
 
 function Panel({ title, icon, children, className, id }: { title: string; icon?: ReactNode; children: ReactNode; className?: string; id?: string }) {
   return (
@@ -92,6 +93,7 @@ function Workspace({ c }: { c: ChallengeView }) {
   const meta = typeMeta(c.type);
   const isMission = c.type === "debugging-mission";
   const isSql = c.type === "sql";
+  const isArrange = c.type === "arrange-steps";
   const isAnswer = ANSWER_TYPES.has(c.type);
   const language = (c.language ?? (isSql ? "sql" : "python")) as Language;
   const starter = useMemo<SourceFile[]>(
@@ -103,6 +105,7 @@ function Workspace({ c }: { c: ChallengeView }) {
   const [active, setActive] = useState(0);
   const [stdin, setStdin] = useState(c.publicTests[0]?.input ?? "");
   const [answerText, setAnswerText] = useState("");
+  const [order, setOrder] = useState<number[]>(() => (c.options ?? []).map((_, i) => i));
   const [answerIndex, setAnswerIndex] = useState<number | null>(null);
   const [result, setResult] = useState<SubmitResult | null>(null);
   const [hints, setHints] = useState<string[]>(c.revealedHints);
@@ -150,6 +153,7 @@ function Workspace({ c }: { c: ChallengeView }) {
     mutationFn: () => {
       let body: object;
       if (c.type === "predict-output") body = { answerText };
+      else if (isArrange) body = { answerText: order.join(",") };
       else if (isAnswer) body = { answerIndex };
       else if (isSql) body = { code: files[0]?.content ?? "" }; // SQL is graded from `code`
       else body = { files };
@@ -180,7 +184,7 @@ function Workspace({ c }: { c: ChallengeView }) {
   const currentStep = Math.max(0, stepsDone.findIndex((d) => !d));
   const gateEditor = isMission && (c.hypotheses?.length ?? 0) > 0 && !hypoCorrect && !solved && !skipGate;
 
-  const canSubmit = c.type === "predict-output" ? answerText.trim().length > 0 : isAnswer ? answerIndex !== null : true;
+  const canSubmit = c.type === "predict-output" ? answerText.trim().length > 0 : isArrange ? true : isAnswer ? answerIndex !== null : true;
 
   const stepIds = ["m-scenario", "m-hypothesis", "m-code", "m-results", "solved"];
 
@@ -362,6 +366,8 @@ function Workspace({ c }: { c: ChallengeView }) {
                     disabled={solved && !!result?.passed}
                   />
                 </div>
+              ) : isArrange ? (
+                <ArrangeSteps steps={c.options ?? []} order={order} onChange={setOrder} disabled={!!result?.passed} />
               ) : (
                 <div role="radiogroup" aria-label={t("practice.challenge.optionsAria")} className="mt-4 grid gap-2">
                   {(c.options ?? []).map((o, i) => (

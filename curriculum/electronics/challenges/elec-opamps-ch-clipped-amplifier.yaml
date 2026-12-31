@@ -1,0 +1,100 @@
+id: elec-opamps-ch-clipped-amplifier
+title: "Will the amplifier clip?"
+module: elec-opamps
+type: complete-code
+difficulty: medium
+minutes: 25
+objective: "Calculate inverting and non-inverting amplifiers and respect the limits of the output."
+lessons: [elec-opamps]
+language: python
+instructions: |
+  Before you solder an amplifier, you check a list of input voltages. The program already reads the input. Fill in the two `TODO` parts.
+
+  **Line 1:** the type (`noninverting` or `inverting`), then R1 and Rf in kilo-ohm, then the lowest and the highest output voltage of the op-amp. R1 is Rg in the
+  non-inverting and Rin in the inverting circuit.
+
+  **Line 2:** the input voltages in V.
+
+  * Non-inverting: Vout = Vin x (1 + Rf / R1)
+  * Inverting around the reference 2.5 V: Vout = 2.5 - (Rf / R1) x (Vin - 2.5)
+
+  If the calculated voltage is outside the limits, the output stops at the limit and `clipped` is added. Print one line for each input with
+  two decimals. At the end print the number of clipped values.
+
+  ```text
+  0.50 -> 2.85
+  0.70 -> 3.50 clipped
+  clipped: 1
+  ```
+starter: |
+  parts = input().split()
+  kind = parts[0]
+  r1, rf, low, high = (float(x) for x in parts[1:])
+  inputs = [float(x) for x in input().split()]
+
+  def ideal_output(v_in):
+      # TODO 1: return the output without limits for both types
+      return v_in
+
+  clipped = 0
+  for v_in in inputs:
+      v_out = ideal_output(v_in)
+      note = ""
+      # TODO 2: respect low and high, set the note and count
+      print(f"{v_in:.2f} -> {v_out:.2f}{note}")
+  print("clipped:", clipped)
+hints:
+  - "Calculate the example by hand: R1 = 10, Rf = 47, input 0.5 V. Which gain do you get?"
+  - "The inverting circuit amplifies the distance from 2.5 V and turns it around. With Vin = 2.5 V the output must also be 2.5 V."
+  - "Compare first whether v_out is above high or below low. In both cases set v_out to the limit, note to ' clipped' and add 1 to the counter."
+tests:
+  - name: temperature sensor with LM358
+    input: "noninverting 10 47 0 3.5\n0 0.5 0.7\n"
+    expected: "0.00 -> 0.00\n0.50 -> 2.85\n0.70 -> 3.50 clipped\nclipped: 1"
+  - name: inverting around 2.5 V
+    input: "inverting 10 22 0 5\n2.5 2.9 2.0\n"
+    expected: "2.50 -> 2.50\n2.90 -> 1.62\n2.00 -> 3.60\nclipped: 0"
+  - name: equal resistors give a gain of two
+    input: "noninverting 10 10 0 5\n1.2 2.4 3\n"
+    expected: "1.20 -> 2.40\n2.40 -> 4.80\n3.00 -> 5.00 clipped\nclipped: 1"
+  - name: inverting, clipped at both limits
+    input: "inverting 1 10 0.1 4.9\n2.0 2.6 3.0\n"
+    expected: "2.00 -> 4.90 clipped\n2.60 -> 1.50\n3.00 -> 0.10 clipped\nclipped: 2"
+    hidden: true
+  - name: buffer without gain
+    input: "noninverting 10 0 0 5\n3.3 0.01\n"
+    expected: "3.30 -> 3.30\n0.01 -> 0.01\nclipped: 0"
+    hidden: true
+  - name: gain below one is possible when inverting
+    input: "inverting 20 10 0 3.5\n0.1 4.5\n"
+    expected: "0.10 -> 3.50 clipped\n4.50 -> 1.50\nclipped: 1"
+    hidden: true
+explanation: |
+  The two types differ in one important point. The non-inverting gain is 1 + Rf / R1 and therefore never below 1. The inverting gain is Rf / R1 and can be smaller,
+  so it can also make a signal smaller. The reference is the fixed point: an input of exactly 2.5 V stays 2.5 V.
+
+  The formula knows nothing about the supply. The limits are a separate step, in the program as in reality. A clipped value is lost: from an output of 3.50 V you can no
+  longer tell whether the sensor had 0.7 V or 2 V. So one chooses the gain so that the largest expected input still fits.
+
+  In a real circuit you would also look at the low limit. Many op-amps do not get all the way down to 0 V when they have to take up current there.
+solution: |
+  parts = input().split()
+  kind = parts[0]
+  r1, rf, low, high = (float(x) for x in parts[1:])
+  inputs = [float(x) for x in input().split()]
+
+  def ideal_output(v_in):
+      if kind == "noninverting":
+          return v_in * (1 + rf / r1)
+      return 2.5 - rf / r1 * (v_in - 2.5)
+
+  clipped = 0
+  for v_in in inputs:
+      v_out = ideal_output(v_in)
+      note = ""
+      if v_out > high or v_out < low:
+          v_out = high if v_out > high else low
+          note = " clipped"
+          clipped += 1
+      print(f"{v_in:.2f} -> {v_out:.2f}{note}")
+  print("clipped:", clipped)
